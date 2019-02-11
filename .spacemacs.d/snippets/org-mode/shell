@@ -1,7 +1,7 @@
 # -*- mode: snippet -*-
 # name: shell
-# key: shell_
+# key: <sh
 # --
 #+begin_src shell :tangle yes
-${1:`(current-kill 0)`}$0
+$0
 #+end_src
