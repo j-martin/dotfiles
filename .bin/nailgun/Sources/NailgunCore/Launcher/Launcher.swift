@@ -60,3 +60,21 @@ public enum Launcher {
     return remaining.isEmpty ? 1 : nil
   }
 }
+
+/// System Settings panes, the app extensions of the `com.apple.Settings.extension.ui` point.
+public enum SettingsPanes {
+  /// Scheme of the URLs opening a pane by its extension's bundle ID.
+  public static let urlPrefix = "x-apple.systempreferences:"
+
+  /// Returns the launcher entry of an extension's `Info.plist`, nil when it is not a System Settings pane.
+  public static func entry(info: [String: Any]) -> LauncherApp? {
+    let attributes = info["EXAppExtensionAttributes"] as? [String: Any]
+    guard attributes?["EXExtensionPointIdentifier"] as? String == "com.apple.Settings.extension.ui",
+      let identifier = info["CFBundleIdentifier"] as? String,
+      let name = (info["CFBundleDisplayName"] ?? info["CFBundleName"]) as? String
+    else {
+      return nil
+    }
+    return LauncherApp(name: name, path: urlPrefix + identifier)
+  }
+}

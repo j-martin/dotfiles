@@ -97,3 +97,23 @@ import Testing
     #expect(names("", frecency).first == "Slack")
   }
 }
+
+@Suite struct SettingsPanesTests {
+  @Test func readsAPaneFromItsExtensionInfo() {
+    let info: [String: Any] = [
+      "CFBundleIdentifier": "com.apple.Displays-Settings.extension", "CFBundleDisplayName": "Displays",
+      "EXAppExtensionAttributes": ["EXExtensionPointIdentifier": "com.apple.Settings.extension.ui"],
+    ]
+    #expect(
+      SettingsPanes.entry(info: info)
+        == LauncherApp(name: "Displays", path: "x-apple.systempreferences:com.apple.Displays-Settings.extension"))
+  }
+
+  @Test func skipsOtherExtensions() {
+    let info: [String: Any] = [
+      "CFBundleIdentifier": "com.apple.other", "CFBundleDisplayName": "Other",
+      "EXAppExtensionAttributes": ["EXExtensionPointIdentifier": "com.apple.widgetkit-extension"],
+    ]
+    #expect(SettingsPanes.entry(info: info) == nil)
+  }
+}
