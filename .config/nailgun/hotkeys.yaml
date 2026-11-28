@@ -131,9 +131,6 @@ global:
     description: Window - Move to the previous screen
   - key: o
     app: GoLand
-  - key: o
-    shift: true
-    app: IntelliJ IDEA CE
   - key: p
     app: Sublime Text
   - key: p
