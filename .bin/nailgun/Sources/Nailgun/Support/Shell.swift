@@ -71,6 +71,26 @@ enum Shell {
     return output
   }
 
+  /// Runs `program` with `arguments` in `directory`, sharing this process's stdin, stdout and stderr, and returns its
+  /// exit status. Throws when it is not found.
+  static func runAttached(_ program: String, _ arguments: [String], in directory: String) throws -> Int32 {
+    guard let path = which(program) else {
+      throw Failure(
+        command: ([program] + arguments).joined(separator: " "), status: 127,
+        output: "\(program) not found in \(paths.joined(separator: ":"))")
+    }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    process.currentDirectoryURL = URL(fileURLWithPath: directory)
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH"] = paths.joined(separator: ":")
+    process.environment = environment
+    try process.run()
+    process.waitUntilExit()
+    return process.terminationStatus
+  }
+
   /// Runs `program` like `run` and decodes its JSON output.
   static func runJSON<T: Decodable>(_ type: T.Type, _ program: String, _ arguments: [String]) throws -> T {
     return try JSONDecoder().decode(type, from: run(program, arguments))
