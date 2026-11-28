@@ -1,7 +1,0 @@
-[tasks.install]
-description = "Install activity-hours in ~/go/bin"
-run = "go install ."
-
-[tasks.test]
-description = "Run the tests"
-run = "go test ./..."

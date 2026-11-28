@@ -20,6 +20,7 @@ let usage = """
     sync github-reviews|jira [options]       Sync pull requests to review or Jira issues to Reminders
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
+    activity-hours [--days <n>]              Print the unlocked time of each recent day
     help                                     Show this help
   """
 
@@ -81,6 +82,8 @@ case "scene":
   HomeAssistantCommand.run(Array(arguments.dropFirst()))
 case "herdr":
   HerdrCommand.run(Array(arguments.dropFirst()))
+case "activity-hours":
+  ActivityHoursCommand.run(Array(arguments.dropFirst()))
 case nil, "help", "--help":
   print(usage)
 default:
