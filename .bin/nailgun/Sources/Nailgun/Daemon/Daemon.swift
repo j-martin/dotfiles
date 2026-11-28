@@ -401,6 +401,9 @@ final class Daemon {
             return
           }
           self.add(text: entries[row.id].text, source: "clipboard")
+        },
+        preview: { row in
+          return entries[row.id].image.flatMap { NSImage(contentsOfFile: $0) }
         }))
   }
 

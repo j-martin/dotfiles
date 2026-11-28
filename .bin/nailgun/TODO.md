@@ -77,4 +77,5 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - ⌘1 to ⌘9 pick the first nine rows of every picker, shown on their right.
 
 - [ ] When pressing cmd+space twice open Spotlight instead
-- [ ] Clipboard, Show a bigger thumbnail of pictures on the right if it's an image.
+- [x] Clipboard: show a bigger thumbnail of pictures on the right if it's an image.
+  - The picker gains a preview pane, shown for image clips.
