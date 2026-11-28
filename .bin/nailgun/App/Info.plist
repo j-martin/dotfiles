@@ -21,7 +21,7 @@
   <key>LSUIElement</key>
   <true/>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Nailgun scripts browsers, Finder, iTerm2, Messages and media apps for its hotkeys.</string>
+  <string>Nailgun scripts browsers, Finder, Messages and media apps for its hotkeys.</string>
   <key>NSRemindersFullAccessUsageDescription</key>
   <string>Nailgun syncs pull requests, Jira issues and Slack to-dos to Reminders.</string>
   <key>NSRemindersUsageDescription</key>

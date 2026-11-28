@@ -60,7 +60,6 @@ final class AudioModule: Module {
 
   private func register() {
     let automation = context.automation
-    automation.register("audio.open") { _ in AppSwitcher.launchOrFocus("Spotify") }
     automation.register("audio.pickOutputDevice") { [weak self] _ in self?.pickDevice(input: false) }
     automation.register("audio.pickInputDevice") { [weak self] _ in self?.pickDevice(input: true) }
     automation.register("audio.current") { _ in Self.displayCurrentTrack() }

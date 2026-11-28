@@ -27,5 +27,6 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - Nailgun.app is now the default app for text and extensionless files and opens them with `~/.bin/editor --finder`; `~/.setup/setup.sh` no longer builds `Editor.app`.
 - [ ] Cmd+click in Herdr doesn't seem to work to open files in my editors.
   - Likely fixed, to confirm: `~/.bin/editor` brought Emacs forward with `osascript`, which needs an Automation permission Herdr lacks, so files opened behind other windows; it now uses `open -a Emacs`. Paths `link.js` cannot resolve went to the missing `Editor.app`'s fallbacks (TextEdit, Xcode, Obsidian), now Nailgun.app.
-- [ ] Remove support for iTerm2 and Spotify.
+- [x] Remove support for iTerm2 and Spotify.
+  - Removed from nailgun (its module, `nailgun iterm`, Spotify playback and the hyper+9 hotkey) and from `~/.bin/editor`. The iTerm2 app setup outside nailgun stays: its bootstrap cask, `.zshrc` shell integration, `~/.config/iterm2` and the `setup.sh` scroll default.
 - [ ] Check for other apps that I don't have installed anymore.

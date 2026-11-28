@@ -3,7 +3,7 @@
 # Opens files with the right tool, Emacs (emacsclient) by default.
 #   editor <emacsclient args>...    e.g. `editor file`, `editor +12 file`, `editor --eval '(sexp)'`.
 #   editor -                        Opens stdin in a temporary file.
-#   editor <path> <line> [column]   From iTerm's semantic history, may use IntelliJ.
+#   editor <path> <line> [column]   From Herdr's jm-open-file mod, may use IntelliJ.
 #   editor --finder <path>...       From Nailgun.app, the default macOS handler for
 #                                   text and extensionless files (see ~/.setup/setup.sh).
 #                                   Executables are run instead of opened.
@@ -29,10 +29,6 @@ _main() {
     -)
       _emacs_stdin
       ;;
-    +)
-      # iTerm semantic history without a line number.
-      _emacs "${@:2}"
-      ;;
     *)
       if _is_line_reference "$@"; then
         _open "$@"
@@ -43,7 +39,7 @@ _main() {
   esac
 }
 
-# iTerm passes `<path> <line> [column]`, where line and column may be empty.
+# `<path> <line> [column]`, where line and column may be empty.
 _is_line_reference() {
   [[ $# -ge 2 ]] && [[ $# -le 3 ]] \
     && [[ "$2" =~ ^[0-9]*$ ]] && [[ "${3:-}" =~ ^[0-9]*$ ]]

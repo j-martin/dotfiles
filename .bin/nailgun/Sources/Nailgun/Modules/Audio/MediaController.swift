@@ -2,7 +2,7 @@ import AppKit
 import NailgunCore
 
 /// Pauses and resumes the media playing across apps: macOS Now Playing (through
-/// `media-control`), Music, Spotify and every Brave tab, since the Now Playing session only controls the most recent
+/// `media-control`), Music and every Brave tab, since the Now Playing session only controls the most recent
 /// player. Every subprocess and Apple Event runs on a background queue.
 final class MediaController {
   private static let braveName = "Brave Browser"
@@ -82,12 +82,12 @@ final class MediaController {
     }
   }
 
-  /// Pauses every Brave tab, the Now Playing session, Music and Spotify, remembers what was paused, then calls
+  /// Pauses every Brave tab, the Now Playing session and Music, remembers what was paused, then calls
   /// `completion` on the main thread with it and the Now Playing session from before the pause.
   func pauseAll(completion: (([MediaSource], NowPlaying?) -> Void)? = nil) {
     let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
       .isEmpty
-    let nativePlayers = [PlayerApp.music, PlayerApp.spotify].filter(\.isRunning)
+    let nativePlayers = [PlayerApp.music].filter(\.isRunning)
     let pauseID = String(Int(Date().timeIntervalSince1970 * 1000))
     PlayerApp.queue.async { [weak self] in
       guard let self else {
@@ -105,7 +105,7 @@ final class MediaController {
       }
       for player in nativePlayers where player.isPlayingBlocking() {
         player.sendBlocking("pause")
-        paused.append(player.bundleID == PlayerApp.music.bundleID ? .music : .spotify)
+        paused.append(.music)
       }
       DispatchQueue.main.async {
         if !paused.isEmpty {
@@ -123,7 +123,6 @@ final class MediaController {
     let source = MediaPlayback.sourceToResume(source, current: current)
     switch source {
     case .music: PlayerApp.music.play()
-    case .spotify: PlayerApp.spotify.play()
     case .brave:
       let script = MediaPlayback.playScript(id: lastPauseID)
       PlayerApp.queue.async { [weak self] in _ = self?.runInBrave(script) }

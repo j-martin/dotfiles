@@ -2,13 +2,12 @@ import Foundation
 
 /// A paused player: `nowPlaying` is any other app paused through the Now Playing session.
 public enum MediaSource: String, Sendable, CaseIterable {
-  case music, spotify, brave, nowPlaying
+  case music, brave, nowPlaying
 
   /// Name shown in the alert when it is resumed.
   public var displayName: String {
     switch self {
     case .music: return "Music"
-    case .spotify: return "Spotify"
     case .brave: return "Brave"
     case .nowPlaying: return "Now Playing"
     }
@@ -31,11 +30,9 @@ public struct NowPlaying: Decodable, Equatable, Sendable {
 /// The pure decisions of the media controller: what to pause, what to resume.
 public enum MediaPlayback {
   public static let braveBundleID = "com.brave.Browser"
-  public static let nativeBundleIDs: [String: MediaSource] = [
-    "com.apple.Music": .music, "com.spotify.client": .spotify,
-  ]
+  public static let nativeBundleIDs: [String: MediaSource] = ["com.apple.Music": .music]
 
-  private static let resumePriority: [MediaSource] = [.nowPlaying, .brave, .spotify, .music]
+  private static let resumePriority: [MediaSource] = [.nowPlaying, .brave, .music]
 
   /// Returns the player to resume from those paused by the last pause: the only one, or with several, the first one
   /// that is not Music by priority. Returns nil when nothing was paused.
@@ -49,7 +46,7 @@ public enum MediaPlayback {
   }
 
   /// Whether the Now Playing session must be paused through `media-control`: it is playing and its app is neither
-  /// Music or Spotify, paused natively, nor Brave when its tabs were paused.
+  /// Music, paused natively, nor Brave when its tabs were paused.
   public static func shouldPauseNowPlaying(_ current: NowPlaying?, braveWasReachable: Bool) -> Bool {
     guard let current, current.playing == true else {
       return false

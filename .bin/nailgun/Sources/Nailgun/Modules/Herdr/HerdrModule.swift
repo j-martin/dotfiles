@@ -299,8 +299,6 @@ final class HerdrModule: Module {
         let found = folder(client.focusedCwd())
         DispatchQueue.main.async { completion(found, nil) }
       }
-    case "iTerm2":
-      completion(folder((try? AppsCommand.itermSession())?["path"]), nil)
     case "Finder":
       completion(folder(try? AppsCommand.finderFolder()), nil)
     case "Obsidian":
@@ -435,7 +433,7 @@ final class HerdrModule: Module {
   // MARK: sendFileReference
 
   /// Shows a picker to type the prompt in, about a reference to what the focused window shows: an `@` reference to the
-  /// editor or Obsidian file and selected lines, or to the working directory of Herdr, iTerm2 and Finder. Other apps,
+  /// editor or Obsidian file and selected lines, or to the working directory of Herdr and Finder. Other apps,
   /// e.g. Brave, add what their window shows, like its URL, and the selection as a quote after the prompt. Lists the
   /// agents about the same repo, else holding the path, then a row starting a new agent with the prompt in that repo
   /// and its space, then the other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent

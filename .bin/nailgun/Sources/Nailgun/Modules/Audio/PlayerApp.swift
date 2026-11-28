@@ -1,10 +1,9 @@
 import AppKit
 
-/// Music or Spotify, scripted with Apple Events on a serial background queue so the main thread never waits on them.
+/// Music, scripted with Apple Events on a serial background queue so the main thread never waits on them.
 /// Nothing is sent to an app that is not running, so it is never launched.
 struct PlayerApp {
   static let music = PlayerApp(name: "Music", bundleID: "com.apple.Music")
-  static let spotify = PlayerApp(name: "Spotify", bundleID: "com.spotify.client")
 
   /// Serial queue of every Apple Event of the players and Brave.
   static let queue = DispatchQueue(label: "nailgun.audio.apple-events", qos: .userInitiated)
