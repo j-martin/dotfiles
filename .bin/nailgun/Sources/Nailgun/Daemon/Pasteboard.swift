@@ -1,0 +1,76 @@
+import AppKit
+import NailgunCore
+
+/// Writes to the general pasteboard, and saves and restores its content around a paste.
+enum Pasteboard {
+  /// Marks content the clipboard history must not record, see http://nspasteboard.org.
+  static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+
+  /// Copied content of every item, by type.
+  typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
+
+  static var general: NSPasteboard { NSPasteboard.general }
+
+  /// Returns the text of the pasteboard, empty without text.
+  static func text() -> String {
+    return general.string(forType: .string) ?? ""
+  }
+
+  /// Returns a copy of the content of the pasteboard.
+  static func snapshot() -> Snapshot {
+    return (general.pasteboardItems ?? []).map { item in
+      var data: [NSPasteboard.PasteboardType: Data] = [:]
+      for type in item.types {
+        data[type] = item.data(forType: type)
+      }
+      return data
+    }
+  }
+
+  /// Replaces the content of the pasteboard with `snapshot`, marked transient so the history does not record it again.
+  static func restore(_ snapshot: Snapshot) {
+    if snapshot.isEmpty {
+      return
+    }
+    general.clearContents()
+    let items = snapshot.map { data -> NSPasteboardItem in
+      let item = NSPasteboardItem()
+      for (type, value) in data {
+        item.setData(value, forType: type)
+      }
+      return item
+    }
+    items.first?.setData(Data(), forType: transient)
+    general.writeObjects(items)
+  }
+
+  /// Replaces the content of the pasteboard with `text`, marked transient unless `record` is true.
+  static func write(_ text: String, record: Bool) {
+    general.clearContents()
+    let item = NSPasteboardItem()
+    item.setString(text, forType: .string)
+    if !record {
+      item.setData(Data(), forType: transient)
+    }
+    general.writeObjects([item])
+  }
+
+  /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds.
+  /// Typed after the paste, `trailing` spaces are kept by apps trimming pasted text, and `cursorBack` left presses put
+  /// the cursor back where `{cursor}` was.
+  static func paste(_ rendered: RenderedSnippet, pasteDelay: Double, restoreDelay: Double) {
+    let previous = snapshot()
+    write(rendered.text, record: false)
+    KeyPoster.paste()
+    // Apps paste asynchronously, keys sent right away can land before the text.
+    if rendered.cursorBack > 0 || !rendered.trailing.isEmpty {
+      DispatchQueue.main.asyncAfter(deadline: .now() + pasteDelay) {
+        KeyPoster.typeSpaces(rendered.trailing)
+        KeyPoster.press(KeyPoster.left, count: rendered.cursorBack)
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
+      restore(previous)
+    }
+  }
+}

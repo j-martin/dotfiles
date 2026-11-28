@@ -1,0 +1,10 @@
+# Imported from the Alfred 'gcp' snippets folder, with its keyword prefix and suffix.
+
+name: GCP
+prefix: ""
+suffix: ""
+snippets:
+  - description: K8s FQDN DNS
+    text: '<namespace>.svc.cluster.local'
+  - description: Get instance metadata
+    text: 'curl "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" -H "Metadata-Flavor: Google"'

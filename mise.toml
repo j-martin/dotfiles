@@ -8,27 +8,36 @@ shfmt_flags = "--language-dialect bash --indent 2 --binary-next-line --case-inde
 
 # `mise fmt` is a mise built-in (formats `mise.toml`) that shadows this task: use `mise run fmt` or `mise f`.
 [tasks.fmt]
-description = "Format shell files and Hammerspoon"
+description = "Format shell files, nailgun and snippets"
 alias = "f"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --write",
-  "mise --cd .hammerspoon run lua:fmt",
+  "mise --cd .bin/nailgun run fmt",
+  '"$HOME/bin/nailgun" snippets fmt',
 ]
 
 [tasks."fmt:check"]
-description = "Fail if shell files or Hammerspoon are not formatted"
+description = "Fail if shell files, nailgun or snippets are not formatted"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --diff",
-  "mise --cd .hammerspoon run lua:fmt:check",
+  "mise --cd .bin/nailgun run lint",
+  '"$HOME/bin/nailgun" snippets fmt --check',
 ]
 
 [tasks.lint]
-description = "Lint shell files and Hammerspoon"
+description = "Lint shell files and nailgun"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
-  "mise --cd .hammerspoon run lua:lint",
+  "mise --cd .bin/nailgun run lint",
 ]
 
 [tasks.check]
-description = "Check formatting, lint and Hammerspoon tests"
-run = ["mise run fmt:check", "mise run lint", "mise --cd .hammerspoon run test"]
+description = "Check formatting, lint and nailgun tests"
+run = ["mise run fmt:check", "mise run lint", "mise --cd .bin/nailgun run test"]
+
+[tasks."nailgun:install"]
+description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
+alias = "nailgun"
+dir = "{{env.HOME}}/.bin/nailgun"
+run = ["mise trust --quiet .", "mise install", "mise run signing", "mise run setup", "mise run check"]
+

@@ -1,0 +1,7 @@
+name: Chromium
+aliases:
+  - chrome
+  - brave
+snippets:
+  - description: Chrome Flush DNS
+    text: 'chrome://net-internals/#dns'

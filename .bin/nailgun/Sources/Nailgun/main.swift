@@ -1,0 +1,88 @@
+import Foundation
+import NailgunCore
+
+let usage = """
+  Usage: nailgun <command> [options]
+
+  Commands:
+    daemon [--config <path>] [--standalone]  Run the hotkeys, modules, snippets and clipboard history, reading
+                                             commands on stdin until it closes, unless standalone
+    send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload`
+    action <name> [args...]                  Run a named action of the daemon, e.g. `action display.brightness 0.8`
+    snippets dump [--config <path>]          Print the flattened snippets as JSON
+    snippets check [--config <path>]         Print the invalid snippets, failing when there are any
+    snippets fmt [--check] [files...]         Format snippet YAML files, those of the config directories by default
+    snippets convert <in.tsv|in.json> <out.yaml>  Convert a TSV or JSON snippet file to YAML
+    reminders lists|fetch|apply [json]       Read and change Reminders, see `reminders help`
+    browser|finder|iterm <command>           Script apps with Apple Events, see `browser help`
+    display|messages <command>               Set the brightness and send iMessages, see `display help`
+    snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
+    sync github-reviews|jira [options]       Sync pull requests to review or Jira issues to Reminders
+    scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
+    herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
+    help                                     Show this help
+  """
+
+/// Prints `message` to stderr and exits with `code`.
+func fail(_ message: String, code: Int32 = 1) -> Never {
+  FileHandle.standardError.write(Data((message + "\n").utf8))
+  exit(code)
+}
+
+/// Returns the value of `--<name>` in `arguments`, removing both, or nil when missing.
+func takeOption(_ name: String, from arguments: inout [String]) -> String? {
+  guard let index = arguments.firstIndex(of: "--" + name) else {
+    return nil
+  }
+  guard index + 1 < arguments.count else {
+    fail("--\(name) needs a value")
+  }
+  let value = arguments[index + 1]
+  arguments.removeSubrange(index...(index + 1))
+  return value
+}
+
+var arguments = Array(CommandLine.arguments.dropFirst())
+let configPath = takeOption("config", from: &arguments) ?? SnippetsConfig.defaultPath
+
+switch arguments.first {
+case "daemon":
+  Daemon.run(configPath: configPath, standalone: arguments.contains("--standalone"))
+case "send", "action":
+  guard arguments.count >= 2 else {
+    fail(usage)
+  }
+  var command: [String: Any] = ["command": arguments[1]]
+  if arguments[0] == "action" {
+    command = [
+      "command": "action", "name": arguments[1],
+      "args": arguments.dropFirst(2).map { argument -> Any in Double(argument) ?? argument },
+    ]
+  }
+  let data = try JSONSerialization.data(withJSONObject: command)
+  DistributedNotificationCenter.default().postNotificationName(
+    Daemon.commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil,
+    deliverImmediately: true)
+case "snippets":
+  SnippetsCommand.run(Array(arguments.dropFirst()), configPath: configPath)
+case "reminders":
+  RemindersCommand.run(Array(arguments.dropFirst()))
+case "browser", "finder", "iterm":
+  AppsCommand.run(arguments)
+case "display", "messages":
+  SystemCommand.run(arguments)
+case "sync":
+  switch arguments.dropFirst().first {
+  case "github-reviews": GitHubReviewsSync.run(Array(arguments.dropFirst(2)))
+  case "jira": JiraSync.run(Array(arguments.dropFirst(2)))
+  default: fail(usage)
+  }
+case "scene":
+  HomeAssistantCommand.run(Array(arguments.dropFirst()))
+case "herdr":
+  HerdrCommand.run(Array(arguments.dropFirst()))
+case nil, "help", "--help":
+  print(usage)
+default:
+  fail(usage)
+}

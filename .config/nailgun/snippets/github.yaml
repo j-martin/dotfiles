@@ -1,0 +1,36 @@
+# Imported from the Alfred 'github' snippets folder, with its keyword prefix and suffix.
+
+name: GitHub
+aliases:
+  - gh
+prefix: "gh"
+suffix: " "
+snippets:
+  - trigger: lgtm
+    description: LGTM
+    prefix: ""
+    suffix: " "
+    text: 'Looks good to me 👍'
+  - trigger: prc
+    description: Have you considered
+    text: 'Have you considered using {cursor}?'
+  - trigger: pr
+    description: Pull request link
+    prompts:
+      - name: repo
+        label: 'Repository, owner/name'
+      - name: number
+        label: Pull request number
+      - name: format
+        label: Format
+        strict: true
+        choices:
+          - text: Markdown
+            value: '[{{ repo }}#{{ number }}](https://github.com/{{ repo }}/pull/{{ number }})'
+          - text: URL
+            value: 'https://github.com/{{ repo }}/pull/{{ number }}'
+    text: '{{ format }}'
+  - description: Re-review
+    text: Can you review the changes?
+  - description: That would be great
+    text: '![That would be great](https://memegenerator.net/img/instances/33568413/that-would-be-great.jpg)'

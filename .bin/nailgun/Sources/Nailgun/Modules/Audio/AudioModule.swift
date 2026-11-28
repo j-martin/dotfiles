@@ -1,0 +1,232 @@
+import AppKit
+import CoreAudio
+import NailgunCore
+
+/// Audio devices, volume, and the media keys.
+///
+/// Settings of `nailgun.yaml`: `audioVolumes` (device name to default volume, percent), `audioInputPriority` and
+/// `audioOutputPriority` (device names), `audioInputCheckSeconds` and `audioOutputMutedCheckSeconds`.
+final class AudioModule: Module {
+  static let name = "audio"
+
+  private static let defaultVolumes = ["FiiO USB DAC-E10": 100, "USB-C to 3.5mm Headphone Jack Adapter": 25]
+  private static let defaultInputPriority = ["RØDE VideoMic GO II", "Samson Q2U Microphone", "MacBook Pro Microphone"]
+  private static let speakers = ["Built-in Output", "MacBook Pro Speakers"]
+
+  /// Seconds after the default output device changes before checking if it is muted, so `outputUnplugged` mutes the
+  /// speakers first and the events of a single change are handled once.
+  private static let outputChangedDelay: TimeInterval = 0.5
+
+  private let context: ModuleContext
+  private let media: MediaController
+  private var manualInputUID: String?
+  private var outputChangedWork: DispatchWorkItem?
+  private var timers: [Timer] = []
+
+  required init(context: ModuleContext) {
+    self.context = context
+    media = MediaController { message, level in
+      context.log(message, level: level, logger: "media")
+    }
+  }
+
+  private var volumes: [String: Int] {
+    return context.settings.value("audioVolumes", as: [String: Int].self) ?? Self.defaultVolumes
+  }
+
+  func start() {
+    register()
+    media.start()
+    AudioDevices.onDefaultOutputChange { [weak self] in
+      self?.defaultOutputChanged()
+    }
+    DistributedNotificationCenter.default().addObserver(
+      forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.media.pauseAll()
+    }
+    setDefaultInputDevice()
+    let inputSeconds = context.settings.value("audioInputCheckSeconds", as: Double.self) ?? 30
+    let mutedSeconds = context.settings.value("audioOutputMutedCheckSeconds", as: Double.self) ?? 60
+    timers = [
+      Timer.scheduledTimer(withTimeInterval: inputSeconds, repeats: true) { [weak self] _ in
+        self?.setDefaultInputDevice()
+      },
+      Timer.scheduledTimer(withTimeInterval: mutedSeconds, repeats: true) { [weak self] _ in
+        self?.pauseAllIfOutputSilenced()
+      },
+    ]
+  }
+
+  private func register() {
+    let automation = context.automation
+    automation.register("audio.open") { _ in AppSwitcher.launchOrFocus("Spotify") }
+    automation.register("audio.pickOutputDevice") { [weak self] _ in self?.pickDevice(input: false) }
+    automation.register("audio.pickInputDevice") { [weak self] _ in self?.pickDevice(input: true) }
+    automation.register("audio.current") { _ in Self.displayCurrentTrack() }
+    automation.register("audio.next") { _ in
+      PlayerApp.music.send("next track") { Self.displayCurrentTrack() }
+    }
+    automation.register("audio.previous") { _ in
+      PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
+    }
+    automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
+    automation.register("audio.changeVolume") { [weak self] arguments in
+      guard let increment = arguments.first?.number else {
+        return
+      }
+      self?.changeVolume(by: increment)
+    }
+    automation.register("audio.setVolume") { [weak self] arguments in
+      guard let argument = arguments.first else {
+        return
+      }
+      self?.setVolume(argument.number.map { .percent($0) } ?? .defaultForDevice)
+    }
+  }
+
+  // MARK: Volume
+
+  private enum VolumeTarget {
+    case percent(Double)
+    case defaultForDevice
+  }
+
+  private func changeVolume(by increment: Double) {
+    guard let device = AudioDevices.defaultOutput, let current = device.volume else {
+      Alert.show("No output volume")
+      return
+    }
+    switch AudioPolicy.volumeChange(current: current, by: increment) {
+    case .mute:
+      device.setVolume(0)
+      device.setMuted(true)
+      Alert.show("Muted")
+    case .set(let value):
+      device.setMuted(false)
+      setVolume(.percent(Double(value)))
+    }
+  }
+
+  private func setVolume(_ target: VolumeTarget) {
+    guard let device = AudioDevices.defaultOutput else {
+      return
+    }
+    let name = device.name
+    let value: Double
+    switch target {
+    case .percent(let percent): value = percent
+    case .defaultForDevice: value = Double(AudioPolicy.defaultVolume(of: name, volumes: volumes))
+    }
+    device.setBalance(0.5)
+    device.setMuted(false)
+    device.setVolume(value)
+    Alert.show("Volume for \(name) set to \(Int(value)) %")
+  }
+
+  // MARK: Devices
+
+  private func pickDevice(input: Bool) {
+    let devices = (input ? AudioDevices.inputs : AudioDevices.outputs).sorted {
+      $0.name.lowercased() < $1.name.lowercased()
+    }
+    let currentUID = (input ? AudioDevices.defaultInput : AudioDevices.defaultOutput)?.uid
+    let rows = devices.enumerated().map { index, device in
+      PickerRow(
+        text: (device.uid == currentUID ? "✓ " : "   ") + device.name, subText: device.transportType, id: index)
+    }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: input ? "Audio input device" : "Audio output device",
+        rows: { query in
+          rows.filter { SnippetMatcher.matchesWords($0.text + " " + ($0.subText ?? ""), query: query) }
+        },
+        onChoose: { [weak self] row, _ in
+          guard let row else {
+            return
+          }
+          self?.select(devices[row.id], input: input)
+        }))
+  }
+
+  private func select(_ device: AudioDevice, input: Bool) {
+    guard AudioDevices.device(uid: device.uid) != nil else {
+      Alert.show("Device not found")
+      return
+    }
+    let ok = input ? AudioDevices.setDefaultInput(device) : AudioDevices.setDefaultOutput(device, effects: true)
+    if ok && input {
+      manualInputUID = device.uid
+    }
+    Alert.show((ok ? "" : "Failed: ") + (input ? "Input" : "Output") + " Device: " + device.name)
+  }
+
+  /// Sets the default input to the first connected device of the priority list, alerting only when it changes. A
+  /// device picked manually wins while it is connected.
+  private func setDefaultInputDevice() {
+    if let uid = manualInputUID {
+      if AudioDevices.device(uid: uid) != nil {
+        return
+      }
+      manualInputUID = nil
+    }
+    let priority = context.settings.value("audioInputPriority", as: [String].self) ?? Self.defaultInputPriority
+    let inputs = AudioDevices.inputs
+    let current = AudioDevices.defaultInput
+    for name in AudioPolicy.connected(priority: priority, available: inputs.map(\.name)) {
+      guard let device = inputs.first(where: { $0.name == name }) else {
+        continue
+      }
+      if current?.uid == device.uid {
+        return
+      }
+      if AudioDevices.setDefaultInput(device) {
+        Alert.show("Input Device: \(name)")
+        return
+      }
+    }
+  }
+
+  // MARK: Output changes
+
+  /// The default output changed: mutes the built-in speakers, pauses Music, and checks the input device. A moment
+  /// later, pauses everything when the new output is muted.
+  private func defaultOutputChanged() {
+    muteSpeakers()
+    PlayerApp.music.send("pause")
+    setDefaultInputDevice()
+    outputChangedWork?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.pauseAllIfOutputSilenced() }
+    outputChangedWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.outputChangedDelay, execute: work)
+  }
+
+  private func muteSpeakers() {
+    for device in AudioDevices.outputs where Self.speakers.contains(device.name) {
+      device.setVolume(0)
+      device.setMuted(true)
+    }
+  }
+
+  private func pauseAllIfOutputSilenced() {
+    guard let device = AudioDevices.defaultOutput,
+      AudioPolicy.isSilenced(muted: device.isMuted, volume: device.volume)
+    else {
+      return
+    }
+    context.log("Output muted: \(device.name)", logger: "audio")
+    media.pauseAll()
+  }
+
+  // MARK: Music
+
+  private static func displayCurrentTrack() {
+    PlayerApp.music.currentTrack { track in
+      guard let track, track.count == 3 else {
+        Alert.show("Music is not playing")
+        return
+      }
+      Alert.show(track.joined(separator: "\n"), seconds: 1.75)
+    }
+  }
+}

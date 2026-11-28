@@ -1,0 +1,66 @@
+# Snippet library
+
+Snippets are expanded by `nailgun daemon` (`~/.bin/nailgun`, Swift), running from `Nailgun.app`. Its settings are in `~/.config/nailgun/snippets.yaml`, which lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
+
+The daemon reloads when a file changes: adding or editing a snippet needs no rebuild. Run `mise run check` in `~/.bin/nailgun` (or `nailgun snippets check`) to list the invalid snippets.
+
+## Snippet files
+
+Every `*.yaml` or `*.yml` file of a snippet directory is a group (`*.json` is still read, JSON being YAML too, but write YAML), either:
+
+- a mapping with `name`, `aliases` (searched in the picker), `prefix`, `suffix` and `snippets`, e.g. `github.yaml`, or
+- a list of snippets, named after the file in title case, e.g. `git-aliases.yaml` is `Git Aliases`.
+
+Snippet fields, see `Snippet` in `~/.bin/nailgun/Sources/HelperCore/Snippets/Snippet.swift`:
+
+- `text`, required. Placeholders: `{cursor}`, `{date:short}`, `{time:short}`, `{clipboard}`, `{clipboard:quote}` (the clipboard as a Markdown quote).
+- `trigger`, typed between the group `prefix` and `suffix` to expand it, none for snippets only in the picker.
+- `description`, the label in the picker, also the spoken word of the emojis in the MacParakeet vocabulary.
+- `aliases`, other triggers, `prefix` and `suffix` overriding the group ones, `skipVocabulary`.
+- `suffix` is a string, a list of strings, any of them ending the trigger, or `sentence`, any punctuation ending a word in a sentence. The one typed is added back after the text, except a whitespace one longer than a character.
+
+Snippets are block mappings, never `{...}` flow mappings, with 2 space indents and their keys in the order `trigger`, `aliases`, `description`, `prefix`, `suffix`, `skipVocabulary`, `prompts`, `text`. Multiline texts are `|-` literal blocks. Quote values starting with a special character, e.g. `trigger: ':)'`. Run `nailgun snippets fmt` (also run by `mise run fmt` in `~`) after editing: it rewrites every snippet file in that style, commented out snippets included, keeps the comments, and checks the snippets read back the same. `nailgun snippets fmt --check` lists the files to format.
+
+## Prompted snippets
+
+The answers of `prompts` replace the `{{ name }}` placeholders of `text`. Placeholders of no prompt are kept, e.g. `{{ .Values.x }}`, and so are all of them without `prompts`. Each prompt is a picker, in order, taking the typed text and/or predefined `choices`, strings or `{ text, subText, value }`. `strict: true` only accepts the choices. Escape cancels and keeps the typed trigger.
+
+The `value` of a choice is a template too, filled with the previous answers, so the choice of a format can hold the whole text. Example, `github.yaml`:
+
+```yaml
+- trigger: pr
+  description: Pull request link
+  prompts:
+    - name: repo
+      label: 'Repository, owner/name'
+    - name: format
+      strict: true
+      choices:
+        - text: Markdown
+          value: '[{{ repo }}](https://github.com/{{ repo }})'
+        - text: URL
+          value: 'https://github.com/{{ repo }}'
+  text: '{{ format }}'
+```
+
+## File snippets
+
+Long snippets are files in `<category>/`, next to `<category>.yaml`, which must exist even with an empty `snippets` list. Any file type works, e.g. `code/hbash.sh`. Files starting with `.` are ignored.
+
+The header is a `#` comment holding a single-line YAML flow mapping with the snippet fields, except `text`. Quote values with spaces or `,:[]{}#`:
+
+```sh
+# {trigger: hbashm, description: "Common bash (minimal)"}
+```
+
+- It is any line of the `#` comment block that starts the file, the first one holding `{...}`. This keeps the file valid, e.g. after a shebang (`#!`) or Python's coding line, which must come first.
+- The header line is removed, everything else is the snippet `text`, including the shebang.
+- The group `prefix` and `suffix` of `<category>.yaml` apply unless the header overrides them.
+
+## Private and added snippets
+
+Private snippets live in `~/.private/snippets/*.yaml`. Hyper + space, shift + s appends the selected text, or the clipboard when nothing is selected, to `newSnippetsFile` of `~/.config/nailgun/snippets.yaml`, or another list file of its directory. Legacy TSV files convert with `nailgun snippets convert <in.tsv> <out.yaml>`.
+
+## Generated snippets
+
+Generated snippets live outside the repository, in `~/.local/share/nailgun/snippets`: every `*.yaml` file there is a group, e.g. `name: GitHub - Coworkers` with `snippets: [{description: Jane Doe, text: jdoe}]`. nailgun's schedules module runs `nailgun snippets generate` every 12 hours, and on load when the directory has no YAML files. Keep source discovery in Swift (`~/.bin/nailgun/Sources/NailgunCore/Generator`); the schedule only passes the output directory. When `gh` is installed, the generator discovers all organizations with `gh org list` and combines their coworker logins and work emails, deduplicating snippet texts. No GitHub organization setting is needed. When gcloud is installed, it also generates the GCP organizations, billing accounts, a file of projects per organization, and the regions and zones of Canada and the US.

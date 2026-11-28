@@ -1,0 +1,14 @@
+# Imported from the Alfred 'typos' snippets folder.
+# Fixed when followed by anything that can end a word in a sentence, e.g. 'suod.' -> 'sudo.'.
+
+name: Typos
+prefix: ""
+suffix: "sentence"
+snippets:
+  - trigger: suod
+    description: Sudo
+    suffix: " "
+    text: sudo
+  - trigger: theses
+    description: Theses
+    text: these

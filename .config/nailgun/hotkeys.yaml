@@ -1,0 +1,364 @@
+# Hotkeys of `nailgun daemon`, reloaded when this file changes.
+#
+# A binding has a `key`, `mods` (hyper by default, `shift: true` adding shift), a `description`, and one of:
+# - `app`: launches or focuses the app, or focuses its next window when it is frontmost.
+# - `position`: moves the focused window to the next of these unit rects `[x, y, w, h]` of its screen, `ultraWide`
+#   ones on an ultra wide screen. A single position toggles with the previous frame.
+# - `remap`: presses another `key` with its `mods`.
+# - `action`: a named action with `args`, see the cheat sheet (hyper + space, then /) or `Automation.register`.
+# Mode bindings work with or without hyper, `exit: true` leaving the mode. Escape or Q leaves it.
+
+hyper:
+  - cmd
+  - alt
+  - ctrl
+
+global:
+  - key: "1"
+    action: siri.trigger
+    description: Siri - Trigger
+  - key: "1"
+    shift: true
+    app: Activity Monitor
+  - key: "5"
+    action: snippets.pick
+    description: Snippets - Pick and paste
+  - key: "5"
+    shift: true
+    action: snippets.pickGroup
+    description: Snippets - Pick a group, then paste
+  - key: "8"
+    app: Slack
+  - key: "8"
+    shift: true
+    action: slackTodos.focusAndSync
+    description: Slack - To-dos and sync with Reminders
+  - key: "9"
+    app: Music
+  - key: "9"
+    shift: true
+    app: Nintendo Music
+  - key: \
+    app: 1Password
+  - key: a
+    app: Figma
+  - key: b
+    action: notificationCenter.open
+    description: Notification - Open
+  - key: b
+    shift: true
+    action: notificationCenter.close
+    description: Notification - Action
+  - key: c
+    app: Google Calendar
+  - key: d
+    action: selection.search
+    description: Search selection
+  - key: e
+    action: snippets.pickEmoji
+    description: Snippets - Pick an emoji and paste
+  - key: f
+    app: Finder
+  - key: f
+    shift: true
+    app: Preview
+  - key: g
+    app: Claude
+  - key: h
+    action: herdr.focusSource
+    description: Herdr - Focus the pane, picking when several, else the space, of the repo or folder of the focused window
+  - key: i
+    action: herdr.focusNext
+    description: Herdr - Focus the next agent that needs you, else done, else working
+  - key: i
+    shift: true
+    action: herdr.sendFileReference
+    description: Herdr - Prompt an agent with @file#line, @folder/ or the quoted selection
+  - key: j
+    position:
+      - [0.0, 0.0, 0.5, 1.0]
+      - [0.0, 0.0, 0.7, 1.0]
+    ultraWide:
+      - [0.0, 0.0, 0.3, 1.0]
+      - [0.0, 0.0, 0.4, 1.0]
+    description: Window - Left
+  - key: j
+    shift: true
+    position:
+      - [0.0, 0.0, 0.3, 1.0]
+      - [0.0, 0.0, 0.7, 1.0]
+    description: Window - Left (alt)
+  - key: k
+    position:
+      - [0.5, 0.0, 0.5, 1.0]
+      - [0.3, 0.0, 0.7, 1.0]
+    ultraWide:
+      - [0.7, 0.0, 0.3, 1.0]
+      - [0.6, 0.0, 0.4, 1.0]
+    description: Window - Right
+  - key: k
+    shift: true
+    position:
+      - [0.7, 0.0, 0.3, 1.0]
+      - [0.3, 0.0, 0.7, 1.0]
+    description: Window - Right (alt)
+  - key: l
+    app: Brave Browser
+  - key: n
+    position:
+      - [0.25, 0.0, 0.5, 1.0]
+      - [0.2, 0.0, 0.6, 1.0]
+    ultraWide:
+      - [0.3, 0.0, 0.4, 1.0]
+      - [0.25, 0.0, 0.5, 1.0]
+    description: Window - Center
+  - key: n
+    shift: true
+    position:
+      - [0.3, 0.1, 0.4, 0.6]
+      - [0.2, 0.1, 0.6, 0.8]
+    ultraWide:
+      - [0.35, 0.1, 0.3, 0.6]
+      - [0.2, 0.1, 0.6, 0.8]
+    description: Window - Center (small)
+  - key: m
+    position:
+      - [0.0, 0.0, 1.0, 1.0]
+    description: Window - Full screen
+  - key: m
+    shift: true
+    action: windows.previousScreen
+    description: Window - Move to the previous screen
+  - key: o
+    app: GoLand
+  - key: o
+    shift: true
+    app: IntelliJ IDEA CE
+  - key: p
+    app: Sublime Text
+  - key: p
+    shift: true
+    app: Preview
+  - key: r
+    app: Reminders
+  - key: r
+    shift: true
+    action: reminders.add
+    description: Reminders - Add
+  - key: s
+    app: Obsidian
+  - key: t
+    action: emacs.capture
+    description: Org - Capture
+  - key: t
+    shift: true
+    action: emacs.inbox
+    description: Org - Inbox
+  - key: u
+    app: Emacs
+  - key: u
+    shift: true
+    action: emacs.helmBuffers
+    description: Emacs - Buffers
+  - key: v
+    action: clipboard.pick
+    description: Clipboard - Pick from the history and paste
+  - key: v
+    shift: true
+    action: selection.paste
+    description: Paste - Type
+  - key: w
+    shift: true
+    action: emacs.workInbox
+    description: Org - Show work
+  - key: y
+    app: Gmail
+  - key: z
+    app: Google Meet
+  - key: z
+    shift: true
+    action: googleMeet.toggleMute
+    description: Google Meet - Toggle mute
+  - key: up
+    shift: true
+    action: windows.pushUp
+    description: Window - Up
+  - key: down
+    shift: true
+    action: windows.pushDown
+    description: Window - Down
+  - key: left
+    shift: true
+    action: windows.pushLeft
+    description: Window - Left
+  - key: right
+    shift: true
+    action: windows.pushRight
+    description: Window - Right
+
+apps:
+  Brave Browser:
+    - key: u
+      mods: [cmd, ctrl]
+      action: brave.slackReactionEmoji
+      args: [thup]
+      description: Thumbs up
+    - key: s
+      mods: [cmd, ctrl]
+      action: brave.slackReactionEmoji
+      args: [slighsm]
+      description: Smiling face
+    - key: e
+      mods: [cmd, ctrl]
+      action: brave.slackReactionEmoji
+      args: [heart]
+      description: Heart
+    - key: return
+      mods: [cmd, ctrl]
+      action: brave.clickSignIn
+      description: Press the Sign in button
+    - key: o
+      mods: [cmd, ctrl]
+      action: brave.openActiveTabInSafari
+      description: Open tab in Safari
+    - key: g
+      mods: [cmd, ctrl]
+      action: brave.openActiveTabInChrome
+      description: Open tab in Google Chrome
+    - key: c
+      mods: [cmd, ctrl]
+      action: brave.copyActiveTabAsMarkdownLink
+      description: Copy tab as Markdown link
+  Google Chrome:
+    - key: g
+      mods: [cmd, ctrl]
+      action: googleChrome.openActiveTabInDefaultBrowser
+      description: Open tab in default browser
+  Safari:
+    - key: o
+      mods: [cmd, ctrl]
+      action: safari.openActiveTabInDefaultBrowser
+      description: Open tab in default browser
+  Slack:
+    - key: "4"
+      mods: [ctrl]
+      action: slackTodos.showAndSync
+      description: To-dos - Show and sync with Reminders
+    - key: a
+      mods: [cmd, ctrl]
+      action: slack.todoAndAcknowledge
+      description: Add selected message to to-dos and react with 👀
+  Messages:
+    - key: k
+      mods: [cmd]
+      remap:
+        key: f
+        mods: [cmd]
+      description: Search conversations
+
+modes:
+  - name: Hyper
+    trigger:
+      key: space
+    bindings:
+      - key: /
+        action: cheatsheet
+        exit: true
+        description: List hotkeys
+      - key: "9"
+        action: audio.open
+        description: Spotify
+      - key: a
+        action: audio.pickOutputDevice
+        exit: true
+        description: Audio - Pick output device
+      - key: b
+        action: display.brightness
+        args: [0.8]
+        description: Set brightness to 80%
+      - key: c
+        action: usb.officeAutomation
+        args: [coffee, "on"]
+        description: Turn coffee machine on
+      - key: d
+        action: usb.officeAutomation
+        args: [desk, "on"]
+        description: Turn desk on
+      - key: f
+        action: usb.officeAutomation
+        args: [desk, "off"]
+        description: Turn desk off
+      - key: e
+        action: usb.officeAutomation
+        args: [office_call, "on"]
+        description: Office call on
+      - key: w
+        shift: true
+        action: usb.officeAutomation
+        args: [office_call, "off"]
+        description: Office call off
+      - key: h
+        action: audio.current
+        description: Current song
+      - key: i
+        action: audio.changeVolume
+        args: [-5]
+        description: Decrease the volume by 5%
+      - key: l
+        action: usb.officeAutomation
+        args: [office_light, "on"]
+        description: Turn office light on
+      - key: n
+        action: usb.officeAutomation
+        args: [office_light, "off"]
+        description: Turn office light off
+      - key: j
+        action: audio.next
+        description: Next song
+      - key: k
+        action: audio.previous
+        description: Previous song
+      - key: m
+        action: audio.pickInputDevice
+        exit: true
+        description: Audio - Pick input device
+      - key: o
+        action: audio.setVolume
+        args: [default]
+        description: Default volume level
+      - key: p
+        action: audio.setVolume
+        args: [100]
+        description: High volume level
+      - key: r
+        action: reload
+        description: Reload snippets and hotkeys
+      - key: s
+        action: snippets.pick
+        exit: true
+        description: Snippets - Pick and paste
+      - key: s
+        shift: true
+        action: snippets.addFromSelection
+        exit: true
+        description: Snippets - Add selection or clipboard
+      - key: space
+        action: audio.playpause
+        exit: true
+        description: Pause all media or resume
+      - key: t
+        action: obsidian.newDraft
+        exit: true
+        description: Obsidian - New message draft
+      - key: u
+        action: audio.changeVolume
+        args: [5]
+        description: Increase the volume by 5%
+      - key: x
+        action: messages.sendSelection
+        exit: true
+        description: iMessage - Send selection
+      - key: y
+        action: audio.changeVolume
+        args: [-100]
+        description: Mute

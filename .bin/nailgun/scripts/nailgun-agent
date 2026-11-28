@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Installs and (re)loads the LaunchAgent that keeps `nailgun daemon --standalone` running from Nailgun.app, so it
+# holds its own permissions. `--uninstall` removes it.
+set -o errexit -o nounset -o pipefail
+
+readonly LABEL="dev.nailgun"
+readonly PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
+readonly BINARY="${HOME}/Applications/Nailgun.app/Contents/MacOS/nailgun"
+
+_main() {
+  launchctl bootout "gui/$(id -u)/${LABEL}" 2> /dev/null || true
+  if [[ "${1:-}" == "--uninstall" ]]; then
+    rm -f "${PLIST}"
+    return
+  fi
+  mkdir -p "${HOME}/Library/LaunchAgents" "${HOME}/Library/Logs/nailgun"
+  cat > "${PLIST}" << PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${LABEL}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${BINARY}</string>
+    <string>daemon</string>
+    <string>--standalone</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardErrorPath</key>
+  <string>${HOME}/Library/Logs/nailgun/stderr.log</string>
+</dict>
+</plist>
+PLIST
+  launchctl bootstrap "gui/$(id -u)" "${PLIST}"
+}
+
+_main "$@"

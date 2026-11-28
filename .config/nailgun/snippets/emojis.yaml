@@ -1,0 +1,86 @@
+# Emoji snippets, also written to the MacParakeet vocabulary: `description` is the spoken word, `text` the replacement.
+# Like Slack, emoticons such as ':)' expand as typed, other emojis use their name, e.g. ':rofl:'.
+# `aliases` are extra triggers, e.g. ':ss:', they are not added to the vocabulary.
+
+name: Emoji
+prefix: ""
+suffix: ""
+snippets:
+  - trigger: ':''('
+    description: crying emoji
+    text: '😭'
+  - trigger: ':'')'
+    description: smiling tear emoji
+    text: '🥲'
+  - trigger: '(:'
+    description: upside down emoji
+    text: '🙃'
+  - trigger: ':)'
+    description: smiling emoji
+    text: '🙂'
+  # - trigger: ':/'
+  #   description: confused emoji
+  #   text: '😕'
+  - trigger: ':100:'
+    description: hundred emoji
+    text: '💯'
+  - trigger: ':anxious:'
+    description: anxious emoji
+    text: '😰'
+  - trigger: ':drum:'
+    description: drum emoji
+    text: '🥁'
+  - trigger: ':facepalm:'
+    description: facepalm emoji
+    text: '🤦'
+  - trigger: ':hear_no_evil:'
+    description: hear no evil emoji
+    text: '🙉'
+  - trigger: ':joy:'
+    aliases:
+      - X)
+    description: laughing emoji
+    text: '😂'
+  - trigger: ':p'
+    aliases:
+      - ':P'
+    description: tongue out emoji
+    text: '😛'
+  - trigger: ':robot:'
+    description: robot emoji
+    text: '🤖'
+  - trigger: ':rofl:'
+    description: rofl emoji
+    text: '🤣'
+  - trigger: ':roll_eyes:'
+    description: eye roll emoji
+    text: '🙄'
+  - trigger: ':see_no_evil:'
+    description: see no evil emoji
+    text: '🙈'
+  - trigger: ':shrug:'
+    description: shrug emoji
+    text: '🤷'
+  - trigger: ':speak_no_evil:'
+    description: speak no evil emoji
+    text: '🙊'
+  - trigger: ':sweat_smile:'
+    aliases:
+      - ':ss:'
+    description: sweat smile emoji
+    text: '😅'
+  - trigger: ':tflip:'
+    description: Table flip
+    skipVocabulary: true
+    text: '(╯°□°)╯︵ ┻━┻'
+  - trigger: ':wave:'
+    aliases:
+      - ':wa:'
+    description: wave emoji
+    text: '👋'
+  - trigger: ';)'
+    description: wink emoji
+    text: '😉'
+  - trigger: '<3'
+    description: heart emoji
+    text: '❤️'

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Follows the nailgun log, see ~/.bin/nailgun.
+alias ngl='tail -f "$HOME/Library/Logs/nailgun/logs.jsonl" | jq'

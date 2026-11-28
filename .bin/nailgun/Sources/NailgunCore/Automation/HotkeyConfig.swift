@@ -1,0 +1,245 @@
+import Foundation
+import Yams
+
+/// A modifier key of a hotkey.
+public enum Modifier: String, Codable, CaseIterable, Sendable, Comparable {
+  case cmd, alt, ctrl, shift
+
+  /// Symbol shown in the cheat sheet, e.g. `⌘`.
+  public var symbol: String {
+    switch self {
+    case .cmd: return "⌘"
+    case .alt: return "⌥"
+    case .ctrl: return "⌃"
+    case .shift: return "⇧"
+    }
+  }
+
+  public static func < (lhs: Modifier, rhs: Modifier) -> Bool {
+    return allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
+  }
+}
+
+/// A key with its modifiers, e.g. hyper + J.
+public struct KeyChord: Hashable, Sendable {
+  public var modifiers: Set<Modifier>
+  public var key: String
+
+  public init(modifiers: Set<Modifier>, key: String) {
+    self.modifiers = modifiers
+    self.key = key
+  }
+
+  /// Returns the chord as shown in the cheat sheet, e.g. `⌘⌥⌃J`.
+  public var label: String {
+    let name = key.count == 1 ? key.uppercased() : key.capitalized
+    return modifiers.sorted().map(\.symbol).joined() + name
+  }
+}
+
+/// A scalar argument of an action, passed to it as is.
+public enum ActionArgument: Equatable, Sendable, Codable {
+  case string(String)
+  case number(Double)
+  case bool(Bool)
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    if let value = try? container.decode(Bool.self) {
+      self = .bool(value)
+    } else if let value = try? container.decode(Double.self) {
+      self = .number(value)
+    } else {
+      self = .string(try container.decode(String.self))
+    }
+  }
+
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.singleValueContainer()
+    switch self {
+    case .string(let value): try container.encode(value)
+    case .number(let value): try container.encode(value)
+    case .bool(let value): try container.encode(value)
+    }
+  }
+
+  /// The value for `JSONSerialization`.
+  public var json: Any {
+    switch self {
+    case .string(let value): return value
+    case .number(let value): return value
+    case .bool(let value): return value
+    }
+  }
+
+  /// The value as a string, numbers without a trailing `.0`.
+  public var string: String {
+    switch self {
+    case .string(let value): return value
+    case .number(let value): return value == value.rounded() ? String(Int(value)) : String(value)
+    case .bool(let value): return String(value)
+    }
+  }
+
+  /// The value as a number, nil for a string that is not one.
+  public var number: Double? {
+    switch self {
+    case .string(let value): return Double(value)
+    case .number(let value): return value
+    case .bool(let value): return value ? 1 : 0
+    }
+  }
+}
+
+/// What a hotkey does.
+public enum HotkeyAction: Equatable, Sendable {
+  /// Launches or focuses the app, or focuses its next window when it is frontmost.
+  case app(String)
+  /// Moves the focused window to the next of `positions`, unit rects `[x, y, w, h]` of its screen, or of `ultraWide` on
+  /// an ultra wide screen. A single position is toggled with the previous frame when `reversable`.
+  case position(positions: [[Double]], ultraWide: [[Double]]?)
+  /// Presses another chord.
+  case remap(KeyChord)
+  /// Runs a named action with `arguments`, e.g. `windows.pushUp`.
+  case named(String, arguments: [ActionArgument])
+}
+
+/// A hotkey of `hotkeys.yaml`.
+public struct HotkeyBinding: Equatable, Sendable {
+  public var chord: KeyChord
+  public var action: HotkeyAction
+  public var description: String?
+  /// For a mode binding, whether running it leaves the mode.
+  public var exitsMode: Bool
+
+  public init(chord: KeyChord, action: HotkeyAction, description: String? = nil, exitsMode: Bool = false) {
+    self.chord = chord
+    self.action = action
+    self.description = description
+    self.exitsMode = exitsMode
+  }
+
+  /// Text of the cheat sheet and of the alert shown when it runs.
+  public var label: String {
+    if let description {
+      return description
+    }
+    switch action {
+    case .app(let name): return name
+    case .position: return "Window position"
+    case .remap(let chord): return "Remap to " + chord.label
+    case .named(let name, _): return name
+    }
+  }
+}
+
+/// A mode: its trigger shows an alert and enables its bindings, pressed without modifiers too, until escape or `q`.
+public struct HotkeyMode: Equatable, Sendable {
+  public var name: String
+  public var trigger: KeyChord
+  public var bindings: [HotkeyBinding]
+}
+
+/// The hotkeys of `~/.config/nailgun/hotkeys.yaml`.
+public struct HotkeyConfig: Equatable, Sendable {
+  /// Modifiers of the bindings without `mods`, `shift: true` adding shift.
+  public var hyper: Set<Modifier> = [.cmd, .alt, .ctrl]
+  /// Bindings always enabled.
+  public var global: [HotkeyBinding] = []
+  /// Bindings enabled while the app of that name is frontmost.
+  public var apps: [String: [HotkeyBinding]] = [:]
+  public var modes: [HotkeyMode] = []
+
+  public init() {}
+
+  /// Config read when no path is given.
+  public static let defaultPath = "~/.config/nailgun/hotkeys.yaml"
+
+  struct BindingFile: Decodable {
+    var key: String
+    var mods: [Modifier]?
+    var shift: Bool?
+    var description: String?
+    var exit: Bool?
+    var app: String?
+    var position: [[Double]]?
+    var ultraWide: [[Double]]?
+    var remap: ChordFile?
+    var action: String?
+    var args: [ActionArgument]?
+  }
+
+  struct ChordFile: Decodable {
+    var key: String
+    var mods: [Modifier]?
+  }
+
+  struct ModeFile: Decodable {
+    var name: String
+    var trigger: ChordFile
+    var bindings: [BindingFile]
+  }
+
+  struct File: Decodable {
+    var hyper: [Modifier]?
+    var global: [BindingFile]?
+    var apps: [String: [BindingFile]]?
+    var modes: [ModeFile]?
+  }
+
+  /// An invalid binding.
+  public struct Failure: Error, CustomStringConvertible {
+    public var description: String
+  }
+
+  /// Returns the config of the YAML `content`.
+  public static func parse(_ content: String) throws -> HotkeyConfig {
+    let file = try YAMLDecoder().decode(File.self, from: content)
+    var config = HotkeyConfig()
+    if let hyper = file.hyper {
+      config.hyper = Set(hyper)
+    }
+    config.global = try (file.global ?? []).map { try config.binding($0) }
+    config.apps = try (file.apps ?? [:]).mapValues { try $0.map { try config.binding($0) } }
+    config.modes = try (file.modes ?? []).map { mode in
+      HotkeyMode(
+        name: mode.name, trigger: config.chord(mode.trigger.key, mods: mode.trigger.mods, shift: false),
+        bindings: try mode.bindings.map { try config.binding($0) })
+    }
+    return config
+  }
+
+  /// Reads the config at `path`.
+  public static func read(path: String) throws -> HotkeyConfig {
+    return try parse(String(contentsOfFile: Paths.expand(path), encoding: .utf8))
+  }
+
+  func chord(_ key: String, mods: [Modifier]?, shift: Bool) -> KeyChord {
+    var modifiers = mods.map(Set.init) ?? hyper
+    if shift {
+      modifiers.insert(.shift)
+    }
+    return KeyChord(modifiers: modifiers, key: key.lowercased())
+  }
+
+  func binding(_ file: BindingFile) throws -> HotkeyBinding {
+    let chord = chord(file.key, mods: file.mods, shift: file.shift ?? false)
+    guard KeyCodes.code(for: chord.key) != nil else {
+      throw Failure(description: "unknown key \(file.key)")
+    }
+    let actions: [HotkeyAction?] = [
+      file.app.map(HotkeyAction.app),
+      file.position.map { HotkeyAction.position(positions: $0, ultraWide: file.ultraWide) },
+      file.remap.map { HotkeyAction.remap(self.chord($0.key, mods: $0.mods ?? [], shift: false)) },
+      file.action.map { HotkeyAction.named($0, arguments: file.args ?? []) },
+    ]
+    let set = actions.compactMap { $0 }
+    guard set.count == 1, let action = set.first else {
+      throw Failure(description: "\(chord.label) needs one of app, position, remap or action")
+    }
+    if case .position(let positions, _) = action, positions.contains(where: { $0.count != 4 }) {
+      throw Failure(description: "\(chord.label) positions are [x, y, w, h]")
+    }
+    return HotkeyBinding(chord: chord, action: action, description: file.description, exitsMode: file.exit ?? false)
+  }
+}

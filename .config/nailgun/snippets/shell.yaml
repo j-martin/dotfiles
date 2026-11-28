@@ -1,0 +1,66 @@
+# Imported from the Alfred 'shell' snippets folder, with its keyword prefix and suffix.
+
+name: Shell
+prefix: ""
+suffix: "  "
+snippets:
+  - description: Apt Upgrade only
+    text: apt update && apt-get install --only-upgrade
+  - description: cat file
+    text: |-
+      cat <<EOF > {cursor}
+
+      EOF
+  - description: clean iptable sshguard
+    text: sudo iptables -F sshguard
+  - description: docker connect to host machine
+    text: host.docker.internal
+  - description: find 1 level
+    text: find . -mindepth 1 -maxdepth 1
+  - description: Get current java flags
+    text: 'java -XX:+PrintFlagsFinal -version'
+  - trigger: gclone
+    description: Git Clone
+    text: 'git clone {clipboard} && cd $(basename '' {clipboard}'' | sed ''s/.git$//'')'
+  - trigger: k8s
+    description: kubernetes
+    text: kubernetes
+  - description: List all crontabs
+    text: tail -n9999999 /var/spool/cron/crontabs/*
+  - trigger: init
+    description: List all init / services
+    text: '{ find /etc/init; find /etc/init.d; find /etc/systemd/system; } | grep '
+  - trigger: la
+    description: List all
+    text: 'ls -lha '
+  - description: List SSHguard active rules
+    text: iptables -nvL sshguard
+  - trigger: '127'
+    description: Local host
+    text: '127.0.0.1'
+  - trigger: myip
+    description: My IP
+    text: 'curl http://ip6.me/api/'
+  - trigger: ps
+    description: ps
+    text: 'ps -ef | grep -i {cursor} | less -SRi'
+  - description: Stderr and Stdout to dev/null
+    text: ' > /dev/null 2>&1'
+  - description: Stderr to devnull
+    text: ' 2> /dev/null'
+  - description: Stderr to Stdout
+    text: '2>&1'
+  - trigger: ssa
+    description: Sudo Alloy
+    text: sudo su - alloy
+  - trigger: ssj
+    description: Sudo Jenkins
+    text: sudo su - jenkins
+  - trigger: ss
+    description: sudo su -
+    text: 'sudo su - '
+  - trigger: tf
+    description: Terraform
+    text: 'terraform  {cursor}'
+  - description: View TLS/SSL cert
+    text: 'curl -vk https://{cursor} | awk ''BEGIN { cert=0 } /^\* SSL connection/ { cert=1 } /^\*/ { if (cert) print }'''

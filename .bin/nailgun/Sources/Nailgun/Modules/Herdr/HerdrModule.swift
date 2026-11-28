@@ -1,0 +1,607 @@
+import AppKit
+import NailgunCore
+
+/// What a window shows as a file or folder to prompt an agent about.
+private struct HerdrSource {
+  var path: String
+  var line: Int? = nil
+  var endLine: Int? = nil
+}
+
+/// A row of the `sendFileReference` picker.
+private struct HerdrChoice {
+  var text: String
+  var subText: String
+  var address: String?
+  var isNew: Bool
+}
+
+/// Herdr: focuses its agents and panes, prompts agents about what the focused window shows, and
+/// tracks the agent focused last while Herdr is frontmost.
+final class HerdrModule: Module {
+  static let name = "herdr"
+
+  private static let appName = "Herdr"
+  private static let lastAgentKey = "herdr.lastAgent"
+  private static let parkPolls = 20
+  private static let parkPollSeconds = 0.1
+
+  private let context: ModuleContext
+  private let client: HerdrClient
+  private let clickTap: HerdrClickTap
+  private let queue = DispatchQueue(label: "nailgun.herdr")
+  private var settings = HerdrSettings.defaults
+  private var focusedAt: [String: Int] = [:]
+  private var focusCount = 0
+  private var lastPane: String?
+  private var pollTimer: Timer?
+  private var pollInFlight = false
+  private var peeked: HerdrTarget?
+  private var frontmost = false
+
+  init(context: ModuleContext) {
+    self.context = context
+    let log = { (message: String, level: String) in
+      context.log(message, level: level, logger: HerdrModule.name)
+    }
+    client = HerdrClient(log: log)
+    clickTap = HerdrClickTap(log: log)
+  }
+
+  func start() {
+    loadSettings()
+    context.settings.onChange { [weak self] in
+      self?.loadSettings()
+      if self?.frontmost == true {
+        self?.poll(true)
+      }
+    }
+    context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
+    context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
+    context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
+    context.appEvents.subscribe { [weak self] event, app in
+      guard app.localizedName == Self.appName else {
+        return
+      }
+      switch event {
+      case .activated:
+        self?.setFrontmost(true)
+      case .deactivated, .terminated:
+        self?.setFrontmost(false)
+      default:
+        break
+      }
+    }
+    setFrontmost(NSWorkspace.shared.frontmostApplication?.localizedName == Self.appName)
+  }
+
+  private func loadSettings() {
+    settings = context.settings.value("herdr", as: HerdrSettings.self) ?? .defaults
+  }
+
+  private func log(_ message: String, level: String = "info") {
+    context.log(message, level: level, logger: Self.name)
+  }
+
+  private func herdrApp() -> NSRunningApplication? {
+    return NSWorkspace.shared.runningApplications.first { $0.localizedName == Self.appName }
+  }
+
+  // MARK: Focus tracking
+
+  private func setFrontmost(_ frontmost: Bool) {
+    self.frontmost = frontmost
+    poll(frontmost)
+    clickTap.setActive(frontmost)
+  }
+
+  private func poll(_ frontmost: Bool) {
+    pollTimer?.invalidate()
+    pollTimer = nil
+    guard frontmost else {
+      return
+    }
+    lastPane = nil
+    recordFocus()
+    let timer = Timer(timeInterval: settings.pollSeconds, repeats: true) { [weak self] _ in self?.recordFocus() }
+    RunLoop.main.add(timer, forMode: .common)
+    pollTimer = timer
+  }
+
+  /// Records the focused pane's terminal in `focusedAt` when it runs an agent, in the background, skipped while the
+  /// previous check runs.
+  private func recordFocus() {
+    guard !pollInFlight else {
+      return
+    }
+    pollInFlight = true
+    let patterns = settings.agentPatterns
+    DispatchQueue.global().async { [weak self] in
+      let focus = try? HerdrCommand.focus(agentPatterns: patterns)
+      DispatchQueue.main.async {
+        self?.pollInFlight = false
+        guard let self, let pane = focus?["pane"] as? String, pane != self.lastPane else {
+          return
+        }
+        self.lastPane = pane
+        if focus?["agent"] as? Bool == true, let terminal = focus?["terminal"] as? String, !terminal.isEmpty {
+          self.focusCount += 1
+          self.focusedAt[terminal] = self.focusCount
+        }
+      }
+    }
+  }
+
+  // MARK: Merging spaces
+
+  /// Waits until the terminal left its pane, else false.
+  private func waitParked(_ address: String) -> Bool {
+    for _ in 0..<Self.parkPolls {
+      if let layout = client.layout(), HerdrFinder.findTerminal(layout, address: address) == nil {
+        return true
+      }
+      Thread.sleep(forTimeInterval: Self.parkPollSeconds)
+    }
+    return false
+  }
+
+  /// Moves the panes of the tab as a new tab of the shown space, its first pane, then the others split right, keeping
+  /// its name. Herdr cannot move a tab between spaces, so each terminal leaves its pane and gets a new one, still
+  /// running.
+  private func moveTab(_ tab: HerdrTab) {
+    var place = "tab"
+    for terminal in tab.terminals where terminal.pane != nil {
+      guard client.doCommand("terminal.park", arguments: ["terminal": terminal.terminal]) != nil else {
+        continue
+      }
+      if !waitParked(terminal.terminal) {
+        log(
+          "\(terminal.terminal) did not leave its pane, it may be hidden: `herdr-app do terminal.keep`", level: "error")
+      }
+      let kept = client.doCommand("terminal.keep", arguments: ["terminal": terminal.terminal, "place": place])
+      if place == "tab", let kept,
+        let decoded = try? JSONSerialization.jsonObject(with: Data(kept.utf8)) as? [String: Any],
+        let newTab = decoded["tab"] as? String
+      {
+        // New tabs are named after the terminal, unnamed ones are listed by their number, which an empty name restores
+        let numbered = tab.name?.allSatisfy(\.isNumber) ?? true
+        client.doCommand("tab.rename", arguments: ["id": newTab, "name": numbered ? "" : tab.name])
+      }
+      place = "right"
+    }
+  }
+
+  /// Moves the tabs of the spaces sharing a name into one of them, see `HerdrFinder.duplicateSpaces`, then focuses the
+  /// terminal focused before again. A placeholder tab keeps each emptied space open while its tabs move, Herdr would
+  /// close it and end the terminals still on their way, then it is closed with the placeholder.
+  private func mergeDuplicateSpaces() {
+    guard let layout = client.layout() else {
+      return
+    }
+    let merges = HerdrFinder.duplicateSpaces(layout)
+    if merges.isEmpty {
+      return
+    }
+    let focused = HerdrFinder.findPane(layout, pane: client.status()?.focusedPane)
+    for merge in merges {
+      log("Merging \(merge.from.count) space(s) named \(merge.into.name ?? "") into \(merge.into.id ?? "")")
+      client.doCommand("space.select", arguments: ["id": merge.into.id])
+      for space in merge.from {
+        guard
+          client.doCommand("tab.new", arguments: ["space": space.id, "folder": space.folder, "focus": false]) != nil
+        else {
+          continue
+        }
+        for tab in space.tabs {
+          moveTab(tab)
+        }
+        client.doCommand("space.close", arguments: ["id": space.id, "confirmed": true])
+      }
+    }
+    if let focused {
+      client.doCommand("pane.focus", arguments: ["terminal": focused.terminal])
+    }
+  }
+
+  // MARK: focusNext
+
+  /// Merges the spaces sharing a name, then switches to Herdr like other apps and focuses, in priority order, cycling
+  /// within a level on each call and falling to the next one only when the current level has nothing else:
+  /// 1. Needs you: agents of every space waiting for input (`blocked`), peeking at sub-agents without a pane that need
+  ///    you (`blocked` or `error`) over their parent's.
+  /// 2. Done: agents of every space done and not seen since (`done`, blue).
+  /// 3. Working: agents of every space still running their turn (`working`).
+  /// 4. While Herdr is frontmost, the next agent of every space from the youngest to the oldest.
+  private func focusNext() {
+    let app = herdrApp()
+    let isFrontmost = app != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier
+    let previous = peeked
+    let patterns = settings.agentPatterns
+    queue.async { [self] in
+      let target = app == nil ? nil : nextTarget(frontmost: isFrontmost, peeked: previous, patterns: patterns)
+      DispatchQueue.main.async { [self] in
+        guard let app, let target else {
+          AppSwitcher.launchOrCycleFocus(Self.appName)
+          return
+        }
+        app.activate()
+        peeked = target.parent != nil ? target : nil
+        queue.async { [self] in
+          client.doCommand("pane.focus", flags: ["--pane", target.pane])
+          if target.parent != nil {
+            client.doCommand("terminal.peek", flags: ["--terminal", target.terminal])
+          }
+        }
+      }
+    }
+  }
+
+  private func nextTarget(frontmost: Bool, peeked previous: HerdrTarget?, patterns: [String]) -> HerdrTarget? {
+    mergeDuplicateSpaces()
+    guard let layout = client.layout() else {
+      return nil
+    }
+    let focusedPane = client.status()?.focusedPane
+    let subAgents = client.hcTerminals()
+    let peekedTerminal = previous?.pane == focusedPane ? previous?.terminal : nil
+
+    func current(_ shown: HerdrTarget) -> Bool {
+      if shown.pane != focusedPane {
+        return false
+      }
+      if shown.parent != nil {
+        return shown.terminal == peekedTerminal
+      }
+      return peekedTerminal == nil
+    }
+    func asTarget(_ terminal: HerdrTerminal?) -> HerdrTarget? {
+      return terminal.flatMap { found in found.pane.map { HerdrTarget(terminal: found.terminal, pane: $0) } }
+    }
+
+    var target = HerdrFinder.findWaiting(
+      layout, focusedPane: focusedPane, subAgents: subAgents, peeked: peekedTerminal)
+    if target.map(current) ?? true {
+      target = asTarget(HerdrFinder.findDone(layout, focusedPane: focusedPane)) ?? target
+    }
+    if target.map(current) ?? true {
+      target = asTarget(HerdrFinder.findWorking(layout, focusedPane: focusedPane)) ?? target
+    }
+    if frontmost && (target.map(current) ?? true) {
+      let created = client.createdTimes(layout, patterns: patterns)
+      target = asTarget(
+        HerdrFinder.nextAgent(layout, focusedPane: focusedPane, createdAt: created, patterns: patterns))
+    }
+    if let found = target, current(found) {
+      return nil
+    }
+    return target
+  }
+
+  // MARK: What the focused window shows
+
+  private func folder(_ path: String?) -> HerdrSource? {
+    guard let path, !path.isEmpty else {
+      return nil
+    }
+    return HerdrSource(path: path.hasSuffix("/") ? path : path + "/")
+  }
+
+  /// Calls `completion` on the main queue with what the focused window shows: the working directory of terminals and
+  /// Finder, the active Obsidian note, or the file and selected lines of editors.
+  private func source(of window: Window?, completion: @escaping (HerdrSource?, AppContext?) -> Void) {
+    guard let window else {
+      completion(nil, nil)
+      return
+    }
+    switch NSRunningApplication(processIdentifier: window.pid)?.localizedName {
+    case Self.appName:
+      queue.async { [self] in
+        let found = folder(client.focusedCwd())
+        DispatchQueue.main.async { completion(found, nil) }
+      }
+    case "iTerm2":
+      completion(folder((try? AppsCommand.itermSession())?["path"]), nil)
+    case "Finder":
+      completion(folder(try? AppsCommand.finderFolder()), nil)
+    case "Obsidian":
+      queue.async { [self] in
+        let found = obsidianActiveFile()
+        DispatchQueue.main.async { completion(found, nil) }
+      }
+    default:
+      let shown = context.contexts.context(of: window)
+      let found = shown?.path.map { HerdrSource(path: $0, line: shown?.line, endLine: shown?.endLine) }
+      completion(found, shown)
+    }
+  }
+
+  /// Returns the absolute path of the active Obsidian note, with the selected lines, or the cursor line.
+  private func obsidianActiveFile() -> HerdrSource? {
+    let code = """
+      (() => {
+        const f = app.workspace.getActiveFile();
+        const e = app.workspace.activeEditor?.editor;
+        return JSON.stringify(f && {
+          path: app.vault.adapter.basePath + '/' + f.path,
+          line: e ? e.getCursor('from').line + 1 : null,
+          endLine: e ? e.getCursor('to').line + 1 : null,
+        });
+      })()
+      """
+    guard let output = client.run("obsidian", ["eval", "code=" + code]) else {
+      return nil
+    }
+    let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("=>") else {
+      log("Failed to get the active file: \(trimmed)", level: "error")
+      return nil
+    }
+    let json = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
+    guard json != "null", let file = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+      let path = file["path"] as? String
+    else {
+      return nil
+    }
+    return HerdrSource(path: path, line: file["line"] as? Int, endLine: file["endLine"] as? Int)
+  }
+
+  private func repoRoot(of path: String) -> String? {
+    return HerdrFinder.repoRoot(of: path) { FileManager.default.fileExists(atPath: $0) }
+  }
+
+  private func branch(of folder: String) -> String {
+    guard let output = try? Shell.run("git", ["-C", folder, "branch", "--show-current"]) else {
+      return ""
+    }
+    return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  private func focusPane(_ pane: String) {
+    herdrApp()?.activate()
+    queue.async { [self] in
+      client.doCommand("pane.focus", flags: ["--pane", pane])
+    }
+  }
+
+  // MARK: focusSource
+
+  /// Shows the Herdr pane about what the focused window shows, e.g. the GoLand file: in its repo, else holding it, by
+  /// the live or start folder of its terminal, in any space and tab. A picker lists them, agents first, when several
+  /// match. Without one, the space about it, else just Herdr.
+  private func focusSource() {
+    source(of: Window.focused()) { [self] file, _ in
+      guard let path = file?.path, path.hasPrefix("/") else {
+        Alert.show("Herdr: no file or folder in the focused window")
+        return
+      }
+      let app = herdrApp()
+      let patterns = settings.agentPatterns
+      queue.async { [self] in
+        guard app != nil, let layout = client.layout() else {
+          DispatchQueue.main.async { AppSwitcher.launchOrCycleFocus(Self.appName) }
+          return
+        }
+        let root = repoRoot(of: path)
+        let cwds = client.terminalFolders(layout)
+        let matches = HerdrFinder.findRelated(layout, path: path, root: root, cwds: cwds, patterns: patterns)
+        switch matches.count {
+        case 1:
+          DispatchQueue.main.async { [self] in focusPane(matches[0].terminal.pane ?? "") }
+        case 0:
+          let space = HerdrFinder.findSpace(layout, path: path, root: root, cwds: cwds)?.space
+          DispatchQueue.main.async { [self] in
+            app?.activate()
+            guard let id = space?.id else {
+              Alert.show("Herdr: nothing about \(root ?? path)")
+              return
+            }
+            queue.async { [self] in client.doCommand("space.select", flags: ["--id", id]) }
+          }
+        default:
+          showPanes(matches, about: root ?? path)
+        }
+      }
+    }
+  }
+
+  private func showPanes(_ matches: [HerdrMatch], about subject: String) {
+    let described = client.summaries()
+    var branches: [String: String] = [:]
+    var rows: [PickerRow] = []
+    for (index, match) in matches.enumerated() {
+      if branches[match.folder] == nil {
+        branches[match.folder] = branch(of: match.folder)
+      }
+      let terminal = match.terminal
+      rows.append(
+        PickerRow(
+          text: HerdrFinder.paneLabel(match, branch: branches[match.folder], summary: described[terminal.terminal]),
+          subText: "\(terminal.terminal) \(terminal.status ?? "")  \(match.folder)", id: index))
+    }
+    DispatchQueue.main.async { [self] in
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: "Herdr pane about \(subject)",
+          rows: { query in rows.filter { SnippetMatcher.matchesWords($0.text + " " + ($0.subText ?? ""), query: query) }
+          },
+          onChoose: { [self] row, _ in
+            if let row, let pane = matches[row.id].terminal.pane {
+              focusPane(pane)
+            }
+          }))
+    }
+  }
+
+  // MARK: sendFileReference
+
+  /// Shows a picker to type the prompt in, about a reference to what the focused window shows: an `@` reference to the
+  /// editor or Obsidian file and selected lines, or to the working directory of Herdr, iTerm2 and Finder. Other apps,
+  /// e.g. Brave, add what their window shows, like its URL, and the selection as a quote after the prompt. Lists the
+  /// agents about the same repo, else holding the path, then a row starting a new agent with the prompt in that repo
+  /// and its space, then the other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
+  /// comes first and the new one goes in the shown space. Picking an agent pastes the prompt into it without Enter,
+  /// to finish it in Herdr; picking the new one starts it with the prompt. Escape goes back to the app focused before.
+  private func sendFileReference() {
+    let previousApp = NSWorkspace.shared.frontmostApplication
+    let window = Window.focused()
+    if previousApp?.localizedName == Self.appName {
+      recordFocus()
+    }
+    source(of: window) { [self] file, _ in
+      if let file, file.path.hasPrefix("/") {
+        prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+        return
+      }
+      let shown = window.map { self.context.contexts.windowContext(of: $0) }
+      let proceed = { (selected: String) in
+        if shown == nil && selected.isEmpty {
+          Alert.show("Herdr: nothing to prompt about in the focused window")
+          return
+        }
+        self.prepare(file: nil, context: shown, selected: selected, previousApp: previousApp, window: window)
+      }
+      if let selection = shown?.selection {
+        proceed(selection)
+      } else {
+        Selection.text(completion: proceed)
+      }
+    }
+  }
+
+  private func prepare(
+    file: HerdrSource?, context shown: AppContext?, selected: String?, previousApp: NSRunningApplication?,
+    window: Window?
+  ) {
+    let patterns = settings.agentPatterns
+    let newAgent = settings.newAgent
+    let snapshot = focusedAt
+    let last = UserDefaults.standard.string(forKey: Self.lastAgentKey)
+    queue.async { [self] in
+      let layout = client.layout()
+      let focusedHere = HerdrFinder.findAgent(layout, focusedAt: snapshot, patterns: patterns)
+      let agents = HerdrFinder.orderAgents(
+        client.hcTerminals() ?? [], last: last, preferred: focusedHere?.terminal, patterns: patterns
+      ) { [self] address in
+        client.details(address)?.foreground?.argv?.first.map { ($0 as NSString).lastPathComponent }
+      }
+      let path = file?.path
+      let root = path.flatMap(repoRoot)
+      let cwds = path != nil ? layout.map(client.terminalFolders) ?? [:] : [:]
+      let found = HerdrFinder.findSpace(layout, path: path, root: root, cwds: cwds)
+      let space = found?.space
+      let newFolder =
+        root ?? found?.folder ?? path.flatMap { full in full.lastIndex(of: "/").map { String(full[..<$0]) } }
+      let newReference =
+        file.map { HerdrFinder.reference(path: $0.path, line: $0.line, endLine: $0.endLine, cwd: newFolder) } ?? ""
+
+      var references: [String: String] = [:]
+      var related: [HerdrChoice] = []
+      var others: [HerdrChoice] = []
+      let described = client.summaries()
+      let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
+      for agent in agents {
+        let cwd = cwds[agent.address]?.first ?? client.details(agent.address)?.liveCwd ?? agent.cwd
+        let description = described[agent.address] ?? ""
+        references[agent.address] =
+          file.map { HerdrFinder.reference(path: $0.path, line: $0.line, endLine: $0.endLine, cwd: cwd) } ?? ""
+        let details =
+          "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")  \(agent.location ?? "")  \(cwd ?? "")"
+        let choice = HerdrChoice(
+          text: description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description,
+          subText: details + attached, address: agent.address, isNew: false)
+        if path == nil || HerdrFinder.relates(folder: cwd, path: path, root: root) {
+          related.append(choice)
+        } else {
+          others.append(choice)
+        }
+      }
+      let destination = space.map { "a new tab of \($0.name ?? $0.folder ?? "")" } ?? "a new space"
+      let newChoice = HerdrChoice(
+        text: "New \(newAgent.name) agent", subText: "In \(destination)  ·  \(newFolder ?? "~")" + attached,
+        address: nil,
+        isNew: true)
+      let choices = related + [newChoice] + others
+      let reference = related.first?.address.flatMap { references[$0] } ?? newReference
+
+      DispatchQueue.main.async { [self] in
+        let finish = { (query: String, replacement: String) -> String in
+          guard path != nil else {
+            let promptContext = shown.map { HerdrPromptContext(title: $0.title, url: $0.url, details: $0.details) }
+            return HerdrFinder.withContext(prompt: query, context: promptContext, selected: selected)
+          }
+          if query.hasPrefix(reference) {
+            return HerdrFinder.rebase(prompt: query, reference: reference, replacement: replacement)
+          }
+          return replacement + " " + query
+        }
+        let rows = choices.enumerated().map { PickerRow(text: $1.text, subText: $1.subText, id: $0) }
+        let subject = path != nil ? reference + " " : ""
+        Picker.shared.show(
+          PickerRequest(
+            placeholder:
+              "Prompt\(subject.isEmpty ? "" : " after " + subject), ⏎ picks the highlighted agent, or starts a new one",
+            rows: { _ in rows },
+            onChoose: { [self] row, query in
+              guard let row else {
+                DispatchQueue.main.async {
+                  previousApp?.activate()
+                  window?.focus()
+                }
+                return
+              }
+              let choice = choices[row.id]
+              if choice.isNew {
+                startAgent(newAgent, space: space?.id, folder: newFolder, prompt: finish(query, newReference))
+              } else if let address = choice.address {
+                UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
+                paste(into: address, prompt: finish(query, references[address] ?? ""))
+              }
+            }))
+      }
+    }
+  }
+
+  /// Starts the agent with the prompt as its first message in a new tab of the space, or in a new space without one.
+  private func startAgent(_ agent: HerdrSettings.NewAgent, space: String?, folder: String?, prompt: String) {
+    let command = space != nil ? "tab.new" : "space.new"
+    queue.async { [self] in
+      let output = client.doCommand(
+        command, arguments: ["space": space, "folder": folder, "argv": HerdrFinder.agentArgv(agent, prompt: prompt)])
+      let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+      DispatchQueue.main.async { [self] in
+        guard let terminal = decoded?["terminal"] as? String else {
+          log("herdr-app do \(command) failed: \(output ?? "")", level: "error")
+          Alert.show("Herdr: could not start \(agent.name), see logs")
+          return
+        }
+        UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
+        Alert.show("Herdr \(terminal): \(prompt)")
+      }
+    }
+  }
+
+  /// Pastes the prompt into the agent's Herdr pane without pressing Enter, and brings Herdr forward to finish it.
+  /// herdr-core can only paste and submit, so the paste goes through the Herdr window and the pasteboard.
+  private func paste(into address: String, prompt: String) {
+    queue.async { [self] in
+      guard client.doCommand("pane.focus", flags: ["--terminal", address]) != nil else {
+        DispatchQueue.main.async { Alert.show("Herdr: \(address) is not in the Herdr window") }
+        return
+      }
+      DispatchQueue.main.async { [self] in
+        let previous = Pasteboard.snapshot()
+        Pasteboard.write(prompt, record: false)
+        queue.async { [self] in
+          let pasted = client.doCommand("terminal.paste")
+          DispatchQueue.main.async { [self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Pasteboard.restore(previous) }
+            herdrApp()?.activate()
+            if pasted == nil {
+              Alert.show("Herdr: could not paste into \(address), see logs")
+            }
+          }
+        }
+      }
+    }
+  }
+}

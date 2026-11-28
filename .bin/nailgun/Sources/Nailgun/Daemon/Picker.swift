@@ -1,0 +1,291 @@
+import AppKit
+import NailgunCore
+
+/// A row of the picker; `id` identifies it for the caller.
+struct PickerRow {
+  var text: String
+  var subText: String?
+  var id: Int
+}
+
+/// What the picker shows, and what happens on a pick.
+struct PickerRequest {
+  var placeholder: String
+  /// Returns the rows matching the typed query.
+  var rows: (String) -> [PickerRow]
+  /// Called once the picker is closed, with the picked row and the query, or nil when cancelled.
+  var onChoose: (PickerRow?, String) -> Void
+  /// Called with the highlighted row on command + C, once the picker is closed. Copying is disabled when nil.
+  var onCopy: ((PickerRow) -> Void)? = nil
+  /// Text shown above the rows, e.g. what a description is asked for.
+  var message: String? = nil
+}
+
+/// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
+/// gets the paste.
+private final class PickerPanel: NSPanel {
+  var onCopyKey: (() -> Bool)?
+
+  override var canBecomeKey: Bool { true }
+
+  override func performKeyEquivalent(with event: NSEvent) -> Bool {
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
+      return true
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+}
+
+/// A searchable list in a floating panel.
+final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
+  static let shared = Picker()
+
+  private let width: CGFloat = 720
+  private let maxVisibleRows = 10
+  private let rowHeight: CGFloat = 44
+
+  private let panel: PickerPanel
+  private let field = NSTextField()
+  private let messageLabel = NSTextField(wrappingLabelWithString: "")
+  private let table = NSTableView()
+  private let scroll = NSScrollView()
+  private var request: PickerRequest?
+  private var rows: [PickerRow] = []
+  private var closing = false
+
+  private override init() {
+    panel = PickerPanel(
+      contentRect: NSRect(x: 0, y: 0, width: 720, height: 400),
+      styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: true)
+    super.init()
+    panel.titleVisibility = .hidden
+    panel.titlebarAppearsTransparent = true
+    panel.isMovableByWindowBackground = true
+    panel.level = .modalPanel
+    panel.hidesOnDeactivate = false
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.appearance = NSAppearance(named: .darkAqua)
+    panel.delegate = self
+    for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+      panel.standardWindowButton(button)?.isHidden = true
+    }
+    panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
+
+    let background = NSVisualEffectView()
+    background.material = .hudWindow
+    background.state = .active
+    background.blendingMode = .behindWindow
+    panel.contentView = background
+
+    field.font = .systemFont(ofSize: 22, weight: .light)
+    field.isBordered = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.delegate = self
+    field.cell?.usesSingleLineMode = true
+    field.cell?.lineBreakMode = .byTruncatingTail
+
+    messageLabel.font = .systemFont(ofSize: 12)
+    messageLabel.textColor = .secondaryLabelColor
+    messageLabel.maximumNumberOfLines = 6
+
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
+    table.addTableColumn(column)
+    table.headerView = nil
+    table.rowHeight = rowHeight
+    table.backgroundColor = .clear
+    table.style = .plain
+    table.intercellSpacing = .zero
+    table.dataSource = self
+    table.delegate = self
+    table.target = self
+    table.doubleAction = #selector(choose)
+    table.refusesFirstResponder = true
+
+    scroll.documentView = table
+    scroll.drawsBackground = false
+    scroll.hasVerticalScroller = true
+    scroll.autohidesScrollers = true
+
+    for view in [field, messageLabel, scroll] as [NSView] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      background.addSubview(view)
+    }
+    NSLayoutConstraint.activate([
+      field.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
+      field.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 16),
+      field.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -16),
+      messageLabel.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 6),
+      messageLabel.leadingAnchor.constraint(equalTo: field.leadingAnchor),
+      messageLabel.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+      scroll.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 6),
+      scroll.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 6),
+      scroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -6),
+      scroll.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -6),
+    ])
+  }
+
+  /// Shows `request`, replacing the request shown, which is cancelled.
+  func show(_ request: PickerRequest) {
+    if let previous = self.request {
+      self.request = nil
+      previous.onChoose(nil, field.stringValue)
+    }
+    self.request = request
+    closing = false
+    field.stringValue = ""
+    field.placeholderString = request.placeholder
+    messageLabel.stringValue = request.message ?? ""
+    messageLabel.isHidden = request.message == nil
+    update()
+    position()
+    panel.makeKeyAndOrderFront(nil)
+    panel.makeFirstResponder(field)
+  }
+
+  private func position() {
+    let mouse = NSEvent.mouseLocation
+    let screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
+    guard let frame = screen?.visibleFrame else {
+      return
+    }
+    let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
+    let height = 62 + messageHeight + CGFloat(maxVisibleRows) * rowHeight
+    panel.setFrame(
+      NSRect(x: frame.midX - width / 2, y: frame.minY + frame.height * 0.72 - height, width: width, height: height),
+      display: true)
+  }
+
+  private func update() {
+    rows = request?.rows(field.stringValue) ?? []
+    table.reloadData()
+    if !rows.isEmpty {
+      table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
+      table.scrollRowToVisible(0)
+    }
+  }
+
+  private func close(with row: PickerRow?, copy: Bool = false) {
+    guard let request, !closing else {
+      return
+    }
+    closing = true
+    let query = field.stringValue
+    self.request = nil
+    panel.orderOut(nil)
+    DispatchQueue.main.async {
+      if copy, let row, let onCopy = request.onCopy {
+        onCopy(row)
+        return
+      }
+      request.onChoose(row, query)
+    }
+  }
+
+  private var highlighted: PickerRow? {
+    let index = table.selectedRow
+    return index >= 0 && index < rows.count ? rows[index] : nil
+  }
+
+  @objc private func choose() {
+    close(with: highlighted)
+  }
+
+  private func copyHighlighted() -> Bool {
+    if let editor = field.currentEditor(), editor.selectedRange.length > 0 {
+      return false
+    }
+    guard request?.onCopy != nil, let row = highlighted else {
+      return false
+    }
+    close(with: row, copy: true)
+    return true
+  }
+
+  private func move(by offset: Int) {
+    if rows.isEmpty {
+      return
+    }
+    let index = min(max(0, table.selectedRow + offset), rows.count - 1)
+    table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+    table.scrollRowToVisible(index)
+  }
+
+  func controlTextDidChange(_ notification: Notification) {
+    update()
+  }
+
+  func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+    switch selector {
+    case #selector(NSResponder.moveUp(_:)): move(by: -1)
+    case #selector(NSResponder.moveDown(_:)): move(by: 1)
+    case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
+    case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
+    case #selector(NSResponder.insertNewline(_:)): choose()
+    case #selector(NSResponder.cancelOperation(_:)): close(with: nil)
+    default: return false
+    }
+    return true
+  }
+
+  func windowDidResignKey(_ notification: Notification) {
+    close(with: nil)
+  }
+
+  func numberOfRows(in tableView: NSTableView) -> Int {
+    return rows.count
+  }
+
+  func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+    let identifier = NSUserInterfaceItemIdentifier("cell")
+    let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? PickerCell) ?? PickerCell()
+    cell.identifier = identifier
+    cell.show(rows[row])
+    return cell
+  }
+}
+
+/// A row with its text and, below, its sub text.
+private final class PickerCell: NSTableCellView {
+  private let title = NSTextField(labelWithString: "")
+  private let subtitle = NSTextField(labelWithString: "")
+
+  init() {
+    super.init(frame: .zero)
+    title.font = .systemFont(ofSize: 14)
+    subtitle.font = .systemFont(ofSize: 11)
+    subtitle.textColor = .secondaryLabelColor
+    for label in [title, subtitle] {
+      label.lineBreakMode = .byTruncatingTail
+      label.translatesAutoresizingMaskIntoConstraints = false
+      label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+      addSubview(label)
+    }
+    NSLayoutConstraint.activate([
+      title.topAnchor.constraint(equalTo: topAnchor, constant: 5),
+      title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+      title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+      subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
+      subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
+      subtitle.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+    ])
+  }
+
+  required init?(coder: NSCoder) {
+    fatalError("not used")
+  }
+
+  /// Shows `row`, its texts on a single line.
+  func show(_ row: PickerRow) {
+    title.stringValue = Picker.singleLine(row.text, limit: 300)
+    subtitle.stringValue = Picker.singleLine(row.subText ?? "", limit: 300)
+  }
+}
+
+extension Picker {
+  /// Returns `text` with its whitespace runs collapsed, cut after `limit` characters.
+  static func singleLine(_ text: String, limit: Int) -> String {
+    return DaemonStatus.menuTitle(text, limit: limit)
+  }
+}

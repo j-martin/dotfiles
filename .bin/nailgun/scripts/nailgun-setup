@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Signs and installs Nailgun.app, loads its LaunchAgent, and opens the privacy settings where it needs permissions.
+set -o errexit -o nounset -o pipefail
+
+readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
+
+_main() {
+  if ! security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+    echo "Run \`mise run signing\` first: without a stable signature the permissions reset on every build." >&2
+    exit 1
+  fi
+  scripts/nailgun-app
+  scripts/nailgun-agent
+  echo "Grant Nailgun.app Accessibility and Input Monitoring, then allow the Automation, Reminders and Location"
+  echo "prompts as they come. Restart it afterwards with \`launchctl kickstart -k gui/$(id -u)/dev.nailgun\`."
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+  open "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
+}
+
+_main "$@"

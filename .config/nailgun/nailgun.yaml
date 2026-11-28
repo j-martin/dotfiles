@@ -1,0 +1,15 @@
+# Settings of the nailgun modules, reloaded when this file changes. Private values, e.g. the Wi-Fi networks, are in
+# ~/.private/nailgun.yaml, whose top level keys win. Every setting is optional, the values below are the defaults.
+
+# Audio: default volume (percent) by output device name, 15 for the others.
+audioVolumes:
+  FiiO USB DAC-E10: 100
+  USB-C to 3.5mm Headphone Jack Adapter: 25
+# Input devices, the first connected one is made the default.
+audioInputPriority:
+  - RØDE VideoMic GO II
+  - Samson Q2U Microphone
+  - MacBook Pro Microphone
+# Seconds between checks of the default input device, and of a muted output while media plays.
+audioInputCheckSeconds: 30
+audioOutputMutedCheckSeconds: 60

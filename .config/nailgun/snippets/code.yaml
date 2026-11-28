@@ -1,0 +1,7 @@
+# Code templates, each one a file in `code/`, see `AGENTS.md`.
+
+name: Code
+aliases: []
+prefix: ""
+suffix: "  "
+snippets: []

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>nailgun</string>
+  <key>CFBundleIdentifier</key>
+  <string>dev.nailgun</string>
+  <key>CFBundleName</key>
+  <string>Nailgun</string>
+  <key>CFBundleDisplayName</key>
+  <string>Nailgun</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleVersion</key>
+  <string>1</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Nailgun scripts browsers, Finder, iTerm2, Messages and media apps for its hotkeys.</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Nailgun syncs pull requests, Jira issues and Slack to-dos to Reminders.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>Nailgun syncs pull requests, Jira issues and Slack to-dos to Reminders.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Nailgun reads the Wi-Fi network name to turn Tailscale on or off.</string>
+  <key>NSLocationUsageDescription</key>
+  <string>Nailgun reads the Wi-Fi network name to turn Tailscale on or off.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>Web links</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>http</string>
+        <string>https</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>
