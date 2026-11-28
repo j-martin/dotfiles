@@ -1,0 +1,112 @@
+import Foundation
+import NailgunCore
+
+/// Runs `herdr-app` and `hc`, which block: only call it off the main thread.
+final class HerdrClient {
+  private let log: (String, String) -> Void
+
+  private static let summariesFile = Paths.expand("~/.config/herdr-app/shared.json")
+  private static let summariesKey = "jm-pane.summaries"
+
+  /// `log` receives a message and its level.
+  init(log: @escaping (String, String) -> Void) {
+    self.log = log
+  }
+
+  /// Runs `program` with `arguments` and returns its output, nil and logged when it fails.
+  func run(_ program: String, _ arguments: [String]) -> String? {
+    do {
+      return String(decoding: try Shell.run(program, arguments), as: UTF8.self)
+    } catch {
+      log("\(error)", "error")
+      return nil
+    }
+  }
+
+  private func decode<T: Decodable>(_ type: T.Type, _ program: String, _ arguments: [String]) -> T? {
+    guard let output = run(program, arguments) else {
+      return nil
+    }
+    do {
+      return try JSONDecoder().decode(type, from: Data(output.utf8))
+    } catch {
+      log("Could not decode \(program) \(arguments.joined(separator: " ")): \(error)", "error")
+      return nil
+    }
+  }
+
+  /// Runs `herdr-app do <command> <flags>`.
+  @discardableResult
+  func doCommand(_ command: String, flags: [String] = []) -> String? {
+    return run("herdr-app", ["do", command] + flags)
+  }
+
+  /// Runs `herdr-app do <command> <json>`, nil values of `arguments` left out.
+  @discardableResult
+  func doCommand(_ command: String, arguments: [String: Any?]) -> String? {
+    let object = arguments.compactMapValues { $0 }
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
+      return nil
+    }
+    return run("herdr-app", ["do", command, String(decoding: data, as: UTF8.self)])
+  }
+
+  /// Returns the `herdr-app ls` layout.
+  func layout() -> HerdrLayout? {
+    return decode(HerdrLayout.self, "herdr-app", ["ls"])
+  }
+
+  /// Returns the `herdr-app status` output.
+  func status() -> HerdrStatus? {
+    return decode(HerdrStatus.self, "herdr-app", ["status"])
+  }
+
+  /// Returns the terminals of `hc ls --json`.
+  func hcTerminals() -> [HcTerminal]? {
+    return decode(HcList.self, "hc", ["ls", "--json"])?.terminals
+  }
+
+  /// Returns the details of the terminal at `address`.
+  func details(_ address: String) -> HcDetails? {
+    return decode(HcDetails.self, "hc", ["get", address, "--json"])
+  }
+
+  /// Returns the working directory of the focused Herdr terminal.
+  func focusedCwd() -> String? {
+    guard let pane = status()?.focusedPane, let layout = layout(),
+      let terminal = HerdrFinder.findPane(layout, pane: pane)
+    else {
+      return nil
+    }
+    return details(terminal.terminal)?.liveCwd
+  }
+
+  /// Returns when each agent terminal of `layout` was created by address.
+  func createdTimes(_ layout: HerdrLayout, patterns: [String]) -> [String: Int] {
+    var created: [String: Int] = [:]
+    for terminal in layout.terminals where terminal.pane != nil && HerdrFinder.isAgent(terminal.app, patterns: patterns)
+    {
+      created[terminal.terminal] = details(terminal.terminal)?.createdMs ?? 0
+    }
+    return created
+  }
+
+  /// Returns the live folder, then the start folder when another, of each terminal of `layout` by address.
+  func terminalFolders(_ layout: HerdrLayout) -> [String: [String]] {
+    var folders: [String: [String]] = [:]
+    for terminal in layout.terminals {
+      folders[terminal.terminal] = details(terminal.terminal)?.folders ?? []
+    }
+    return folders
+  }
+
+  /// Returns every agent's session summary by terminal address, published by the `jm-pane` Herdr mod.
+  func summaries() -> [String: String] {
+    guard let data = FileManager.default.contents(atPath: Self.summariesFile),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else {
+      return [:]
+    }
+    return object[Self.summariesKey] as? [String: String] ?? [:]
+  }
+}

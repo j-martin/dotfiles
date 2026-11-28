@@ -1,0 +1,100 @@
+import Foundation
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct AudioMediaTests {
+  @Test func resumesTheOnlyPausedPlayer() {
+    #expect(MediaPlayback.resumeChoice([.brave]) == .brave)
+  }
+
+  @Test func resumesMusicWhenItWasTheOnlyPausedPlayer() {
+    #expect(MediaPlayback.resumeChoice([.music]) == .music)
+  }
+
+  @Test func resumesTheOtherPlayerWhenMusicWasPausedWithIt() {
+    #expect(MediaPlayback.resumeChoice([.music, .brave]) == .brave)
+  }
+
+  @Test func prefersTheNowPlayingSessionOverOtherPlayers() {
+    #expect(MediaPlayback.resumeChoice([.brave, .spotify, .nowPlaying]) == .nowPlaying)
+  }
+
+  @Test func resumesNothingWhenNothingWasPaused() {
+    #expect(MediaPlayback.resumeChoice([]) == nil)
+  }
+
+  @Test func decodesTheNowPlayingSession() {
+    let json = Data(#"{"playing":true,"bundleIdentifier":"com.brave.Browser","title":"x"}"#.utf8)
+    #expect(
+      MediaPlayback.decodeNowPlaying(json)
+        == NowPlaying(playing: true, bundleIdentifier: "com.brave.Browser", title: "x"))
+  }
+
+  @Test func decodesNothingPlayingAsNil() {
+    #expect(MediaPlayback.decodeNowPlaying(Data("null".utf8)) == nil)
+    #expect(MediaPlayback.decodeNowPlaying(Data("not json".utf8)) == nil)
+  }
+
+  @Test func pausesAnotherAppThroughTheNowPlayingSession() {
+    let current = NowPlaying(playing: true, bundleIdentifier: "com.apple.Safari")
+    #expect(MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+  }
+
+  @Test func leavesMusicAndSpotifyToTheirOwnPause() {
+    let current = NowPlaying(playing: true, bundleIdentifier: "com.spotify.client")
+    #expect(!MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+  }
+
+  @Test func leavesBraveToItsTabsWhenTheyWerePaused() {
+    let current = NowPlaying(playing: true, bundleIdentifier: "com.brave.Browser")
+    #expect(!MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: true))
+    #expect(MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+  }
+
+  @Test func doesNotPauseASessionThatIsNotPlaying() {
+    #expect(!MediaPlayback.shouldPauseNowPlaying(NowPlaying(playing: false), braveWasReachable: false))
+    #expect(!MediaPlayback.shouldPauseNowPlaying(nil, braveWasReachable: false))
+  }
+
+  @Test func resumesTheNowPlayingSessionOrMusicWithoutAPausedPlayer() {
+    #expect(MediaPlayback.sourceToResume(nil, current: NowPlaying(bundleIdentifier: "x")) == .nowPlaying)
+    #expect(MediaPlayback.sourceToResume(nil, current: nil) == .music)
+    #expect(MediaPlayback.sourceToResume(.brave, current: nil) == .brave)
+  }
+
+  @Test func scriptsCarryThePauseID() {
+    #expect(MediaPlayback.pauseScript(id: "42").contains("dataset.nailgunPaused = '42'"))
+    #expect(MediaPlayback.playScript(id: "42").contains("=== '42'"))
+  }
+
+  @Test func raisesTheVolumeRoundingUp() {
+    #expect(AudioPolicy.volumeChange(current: 20.2, by: 5) == .set(26))
+  }
+
+  @Test func mutesAtOrBelowZero() {
+    #expect(AudioPolicy.volumeChange(current: 3, by: -5) == .mute)
+    #expect(AudioPolicy.volumeChange(current: 50, by: -100) == .mute)
+  }
+
+  @Test func capsTheVolumeAtOneHundred() {
+    #expect(AudioPolicy.volumeChange(current: 98, by: 5) == .set(100))
+  }
+
+  @Test func usesTheConfiguredVolumeOrTheFallback() {
+    #expect(AudioPolicy.defaultVolume(of: "DAC", volumes: ["DAC": 100]) == 100)
+    #expect(AudioPolicy.defaultVolume(of: "Other", volumes: ["DAC": 100]) == 15)
+  }
+
+  @Test func keepsTheConnectedDevicesInPriorityOrder() {
+    #expect(
+      AudioPolicy.connected(priority: ["A", "B", "C"], available: ["C", "A", "Z"]) == ["A", "C"])
+  }
+
+  @Test func detectsASilencedOutput() {
+    #expect(AudioPolicy.isSilenced(muted: true, volume: 50))
+    #expect(AudioPolicy.isSilenced(muted: false, volume: 0))
+    #expect(!AudioPolicy.isSilenced(muted: false, volume: nil))
+    #expect(!AudioPolicy.isSilenced(muted: false, volume: 10))
+  }
+}

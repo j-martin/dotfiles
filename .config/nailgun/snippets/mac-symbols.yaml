@@ -1,0 +1,78 @@
+# Imported from the Alfred 'Mac symbols' snippets folder, with its keyword prefix and suffix.
+
+name: Mac symbols
+aliases:
+  - keys
+  - keyboard
+prefix: "!!"
+suffix: ""
+snippets:
+  - trigger: ctrl
+    description: Control
+    text: '⌃'
+  - trigger: pgdn
+    description: Page Down
+    text: '⇟'
+  - trigger: pgup
+    description: Page Up
+    text: '⇞'
+  - trigger: alt
+    description: alt / option
+    text: '⌥'
+  - trigger: caps lock
+    description: caps lock
+    text: '⇪'
+  - trigger: cmd
+    description: command
+    text: '⌘'
+  - trigger: del
+    description: delete / backspace
+    text: '⌫'
+  - trigger: delf
+    description: delete forward
+    text: '⌦'
+  - trigger: down
+    description: down
+    text: '↓'
+  - trigger: eject
+    description: eject
+    text: '⏏'
+  - trigger: end
+    description: end
+    text: ' ↘'
+  - trigger: enter
+    description: enter
+    text: '⌅'
+  - trigger: esc
+    description: escape / power
+    text: '⎋'
+  - trigger: home
+    description: home
+    text: '↖'
+  - trigger: left
+    description: left
+    text: '←'
+  - trigger: return
+    description: return
+    text: '↩'
+  - trigger: right
+    description: right
+    text: '→'
+  - trigger: shift
+    description: shift
+    text: '⇧'
+  - trigger: space
+    description: space
+    text: '␣'
+  - trigger: tab
+    description: tab
+    text: '↹'
+  - trigger: tableft
+    description: tab left / shift tab
+    text: '⇤'
+  - trigger: tabright
+    description: tab right
+    text: '⇥'
+  - trigger: up
+    description: up
+    text: '↑'

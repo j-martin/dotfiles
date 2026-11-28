@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Creates the self-signed code signing identity `nailgun` in the login keychain, so `mise run app` signs Nailgun.app
+# with the same identity on every build and macOS keeps its Accessibility, Automation and other permissions.
+# Trusting the certificate asks for the login password.
+set -o errexit -o nounset -o pipefail
+
+readonly IDENTITY="nailgun"
+readonly KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
+
+_main() {
+  if security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+    echo "The ${IDENTITY} code signing identity already exists."
+    return
+  fi
+  local directory
+  directory="$(mktemp -d)"
+  trap 'rm -rf "${directory}"' EXIT
+  cat > "${directory}/openssl.cnf" << CONFIG
+[req]
+distinguished_name = name
+x509_extensions = extensions
+prompt = no
+[name]
+CN = ${IDENTITY}
+[extensions]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature
+extendedKeyUsage = critical, codeSigning
+CONFIG
+  /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "${directory}/openssl.cnf" \
+    -keyout "${directory}/key.pem" -out "${directory}/cert.pem"
+  /usr/bin/openssl pkcs12 -export -inkey "${directory}/key.pem" -in "${directory}/cert.pem" \
+    -out "${directory}/identity.p12" -passout pass:nailgun
+  security import "${directory}/identity.p12" -k "${KEYCHAIN}" -P nailgun -T /usr/bin/codesign
+  echo "Trusting the certificate for code signing, macOS asks for your password."
+  security add-trusted-cert -r trustRoot -p codeSign -k "${KEYCHAIN}" "${directory}/cert.pem"
+  security find-identity -v -p codesigning | grep "\"${IDENTITY}\""
+}
+
+_main "$@"

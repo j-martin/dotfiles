@@ -1,0 +1,48 @@
+# Imported from the Alfred 'markdown' snippets folder, with its keyword prefix and suffix.
+
+name: Markdown
+aliases:
+  - md
+prefix: "m"
+suffix: "  "
+snippets:
+  - trigger: diff
+    description: Code - Diff
+    text: |-
+      ```diff
+      {clipboard}
+      ```
+  - trigger: l
+    description: Link
+    text: '[{cursor}]({clipboard})'
+  - trigger: m-note
+    description: Markdown Notes
+    text: "> [!NOTE]  \n> "
+  - description: Markdown Blocks
+    text: "> [!NOTE]  \n> \n\n> [!TIP]\n> \n\n> [!IMPORTANT]  \n> \n\n> [!WARNING]  \n> \n\n> [!CAUTION]\n> "
+  - description: Markdown Expand
+    text: |-
+      <details>
+        <summary>Expand</summary>
+
+      ```
+      {clipboard}
+      ```
+
+      </details>
+  - trigger: q
+    description: Quote
+    text: '{clipboard:quote}'
+  - trigger: '1'
+    description: Code - Single
+    text: '`{clipboard}`'
+  - trigger: '3'
+    description: Code - Triple
+    text: |-
+      ```
+      {clipboard}
+      ```
+  - description: LGTM - I have no idea what I am doing
+    text: |-
+      LGTM
+      ![](https://i.kym-cdn.com/entries/icons/original/000/008/342/ihave.jpg)

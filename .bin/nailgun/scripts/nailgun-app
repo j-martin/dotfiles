@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Assembles ~/Applications/Nailgun.app around the release binary, signs it with the `nailgun` identity (see
+# `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, points ~/bin/nailgun at its binary, and restarts the LaunchAgent.
+set -o errexit -o nounset -o pipefail
+
+readonly APP="${HOME}/Applications/Nailgun.app"
+readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
+
+_main() {
+  local binary
+  binary="$(swift build --configuration release --show-bin-path)/nailgun"
+  mkdir -p "${APP}/Contents/MacOS"
+  install -m 0644 App/Info.plist "${APP}/Contents/Info.plist"
+  install -m 0755 "${binary}" "${APP}/Contents/MacOS/nailgun"
+  if security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+    codesign --force --sign "${IDENTITY}" --identifier dev.nailgun "${APP}"
+  else
+    echo "No ${IDENTITY} code signing identity, signing ad hoc: permissions reset on every build." >&2
+    echo "Run \`mise run signing\` once to create it." >&2
+    codesign --force --sign - --identifier dev.nailgun "${APP}"
+  fi
+  mkdir -p "${HOME}/bin"
+  ln -sf "${APP}/Contents/MacOS/nailgun" "${HOME}/bin/nailgun"
+  /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${APP}"
+  if launchctl print "gui/$(id -u)/dev.nailgun" > /dev/null 2>&1; then
+    launchctl kickstart -k "gui/$(id -u)/dev.nailgun"
+  fi
+}
+
+_main "$@"

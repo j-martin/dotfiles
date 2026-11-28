@@ -1,0 +1,227 @@
+import Foundation
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct PromptTests {
+  @Test func rowsOfferTheTypedTextAfterTheMatchingChoices() {
+    let prompt = SnippetPrompt(
+      name: "repo", choices: [SnippetChoice(text: "nailgun"), SnippetChoice(text: "dotfiles")])
+    #expect(SnippetPrompts.rows(prompt, query: "nail").map(\.text) == ["nailgun", "nail"])
+  }
+
+  @Test func rowsDoNotOfferTheTypedTextWhenAChoiceIsExactlyIt() {
+    let prompt = SnippetPrompt(name: "repo", choices: [SnippetChoice(text: "dotfiles")])
+    #expect(SnippetPrompts.rows(prompt, query: "dotfiles").map(\.text) == ["dotfiles"])
+  }
+
+  @Test func rowsOfAStrictPromptOnlyOfferChoices() {
+    let prompt = SnippetPrompt(name: "format", choices: [SnippetChoice(text: "URL")], strict: true)
+    #expect(SnippetPrompts.rows(prompt, query: "x").isEmpty)
+  }
+
+  @Test func rowsOfAPromptWithoutChoicesOfferTheTypedTextEvenEmpty() {
+    #expect(SnippetPrompts.rows(SnippetPrompt(name: "number"), query: "").map(\.text) == [""])
+  }
+
+  @Test func fillReplacesThePlaceholdersAndKeepsUnknownOnes() {
+    #expect(
+      SnippetPrompts.fill("{{ repo }}#{{number}} {{ .Values.x }} {{ other }}", values: ["repo": "a/b", "number": "1"])
+        == "a/b#1 {{ .Values.x }} {{ other }}")
+  }
+
+  @Test func textKeepsThePlaceholdersOfASnippetWithoutPrompts() {
+    #expect(SnippetPrompts.text(of: Snippet(text: "{{ repo }}"), values: ["repo": "x"]) == "{{ repo }}")
+  }
+
+  @Test func answerFillsAChoiceTemplateWithThePreviousAnswers() {
+    let choice = SnippetChoice(text: "URL", value: "https://github.com/{{ repo }}/pull/{{ number }}")
+    #expect(SnippetPrompts.answer(choice, values: ["repo": "a/b", "number": "3"]) == "https://github.com/a/b/pull/3")
+  }
+
+  @Test func placeholderCountsThePrompts() {
+    let prompt = SnippetPrompt(name: "repo", label: "Repository")
+    #expect(SnippetPrompts.placeholder(prompt, index: 1, count: 2) == "Repository (1/2)")
+    #expect(SnippetPrompts.placeholder(prompt, index: 1, count: 1) == "Repository")
+  }
+}
+
+@Suite struct LoaderTests {
+  @Test func parsesAGroup() throws {
+    let yaml = """
+      name: GitHub
+      aliases: [gh]
+      prefix: gh
+      suffix: sentence
+      snippets:
+        - {trigger: lgtm, text: Looks good, suffix: [" ", "."]}
+        - text: |-
+            a
+            b
+      """
+    let (group, errors) = try SnippetLoader.parse(yaml, source: "github.yaml")
+    #expect(errors.isEmpty)
+    #expect(
+      group.name == "GitHub" && group.aliases == ["gh"] && group.prefix == "gh" && group.suffix == .one("sentence"))
+    #expect(
+      group.snippets == [
+        Snippet(trigger: "lgtm", text: "Looks good", suffix: .any([" ", "."])), Snippet(text: "a\nb"),
+      ])
+  }
+
+  @Test func namesAListAfterItsFile() throws {
+    let (group, _) = try SnippetLoader.parse("- {text: a}", source: "/x/github-coworkers.yaml")
+    #expect(group.name == "Github Coworkers")
+  }
+
+  @Test func readsGeneratedJson() throws {
+    let (group, errors) = try SnippetLoader.parse(
+      #"{"name": "Email", "snippets": [{"description": "A", "text": "a@b.c"}]}"#, source: "e.json")
+    #expect(errors.isEmpty && group.name == "Email" && group.snippets == [Snippet(text: "a@b.c", description: "A")])
+  }
+
+  @Test func reportsInvalidSnippetsAndKeepsTheValidOnes() throws {
+    let (group, errors) = try SnippetLoader.parse(
+      "- {text: a}\n- {description: no text}\n- {text: ''}\n", source: "s.yaml")
+    #expect(group.snippets.map(\.text) == ["a"])
+    #expect(errors.count == 2)
+  }
+
+  @Test func reportsContentThatIsNeitherAGroupNorAList() throws {
+    #expect(try SnippetLoader.parse("just text", source: "s.yaml").1.count == 1)
+  }
+
+  @Test func loadsDirectoriesInOrderWithFileSnippets() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root + "/code", withIntermediateDirectories: true)
+    try "name: Code\nsnippets: []\n".write(toFile: root + "/code.yaml", atomically: true, encoding: .utf8)
+    try "#!/bin/sh\n# {\"trigger\":\"hsh\"}\necho\n".write(
+      toFile: root + "/code/a.sh", atomically: true, encoding: .utf8)
+    try "- {text: b}\n".write(toFile: root + "/b.yml", atomically: true, encoding: .utf8)
+    try "ignored".write(toFile: root + "/notes.txt", atomically: true, encoding: .utf8)
+    let loaded = SnippetLoader.load(directories: [root, root + "/missing"])
+    #expect(loaded.errors.isEmpty)
+    #expect(loaded.groups.map(\.name) == ["B", "Code"])
+    #expect(loaded.groups[1].snippets == [Snippet(trigger: "hsh", text: "#!/bin/sh\necho\n")])
+  }
+}
+
+@Suite struct WriterTests {
+  private let tricky = [
+    "plain text", "yes", "123", "a: b", "# not a comment", "it's \"quoted\"", "trailing ", " leading",
+    "multi\nline", "multi\nline\n", "two\nnewlines\n\n", "\nstarts with a newline", "tab\there", "emoji 🙂",
+    "{cursor}", "back\\slash", "[brackets], {braces}", "line with trailing \nspace", "  indented\nblock", "",
+  ]
+
+  @Test func listDocumentRoundTripsTrickyTexts() throws {
+    let snippets = tricky.filter { !$0.isEmpty }.map { Snippet(trigger: $0, text: $0, description: $0) }
+    let yaml = try SnippetWriter.listDocument(snippets)
+    #expect(try SnippetLoader.parse(yaml, source: "x.yaml").0.snippets == snippets)
+  }
+
+  @Test func keepsEmojisAsTyped() throws {
+    #expect(try SnippetWriter.listDocument([Snippet(text: "🙂")]).contains("🙂"))
+  }
+
+  @Test func documentRoundTripsAGroupWithPrompts() throws {
+    let group = SnippetGroup(
+      name: "GitHub", aliases: ["gh"], prefix: "gh", suffix: .any([" ", "."]),
+      snippets: [
+        Snippet(
+          trigger: "pr", text: "{{ format }}",
+          prompts: [
+            SnippetPrompt(name: "repo", label: "Repository, owner/name"),
+            SnippetPrompt(
+              name: "format",
+              choices: [
+                SnippetChoice(text: "URL", value: "https://x/{{ repo }}\nsecond line"), SnippetChoice(text: "Raw"),
+              ],
+              strict: true),
+          ], description: "Pull request", prefix: "", skipVocabulary: true)
+      ])
+    let yaml = try SnippetWriter.document(group)
+    #expect(try SnippetLoader.parse(yaml, source: "x.yaml").0 == group)
+  }
+
+  @Test func appendAddsToAListAndCreatesMissingFiles() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let path = root + "/private/new.yaml"
+    try SnippetWriter.append(Snippet(text: "first"), to: path)
+    try SnippetWriter.append(Snippet(text: "second\nline", description: "Second"), to: path)
+    #expect(try SnippetLoader.loadFile(path: path).0.snippets.map(\.text) == ["first", "second\nline"])
+  }
+
+  @Test func appendRefusesAGroupFile() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    try "name: A\nsnippets: []\n".write(toFile: root + "/a.yaml", atomically: true, encoding: .utf8)
+    #expect(throws: SnippetWriter.WriteError.self) {
+      try SnippetWriter.append(Snippet(text: "x"), to: root + "/a.yaml")
+    }
+    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml") == [root + "/new.yaml"])
+  }
+}
+
+@Suite struct TsvTests {
+  @Test func parsesTheTextTriggerAndDescription() {
+    let (snippets, errors) = TsvSnippets.parse("a\\nb\tt\td\r\n\nonly text\n\tno text\na\tb\tc\td\n", source: "x.tsv")
+    #expect(snippets == [Snippet(trigger: "t", text: "a\nb", description: "d"), Snippet(text: "only text")])
+    #expect(errors == ["x.tsv:4: snippet has no text", "x.tsv:5: expected at most 3 tab separated fields"])
+  }
+}
+
+@Suite struct VocabularyTests {
+  private let snippets = [
+    Snippet(trigger: ":)", text: "🙂", description: "smiling emoji"),
+    Snippet(trigger: ":x:", text: "x"),
+    Snippet(trigger: ":s:", text: "s", description: "skipped", skipVocabulary: true),
+  ]
+
+  @Test func buildsWordsFromDescribedSnippets() {
+    let document = Vocabulary.build(existing: nil, snippets: snippets, now: "2026-01-01T00:00:00Z")
+    let words = document["customWords"] as? [[String: Any]]
+    #expect(words?.count == 1)
+    #expect(words?.first?["word"] as? String == "smiling emoji")
+    #expect(words?.first?["isEnabled"] as? Bool == true)
+  }
+
+  @Test func keepsTheCreationDateEnabledStateAndOtherFields() {
+    let existing: [String: Any] = [
+      "exportedAt": "x",
+      "customWords": [["word": "smiling emoji", "replacement": "🙂", "isEnabled": false, "createdAt": "old"]],
+    ]
+    let document = Vocabulary.build(existing: existing, snippets: snippets, now: "new")
+    let word = (document["customWords"] as? [[String: Any]])?.first
+    #expect(word?["createdAt"] as? String == "old" && word?["isEnabled"] as? Bool == false)
+    #expect(document["exportedAt"] as? String == "x")
+    #expect(!Vocabulary.hasChanged(existing: existing, updated: document))
+    #expect(Vocabulary.hasChanged(existing: nil, updated: document))
+  }
+
+  @Test func encodesKeysInAStableOrderWithEscapes() {
+    let encoded = Vocabulary.encode(["version": 1, "schema": "s", "customWords": [["word": "a\"\\\n"]]])
+    #expect(
+      encoded
+        == "{\n  \"schema\": \"s\",\n  \"version\": 1,\n  \"customWords\": [\n    {\n      \"word\": \"a\\\"\\\\\\n\"\n    }\n  ]\n}\n"
+    )
+  }
+}
+
+@Suite struct VocabularyErrorTests {
+  @Test func reportsMissingDescriptionsAndDuplicates() {
+    let errors = Vocabulary.errors(
+      [
+        Snippet(trigger: ":a:", text: "a", description: "a emoji", aliases: [":b:"]),
+        Snippet(trigger: ":b:", text: "b", description: "a emoji"),
+        Snippet(trigger: ":c:", text: "c"),
+      ], source: "emojis.yaml")
+    #expect(
+      errors == [
+        "emojis.yaml: duplicate trigger :b:", "emojis.yaml: duplicate description a emoji",
+        "emojis.yaml: snippet 3 needs a trigger and a description",
+      ])
+  }
+}

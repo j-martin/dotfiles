@@ -1,0 +1,134 @@
+// Syncs the Jira issues matching a JQL query to macOS Reminders.
+//
+// By default, the unresolved issues assigned to me, except those in Inbox or Backlog not updated in
+// the last 2 weeks. Jira is queried with the REST API using the "url"
+// (e.g. https://example.atlassian.net), "username" and "password" (API token) entries of the "jira"
+// keyring service, e.g. `keyring get jira password`.
+//
+// Each reminder note starts with the marker and the issue URL, which identifies it,
+// e.g. "jira-reminders <https://example.atlassian.net/browse/ABC-1>". Reminders without the
+// marker are never changed. A reminder is created when an issue matches, completed once it no
+// longer matches, and reopened when it matches again. Its title, which includes the Jira status,
+// is updated when the issue changes.
+//
+// Reminders completed because their issue no longer matches get a note line, see autoCompleted.
+// A matching issue whose reminders are all completed without that line is transitioned to Done,
+// and one whose open reminder title ends with a standalone "p" is transitioned to In Progress.
+import EventKit
+import Foundation
+import NailgunCore
+
+/// `nailgun sync jira`.
+enum JiraSync {
+  static let usage = """
+    Usage: nailgun sync jira [options]
+      -dry-run
+        \tprint the changes without applying them
+      -jql string
+        \tJQL query for the issues to remind (default "\(JiraReminders.defaultJQL)")
+      -list string
+        \tReminders list, the default list (or \(JiraReminders.fallbackList) without one) when empty
+    """
+
+  /// Runs the sync with `arguments`, logging the error and exiting with 1 when it fails.
+  static func run(_ arguments: [String]) {
+    do {
+      try sync(arguments)
+    } catch {
+      log("\(error)")
+      exit(1)
+    }
+  }
+
+  /// Returns the options parsed from `arguments`, exiting with 2 on unknown or invalid ones like Go's `flag` package.
+  static func parseOptions(_ arguments: [String]) -> Options {
+    if arguments.contains(where: { ["-h", "-help", "--h", "--help"].contains($0) }) {
+      FileHandle.standardError.write(Data((usage + "\n").utf8))
+      exit(0)
+    }
+    let options: Options
+    do {
+      options = try Options(arguments, boolean: ["dry-run"])
+    } catch {
+      fail("\(error)\n\(usage)", code: 2)
+    }
+    if let unknown = Set(options.values.keys).union(options.flags).subtracting(["list", "jql", "dry-run"]).first {
+      fail("flag provided but not defined: -\(unknown)\n\(usage)", code: 2)
+    }
+    return options
+  }
+
+  /// Logs `message` like Go's `log`, which adds no line feed when it already ends with one, e.g. a Jira summary.
+  static func logLine(_ message: String) {
+    log(message.hasSuffix("\n") ? String(message.dropLast()) : message)
+  }
+
+  /// Syncs the issues to the reminders, throwing the transition and update errors together.
+  static func sync(_ arguments: [String]) throws {
+    let options = parseOptions(arguments)
+    let list = options.value("list")
+    let jql = options.value("jql", default: JiraReminders.defaultJQL)
+    let dryRun = options.flag("dry-run")
+
+    let client = try JiraClient.fromKeyring(
+      get: { try Keyring.get(service: $0, account: $1) },
+      send: { try HTTP.request($0, $1, headers: $2, json: $3) })
+    var issues: [JiraIssue]
+    do {
+      issues = try client.search(jql)
+    } catch {
+      throw JiraError("failed to search issues: \(error)")
+    }
+
+    let store: EKEventStore
+    let reminders: [ReminderItem]
+    do {
+      store = try RemindersCommand.authorizedStore()
+      reminders = try RemindersCommand.fetch(JiraReminders.query(list: list), store: store)
+    } catch {
+      throw JiraError("failed to read reminders: \(error)")
+    }
+
+    let requests = JiraReminders.planTransitions(baseURL: client.baseURL, issues: issues, reminders: reminders)
+    var errors: [String] = []
+    for request in requests {
+      log("transition: \(JiraReminders.issueURL(baseURL: client.baseURL, key: request.key)) to \(request.target)")
+      if dryRun {
+        continue
+      }
+      do {
+        try client.transition(request.key, to: request.target)
+      } catch {
+        errors.append("failed to transition \(request.key) to \(request.target): \(error)")
+      }
+    }
+    if !requests.isEmpty && !dryRun {
+      do {
+        issues = try client.search(jql)
+      } catch {
+        throw JiraError("failed to search issues after the transitions: \(error)")
+      }
+    }
+
+    let plan = JiraReminders.plan(baseURL: client.baseURL, issues: issues, reminders: reminders)
+    for created in plan.create {
+      logLine("create: \(created.url) \(created.title)")
+    }
+    for renamed in plan.rename {
+      logLine("rename: \(renamed.url) \(renamed.title)")
+    }
+    log(
+      "\(issues.count) matching, \(plan.create.count) created, \(plan.complete.count) completed, "
+        + "\(plan.reopen.count) reopened, \(plan.rename.count) renamed")
+    if !dryRun && !plan.isEmpty {
+      do {
+        try RemindersCommand.apply(plan.changes(list: list), store: store)
+      } catch {
+        errors.append("failed to update reminders: \(error)")
+      }
+    }
+    if !errors.isEmpty {
+      throw JiraError(errors.joined(separator: "\n"))
+    }
+  }
+}

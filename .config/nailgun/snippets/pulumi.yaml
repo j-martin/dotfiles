@@ -1,0 +1,10 @@
+# Imported from the Alfred 'Pulumi' snippets folder, with its keyword prefix and suffix.
+
+name: Pulumi
+prefix: ""
+suffix: ""
+snippets:
+  - description: Pulumi - Parent with Alias
+    text: "      {\n        parent: this,\n        aliases: [\n          {\n            parent: pulumi.rootStackResource,\n          }\n        ]\n      }"
+  - description: Pulumi - Standard Deps
+    text: "      {\n        parent: this,\n        dependsOn: [cluster],\n      }\n"

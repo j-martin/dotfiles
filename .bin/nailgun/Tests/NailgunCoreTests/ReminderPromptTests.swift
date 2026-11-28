@@ -1,0 +1,36 @@
+import Foundation
+import Testing
+
+@testable import NailgunCore
+
+private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 27, hour: 6, minute: 0))!
+
+@Suite struct ReminderPromptTests {
+  @Test func previewShowsTheParsedTitleAndDueDate() {
+    let rows = ReminderPrompt.preview(query: "call bob in 30m", contextTitle: nil, hasNotes: false, now: now)
+    #expect(rows == [ReminderPrompt.Row(text: "call bob", subText: "⏰ Tue Oct 27 06:30", noNote: false)])
+  }
+
+  @Test func previewOffersARowWithoutNotesWhenThereWouldBeNotes() {
+    let rows = ReminderPrompt.preview(query: "call bob", contextTitle: "Page", hasNotes: true, now: now)
+    #expect(rows.map(\.subText) == ["No due date   🔗 Page", "No due date   🚫 No note"])
+    #expect(rows.map(\.noNote) == [false, true])
+  }
+
+  @Test func previewNamesAnEmptyTitle() {
+    let rows = ReminderPrompt.preview(query: "", contextTitle: nil, hasNotes: false, now: now)
+    #expect(rows.first?.text == "New reminder")
+  }
+
+  @Test func notesHoldTheSelectionAndTheContext() {
+    let context = ReminderPrompt.describe(title: "Page", url: "https://x", details: ["d"])
+    #expect(context == "Page\nhttps://x\nd")
+    #expect(
+      ReminderPrompt.notes(raw: "a\nb", oneLine: "a b", title: "call", context: context)
+        == "a\nb\n\nPage\nhttps://x\nd")
+  }
+
+  @Test func notesSkipTheSelectionWhenItIsTheTitle() {
+    #expect(ReminderPrompt.notes(raw: "a\nb", oneLine: "a b", title: "a  b", context: nil) == nil)
+  }
+}

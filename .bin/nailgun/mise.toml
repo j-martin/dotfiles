@@ -1,0 +1,41 @@
+[tools]
+gh = "latest"
+swift = "6.4.2"
+
+[tasks.build]
+description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, skipped when up to date"
+alias = "install"
+sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "scripts/nailgun-app"]
+outputs = ["{{env.HOME}}/bin/nailgun"]
+run = ["swift build --configuration release", "scripts/nailgun-app"]
+
+[tasks.test]
+description = "Run the tests"
+run = "swift test"
+
+[tasks.check]
+description = "Check the snippet files of the default config"
+depends = ["build"]
+run = '"$HOME/bin/nailgun" snippets check'
+
+[tasks.fmt]
+description = "Format the Swift sources"
+run = "swift format --in-place --recursive Package.swift Sources Tests"
+
+[tasks.lint]
+description = "Lint the Swift sources"
+run = "swift format lint --strict --recursive Package.swift Sources Tests"
+
+[tasks.signing]
+description = "Create the self-signed `nailgun` code signing identity once, asking for the login password"
+run = "scripts/nailgun-signing"
+
+[tasks.agent]
+description = "Install and load the LaunchAgent running `nailgun daemon --standalone` from Nailgun.app"
+depends = ["build"]
+run = "scripts/nailgun-agent"
+
+[tasks.setup]
+description = "Install Nailgun.app and its LaunchAgent, then open the privacy settings it needs"
+depends = ["build"]
+run = "scripts/nailgun-setup"

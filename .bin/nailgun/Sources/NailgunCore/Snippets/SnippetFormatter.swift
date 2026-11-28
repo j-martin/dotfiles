@@ -1,0 +1,80 @@
+import Foundation
+import Yams
+
+/// Rewrites snippet files in the style of `SnippetWriter`: block mappings and lists, two space indents, keys in a
+/// stable order. The comment block starting the file is kept, and the other full line comments, e.g. commented out
+/// snippets, are kept before the snippet that followed them.
+public enum SnippetFormatter {
+  /// Returns `content` formatted, throwing when it has invalid snippets or does not read back the same.
+  public static func format(_ content: String, source: String) throws -> String {
+    let (group, errors) = try SnippetLoader.parse(content, source: source)
+    if !errors.isEmpty {
+      throw SnippetWriter.WriteError.roundTrip(source + ": " + errors.joined(separator: ", "))
+    }
+    let lines = content.components(separatedBy: "\n")
+    var headerEnd = 0
+    while headerEnd < lines.count && isCommentOrBlank(lines[headerEnd]) {
+      headerEnd += 1
+    }
+    var header = Array(lines[..<headerEnd])
+    while let last = header.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+      header.removeLast()
+    }
+    let (comments, trailing) = itemComments(Array(lines[headerEnd...]))
+    let headerText = header.isEmpty ? "" : header.joined(separator: "\n") + "\n\n"
+    let isList = (try? Yams.compose(yaml: content))??.sequence != nil
+    let body =
+      isList
+      ? try SnippetWriter.listDocument(group.snippets, comments: comments, trailing: trailing)
+      : try SnippetWriter.document(group, comments: comments, trailing: trailing)
+    return headerText + body
+  }
+
+  static func isCommentOrBlank(_ line: String) -> Bool {
+    let trimmed = line.trimmingCharacters(in: .whitespaces)
+    return trimmed.isEmpty || trimmed.hasPrefix("#")
+  }
+
+  /// Returns the full line comments of `lines`, unindented, by the index of the list item they precede, and the ones
+  /// after the last item.
+  static func itemComments(_ lines: [String]) -> ([Int: [String]], [String]) {
+    var comments: [Int: [String]] = [:]
+    var pending: [String] = []
+    var listIndent: Int? = nil
+    var index = -1
+    for line in lines {
+      let indent = line.prefix(while: { $0 == " " }).count
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if trimmed.hasPrefix("#") {
+        pending += expandedComment(trimmed)
+        continue
+      }
+      guard trimmed.hasPrefix("- ") || trimmed == "-" else {
+        continue
+      }
+      if listIndent == nil {
+        listIndent = indent
+      }
+      if indent == listIndent {
+        index += 1
+        if !pending.isEmpty {
+          comments[index] = pending
+          pending = []
+        }
+      }
+    }
+    return (comments, pending)
+  }
+
+  /// Returns a commented out snippet, e.g. `# - {trigger: a, text: A}`, as commented out block lines, any other
+  /// comment as is.
+  static func expandedComment(_ comment: String) -> [String] {
+    let code = String(comment.dropFirst()).trimmingCharacters(in: .whitespaces)
+    guard code.hasPrefix("- {"), let (group, errors) = try? SnippetLoader.parse(code, source: "comment.yaml"),
+      errors.isEmpty, group.snippets.count == 1
+    else {
+      return [comment]
+    }
+    return SnippetWriter.item(group.snippets[0]).components(separatedBy: "\n").map { "# " + $0 }
+  }
+}
