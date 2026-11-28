@@ -1,6 +1,6 @@
 // Opens the file named by the focused terminal's selection, see paths.js for what it recognizes:
 // cmd-o (mod.open:jm-open-file), the jm-menu right-click item "Open file", and cmd-click on what
-// Herdr doesn't detect as a link, like bare filenames: Hammerspoon's apps/herdr.lua touches
+// Herdr doesn't detect as a link, like bare filenames: nailgun's Herdr module touches
 // ~/.cache/herdr-cmd-click, double-clicks the word, then presses cmd-o; that run stays quiet.
 // Other cmd-clicks go through link.js. The selected word is tried first, then its whole line.
 
