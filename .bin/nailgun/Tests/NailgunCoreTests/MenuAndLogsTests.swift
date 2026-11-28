@@ -92,4 +92,14 @@ import Testing
     try ClipboardHistory(entries: [entry], size: 5).write(path: path)
     #expect(ClipboardHistory.read(path: path, size: 5).entries == [entry])
   }
+
+  @Test func savesRedactedEntriesWithoutTheirTextAndPlainOnesWithoutTheFlag() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".yaml").path
+    let date = Date(timeIntervalSince1970: 1_795_892_400)
+    let entries = [ClipboardEntry.redacted(date: date, app: "x"), ClipboardEntry(text: "a", date: date)]
+    try ClipboardHistory(entries: entries, size: 5).write(path: path)
+    let saved = try String(contentsOfFile: path, encoding: .utf8)
+    #expect(saved.components(separatedBy: "redacted:").count == 2)
+    #expect(ClipboardHistory.read(path: path, size: 5).entries == entries)
+  }
 }

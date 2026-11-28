@@ -1,13 +1,21 @@
 # TODO
 
-This is a list of feature/task I want claude or copilot to do. Mark them as complete when they are done.
+## Instructions
 
-- [x] All hammerspoon config has been ported to Nailgun. It now entirely replaces hammerspoon and all the hammerspoon config has been removed.
-- [x] Fully replace ~/.bin/activity-hours/main.go
-- [x] Once Hammerspoon is gone, ~/.private/hammerspoon.lua can be deleted.
-- [x] All `hs.**` refs in config or swift code are removed or replaced.
-- [ ] If copied content is not persisted on disk because it is from 1password (or other), still show it in the list, but as REDACTED.
-- [ ] Where possible all jxa, osacript is removed with native macos api calls.
-- [ ] Go through all ported code make sure it is as effecient as possible.
+This is a list of features and tasks I want Claude or Copilot to do.
+
+- Mark them as complete when they are done.
+- Create a commit per task.
+- Spell and grammar check this file.
+
+## Tasks
+
+- [x] All Hammerspoon config has been ported to Nailgun. It now entirely replaces Hammerspoon, and all the Hammerspoon config has been removed.
+- [x] Fully replace `~/.bin/activity-hours/main.go`.
+- [x] Once Hammerspoon is gone, `~/.private/hammerspoon.lua` can be deleted.
+- [x] All `hs.**` references in config or Swift code are removed or replaced.
+- [x] If copied content is not persisted on disk because it is from 1Password (or another app), still show it in the list, but as REDACTED.
+- [ ] Where possible, replace all JXA and `osascript` calls with native macOS API calls.
+- [ ] Go through all ported code and make sure it is as efficient as possible.
   - [ ] The snippet expander logic in particular. Should we use a trie?
-- [ ] Add a `nailgun restart` command to restart the daemon
+- [ ] Add a `nailgun reload` command which recompiles and restarts the daemon.

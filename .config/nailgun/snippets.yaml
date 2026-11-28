@@ -40,8 +40,8 @@ clipboard:
   retentionDays: 7
   size: 1000
   path: ~/.local/share/nailgun/clipboard.yaml
-  # Never recorded, nor the copies marked concealed or transient (http://nspasteboard.org). Entries of these apps
-  # already in the history are removed.
+  # Shown as REDACTED, without their text, like the copies marked concealed (http://nspasteboard.org); copies marked
+  # transient are left out. Entries of these apps already in the history with their text are removed.
   exceptions:
     # Copies made while one of these apps is frontmost.
     apps:

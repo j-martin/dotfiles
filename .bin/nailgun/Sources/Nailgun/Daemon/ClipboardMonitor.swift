@@ -48,13 +48,22 @@ final class ClipboardMonitor {
     }
     let types = (pasteboard.types ?? []).map(\.rawValue)
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    if ClipboardHistory.isIgnored(types: types, app: app, exceptions: config.exceptions) {
+    let entry: ClipboardEntry
+    switch ClipboardHistory.decision(types: types, app: app, exceptions: config.exceptions) {
+    case .skip:
       return
+    case .redact:
+      guard pasteboard.availableType(from: [.string]) != nil else {
+        return
+      }
+      entry = .redacted(date: Date(), app: app)
+    case .record:
+      guard let text = pasteboard.string(forType: .string) else {
+        return
+      }
+      entry = ClipboardEntry(text: text, date: Date(), app: app)
     }
-    guard let text = pasteboard.string(forType: .string) else {
-      return
-    }
-    if history.record(ClipboardEntry(text: text, date: Date(), app: app)) {
+    if history.record(entry) {
       scheduleWrite()
     }
   }

@@ -320,8 +320,8 @@ final class Daemon {
             return PickerRow(text: entry.text, subText: details.joined(separator: " · "), id: index)
           }
         },
-        onChoose: { row, _ in
-          guard let row else {
+        onChoose: { [weak self] row, _ in
+          guard let self, let row, !self.alertIfRedacted(entries[row.id]) else {
             return
           }
           Pasteboard.write(entries[row.id].text, record: true)
@@ -329,10 +329,21 @@ final class Daemon {
             KeyPoster.paste()
           }
         },
-        onCopy: { row in
+        onCopy: { [weak self] row in
+          guard let self, !self.alertIfRedacted(entries[row.id]) else {
+            return
+          }
           Pasteboard.write(entries[row.id].text, record: true)
           Output.alert("Copied: " + Picker.singleLine(entries[row.id].text, limit: 100))
         }))
+  }
+
+  /// Returns whether `entry` is redacted, saying so since its text was never recorded.
+  private func alertIfRedacted(_ entry: ClipboardEntry) -> Bool {
+    if entry.redacted {
+      Output.alert("Secrets are not recorded, copy it again from its app")
+    }
+    return entry.redacted
   }
 
   // MARK: Adding snippets
@@ -451,6 +462,12 @@ final class Daemon {
       header.isEnabled = false
       items.append(header)
       for entry in recent {
+        if entry.redacted {
+          let item = NSMenuItem(title: entry.text, action: nil, keyEquivalent: "")
+          item.isEnabled = false
+          items.append(item)
+          continue
+        }
         let paste = ActionItem(DaemonStatus.menuTitle(entry.text)) { [weak self] in self?.paste(entry.text) }
         paste.toolTip = DaemonStatus.menuTitle(entry.text, limit: 500)
         let copy = ActionItem("Copy: " + DaemonStatus.menuTitle(entry.text)) {
