@@ -53,6 +53,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
 
 
 ### Alfred
+- [x] For the changes below, consult https://www.alfredapp.com/help/ to make sure we have feature parity. Prompt which one matters to me.
+  - Wanted, from the [calculator](https://www.alfredapp.com/help/features/calculator/), [clipboard](https://www.alfredapp.com/help/features/clipboard/) and [default results](https://www.alfredapp.com/help/features/default-results/) pages: calculator functions, `=` replacing the query with the result, pasted figures with currency symbols and thousands separators; clipboard delete, clear recent history, save as snippet, merge with ⌘CC; launcher System Settings panes, app actions (⌘Enter reveal, ⌥Enter quit), acronyms. Alfred is quit and removed once the launcher works. Staged in `IMPLEMENTATION_PLAN.md`, stages 11 to 14.
+- [ ] Clipboard history: delete an item, clear the last 5 or 15 minutes or everything, save a clip as a snippet, merge copies with ⌘CC.
 - [ ] bind to cmd+space
 - [ ] Like Alfred's, the clipboard history also keeps copied files and images.
 - [ ] App switcher, replacing Alfred's on cmd+space: a picker listing the apps in the Applications folders, browser web apps included, ranked by match and by how often each is picked; Enter opens or focuses the app. Use and store frecency for ordering.
