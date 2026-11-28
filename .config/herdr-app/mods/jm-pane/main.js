@@ -39,7 +39,7 @@ function summary(p, name) {
   return text === name ? "" : text;
 }
 
-// Every agent's summary by terminal address, persisted in shared.json for other tools (Hammerspoon's agent picker).
+// Every agent's summary by terminal address, persisted in shared.json for other tools (nailgun's Herdr agent picker).
 const SUMMARIES = "jm-pane.summaries";
 
 function publishSummaries() {
