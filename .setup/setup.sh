@@ -11,8 +11,10 @@ source "$HOME/.config/shell/functions/logging"
 # A failing `return` comes from a function that already logged its own error.
 trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "Failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
 
-readonly EDITOR_APP="$HOME/Applications/Editor.app"
-readonly EDITOR_APP_ID='com.github.j-martin.editor'
+# Nailgun.app opens the files it is the default app for with ~/.bin/editor --finder, which edits them in
+# Emacs (emacsclient) or runs them when they are executable.
+readonly NAILGUN_APP="$HOME/Applications/Nailgun.app"
+readonly NAILGUN_APP_ID='dev.nailgun'
 readonly LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
 # Lives in /var/run, which macOS wipes at boot, so password auth never survives a reboot.
@@ -157,50 +159,19 @@ _macos_apps() {
     | sudo tee -a /etc/shells
 }
 
-# Editor.app forwards double-clicked files to ~/.bin/editor, which opens them in
-# Emacs (emacsclient) or runs them when they are executable.
-_macos_editor_app() {
-  local app="${EDITOR_APP}"
-  _info "Building '${app}'."
-  rm -rf "${app}"
-  mkdir -p "$(dirname "${app}")"
-  osacompile -o "${app}" << 'EOF'
-on open theItems
-  set args to ""
-  repeat with anItem in theItems
-    set args to args & " " & quoted form of POSIX path of anItem
-  end repeat
-  do shell script "\"$HOME/.bin/editor\" --finder" & args & " > /dev/null 2>&1 &"
-end open
-EOF
-  local info="${app}/Contents/Info.plist"
-  plutil -replace CFBundleIdentifier -string "${EDITOR_APP_ID}" "${info}"
-  plutil -replace CFBundleName -string 'Editor' "${info}"
-  plutil -replace LSUIElement -bool true "${info}"
-  plutil -replace CFBundleDocumentTypes -json '[{
-    "CFBundleTypeName": "Document",
-    "CFBundleTypeRole": "Editor",
-    "LSHandlerRank": "Alternate",
-    "LSItemContentTypes": ["public.data", "public.text", "public.unix-executable"]
-  }]' "${info}"
-  # Editing Info.plist invalidates the applet signature.
-  codesign --force --deep --sign - "${app}"
-  "${LSREGISTER}" -f -R "${app}"
-}
-
 _macos_default_apps() {
   # public.data covers files without a more specific type (e.g. no extension).
   local targets=(
     public.data public.unix-executable public.text public.plain-text public.utf8-plain-text
     public.source-code public.script public.shell-script public.json public.xml
-    public.yaml public.comma-separated-values-text public.log net.daringfireball.markdown
+    public.yaml public.toml public.comma-separated-values-text public.log net.daringfireball.markdown
     .md .org .txt .log .conf .cfg .ini .toml .yaml .yml .json .env .lua .el .sh .zsh .bash
   )
 
-  _info 'Setting Editor.app as the default app for text files.'
+  _info 'Setting Nailgun.app as the default app for text files.'
   # `duti -s` fails (error -50) for public.data and extensions without a declared
   # type on recent macOS, so first write the handlers like Finder's "Change All" does.
-  /usr/bin/python3 - "${EDITOR_APP_ID}" "${targets[@]}" << 'EOF'
+  /usr/bin/python3 - "${NAILGUN_APP_ID}" "${targets[@]}" << 'EOF'
 import os, plistlib, sys
 
 path = os.path.expanduser(
@@ -250,13 +221,13 @@ EOF
     sleep 1
   fi
   # The restart drops registrations that were not flushed yet.
-  "${LSREGISTER}" -f -R "${EDITOR_APP}"
+  "${LSREGISTER}" -f -R "${NAILGUN_APP}"
 
   # Extensions with a type declared by another app (e.g. .toml, .log) need the
   # handler set on that type, which duti resolves.
   local target
   for target in "${targets[@]}"; do
-    duti -s "${EDITOR_APP_ID}" "${target}" all 2> /dev/null || true
+    duti -s "${NAILGUN_APP_ID}" "${target}" all 2> /dev/null || true
   done
 }
 
@@ -335,7 +306,6 @@ _main() {
 
   _macos_apps
   _macos_customizations
-  _macos_editor_app
   _macos_default_apps
   _ssh_keys_only
   _claude_permissions
