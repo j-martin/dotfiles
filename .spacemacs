@@ -77,6 +77,7 @@ This function should only modify configuration layer settings."
                      enable-flyspell-auto-completion t
                      spell-checking-enable-by-default nil)
      sql
+     swift
      syntax-checking
      terraform
      treemacs
