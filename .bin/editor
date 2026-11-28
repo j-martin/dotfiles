@@ -4,7 +4,7 @@
 #   editor <emacsclient args>...    e.g. `editor file`, `editor +12 file`, `editor --eval '(sexp)'`.
 #   editor -                        Opens stdin in a temporary file.
 #   editor <path> <line> [column]   From iTerm's semantic history, may use IntelliJ.
-#   editor --finder <path>...       From Editor.app, the default macOS handler for
+#   editor --finder <path>...       From Nailgun.app, the default macOS handler for
 #                                   text and extensionless files (see ~/.setup/setup.sh).
 #                                   Executables are run instead of opened.
 # Set LOG=1 to append the calls to ~/.editor.log.
@@ -95,7 +95,7 @@ _emacs_stdin() {
 }
 
 _emacs() {
-  osascript -e 'tell application "Emacs" to activate' > /dev/null 2>&1 &
+  open -a Emacs > /dev/null 2>&1 &
   _exec "$(_brew_prefix)/bin/emacsclient" --no-wait "$@"
 }
 
