@@ -17,18 +17,18 @@ Living in this dir since that is `dot-agent` working dir.
 
 # Git
 
-- The dotfiles (`~`, including `~/.hammerspoon`, `~/.config`, `~/.bin`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
+- The dotfiles (`~`, including `~/.config`, `~/.bin`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
   - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
   - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`). When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - Prefix commit with the part of the system or config. prefix = `<component>, <change-description>`
-  - Example of prefixes: `hs`, `emacs`, `sh`, `agent`, `bin`, `setup`.
+  - Example of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - If creating or modifying files not tracked and editing the `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.
 - Always check if there is secrets, private, machine specific content before adding or commiting a file change.
 
 # Never
 
-Try to read `~/.private`, if you need information or to write something. Tell me to do it.
+Try to read `~/.private`, if you need information or to write something. Tell me to do it. The exception is `~/.private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
 
 # Platform (OS)
 
@@ -48,18 +48,15 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - Always use the `#!/usr/bin/env bash`
 - Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be ran and `mise run lint` (`shellcheck`) must pass. Vendor code as git submodules: they are excluded from `fmt` and `lint`.
 
-# Hammerspoon
+# Nailgun
 
-- `hs` == hammerspoon
-- In `~/.hammerspoon`
-- There is `~/.private/hammerspoon.lua` (a file returning a table, created with the defaults in `utils/private_config.lua` when missing) for config I do not want to be public. When modifying public code, check those files to see if they need to be updated.
-- Always use or add luadoc types, this includes local variables, function parameters, and return values. Use `---@class` for tables that are used as objects. Use `---@field` for fields in a table. Use `---@param` for function parameters. Use `---@return` for function return values.
-- Global hammerspoon config or settings should go in `config.lua`
-- Never call `hs.execute`, `hs.task.new`, `io.popen` or `os.execute` directly. Use `utils/process.lua` (`process.start`, `process.execute`, `process.which`), which provides a PATH with the mise shims first, then `~/bin` and Homebrew. Hammerspoon only has the bare launchd PATH, so tools installed with mise (e.g. `gh`, `go`) are not found otherwise.
-- Never hard-code a PATH or executable directories outside `utils/process.lua`.
-- Never call `hs.osascript.javascript`, it leaks ~1 MB of JavaScriptCore memory per call inside Hammerspoon. Use `utils/jxa.lua` (`jxa.run`, or `jxa.start` in the background, e.g. in watchers), which runs the script with `/usr/bin/osascript`. Debounce watchers that run scripts.
-- `mise run test` must pass.
-- `mise run fmt` must be ran.
+- `nailgun` (`~/.bin/nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history. Never reintroduce Hammerspoon or Lua automation.
+- It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent, and signed with the self-signed `nailgun` identity so its permissions survive rebuilds. `~/bin/nailgun` links to its binary for the CLI subcommands. Never use the Xcode UI.
+- In `~/.bin/nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`. On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
+- Everything runs on the daemon's main thread: never block it. Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main. Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
+- A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests. Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
+- Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings), `snippets.yaml` and `snippets/` (see `snippets/AGENTS.md`). Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`. Update the private file when adding a private setting to the public code.
+- Logs: `~/Library/Logs/nailgun/logs.jsonl` (JSON Lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu. Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
 
 # Emacs Config
 
