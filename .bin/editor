@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 
-# Opens files with the right tool, Emacs (emacsclient) by default.
-#   editor <emacsclient args>...    e.g. `editor file`, `editor +12 file`, `editor --eval '(sexp)'`.
+# Opens files in the editor picked by the `editor` setting of ~/.config/nailgun/nailgun.yaml,
+# through `nailgun open`, Emacs by default.
+#   editor <path>                   Opens an existing file or folder.
+#   editor <path> <line> [column]   At its line, e.g. from Herdr's jm-open-file mod.
 #   editor -                        Opens stdin in a temporary file.
-#   editor <path> <line> [column]   From Herdr's jm-open-file mod, may use IntelliJ.
+#   editor <emacsclient args>...    Anything else goes to Emacs, e.g. `editor +12 file`, `editor --eval '(sexp)'`.
 #   editor --finder <path>...       From Nailgun.app, the default macOS handler for
 #                                   text and extensionless files (see ~/.setup/setup.sh).
 #                                   Executables are run instead of opened.
@@ -27,10 +29,10 @@ _main() {
       done
       ;;
     -)
-      _emacs_stdin
+      _open_stdin
       ;;
     *)
-      if _is_line_reference "$@"; then
+      if _is_line_reference "$@" || { [[ $# -eq 1 ]] && [[ -e "$1" ]]; }; then
         _open "$@"
       else
         _emacs "$@"
@@ -54,25 +56,10 @@ _open_from_finder() {
   fi
 }
 
+# Runs in the foreground, so its error reaches the caller, e.g. Herdr's notification.
 _open() {
-  local filepath="$1"
-  local line_number="${2:-}"
-  local column_number="${3:-}"
-
-  case "${filepath}" in
-    *.scala | *.java | *.sbt | *pom.xml | *.tsx | *.tf | *.py | *.go)
-      if command -v idea > /dev/null 2>&1; then
-        _exec idea "${filepath}${line_number:+:${line_number}}"
-        return
-      fi
-      ;;
-  esac
-
-  if [[ -n "${line_number}" ]]; then
-    _emacs "+${line_number}${column_number:+:${column_number}}" "${filepath}"
-  else
-    _emacs "${filepath}"
-  fi
+  _log 'nailgun open' "$@"
+  "$HOME/bin/nailgun" open "$@"
 }
 
 _run() {
@@ -83,11 +70,11 @@ _run() {
   )
 }
 
-_emacs_stdin() {
+_open_stdin() {
   local tempfile
-  tempfile="$(mktemp -t "emacs-stdin-${USER}")"
+  tempfile="$(mktemp -t "editor-stdin-${USER}")"
   cat - > "${tempfile}"
-  _emacs "${tempfile}"
+  _open "${tempfile}"
 }
 
 _emacs() {

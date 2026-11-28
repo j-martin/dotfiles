@@ -33,6 +33,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - Removed from nailgun (its module, `nailgun iterm`, Spotify playback and the hyper+9 hotkey) and from `~/.bin/editor`. The iTerm2 app setup outside nailgun stays: its bootstrap cask, `.zshrc` shell integration, `~/.config/iterm2` and the `setup.sh` scroll default.
 - [x] Check for other apps that I don't have installed anymore.
   - Removed the IntelliJ IDEA CE hotkey (hyper+shift+O). Kept on purpose, though not installed: Fusion 360 and Bambu Studio (auto-quit), 1Password 7 (clipboard exception) and Android Studio (JetBrains detection).
+- [x] Editor: allow picking which editor to use in the config.
+  - The `editor` setting of `nailgun.yaml` (default editor, editors by extension, their commands) drives `nailgun open <path> [line] [column]`, which `~/.bin/editor` now uses, so Finder, Herdr's cmd-click and Nailgun follow it.
 - Menu Bar
     - [x] The Open menu is not showing all config files or directories. It should be clear when an item is a directory.
       - It now lists the config folder, `hotkeys.yaml`, `nailgun.yaml`, `snippets.yaml` and `~/.private/nailgun.yaml`, then the snippet files and folders, then the data, logs and sources folders. Folders end with `/` and have a folder icon.
+- [ ] Look at my Alfred config and list the features I use that could be implemented in Nailgun. I will most likely not want to implement much of it. I mostly just use it as an app switcher and to do math (calculator) and it copies the results to my clipboard. All the workflows there are not used.

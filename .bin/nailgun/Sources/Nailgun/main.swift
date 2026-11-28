@@ -24,6 +24,7 @@ let usage = """
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
+    open <path> [line] [column]              Open a file in the editor of the `editor` setting of nailgun.yaml
     help                                     Show this help
   """
 
@@ -99,6 +100,8 @@ case "herdr":
   HerdrCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
   ActivityHoursCommand.run(Array(arguments.dropFirst()))
+case "open":
+  OpenCommand.run(Array(arguments.dropFirst()))
 case nil, "help", "--help":
   print(usage)
 default:

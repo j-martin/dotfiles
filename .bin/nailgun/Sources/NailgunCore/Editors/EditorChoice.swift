@@ -1,0 +1,98 @@
+import Foundation
+
+/// How to open a file in an editor: its command, with `{path}`, `{line}` and `{column}` placeholders, and the app to
+/// bring to the front after it.
+public struct EditorCommand: Codable, Equatable, Sendable {
+  public var app: String?
+  public var command: [String]
+
+  public init(app: String? = nil, command: [String]) {
+    self.app = app
+    self.command = command
+  }
+}
+
+/// The `editor` setting of `nailgun.yaml`: the default editor, the editors of some file extensions, and the editors'
+/// commands, added to the built-in ones.
+public struct EditorConfig: Decodable, Equatable, Sendable {
+  /// Editors known without configuration.
+  public static let builtInEditors: [String: EditorCommand] = [
+    "emacs": EditorCommand(app: "Emacs", command: ["emacsclient", "--no-wait", "+{line}:{column}", "{path}"]),
+    "goland": EditorCommand(
+      app: "GoLand", command: ["/Applications/GoLand.app/Contents/MacOS/goland", "{path}:{line}"]),
+    "sublime": EditorCommand(
+      app: "Sublime Text",
+      command: ["/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl", "{path}:{line}:{column}"]),
+  ]
+
+  public var `default`: String
+  /// Editor name by file extension, without its dot, in lowercase.
+  public var byExtension: [String: String]
+  public var editors: [String: EditorCommand]
+
+  public init(
+    default: String = "emacs", byExtension: [String: String] = [:], editors: [String: EditorCommand] = [:]
+  ) {
+    self.default = `default`
+    self.byExtension = byExtension
+    self.editors = Self.builtInEditors.merging(editors) { _, configured in configured }
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case `default`, byExtension, editors
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      default: try container.decodeIfPresent(String.self, forKey: .default) ?? "emacs",
+      byExtension: try container.decodeIfPresent([String: String].self, forKey: .byExtension) ?? [:],
+      editors: try container.decodeIfPresent([String: EditorCommand].self, forKey: .editors) ?? [:])
+  }
+
+  /// Returns the editor opening `path`: the one of its extension, else the default.
+  public func editor(for path: String) throws -> (name: String, command: EditorCommand) {
+    let fileExtension = (path as NSString).pathExtension.lowercased()
+    let name = byExtension[fileExtension] ?? `default`
+    guard let command = editors[name] else {
+      throw EditorChoice.UnknownEditor(name: name)
+    }
+    return (name, command)
+  }
+}
+
+/// Builds the command opening a file in an editor.
+public enum EditorChoice {
+  /// Raised for an editor name without command.
+  public struct UnknownEditor: Error, Equatable, CustomStringConvertible {
+    public var name: String
+
+    public var description: String {
+      "Unknown editor \(name), add it to the editors of the editor setting in ~/.config/nailgun/nailgun.yaml"
+    }
+  }
+
+  /// Returns `command` with its placeholders filled, a column being ignored without a line. Without `column`,
+  /// `:{column}` is removed. Without `line`, an
+  /// argument holding `{line}` is removed, unless it also holds `{path}`, which only loses its `:{line}`.
+  public static func arguments(_ command: [String], path: String, line: Int?, column: Int?) -> [String] {
+    let column = line == nil ? nil : column
+    return command.compactMap { argument in
+      var argument = argument
+      if column == nil {
+        argument = argument.replacingOccurrences(of: ":{column}", with: "")
+      }
+      if line == nil {
+        guard argument.contains("{path}") || !argument.contains("{line}") else {
+          return nil
+        }
+        argument = argument.replacingOccurrences(of: ":{line}", with: "")
+      }
+      return
+        argument
+        .replacingOccurrences(of: "{line}", with: line.map(String.init) ?? "")
+        .replacingOccurrences(of: "{column}", with: column.map(String.init) ?? "")
+        .replacingOccurrences(of: "{path}", with: path)
+    }
+  }
+}
