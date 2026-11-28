@@ -54,7 +54,17 @@ final class Daemon {
       self.updateIcon()
     }
     menu = StatusMenu(items: { [weak self] in self?.menuItems() ?? [] })
-    checkAccessibility()
+    Alert.show("Nailgun - Starting…")
+    URLEvents.shared.start()
+    // The rest runs once the app's run loop started, so the alert above shows before the loading.
+    DispatchQueue.main.async { [weak self] in
+      self?.load()
+    }
+  }
+
+  /// Loads the snippets, hotkeys and modules, then says what was loaded and which permissions are missing.
+  private func load() {
+    let missing = missingPermissions()
     store.start()
     let monitor = KeyMonitor(
       onKey: { [weak self] key in self?.type(key) },
@@ -72,7 +82,6 @@ final class Daemon {
       module.start()
     }
     automation.start()
-    URLEvents.shared.start()
     if !standalone {
       readCommands()
     }
@@ -84,17 +93,29 @@ final class Daemon {
       }
     }
     Output.send("ready", ["pid": ProcessInfo.processInfo.processIdentifier])
+    let loaded = "Nailgun - Loaded \(status.snippetCount) snippets and \(automation.hotkeyCount) hotkeys"
+    if let first = missing.first {
+      Alert.show(
+        loaded + "\nAllow " + missing.map(\.name).joined(separator: " and ") + " in Privacy & Security", seconds: 8)
+      if let url = URL(string: first.settingsURL) {
+        NSWorkspace.shared.open(url)
+      }
+    } else {
+      Alert.show(loaded)
+    }
   }
 
-  /// Logs an error when Accessibility or Input Monitoring is missing, and asks macOS to list this build in Privacy &
-  /// Security, since a grant made to an earlier signature does not carry over and window control or snippet expansion
-  /// then silently do nothing.
-  private func checkAccessibility() {
+  /// Returns the permissions this build lacks, logging each and asking macOS to list it in Privacy & Security, since a
+  /// grant made to an earlier signature does not carry over and window control or snippet expansion then silently do
+  /// nothing.
+  private func missingPermissions() -> [(name: String, settingsURL: String)] {
+    var missing: [(name: String, settingsURL: String)] = []
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     if !AXIsProcessTrustedWithOptions(options) {
       Output.log(
         "Accessibility is not granted, so windows cannot be moved: allow Nailgun in Privacy & Security → Accessibility",
         level: "error")
+      missing.append(("Accessibility", "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"))
     }
     // Without Input Monitoring the key monitor starts but receives no keys, so snippets never expand.
     if !CGPreflightListenEventAccess() {
@@ -102,7 +123,10 @@ final class Daemon {
       Output.log(
         "Input Monitoring is not granted, so snippets do not expand: allow Nailgun in Privacy & Security → Input Monitoring",
         level: "error")
+      missing.append(
+        ("Input Monitoring", "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"))
     }
+    return missing
   }
 
   // MARK: Commands
