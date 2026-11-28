@@ -34,3 +34,17 @@ editor:
     emacs:
       app: Emacs
       command: [emacsclient, --no-wait, "+{line}:{column}", "{path}"]
+
+# Apps quit once unused, i.e. not frontmost, for `ttlSeconds` (default `autoQuitDefaultTtlSeconds`). With
+# `warnSeconds`, a picker warns that long before, offering to ask again in `autoQuitAskAgainSeconds` or never quit.
+autoQuitDefaultTtlSeconds: 7200
+autoQuitAskAgainSeconds: 3600
+autoQuitApps:
+  - bundleId: com.apple.weather
+    ttlSeconds: 30
+  - bundleId: com.autodesk.fusion360
+    warnSeconds: 3600
+  - bundleId: com.bambulab.bambu-studio
+    warnSeconds: 3600
+  - bundleId: org.pqrs.Karabiner-EventViewer
+    ttlSeconds: 600
