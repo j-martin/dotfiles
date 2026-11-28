@@ -55,9 +55,6 @@ From http://akrl.sdf.org/.
        ,@body
        (float-time (time-since time))))
 
-  ;; Set garbage collection threshold to 512MB.
-  (setq gc-cons-threshold #x20000000)
-
   ;; When idle for 15sec run the GC no matter what.
   (defvar jm/k-gc-timer
     (run-with-idle-timer 15 t (lambda () (garbage-collect))))
@@ -171,7 +168,6 @@ From http://akrl.sdf.org/.
    #+end_src
 ** Scrolling
 #+begin_src emacs-lisp :results none
-(setq jit-lock-defer-time 0)
 (setq fast-but-imprecise-scrolling t)
 #+end_src
 ** Follow focus
@@ -246,7 +242,6 @@ From http://akrl.sdf.org/.
 ** Autorevert
    #+begin_src emacs-lisp :results none
      ;; (global-auto-revert-mode t)
-     (setq auto-revert-interval 0.25)
      ;; (setq auto-revert-verbose nil)
      (setq revert-without-query '(".*"))
    #+end_src
@@ -588,17 +583,6 @@ it makes magit a fair bit faster.
 #+begin_src emacs-lisp :results none
 (setq org-image-actual-width 800)
 (setq org-download-screenshot-method "screencapture %s")
-#+end_src
-
-*** Org sync
-#+begin_src emacs-lisp :results none
-  (defun jm/org-sync ()
-    (interactive)
-    (message "Running org-sync")
-    (shell-command "~/.bin/org-sync > /dev/null 2>&1 & disown"))
-
-  (run-with-timer 0 (* 10 60) 'jm/org-sync)
-  (run-with-idle-timer (* 10 60) t 'jm/org-sync)
 #+end_src
 
 *** Org Roam
