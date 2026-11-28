@@ -1,7 +1,7 @@
 import AppKit
 
 /// Records screen lock, unlock, sleep and shutdown events in the nailgun log under the logger `activity`, for
-/// `activity-hours`.
+/// `nailgun activity-hours`.
 final class ActivityModule: Module {
   static let name = "activity"
 
