@@ -6,6 +6,8 @@ struct PickerRow {
   var text: String
   var subText: String?
   var id: Int
+  /// Image shown before the texts, e.g. an app's icon.
+  var icon: NSImage? = nil
 }
 
 /// What the picker shows, and what happens on a pick.
@@ -36,15 +38,22 @@ struct PickerRequest {
 private final class PickerPanel: NSPanel {
   var onCopyKey: (() -> Bool)?
   var onSaveKey: (() -> Bool)?
+  var onNumberKey: ((Int) -> Bool)?
 
   override var canBecomeKey: Bool { true }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
-    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    // Only these, so a keypad digit, which adds the numeric pad flag, still counts.
+    let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
     if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
       return true
     }
     if flags == .command && event.charactersIgnoringModifiers == "s", let onSaveKey, onSaveKey() {
+      return true
+    }
+    if flags == .command, let number = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(number),
+      let onNumberKey, onNumberKey(number)
+    {
       return true
     }
     return super.performKeyEquivalent(with: event)
@@ -86,6 +95,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
     panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
+    panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
 
     let background = NSVisualEffectView()
     background.material = .hudWindow
@@ -229,6 +239,15 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return true
   }
 
+  /// Picks the `number`th row, 1 being the first, as shown next to the first rows.
+  private func chooseRow(number: Int) -> Bool {
+    guard number <= rows.count else {
+      return false
+    }
+    close(with: rows[number - 1])
+    return true
+  }
+
   private func saveHighlighted() -> Bool {
     guard request?.onSave != nil, let row = highlighted else {
       return false
@@ -299,34 +318,56 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     let identifier = NSUserInterfaceItemIdentifier("cell")
     let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? PickerCell) ?? PickerCell()
     cell.identifier = identifier
-    cell.show(rows[row])
+    cell.show(rows[row], shortcut: row < 9 ? "⌘\(row + 1)" : nil)
     return cell
   }
 }
 
 /// A row with its text and, below, its sub text.
 private final class PickerCell: NSTableCellView {
+  private static let iconSize: CGFloat = 28
+
+  private let icon = NSImageView()
   private let title = NSTextField(labelWithString: "")
   private let subtitle = NSTextField(labelWithString: "")
+  private let shortcut = NSTextField(labelWithString: "")
+  private var textAfterIcon: NSLayoutConstraint!
+  private var textAtEdge: NSLayoutConstraint!
 
   init() {
     super.init(frame: .zero)
     title.font = .systemFont(ofSize: 14)
     subtitle.font = .systemFont(ofSize: 11)
     subtitle.textColor = .secondaryLabelColor
+    shortcut.font = .systemFont(ofSize: 12)
+    shortcut.textColor = .tertiaryLabelColor
+    shortcut.alignment = .right
+    shortcut.setContentHuggingPriority(.required, for: .horizontal)
+    shortcut.setContentCompressionResistancePriority(.required, for: .horizontal)
+    icon.imageScaling = .scaleProportionallyUpOrDown
+    for view in [icon, title, subtitle, shortcut] {
+      view.translatesAutoresizingMaskIntoConstraints = false
+      addSubview(view)
+    }
     for label in [title, subtitle] {
       label.lineBreakMode = .byTruncatingTail
-      label.translatesAutoresizingMaskIntoConstraints = false
       label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-      addSubview(label)
     }
+    textAfterIcon = title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8)
+    textAtEdge = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
     NSLayoutConstraint.activate([
+      icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+      icon.centerYAnchor.constraint(equalTo: centerYAnchor),
+      icon.widthAnchor.constraint(equalToConstant: Self.iconSize),
+      icon.heightAnchor.constraint(equalToConstant: Self.iconSize),
+      textAtEdge,
       title.topAnchor.constraint(equalTo: topAnchor, constant: 5),
-      title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-      title.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+      title.trailingAnchor.constraint(equalTo: shortcut.leadingAnchor, constant: -8),
       subtitle.topAnchor.constraint(equalTo: title.bottomAnchor, constant: 1),
       subtitle.leadingAnchor.constraint(equalTo: title.leadingAnchor),
       subtitle.trailingAnchor.constraint(equalTo: title.trailingAnchor),
+      shortcut.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+      shortcut.centerYAnchor.constraint(equalTo: centerYAnchor),
     ])
   }
 
@@ -334,10 +375,15 @@ private final class PickerCell: NSTableCellView {
     fatalError("not used")
   }
 
-  /// Shows `row`, its texts on a single line.
-  func show(_ row: PickerRow) {
+  /// Shows `row`, its texts on a single line, after its icon when it has one, and its `shortcut`, e.g. `⌘1`.
+  func show(_ row: PickerRow, shortcut: String?) {
     title.stringValue = Picker.singleLine(row.text, limit: 300)
     subtitle.stringValue = Picker.singleLine(row.subText ?? "", limit: 300)
+    self.shortcut.stringValue = shortcut ?? ""
+    icon.image = row.icon
+    icon.isHidden = row.icon == nil
+    textAtEdge.isActive = row.icon == nil
+    textAfterIcon.isActive = row.icon != nil
   }
 }
 
