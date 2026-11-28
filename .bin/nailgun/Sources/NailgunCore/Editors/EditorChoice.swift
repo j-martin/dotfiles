@@ -26,7 +26,7 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
   ]
 
   public var `default`: String
-  /// Editor name by file extension, without its dot, in lowercase.
+  /// Editor name by file extension, without its dot, or by whole file name, in lowercase.
   public var byExtension: [String: String]
   public var editors: [String: EditorCommand]
 
@@ -50,10 +50,12 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
       editors: try container.decodeIfPresent([String: EditorCommand].self, forKey: .editors) ?? [:])
   }
 
-  /// Returns the editor opening `path`: the one of its extension, else the default.
+  /// Returns the editor opening `path`: the one of its whole file name, e.g. `pom.xml`, else of its extension, else the
+  /// default.
   public func editor(for path: String) throws -> (name: String, command: EditorCommand) {
-    let fileExtension = (path as NSString).pathExtension.lowercased()
-    let name = byExtension[fileExtension] ?? `default`
+    let fileName = (path as NSString).lastPathComponent.lowercased()
+    let fileExtension = (fileName as NSString).pathExtension
+    let name = byExtension[fileName] ?? byExtension[fileExtension] ?? `default`
     guard let command = editors[name] else {
       throw EditorChoice.UnknownEditor(name: name)
     }

@@ -15,12 +15,21 @@ audioInputCheckSeconds: 30
 audioOutputMutedCheckSeconds: 60
 
 # Editor of `nailgun open` and ~/.bin/editor, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
-# of the file's extension (lowercase, no dot), else `default`. `editors` adds to or replaces the built-in emacs, goland
-# and sublime. In `command`, a missing column drops `:{column}`; a missing line drops `:{line}` after `{path}`, or the
-# whole argument holding `{line}` without `{path}`. `app` is brought to the front after the command.
+# of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces
+# the built-in emacs, goland and sublime. In `command`, a missing column drops `:{column}`; a missing line drops
+# `:{line}` after `{path}`, or the whole argument holding `{line}` without `{path}`. `app` is brought to the front
+# after the command.
 editor:
   default: emacs
-  byExtension: {}
+  byExtension:
+    go: goland
+    java: goland
+    pom.xml: goland
+    py: goland
+    sbt: goland
+    scala: goland
+    tf: goland
+    tsx: goland
   editors:
     emacs:
       app: Emacs
