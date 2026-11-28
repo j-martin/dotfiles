@@ -103,3 +103,34 @@ import Testing
     #expect(ClipboardHistory.read(path: path, size: 5).entries == entries)
   }
 }
+
+@Suite struct OpenMenuTests {
+  private let home = "/Users/me"
+  private func exists(_ directories: Set<String>, files: Set<String>) -> (String) -> Bool? {
+    return { path in directories.contains(path) ? true : files.contains(path) ? false : nil }
+  }
+
+  @Test func listsTheExistingPathsByGroupWithoutDuplicates() {
+    let groups = OpenMenu.groups(
+      [
+        ["/Users/me/.config/nailgun", "/Users/me/.config/nailgun/hotkeys.yaml", "/missing.yaml"],
+        ["/Users/me/.config/nailgun/hotkeys.yaml", "/Users/me/snippets"], ["/missing"],
+      ],
+      home: home,
+      isDirectory: exists(
+        ["/Users/me/.config/nailgun", "/Users/me/snippets"], files: ["/Users/me/.config/nailgun/hotkeys.yaml"]))
+    #expect(
+      groups.map { $0.map(\.path) } == [
+        ["/Users/me/.config/nailgun", "/Users/me/.config/nailgun/hotkeys.yaml"], ["/Users/me/snippets"],
+      ])
+  }
+
+  @Test func titlesDirectoriesWithATrailingSlashAndTheHomeAsATilde() {
+    let groups = OpenMenu.groups(
+      [["/Users/me/.config/nailgun", "/Users/me/.config/nailgun/hotkeys.yaml", "/etc/hosts"]], home: home,
+      isDirectory: exists(
+        ["/Users/me/.config/nailgun"], files: ["/Users/me/.config/nailgun/hotkeys.yaml", "/etc/hosts"]))
+    #expect(groups[0].map(\.title) == ["~/.config/nailgun/", "~/.config/nailgun/hotkeys.yaml", "/etc/hosts"])
+    #expect(groups[0].map(\.isDirectory) == [true, false, false])
+  }
+}

@@ -506,20 +506,36 @@ final class Daemon {
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
     let open = NSMenuItem(title: "Open", action: nil, keyEquivalent: "")
     let files = NSMenu()
-    var paths = [store.configPath]
-    if let file = store.config.newSnippetsFile {
-      paths.append(file)
-    }
-    paths.append(contentsOf: store.config.directories)
-    for path in paths {
-      files.addItem(
-        ActionItem((path as NSString).abbreviatingWithTildeInPath) {
-          NSWorkspace.shared.open(URL(fileURLWithPath: path))
-        })
+    for (index, group) in openMenuGroups().enumerated() {
+      if index > 0 {
+        files.addItem(.separator())
+      }
+      for entry in group {
+        let item = ActionItem(entry.title) { NSWorkspace.shared.open(URL(fileURLWithPath: entry.path)) }
+        item.image = NSImage(
+          systemSymbolName: entry.isDirectory ? "folder" : "doc.text", accessibilityDescription: nil)
+        files.addItem(item)
+      }
     }
     open.submenu = files
     items.append(open)
     return items
+  }
+
+  /// The Open submenu: nailgun's config folder and files, the snippet files and folders, then its data, log and
+  /// sources folders.
+  private func openMenuGroups() -> [[OpenMenu.Entry]] {
+    let config = (store.configPath as NSString).deletingLastPathComponent
+    let snippets = [store.config.newSnippetsFile].compactMap { $0 } + store.config.directories
+    let other = [
+      (Paths.expand(store.config.clipboard.path) as NSString).deletingLastPathComponent,
+      (Log.path as NSString).deletingLastPathComponent, Paths.expand("~/.bin/nailgun"),
+    ]
+    return OpenMenu.groups(
+      [
+        [config, Paths.expand(HotkeyConfig.defaultPath), Settings.publicPath, store.configPath, Settings.privatePath],
+        snippets, other,
+      ], home: NSHomeDirectory(), isDirectory: OpenMenu.fileSystemIsDirectory)
   }
 
   /// Runs `nailgun reload` in the background, which rebuilds the app and restarts this daemon, so success shows as the
