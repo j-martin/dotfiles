@@ -148,6 +148,9 @@ _macos_apps() {
   eval "$(/opt/homebrew/bin/brew shellenv)"
   export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
 
+  _info 'Installing nailgun.'
+  mise --cd "$HOME" run nailgun:install
+
   _info 'Registering zsh as a login shell.'
   which zsh \
     | head -n1 \
