@@ -9,6 +9,8 @@ final class KeyMonitor {
     var keyCode: Int64
     var characters: String
     var hasModifiers: Bool
+    /// Whether command was the only modifier held, e.g. for ⌘C.
+    var commandOnly = false
   }
 
   private let onKey: (Key) -> Void
@@ -72,7 +74,9 @@ final class KeyMonitor {
         Key(
           keyCode: event.getIntegerValueField(.keyboardEventKeycode),
           characters: String(utf16CodeUnits: characters, count: length),
-          hasModifiers: hasModifiers))
+          hasModifiers: hasModifiers,
+          commandOnly: flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn])
+            == .maskCommand))
     default:
       onClick()
     }

@@ -17,6 +17,13 @@ final class LauncherModule: Module {
   private static let frecencyPath = NSHomeDirectory() + "/.local/share/nailgun/launcher.json"
   private static let maxRows = 50
   private static let calculatorRow = -1
+  /// Rows clearing the clipboard history, shown when the query starts `clear` like Alfred's, by row id: the minutes
+  /// cleared, nil for all.
+  private static let clearRows: [Int: (title: String, minutes: Double?)] = [
+    -2: ("Clear the last 5 minutes of clipboard history", 5),
+    -3: ("Clear the last 15 minutes of clipboard history", 15),
+    -4: ("Clear all the clipboard history", nil),
+  ]
 
   private let context: ModuleContext
   private var entries: [LauncherApp] = []
@@ -54,6 +61,10 @@ final class LauncherModule: Module {
                 text: "= " + Calculator.format(value), subText: "Enter copies the result, = continues from it",
                 id: Self.calculatorRow))
           }
+          let word = query.trimmingCharacters(in: .whitespaces).lowercased()
+          if word.count >= 3, "clear".hasPrefix(word) || word.hasPrefix("clear") {
+            rows += Self.clearRows.sorted { $0.key > $1.key }.map { PickerRow(text: $0.value.title, id: $0.key) }
+          }
           shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
           rows += shown.enumerated().map { index, entry in
             PickerRow(text: entry.name, subText: Self.subText(entry), id: index)
@@ -66,12 +77,14 @@ final class LauncherModule: Module {
           }
           if row.id == Self.calculatorRow {
             self.copyResult(query)
+          } else if let clear = Self.clearRows[row.id] {
+            self.context.automation.run(action: "clipboard.clear", arguments: clear.minutes.map { [.number($0)] } ?? [])
           } else {
             self.open(shown[row.id])
           }
         },
         onModifiedChoose: { row, modifiers in
-          guard row.id != Self.calculatorRow else {
+          guard row.id >= 0 else {
             return
           }
           let entry = shown[row.id]

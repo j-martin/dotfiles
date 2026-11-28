@@ -125,6 +125,47 @@ import Testing
     #expect(history.entries.map(\.text) == ["note"])
   }
 
+  @Test func removesAnEntryIncludingARedactedOne() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "a", date: date))
+    history.record(.redacted(date: date, app: "x"))
+    history.remove(.redacted(date: date, app: "x"))
+    #expect(history.entries.map(\.text) == ["a"])
+  }
+
+  @Test func removesTheEntriesCopiedSinceADate() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "old", date: date))
+    history.record(ClipboardEntry(text: "new", date: date.addingTimeInterval(600)))
+    #expect(history.removeCopied(since: date.addingTimeInterval(300)) == 1)
+    #expect(history.entries.map(\.text) == ["old"])
+    #expect(history.removeCopied(since: .distantPast) == 1)
+    #expect(history.entries.isEmpty)
+  }
+
+  @Test func mergesACopyIntoThePreviousOne() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "first", date: date))
+    history.record(ClipboardEntry(text: "second", date: date.addingTimeInterval(1)))
+    let merged = history.merge(ClipboardEntry(text: "second", date: date.addingTimeInterval(2)))
+    #expect(merged == "first\nsecond")
+    #expect(history.entries.map(\.text) == ["first\nsecond"])
+  }
+
+  @Test func mergesEvenBeforeTheFirstCopyWasRecordedAndSkipsRedactedEntries() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "first", date: date))
+    history.record(.redacted(date: date, app: "x"))
+    #expect(history.merge(ClipboardEntry(text: "second", date: date)) == "first\nsecond")
+    #expect(history.entries.map(\.text) == ["first\nsecond", ClipboardEntry.redactedText])
+  }
+
+  @Test func recordsACopyWithNothingToMergeInto() {
+    var history = ClipboardHistory(size: 5)
+    #expect(history.merge(ClipboardEntry(text: "only", date: date)) == nil)
+    #expect(history.entries.map(\.text) == ["only"])
+  }
+
   @Test func keepsTheRedactedEntriesOfExceptionApps() {
     var history = ClipboardHistory(size: 10)
     history.record(.redacted(date: date, app: "com.1password.1password"))

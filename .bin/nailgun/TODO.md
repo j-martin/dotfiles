@@ -56,9 +56,13 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] For the changes below, consult https://www.alfredapp.com/help/ to make sure we have feature parity. Prompt which one matters to me.
   - Wanted, from the [calculator](https://www.alfredapp.com/help/features/calculator/), [clipboard](https://www.alfredapp.com/help/features/clipboard/) and [default results](https://www.alfredapp.com/help/features/default-results/) pages: calculator functions, `=` replacing the query with the result, pasted figures with currency symbols and thousands separators; clipboard delete, clear recent history, save as snippet, merge with ⌘CC; launcher System Settings panes, app actions (⌘Enter reveal, ⌥Enter quit), acronyms. Alfred is quit and removed once the launcher works. Staged in `IMPLEMENTATION_PLAN.md`, stages 11 to 14.
 - [ ] Clipboard history: delete an item, clear the last 5 or 15 minutes or everything, save a clip as a snippet, merge copies with ⌘CC.
+  - fn⌫ deletes and ⌘S saves the highlighted clip in the clipboard picker; typing `clear` in the launcher, or the `clipboard.clear` action with minutes, clears; ⌘C twice within half a second merges the next copy into the previous one. The merge is left to check live once Input Monitoring is granted.
 - [x] Bind to cmd+space.
   - Alfred is removed from the login items and the bootstrap packages; its app and its synced preferences in `~/Documents` stay.
 - [ ] Like Alfred's, the clipboard history also keeps copied files and images.
 - [x] App switcher, replacing Alfred's on cmd+space: a picker listing the apps in the Applications folders, browser web apps included, ranked by match and by how often each is picked; Enter opens or focuses the app. Use and store frecency for ordering.
 - [x] Calculator: when the picker's query is arithmetic, the first row shows the result and Enter copies it to the clipboard, evaluated natively by macOS. It can live in the app switcher picker, like Alfred.
   - Both are the `launcher` action: apps, browser web apps and System Settings panes ranked by match then frecency (`~/.local/share/nailgun/launcher.json`), ⌘Enter reveals in Finder, ⌥Enter quits; the calculator has functions, pasted figures and `=` to continue from the result. It is parsed by nailgun rather than `NSExpression`, whose syntax errors would crash the daemon.
+
+- [ ] The app icons are shown.
+- [ ] cmd+<number> allow to pick items quickly. That should work for the snippets, and clipboard viewer

@@ -24,18 +24,27 @@ struct PickerRequest {
   var onModifiedChoose: ((PickerRow, NSEvent.ModifierFlags) -> Void)? = nil
   /// Returns the text replacing the typed query, e.g. a calculation's result once `=` is typed, nil to keep it.
   var rewriteQuery: ((String) -> String?)? = nil
+  /// Called with the highlighted row on forward delete (fn + delete) at the end of the query; the picker stays open
+  /// and reads its rows again.
+  var onDelete: ((PickerRow) -> Void)? = nil
+  /// Called with the highlighted row on command + S, once the picker is closed.
+  var onSave: ((PickerRow) -> Void)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
 /// gets the paste.
 private final class PickerPanel: NSPanel {
   var onCopyKey: (() -> Bool)?
+  var onSaveKey: (() -> Bool)?
 
   override var canBecomeKey: Bool { true }
 
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
     if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
+      return true
+    }
+    if flags == .command && event.charactersIgnoringModifiers == "s", let onSaveKey, onSaveKey() {
       return true
     }
     return super.performKeyEquivalent(with: event)
@@ -76,6 +85,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       panel.standardWindowButton(button)?.isHidden = true
     }
     panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
+    panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
 
     let background = NSVisualEffectView()
     background.material = .hudWindow
@@ -171,7 +181,9 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
   }
 
-  private func close(with row: PickerRow?, copy: Bool = false, modifiers: NSEvent.ModifierFlags = []) {
+  private func close(
+    with row: PickerRow?, copy: Bool = false, save: Bool = false, modifiers: NSEvent.ModifierFlags = []
+  ) {
     guard let request, !closing else {
       return
     }
@@ -182,6 +194,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     DispatchQueue.main.async {
       if copy, let row, let onCopy = request.onCopy {
         onCopy(row)
+        return
+      }
+      if save, let row, let onSave = request.onSave {
+        onSave(row)
         return
       }
       if !modifiers.isEmpty, let row, let onModifiedChoose = request.onModifiedChoose {
@@ -213,6 +229,33 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return true
   }
 
+  private func saveHighlighted() -> Bool {
+    guard request?.onSave != nil, let row = highlighted else {
+      return false
+    }
+    close(with: row, save: true)
+    return true
+  }
+
+  /// Deletes the highlighted row when the cursor is at the end of the query, where forward delete has nothing to
+  /// delete, and keeps the same position in the rows read again.
+  private func deleteHighlighted() -> Bool {
+    guard let onDelete = request?.onDelete, let row = highlighted, let editor = field.currentEditor(),
+      editor.selectedRange.length == 0, editor.selectedRange.location == (field.stringValue as NSString).length
+    else {
+      return false
+    }
+    let index = table.selectedRow
+    onDelete(row)
+    update()
+    if !rows.isEmpty {
+      let kept = min(index, rows.count - 1)
+      table.selectRowIndexes(IndexSet(integer: kept), byExtendingSelection: false)
+      table.scrollRowToVisible(kept)
+    }
+    return true
+  }
+
   private func move(by offset: Int) {
     if rows.isEmpty {
       return
@@ -238,6 +281,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
     case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): choose()
     case #selector(NSResponder.cancelOperation(_:)): close(with: nil)
+    case #selector(NSResponder.deleteForward(_:)): return deleteHighlighted()
     default: return false
     }
     return true

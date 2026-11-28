@@ -10,6 +10,7 @@ final class Daemon {
   private let clipboard = ClipboardMonitor()
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
+  private var lastCopyKey: Date?
   private var menu: StatusMenu?
   private let automation = Automation()
   private var modules: [Module] = []
@@ -83,13 +84,21 @@ final class Daemon {
     Output.send("ready", ["pid": ProcessInfo.processInfo.processIdentifier])
   }
 
-  /// Logs an error when Accessibility is missing, and asks macOS to list this build in Privacy & Security, since a
-  /// grant made to an earlier signature does not carry over and window control then silently does nothing.
+  /// Logs an error when Accessibility or Input Monitoring is missing, and asks macOS to list this build in Privacy &
+  /// Security, since a grant made to an earlier signature does not carry over and window control or snippet expansion
+  /// then silently do nothing.
   private func checkAccessibility() {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     if !AXIsProcessTrustedWithOptions(options) {
       Output.log(
         "Accessibility is not granted, so windows cannot be moved: allow Nailgun in Privacy & Security → Accessibility",
+        level: "error")
+    }
+    // Without Input Monitoring the key monitor starts but receives no keys, so snippets never expand.
+    if !CGPreflightListenEventAccess() {
+      _ = CGRequestListenEventAccess()
+      Output.log(
+        "Input Monitoring is not granted, so snippets do not expand: allow Nailgun in Privacy & Security → Input Monitoring",
         level: "error")
     }
   }
@@ -160,6 +169,7 @@ final class Daemon {
   // MARK: Expansion
 
   private func type(_ key: KeyMonitor.Key) {
+    noticeDoubleCopy(key)
     if status.expansionPaused {
       return
     }
@@ -299,15 +309,35 @@ final class Daemon {
         }))
   }
 
+  /// Seconds between the two ⌘C of a double ⌘C merging copies.
+  private static let doubleCopySeconds: TimeInterval = 0.5
+  private static let cKeyCode: Int64 = 8
+
+  /// Asks the clipboard history to merge the next copy into the previous one on a double ⌘C, like Alfred's ⌘CC.
+  private func noticeDoubleCopy(_ key: KeyMonitor.Key) {
+    guard key.keyCode == Self.cKeyCode, key.commandOnly else {
+      return
+    }
+    let now = Date()
+    if let last = lastCopyKey, now.timeIntervalSince(last) < Self.doubleCopySeconds {
+      lastCopyKey = nil
+      Output.log("Double ⌘C, merging the next copy", level: "debug", logger: "clipboard")
+      clipboard.mergeNextCopy()
+    } else {
+      lastCopyKey = now
+    }
+  }
+
   private func pickClipboard() {
-    let entries = clipboard.history.entries
+    var entries = clipboard.history.entries
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .short
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard history",
-        rows: { query in
-          entries.enumerated().compactMap { index, entry in
+        placeholder: "Clipboard history: fn⌫ deletes, ⌘S saves as a snippet",
+        rows: { [weak self] query in
+          entries = self?.clipboard.history.entries ?? entries
+          return entries.enumerated().compactMap { index, entry in
             guard SnippetMatcher.matchesWords(entry.text, query: query) else {
               return nil
             }
@@ -335,6 +365,15 @@ final class Daemon {
           }
           Pasteboard.write(entries[row.id].text, record: true)
           Output.alert("Copied: " + Picker.singleLine(entries[row.id].text, limit: 100))
+        },
+        onDelete: { [weak self] row in
+          self?.clipboard.remove(entries[row.id])
+        },
+        onSave: { [weak self] row in
+          guard let self, !self.alertIfRedacted(entries[row.id]) else {
+            return
+          }
+          self.add(text: entries[row.id].text, source: "clipboard")
         }))
   }
 
@@ -421,6 +460,18 @@ final class Daemon {
       Alert.show("Nailgun - Reloaded")
     }
     automation.register("logs") { [weak self] _ in self?.showLogs() }
+    // Minutes of history to clear, every entry without one.
+    automation.register("clipboard.clear") { [weak self] arguments in
+      guard let self else {
+        return
+      }
+      var minutes: Double?
+      if case .number(let value) = arguments.first {
+        minutes = value
+      }
+      let removed = self.clipboard.clear(lastSeconds: minutes.map { $0 * 60 })
+      Alert.show("Clipboard - Cleared \(removed) " + (removed == 1 ? "entry" : "entries"))
+    }
     automation.register("rebuild") { _ in Self.rebuild() }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
