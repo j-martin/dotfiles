@@ -149,6 +149,34 @@ public struct ClipboardHistory: Equatable, Sendable {
     return entries.count != count
   }
 
+  /// Removes `entry`, a redacted one included.
+  public mutating func remove(_ entry: ClipboardEntry) {
+    entries.removeAll { $0 == entry }
+  }
+
+  /// Removes the entries copied at or after `date`, e.g. the last 5 minutes, and returns how many were removed.
+  @discardableResult
+  public mutating func removeCopied(since date: Date) -> Int {
+    let count = entries.count
+    entries.removeAll { $0.date >= date }
+    return count - entries.count
+  }
+
+  /// Merges `entry`, copied by a double ⌘C, into the previous copy: the most recent entry with another text, not
+  /// redacted, becomes both texts on separate lines, first. The first ⌘C of the pair may already be recorded, so an
+  /// entry with the same text is replaced. Returns the merged text, nil when there was nothing to merge into, the
+  /// entry then being recorded as is.
+  public mutating func merge(_ entry: ClipboardEntry) -> String? {
+    entries.removeAll { $0.text == entry.text && !$0.redacted }
+    guard let index = entries.firstIndex(where: { !$0.redacted }) else {
+      record(entry)
+      return nil
+    }
+    let merged = entries.remove(at: index).text + "\n" + entry.text
+    record(ClipboardEntry(text: merged, date: entry.date, app: entry.app))
+    return merged
+  }
+
   /// Removes the entry with `text`, leaving the redacted ones.
   public mutating func remove(text: String) {
     entries.removeAll { $0.text == text && !$0.redacted }
