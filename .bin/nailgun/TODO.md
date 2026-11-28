@@ -34,4 +34,5 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Check for other apps that I don't have installed anymore.
   - Removed the IntelliJ IDEA CE hotkey (hyper+shift+O). Kept on purpose, though not installed: Fusion 360 and Bambu Studio (auto-quit), 1Password 7 (clipboard exception) and Android Studio (JetBrains detection).
 - Menu Bar
-    - [ ] The open menu is not showing all config files or dir. It should be clear when an item is a directory.
+    - [x] The Open menu is not showing all config files or directories. It should be clear when an item is a directory.
+      - It now lists the config folder, `hotkeys.yaml`, `nailgun.yaml`, `snippets.yaml` and `~/.private/nailgun.yaml`, then the snippet files and folders, then the data, logs and sources folders. Folders end with `/` and have a folder icon.
