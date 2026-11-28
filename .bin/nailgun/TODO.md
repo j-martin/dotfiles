@@ -18,4 +18,4 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [ ] Where possible, replace all JXA and `osascript` calls with native macOS API calls.
 - [ ] Go through all ported code and make sure it is as efficient as possible.
   - [ ] The snippet expander logic in particular. Should we use a trie?
-- [ ] Add a `nailgun reload` command which recompiles and restarts the daemon.
+- [x] Add a `nailgun reload` command which recompiles and restarts the daemon.

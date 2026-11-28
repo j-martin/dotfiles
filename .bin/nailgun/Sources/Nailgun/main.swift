@@ -7,7 +7,10 @@ let usage = """
   Commands:
     daemon [--config <path>] [--standalone]  Run the hotkeys, modules, snippets and clipboard history, reading
                                              commands on stdin until it closes, unless standalone
-    send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload`
+    send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload` to reload
+                                             its config
+    reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it;
+                                             the sources are in ~/.bin/nailgun or NAILGUN_SOURCE
     action <name> [args...]                  Run a named action of the daemon, e.g. `action display.brightness 0.8`
     snippets dump [--config <path>]          Print the flattened snippets as JSON
     snippets check [--config <path>]         Print the invalid snippets, failing when there are any
@@ -64,6 +67,18 @@ case "send", "action":
   DistributedNotificationCenter.default().postNotificationName(
     Daemon.commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil,
     deliverImmediately: true)
+case "reload":
+  let source =
+    ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
+    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".bin/nailgun").path
+  guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
+    fail("No nailgun sources in \(source), set NAILGUN_SOURCE")
+  }
+  do {
+    exit(try Shell.runAttached("mise", ["run", "--force", "build"], in: source))
+  } catch {
+    fail("\(error)")
+  }
 case "snippets":
   SnippetsCommand.run(Array(arguments.dropFirst()), configPath: configPath)
 case "reminders":
