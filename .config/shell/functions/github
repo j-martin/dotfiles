@@ -398,14 +398,6 @@ _github_pr_url() {
     | jq -r ".currentBranch.url"
 }
 
-_github_generate_alfred_snippets() {
-  gh api "orgs/${GITHUB_WORK_ORG}/members" --paginate | jq -r '.[].login' | while read -r username; do
-    gh api "users/${username}" \
-      | jq '{"alfredsnippet" : {"snippet" : .login, "dontautoexpand" : true, "name" : "GitHub \(.name) \(.login)", "keyword" : ""}}' \
-      | tee "$HOME/Documents/Alfred.alfredpreferences/snippets/GitHub/github-${username}.json"
-  done
-}
-
 _github_rate_limit() {
   gh api rate_limit \
     | jq '.rate | {percentUsage: (.used / .limit * 10000 | round /100), reset: (.reset | strftime("%Y-%m-%d %H:%M:%S UTC"))}'
