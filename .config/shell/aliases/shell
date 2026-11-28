@@ -104,5 +104,5 @@ alias ports='lsof -nP +c 15 | grep LISTEN'
 alias certv='openssl x509 -serial  -subject -issuer -dates -alias -noout -in'
 
 # bub
-alias n="build-cacher --source-dir $HOME/src/github.com/j-martin/nub -- go run main.go"
+alias n="nailgun"
 alias w="build-cacher --source-dir $HOME/src/github.com/j-martin/nub -- go run main.go workflow"
