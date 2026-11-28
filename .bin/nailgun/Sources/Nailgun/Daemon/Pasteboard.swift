@@ -44,6 +44,20 @@ enum Pasteboard {
     general.writeObjects(items)
   }
 
+  /// Replaces the content of the pasteboard with the copy of `entry`: its text, image or files, recorded again so it
+  /// moves to the top of the history.
+  static func write(_ entry: ClipboardEntry) {
+    if let files = entry.files {
+      general.clearContents()
+      general.writeObjects(files.map { NSURL(fileURLWithPath: $0) })
+    } else if let path = entry.image, let image = NSImage(contentsOfFile: path) {
+      general.clearContents()
+      general.writeObjects([image])
+    } else {
+      write(entry.text, record: true)
+    }
+  }
+
   /// Replaces the content of the pasteboard with `text`, marked transient unless `record` is true.
   static func write(_ text: String, record: Bool) {
     general.clearContents()

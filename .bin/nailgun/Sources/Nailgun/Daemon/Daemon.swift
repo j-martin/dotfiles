@@ -11,6 +11,8 @@ final class Daemon {
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
   private var lastCopyKey: Date?
+  /// Icons of the image and files clips by path, read once.
+  private var clipIcons: [String: NSImage] = [:]
   private var menu: StatusMenu?
   private let automation = Automation()
   private var modules: [Module] = []
@@ -347,14 +349,15 @@ final class Daemon {
             let details = [
               formatter.localizedString(for: entry.date, relativeTo: Date()), app, lines > 1 ? "\(lines) lines" : nil,
             ].compactMap { $0 }
-            return PickerRow(text: entry.text, subText: details.joined(separator: " · "), id: index)
+            return PickerRow(
+              text: entry.text, subText: details.joined(separator: " · "), id: index, icon: self?.clipIcon(entry))
           }
         },
         onChoose: { [weak self] row, _ in
           guard let self, let row, !self.alertIfRedacted(entries[row.id]) else {
             return
           }
-          Pasteboard.write(entries[row.id].text, record: true)
+          Pasteboard.write(entries[row.id])
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             KeyPoster.paste()
           }
@@ -363,18 +366,32 @@ final class Daemon {
           guard let self, !self.alertIfRedacted(entries[row.id]) else {
             return
           }
-          Pasteboard.write(entries[row.id].text, record: true)
+          Pasteboard.write(entries[row.id])
           Output.alert("Copied: " + Picker.singleLine(entries[row.id].text, limit: 100))
         },
         onDelete: { [weak self] row in
           self?.clipboard.remove(entries[row.id])
         },
         onSave: { [weak self] row in
-          guard let self, !self.alertIfRedacted(entries[row.id]) else {
+          guard let self, !self.alertIfRedacted(entries[row.id]), entries[row.id].isText else {
             return
           }
           self.add(text: entries[row.id].text, source: "clipboard")
         }))
+  }
+
+  /// Returns the icon of a clip: a thumbnail of an image, the icon of the first file, nil for text.
+  private func clipIcon(_ entry: ClipboardEntry) -> NSImage? {
+    let key = entry.image ?? entry.files?.first
+    guard let key else {
+      return nil
+    }
+    if let icon = clipIcons[key] {
+      return icon
+    }
+    let icon = entry.image.flatMap { NSImage(contentsOfFile: $0) } ?? NSWorkspace.shared.icon(forFile: key)
+    clipIcons[key] = icon
+    return icon
   }
 
   /// Returns whether `entry` is redacted, saying so since its text was never recorded.
@@ -520,10 +537,10 @@ final class Daemon {
           items.append(item)
           continue
         }
-        let paste = ActionItem(DaemonStatus.menuTitle(entry.text)) { [weak self] in self?.paste(entry.text) }
+        let paste = ActionItem(DaemonStatus.menuTitle(entry.text)) { [weak self] in self?.paste(entry) }
         paste.toolTip = DaemonStatus.menuTitle(entry.text, limit: 500)
         let copy = ActionItem("Copy: " + DaemonStatus.menuTitle(entry.text)) {
-          Pasteboard.write(entry.text, record: true)
+          Pasteboard.write(entry)
         }
         copy.isAlternate = true
         copy.keyEquivalentModifierMask = .option
@@ -617,12 +634,12 @@ final class Daemon {
     run(Data(#"{"command":"\#(command)"}"#.utf8))
   }
 
-  private func paste(_ text: String) {
+  private func paste(_ entry: ClipboardEntry) {
     // The log window makes the daemon the active app, which would receive the paste.
     if NSApp.isActive {
       NSApp.hide(nil)
     }
-    Pasteboard.write(text, record: true)
+    Pasteboard.write(entry)
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
       KeyPoster.paste()
     }
