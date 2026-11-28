@@ -45,6 +45,15 @@ This is a list of features and tasks I want Claude or Copilot to do.
     - Calculator: when the picker's query is arithmetic (`+ - * / % ^`, parentheses, decimals), its first row shows the result and Enter copies it. `NSExpression` evaluates it natively. Small; could live in the app switcher picker like Alfred.
   - Not worth porting: the 5 workflows (Reminders for Alfred 3, Datetime Format Converter, Dash, Convert, 1Password), unused; web and file search; Alfred snippets, already in nailgun except 13 small ones, one being junk text (Nesto: `Support - Closing Ticket`, `Coscreen Meeting`, `pd`, `igdev`; Personal: `addr`; `Jira New Ticket`; `Python Header - uv`; `Craiglist - Tile`; Shell: `Docker Host Container`, `Ubuntu Setup - Network Tools`, `hbash` variants), which can be copied over if still wanted.
   - Differs: Alfred's clipboard history also keeps files and images; nailgun's keeps text only.
+
+### Auto-stop
+- [x] Stop Karabiner-EventViewer after 10 minutes unused.
+- [x] Manage those in the config YAML.
+  - `autoQuitApps` in `nailgun.yaml` now lists them (Weather, Fusion 360, Bambu Studio, Karabiner-EventViewer), with the default TTL and ask-again delay.
+
+
+### Alfred
+- [ ] bind to cmd+space
 - [ ] Like Alfred's, the clipboard history also keeps copied files and images.
-- [ ] App switcher, replacing Alfred's on cmd+space: a picker listing the apps in the Applications folders, browser web apps included, ranked by match and by how often each is picked; Enter opens or focuses the app.
+- [ ] App switcher, replacing Alfred's on cmd+space: a picker listing the apps in the Applications folders, browser web apps included, ranked by match and by how often each is picked; Enter opens or focuses the app. Use and store frecency for ordering.
 - [ ] Calculator: when the picker's query is arithmetic, the first row shows the result and Enter copies it to the clipboard, evaluated natively by macOS. It can live in the app switcher picker, like Alfred.
