@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+import Yams
+
+@testable import NailgunCore
+
+@Suite struct EditorsChoiceTests {
+  private let emacs = ["emacsclient", "--no-wait", "+{line}:{column}", "{path}"]
+  private let zed = ["zed", "{path}:{line}:{column}"]
+
+  @Test func fillsThePathLineAndColumn() {
+    #expect(
+      EditorChoice.arguments(emacs, path: "/a b.txt", line: 12, column: 3)
+        == ["emacsclient", "--no-wait", "+12:3", "/a b.txt"])
+  }
+
+  @Test func dropsTheColumnWhenMissing() {
+    #expect(
+      EditorChoice.arguments(emacs, path: "/a", line: 12, column: nil) == ["emacsclient", "--no-wait", "+12", "/a"])
+    #expect(EditorChoice.arguments(zed, path: "/a", line: 12, column: nil) == ["zed", "/a:12"])
+  }
+
+  @Test func dropsTheLineArgumentOrSuffixWhenMissing() {
+    #expect(EditorChoice.arguments(emacs, path: "/a", line: nil, column: nil) == ["emacsclient", "--no-wait", "/a"])
+    #expect(EditorChoice.arguments(zed, path: "/a", line: nil, column: 4) == ["zed", "/a"])
+  }
+
+  @Test func usesEmacsForEveryFileByDefault() throws {
+    let config = EditorConfig()
+    #expect(try config.editor(for: "/src/main.go").name == "emacs")
+    #expect(try config.editor(for: "/src/Makefile").name == "emacs")
+  }
+
+  @Test func picksTheEditorOfTheExtensionIgnoringCase() throws {
+    let config = try YAMLDecoder().decode(
+      EditorConfig.self, from: "default: emacs\nbyExtension:\n  go: goland\n")
+    #expect(try config.editor(for: "/src/MAIN.GO").name == "goland")
+    #expect(try config.editor(for: "/src/notes.md").name == "emacs")
+  }
+
+  @Test func addsTheConfiguredEditorsToTheBuiltInOnes() throws {
+    let config = try YAMLDecoder().decode(
+      EditorConfig.self,
+      from: """
+        default: zed
+        editors:
+          zed:
+            command: [zed, "{path}:{line}:{column}"]
+          emacs:
+            app: Emacs
+            command: [emacsclient, "{path}"]
+        """)
+    #expect(try config.editor(for: "/a").command == EditorCommand(command: zed))
+    #expect(config.editors["emacs"]?.command == ["emacsclient", "{path}"])
+    #expect(config.editors["goland"] != nil)
+  }
+
+  @Test func rejectsAnUnknownEditor() throws {
+    let config = try YAMLDecoder().decode(EditorConfig.self, from: "default: vim\n")
+    #expect(throws: EditorChoice.UnknownEditor(name: "vim")) {
+      try config.editor(for: "/a")
+    }
+  }
+}
