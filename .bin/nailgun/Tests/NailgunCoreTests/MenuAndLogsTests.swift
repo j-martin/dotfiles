@@ -93,6 +93,19 @@ import Testing
     #expect(ClipboardHistory.read(path: path, size: 5).entries == [entry])
   }
 
+  @Test func savesAndReadsImageAndFilesEntries() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".yaml").path
+    let date = Date(timeIntervalSince1970: 1_795_892_400)
+    let entries = [
+      ClipboardEntry.image(at: "/i/a.png", width: 12, height: 8, date: date, app: "x"),
+      ClipboardEntry.files(["/a/b.txt", "/a/c d.pdf"], date: date, app: nil),
+    ]
+    try ClipboardHistory(entries: entries, size: 5).write(path: path)
+    let read = ClipboardHistory.read(path: path, size: 5).entries
+    #expect(read == entries)
+    #expect(read.map(\.text) == ["Image 12×8", "b.txt, c d.pdf"])
+  }
+
   @Test func savesRedactedEntriesWithoutTheirTextAndPlainOnesWithoutTheFlag() throws {
     let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".yaml").path
     let date = Date(timeIntervalSince1970: 1_795_892_400)

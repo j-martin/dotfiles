@@ -166,6 +166,28 @@ import Testing
     #expect(history.entries.map(\.text) == ["only"])
   }
 
+  @Test func keepsTwoImagesOfTheSameSizeAndDropsACopiedAgainOne() {
+    var history = ClipboardHistory(size: 5)
+    history.record(.image(at: "/i/a.png", width: 2, height: 2, date: date, app: nil))
+    history.record(.image(at: "/i/b.png", width: 2, height: 2, date: date, app: nil))
+    history.record(.image(at: "/i/a.png", width: 2, height: 2, date: date, app: nil))
+    #expect(history.entries.compactMap(\.image) == ["/i/a.png", "/i/b.png"])
+  }
+
+  @Test func listsTheImageFilesNoEntryRefersTo() {
+    var history = ClipboardHistory(size: 5)
+    history.record(.image(at: "/i/a.png", width: 2, height: 2, date: date, app: nil))
+    #expect(history.unreferencedImages(in: ["/i/a.png", "/i/old.png"]) == ["/i/old.png"])
+  }
+
+  @Test func neverMergesIntoOrFromFilesOrImages() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "text", date: date))
+    history.record(.files(["/a"], date: date, app: nil))
+    #expect(history.merge(ClipboardEntry(text: "more", date: date)) == "text\nmore")
+    #expect(history.merge(.files(["/b"], date: date, app: nil)) == nil)
+  }
+
   @Test func keepsTheRedactedEntriesOfExceptionApps() {
     var history = ClipboardHistory(size: 10)
     history.record(.redacted(date: date, app: "com.1password.1password"))

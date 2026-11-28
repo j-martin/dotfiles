@@ -1,4 +1,5 @@
 import AppKit
+import CryptoKit
 import NailgunCore
 
 /// Records the texts copied to the clipboard, polling its change count since macOS has no clipboard notification.
@@ -15,6 +16,13 @@ final class ClipboardMonitor {
   private var mergeDeadline = Date.distantPast
   /// Seconds the copy of a double ⌘C is waited for.
   private static let mergeWindow: TimeInterval = 1.5
+  /// Largest copied image recorded, in bytes.
+  private static let maxImageBytes = 20 * 1024 * 1024
+
+  /// Folder of the copied images, next to the history file.
+  private var imagesDirectory: String {
+    return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-images"
+  }
 
   /// Applies `config`, reading the saved history when its file or size changed, dropping its expired entries and the
   /// ones of the exception apps, and polls the clipboard.
@@ -67,10 +75,19 @@ final class ClipboardMonitor {
       }
       entry = .redacted(date: Date(), app: app)
     case .record:
-      guard let text = pasteboard.string(forType: .string) else {
+      let files =
+        (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])
+        ?? []
+      if !files.isEmpty {
+        entry = .files(files.map(\.path), date: Date(), app: app)
+      } else if let text = pasteboard.string(forType: .string) {
+        entry = ClipboardEntry(text: text, date: Date(), app: app)
+      } else if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
+        recordImage(data, app: app)
+        return
+      } else {
         return
       }
-      entry = ClipboardEntry(text: text, date: Date(), app: app)
     }
     if merging && !entry.redacted {
       merge(entry)
@@ -78,6 +95,43 @@ final class ClipboardMonitor {
     }
     if history.record(entry) {
       scheduleWrite()
+    }
+  }
+
+  /// Saves a copied image as a PNG named by its content in the background, then records it.
+  private func recordImage(_ data: Data, app: String?) {
+    guard data.count <= Self.maxImageBytes else {
+      Output.log("Copied image of \(data.count) bytes not recorded, over \(Self.maxImageBytes)", level: "info")
+      return
+    }
+    let directory = imagesDirectory
+    let date = Date()
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      guard let bitmap = NSBitmapImageRep(data: data), let png = bitmap.representation(using: .png, properties: [:])
+      else {
+        return
+      }
+      let name = SHA256.hash(data: png).prefix(16).map { String(format: "%02x", $0) }.joined()
+      let path = directory + "/" + name + ".png"
+      do {
+        try FileManager.default.createDirectory(
+          atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if !FileManager.default.fileExists(atPath: path) {
+          try png.write(to: URL(fileURLWithPath: path), options: .atomic)
+          try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        }
+      } catch {
+        Output.log("Could not save the copied image to \(path): \(error)", level: "error")
+        return
+      }
+      let entry = ClipboardEntry.image(
+        at: path, width: bitmap.pixelsWide, height: bitmap.pixelsHigh, date: date, app: app)
+      DispatchQueue.main.async {
+        guard let self, self.history.record(entry) else {
+          return
+        }
+        self.scheduleWrite()
+      }
     }
   }
 
@@ -122,11 +176,16 @@ final class ClipboardMonitor {
     pendingWrite?.cancel()
     let history = self.history
     let path = config.path
+    let images = imagesDirectory
     let work = DispatchWorkItem {
       do {
         try history.write(path: path)
       } catch {
         Output.log("Could not save the clipboard history to \(path): \(error)", level: "error")
+      }
+      let saved = ((try? FileManager.default.contentsOfDirectory(atPath: images)) ?? []).map { images + "/" + $0 }
+      for unused in history.unreferencedImages(in: saved) {
+        try? FileManager.default.removeItem(atPath: unused)
       }
     }
     pendingWrite = work

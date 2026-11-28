@@ -1,7 +1,7 @@
 import Foundation
 import Yams
 
-/// A text copied to the clipboard.
+/// A text, image or files copied to the clipboard. An image or files entry has a `text` describing it, to search.
 public struct ClipboardEntry: Equatable, Sendable, Codable {
   /// Text shown for a redacted entry.
   public static let redactedText = "REDACTED"
@@ -12,12 +12,39 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   public var app: String?
   /// Whether the copied text is a secret, e.g. from 1Password, so only the copy itself was recorded.
   public var redacted: Bool
+  /// Path of the PNG file holding a copied image.
+  public var image: String?
+  /// Paths of copied files, e.g. in Finder.
+  public var files: [String]?
 
-  public init(text: String, date: Date, app: String? = nil, redacted: Bool = false) {
+  public init(
+    text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil
+  ) {
     self.text = text
     self.date = date
     self.app = app
     self.redacted = redacted
+    self.image = image
+    self.files = files
+  }
+
+  /// Whether it is plain text, neither an image nor files.
+  public var isText: Bool { image == nil && files == nil }
+
+  /// Whether `other` holds the same copy, whenever it was made.
+  public func hasSameContent(as other: ClipboardEntry) -> Bool {
+    return text == other.text && redacted == other.redacted && image == other.image && files == other.files
+  }
+
+  /// Returns the entry of copied `files`, described by their names.
+  public static func files(_ paths: [String], date: Date, app: String?) -> ClipboardEntry {
+    let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
+    return ClipboardEntry(text: names, date: date, app: app, files: paths)
+  }
+
+  /// Returns the entry of an image of `width` by `height` pixels saved at `path`.
+  public static func image(at path: String, width: Int, height: Int, date: Date, app: String?) -> ClipboardEntry {
+    return ClipboardEntry(text: "Image \(width)×\(height)", date: date, app: app, image: path)
   }
 
   /// Returns the entry of a secret copied at `date` while `app` was frontmost, without its text.
@@ -26,7 +53,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted
+    case text, date, app, redacted, image, files
   }
 
   public init(from decoder: Decoder) throws {
@@ -35,6 +62,8 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     date = try container.decode(Date.self, forKey: .date)
     app = try container.decodeIfPresent(String.self, forKey: .app)
     redacted = try container.decodeIfPresent(Bool.self, forKey: .redacted) ?? false
+    image = try container.decodeIfPresent(String.self, forKey: .image)
+    files = try container.decodeIfPresent([String].self, forKey: .files)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -45,6 +74,8 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     if redacted {
       try container.encode(redacted, forKey: .redacted)
     }
+    try container.encodeIfPresent(image, forKey: .image)
+    try container.encodeIfPresent(files, forKey: .files)
   }
 }
 
@@ -78,7 +109,7 @@ public struct ClipboardExceptions: Equatable, Sendable, Codable {
   }
 }
 
-/// The texts copied to the clipboard, most recent first, without duplicates, none older than `maxAge`.
+/// The copies made to the clipboard, most recent first, without duplicates, none older than `maxAge`.
 public struct ClipboardHistory: Equatable, Sendable {
   /// Pasteboard type of secrets, whose text no clipboard manager records, see http://nspasteboard.org.
   public static let concealedType = "org.nspasteboard.ConcealedType"
@@ -121,7 +152,7 @@ public struct ClipboardHistory: Equatable, Sendable {
     if size <= 0 || entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return false
     }
-    entries.removeAll { $0.text == entry.text && $0.redacted == entry.redacted }
+    entries.removeAll { $0.hasSameContent(as: entry) }
     entries.insert(entry, at: 0)
     if entries.count > size {
       entries.removeLast(entries.count - size)
@@ -167,14 +198,20 @@ public struct ClipboardHistory: Equatable, Sendable {
   /// entry with the same text is replaced. Returns the merged text, nil when there was nothing to merge into, the
   /// entry then being recorded as is.
   public mutating func merge(_ entry: ClipboardEntry) -> String? {
-    entries.removeAll { $0.text == entry.text && !$0.redacted }
-    guard let index = entries.firstIndex(where: { !$0.redacted }) else {
+    entries.removeAll { $0.text == entry.text && !$0.redacted && $0.isText }
+    guard entry.isText, let index = entries.firstIndex(where: { !$0.redacted && $0.isText }) else {
       record(entry)
       return nil
     }
     let merged = entries.remove(at: index).text + "\n" + entry.text
     record(ClipboardEntry(text: merged, date: entry.date, app: entry.app))
     return merged
+  }
+
+  /// Returns the image files in `paths` that no entry refers to, e.g. those of entries dropped since.
+  public func unreferencedImages(in paths: [String]) -> [String] {
+    let referenced = Set(entries.compactMap(\.image))
+    return paths.filter { !referenced.contains($0) }
   }
 
   /// Removes the entry with `text`, leaving the redacted ones.

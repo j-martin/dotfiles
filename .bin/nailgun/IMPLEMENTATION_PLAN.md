@@ -123,4 +123,4 @@ clip as a snippet; ⌘CC appends a copy to the previous clip.
 they were.
 **Success Criteria**: copying an image or a file in Finder adds an entry that pastes the same content.
 **Tests**: `ClipboardEntry` encoding of the new kinds.
-**Status**: Not Started
+**Status**: Complete
