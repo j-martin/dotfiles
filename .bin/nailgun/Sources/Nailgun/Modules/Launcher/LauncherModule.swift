@@ -16,6 +16,7 @@ final class LauncherModule: Module {
   private static let panesDirectory = "/System/Library/ExtensionKit/Extensions"
   private static let frecencyPath = NSHomeDirectory() + "/.local/share/nailgun/launcher.json"
   private static let maxRows = 50
+  private static let settingsAppPath = "/System/Applications/System Settings.app"
   private static let calculatorRow = -1
   /// Rows clearing the clipboard history, shown when the query starts `clear` like Alfred's, by row id: the minutes
   /// cleared, nil for all.
@@ -28,6 +29,8 @@ final class LauncherModule: Module {
   private let context: ModuleContext
   private var entries: [LauncherApp] = []
   private var frecency = Frecency.read(path: LauncherModule.frecencyPath)
+  /// Icons by path, read once since `NSWorkspace` reads them from disk.
+  private var icons: [String: NSImage] = [:]
 
   init(context: ModuleContext) {
     self.context = context
@@ -53,7 +56,7 @@ final class LauncherModule: Module {
     Picker.shared.show(
       PickerRequest(
         placeholder: "Open an app, or calculate",
-        rows: { query in
+        rows: { [weak self] query in
           var rows: [PickerRow] = []
           if let value = Calculator.evaluate(query) {
             rows.append(
@@ -67,7 +70,7 @@ final class LauncherModule: Module {
           }
           shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
           rows += shown.enumerated().map { index, entry in
-            PickerRow(text: entry.name, subText: Self.subText(entry), id: index)
+            PickerRow(text: entry.name, subText: Self.subText(entry), id: index, icon: self?.icon(entry))
           }
           return rows
         },
@@ -101,6 +104,17 @@ final class LauncherModule: Module {
           return Calculator.format(value)
         }))
     refresh()
+  }
+
+  /// Returns the icon of `entry`, System Settings' for a pane.
+  private func icon(_ entry: LauncherApp) -> NSImage {
+    let path = entry.path.hasPrefix(SettingsPanes.urlPrefix) ? Self.settingsAppPath : entry.path
+    if let icon = icons[path] {
+      return icon
+    }
+    let icon = NSWorkspace.shared.icon(forFile: path)
+    icons[path] = icon
+    return icon
   }
 
   private func copyResult(_ query: String) {

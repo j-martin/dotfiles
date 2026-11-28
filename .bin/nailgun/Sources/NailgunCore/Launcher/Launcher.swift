@@ -71,10 +71,29 @@ public enum SettingsPanes {
     let attributes = info["EXAppExtensionAttributes"] as? [String: Any]
     guard attributes?["EXExtensionPointIdentifier"] as? String == "com.apple.Settings.extension.ui",
       let identifier = info["CFBundleIdentifier"] as? String,
-      let name = (info["CFBundleDisplayName"] ?? info["CFBundleName"]) as? String
+      let name = info["CFBundleDisplayName"] as? String ?? (info["CFBundleName"] as? String).map(readableName)
     else {
       return nil
     }
     return LauncherApp(name: name, path: urlPrefix + identifier)
+  }
+
+  /// Returns a bundle name without its extension suffix and with its words split, e.g.
+  /// `SoftwareUpdateSettingsExtension` -> `Software Update`.
+  static func readableName(_ bundleName: String) -> String {
+    var name = bundleName
+    for suffix in ["SettingsExtension", "Settings Extension", "Extension", "Ext"] where name.hasSuffix(suffix) {
+      name = String(name.dropLast(suffix.count))
+      break
+    }
+    var words = ""
+    for (index, character) in name.enumerated() {
+      let previous = index > 0 ? name[name.index(name.startIndex, offsetBy: index - 1)] : " "
+      if character.isUppercase && previous.isLowercase {
+        words.append(" ")
+      }
+      words.append(character)
+    }
+    return words.trimmingCharacters(in: .whitespaces)
   }
 }

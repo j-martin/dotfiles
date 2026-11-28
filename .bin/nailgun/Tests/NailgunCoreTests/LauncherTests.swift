@@ -109,6 +109,19 @@ import Testing
         == LauncherApp(name: "Displays", path: "x-apple.systempreferences:com.apple.Displays-Settings.extension"))
   }
 
+  @Test func namesAPaneWithoutDisplayNameFromItsBundleName() {
+    for (bundleName, name) in [
+      ("SoftwareUpdateSettingsExtension", "Software Update"), ("DisplaysExt", "Displays"),
+      ("CDs & DVDs Settings Extension", "CDs & DVDs"), ("Bluetooth", "Bluetooth"),
+    ] {
+      let info: [String: Any] = [
+        "CFBundleIdentifier": "com.apple.x", "CFBundleName": bundleName,
+        "EXAppExtensionAttributes": ["EXExtensionPointIdentifier": "com.apple.Settings.extension.ui"],
+      ]
+      #expect(SettingsPanes.entry(info: info)?.name == name)
+    }
+  }
+
   @Test func skipsOtherExtensions() {
     let info: [String: Any] = [
       "CFBundleIdentifier": "com.apple.other", "CFBundleDisplayName": "Other",

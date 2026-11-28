@@ -64,5 +64,7 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Calculator: when the picker's query is arithmetic, the first row shows the result and Enter copies it to the clipboard, evaluated natively by macOS. It can live in the app switcher picker, like Alfred.
   - Both are the `launcher` action: apps, browser web apps and System Settings panes ranked by match then frecency (`~/.local/share/nailgun/launcher.json`), ⌘Enter reveals in Finder, ⌥Enter quits; the calculator has functions, pasted figures and `=` to continue from the result. It is parsed by nailgun rather than `NSExpression`, whose syntax errors would crash the daemon.
 
-- [ ] The app icons are shown.
-- [ ] cmd+<number> allow to pick items quickly. That should work for the snippets, and clipboard viewer
+- [x] The app icons are shown.
+  - In the launcher, System Settings' icon for its panes. Panes without a display name get a readable one, e.g. Software Update.
+- [x] cmd+<number> allows picking items quickly. That should work for the snippets and the clipboard viewer.
+  - ⌘1 to ⌘9 pick the first nine rows of every picker, shown on their right.
