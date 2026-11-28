@@ -19,6 +19,11 @@ struct PickerRequest {
   var onCopy: ((PickerRow) -> Void)? = nil
   /// Text shown above the rows, e.g. what a description is asked for.
   var message: String? = nil
+  /// Called with the highlighted row and the modifiers on Enter with command or option, once the picker is closed.
+  /// Enter with them is a plain choose when nil.
+  var onModifiedChoose: ((PickerRow, NSEvent.ModifierFlags) -> Void)? = nil
+  /// Returns the text replacing the typed query, e.g. a calculation's result once `=` is typed, nil to keep it.
+  var rewriteQuery: ((String) -> String?)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -166,7 +171,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
   }
 
-  private func close(with row: PickerRow?, copy: Bool = false) {
+  private func close(with row: PickerRow?, copy: Bool = false, modifiers: NSEvent.ModifierFlags = []) {
     guard let request, !closing else {
       return
     }
@@ -179,6 +184,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
         onCopy(row)
         return
       }
+      if !modifiers.isEmpty, let row, let onModifiedChoose = request.onModifiedChoose {
+        onModifiedChoose(row, modifiers)
+        return
+      }
       request.onChoose(row, query)
     }
   }
@@ -189,7 +198,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   @objc private func choose() {
-    close(with: highlighted)
+    let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option]) ?? []
+    close(with: highlighted, modifiers: flags)
   }
 
   private func copyHighlighted() -> Bool {
@@ -213,6 +223,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   func controlTextDidChange(_ notification: Notification) {
+    if let rewritten = request?.rewriteQuery?(field.stringValue) {
+      field.stringValue = rewritten
+      field.currentEditor()?.selectedRange = NSRange(location: (rewritten as NSString).length, length: 0)
+    }
     update()
   }
 
@@ -222,7 +236,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
     case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
-    case #selector(NSResponder.insertNewline(_:)): choose()
+    case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): choose()
     case #selector(NSResponder.cancelOperation(_:)): close(with: nil)
     default: return false
     }

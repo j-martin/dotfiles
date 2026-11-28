@@ -109,7 +109,7 @@ and ⌥Enter quitting it, frecency saved in `~/.local/share/nailgun/launcher.jso
 removed from the login items and bootstrap packages.
 **Success Criteria**: cmd+space opens it, an app opens or comes forward, `2*3` copies 6.
 **Tests**: the picker's pure parts in stage 11; live checks.
-**Status**: Not Started
+**Status**: Complete
 
 ## Stage 13: Clipboard history actions
 **Goal**: in the clipboard picker, delete the highlighted clip, clear the last 5 or 15 minutes or everything, save a
