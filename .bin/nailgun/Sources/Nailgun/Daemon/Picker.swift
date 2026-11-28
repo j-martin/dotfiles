@@ -31,6 +31,8 @@ struct PickerRequest {
   var onDelete: ((PickerRow) -> Void)? = nil
   /// Called with the highlighted row on command + S, once the picker is closed.
   var onSave: ((PickerRow) -> Void)? = nil
+  /// Returns a large image of a row, e.g. a copied picture, shown right of the rows; the picker is wider when set.
+  var preview: ((PickerRow) -> NSImage?)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -65,6 +67,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   static let shared = Picker()
 
   private let width: CGFloat = 720
+  private let previewWidth: CGFloat = 360
+  private let previewView = NSImageView()
+  private var scrollToEdge: NSLayoutConstraint!
+  private var scrollToPreview: NSLayoutConstraint!
   private let maxVisibleRows = 10
   private let rowHeight: CGFloat = 44
 
@@ -133,10 +139,15 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
 
-    for view in [field, messageLabel, scroll] as [NSView] {
+    previewView.imageScaling = .scaleProportionallyDown
+    previewView.isHidden = true
+
+    for view in [field, messageLabel, scroll, previewView] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = false
       background.addSubview(view)
     }
+    scrollToEdge = scroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -6)
+    scrollToPreview = scroll.trailingAnchor.constraint(equalTo: previewView.leadingAnchor, constant: -10)
     NSLayoutConstraint.activate([
       field.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
       field.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 16),
@@ -146,8 +157,12 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       messageLabel.trailingAnchor.constraint(equalTo: field.trailingAnchor),
       scroll.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 6),
       scroll.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 6),
-      scroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -6),
+      scrollToEdge,
       scroll.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -6),
+      previewView.topAnchor.constraint(equalTo: scroll.topAnchor),
+      previewView.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
+      previewView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -10),
+      previewView.widthAnchor.constraint(equalToConstant: previewWidth),
     ])
   }
 
@@ -163,6 +178,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     field.placeholderString = request.placeholder
     messageLabel.stringValue = request.message ?? ""
     messageLabel.isHidden = request.message == nil
+    let hasPreview = request.preview != nil
+    previewView.isHidden = !hasPreview
+    scrollToEdge.isActive = !hasPreview
+    scrollToPreview.isActive = hasPreview
     update()
     position()
     panel.makeKeyAndOrderFront(nil)
@@ -177,6 +196,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
     let height = 62 + messageHeight + CGFloat(maxVisibleRows) * rowHeight
+    let width = self.width + (request?.preview == nil ? 0 : previewWidth)
     panel.setFrame(
       NSRect(x: frame.midX - width / 2, y: frame.minY + frame.height * 0.72 - height, width: width, height: height),
       display: true)
@@ -189,6 +209,18 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
       table.scrollRowToVisible(0)
     }
+    updatePreview()
+  }
+
+  private func updatePreview() {
+    guard let preview = request?.preview else {
+      return
+    }
+    previewView.image = highlighted.flatMap(preview)
+  }
+
+  func tableViewSelectionDidChange(_ notification: Notification) {
+    updatePreview()
   }
 
   private func close(
