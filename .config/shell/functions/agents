@@ -4,6 +4,10 @@ _AGENT_MODEL="claude-opus-5.5"
 _AGENT_HOME_IGNORED_DIRS=(
   '.gnupg/'
 )
+# Untracked dirs agents may read and edit, e.g. the private snippets of `~/.config/nailgun/snippets.yaml`.
+_AGENT_HOME_EXTRA_DIRS=(
+  '.private/snippets/'
+)
 
 _agent_home_entries() {
   (cd "$HOME" && _home_git ls-files --stage)
@@ -24,6 +28,7 @@ _agent_home_dirs() {
     # macOS sed has no long options, so use grep; the match keeps a trailing slash
     _agent_home_tracked_files | grep --only-matching --extended-regexp '^.*/'
     _agent_home_submodules | awk '{ print $0 "/" }'
+    printf '%s\n' "${_AGENT_HOME_EXTRA_DIRS[@]}"
   } | LC_ALL=C sort --unique | __agent_drop_nested_dirs | __agent_drop_ignored_dirs
 }
 
@@ -129,7 +134,7 @@ _agent_tool() {
 }
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
-# from ~/.hammerspoon, regardless of the current directory.
+# from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory.
 # Set AGENT=claude to use Claude Code instead of Copilot.
 _agent_home() {
   local tool
@@ -157,7 +162,7 @@ _agent_home() {
       fi
     done < <(_agent_home_files)
 
-    cd "${HOME}/.hammerspoon" || return 1
+    cd "${HOME}/.config" || return 1
     _agent_run "$tool" "$@" "${args[@]}"
   )
 }
