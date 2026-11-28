@@ -412,6 +412,24 @@ From http://akrl.sdf.org/.
        (setq indent-tabs-mode 1))
 
      (add-hook 'go-mode-hook 'jm/go-mode-config)
+
+     (defvar jm/go-sum-font-lock-keywords
+       '(("^\\(\\S-+\\) \\(v[^/ ]+\\)\\(/go\\.mod\\)? \\(h1:\\)\\(\\S-+\\)$"
+          (1 font-lock-function-name-face)
+          (2 font-lock-constant-face)
+          (3 font-lock-keyword-face nil t)
+          (4 font-lock-builtin-face)
+          (5 font-lock-comment-face)))
+       "Highlighting for `go.sum' lines: module, version, `/go.mod' suffix and hash.")
+
+     (define-derived-mode jm/go-sum-mode prog-mode "go.sum"
+       "Major mode for `go.sum' files."
+       (setq font-lock-defaults '(jm/go-sum-font-lock-keywords t)))
+
+     ;; Spacemacs enables `highlight-numbers-mode' in `prog-mode-hook', which repaints versions and hashes.
+     (add-hook 'jm/go-sum-mode-hook (lambda () (highlight-numbers-mode -1)))
+
+     (add-to-list 'auto-mode-alist '("/go\\.sum\\'" . jm/go-sum-mode))
    #+end_src
 
 ** EVIL
