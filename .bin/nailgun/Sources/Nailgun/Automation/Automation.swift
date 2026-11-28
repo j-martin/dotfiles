@@ -52,6 +52,9 @@ final class Automation {
     action(arguments)
   }
 
+  /// Number of global and app hotkeys loaded.
+  private(set) var hotkeyCount = 0
+
   /// Reads the hotkeys again, as done when their file changes.
   func reload() {
     do {
@@ -70,6 +73,7 @@ final class Automation {
       }
     enableAppBindings()
     let count = config.global.count + config.apps.values.map(\.count).reduce(0, +)
+    hotkeyCount = count
     Output.log("Loaded \(count) hotkeys and \(config.modes.count) modes")
   }
 

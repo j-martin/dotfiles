@@ -116,7 +116,7 @@ removed from the login items and bootstrap packages.
 clip as a snippet; ⌘CC appends a copy to the previous clip.
 **Success Criteria**: each works live; the history file follows.
 **Tests**: `ClipboardHistory` removal by age and merge.
-**Status**: In Progress (delete, clear and the launcher's `clear` rows checked live; the ⌘CC merge waits on Input Monitoring for Nailgun.app)
+**Status**: Complete
 
 ## Stage 14: Clipboard images and files
 **Goal**: the clipboard history keeps copied images and file links, shown with a preview or path, pasted back as
