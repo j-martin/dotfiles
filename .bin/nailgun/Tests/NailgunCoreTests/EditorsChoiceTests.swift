@@ -38,6 +38,13 @@ import Yams
     #expect(try config.editor(for: "/src/notes.md").name == "emacs")
   }
 
+  @Test func matchesAWholeFileNameBeforeItsExtension() throws {
+    let config = try YAMLDecoder().decode(
+      EditorConfig.self, from: "default: emacs\nbyExtension:\n  pom.xml: goland\n  xml: sublime\n")
+    #expect(try config.editor(for: "/src/POM.xml").name == "goland")
+    #expect(try config.editor(for: "/src/other.xml").name == "sublime")
+  }
+
   @Test func addsTheConfiguredEditorsToTheBuiltInOnes() throws {
     let config = try YAMLDecoder().decode(
       EditorConfig.self,
