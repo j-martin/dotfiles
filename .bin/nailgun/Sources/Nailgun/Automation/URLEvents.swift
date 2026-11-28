@@ -1,21 +1,29 @@
 import AppKit
+import NailgunCore
 
-/// Receives the URLs opened with Nailgun.app, the default browser once chosen in System Settings, and routes them with
-/// `LinkRouter`.
-final class URLEvents: NSObject {
+/// The app delegate receiving what is opened with Nailgun.app: links, once it is the default browser in System
+/// Settings, routed with `LinkRouter`, and files, once it is their default app (see `~/.setup/setup.sh`), opened with
+/// `~/.bin/editor --finder`, which edits them in Emacs or runs them when executable.
+final class URLEvents: NSObject, NSApplicationDelegate {
   static let shared = URLEvents()
 
-  /// Starts receiving `kAEGetURL` Apple Events.
+  /// Makes this the app delegate, before the app runs so the URLs it was launched with are received.
   func start() {
-    NSAppleEventManager.shared().setEventHandler(
-      self, andSelector: #selector(handle(_:reply:)), forEventClass: AEEventClass(kInternetEventClass),
-      andEventID: AEEventID(kAEGetURL))
+    NSApplication.shared.delegate = self
   }
 
-  @objc private func handle(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
-    guard let url = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue else {
+  func application(_ application: NSApplication, open urls: [URL]) {
+    let files = urls.filter(\.isFileURL).map(\.path)
+    for url in urls where !url.isFileURL {
+      LinkRouter.handle(url.absoluteString)
+    }
+    guard !files.isEmpty else {
       return
     }
-    LinkRouter.handle(url)
+    ProcessRunner.start(Paths.expand("~/.bin/editor"), ["--finder"] + files) { result in
+      if !result.succeeded {
+        Output.log("editor failed to open \(files): \(result.stdout) \(result.stderr)", level: "warning")
+      }
+    }
   }
 }

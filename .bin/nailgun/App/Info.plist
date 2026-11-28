@@ -30,6 +30,23 @@
   <string>Nailgun reads the Wi-Fi network name to turn Tailscale on or off.</string>
   <key>NSLocationUsageDescription</key>
   <string>Nailgun reads the Wi-Fi network name to turn Tailscale on or off.</string>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Document</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.data</string>
+        <string>public.text</string>
+        <string>public.unix-executable</string>
+      </array>
+    </dict>
+  </array>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

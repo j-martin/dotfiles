@@ -7,6 +7,7 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - Mark them as complete when they are done.
 - Create a commit per task.
 - Spell and grammar check this file.
+- Usage sub-agents when it makes sense.
 
 ## Tasks
 
@@ -22,3 +23,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - [x] The snippet expander logic in particular. Should we use a trie?
     - No: matching a keystroke against all 1,592 snippets takes about 8 µs in the release build, about 0.01% of a core at typing speed. If the library grows a lot, index the triggers by their last character before reaching for a trie.
 - [x] Add a `nailgun reload` command which recompiles and restarts the daemon.
+- [x] Replace the `Editor` macOS app that was previously created to override the default app for files.
+  - Nailgun.app is now the default app for text and extensionless files and opens them with `~/.bin/editor --finder`; `~/.setup/setup.sh` no longer builds `Editor.app`.
+- [ ] Cmd+click in Herdr doesn't seem to work to open files in my editors.
+  - Likely fixed, to confirm: `~/.bin/editor` brought Emacs forward with `osascript`, which needs an Automation permission Herdr lacks, so files opened behind other windows; it now uses `open -a Emacs`. Paths `link.js` cannot resolve went to the missing `Editor.app`'s fallbacks (TextEdit, Xcode, Obsidian), now Nailgun.app.
+- [ ] Remove support for iTerm2 and Spotify.
+- [ ] Check for other apps that I don't have installed anymore.
