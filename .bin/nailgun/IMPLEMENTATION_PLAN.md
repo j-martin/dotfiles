@@ -93,3 +93,34 @@ tasks, agent working dir, `.gitignore`, `activity-hours` and Herdr mods updated,
 deleted, `~/.hammerspoon`, the Hammerspoon app and its caches and preferences removed (its old logs kept for
 `activity-hours`), `~/.private/hammerspoon.lua` deleted, Nailgun.app granted Accessibility and Input Monitoring (the daemon now
 prompts and logs an error when Accessibility is missing); left: a day of normal use)
+
+## Stage 11: Launcher core
+**Goal**: the pure logic of the Alfred replacement in `NailgunCore/Launcher`: a calculator (arithmetic, functions,
+pasted figures with currency symbols and thousands separators), frecency, and app ranking (exact, prefix, word start,
+substring, acronym, then frecency).
+**Success Criteria**: `swift test` covers each; a typo in a query never crashes (no `NSExpression`).
+**Tests**: `LauncherTests.swift`.
+**Status**: Complete
+
+## Stage 12: Launcher picker and cmd+space
+**Goal**: the `launcher` action: the apps of the Applications folders and browser web apps, System Settings panes, a
+calculator row whose Enter copies and whose `=` replaces the query with the result, ⌘Enter revealing an app in Finder
+and ⌥Enter quitting it, frecency saved in `~/.local/share/nailgun/launcher.json`. Bound to cmd+space, Alfred quit and
+removed from the login items and bootstrap packages.
+**Success Criteria**: cmd+space opens it, an app opens or comes forward, `2*3` copies 6.
+**Tests**: the picker's pure parts in stage 11; live checks.
+**Status**: Not Started
+
+## Stage 13: Clipboard history actions
+**Goal**: in the clipboard picker, delete the highlighted clip, clear the last 5 or 15 minutes or everything, save a
+clip as a snippet; ⌘CC appends a copy to the previous clip.
+**Success Criteria**: each works live; the history file follows.
+**Tests**: `ClipboardHistory` removal by age and merge.
+**Status**: Not Started
+
+## Stage 14: Clipboard images and files
+**Goal**: the clipboard history keeps copied images and file links, shown with a preview or path, pasted back as
+they were.
+**Success Criteria**: copying an image or a file in Finder adds an entry that pastes the same content.
+**Tests**: `ClipboardEntry` encoding of the new kinds.
+**Status**: Not Started
