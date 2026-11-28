@@ -421,6 +421,7 @@ final class Daemon {
       Alert.show("Nailgun - Reloaded")
     }
     automation.register("logs") { [weak self] _ in self?.showLogs() }
+    automation.register("rebuild") { _ in Self.rebuild() }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
         self?.add(text: text, source: source)
@@ -499,6 +500,7 @@ final class Daemon {
     recording.state = status.clipboardPaused ? .on : .off
     items.append(contentsOf: [expansion, recording, .separator()])
     items.append(ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() })
+    items.append(ActionItem("Rebuild and Restart") { Self.rebuild() })
     items.append(ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() })
     items.append(
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
@@ -518,6 +520,21 @@ final class Daemon {
     open.submenu = files
     items.append(open)
     return items
+  }
+
+  /// Runs `nailgun reload` in the background, which rebuilds the app and restarts this daemon, so success shows as the
+  /// restart and only a failure is reported.
+  private static func rebuild() {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    Output.alert("Nailgun - Rebuilding…")
+    ProcessRunner.start(binary, ["reload"], timeout: 600) { result in
+      if !result.succeeded {
+        Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
+        Output.alert("Nailgun - Rebuild failed, see Show Logs…")
+      }
+    }
   }
 
   /// Runs `action` once the menu is closed, so a picker or paste reaches the app that was focused.
