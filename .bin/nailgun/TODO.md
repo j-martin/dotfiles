@@ -17,6 +17,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] If copied content is not persisted on disk because it is from 1Password (or another app), still show it in the list, but as REDACTED.
 - [x] Where possible, replace all JXA and `osascript` calls with native macOS API calls.
   - No `osascript` or JXA is left. The in-process Apple Events that remain have no public native API: browser tabs and their JavaScript, the Finder selection and front window, iTerm session variables, Music and Spotify, and sending iMessages.
-- [ ] Go through all ported code and make sure it is as efficient as possible.
-  - [ ] The snippet expander logic in particular. Should we use a trie?
+- [x] Go through all ported code and make sure it is as efficient as possible.
+  - Measured on 2026-11-28 with the real config: idle, the daemon uses 0.4% of one core (0.12 CPU seconds per 30 s) and 76 MB. The timers either poll slowly or only run briefly after a hotkey, e.g. Slack's 50 ms modifier check stops within 3 s.
+  - [x] The snippet expander logic in particular. Should we use a trie?
+    - No: matching a keystroke against all 1,592 snippets takes about 8 µs in the release build, about 0.01% of a core at typing speed. If the library grows a lot, index the triggers by their last character before reaching for a trie.
 - [x] Add a `nailgun reload` command which recompiles and restarts the daemon.
