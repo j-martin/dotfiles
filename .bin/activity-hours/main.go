@@ -4,16 +4,19 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"time"
 )
 
-// activityLogger is the Hammerspoon logger id that records screen lock, unlock, sleep and shutdown events.
+// activityLogger is the nailgun logger id that records screen lock, unlock, sleep and shutdown events.
 const activityLogger = "activity"
 
 // sessionEndTypes are the event types that end an unlocked session. Sleep and shutdown are included because macOS
@@ -47,19 +50,18 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("failed to resolve home directory: %w", err)
 	}
-	path := flag.String("file", filepath.Join(home, "Library", "Logs", "hammerspoon", "logs.jsonl"), "JSON Lines file of activity events")
+	// The Hammerspoon log keeps the events recorded before nailgun replaced it.
+	defaultFiles := strings.Join([]string{
+		filepath.Join(home, "Library", "Logs", "nailgun", "logs.jsonl"),
+		filepath.Join(home, "Library", "Logs", "hammerspoon", "logs.jsonl"),
+	}, ",")
+	files := flag.String("file", defaultFiles, "comma separated JSON Lines files of activity events, missing ones skipped")
 	days := flag.Int("days", 7, "number of days to show, including today")
 	flag.Parse()
 
-	file, err := os.Open(*path)
+	events, err := readEvents(strings.Split(*files, ","))
 	if err != nil {
-		return fmt.Errorf("failed to open %s: %w", *path, err)
-	}
-	defer file.Close()
-
-	events, err := parseEvents(file)
-	if err != nil {
-		return fmt.Errorf("failed to parse %s: %w", *path, err)
+		return err
 	}
 
 	var total time.Duration
@@ -69,6 +71,28 @@ func run() error {
 	}
 	fmt.Printf("%-14s  %s\n", "Total", formatDuration(total))
 	return nil
+}
+
+// readEvents returns the activity events of the existing `paths`, sorted by time.
+func readEvents(paths []string) ([]event, error) {
+	var events []event
+	for _, path := range paths {
+		file, err := os.Open(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("failed to open %s: %w", path, err)
+		}
+		parsed, err := parseEvents(file)
+		file.Close()
+		if err != nil {
+			return nil, fmt.Errorf("failed to parse %s: %w", path, err)
+		}
+		events = append(events, parsed...)
+	}
+	sort.SliceStable(events, func(i, j int) bool { return events[i].Timestamp.Before(events[j].Timestamp) })
+	return events, nil
 }
 
 // parseEvents reads one JSON entry per line and keeps only activity events, skipping blank lines and other log entries.
