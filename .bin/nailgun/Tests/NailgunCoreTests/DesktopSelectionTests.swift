@@ -42,18 +42,6 @@ import Testing
     #expect(NotificationClick.point(in: notch, offsetX: 120, offsetY: 70) == CGPoint(x: 1608, y: 110))
   }
 
-  @Test func buildsTheITermDetails() {
-    var session = ITermSession(name: "zsh", autoName: "", hostname: "mac", username: "jm", jobName: "vim")
-    session.name = "zsh"
-    #expect(session.title == "zsh")
-    #expect(session.details == ["jm@mac", "$ vim"])
-    session.commandLine = "make"
-    #expect(session.details == ["jm@mac", "$ make"])
-    session.commandLine = String(repeating: "a", count: 250)
-    #expect(session.details[1] == "$ " + String(repeating: "a", count: 200) + "…")
-    #expect(ITermSession().workingDirectory == nil)
-  }
-
   @Test func buildsAnActivityEventLine() throws {
     let line = try #require(
       LogEvent.line(logger: "activity", type: "unlock", timestamp: "2026-11-28T10:00:00-05:00"))

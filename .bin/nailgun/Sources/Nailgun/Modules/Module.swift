@@ -204,7 +204,7 @@ enum Modules {
     AudioModule.self, UsbModule.self, WifiModule.self,
     BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
     LinksModule.self,
-    EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, ITermModule.self, FinderModule.self,
+    EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,
     MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
     AutoQuitModule.self, SelectionModule.self, ActivityModule.self,
     SlackModule.self, SlackTodosModule.self, RemindersModule.self, SchedulesModule.self,

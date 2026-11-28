@@ -265,9 +265,6 @@ modes:
         action: cheatsheet
         exit: true
         description: List hotkeys
-      - key: "9"
-        action: audio.open
-        description: Spotify
       - key: a
         action: audio.pickOutputDevice
         exit: true

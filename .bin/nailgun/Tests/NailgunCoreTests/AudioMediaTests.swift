@@ -17,7 +17,7 @@ import Testing
   }
 
   @Test func prefersTheNowPlayingSessionOverOtherPlayers() {
-    #expect(MediaPlayback.resumeChoice([.brave, .spotify, .nowPlaying]) == .nowPlaying)
+    #expect(MediaPlayback.resumeChoice([.brave, .music, .nowPlaying]) == .nowPlaying)
   }
 
   @Test func resumesNothingWhenNothingWasPaused() {
@@ -41,8 +41,8 @@ import Testing
     #expect(MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
   }
 
-  @Test func leavesMusicAndSpotifyToTheirOwnPause() {
-    let current = NowPlaying(playing: true, bundleIdentifier: "com.spotify.client")
+  @Test func leavesMusicToItsOwnPause() {
+    let current = NowPlaying(playing: true, bundleIdentifier: "com.apple.Music")
     #expect(!MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
   }
 

@@ -1,7 +1,7 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun browser|finder|iterm ...`: scripts apps with Apple Events, printing JSON.
+/// `nailgun browser|finder ...`: scripts apps with Apple Events, printing JSON.
 enum AppsCommand {
   static let usage = """
     Usage:
@@ -12,11 +12,10 @@ enum AppsCommand {
       nailgun browser run-js <app> <javascript>    Run JavaScript in every tab, printing {count, error}
       nailgun finder selection                     Print the {title, url} of the first selected file
       nailgun finder folder                        Print the folder of the front window, or the desktop
-      nailgun iterm session                        Print the variables of the current session
     Safari is scripted as Safari, other browsers as Chromium.
     """
 
-  /// Runs the `browser`, `finder` or `iterm` subcommand in `arguments`.
+  /// Runs the `browser` or `finder` subcommand in `arguments`.
   static func run(_ arguments: [String]) {
     do {
       switch (arguments.first, arguments.dropFirst().first) {
@@ -36,8 +35,6 @@ enum AppsCommand {
         try printJSON(finderSelection())
       case ("finder", "folder"):
         try printJSON(finderFolder())
-      case ("iterm", "session"):
-        try printJSON(itermSession())
       default:
         fail(usage)
       }
@@ -181,25 +178,5 @@ enum AppsCommand {
       return nil
     }
     return path.hasSuffix("/") ? path : path + "/"
-  }
-
-  static func itermSession() throws -> [String: String]? {
-    let names = ["autoName", "path", "hostname", "username", "jobName", "commandLine"]
-    let variables = names.map { "variable named \(AppleScript.literal($0))" }.joined(separator: ", ")
-    let values =
-      try AppleScript.run(
-        """
-        tell application "iTerm2" to tell current session of current window
-          return {name, \(variables)}
-        end tell
-        """) as? [Any?]
-    guard let values, values.count == names.count + 1 else {
-      return nil
-    }
-    var session = ["name": AppleScript.string(values[0])]
-    for (name, value) in zip(names, values.dropFirst()) {
-      session[name] = AppleScript.string(value)
-    }
-    return session
   }
 }

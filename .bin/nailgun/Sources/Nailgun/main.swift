@@ -17,7 +17,7 @@ let usage = """
     snippets fmt [--check] [files...]         Format snippet YAML files, those of the config directories by default
     snippets convert <in.tsv|in.json> <out.yaml>  Convert a TSV or JSON snippet file to YAML
     reminders lists|fetch|apply [json]       Read and change Reminders, see `reminders help`
-    browser|finder|iterm <command>           Script apps with Apple Events, see `browser help`
+    browser|finder <command>                 Script apps with Apple Events, see `browser help`
     display|messages <command>               Set the brightness and send iMessages, see `display help`
     snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
     sync github-reviews|jira [options]       Sync pull requests to review or Jira issues to Reminders
@@ -83,7 +83,7 @@ case "snippets":
   SnippetsCommand.run(Array(arguments.dropFirst()), configPath: configPath)
 case "reminders":
   RemindersCommand.run(Array(arguments.dropFirst()))
-case "browser", "finder", "iterm":
+case "browser", "finder":
   AppsCommand.run(arguments)
 case "display", "messages":
   SystemCommand.run(arguments)
