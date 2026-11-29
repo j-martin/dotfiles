@@ -3,7 +3,7 @@ import NailgunCore
 
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
-/// Actions: `reminders.add`. Setting: `remindersList`, see `Settings.remindersList`.
+/// Actions: `reminders.add`, `reminders.fix-permissions`. Setting: `remindersList`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
 
@@ -16,6 +16,26 @@ final class RemindersModule: Module {
   func start() {
     context.automation.register("reminders.add") { [weak self] _ in
       self?.add()
+    }
+    context.automation.register("reminders.fix-permissions") { [weak self] _ in
+      self?.fixPermissions()
+    }
+  }
+
+  /// Resets Nailgun's Reminders approval and asks for it again, opening Privacy & Security → Reminders when refused.
+  private func fixPermissions() {
+    let bundleID = Bundle.main.bundleIdentifier ?? "dev.nailgun"
+    RemindersStore.resetAccess(bundleID: bundleID) { [weak self] result in
+      switch result {
+      case .success:
+        Alert.show("Reminders access granted")
+      case .failure(let error):
+        self?.context.log("Failed to fix the Reminders access: \(error)", level: "error", logger: Self.name)
+        Alert.show("Reminders access not granted: \(error)", seconds: 5)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
+          NSWorkspace.shared.open(url)
+        }
+      }
     }
   }
 
