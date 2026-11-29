@@ -1,3 +1,2 @@
 - [ ] I want to move ~/.bin into ~/bin, but I am not sure where the ~/.bin/nailgun source code should live. Make suggestiosn before doign that.
-- [ ] sh, Add alias to create add new tasks to TODO.md (fzf picker to pick the tracked TOOD.md), and commit it. If it the only commit since git fetch origin/HEAD, then push that commit. If not show a warning.
 - [ ] emacs, in markdown mode, if in a task (`- [ ] ...`), then hitting return, it should create a new task (same prefix)

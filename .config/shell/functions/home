@@ -17,6 +17,46 @@ _git_or_home() {
   fi
 }
 
+# Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, picked with fzf, and commits it,
+# prefixed by its folder, e.g. `nailgun, add TODO: ...`. Pushes the commit when it is the only one ahead of origin
+# after a fetch, else warns that it is not pushed.
+_home_todo_add() {
+  local task="$*"
+  local file component upstream ahead
+  if [[ -z "${task}" ]]; then
+    printf 'Task: '
+    read -r task
+  fi
+  if [[ -z "${task}" ]]; then
+    _error 'No task given'
+    return 1
+  fi
+  file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
+  if [[ -z "${file}" ]]; then
+    _error 'No TODO.md picked'
+    return 1
+  fi
+  if [[ -s "$HOME/${file}" ]] && [[ "$(tail -c 1 "$HOME/${file}")" != '' ]]; then
+    printf '\n' >> "$HOME/${file}"
+  fi
+  printf -- '- [ ] %s\n' "${task}" >> "$HOME/${file}"
+  component="$(basename "$(dirname "${file}")")"
+  component="${component#.}"
+  (cd "$HOME" && _home_git commit --quiet --message "${component}, add TODO: ${task}" -- "${file}") || return 1
+  _info "Added to ${file}: ${task}"
+  _home_git fetch --quiet origin || return 1
+  if ! upstream="$(_home_git rev-parse --abbrev-ref '@{upstream}' 2> /dev/null)"; then
+    _warn 'Not pushed: the branch has no upstream'
+    return 0
+  fi
+  ahead="$(_home_git rev-list --count "${upstream}..HEAD")"
+  if [[ "${ahead}" == '1' ]]; then
+    _home_git push --quiet && _info "Pushed to ${upstream}"
+  else
+    _warn "Not pushed: ${ahead} commits ahead of ${upstream}"
+  fi
+}
+
 _home_submodule_update() {
   (
     cd "$HOME" || return 1
