@@ -331,11 +331,6 @@ modes:
         action: snippets.pick
         exit: true
         description: Snippets - Pick and paste
-      - key: s
-        shift: true
-        action: snippets.addFromSelection
-        exit: true
-        description: Snippets - Add selection or clipboard
       - key: space
         action: audio.playpause
         exit: true

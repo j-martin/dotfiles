@@ -59,7 +59,7 @@ The header is a `#` comment holding a single-line YAML flow mapping with the sni
 
 ## Private and added snippets
 
-Private snippets live in `~/.private/snippets/*.yaml`. Hyper + space, shift + s appends the selected text, or the clipboard when nothing is selected, to `newSnippetsFile` of `~/.config/nailgun/snippets.yaml`, or another list file of its directory. Legacy TSV files convert with `nailgun snippets convert <in.tsv> <out.yaml>`.
+Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), to `newSnippetsFile` of `~/.config/nailgun/snippets.yaml`, another list file of its directory, or a new group's file. Legacy TSV files convert with `nailgun snippets convert <in.tsv> <out.yaml>`.
 
 ## Generated snippets
 
