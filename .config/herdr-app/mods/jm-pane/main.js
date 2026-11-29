@@ -5,7 +5,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, focused, panes, props, run, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
+import { agents, exec, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -113,6 +113,18 @@ function split(pane, direction) {
   notify({ title: "Pane unzoomed", body: `Not split: press again to split ${direction}.`, level: "info" });
 }
 
+/** This Mac's short host name, read once by the first header, shown on its panes once other machines are added. */
+let localMachine = null;
+
+/**
+ * The machine a pane runs on, from its tab's space: its name, or null for this Mac.
+ * @param {{ tab: string }} p
+ * @returns {string | null}
+ */
+function machineOf(p) {
+  return spaces().find((s) => s.tabs.some((t) => t.id === p.tab))?.machine ?? null;
+}
+
 function folder(cwd) {
   if (!cwd) return "";
   const h = home();
@@ -122,6 +134,18 @@ function folder(cwd) {
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
+    if (localMachine === null) {
+      localMachine = "";
+      cx.spawn(async (cx) => {
+        try {
+          const r = await exec("hostname", ["-s"]);
+          if (r.code === 0) localMachine = r.stdout.trim();
+        } catch {
+          // No badge for this Mac then.
+        }
+        cx.notify();
+      });
+    }
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -186,10 +210,25 @@ export default class Pane extends View {
       .child(`ZOOMED · ${hidden.length} hidden`);
   }
 
+  /**
+   * The badge naming the pane's machine: always for another machine, for this Mac only once others are added.
+   * @param {any} t theme
+   * @param {{ tab: string }} p
+   */
+  machineBadge(t, p) {
+    const remote = machineOf(p);
+    const name = remote ?? (machines().length > 1 ? localMachine : "");
+    if (!name) return null;
+    const color = remote ? t.accent : t.dim;
+    return div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(color + "1f")
+      .text_size(10.5).font_semibold().text_color(color).child(name);
+  }
+
   render(cx) {
     const t = theme();
     const p = this.me();
     if (!p) return div();
+    const badge = this.machineBadge(t, p);
     const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
     const about = summary(p, name);
     publishSummaries();
@@ -214,6 +253,7 @@ export default class Pane extends View {
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .child(div().flex_none().text_color(p.focused ? t.accent : t.dim).font_semibold().child(`⌥${this.number(pane)}`))
+      .when(Boolean(badge), (el) => el.child(badge))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
