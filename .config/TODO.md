@@ -17,4 +17,5 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-- [ ] 
+## Clipboard
+- [ ] for files and image, have hotkeys to copy the data or copy the full path to the saved file, another to open the item in preview.
