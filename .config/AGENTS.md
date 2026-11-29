@@ -23,6 +23,7 @@ If there `TODO.md` tracked by my dotfiles repo files they are a list of features
 - If I say `todo`, run `git pull`
 - Go through all of them.
   - Similar to AGENTS.md, they are scoped by directory (and their children)
+- If there is a question, answer it, give options, and ask to continue.
 - Mark them as complete when they are done and move them to `DONE.md` (must be tracked and committed)
   - `~/.gitignore` ignores everything, so add a new `DONE.md` with `add --force`.
   - Preserve the headers.
