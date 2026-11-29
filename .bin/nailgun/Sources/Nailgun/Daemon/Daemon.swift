@@ -481,28 +481,41 @@ final class Daemon {
           }
           let desc = query.trimmingCharacters(in: .whitespaces)
           let snippet = Snippet(text: text, description: desc.isEmpty ? nil : desc)
-          let files = SnippetWriter.targetFiles(defaultFile: defaultFile)
-          if files.count == 1 {
-            self.append(snippet, to: files[0])
-            return
-          }
-          Picker.shared.show(
-            PickerRequest(
-              placeholder: "Save the snippet to",
-              rows: { query in
-                files.enumerated().compactMap { index, file in
-                  let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
-                  return SnippetMatcher.matchesWords(name + " " + file, query: query)
-                    ? PickerRow(text: name, subText: (file as NSString).abbreviatingWithTildeInPath, id: index) : nil
-                }
-              },
-              onChoose: { row, _ in
-                if let row {
-                  self.append(snippet, to: files[row.id])
-                }
-              }))
+          self.chooseFile(for: snippet, defaultFile: defaultFile)
         },
         message: Picker.singleLine(text, limit: 500)))
+  }
+
+  /// Asks the list file of `defaultFile`'s directory to append `snippet` to, or the name of a new group.
+  private func chooseFile(for snippet: Snippet, defaultFile: String) {
+    let files = SnippetWriter.targetFiles(defaultFile: defaultFile)
+    let directory = (defaultFile as NSString).deletingLastPathComponent
+    var newFile: String?
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Save the snippet to a group, or type a new group's name",
+        rows: { query in
+          var rows: [PickerRow] = files.enumerated().compactMap { index, file in
+            let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
+            return SnippetMatcher.matchesWords(name + " " + file, query: query)
+              ? PickerRow(text: name, subText: (file as NSString).abbreviatingWithTildeInPath, id: index) : nil
+          }
+          newFile = SnippetWriter.newGroupFile(named: query, in: directory)
+          if let file = newFile, !files.contains(file) {
+            let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
+            rows.append(
+              PickerRow(
+                text: "Create the group \(name)", subText: (file as NSString).abbreviatingWithTildeInPath,
+                id: files.count))
+          }
+          return rows
+        },
+        onChoose: { [weak self] row, _ in
+          guard let row, let file = row.id < files.count ? files[row.id] : newFile else {
+            return
+          }
+          self?.append(snippet, to: file)
+        }))
   }
 
   private func append(_ snippet: Snippet, to file: String) {
