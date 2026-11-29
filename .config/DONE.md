@@ -206,3 +206,5 @@
   - Each new copy shows `Copied: <first line>`, cut at 80 characters, with `(+N more lines)` for a multiline text; images and files show their description, secrets `Copied a secret, not recorded`. nailgun's own copies, e.g. ⌘C in a picker, keep their own alert (`Pasteboard.ownChangeCount`), and transient ones, e.g. the clipboard restored after a snippet, are not recorded so not shown.
 - [x] herdr, `jm-move` is broken when a remote machine is unreachable. It should just ignore those.
   - Sorting spaces (`jm-move-tab`) now leaves out the spaces and panes of the machines `hc machine ls` reports unreachable (`unreachableMachines`), instead of waiting for their `git` to time out, and a repo root that cannot be read falls back to the folder.
+- [x] herdr: is there a way to add a badge with the machine name on each pane?
+  - Yes: `jm-pane`'s header shows a badge after `⌥N`, the remote machine's name in the accent color, or this Mac's short host name, dimmed, once other machines are added (`hc machine add`).
