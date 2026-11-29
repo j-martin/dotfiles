@@ -80,4 +80,5 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - The second press closes the launcher and opens `spotlight://apps`, the only URL of the new Spotlight (the Siri AI app) showing its search bar, on its Applications view.
 - [x] Clipboard: show a bigger thumbnail of pictures on the right if it's an image.
   - The picker gains a preview pane, shown for image clips.
-  - [ ] Do not show it in the picker, show it in an overlay on the right of the picker.
+  - [x] Do not show it in the picker; show it in an overlay on the right of the picker.
+    - The highlighted image shows at its size, up to 480 points, in an overlay right of the picker, or left of it when the screen lacks room; the overlay moves with the picker.
