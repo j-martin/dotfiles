@@ -354,10 +354,9 @@ final class HerdrModule: Module {
   }
 
   private func branch(of folder: String) -> String {
-    guard let output = try? Shell.run("git", ["-C", folder, "branch", "--show-current"]) else {
-      return ""
-    }
-    return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    return GitRepository.branch(
+      of: folder, exists: { FileManager.default.fileExists(atPath: $0) },
+      read: { try? String(contentsOfFile: $0, encoding: .utf8) })
   }
 
   private func focusPane(_ pane: String) {

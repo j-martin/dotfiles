@@ -163,11 +163,10 @@ final class JetBrainsModule: Module {
     guard listing.succeeded, matches.count == 1 else {
       return nil
     }
-    let top = ProcessRunner.run("git", ["-C", root, "rev-parse", "--show-toplevel"], timeout: 1)
-    guard top.succeeded else {
+    guard let top = HerdrFinder.repoRoot(of: root, exists: { FileManager.default.fileExists(atPath: $0) }) else {
       return nil
     }
-    return top.stdout.trimmingCharacters(in: .whitespacesAndNewlines) + "/" + matches[0]
+    return top + "/" + matches[0]
   }
 
   // 1-based first and last lines of the selection, the caret line without one.
