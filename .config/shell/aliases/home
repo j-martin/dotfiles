@@ -3,6 +3,7 @@
 # Home/.files
 alias home='git --work-tree=$HOME --git-dir=$HOME/.files.git'
 alias h=_home_git
+_home_aliases_from_git
 alias htodo=_home_todo_add
 # Agents expect plain git; outside a repo the fallback silently targets the home repo.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
@@ -13,14 +14,10 @@ if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMIN
   }
 fi
 alias hg='home grep'
-alias hd='home diff'
-alias hdf='home icdiff'
 hadd() {
   echo "$*" | grep -vi '.org\|.config\|.private\|work\|Dropbox' && home add -f "$@"
 }
 alias hlsi='home list-ignored'
-alias hms='home commit -m'
-alias hll='home log -p'
 alias hdot='open https://github.com/j-martin/dotfiles'
 alias hsu=_home_submodule_update
 alias hsrm=_home_submodule_remove
