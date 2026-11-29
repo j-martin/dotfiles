@@ -4,7 +4,7 @@
 alias home='git --work-tree=$HOME --git-dir=$HOME/.files.git'
 alias h=_home_git
 _home_aliases_from_git
-alias htodo=_home_todo_add
+alias hto=_home_todo_add
 # Agents expect plain git; outside a repo the fallback silently targets the home repo.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
   # A function, not an alias: aliases are expanded when ~/.config/shell/functions are defined, before this file loads.

@@ -1,5 +1,5 @@
 ---
-# Change types `htodo` offers, most common first, and the header of their section here.
+# Change types `hto` offers, most common first, and the header of their section here.
 types:
   herdr: '# Herdr'
   shell: '# Shell'
