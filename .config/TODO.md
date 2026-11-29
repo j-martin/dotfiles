@@ -17,4 +17,5 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-- [ ] 
+# Shell
+- [ ] hto, alias it to `hot` as well. Allow to add new types (option at the end). Also add it to the frontmatter
