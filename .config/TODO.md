@@ -1,6 +1,4 @@
-# Emacs
 
-- [ ] Add keybinding / function  to close all file buffers which don't have a file anymore. Prompt before doing closing them individally.
 
 # Shell
 - [ ] gp, ghpr, etc. prpompt to reformat/reword commits before pushing. Allow to push to master, but prompt for confirmation.

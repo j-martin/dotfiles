@@ -807,7 +807,23 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
     (define-key evil-insert-state-map (kbd "C-a") 'beginning-of-line)
     (define-key evil-insert-state-map (kbd "C-e") 'end-of-line)
 
+    (defun jm/kill-buffers-of-deleted-files ()
+      "Kill the buffers of local files that no longer exist, asking for each one."
+      (interactive)
+      (let ((killed 0))
+        (dolist (buffer (buffer-list))
+          (let ((file (buffer-file-name buffer)))
+            (when (and file
+                       (not (file-remote-p file))
+                       (not (file-exists-p file))
+                       (y-or-n-p (format "Kill %s (%s is gone)? "
+                                         (buffer-name buffer) (abbreviate-file-name file)))
+                       (kill-buffer buffer))
+              (setq killed (1+ killed)))))
+        (message "Killed %d buffer(s) of deleted files" killed)))
+
     (spacemacs/set-leader-keys "by" 'spacemacs/copy-whole-buffer-to-clipboard)
+    (spacemacs/set-leader-keys "bK" 'jm/kill-buffers-of-deleted-files)
     (spacemacs/set-leader-keys "fi" 'jm/open-herdr)
     (spacemacs/set-leader-keys "gc" 'magit-commit)
     (spacemacs/set-leader-keys "gd" 'jm/magit-dotfiles)
