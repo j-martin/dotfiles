@@ -19,3 +19,4 @@ types:
 
 # Shell
 - [ ] move @~/.setup to @~/.config/shell keep the two entrypoint, but reference shared function. Reuse existing shared functions or adapt them. The bootstrap and setup should only have highlevel logic.
+- [ ] I keep typing, hms 'agent, more rules' .config/AGENTS.md'` Create aliases for such things. Look at my last 100 commits (which did not involve an agent) for refrence.
