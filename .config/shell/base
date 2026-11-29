@@ -15,6 +15,8 @@ export GOPRIVATE='github.com/nestoca,github.com/j-martin'
 export WORK="$HOME/src/github.com/nestoca"
 export GOPATH="$HOME"
 export OP_BIOMETRIC_UNLOCK_ENABLED=true
+# Ollama model for local LLM tasks, e.g. `atmp` and `git sync`.
+export LOCAL_MODEL='gemma3:12b'
 
 export LC_ALL=en_US.UTF-8
 export LANG=en_US.UTF-8
