@@ -35,6 +35,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Check for other apps that I don't have installed anymore.
   - Removed the IntelliJ IDEA CE hotkey (hyper+shift+O). Kept on purpose, though not installed: Fusion 360 and Bambu Studio (auto-quit), 1Password 7 (clipboard exception) and Android Studio (JetBrains detection).
 - [x] Editor: allow picking which editor to use in the config.
+- [x] Fully replace `~/.bin/editor` with nailgun.
+  - Gone: Nailgun.app runs or opens Finder's files itself, the Emacs module calls `emacsclient`, Herdr's `jm-open-file` and the shell aliases call `nailgun open`, which also takes several paths and `-` for stdin.
   - The `editor` setting of `nailgun.yaml` (default editor, editors by extension, their commands) drives `nailgun open <path> [line] [column]`, which `~/.bin/editor` now uses, so Finder, Herdr's cmd-click and Nailgun follow it.
 - Menu Bar
     - [x] The Open menu is not showing all config files or directories. It should be clear when an item is a directory.

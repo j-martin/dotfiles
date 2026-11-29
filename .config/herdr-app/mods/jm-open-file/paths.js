@@ -125,7 +125,7 @@ export async function resolve(list, cwd, home, exec) {
 }
 
 /**
- * Opens hit with ~/.bin/editor at its line, for a folder (dired) or a text file, else (images, PDFs...)
+ * Opens hit with `~/bin/nailgun open` at its line, for a folder (dired) or a text file, else (images, PDFs...)
  * with the macOS default app.
  * @param {Candidate} hit
  * @param {string} home
@@ -133,11 +133,11 @@ export async function resolve(list, cwd, home, exec) {
  * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
  */
 export async function open(hit, home, exec) {
-  const editor = `${home}/.bin/editor`;
-  if (hit.line) return exec(editor, [hit.path, hit.line, ...(hit.col ? [hit.col] : [])]);
-  if ((await exec("test", ["-d", hit.path])).code === 0) return exec(editor, [hit.path]);
+  const nailgun = `${home}/bin/nailgun`;
+  if (hit.line) return exec(nailgun, ["open", hit.path, hit.line, ...(hit.col ? [hit.col] : [])]);
+  if ((await exec("test", ["-d", hit.path])).code === 0) return exec(nailgun, ["open", hit.path]);
   const encoding = (await exec("file", ["--brief", "--mime-encoding", hit.path])).stdout.trim();
   const empty = (await exec("test", ["-s", hit.path])).code !== 0;
-  if (encoding !== "binary" || empty) return exec(editor, [hit.path]);
+  if (encoding !== "binary" || empty) return exec(nailgun, ["open", hit.path]);
   return exec("open", [hit.path]);
 }
