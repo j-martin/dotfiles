@@ -107,3 +107,14 @@ clipboard:
     # Copies holding one of these pasteboard types, from any app, e.g. 1Password's browser extension and Quick Access.
     types:
       - com.agilebits.onepassword
+
+# Jobs run on a schedule in the local time zone, see `nailgun jobs` and Run Job… in the menu bar. Each has a `name`, one
+# of `schedule` (cron: minute hour day month weekday), `at: "HH:MM"` with optional `days: [mon, fri]`, or `every: 30m`
+# (s, m, h or d), and one of `command` (zsh, in the background, logged under `jobs`; `interactive: true` runs it in a
+# new Herdr tab) or `action` with optional `args`. `confirm`: `when-busy` (default, asks when the Mac was used in the
+# last 5 minutes), `always` or `never`. A run missed while locked or asleep is asked about after unlocking.
+jobs: []
+#  - name: morning-sync
+#    at: "07:00"
+#    days: [mon, tue, wed, thu, fri]
+#    command: mise run --cd ~ sync

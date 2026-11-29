@@ -24,6 +24,7 @@ let usage = """
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     clipboard scan                           Scan the clipboard history for secrets with gitleaks, in the daemon
+    jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
                                              Open files in the editor of the `editor` setting of nailgun.yaml
     help                                     Show this help
@@ -58,10 +59,7 @@ case "clipboard":
   guard arguments.dropFirst().first == "scan" else {
     fail(usage)
   }
-  let data = try JSONSerialization.data(withJSONObject: ["command": "action", "name": "clipboard.scan", "args": []])
-  DistributedNotificationCenter.default().postNotificationName(
-    Daemon.commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil,
-    deliverImmediately: true)
+  Daemon.postAction("clipboard.scan")
 case "send", "action":
   guard arguments.count >= 2 else {
     fail(usage)
@@ -73,10 +71,7 @@ case "send", "action":
       "args": arguments.dropFirst(2).map { argument -> Any in Double(argument) ?? argument },
     ]
   }
-  let data = try JSONSerialization.data(withJSONObject: command)
-  DistributedNotificationCenter.default().postNotificationName(
-    Daemon.commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil,
-    deliverImmediately: true)
+  Daemon.post(command)
 case "reload":
   let source =
     ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
@@ -107,6 +102,8 @@ case "scene":
   HomeAssistantCommand.run(Array(arguments.dropFirst()))
 case "herdr":
   HerdrCommand.run(Array(arguments.dropFirst()))
+case "jobs":
+  JobsCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
   ActivityHoursCommand.run(Array(arguments.dropFirst()))
 case "open":
