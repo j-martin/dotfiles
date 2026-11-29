@@ -19,7 +19,8 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
   public static let builtInEditors: [String: EditorCommand] = [
     "emacs": EditorCommand(app: "Emacs", command: ["emacsclient", "--no-wait", "+{line}:{column}", "{path}"]),
     "goland": EditorCommand(
-      app: "GoLand", command: ["/Applications/GoLand.app/Contents/MacOS/goland", "{path}:{line}"]),
+      app: "GoLand",
+      command: ["/Applications/GoLand.app/Contents/MacOS/goland", "--line", "{line}", "--column", "{column}", "{path}"]),
     "sublime": EditorCommand(
       app: "Sublime Text",
       command: ["/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl", "{path}:{line}:{column}"]),
@@ -56,10 +57,15 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
     let fileName = (path as NSString).lastPathComponent.lowercased()
     let fileExtension = (fileName as NSString).pathExtension
     let name = byExtension[fileName] ?? byExtension[fileExtension] ?? `default`
+    return (name, try editor(named: name))
+  }
+
+  /// Returns the command of the editor named `name`, e.g. from `nailgun open --editor emacs`.
+  public func editor(named name: String) throws -> EditorCommand {
     guard let command = editors[name] else {
       throw EditorChoice.UnknownEditor(name: name)
     }
-    return (name, command)
+    return command
   }
 }
 
@@ -75,26 +81,35 @@ public enum EditorChoice {
   }
 
   /// Returns `command` with its placeholders filled, a column being ignored without a line. Without `column`,
-  /// `:{column}` is removed. Without `line`, an
-  /// argument holding `{line}` is removed, unless it also holds `{path}`, which only loses its `:{line}`.
+  /// `:{column}` is removed, and a `{column}` argument with the flag before it, e.g. `--column {column}`. Without
+  /// `line`, an argument holding `{line}` is removed, with the flag before a lone `{line}`, unless it also holds
+  /// `{path}`, which only loses its `:{line}`.
   public static func arguments(_ command: [String], path: String, line: Int?, column: Int?) -> [String] {
     let column = line == nil ? nil : column
-    return command.compactMap { argument in
+    var result: [String] = []
+    for argument in command {
       var argument = argument
+      if (argument == "{column}" && column == nil) || (argument == "{line}" && line == nil) {
+        if result.last?.hasPrefix("-") == true {
+          result.removeLast()
+        }
+        continue
+      }
       if column == nil {
         argument = argument.replacingOccurrences(of: ":{column}", with: "")
       }
       if line == nil {
         guard argument.contains("{path}") || !argument.contains("{line}") else {
-          return nil
+          continue
         }
         argument = argument.replacingOccurrences(of: ":{line}", with: "")
       }
-      return
+      result.append(
         argument
-        .replacingOccurrences(of: "{line}", with: line.map(String.init) ?? "")
-        .replacingOccurrences(of: "{column}", with: column.map(String.init) ?? "")
-        .replacingOccurrences(of: "{path}", with: path)
+          .replacingOccurrences(of: "{line}", with: line.map(String.init) ?? "")
+          .replacingOccurrences(of: "{column}", with: column.map(String.init) ?? "")
+          .replacingOccurrences(of: "{path}", with: path))
     }
+    return result
   }
 }

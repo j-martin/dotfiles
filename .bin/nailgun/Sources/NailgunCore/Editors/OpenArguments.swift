@@ -7,6 +7,14 @@ public enum OpenArguments: Equatable, Sendable {
   /// The text read on stdin, written to a temporary file.
   case stdin
 
+  /// Returns the editor named by a leading `--editor <name>` of `arguments`, and the other arguments.
+  public static func editorOption(_ arguments: [String]) -> (editor: String?, rest: [String]) {
+    guard arguments.first == "--editor", arguments.count >= 2 else {
+      return (nil, arguments)
+    }
+    return (arguments[1], Array(arguments.dropFirst(2)))
+  }
+
   /// Returns what `arguments` asks: `-` for stdin, `<path> <line> [column]` when the line and column are numbers or
   /// empty, else every argument as a path; nil without a path.
   public static func parse(_ arguments: [String]) -> OpenArguments? {

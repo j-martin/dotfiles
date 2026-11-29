@@ -4,10 +4,10 @@ import NailgunCore
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
 enum OpenCommand {
   static let usage = """
-    Usage: nailgun open <path> [line] [column] | <path>... | -
-      Opens the file at its line and column, both optional and possibly empty, or every path, in the editor of its
-      extension or the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin in a
-      temporary file.
+    Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | -
+      Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
+      of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin
+      in a temporary file.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -16,19 +16,20 @@ enum OpenCommand {
 
   /// Runs the command with its `arguments`, those after `open`.
   static func run(_ arguments: [String]) {
-    guard let request = OpenArguments.parse(arguments) else {
+    let (editor, rest) = OpenArguments.editorOption(arguments)
+    guard let request = OpenArguments.parse(rest) else {
       fail(usage)
     }
     let config = Settings().value("editor", as: EditorConfig.self) ?? EditorConfig()
     switch request {
     case .position(let path, let line, let column):
-      open(path, line: line, column: column, config: config)
+      open(path, line: line, column: column, editor: editor, config: config)
     case .paths(let paths):
       for path in paths {
-        open(path, line: nil, column: nil, config: config)
+        open(path, line: nil, column: nil, editor: editor, config: config)
       }
     case .stdin:
-      open(stdinFile(), line: nil, column: nil, config: config)
+      open(stdinFile(), line: nil, column: nil, editor: editor, config: config)
     }
   }
 
@@ -43,13 +44,13 @@ enum OpenCommand {
     return path
   }
 
-  private static func open(_ path: String, line: Int?, column: Int?, config: EditorConfig) {
+  private static func open(_ path: String, line: Int?, column: Int?, editor name: String?, config: EditorConfig) {
     let absolute = URL(fileURLWithPath: Paths.expand(path)).standardizedFileURL.path
     do {
-      let editor = try config.editor(for: absolute)
-      let command = EditorChoice.arguments(editor.command.command, path: absolute, line: line, column: column)
+      let editor = try name.map(config.editor(named:)) ?? config.editor(for: absolute).command
+      let command = EditorChoice.arguments(editor.command, path: absolute, line: line, column: column)
       try launch(command)
-      if let app = editor.command.app {
+      if let app = editor.app {
         try launch(["/usr/bin/open", "-a", app])
       }
     } catch {
