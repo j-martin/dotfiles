@@ -17,5 +17,4 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-# Shell
-- [ ] I keep typing, hms 'agent, more rules' .config/AGENTS.md'` Create aliases for such things. Look at my last 100 commits (which did not involve an agent) for refrence.
+- [ ] 
