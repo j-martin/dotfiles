@@ -4,6 +4,7 @@ import NailgunCore
 /// The `launcher` action, replacing Alfred: a picker of the apps, browser web apps and System Settings panes, ranked by
 /// match then frecency, with a calculator row when the query is arithmetic. Enter opens the app or copies the result,
 /// ⌘Enter reveals the app in Finder, ⌥Enter quits it, and typing `=` after a calculation replaces it with its result.
+/// Its hotkey pressed again while it shows opens Spotlight.
 final class LauncherModule: Module {
   static let name = "launcher"
 
@@ -16,6 +17,10 @@ final class LauncherModule: Module {
   private static let panesDirectory = "/System/Library/ExtensionKit/Extensions"
   private static let frecencyPath = NSHomeDirectory() + "/.local/share/nailgun/launcher.json"
   private static let maxRows = 50
+  private static let placeholder = "Open an app, or calculate"
+  /// Opens Spotlight's search bar, on its Applications view: the only URL of the Siri AI app showing it, its agent
+  /// having no shortcut once cmd+space is the launcher's.
+  private static let spotlightURL = URL(string: "spotlight://apps")!
   private static let settingsAppPath = "/System/Applications/System Settings.app"
   private static let calculatorRow = -1
   /// Rows clearing the clipboard history, shown when the query starts `clear` like Alfred's, by row id: the minutes
@@ -50,12 +55,18 @@ final class LauncherModule: Module {
   }
 
   private func show() {
+    // A second press of the launcher's hotkey opens Spotlight instead.
+    if Picker.shared.shownPlaceholder == Self.placeholder {
+      Picker.shared.cancel()
+      NSWorkspace.shared.open(Self.spotlightURL)
+      return
+    }
     let entries = self.entries
     let frecency = self.frecency
     var shown: [LauncherApp] = []
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Open an app, or calculate",
+        placeholder: Self.placeholder,
         rows: { [weak self] query in
           var rows: [PickerRow] = []
           if let value = Calculator.evaluate(query) {
