@@ -27,10 +27,6 @@ global:
   - key: "5"
     action: snippets.pick
     description: Snippets - Pick and paste
-  - key: "5"
-    shift: true
-    action: snippets.pickGroup
-    description: Snippets - Pick a group, then paste
   - key: "8"
     app: Slack
   - key: "8"
