@@ -38,3 +38,8 @@
 
 - [x] Add a keybinding and function to close all the file buffers whose file no longer exists, prompting before closing each one.
   - `SPC b K` runs `jm/kill-buffers-of-deleted-files` (`~/.spacemacs.d/configuration.org`): for each buffer of a local file that is gone, it asks `Kill <buffer> (<file> is gone)?`, a modified one also asking Emacs's own confirmation, then reports how many it killed.
+
+# Git
+
+- [x] `hsync` should reset the home status async check.
+  - `hsync` is now `_home_sync`, replacing the generated alias: it runs `git sync` on the dotfiles, deletes the cached out of sync warning, and runs `_home_sync_check` again in the background, keeping the sync's exit status.

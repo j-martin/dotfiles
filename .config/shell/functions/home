@@ -255,6 +255,16 @@ _home_sync_check() {
   mv "$tmp" "$__HOME_SYNC_CACHE"
 }
 
+# Runs `git sync` on the dotfiles, then drops the cached out of sync warning and checks again in the background, so
+# the next shells do not warn about what was just synced.
+_home_sync() {
+  local status=0
+  __home_run gsync "$@" || status=$?
+  rm -f "$__HOME_SYNC_CACHE"
+  (_home_sync_check > /dev/null 2>&1 &)
+  return "${status}"
+}
+
 # Prints the warning cached by the previous shell, then refreshes it in the background.
 _home_sync_status() {
   if [[ -s "$__HOME_SYNC_CACHE" ]]; then

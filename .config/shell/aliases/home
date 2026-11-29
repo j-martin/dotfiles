@@ -4,6 +4,8 @@
 alias home='git --work-tree=$HOME --git-dir=$HOME/.files.git'
 alias h=_home_git
 _home_aliases_from_git
+# After the generated aliases, to replace their `hsync`.
+alias hsync=_home_sync
 alias hto=_home_todo_add
 # Agents expect plain git; outside a repo the fallback silently targets the home repo.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
