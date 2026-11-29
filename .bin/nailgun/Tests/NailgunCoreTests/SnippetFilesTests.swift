@@ -153,6 +153,12 @@ import Testing
     #expect(try SnippetLoader.loadFile(path: path).0.snippets.map(\.text) == ["first", "second\nline"])
   }
 
+  @Test func newGroupFileIsAKebabCaseListFileReadBackAsTheName() {
+    #expect(SnippetWriter.newGroupFile(named: " Work  Notes! ", in: "/s") == "/s/work-notes.yaml")
+    #expect(SnippetLoader.groupName(file: "work-notes.yaml") == "Work Notes")
+    #expect(SnippetWriter.newGroupFile(named: "?!", in: "/s") == nil)
+  }
+
   @Test func appendRefusesAGroupFile() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: root) }

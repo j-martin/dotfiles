@@ -309,6 +309,16 @@ public enum SnippetWriter {
     return [defaultFile] + others
   }
 
+  /// Returns the path of a new group named `name` in `directory`, a list file named in kebab case, e.g.
+  /// `Work Notes` -> `work-notes.yaml`, read back as `Work Notes`; nil when the name has no letter or digit.
+  public static func newGroupFile(named name: String, in directory: String) -> String? {
+    let words = name.lowercased().split { !$0.isLetter && !$0.isNumber }
+    guard !words.isEmpty else {
+      return nil
+    }
+    return (directory as NSString).appendingPathComponent(words.joined(separator: "-") + ".yaml")
+  }
+
   /// Returns whether the file at `path` is missing, or a list of snippets that `append` can add to.
   public static func canAppend(to path: String) -> Bool {
     guard let content = try? String(contentsOfFile: path, encoding: .utf8) else {
