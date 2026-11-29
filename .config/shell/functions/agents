@@ -145,8 +145,8 @@ _agent_run() {
   shift
   local cmd=()
   if [[ "$tool" == 'local' ]]; then
-    _info "Starting Claude Code on Ollama with ${LOCAL_MODEL:-gemma3:12b}"
-    cmd=(ollama launch claude --model "${LOCAL_MODEL:-gemma3:12b}" -- "$@")
+    _info "Starting Claude Code on Ollama with ${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"
+    cmd=(ollama launch claude --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
@@ -244,7 +244,7 @@ _agent_tool() {
 
 # Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
 # the editor, e.g. to draft a document with the agent. Prompts for the agent to use: Local (Claude Code on Ollama with
-# `$LOCAL_MODEL`), Claude or Copilot. Arguments go to the agent.
+# `$LOCAL_AGENT_MODEL`), Claude or Copilot. Arguments go to the agent.
 _agent_scratch() {
   local tool dir file
   tool="$(printf '%s\n' Local Claude Copilot | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
@@ -373,6 +373,22 @@ __agent_sanitize_targets() {
   done
   # -prune on matches so nested hits inside a deleted folder are not listed twice; `-false` starts the `-o` chain.
   find "${dir}" -mindepth 1 '(' -false "${expression[@]}" ')' -print -prune
+}
+
+# Pulls the Ollama models of `$LOCAL_MODEL` and `$LOCAL_AGENT_MODEL` that are missing. Skipped when Ollama is not running.
+_agent_local_models() {
+  local model
+  if ! ollama list > /dev/null 2>&1; then
+    _warn 'Ollama is not running, skipping its models'
+    return 0
+  fi
+  for model in "${LOCAL_MODEL:-gemma3:12b}" "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"; do
+    if ollama show "${model}" > /dev/null 2>&1; then
+      continue
+    fi
+    _info "Pulling Ollama model ${model}"
+    ollama pull "${model}"
+  done
 }
 
 # Adds `__AGENT_CLAUDE_ALLOWED_TOOLS` to the Claude Code permission allow list, keeping existing entries.
