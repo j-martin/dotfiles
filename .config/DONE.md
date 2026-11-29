@@ -204,3 +204,5 @@
   - In its All tab, once a query is typed, the matching snippets follow the matching clips, labeled `<group> - <name>`; Enter pastes and ⌘C copies them, fn⌫ and ⌘S only act on clips.
 - [x] When a new item gets into the clipboard, show an alert with its first line (make it clear if it is multiline).
   - Each new copy shows `Copied: <first line>`, cut at 80 characters, with `(+N more lines)` for a multiline text; images and files show their description, secrets `Copied a secret, not recorded`. nailgun's own copies, e.g. ⌘C in a picker, keep their own alert (`Pasteboard.ownChangeCount`), and transient ones, e.g. the clipboard restored after a snippet, are not recorded so not shown.
+- [x] herdr, `jm-move` is broken when a remote machine is unreachable. It should just ignore those.
+  - Sorting spaces (`jm-move-tab`) now leaves out the spaces and panes of the machines `hc machine ls` reports unreachable (`unreachableMachines`), instead of waiting for their `git` to time out, and a repo root that cannot be read falls back to the folder.

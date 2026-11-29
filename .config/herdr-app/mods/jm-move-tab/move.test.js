@@ -1,10 +1,16 @@
 // node --test mods/jm-move-tab/move.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baseName, duplicateGroups, folderSpace, freshId, localId, offersNewTab, sortPlan, spaceChoices, tabChoices, within } from "./move.js";
+import { baseName, duplicateGroups, folderSpace, freshId, localId, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
 
 const tab = (id, name = id) => ({ id, name });
 const space = (id, name, tabs, machine = null) => ({ id, name, machine, active: false, tabs });
+
+test("unreachableMachines: names the machines hc cannot reach", () => {
+  const json = JSON.stringify({ machines: [{ name: "jmbp", state: "unreachable" }, { name: "vps", state: "connected" }] });
+  assert.deepEqual([...unreachableMachines(json)], ["jmbp"]);
+  assert.deepEqual([...unreachableMachines("not json")], []);
+});
 
 test("localId: drops a remote machine prefix", () => {
   assert.equal(localId("mac/sp1"), "sp1");
