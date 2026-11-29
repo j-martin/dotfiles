@@ -587,6 +587,125 @@ final class Daemon {
     return icon
   }
 
+  // MARK: Clipboard scan
+
+  /// Scans the text clips of the clipboard history for secrets with `gitleaks`, in the background, then asks about
+  /// each suspicious clip of the last 48 hours, one at a time, and about the older ones all at once.
+  private func scanClipboard() {
+    let entries = clipboard.history.entries
+    let texts = entries.enumerated().filter { $0.element.isText && !$0.element.redacted }
+    guard let gitleaks = Shell.which("gitleaks") else {
+      Alert.show("Clipboard scan: gitleaks is not installed, mise install gitleaks", seconds: 4)
+      return
+    }
+    Alert.show("Scanning \(texts.count) clips for secrets…")
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = Self.runGitleaks(gitleaks, texts: texts)
+      DispatchQueue.main.async {
+        switch result {
+        case .failure(let error):
+          Output.log("Clipboard scan failed: \(error)", level: "error")
+          Alert.show("Clipboard scan failed, see logs", seconds: 4)
+        case .success(let findings):
+          let (recent, older) = ClipboardScan.split(findings, entries: entries, now: Date())
+          if recent.isEmpty && older.isEmpty {
+            Alert.show("No secrets found in \(texts.count) clips")
+            return
+          }
+          self?.reviewRecent(recent, older: older, entries: entries, position: 0)
+        }
+      }
+    }
+  }
+
+  private struct ScanFailure: Error, CustomStringConvertible {
+    var description: String
+  }
+
+  /// Writes each text clip to a private temporary folder, named by its position, runs `gitleaks dir` on it and
+  /// returns its findings, removing the folder. Blocks: not on the main thread.
+  private static func runGitleaks(
+    _ gitleaks: String, texts: [(offset: Int, element: ClipboardEntry)]
+  ) -> Result<[ClipboardFinding], Error> {
+    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("nailgun-scan-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    do {
+      try FileManager.default.createDirectory(
+        atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+      for (index, entry) in texts {
+        let path = (folder as NSString).appendingPathComponent(String(index))
+        try Data(entry.text.utf8).write(to: URL(fileURLWithPath: path))
+      }
+    } catch {
+      return .failure(error)
+    }
+    let result = ProcessRunner.run(gitleaks, ClipboardScan.gitleaksArguments(directory: folder), timeout: 120)
+    guard result.succeeded else {
+      return .failure(ScanFailure(description: "gitleaks failed (\(result.status)): \(result.stderr)"))
+    }
+    return .success(ClipboardScan.findings(report: Data(result.stdout.utf8)))
+  }
+
+  /// Asks whether to delete the recent suspicious clip at `position`, then the next ones, then the older ones.
+  private func reviewRecent(
+    _ recent: [ClipboardFinding], older: [ClipboardFinding], entries: [ClipboardEntry], position: Int
+  ) {
+    guard position < recent.count else {
+      reviewOlder(older, entries: entries)
+      return
+    }
+    let finding = recent[position]
+    let entry = entries[finding.index]
+    let formatter = Self.clipDateFormatter()
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Suspicious clip \(position + 1) of \(recent.count), copied "
+          + formatter.localizedString(for: entry.date, relativeTo: Date()),
+        rows: { _ in
+          [
+            PickerRow(text: "Delete it", subText: finding.rules.joined(separator: ", "), id: 0),
+            PickerRow(text: "Keep it", id: 1),
+          ]
+        },
+        onChoose: { [weak self] row, _ in
+          guard let self, let row else {
+            return
+          }
+          if row.id == 0 {
+            self.clipboard.remove(entry)
+          }
+          self.reviewRecent(recent, older: older, entries: entries, position: position + 1)
+        },
+        message: ClipboardScan.maskedPreview(entry.text)))
+  }
+
+  /// Asks whether to delete all the suspicious clips older than 48 hours at once.
+  private func reviewOlder(_ older: [ClipboardFinding], entries: [ClipboardEntry]) {
+    guard !older.isEmpty else {
+      Alert.show("Clipboard scan done")
+      return
+    }
+    let rules = Set(older.flatMap(\.rules)).sorted().joined(separator: ", ")
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "\(older.count) suspicious clips are older than 48 hours",
+        rows: { _ in
+          [
+            PickerRow(text: "Delete all \(older.count)", subText: rules, id: 0),
+            PickerRow(text: "Keep them", id: 1),
+          ]
+        },
+        onChoose: { [weak self] row, _ in
+          guard let self, row?.id == 0 else {
+            return
+          }
+          for finding in older {
+            self.clipboard.remove(entries[finding.index])
+          }
+          Alert.show("Deleted \(older.count) suspicious clips")
+        }))
+  }
+
   /// Returns whether `entry` is redacted, saying so since its text was never recorded.
   private func alertIfRedacted(_ entry: ClipboardEntry) -> Bool {
     if entry.redacted {
@@ -683,6 +802,7 @@ final class Daemon {
     }
     automation.register("logs") { [weak self] _ in self?.showLogs() }
     // Minutes of history to clear, every entry without one.
+    automation.register("clipboard.scan") { [weak self] _ in self?.scanClipboard() }
     automation.register("clipboard.clear") { [weak self] arguments in
       guard let self else {
         return
@@ -744,6 +864,7 @@ final class Daemon {
       ActionItem("Pick Snippet…") { [weak self] in self?.later { $0.run(command: "pick") } },
       ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
+      ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
     ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {
