@@ -99,6 +99,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - "Save the snippet to" always shows, and a typed name matching no group adds a "Create the group …" row, a new kebab-case list file next to `newSnippetsFile`, e.g. `work-notes.yaml` for Work Notes.
 - [x] Remove the hyper mode quick save.
   - hyper+space, shift+S is gone; ⌘S in the clipboard picker still saves a clip, and the `snippets.addFromSelection` action is kept for a future binding.
+- [x] Remove TSV support.
+  - The TSV parser and `nailgun snippets convert`'s `.tsv` input are gone; it still converts JSON.
+
 ### Herdr
 
 - [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?

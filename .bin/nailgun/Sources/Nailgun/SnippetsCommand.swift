@@ -16,7 +16,7 @@ enum SnippetsCommand {
       format(Array(arguments.dropFirst()), config: readConfig(configPath))
     case "convert":
       guard arguments.count == 3 else {
-        fail("Usage: nailgun snippets convert <in.tsv|in.json> <out.yaml>")
+        fail("Usage: nailgun snippets convert <in.json> <out.yaml>")
       }
       convert(input: arguments[1], output: arguments[2])
     default:
@@ -103,20 +103,11 @@ enum SnippetsCommand {
   static func convert(input: String, output: String) {
     do {
       let content = try String(contentsOfFile: input, encoding: .utf8)
-      let yaml: String
-      if input.hasSuffix(".tsv") {
-        let (snippets, errors) = TsvSnippets.parse(content, source: input)
-        for error in errors {
-          FileHandle.standardError.write(Data(("Skipped " + error + "\n").utf8))
-        }
-        yaml = try SnippetWriter.listDocument(snippets)
-      } else {
-        let (group, errors) = try SnippetLoader.parse(content, source: input)
-        for error in errors {
-          FileHandle.standardError.write(Data(("Skipped " + error + "\n").utf8))
-        }
-        yaml = try SnippetWriter.document(group)
+      let (group, errors) = try SnippetLoader.parse(content, source: input)
+      for error in errors {
+        FileHandle.standardError.write(Data(("Skipped " + error + "\n").utf8))
       }
+      let yaml = try SnippetWriter.document(group)
       if FileManager.default.fileExists(atPath: output) {
         fail("\(output) already exists, not overwriting it")
       }

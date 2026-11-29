@@ -21,7 +21,7 @@ as the Lua loader for the converted library.
 converter for the private snippets.
 **Success Criteria**: dump of the YAML library equals the dump of the Lua library.
 **Tests**: loader tests on YAML groups, sequences, file snippets and generated JSON.
-**Status**: Complete (private `~/.private/snippets/*.tsv` and the Lua `snippets` of `~/.private/hammerspoon.lua` still to convert by hand)
+**Status**: Complete (the TSV converter was removed once the private snippets were converted)
 
 ## Stage 3: Expander daemon
 **Goal**: `nailgun daemon`: listen-only key tap, expansion by posting events, file watching, commands on
