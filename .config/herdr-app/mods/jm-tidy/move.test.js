@@ -1,7 +1,7 @@
-// node --test mods/jm-move-tab/move.test.js
+// node --test mods/jm-tidy/move.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baseName, duplicateGroups, folderSpace, freshId, localId, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
+import { baseName, duplicateGroups, folderSpace, freshId, idleShells, localId, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
 
 const tab = (id, name = id) => ({ id, name });
 const space = (id, name, tabs, machine = null) => ({ id, name, machine, active: false, tabs });
@@ -151,4 +151,18 @@ test("sortPlan: panes without a folder stay", () => {
   const api = space("a", "api", [tab("t1")]);
   const web = space("b", "web", [tab("t2")]);
   assert.deepEqual(plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", null), pane("w", "t2", "/src/web")]), []);
+});
+
+test("idleShells: zsh and bash panes at their prompt, in space then tab order", () => {
+  const shell = (name) => ({ name, shell: true });
+  const a = space("a", "api", [tab("t1"), tab("t2")]);
+  const b = space("b", "web", [tab("t3")]);
+  const ps = [
+    { pane: "p3", tab: "t3", terminal: "x3", program: shell("bash") },
+    { pane: "p1", tab: "t1", terminal: "x1", program: shell("zsh") },
+    { pane: "p2", tab: "t1", terminal: "x2", program: { name: "Claude Code", shell: false } },
+    { pane: "p4", tab: "t2", terminal: "x4", program: shell("fish") },
+    { pane: "p5", tab: "t2", terminal: null, program: shell("zsh") },
+  ];
+  assert.deepEqual(idleShells([a, b], ps).map((p) => p.pane), ["p1", "p3"]);
 });

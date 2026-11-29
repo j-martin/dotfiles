@@ -1,5 +1,5 @@
 // @ts-check
-// cmd-shift-m (mod.open:jm-move-tab): moves the focused pane, or the whole shown tab, still
+// cmd-shift-m (mod.open:jm-tidy): moves the focused pane, or the whole shown tab, still
 // running, to a tab of a space on its machine, a new tab there, or a new space. First pick what
 // to move (skipped when there is nothing to pick between), then a space, then a tab; type to
 // filter, ↑/↓ and Enter to choose, Esc to go back, then leave. The first space offered is
@@ -14,20 +14,23 @@
 // "Sort out spaces" (also props { sort: true }) moves every terminal not in its space (see
 // `sortPlan`) there: a whole tab together when none of it stays, else as a new tab; new spaces
 // are made for folders no space holds, and emptied spaces are closed.
+// "Close idle shells" shows each zsh or bash pane at its prompt in turn (see `idleShells`) and asks
+// to close it, keep it, or stop; then focus goes back where it was.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
-import { baseName, duplicateGroups, folderSpace, freshId, matches, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
+import { baseName, duplicateGroups, folderSpace, freshId, idleShells, matches, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
 
-const TITLE = "Move";
+const TITLE = "Tidy";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
 
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string }} Target
- * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "space", space: any, folder?: string } | Target} Row
+ * @typedef {{ kind: "close" | "keep" | "stop" }} Answer
+ * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "shells" } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
 /**
@@ -201,6 +204,33 @@ const tidyUp = (sources, shown, was) => {
  * @param {any} cx
  * @returns {Promise<{ moves: number, made: number }>}
  */
+/**
+ * Closes a pane, or its space without asking when it is the space's last pane.
+ * @param {any} pane
+ */
+const closePane = (pane) => {
+  const space = spaces().find((s) => s.tabs.some((t) => t.id === pane.tab));
+  const tabs = new Set(space?.tabs.map((t) => t.id));
+  if (space && panes().filter((p) => tabs.has(p.tab)).length === 1) {
+    run("space.close", { id: space.id, confirmed: true });
+  } else {
+    run("pane.close", { pane: pane.pane });
+  }
+};
+
+/**
+ * Shows a pane: its space, its tab, then focuses it.
+ * @param {any} pane
+ */
+const showPane = (pane) => {
+  const space = spaces().find((s) => s.tabs.some((t) => t.id === pane.tab));
+  if (space) {
+    run("space.select", { id: space.id });
+  }
+  run("tab.select", { id: pane.tab });
+  run("pane.focus", { pane: pane.pane });
+};
+
 const sortSpaces = async (cx) => {
   // An unreachable machine's terminals cannot move, and asking it for their repo roots waits for ssh to time out.
   const away = unreachableMachines((await hc(["machine", "ls", "--json"])).stdout ?? "");
@@ -249,6 +279,8 @@ export default class Move extends View {
     this.what = null;
     /** @type {"move" | "merge" | "sort"} */
     this.action = "move";
+    /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
+    this.review = null;
     this.space = null;
     this.moving = false;
     this.filter = "";
@@ -288,6 +320,33 @@ export default class Move extends View {
   }
 
   /**
+   * Shows the next idle shell still open and asks about it, else says how many closed, focuses what was focused
+   * and closes.
+   * @param {any} cx
+   */
+  nextShell(cx) {
+    const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
+    while (review.queue.length) {
+      const terminal = review.queue.shift();
+      const pane = panes().find((p) => p.terminal === terminal);
+      if (pane && pane.program?.shell) {
+        review.current = pane;
+        showPane(pane);
+        this.step(null);
+        cx.timer.after(100, () => this.input.focus());
+        cx.notify();
+        return;
+      }
+    }
+    notify({ title: TITLE, body: review.closed ? `Closed ${review.closed} of ${review.total} idle shell(s).` : "Kept every idle shell.", level: "info" });
+    const back = panes().find((p) => p.terminal && p.terminal === review.was?.terminal);
+    if (back) {
+      showPane(back);
+    }
+    this.close();
+  }
+
+  /**
    * The terminals that move.
    * @returns {string[]}
    */
@@ -311,16 +370,21 @@ export default class Move extends View {
    * @returns {Row[]}
    */
   rows() {
+    if (this.review) {
+      return /** @type {Row[]} */ ([{ kind: "close" }, { kind: "keep" }, { kind: "stop" }]).filter((r) => matches(r.kind, this.filter));
+    }
     if (!this.source) {
       return [];
     }
     if (!this.what) {
+      const shells = idleShells(spaces(), panes()).length;
       return /** @type {Row[]} */ ([
         ...(this.pane ? [{ kind: "what", what: "pane" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "what", what: "tab" }] : []),
         ...(this.duplicates.length ? [{ kind: "merge" }] : []),
         { kind: "sort" },
-      ]).filter((r) => matches(r.kind === "what" ? r.what : r.kind === "merge" ? "merge duplicate spaces" : "sort out spaces", this.filter));
+        ...(shells ? [{ kind: "shells" }] : []),
+      ]).filter((r) => matches(r.kind === "what" ? r.what : r.kind === "merge" ? "merge duplicate spaces" : r.kind === "shells" ? "close idle shells" : "sort out spaces", this.filter));
     }
     if (!this.space) {
       const all = spaces();
@@ -368,6 +432,23 @@ export default class Move extends View {
     if (row.kind === "space") {
       this.step(row.space);
       cx.notify();
+      return;
+    }
+    if (row.kind === "shells") {
+      const queue = idleShells(spaces(), panes()).map((p) => /** @type {string} */ (p.terminal));
+      this.review = { queue, total: queue.length, closed: 0, current: null, was: focused() };
+      this.nextShell(cx);
+      return;
+    }
+    if (row.kind === "close" || row.kind === "keep" || row.kind === "stop") {
+      const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
+      if (row.kind === "stop") {
+        review.queue = [];
+      } else if (row.kind === "close" && panes().some((p) => p.pane === review.current?.pane)) {
+        closePane(review.current);
+        review.closed += 1;
+      }
+      this.nextShell(cx);
       return;
     }
     this.moving = true;
@@ -433,6 +514,7 @@ export default class Move extends View {
     const first = Math.max(0, Math.min(this.at - MAX_ROWS + 1, list.length - MAX_ROWS));
     const shown = list.slice(first, first + MAX_ROWS);
     const paneName = this.pane ? this.pane.name || this.pane.title : "";
+    const review = this.review;
     const shortPath = (/** @type {string} */ f) => (!this.source?.machine && (f === home() || f.startsWith(`${home()}/`)) ? `~${f.slice(home().length)}` : f);
 
     /** @param {Row} r */
@@ -444,6 +526,14 @@ export default class Move extends View {
           return ["Merge duplicate spaces", this.duplicates.map((g) => `${g.into.name} ×${g.from.length + 1}`).join(", ")];
         case "sort":
           return ["Sort out spaces", "every tab and pane to its folder's space"];
+        case "shells":
+          return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
+        case "close":
+          return ["Close it", ""];
+        case "keep":
+          return ["Keep it", ""];
+        case "stop":
+          return ["Stop", "keep the rest"];
         case "space":
           if (r.folder) {
             return [r.space.name, shortPath(r.folder)];
@@ -486,7 +576,7 @@ export default class Move extends View {
     };
 
     return v_flex()
-      .id("jm-move-tab")
+      .id("jm-tidy")
       .w_full()
       .min_h(0)
       .p(12)
@@ -497,7 +587,9 @@ export default class Move extends View {
         const k = e.key;
         const n = list.length || 1;
         if (k === "escape") {
-          if (this.space) {
+          if (this.review) {
+            this.choose({ kind: "stop" }, cx);
+          } else if (this.space) {
             this.step(null);
           } else if (this.what && this.picksWhat) {
             this.what = null;
@@ -515,13 +607,13 @@ export default class Move extends View {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(div().px(4).truncate().font_semibold().child(this.what === "pane" ? `Pane "${paneName}"` : this.what === "tab" ? `Tab "${this.tab?.name ?? ""}"` : "Move…"))
+      .child(div().px(4).truncate().font_semibold().child(review ? `Close this shell? ${review.total - review.queue.length} of ${review.total}` : this.what === "pane" ? `Pane "${paneName}"` : this.what === "tab" ? `Tab "${this.tab?.name ?? ""}"` : "Tidy…"))
       .child(
         div()
           .px(4)
           .truncate()
           .text_color(t.dim)
-          .child(!this.what ? "What to move?" : this.space ? `To a tab in "${this.space.name}"…` : `From "${this.source?.name ?? ""}" to a space…`),
+          .child(review ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}` : !this.what ? "What to tidy?" : this.space ? `To a tab in "${this.space.name}"…` : `From "${this.source?.name ?? ""}" to a space…`),
       )
       .child(
         h_flex()
