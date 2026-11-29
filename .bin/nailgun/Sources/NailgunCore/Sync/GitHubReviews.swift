@@ -1,8 +1,8 @@
 import Foundation
 
-/// A pull request, as returned by `gh search prs --json url,title,number,repository,author`.
+/// A pull request found by GitHub's issue search.
 public struct PullRequest: Equatable, Sendable, Codable {
-  /// The `repository` field of `gh search prs`.
+  /// The repository of a pull request.
   public struct Repository: Equatable, Sendable, Codable {
     public var nameWithOwner: String
 
@@ -11,7 +11,7 @@ public struct PullRequest: Equatable, Sendable, Codable {
     }
   }
 
-  /// The `author` field of `gh search prs`.
+  /// The author of a pull request.
   public struct Author: Equatable, Sendable, Codable {
     public var login: String
 
@@ -41,8 +41,8 @@ public enum GitHubReviews {
   public static let marker = "github-review-reminders"
   /// Reminders turns hashtags in the notes into tags.
   public static let tag = "#github"
-  /// Fields `gh search prs --json` returns, decoded into `PullRequest`.
-  public static let fields = "url,title,number,repository,author"
+  /// Pull requests searched at most.
+  public static let searchLimit = 200
   /// Search query of the pull requests to review, the same filter as ric.
   public static let defaultQuery = "is:pr is:open draft:false archived:false review-requested:@me review:none"
 
@@ -54,12 +54,57 @@ public enum GitHubReviews {
     return ReminderQuery(list: list, prefix: marker + " <")
   }
 
-  /// Returns the `gh` arguments searching the pull requests matching `query`, excluding the repositories of
-  /// `ignoredRepositories`, the value of `RIC_IGNORED_REPOSITORIES`.
-  public static func searchArguments(query: String, ignoredRepositories: String) -> [String] {
-    return ["search", "prs", "--limit", "200", "--json", fields, "--"]
-      + query.split(whereSeparator: \.isWhitespace).map(String.init)
-      + ignoredReposQualifiers(ignoredRepositories)
+  /// Returns the search query of the pull requests matching `query`, excluding the repositories of
+  /// `ignoredRepositories`, comma separated `owner/name`.
+  public static func searchQuery(query: String, ignoredRepositories: String) -> String {
+    return (query.split(whereSeparator: \.isWhitespace).map(String.init) + ignoredReposQualifiers(ignoredRepositories))
+      .joined(separator: " ")
+  }
+
+  /// An item of GitHub's issue search, `search/issues`.
+  struct SearchItem: Decodable {
+    struct User: Decodable {
+      var login: String
+    }
+
+    var htmlURL: String
+    var title: String
+    var number: Int
+    /// The API URL of the repository, `https://api.github.com/repos/<owner>/<name>`.
+    var repositoryURL: String
+    var user: User?
+
+    private enum CodingKeys: String, CodingKey {
+      case htmlURL = "html_url"
+      case repositoryURL = "repository_url"
+      case title, number, user
+    }
+
+    var pullRequest: PullRequest {
+      let repository = repositoryURL.components(separatedBy: "/repos/").last ?? repositoryURL
+      return PullRequest(url: htmlURL, title: title, number: number, repository: repository, author: user?.login ?? "")
+    }
+  }
+
+  struct SearchPage: Decodable {
+    var items: [SearchItem]
+  }
+
+  /// Returns up to `searchLimit` pull requests matching `query`, excluding `ignoredRepositories`, like
+  /// `gh search prs`.
+  public static func search(_ api: GitHubAPI, query: String, ignoredRepositories: String) throws -> [PullRequest] {
+    var components = URLComponents()
+    components.path = "search/issues"
+    components.queryItems = [
+      URLQueryItem(name: "q", value: searchQuery(query: query, ignoredRepositories: ignoredRepositories)),
+      URLQueryItem(name: "per_page", value: "100"),
+    ]
+    guard let path = components.string else {
+      throw GitHubAPI.Failure("invalid search query: \(query)")
+    }
+    let pages = try api.pages(path, maxPages: searchLimit / 100)
+    let items = try pages.flatMap { try JSONDecoder().decode(SearchPage.self, from: $0).items }
+    return items.prefix(searchLimit).map(\.pullRequest)
   }
 
   /// Converts a comma-separated list of OWNER/REPO into GitHub search exclusion qualifiers.

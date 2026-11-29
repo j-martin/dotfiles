@@ -100,6 +100,13 @@ enum GeneratorFixture {
       output: { _ in })
   }
 
+  /// Returns a context writing to `directory`, reading `github`, running no program, discarding the output.
+  static func context(directory: String = "", github: GitHubSource) -> GeneratorContext {
+    return GeneratorContext(
+      directory: directory, runner: { program, _ in throw GeneratorError("unexpected \(program)") }, github: github,
+      output: { _ in })
+  }
+
   /// Returns a new empty temporary directory.
   static func temporaryDirectory() throws -> String {
     let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("nailgun-generator-\(UUID().uuidString)")

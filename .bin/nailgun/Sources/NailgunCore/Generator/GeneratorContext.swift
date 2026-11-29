@@ -10,7 +10,7 @@ public struct GeneratorError: Error, CustomStringConvertible {
   }
 }
 
-/// What the snippet sources need: the output directory, a way to run `gh` and `gcloud`, and to print the outcome.
+/// What the snippet sources need: the output directory, a way to run `gcloud`, GitHub, and to print the outcome.
 public struct GeneratorContext: Sendable {
   /// Runs `program` with `arguments` and returns its stdout, throwing with its stderr when it fails.
   public typealias Runner = @Sendable (_ program: String, _ arguments: [String]) throws -> Data
@@ -18,12 +18,27 @@ public struct GeneratorContext: Sendable {
   public var directory: String
   public var runner: Runner
   public var output: @Sendable (String) -> Void
+  /// GitHub, nil without a token.
+  public var github: GitHubSource?
 
-  /// Returns a context writing to `directory`, running commands with `runner` and printing lines with `output`.
-  public init(directory: String, runner: @escaping Runner, output: @escaping @Sendable (String) -> Void) {
+  /// Returns a context writing to `directory`, running commands with `runner`, reading `github`, and printing lines
+  /// with `output`.
+  public init(
+    directory: String, runner: @escaping Runner, github: GitHubSource? = nil,
+    output: @escaping @Sendable (String) -> Void
+  ) {
     self.directory = directory
     self.runner = runner
+    self.github = github
     self.output = output
+  }
+
+  /// Returns the GitHub source, throwing without one.
+  func gitHub() throws -> GitHubSource {
+    guard let github else {
+      throw GeneratorError("no GitHub token, log in with `gh auth login`")
+    }
+    return github
   }
 
   /// Returns the stdout of `program` run with `arguments`.

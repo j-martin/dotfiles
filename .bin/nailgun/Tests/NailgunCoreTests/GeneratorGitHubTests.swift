@@ -3,76 +3,48 @@ import Testing
 
 @testable import NailgunCore
 
-/// Answers like a `gh` whose organizations are first and second, failing for `failOrg`.
-private func githubFixture(failOrg: String = "") -> FakeCommand {
-  return { arguments in
-    if arguments.hasPrefix("org list") {
-      return "first\nsecond\n"
-    }
-    guard arguments.hasPrefix("api graphql") else {
-      throw GeneratorError("unexpected command: \(arguments)")
-    }
-    let org = arguments.firstMatch(of: /org=(\S+)/).map { String($0.1) } ?? ""
-    let kind = arguments.contains("membersWithRole") ? "members" : "identities"
-    if org == failOrg {
-      throw GeneratorError("permission denied")
-    }
-    switch "\(org):\(kind)" {
-    case "first:members":
-      return #"{"login":"alice","name":"Alice Profile"}"# + "\n" + #"{"login":"shared","name":"Sam Profile"}"#
-    case "first:identities":
-      return #"{"login":"alice","email":"alice.smith@first.test"}"# + "\n"
-        + #"{"login":"shared","email":"sam.shared@first.test"}"#
-    case "second:members":
-      return #"{"login":"bob","name":"Bob Profile"}"# + "\n" + #"{"login":"shared","name":"Sam Profile"}"#
-    case "second:identities":
-      return #"{"login":"bob","email":"bob.jones@second.test"}"# + "\n"
-        + #"{"login":"shared","email":"sam.shared@second.test"}"#
-    default:
-      throw GeneratorError("unexpected query: \(arguments)")
-    }
-  }
+/// GitHub whose organizations are first and second, failing for `failOrg`.
+private func githubFixture(failOrg: String = "") -> GitHubSource {
+  return GitHubSource(
+    orgs: { ["first", "second"] },
+    members: { org in
+      if org == failOrg {
+        throw GeneratorError("permission denied")
+      }
+      return org == "first"
+        ? [.init(login: "alice", name: "Alice Profile"), .init(login: "shared", name: "Sam Profile")]
+        : [.init(login: "bob", name: "Bob Profile"), .init(login: "shared", name: "Sam Profile")]
+    },
+    identities: { org in
+      return org == "first"
+        ? [
+          .init(login: "alice", email: "alice.smith@first.test"),
+          .init(login: "shared", email: "sam.shared@first.test"),
+        ]
+        : [
+          .init(login: "bob", email: "bob.jones@second.test"), .init(login: "shared", email: "sam.shared@second.test"),
+        ]
+    })
 }
 
-/// Answers like a `gh` whose organizations are First and empty, with `First` answered by `first`.
-private func perOrgFixture(_ endpoint: String, first: String) -> FakeCommand {
-  return { arguments in
-    switch arguments {
-    case "org list --limit 100": return "First\nempty\n"
-    case _ where arguments.hasPrefix("api --paginate orgs/First/\(endpoint)?per_page=100 "): return first
-    case _ where arguments.hasPrefix("api --paginate orgs/empty/\(endpoint)?per_page=100 "): return ""
-    default: throw GeneratorError("unexpected arguments: \(arguments)")
-    }
-  }
+/// GitHub whose organizations are First, with `repos` and `teams`, and empty.
+private func perOrgFixture(repos: [String] = [], teams: [GitHubTeams.Team] = []) -> GitHubSource {
+  return GitHubSource(
+    orgs: { ["First", "empty"] }, repos: { $0 == "First" ? repos : [] }, teams: { $0 == "First" ? teams : [] })
 }
 
-/// Answers like a `gh` whose only organization is first, failing every other call.
-private let failingOrgFixture: FakeCommand = { arguments in
-  if arguments == "org list --limit 100" {
-    return "first\n"
-  }
-  throw GeneratorError("permission denied")
-}
+/// GitHub whose only organization is first, failing every other call.
+private let failingOrgFixture = GitHubSource(
+  orgs: { ["first"] }, repos: { _ in throw GeneratorError("permission denied") },
+  teams: { _ in throw GeneratorError("permission denied") })
 
 @Suite struct GeneratorGitHubTests {
-  @Test func listOrgs() throws {
-    let context = GeneratorFixture.context { arguments in
-      #expect(arguments == "org list --limit 100")
-      return "first\r\nsecond\n"
-    }
-    #expect(try GitHubCoworkers.listOrgs(context) == ["first", "second"])
+  @Test func listOrgsReadsTheOrganizationsOfTheUser() throws {
+    #expect(try GitHubCoworkers.listOrgs(GeneratorFixture.context(github: githubFixture())) == ["first", "second"])
   }
 
-  @Test func listOrgsExpandsFullLists() throws {
-    let all = (0...100).map { String(format: "org-%03d", $0) }
-    let context = GeneratorFixture.context { arguments in
-      switch arguments {
-      case "org list --limit 100": return all.prefix(100).joined(separator: "\n") + "\n"
-      case "org list --limit 200": return all.joined(separator: "\n") + "\n"
-      default: throw GeneratorError("unexpected arguments: \(arguments)")
-      }
-    }
-    #expect(try GitHubCoworkers.listOrgs(context) == all)
+  @Test func listOrgsNeedsAToken() {
+    #expect(throws: GeneratorError.self) { try GitHubCoworkers.listOrgs(GeneratorFixture.context { _ in "" }) }
   }
 
   @Test(arguments: [
@@ -144,7 +116,7 @@ private let failingOrgFixture: FakeCommand = { arguments in
     for stale in ["coworkers-github.yaml", "coworkers-email.yaml", "coworkers-github-left.yaml"] {
       try GeneratorFixture.write("{}", to: stale, in: directory)
     }
-    try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory, githubFixture()))
+    try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory, github: githubFixture()))
     let expected: [String: GeneratedGroup] = [
       "coworkers-github-first.yaml": GeneratedGroup(
         name: "GitHub - Coworkers - first",
@@ -173,7 +145,7 @@ private let failingOrgFixture: FakeCommand = { arguments in
 
   @Test func generateSkipsUsersWithoutOrganizations() throws {
     let directory = try GeneratorFixture.temporaryDirectory()
-    try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory) { _ in "" })
+    try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory, github: GitHubSource(orgs: { [] })))
     #expect(try GeneratorFixture.files(in: directory).isEmpty)
   }
 
@@ -182,8 +154,8 @@ private let failingOrgFixture: FakeCommand = { arguments in
     ("organization", "fetching second:"),
   ])
   func generateKeepsExistingFilesOnFailure(failure: String, message: String) throws {
-    let unauthenticated: FakeCommand = { _ in throw GeneratorError("authentication required") }
-    let command = failure == "discovery" ? unauthenticated : githubFixture(failOrg: "second")
+    let unauthenticated = GitHubSource(orgs: { throw GeneratorError("authentication required") })
+    let github = failure == "discovery" ? unauthenticated : githubFixture(failOrg: "second")
     let directory = try GeneratorFixture.temporaryDirectory()
     let previous = #"{"name":"Previous","snippets":[]}"#
     let files = ["coworkers-github-first.yaml", "coworkers-email-first.yaml"]
@@ -191,7 +163,7 @@ private let failingOrgFixture: FakeCommand = { arguments in
       try GeneratorFixture.write(previous, to: file, in: directory)
     }
     let error = #expect(throws: GeneratorError.self) {
-      try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory, command))
+      try GitHubCoworkers.generate(GeneratorFixture.context(directory: directory, github: github))
     }
     #expect(error?.description.contains(message) == true)
     for file in files {
@@ -203,7 +175,7 @@ private let failingOrgFixture: FakeCommand = { arguments in
     let directory = try GeneratorFixture.temporaryDirectory()
     try GeneratorFixture.write("{}", to: "github-repos-left.yaml", in: directory)
     try GitHubRepos.generate(
-      GeneratorFixture.context(directory: directory, perOrgFixture("repos", first: "First/zed\nFirst/api\n")))
+      GeneratorFixture.context(directory: directory, github: perOrgFixture(repos: ["First/zed", "First/api"])))
     #expect(
       try GeneratorFixture.group("github-repos-first.yaml", in: directory)
         == GeneratedGroup(
@@ -216,7 +188,7 @@ private let failingOrgFixture: FakeCommand = { arguments in
     let directory = try GeneratorFixture.temporaryDirectory()
     try GeneratorFixture.write("{}", to: "github-repos-first.yaml", in: directory)
     let error = #expect(throws: GeneratorError.self) {
-      try GitHubRepos.generate(GeneratorFixture.context(directory: directory, failingOrgFixture))
+      try GitHubRepos.generate(GeneratorFixture.context(directory: directory, github: failingOrgFixture))
     }
     #expect(error?.description.contains("first") == true)
     #expect(try GeneratorFixture.read("github-repos-first.yaml", in: directory) == "{}")
@@ -227,7 +199,9 @@ private let failingOrgFixture: FakeCommand = { arguments in
     try GeneratorFixture.write("{}", to: "github-teams-left.yaml", in: directory)
     try GitHubTeams.generate(
       GeneratorFixture.context(
-        directory: directory, perOrgFixture("teams", first: "platform\tPlatform Team\napi\tAPI\n")))
+        directory: directory,
+        github: perOrgFixture(teams: [.init(slug: "platform", name: "Platform Team"), .init(slug: "api", name: "API")]))
+    )
     #expect(
       try GeneratorFixture.group("github-teams-first.yaml", in: directory)
         == GeneratedGroup(
@@ -242,15 +216,9 @@ private let failingOrgFixture: FakeCommand = { arguments in
     let directory = try GeneratorFixture.temporaryDirectory()
     try GeneratorFixture.write("{}", to: "github-teams-first.yaml", in: directory)
     let error = #expect(throws: GeneratorError.self) {
-      try GitHubTeams.generate(GeneratorFixture.context(directory: directory, failingOrgFixture))
+      try GitHubTeams.generate(GeneratorFixture.context(directory: directory, github: failingOrgFixture))
     }
     #expect(error?.description.contains("first") == true)
     #expect(try GeneratorFixture.read("github-teams-first.yaml", in: directory) == "{}")
-  }
-
-  @Test func parseTeamsDefaultsTheNameToTheSlug() {
-    #expect(
-      GitHubTeams.parse("platform\tPlatform Team\r\nbare\t\n\n")
-        == [.init(slug: "platform", name: "Platform Team"), .init(slug: "bare", name: "bare")])
   }
 }
