@@ -23,6 +23,7 @@
   - Fixed: B got `connect_to localhost port 22: failed` because Remote Login was off on A; `sshr` now stops and opens the Sharing settings when nothing listens on port 22, and forwards to `127.0.0.1`.
   - Fixed: the password was rejected because Remote Login only allows the `com.apple.access_ssh` group (here `nestoManage`); `sshr` now stops and says so when the user is not in it.
   - Fixed: the key was rejected since A (keys only, `PasswordAuthentication no`) had no `authorized_keys`. `sshr` now adds the host's `~/.ssh/id_*.pub` to A's `authorized_keys` (600, like `ssh-copy-id` from the host), then, before the shell on the host, tests `ssh` back with keys only, unlocking a passphrase from the host's keychain, and prints whether it works.
+  - `sshr` without a host, on the host it opened (`SSHR_BACK_PORT`/`SSHR_BACK_USER` exported there), or in any ssh session where port 2222 listens, opens the shell back on the Mac it came from.
 - [x] I am looking for a way to track the history of the notifications (needs you). Does Herdr do that by default? Can we write those to a file?
   - Herdr keeps none: its notifications are transient toasts. nailgun's `HerdrNotificationsModule` follows `hc events --json` and appends each agent turning `blocked` (needs you) or `done` to `~/.local/share/nailgun/herdr-notifications.jsonl` (date, status, terminal, title, folder; trimmed to 1,000 lines at start once over 2,000). The `herdr.notifications` action lists them latest first, Enter focusing the agent.
 

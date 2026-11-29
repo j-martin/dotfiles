@@ -163,18 +163,32 @@ __ssh_reverse_authorize() {
   _info "Authorized the keys of ${host} here (${added} new)"
 }
 
+# On the host `_ssh_reverse` opened, opens a shell back on the Mac it came from, through the tunnel: the port and user
+# it exported, else, in any ssh session, the default port when it listens, as the same user.
+__ssh_reverse_back() {
+  local port="${SSHR_BACK_PORT:-2222}"
+  local user="${SSHR_BACK_USER:-${USER}}"
+  if [[ -z "${SSHR_BACK_PORT:-}" ]] && { [[ -z "${SSH_CONNECTION:-}" ]] || ! nc -z 127.0.0.1 "${port}" > /dev/null 2>&1; }; then
+    _error 'Usage: _ssh_reverse <host> [port] [ssh options...], or without a host on the host it opened'
+    return 1
+  fi
+  _info "Back through the tunnel: ssh -p ${port} ${user}@localhost"
+  ssh -p "${port}" -o IgnoreUnknown=UseKeychain -o UseKeychain=yes "${user}@localhost"
+}
+
 # Opens a shell on the host with a reverse tunnel, so that from there `ssh -p <port> <user>@localhost` opens a shell
 # back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the way back with
 # keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). This Mac needs Remote
 # Login (System Settings > General > Sharing) allowing the user. Other arguments go to ssh.
+# Without a host, on the host it opened (or in an ssh session where the default port listens), it goes back instead.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
   local host="$1"
   local port="${2:-2222}"
   local back test
   if [[ -z "${host}" ]]; then
-    _error 'Usage: _ssh_reverse <host> [port] [ssh options...]'
-    return 1
+    __ssh_reverse_back
+    return
   fi
   if ! nc -z 127.0.0.1 22 > /dev/null 2>&1; then
     _error 'Remote Login is off: nothing listens on port 22 here. Turn it on in the Sharing settings, opening.'
@@ -192,8 +206,9 @@ _ssh_reverse() {
   # Runs on the host before its shell: UseKeychain is Apple only, so other systems ignore it.
   test="if ssh -p ${port} -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
   test+=" -o IgnoreUnknown=UseKeychain -o UseKeychain=yes ${USER}@localhost true; then"
-  test+=" echo '[sshr] OK, back to this Mac with: ${back}';"
+  test+=" echo '[sshr] OK, back to this Mac with: sshr, or ${back}';"
   test+=" else echo '[sshr] ssh back failed: is the key loaded (/usr/bin/ssh-add --apple-use-keychain)?'; fi;"
+  test+=" export SSHR_BACK_PORT=${port} SSHR_BACK_USER=${USER};"
   # shellcheck disable=SC2016 # Expanded on the host.
   test+=' exec "${SHELL:-/bin/sh}" -l'
   _info "On ${host}: ${back}"
