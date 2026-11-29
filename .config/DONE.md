@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] `hto` should ignore the push hooks.
+  - Its push runs with `--no-verify`; the TODO commit itself still runs the commit hooks.
 - [x] `hto`: merge the nailgun TODOs into this file.
   - The nailgun tasks and types moved to a `# Nailgun` section of `.config/TODO.md` (`## Clipboard`, `## Snippets`… as types `nailgun, clipboard`…); `.nailgun/TODO.md` keeps the empty placeholder. The two `test` tasks from trying `hto` were dropped.
 - [x] `gp`, `ghpr`, etc.: prompt to reformat or reword the commits before pushing. Allow pushing to master, but prompt for confirmation.

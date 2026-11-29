@@ -95,7 +95,8 @@ __home_todo_insert() {
 
 # Adds a task to a TODO.md tracked by the dotfiles: picks the file with fzf, then the change type of its `types`
 # frontmatter, whose section gets the task, then asks the task unless given as arguments, and commits it, e.g.
-# `nailgun, add snippets TODO: ...`. Pushes the commit when it is the only one ahead of origin after a fetch, else warns.
+# `nailgun, add snippets TODO: ...`. Pushes the commit, skipping the push hooks a TODO need not pass, when it is the
+# only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
   local file types type header component subject upstream ahead
@@ -146,7 +147,7 @@ _home_todo_add() {
   fi
   ahead="$(_home_git rev-list --count "${upstream}..HEAD")"
   if [[ "${ahead}" == '1' ]]; then
-    _home_git push --quiet && _info "Pushed to ${upstream}"
+    _home_git push --quiet --no-verify && _info "Pushed to ${upstream}"
   else
     _warn "Not pushed: ${ahead} commits ahead of ${upstream}"
   fi
