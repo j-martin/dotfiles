@@ -174,15 +174,13 @@ final class HerdrModule: Module {
   /// Moves the tabs of the spaces sharing a name into one of them, see `HerdrFinder.duplicateSpaces`, then focuses the
   /// terminal focused before again. A placeholder tab keeps each emptied space open while its tabs move, Herdr would
   /// close it and end the terminals still on their way, then it is closed with the placeholder.
-  private func mergeDuplicateSpaces() {
-    guard let layout = client.layout() else {
-      return
-    }
+  /// Merges the spaces of `layout` sharing a name, focusing `focusedPane` again after; returns whether any were.
+  private func mergeDuplicateSpaces(_ layout: HerdrLayout, focusedPane: String?) -> Bool {
     let merges = HerdrFinder.duplicateSpaces(layout)
     if merges.isEmpty {
-      return
+      return false
     }
-    let focused = HerdrFinder.findPane(layout, pane: client.status()?.focusedPane)
+    let focused = HerdrFinder.findPane(layout, pane: focusedPane)
     for merge in merges {
       log("Merging \(merge.from.count) space(s) named \(merge.into.name ?? "") into \(merge.into.id ?? "")")
       client.doCommand("space.select", arguments: ["id": merge.into.id])
@@ -201,6 +199,7 @@ final class HerdrModule: Module {
     if let focused {
       client.doCommand("pane.focus", arguments: ["terminal": focused.terminal])
     }
+    return true
   }
 
   // MARK: focusNext
@@ -212,37 +211,47 @@ final class HerdrModule: Module {
   /// 2. Done: agents of every space done and not seen since (`done`, blue).
   /// 3. Working: agents of every space still running their turn (`working`).
   /// 4. While Herdr is frontmost, the next agent of every space from the youngest to the oldest.
+  /// The pane is focused before Herdr is activated, so it shows the target at once rather than the pane it had.
   private func focusNext() {
     let app = herdrApp()
     let isFrontmost = app != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier
     let previous = peeked
     let patterns = settings.agentPatterns
+    if app != nil {
+      Alert.show("Querying agents…", seconds: 1)
+    }
     queue.async { [self] in
       let target = app == nil ? nil : nextTarget(frontmost: isFrontmost, peeked: previous, patterns: patterns)
+      if let target {
+        client.doCommand("pane.focus", flags: ["--pane", target.pane])
+        if target.parent != nil {
+          client.doCommand("terminal.peek", flags: ["--terminal", target.terminal])
+        }
+      }
       DispatchQueue.main.async { [self] in
         guard let app, let target else {
           AppSwitcher.launchOrCycleFocus(Self.appName)
           return
         }
-        app.activate()
         peeked = target.parent != nil ? target : nil
-        queue.async { [self] in
-          client.doCommand("pane.focus", flags: ["--pane", target.pane])
-          if target.parent != nil {
-            client.doCommand("terminal.peek", flags: ["--terminal", target.terminal])
-          }
-        }
+        app.activate()
       }
     }
   }
 
   private func nextTarget(frontmost: Bool, peeked previous: HerdrTarget?, patterns: [String]) -> HerdrTarget? {
-    mergeDuplicateSpaces()
-    guard let layout = client.layout() else {
+    let snapshot = client.snapshot()
+    guard var layout = snapshot.layout else {
       return nil
     }
-    let focusedPane = client.status()?.focusedPane
-    let subAgents = client.hcTerminals()
+    let focusedPane = snapshot.status?.focusedPane
+    if mergeDuplicateSpaces(layout, focusedPane: focusedPane) {
+      guard let merged = client.layout() else {
+        return nil
+      }
+      layout = merged
+    }
+    let subAgents = snapshot.terminals
     let peekedTerminal = previous?.pane == focusedPane ? previous?.terminal : nil
 
     func current(_ shown: HerdrTarget) -> Bool {

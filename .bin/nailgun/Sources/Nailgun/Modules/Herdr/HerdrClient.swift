@@ -4,6 +4,9 @@ import NailgunCore
 /// Runs `herdr-app` and `hc`, which block: only call it off the main thread.
 final class HerdrClient {
   private let log: (String, String) -> Void
+  /// When each terminal was created by address, which never changes, so `hc get` runs once per terminal.
+  private var createdCache: [String: Int] = [:]
+  private let createdLock = NSLock()
 
   private static let summariesFile = Paths.expand("~/.config/herdr-app/shared.json")
   private static let summariesKey = "jm-pane.summaries"
@@ -81,14 +84,39 @@ final class HerdrClient {
     return details(terminal.terminal)?.liveCwd
   }
 
-  /// Returns when each agent terminal of `layout` was created by address.
+  /// Returns when each agent terminal of `layout` was created by address, reading only the terminals not seen before.
   func createdTimes(_ layout: HerdrLayout, patterns: [String]) -> [String: Int] {
+    createdLock.lock()
+    let known = createdCache
+    createdLock.unlock()
     var created: [String: Int] = [:]
     for terminal in layout.terminals where terminal.pane != nil && HerdrFinder.isAgent(terminal.app, patterns: patterns)
     {
-      created[terminal.terminal] = details(terminal.terminal)?.createdMs ?? 0
+      if let time = known[terminal.terminal] {
+        created[terminal.terminal] = time
+      } else if let time = details(terminal.terminal)?.createdMs {
+        created[terminal.terminal] = time
+      } else {
+        created[terminal.terminal] = 0
+      }
     }
+    createdLock.lock()
+    createdCache = created.filter { $0.value != 0 }
+    createdLock.unlock()
     return created
+  }
+
+  /// Returns the `herdr-app ls` layout, `herdr-app status` and `hc ls --json` terminals, read in parallel.
+  func snapshot() -> (layout: HerdrLayout?, status: HerdrStatus?, terminals: [HcTerminal]?) {
+    var layout: HerdrLayout?
+    var status: HerdrStatus?
+    var terminals: [HcTerminal]?
+    let group = DispatchGroup()
+    DispatchQueue.global().async(group: group) { layout = self.layout() }
+    DispatchQueue.global().async(group: group) { status = self.status() }
+    DispatchQueue.global().async(group: group) { terminals = self.hcTerminals() }
+    group.wait()
+    return (layout, status, terminals)
   }
 
   /// Returns the live folder, then the start folder when another, of each terminal of `layout` by address.
