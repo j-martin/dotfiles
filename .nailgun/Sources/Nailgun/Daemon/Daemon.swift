@@ -415,36 +415,65 @@ final class Daemon {
     }
   }
 
+  /// Shows the clipboard history, with a tab per kind; in `All`, the snippets matching a typed query follow the clips.
+  /// Snippet rows have negative ids, `-1` being the first snippet.
   private func pickClipboard() {
     var entries = clipboard.history.entries
     var kind: ClipboardKind?
+    let snippets = store.library.snippets
     let formatter = Self.clipDateFormatter()
+    func clip(_ row: PickerRow) -> ClipboardEntry? {
+      return row.id >= 0 ? entries[row.id] : nil
+    }
+    func snippet(_ row: PickerRow) -> Snippet? {
+      return row.id < 0 ? snippets[-row.id - 1] : nil
+    }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard history: ←/→ or ⇥ switch types, fn⌫ deletes, ⌘S saves as a snippet",
+        placeholder: "Clipboard history, then snippets: ←/→ or ⇥ switch types, fn⌫ deletes, ⌘S saves as a snippet",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
-          return entries.enumerated().compactMap { index, entry in
+          var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
             SnippetMatcher.matchesWords(entry.text, query: query)
               ? self?.clipRow(entry, id: index, formatter: formatter) : nil
           }
+          if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+            rows += snippets.enumerated().compactMap { index, snippet in
+              SnippetMatcher.matchesQuery(snippet, query: query)
+                ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false) : nil
+            }
+          }
+          return rows
         },
         onChoose: { [weak self] row, _ in
-          if let row {
-            self?.pasteClip(entries[row.id])
-          }
-        },
-        onCopy: { [weak self] row in self?.copyClip(entries[row.id]) },
-        onDelete: { [weak self] row in
-          self?.clipboard.remove(entries[row.id])
-        },
-        onSave: { [weak self] row in
-          guard let self, !self.alertIfRedacted(entries[row.id]), entries[row.id].isText else {
+          guard let row else {
             return
           }
-          self.add(text: entries[row.id].text, source: "clipboard")
+          if let entry = clip(row) {
+            self?.pasteClip(entry)
+          } else if let snippet = snippet(row) {
+            self?.paste(snippet)
+          }
         },
-        preview: { row in Self.clipPreview(entries[row.id]) },
+        onCopy: { [weak self] row in
+          if let entry = clip(row) {
+            self?.copyClip(entry)
+          } else if let snippet = snippet(row) {
+            self?.copy(snippet)
+          }
+        },
+        onDelete: { [weak self] row in
+          if let entry = clip(row) {
+            self?.clipboard.remove(entry)
+          }
+        },
+        onSave: { [weak self] row in
+          guard let self, let entry = clip(row), !self.alertIfRedacted(entry), entry.isText else {
+            return
+          }
+          self.add(text: entry.text, source: "clipboard")
+        },
+        preview: { row in clip(row).flatMap(Self.clipPreview) },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) }))
   }
