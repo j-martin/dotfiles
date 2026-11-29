@@ -217,9 +217,6 @@ final class HerdrModule: Module {
     let isFrontmost = app != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier
     let previous = peeked
     let patterns = settings.agentPatterns
-    if app != nil {
-      Alert.show("Querying agents…", seconds: 1)
-    }
     queue.async { [self] in
       let target = app == nil ? nil : nextTarget(frontmost: isFrontmost, peeked: previous, patterns: patterns)
       if let target {
