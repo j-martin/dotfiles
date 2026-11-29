@@ -1,6 +1,8 @@
 import AppKit
+import NailgunCore
 
-/// Short messages in a rounded box at the center of the main screen, stacked when several are shown.
+/// Short messages in a rounded box at the top of the main screen, just under the menu bar and the notch, stacked
+/// downward when several are shown.
 final class Alert {
   private static var shown: [Alert] = []
 
@@ -52,14 +54,14 @@ final class Alert {
   }
 
   private static func layout() {
-    guard let screen = NSScreen.main?.frame else {
+    guard let screen = NSScreen.main else {
       return
     }
-    var y = screen.midY + 100
-    for alert in shown {
-      let size = alert.panel.frame.size
-      y -= size.height + 8
-      alert.panel.setFrameOrigin(NSPoint(x: screen.midX - size.width / 2, y: y))
+    let origins = AlertLayout.origins(
+      sizes: shown.map(\.panel.frame.size), frame: screen.frame, visibleTop: screen.visibleFrame.maxY,
+      safeTop: screen.safeAreaInsets.top, gap: 8)
+    for (alert, origin) in zip(shown, origins) {
+      alert.panel.setFrameOrigin(origin)
     }
   }
 }

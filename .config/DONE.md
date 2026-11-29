@@ -212,3 +212,8 @@
   - Sorting spaces (`jm-move-tab`) now leaves out the spaces and panes of the machines `hc machine ls` reports unreachable (`unreachableMachines`), instead of waiting for their `git` to time out, and a repo root that cannot be read falls back to the folder.
 - [x] herdr: is there a way to add a badge with the machine name on each pane?
   - Yes: `jm-pane`'s header shows a badge after `⌥N`, the remote machine's name in the accent color, or this Mac's short host name, dimmed, once other machines are added (`hc machine add`).
+
+# Nailgun
+
+- [x] Alerts should appear just under the notch, at the top, not in the middle of the screen.
+  - `Alert` now stacks the alerts downward from the top of the main screen, centered, under the menu bar or, when it hides, the notch (`safeAreaInsets`), placed by `AlertLayout`.
