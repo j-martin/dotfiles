@@ -107,10 +107,32 @@ __ssh_reverse_back() {
   ssh -p "${port}" -o IgnoreUnknown=UseKeychain -o UseKeychain=yes "${user}@localhost"
 }
 
+# Kills what listens on the port on the host, usually the sshd of an earlier tunnel that was not closed, saying what
+# it was. Fails when the port is still taken after it.
+# Usage: __ssh_reverse_free_port <host> <port> [ssh options...]
+# shellcheck disable=SC2029 # the port is meant to expand here, in the commands run on the host
+__ssh_reverse_free_port() {
+  local host="$1"
+  local port="$2"
+  local listening="lsof -nP -iTCP:${port} -sTCP:LISTEN -t"
+  local show="${listening} | sort -u | xargs ps -o pid=,command= -p"
+  local kill="${listening} | xargs kill; sleep 1; ! ${listening} > /dev/null"
+  local holders
+  holders="$(ssh "${@:3}" "${host}" "${show}" 2> /dev/null)"
+  if [[ -z "${holders}" ]]; then
+    return 0
+  fi
+  _warn "Port ${port} is taken on ${host}, killing:"$'\n'"${holders}"
+  if ! ssh "${@:3}" "${host}" "${kill}"; then
+    _error "Port ${port} is still taken on ${host}"
+    return 1
+  fi
+}
+
 # Opens a reverse tunnel to the host in the background, so that from there `sshr`, or `ssh -p <port> <user>@localhost`,
 # opens a shell back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the
 # way back with keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). A tunnel
-# already open to the host is kept unless restarting it is confirmed. This Mac needs Remote Login (System Settings >
+# already open to the host is kept unless restarting it is confirmed, and what else holds the port there is killed. This Mac needs Remote Login (System Settings >
 # General > Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
@@ -143,6 +165,7 @@ _ssh_reverse() {
     return 1
   fi
   __ssh_reverse_authorize "${host}" "${@:3}" || return 1
+  __ssh_reverse_free_port "${host}" "${port}" "${@:3}" || return 1
   if ! ssh -f -N -M -S "${socket}" -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
     -R "${port}:127.0.0.1:22" "${@:3}" "${host}"; then
     _error "Could not open the tunnel to ${host}, is port ${port} free there?"
