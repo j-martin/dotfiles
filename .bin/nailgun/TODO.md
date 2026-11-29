@@ -95,3 +95,7 @@ This is a list of features and tasks I want Claude or Copilot to do.
     - ⇥ lists the groups, searched like the launcher (`ghc` finds GitHub - Coworkers); ⏎, ⇥ or ⌘1–⌘9 switch to the group, keeping the typed query, and esc goes back. It works in every picker with tabs, e.g. the clipboard's.
 - [x] Do the same for the clipboard item types (e.g. text, image).
   - The clipboard picker has the tabs All, Text, Images and Files; redacted clips are under Text.
+### Herdr
+
+- [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?
+  - Each `herdr-app`/`hc` call takes 5–8 ms, but it ran up to 11 of them one after another, about 75 ms with 7 agents: the layout twice, the status, the sub-agents, then each agent's creation time while Herdr is frontmost. Now the layout, status and sub-agents are read once and in parallel, creation times are cached (they never change), about 20 ms in all. The pane is focused before Herdr is activated, so the old pane no longer flashes first, and "Querying agents…" shows for a second.
