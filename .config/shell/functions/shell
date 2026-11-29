@@ -190,3 +190,33 @@ if [[ -n "${ZSH_VERSION:-}" && $- == *i* ]]; then
   zle -N __fzf_command_widget
   bindkey '^[e' __fzf_command_widget
 fi
+
+# The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
+__SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
+
+# Before each prompt, re-sources ~/.config/shell/base when one of its files changed since this shell loaded it, so
+# open terminals pick up config edits. Functions and aliases removed from the files stay defined until a new shell.
+__shell_reload_if_changed() {
+  local changed=()
+  # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
+  eval 'changed=(
+    "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+  )'
+  if [[ ${#changed[@]} -gt 0 ]]; then
+    _info "Shell config changed (${changed[*]##*/}), reloading"
+    # shellcheck source=/dev/null
+    source "$HOME/.config/shell/base"
+  fi
+}
+
+__shell_reload_cleanup() {
+  rm -f "${__SHELL_RELOAD_MARKER}"
+}
+
+if [[ -n "${ZSH_VERSION:-}" ]] && [[ $- == *i* ]]; then
+  : >| "${__SHELL_RELOAD_MARKER}"
+  autoload -Uz add-zsh-hook
+  add-zsh-hook precmd __shell_reload_if_changed
+  add-zsh-hook zshexit __shell_reload_cleanup
+fi
