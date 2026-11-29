@@ -166,6 +166,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     ])
   }
 
+  /// Placeholder of the request shown, nil when the picker is closed.
+  var shownPlaceholder: String? {
+    return request?.placeholder
+  }
+
+  /// Closes the picker as if cancelled.
+  func cancel() {
+    close(with: nil)
+  }
+
   /// Shows `request`, replacing the request shown, which is cancelled.
   func show(_ request: PickerRequest) {
     if let previous = self.request {

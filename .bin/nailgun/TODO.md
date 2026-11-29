@@ -76,6 +76,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] cmd+<number> allows picking items quickly. That should work for the snippets and the clipboard viewer.
   - ⌘1 to ⌘9 pick the first nine rows of every picker, shown on their right.
 
-- [ ] When pressing cmd+space twice open Spotlight instead
+- [x] When cmd+space is pressed twice, open Spotlight instead.
+  - The second press closes the launcher and opens `spotlight://apps`, the only URL of the new Spotlight (the Siri AI app) showing its search bar, on its Applications view.
 - [x] Clipboard: show a bigger thumbnail of pictures on the right if it's an image.
   - The picker gains a preview pane, shown for image clips.
+  - [ ] Do not show it in the picker, show it in an overlay on the right of the picker.
