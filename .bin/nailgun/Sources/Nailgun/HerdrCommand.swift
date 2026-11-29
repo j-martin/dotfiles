@@ -45,7 +45,7 @@ enum HerdrCommand {
   private static func answer(_ request: [String: Any]) throws -> Data {
     let response = try HerdrSocket.send(request)
     if let error = HerdrRequest.error(of: response) {
-      throw HerdrSocket.Failure(description: "Herdr failed: \(error)")
+      throw UnixSocket.Failure(description: "Herdr failed: \(error)")
     }
     return response
   }
