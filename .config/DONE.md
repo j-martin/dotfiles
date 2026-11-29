@@ -9,6 +9,8 @@
 
 # Shell
 
+- [x] `gp`, `ghpr`, etc.: prompt to reformat or reword the commits before pushing. Allow pushing to master, but prompt for confirmation.
+  - `__git_push`, moved to `functions/git` and behind `gp`, `gpp`, `gpfl` and so `ghpr`/`ghbp`, asks `Push to master?` instead of refusing, then, when commits are not on `origin/HEAD`, offers to reword them with `_agent_enhance_commit_messages` (`gcae`) before pushing.
 - [x] Check if I have an alias to pick a file with fzf and give me its absolute path.
   - There was none: `_fzf`, `_fzf_pick`, `_fzf_with_preview` and `_with_fzf` give the relative path. Added `fza [query]` (`_fzf_absolute_path`): picks a file with the preview picker and prints its absolute path.
 - [x] Go through all aliases: for every `git` alias starting with `g`, create the equivalent `h` one dynamically when the shell starts, and remove the old `h…` aliases the dynamic ones overwrite, e.g. `gms` => `hms`.
