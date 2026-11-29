@@ -97,8 +97,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - The clipboard picker has the tabs All, Text, Images and Files; redacted clips are under Text.
 - [x] Quick save should allow creating a new group.
   - "Save the snippet to" always shows, and a typed name matching no group adds a "Create the group …" row, a new kebab-case list file next to `newSnippetsFile`, e.g. `work-notes.yaml` for Work Notes.
-
-  - [ ] Remove the hyper mode quick save
+- [x] Remove the hyper mode quick save.
+  - hyper+space, shift+S is gone; ⌘S in the clipboard picker still saves a clip, and the `snippets.addFromSelection` action is kept for a future binding.
 ### Herdr
 
 - [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?

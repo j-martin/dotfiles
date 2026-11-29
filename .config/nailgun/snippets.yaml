@@ -23,7 +23,8 @@ directories:
   # Hand written snippets kept out of the repository.
   - ~/.private/snippets
 
-# Hyper + space, shift + s adds the selection or clipboard to this file, or another list file of its directory.
+# ⌘S in the clipboard picker, or the snippets.addFromSelection action, adds a clip or the selection to this file,
+# another list file of its directory or a new group.
 newSnippetsFile: ~/.private/snippets/new.yaml
 
 # Emoji words for MacParakeet dictation, regenerated when the source changes.
