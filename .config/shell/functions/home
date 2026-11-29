@@ -64,6 +64,22 @@ __home_todo_types() {
   yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$1" 2> /dev/null
 }
 
+# Prints the line typed after the prompt, with `gum input` when installed (cursor moves and edits), prefilled with the
+# optional value, else with `read`.
+__home_prompt() {
+  local prompt="$1"
+  local placeholder="${2:-}"
+  local value="${3:-}"
+  local answer
+  if command -v gum > /dev/null 2>&1; then
+    gum input --prompt "${prompt}" --placeholder "${placeholder}" --value "${value}" --width 0
+    return
+  fi
+  printf '%s' "${prompt}"
+  read -r answer
+  printf '%s\n' "${answer:-${value}}"
+}
+
 # Commits only the dotfile `file` as `<component>, <message>`, the message being the arguments after the file, else
 # `default`, required when empty, e.g. `__home_commit_file agent 'more rules' .config/AGENTS.md`.
 __home_commit_file() {
@@ -109,9 +125,9 @@ __home_todo_insert() {
 }
 
 # Adds a task to a TODO.md tracked by the dotfiles: picks the file with fzf, then the change type of its `types`
-# frontmatter, whose section gets the task, then asks the task (with `gum input` when installed) unless given as
-# arguments, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit, skipping the push hooks a TODO
-# need not pass, when it is the only one ahead of origin after a fetch, else warns.
+# frontmatter (or a new one, added there), whose section gets the task, then asks the task (with `gum input` when
+# installed) unless given as arguments, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit,
+# skipping the push hooks a TODO need not pass, when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
   local file types type header component subject upstream ahead
@@ -125,20 +141,26 @@ _home_todo_add() {
   type="${type#.}"
   header=''
   if [[ -n "${types}" ]]; then
-    type="$(cut -d '|' -f 1 <<< "${types}" | __fzf --no-sort --prompt 'Type> ')"
+    type="$( (cut -d '|' -f 1 <<< "${types}" && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
     if [[ -z "${type}" ]]; then
       _error 'No type picked'
       return 1
     fi
-    header="$(awk -F '|' -v type="${type}" '$1 == type { print substr($0, length(type) + 2); exit }' <<< "${types}")"
+    if [[ "${type}" == 'new type…' ]]; then
+      type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker')"
+      header="$(__home_prompt 'Header: ' 'the section of its tasks' "# $(tr '[:lower:]' '[:upper:]' <<< "${type:0:1}")${type:1}")"
+      if [[ -z "${type}" ]] || [[ -z "${header}" ]]; then
+        _error 'No type or header given'
+        return 1
+      fi
+      T_NAME="${type}" T_HEADER="${header}" \
+        yq --inplace --front-matter=process '.types[strenv(T_NAME)] = strenv(T_HEADER)' "$HOME/${file}" || return 1
+    else
+      header="$(awk -F '|' -v type="${type}" '$1 == type { print substr($0, length(type) + 2); exit }' <<< "${types}")"
+    fi
   fi
   if [[ -z "${task}" ]]; then
-    if command -v gum > /dev/null 2>&1; then
-      task="$(gum input --prompt 'Task: ' --placeholder "${type}" --width 0)"
-    else
-      printf 'Task: '
-      read -r task
-    fi
+    task="$(__home_prompt 'Task: ' "${type}")"
   fi
   if [[ -z "${task}" ]]; then
     _error 'No task given'

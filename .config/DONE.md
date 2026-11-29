@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] `hto`: alias it to `hot` as well. Allow adding new types (an option at the end), also added to the frontmatter.
+  - `hot` is an alias too. The type picker ends with `new type…`, which asks the type and its section header (`# <Type>` prefilled), adds them to the file's `types` frontmatter with `yq`, then adds the task under that header. The prompts share `__home_prompt` (`gum input`, else `read`).
 - [x] I keep typing `hms 'agent, more rules' .config/AGENTS.md`: create aliases for such things, based on my last 100 commits made without an agent.
   - Those commits mostly were `agent, …` on `.config/AGENTS.md`, TODO additions (now `hto`), `emacs, …` and `mise, …`. Added `hcag [message]` (`agent, more rules` by default, on `.config/AGENTS.md`), `hcem <message>` (`emacs, …` on `.spacemacs.d/configuration.org`) and `hcmi <message>` (`mise, …` on `.config/mise/conf.d/bootstrap.toml`), each committing only its file through `__home_commit_file`, without pushing.
 - [x] Move `~/.setup` to `~/.config/shell`, keeping the two entrypoints but referencing shared functions. Reuse existing shared functions or adapt them. The bootstrap and setup should only have high-level logic.
