@@ -9,7 +9,7 @@
 - [ ] Go through the existing code and check for places where we call external binaries. Consider implementing them directly. Give me a choice of which to port.
   - Kept: `security` (the Security framework would prompt for the go-keyring items), `tailscale`, `gcloud`, `media-control`, Chrome for Meet, `git ls-files`, `mise`, and nailgun running itself.
   - [x] `pmset sleepnow` → IOKit: `IOPMSleepSystem`.
-  - [ ] `mdfind` → `NSMetadataQuery`.
+  - [x] `mdfind` → Spotlight in-process: the synchronous `MDQuery` API, since `AppSwitcher.path(of:)` returns at once.
   - [ ] `open -a` → `NSWorkspace`.
   - [ ] `git branch`/`git rev-parse` → read `.git`.
   - [ ] `herdr-app`/`hc` → Herdr's socket.
