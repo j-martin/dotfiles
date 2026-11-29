@@ -6,6 +6,8 @@ set -o errtrace
 
 # shellcheck source=/dev/null
 source "$HOME/.config/shell/functions/logging"
+# shellcheck source=/dev/null
+source "$HOME/.config/shell/functions/ssh"
 
 # errtrace also fires the trap in subshells, only report once from the main shell.
 # A failing `return` comes from a function that already logged its own error.
@@ -16,11 +18,6 @@ trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "
 readonly NAILGUN_APP="$HOME/Applications/Nailgun.app"
 readonly NAILGUN_APP_ID='dev.nailgun'
 readonly LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
-
-# Lives in /var/run, which macOS wipes at boot, so password auth never survives a reboot.
-# Must match the `Include` in ~/.setup/sshd_config.
-readonly SSH_PASSWORD_CONF='/var/run/sshd-allow-password-temporarily.conf'
-readonly SSH_KEYS_ONLY_CONF='/etc/ssh/sshd_config.d/000-keys-only.conf'
 
 # ~/.claude/settings.json is untracked: it holds machine-specific hooks and private work context.
 readonly CLAUDE_SETTINGS="$HOME/.claude/settings.json"
@@ -245,58 +242,6 @@ _claude_permissions() {
   updated="$(jq --argjson allowed "${allowed}" \
     '.permissions.allow = ((.permissions.allow // []) as $existing | $existing + ($allowed - $existing))' "${settings}")"
   printf '%s\n' "${updated}" > "${settings}"
-}
-
-# Restricts sshd to ssh-key auth and removes any temporary password override.
-_ssh_keys_only() {
-  _info "Installing '${SSH_KEYS_ONLY_CONF}'."
-  sudo rm -f "${SSH_PASSWORD_CONF}"
-  sudo install -m 0644 "$HOME/.setup/sshd_config" "${SSH_KEYS_ONLY_CONF}"
-  sudo sshd -t || return 1
-  _info "Password auth disabled, ssh-key only. Run '~/.setup/setup.sh _ssh_allow_password [minutes]' to allow it temporarily."
-}
-
-# Temporarily allows ssh password auth for the given minutes (default 10) or until Enter/Ctrl-C.
-_ssh_allow_password() {
-  local minutes="${1:-10}"
-  (
-    sudo --validate || exit 1
-    # Refreshes the sudo timestamp so the revert does not prompt after the timeout.
-    local parent="${BASHPID}"
-    while kill -0 "${parent}" 2> /dev/null && sudo --non-interactive --validate 2> /dev/null; do
-      sleep 60
-    done &
-    local keepalive=$!
-    _ssh_keys_only || exit 1
-    trap '_ssh_keys_only; kill "${keepalive}" 2> /dev/null' EXIT
-    trap 'exit 130' INT TERM HUP
-    printf '%s\n' \
-      'PasswordAuthentication yes' \
-      'KbdInteractiveAuthentication yes' \
-      'AuthenticationMethods any' \
-      | sudo tee "${SSH_PASSWORD_CONF}" > /dev/null
-    sudo sshd -t || exit 1
-    _warn "Password auth enabled for ${minutes} min. Press Enter or Ctrl-C to revert."
-    read -r -t "$((minutes * 60))" || true
-  )
-}
-
-# Asks the running sshd which auth methods it offers and reports whether passwords are accepted.
-_ssh_status() {
-  local output methods
-  output=$(ssh -F /dev/null -o BatchMode=yes -o PubkeyAuthentication=no \
-    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-    -o LogLevel=ERROR -o ConnectTimeout=5 localhost true 2>&1) || true
-  methods=$(sed -n 's/.*Permission denied (\(.*\))\./\1/p' <<< "${output}")
-  if [[ -z "${methods}" ]]; then
-    _error "Could not read the sshd auth methods, is Remote Login on? ${output}"
-    return 1
-  fi
-  if [[ ",${methods}," == *,password,* || ",${methods}," == *,keyboard-interactive,* ]]; then
-    _warn "Password auth is ALLOWED, sshd offers: ${methods}."
-  else
-    _info "Password auth is rejected, sshd offers: ${methods}."
-  fi
 }
 
 _main() {
