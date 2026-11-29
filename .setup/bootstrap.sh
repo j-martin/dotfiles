@@ -108,6 +108,18 @@ __copy_reference() {
   echo "[copied] ${target}"
 }
 
+# A ~/.git gitfile lets tools that only look for .git (e.g. IntelliJ) find the bare repo
+__gitfile() {
+  local gitfile="${HOME}/.git"
+  __home config core.worktree "${HOME}"
+  if [[ -e "${gitfile}" ]]; then
+    echo "[ok]     ${gitfile} exists, not overwriting"
+    return 0
+  fi
+  printf 'gitdir: %s\n' "${git_dir}" > "${gitfile}"
+  echo "[created] ${gitfile}"
+}
+
 _main() {
   __check_git
   __ssh_key
@@ -127,6 +139,7 @@ _main() {
     __home checkout --track "origin/${branch}"
   fi
   __home submodule update --init
+  __gitfile
   __copy_reference "${HOME}/.gitconfig.ref" "${HOME}/.gitconfig"
   __copy_reference "${HOME}/.ssh.config" "${HOME}/.ssh/config"
 

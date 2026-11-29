@@ -37,7 +37,7 @@ If there `TODO.md` tracked by my dotfiles repo files they are a list of features
 
 # Git
 
-- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
+- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo. They live in the bare repo `~/.files.git` with `~` as the work tree. `~/.setup/bootstrap.sh` creates a `~/.git` gitfile pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with `fatal: not a git repository`.
   - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
   - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`). When unsure, check with `git rev-parse --is-inside-work-tree` first.
