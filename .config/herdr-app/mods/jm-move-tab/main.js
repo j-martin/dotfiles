@@ -18,7 +18,7 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
-import { baseName, duplicateGroups, folderSpace, freshId, matches, offersNewTab, sortPlan, spaceChoices, tabChoices } from "./move.js";
+import { baseName, duplicateGroups, folderSpace, freshId, matches, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
 
 const TITLE = "Move";
 const MAX_ROWS = 12;
@@ -56,8 +56,12 @@ const until = async (cx, check, what) => {
  * @returns {Promise<string>}
  */
 const rootOf = async (cwd, machine) => {
-  const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: machine });
-  return r.code === 0 ? r.stdout.replace(/\n$/, "") : cwd;
+  try {
+    const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: machine });
+    return r.code === 0 ? r.stdout.replace(/\n$/, "") : cwd;
+  } catch {
+    return cwd;
+  }
 };
 
 /**
@@ -198,10 +202,13 @@ const tidyUp = (sources, shown, was) => {
  * @returns {Promise<{ moves: number, made: number }>}
  */
 const sortSpaces = async (cx) => {
-  const all = spaces();
+  // An unreachable machine's terminals cannot move, and asking it for their repo roots waits for ssh to time out.
+  const away = unreachableMachines((await hc(["machine", "ls", "--json"])).stdout ?? "");
+  const all = spaces().filter((s) => !away.has(s.machine));
   const shown = all.find((s) => s.active);
   const was = focused();
-  const ps = panes();
+  const tabs = new Set(all.flatMap((s) => s.tabs.map((t) => t.id)));
+  const ps = panes().filter((p) => tabs.has(p.tab));
   const machineOf = new Map(all.flatMap((s) => s.tabs.map((t) => [t.id, s.machine ?? null])));
   /** @type {Record<string, string>} */
   const roots = {};

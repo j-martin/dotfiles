@@ -12,6 +12,19 @@ import { randomBytes } from "crypto";
  */
 
 /**
+ * The names of the machines `hc machine ls --json` reports unreachable, none when its output is not that.
+ * @param {string} json
+ * @returns {Set<string>}
+ */
+export const unreachableMachines = (json) => {
+  try {
+    return new Set((JSON.parse(json).machines ?? []).filter((m) => m.state === "unreachable").map((m) => m.name));
+  } catch {
+    return new Set();
+  }
+};
+
+/**
  * An id as the labels on its machine write it: remote ids drop their `machine/` prefix.
  * @param {string} id
  * @returns {string}
