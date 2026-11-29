@@ -17,5 +17,4 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-# Shell
-- [ ] hto doesn't allow to move the cursor in the prompt. if `gum` solves that problem, let's do that.
+- [ ] 

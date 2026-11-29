@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] `hto` doesn't allow moving the cursor in the prompt. If `gum` solves that problem, let's use it.
+  - The task prompt is now `gum input` (installed by mise), with the type as placeholder, cursor movement and editing; plain `read` stays the fallback without it.
 - [x] `sshr` should open the session in the background, without a live shell. Check whether the session is already running before connecting, and prompt to restart it if there is one.
   - The tunnel is now a background control master (`ssh -f -N -M`, socket `~/.ssh/sshr-<host>.sock`); a running one is found with `-O check` and kept unless restarting it is confirmed. The way back is tested once through the socket, which also saves the port and user in the host's `~/.cache/sshr-back`, read by `sshr` there to go back.
 - [x] `hto` should ignore the push hooks.
