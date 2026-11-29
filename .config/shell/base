@@ -60,6 +60,7 @@ unset shell_file
 
 if [[ $- == *i* ]]; then
   _home_sync_status
+  _herdr_prompt
 fi
 
 # zsh's _compadd claims every command starting with '_' so our functions would

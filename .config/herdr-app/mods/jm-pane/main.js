@@ -2,6 +2,7 @@
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "jm-pane" } } } }
 // Each header shows its pane's number in the tab; keys.json binds
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
+// It also shows the pane's git branch, instead of the shell prompt; a click copies it.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -125,6 +126,15 @@ function machineOf(p) {
   return spaces().find((s) => s.tabs.some((t) => t.id === p.tab))?.machine ?? null;
 }
 
+/**
+ * Replaces the clipboard with text. `exec` has no stdin, so sh pipes it in.
+ * @param {string} text
+ * @returns {Promise<void>}
+ */
+async function copy(text) {
+  await exec("sh", ["-c", 'printf %s "$1" | LANG=en_US.UTF-8 pbcopy', "sh", text]);
+}
+
 function folder(cwd) {
   if (!cwd) return "";
   const h = home();
@@ -134,6 +144,7 @@ function folder(cwd) {
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
+    this.copied = false;
     if (localMachine === null) {
       localMachine = "";
       cx.spawn(async (cx) => {
@@ -224,6 +235,42 @@ export default class Pane extends View {
       .text_size(10.5).font_semibold().text_color(color).child(name);
   }
 
+  /**
+   * The pill naming the pane's git branch; a click copies it and says so for a moment.
+   * @param {any} t theme
+   * @param {string} pane
+   * @param {string} branch
+   */
+  branchBadge(t, pane, branch) {
+    return h_flex()
+      .id(`ph-branch-${pane}`)
+      .flex_shrink(1)
+      .min_w(0)
+      .gap(4)
+      .px(6)
+      .h(18)
+      .items_center()
+      .rounded(5)
+      .text_size(11)
+      .text_color(this.copied ? t.done : t.muted)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip("Click to copy the branch name")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        cx.spawn(async (cx) => {
+          await copy(branch);
+          this.copied = true;
+          cx.notify();
+          await cx.sleep(1200);
+          this.copied = false;
+          cx.notify();
+        });
+      })
+      .child(svg(`mods/workspace-chrome/${this.copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
+      .child(div().truncate().child(this.copied ? "Copied" : branch));
+  }
+
   render(cx) {
     const t = theme();
     const p = this.me();
@@ -257,7 +304,9 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
-      .child(div().flex_1().truncate().text_color(t.dim).child(folder(p.cwd)))
+      .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
+      .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
+      .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
