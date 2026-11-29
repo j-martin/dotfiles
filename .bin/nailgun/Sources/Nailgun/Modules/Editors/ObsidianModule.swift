@@ -47,15 +47,18 @@ final class ObsidianModule: Module {
     let appContext = window.map { context.contexts.windowContext(of: $0) }
     let path = folder + "/" + ObsidianDraft.fileName(time: Date(), title: appContext?.title ?? "")
     let content = ObsidianDraft.content(title: appContext?.title, url: appContext?.url)
-    ProcessRunner.start("obsidian", ["create", "vault=\(vault)", "path=\(path)", "content=\(content)", "open"]) {
-      [context] result in
-      if !result.succeeded || result.stdout.hasPrefix("Error") {
-        context.log("Failed to create \(path): \(result.stdout) \(result.stderr)", level: "error", logger: Self.name)
-        let reason = result.stdout.isEmpty ? "failed to create the draft, see logs" : result.stdout
-        Alert.show("Obsidian: " + reason, seconds: 5)
+    guard let url = ObsidianDraft.newNoteURL(vault: vault, path: path, content: content) else {
+      context.log("Could not build the URL creating \(path)", level: "error", logger: Self.name)
+      return
+    }
+    NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { [context] _, error in
+      guard let error else {
         return
       }
-      AppSwitcher.launchOrFocus(Self.appName)
+      DispatchQueue.main.async {
+        context.log("Failed to create \(path): \(error)", level: "error", logger: Self.name)
+        Alert.show("Obsidian: failed to create the draft, see logs", seconds: 5)
+      }
     }
   }
 

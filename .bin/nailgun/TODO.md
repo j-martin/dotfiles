@@ -15,7 +15,7 @@
   - [x] `herdr-app`/`hc` → Herdr's socket.
     - `herdr-app ls`, `status` and `do` go through `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`), one JSON line each way, about 0.2 ms instead of 7 ms. `hc` stays a CLI: its protocol is binary framed.
   - [ ] `gh` → GitHub's HTTP API.
-  - [ ] `obsidian create` → the `obsidian://new` URL.
+  - [x] `obsidian create` → the `obsidian://new` URL (`ObsidianDraft.newNoteURL`). `obsidian eval`, reading the active note, stays a CLI call: the URL scheme cannot answer.
   - [ ] `emacsclient` → the Emacs server socket.
   - [x] Read `RIC_IGNORED_REPOSITORIES` from the private config instead of the login shell.
     - The `githubIgnoredRepositories` setting, a list in `~/.private/nailgun.yaml`; the variable is still read when it is unset, e.g. from a shell.
