@@ -17,8 +17,5 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-# Herdr
-- [ ] can the agent view make it clear which machine it is on? Same thing about the pane idea.
-
 # Nailgun
 - [ ] alert should appear just under the notch (on top), not the middle of the screen.
