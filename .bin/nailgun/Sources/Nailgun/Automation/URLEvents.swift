@@ -2,8 +2,8 @@ import AppKit
 import NailgunCore
 
 /// The app delegate receiving what is opened with Nailgun.app: links, once it is the default browser in System
-/// Settings, routed with `LinkRouter`, and files, once it is their default app (see `~/.setup/setup.sh`), opened with
-/// `~/.bin/editor --finder`, which edits them in Emacs or runs them when executable.
+/// Settings, routed with `LinkRouter`, and files, once it is their default app (see `~/.setup/setup.sh`): executables
+/// are run in their folder, the others opened with `nailgun open`.
 final class URLEvents: NSObject, NSApplicationDelegate {
   static let shared = URLEvents()
 
@@ -20,9 +20,46 @@ final class URLEvents: NSObject, NSApplicationDelegate {
     guard !files.isEmpty else {
       return
     }
-    ProcessRunner.start(Paths.expand("~/.bin/editor"), ["--finder"] + files) { result in
+    for file in files {
+      if Self.isExecutableFile(file) {
+        run(file)
+      } else {
+        open(file)
+      }
+    }
+  }
+
+  private static func isExecutableFile(_ path: String) -> Bool {
+    var directory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && !directory.boolValue
+      && FileManager.default.isExecutableFile(atPath: path)
+  }
+
+  /// Runs the executable at `path` in its folder, left running on its own.
+  private func run(_ path: String) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.currentDirectoryURL = URL(fileURLWithPath: path).deletingLastPathComponent()
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH"] = Shell.paths.joined(separator: ":")
+    process.environment = environment
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    do {
+      try process.run()
+    } catch {
+      Output.log("Could not run \(path): \(error)", level: "warning")
+    }
+  }
+
+  private func open(_ path: String) {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    ProcessRunner.start(binary, ["open", path]) { result in
       if !result.succeeded {
-        Output.log("editor failed to open \(files): \(result.stdout) \(result.stderr)", level: "warning")
+        Output.log("Could not open \(path): \(result.stdout) \(result.stderr)", level: "warning")
       }
     }
   }

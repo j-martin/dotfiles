@@ -34,7 +34,7 @@ test("open: a text file without a line opens in the editor, not the default app"
     return { code: 0, stdout: "", stderr: "" };
   };
   await open({ path: "/h/a.md" }, "/h", exec);
-  assert.equal(calls.at(-1), "/h/.bin/editor");
+  assert.equal(calls.at(-1), "/h/bin/nailgun");
 });
 
 test("open: a binary file without a line opens with the default app", async () => {

@@ -7,39 +7,39 @@ alias nv='nvim'
 alias vf='_with_fzf nvim'
 alias sf='_with_fzf subl'
 alias et='emacsclient --tty'
-alias ec=editor
-alias e='_with_fzf "editor"'
+alias ec='nailgun open'
+alias e='_with_fzf "nailgun open"'
 alias etf='_with_fzf "emacsclient --tty"'
 
 ed() {
   (
     cd "$(git rev-parse --show-toplevel)" || exit
-    git diff --name-only origin/master...HEAD | _with_fzf editor
+    git diff --name-only origin/master...HEAD | _with_fzf "nailgun open"
   )
 }
 
 ett() {
   local file="$1"
   _touch_mkdir "${file}"
-  editor "${file}"
+  nailgun open "${file}"
 }
 
 ea() {
-  # shellcheck disable=SC2046 # Split into `+line file`.
-  editor $(ag "$@" | fzf -0 -1 | awk -F: '{print "+" $2 " " $1}')
+  # shellcheck disable=SC2046 # Split into `file line`.
+  nailgun open $(ag "$@" | fzf -0 -1 | awk -F: '{print $1 " " $2}')
 }
 
 # Quick edit
-alias eco='_with_fzf "editor" ".conf$" '
-alias esc='_with_fzf "editor" ".scala$" '
-alias ej='_with_fzf "editor" ".java$" '
-alias esb='_with_fzf "editor" ".sbt$" '
-alias epy='_with_fzf "editor" ".py$" '
-alias esh='_with_fzf "editor" ".sh$" '
-alias ejs='_with_fzf "editor" ".js$" '
-alias ejo='_with_fzf "editor" ".json$" '
-alias exm='_with_fzf "editor" ".xml$" '
-alias eo='editor --eval "(jm/helm-org-dir)"'
+alias eco='_with_fzf "nailgun open" ".conf$" '
+alias esc='_with_fzf "nailgun open" ".scala$" '
+alias ej='_with_fzf "nailgun open" ".java$" '
+alias esb='_with_fzf "nailgun open" ".sbt$" '
+alias epy='_with_fzf "nailgun open" ".py$" '
+alias esh='_with_fzf "nailgun open" ".sh$" '
+alias ejs='_with_fzf "nailgun open" ".js$" '
+alias ejo='_with_fzf "nailgun open" ".json$" '
+alias exm='_with_fzf "nailgun open" ".xml$" '
+alias eo='emacsclient --no-wait --eval "(jm/helm-org-dir)"'
 
 # Sublime
 alias st='subl'
@@ -53,7 +53,7 @@ vme() {
 }
 alias vms='EDITOR=subl vme'
 alias vmr='EDITOR=subl vme README.md'
-alias emr='EDITOR=editor vme README.md'
+alias emr='EDITOR="nailgun open" vme README.md'
 
 # Emacs
 alias emacs-clean="find ~/.emacs.d -name '*.elc' -delete"

@@ -11,8 +11,8 @@ source "$HOME/.config/shell/functions/logging"
 # A failing `return` comes from a function that already logged its own error.
 trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "Failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
 
-# Nailgun.app opens the files it is the default app for with ~/.bin/editor --finder, which edits them in
-# Emacs (emacsclient) or runs them when they are executable.
+# Nailgun.app opens the files it is the default app for with `nailgun open`, in the editor of the `editor`
+# setting of ~/.config/nailgun/nailgun.yaml, or runs them when they are executable.
 readonly NAILGUN_APP="$HOME/Applications/Nailgun.app"
 readonly NAILGUN_APP_ID='dev.nailgun'
 readonly LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'

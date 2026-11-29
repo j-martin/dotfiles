@@ -1,7 +1,7 @@
 import AppKit
 import NailgunCore
 
-/// Emacs actions through `~/.bin/editor`, the org-protocol capture of what the focused window shows, and the Emacs
+/// Emacs actions through `emacsclient`, the org-protocol capture of what the focused window shows, and the Emacs
 /// buffer context.
 final class EmacsModule: Module {
   static let name = "emacs"
@@ -45,10 +45,10 @@ final class EmacsModule: Module {
   }
 
   private func run(_ arguments: [String]) {
-    ProcessRunner.start(Paths.expand("~/.bin/editor"), ["--quiet", "--suppress-output"] + arguments) {
+    ProcessRunner.start("emacsclient", ["--no-wait", "--quiet", "--suppress-output"] + arguments) {
       [context] result in
       if !result.succeeded {
-        context.log("editor failed: \(result.stdout) \(result.stderr)", level: "warning", logger: Self.name)
+        context.log("emacsclient failed: \(result.stdout) \(result.stderr)", level: "warning", logger: Self.name)
       }
     }
     AppSwitcher.launchOrFocus(Self.appName)

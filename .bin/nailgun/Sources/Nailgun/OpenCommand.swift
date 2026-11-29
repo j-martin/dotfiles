@@ -1,12 +1,13 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun open <path> [line] [column]`: opens a file in the editor picked by the `editor` setting of `nailgun.yaml`.
+/// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
 enum OpenCommand {
   static let usage = """
-    Usage: nailgun open <path> [line] [column]
-      Opens the file at its line and column, both optional and possibly empty, in the editor of its extension or the
-      default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml.
+    Usage: nailgun open <path> [line] [column] | <path>... | -
+      Opens the file at its line and column, both optional and possibly empty, or every path, in the editor of its
+      extension or the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin in a
+      temporary file.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -15,13 +16,35 @@ enum OpenCommand {
 
   /// Runs the command with its `arguments`, those after `open`.
   static func run(_ arguments: [String]) {
-    guard (1...3).contains(arguments.count), let path = arguments.first, !path.isEmpty else {
+    guard let request = OpenArguments.parse(arguments) else {
       fail(usage)
     }
-    let line = arguments.dropFirst().first.flatMap { Int($0) }
-    let column = arguments.dropFirst(2).first.flatMap { Int($0) }
-    let absolute = URL(fileURLWithPath: Paths.expand(path)).standardizedFileURL.path
     let config = Settings().value("editor", as: EditorConfig.self) ?? EditorConfig()
+    switch request {
+    case .position(let path, let line, let column):
+      open(path, line: line, column: column, config: config)
+    case .paths(let paths):
+      for path in paths {
+        open(path, line: nil, column: nil, config: config)
+      }
+    case .stdin:
+      open(stdinFile(), line: nil, column: nil, config: config)
+    }
+  }
+
+  /// Returns the path of a temporary file holding what is read on stdin.
+  private static func stdinFile() -> String {
+    let path = (NSTemporaryDirectory() as NSString).appendingPathComponent("editor-stdin-\(UUID().uuidString).txt")
+    do {
+      try FileHandle.standardInput.readDataToEndOfFile().write(to: URL(fileURLWithPath: path))
+    } catch {
+      fail("Could not write stdin to \(path): \(error)")
+    }
+    return path
+  }
+
+  private static func open(_ path: String, line: Int?, column: Int?, config: EditorConfig) {
+    let absolute = URL(fileURLWithPath: Paths.expand(path)).standardizedFileURL.path
     do {
       let editor = try config.editor(for: absolute)
       let command = EditorChoice.arguments(editor.command.command, path: absolute, line: line, column: column)
