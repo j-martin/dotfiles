@@ -4,7 +4,8 @@
 
 - [ ] For simple app hotkeys (open app and that's it). The app switcher code should run async (non-blocking). If it is more invloved than that (e.g. switch app and do x), that should be done in the same thread. If The app or task is taking more than one second show an alert (Waiting for XYZ) and remove the alert as soon the app has been shown.
 - [ ] snippet yaml format, run the formatter async on load.
-- [ ] Add an icon to the compiled app. The lightning in th emenu bar is fine.
+- [x] Add an icon to the compiled app. The lightning in the menu bar is fine.
+  - `scripts/nailgun-icon.swift` draws the menu bar's bolt on a dark rounded square as `AppIcon.icns`, at build time when the script changed, bundled by `nailgun-app`.
 - [ ] Go through the exisitng code and check for places where we call external binaries. Consider implementing them directly. Give me choice on which to port.
 - [x] All Hammerspoon config has been ported to Nailgun. It now entirely replaces Hammerspoon, and all the Hammerspoon config has been removed.
 - [x] Fully replace `~/.bin/activity-hours/main.go`.
