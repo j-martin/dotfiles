@@ -1,5 +1,5 @@
 // @ts-check
-// Pure logic for jm-move-tab; no Herdr imports, so node can test it.
+// Pure logic for jm-tidy; no Herdr imports, so node can test it.
 
 import { randomBytes } from "crypto";
 
@@ -206,3 +206,16 @@ export const sortPlan = (all, panes, roots) => {
   }
   return moves;
 };
+
+/** The shells whose panes count as idle at their prompt. */
+const SHELLS = new Set(["zsh", "bash"]);
+
+/**
+ * The terminal panes sitting at a zsh or bash prompt, nothing else running in the foreground, in space then tab order.
+ * @template {{ tab: string, terminal?: string | null, program?: { name: string, shell: boolean } | null }} P
+ * @param {Space[]} all
+ * @param {P[]} panes
+ * @returns {P[]}
+ */
+export const idleShells = (all, panes) =>
+  all.flatMap((s) => s.tabs).flatMap((t) => panes.filter((p) => p.tab === t.id && p.terminal && p.program?.shell && SHELLS.has(p.program.name)));
