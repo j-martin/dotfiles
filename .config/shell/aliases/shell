@@ -2,8 +2,8 @@
 
 # Aliases Helpers
 alias sp='source $HOME/.config/shell/base'
-alias alia='editor "$HOME/.config/shell/aliases/$(ls "$HOME/.config/shell/aliases" | fzf)" && sp'
-alias aliap='editor $HOME/.private/profile && sp'
+alias alia='nailgun open "$HOME/.config/shell/aliases/$(ls "$HOME/.config/shell/aliases" | fzf)" && sp'
+alias aliap='nailgun open $HOME/.private/profile && sp'
 ali() {
   sp
   (
