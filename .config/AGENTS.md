@@ -69,6 +69,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - Avoid `.sh`
 - Always use the `#!/usr/bin/env bash`
 - Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be ran and `mise run lint` (`shellcheck`) must pass. Vendor code as git submodules: they are excluded from `fmt` and `lint`.
+- Avoid inlining data in shellscript unless it needs to be compact (a single file) or having other files would be impractical.
 
 # Nailgun
 
@@ -80,6 +81,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests. Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`). Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`. Update the private file when adding a private setting to the public code.
 - Logs: `~/Library/Logs/nailgun/logs.jsonl` (JSON Lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu. Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
+- All command line commands should have the equivalent in the menubar.
 
 # Emacs Config
 
