@@ -14,6 +14,7 @@ Living in this dir since that is `dot-agent` working dir.
 - Never run `brew install`. Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install them with `mise bootstrap packages apply`.
 - When refactoring code, renaming, always use `home grep` to check for previous usages.
 - Always run `mise run lint` (and fix) and `mise run fmt` after you are done. Never `mise fmt`: it is a mise built-in that only formats `mise.toml` and shadows the `fmt` task.
+- If I ask you do add something first check if we have something like that already. Prompt if it does.
 
 # TODO/DONE Instructions
 
@@ -21,8 +22,12 @@ If there `TODO.md` tracked by my dotfiles repo files they are a list of features
 
 - Go through all of them.
   - Similar to AGENTS.md, they are scoped by directory (and their children)
-- Mark them as complete when they are done and move them to `DONE.md`
+- Mark them as complete when they are done and move them to `DONE.md` (must be tracked and committed)
+  - `~/.gitignore` ignores everything, so add a new `DONE.md` with `add --force`.
   - Preserve the headers.
+  - Do not delete the `TODO.md` if it is empty, leave a `- [ ] ` and ignore it.
+  - I may give you feedback on a completed task by adding more in `DONE.md`
+    - Do those first (before `TODO.md`)
 - Create a commit per task.
 - Spell and grammar check this file.
 - Usage sub-agents when it makes sense.
@@ -54,7 +59,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - I do not want my custom config in `~/.zshrc`.
 - There is `~/.private/profile` for config I do not want to be public.
 - Before implenting a new function check if we have matching ones. e.g. `_fzf_` etc.
-- fuzzy ==> `_fzf` functions
+- when saying `fuzzy`, `pick` or `picker` use the `_fzf` functions
 - Scripts file names should start with the component/system they are related to and then what they do.
 - Use `kebab-case` in filenames.
 - If I ask for an alias and it is not a simple one liner, then it should be a function.
