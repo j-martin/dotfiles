@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up this Mac once the dotfiles are installed, run by ./bootstrap: apps, macOS settings, default apps, the keys
-# only sshd, Herdr's layout and Claude's permissions, from the shared functions of ~/.config/shell/functions.
+# only sshd, Herdr's layout, Claude's permissions and the Ollama models, from the shared functions of ~/.config/shell/functions.
 # `setup <function> [arguments...]` runs one of them, e.g. `setup _herdr_layout`.
 
 set -o errexit
@@ -25,6 +25,7 @@ _main() {
   _ssh_keys_only
   _herdr_layout
   _agent_claude_permissions
+  _agent_local_models
   _home_vscode_extensions
 }
 
