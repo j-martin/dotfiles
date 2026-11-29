@@ -231,9 +231,15 @@ _agent_tool() {
 }
 
 # Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
-# the editor, e.g. to draft a document with the agent. Arguments go to the agent.
+# the editor, e.g. to draft a document with the agent. Prompts for the agent to use, `_agent_tool` first. Arguments go
+# to the agent.
 _agent_scratch() {
-  local dir file
+  local tool dir file
+  local tools=(copilot claude)
+  if [[ "$(_agent_tool)" == 'claude' ]]; then
+    tools=(claude copilot)
+  fi
+  tool="$(printf '%s\n' "${tools[@]}" | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
   dir="$(mktemp --directory -t agent-scratch)" || return 1
   file="${dir}/notes.md"
   printf '# Notes\n\n' > "${file}"
@@ -241,7 +247,7 @@ _agent_scratch() {
   # A subshell, so the background server is not one of this shell's jobs.
   (mdlive "${file}" > /dev/null 2>&1 &)
   nailgun open "${file}"
-  (cd "${dir}" && _agent_run "$(_agent_tool)" "$@")
+  (cd "${dir}" && _agent_run "${tool}" "$@")
 }
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
