@@ -12,6 +12,7 @@ types:
 
 # Herdr
 - [ ] can the agent view make it clear which machine it is on? Same thing about the pane idea.
+- [ ] on this machine, the zoom styling works, but not on my other machines.
 
 # Git
 - [ ] hsync should reset the home status async check
