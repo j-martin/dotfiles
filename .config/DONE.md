@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] atmp, use ollama claude-code
+  - The options are Local (`ollama launch claude --model $LOCAL_MODEL`), Claude and Copilot.
 - [x] `hto`: truncate the commit message title, it does not need everything.
   - The title keeps git's 72 characters, the task cut with `…`; the whole task stays in the TODO.md.
 - [x] `hto`: the gum prompt seems to have a character limit.
