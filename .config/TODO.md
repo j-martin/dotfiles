@@ -19,3 +19,6 @@ types:
 
 ## Clipboard
 - [ ] for files and image, have hotkeys to copy the data or copy the full path to the saved file, another to open the item in preview.
+
+# Shell
+- [ ] move @~/.setup to @~/.config/shell keep the two entrypoint, but reference shared function. Reuse existing shared functions or adapt them. The bootstrap and setup should only have highlevel logic.
