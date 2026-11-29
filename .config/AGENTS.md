@@ -20,6 +20,7 @@ Living in this dir since that is `dot-agent` working dir.
 
 If there `TODO.md` tracked by my dotfiles repo files they are a list of features and tasks I want Claude or Copilot to do.
 
+- If I say `todo`, run `git pull`
 - Go through all of them.
   - Similar to AGENTS.md, they are scoped by directory (and their children)
 - Mark them as complete when they are done and move them to `DONE.md` (must be tracked and committed)
