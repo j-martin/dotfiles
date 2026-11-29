@@ -22,6 +22,5 @@ types:
 - [ ] / shell, instead of showing the branch in the prompt, show it in the tab title bar. If possible clicking on the item, should copy the branch name to my clipboard
 
 # Shell
-- [ ] atmp, use ollama claude-code
 
 # Nailgun
