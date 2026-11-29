@@ -17,6 +17,48 @@ _git_or_home() {
   fi
 }
 
+# Prints the value of the alias named by the argument, in zsh or bash.
+__home_alias_value() {
+  local name="$1"
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    # shellcheck disable=SC2154 # zsh's table of the aliases.
+    printf '%s' "${aliases[${name}]}"
+  else
+    printf '%s' "${BASH_ALIASES[${name}]}"
+  fi
+}
+
+# Runs the command of the alias named by the first argument, with the other arguments, on the dotfiles repo: in a
+# subshell where GIT_DIR and GIT_WORK_TREE point at it, so every git call inside, functions included, targets it.
+__home_run() {
+  local value
+  value="$(__home_alias_value "$1")"
+  shift
+  (
+    export GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME"
+    eval "${value} \"\$@\""
+  )
+}
+
+# Defines an `h<name>` alias for every `g<name>` alias, running the same command on the dotfiles repo with
+# `__home_run`, e.g. `gms` -> `hms`. A name already taken by a command or a function, e.g. herdr's `hc`, is left alone.
+_home_aliases_from_git() {
+  local line name home_name
+  while IFS= read -r line; do
+    line="${line#alias }"
+    name="${line%%=*}"
+    if [[ "${name}" != g?* ]]; then
+      continue
+    fi
+    home_name="h${name#g}"
+    if command -v "${home_name}" > /dev/null 2>&1 && [[ -z "$(__home_alias_value "${home_name}")" ]]; then
+      continue
+    fi
+    # shellcheck disable=SC2139 # Expanded now, on purpose.
+    alias "${home_name}=__home_run ${name}"
+  done < <(alias)
+}
+
 # Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, picked with fzf, and commits it,
 # prefixed by its folder, e.g. `nailgun, add TODO: ...`. Pushes the commit when it is the only one ahead of origin
 # after a fetch, else warns that it is not pushed.

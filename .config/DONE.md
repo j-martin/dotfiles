@@ -6,3 +6,8 @@
   - `jm/markdown-task-return` on RET in `markdown-mode-map` (`~/.spacemacs.d/configuration.org`): at the end of a task it starts an unchecked one with the same indent and bullet, on an empty task it removes the bullet, elsewhere it is markdown's usual return.
 - [x] I want to move `~/.bin` into `~/bin`, but I am not sure where the `~/.bin/nailgun` source code should live. Make suggestions before doing that.
   - Picked `~/.nailgun` (`~/bin/nailgun` is the symlink to the app's binary): the source moved there, and `git-sync`, `kctl` and the `AGENTS.md` symlink to `~/bin`, where `.gitignore` tracks only them among the downloaded binaries. PATH, `mise.toml`, the docs and nailgun's default source path follow; the dead `ep` alias is gone.
+
+# Shell
+
+- [x] Go through all aliases: for every `git` alias starting with `g`, create the equivalent `h` one dynamically when the shell starts, and remove the old `h…` aliases the dynamic ones overwrite, e.g. `gms` => `hms`.
+  - `_home_aliases_from_git`, run by `aliases/home`, defines `h<name>` for each `g<name>` alias (oh-my-zsh's included) as `__home_run g<name>`, which runs that alias's command with the arguments in a subshell where `GIT_DIR` and `GIT_WORK_TREE` target the dotfiles, so every git call inside, functions included, does. Names taken by a command or function, e.g. herdr's `hc`, are skipped. Removed the hand-written `hd`, `hdf`, `hll` and `hms`.
