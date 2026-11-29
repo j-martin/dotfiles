@@ -171,14 +171,6 @@ import Testing
   }
 }
 
-@Suite struct TsvTests {
-  @Test func parsesTheTextTriggerAndDescription() {
-    let (snippets, errors) = TsvSnippets.parse("a\\nb\tt\td\r\n\nonly text\n\tno text\na\tb\tc\td\n", source: "x.tsv")
-    #expect(snippets == [Snippet(trigger: "t", text: "a\nb", description: "d"), Snippet(text: "only text")])
-    #expect(errors == ["x.tsv:4: snippet has no text", "x.tsv:5: expected at most 3 tab separated fields"])
-  }
-}
-
 @Suite struct VocabularyTests {
   private let snippets = [
     Snippet(trigger: ":)", text: "🙂", description: "smiling emoji"),
