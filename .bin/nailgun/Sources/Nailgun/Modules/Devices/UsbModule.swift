@@ -1,4 +1,5 @@
 import AppKit
+import IOKit.pwr_mgt
 import NailgunCore
 
 /// USB automation: an alert for each device connected, the office
@@ -97,9 +98,21 @@ final class UsbModule: Module {
     case .setDefaultVolume:
       context.automation.run(action: "audio.setVolume", arguments: [.string("default")])
     case .sleepMac:
-      DispatchQueue.global().async {
-        _ = try? Shell.run("/usr/bin/pmset", ["sleepnow"])
-      }
+      Self.sleepNow()
+    }
+  }
+
+  /// Puts the Mac to sleep, like `pmset sleepnow`.
+  private static func sleepNow() {
+    let connection = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))
+    guard connection != 0 else {
+      Output.log("Could not connect to the power management to sleep", level: "error", logger: name)
+      return
+    }
+    let result = IOPMSleepSystem(connection)
+    IOServiceClose(connection)
+    if result != kIOReturnSuccess {
+      Output.log("Could not sleep: IOPMSleepSystem returned \(result)", level: "error", logger: name)
     }
   }
 
