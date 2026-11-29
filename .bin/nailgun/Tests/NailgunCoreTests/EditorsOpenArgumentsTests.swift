@@ -19,6 +19,11 @@ import Testing
     #expect(OpenArguments.parse(["-"]) == .stdin)
   }
 
+  @Test func readsALeadingEditorOption() {
+    #expect(OpenArguments.editorOption(["--editor", "emacs", "a.go", "3"]) == ("emacs", ["a.go", "3"]))
+    #expect(OpenArguments.editorOption(["a.go"]) == (nil, ["a.go"]))
+  }
+
   @Test func needsAPath() {
     #expect(OpenArguments.parse([]) == nil)
     #expect(OpenArguments.parse([""]) == nil)

@@ -112,8 +112,21 @@ This is a list of features and tasks I want Claude or Copilot to do.
     - [x] We do not need the `new.yaml` default if it doesn't exist.
       - `newSnippetsFile` is listed first only when it exists; it still names the directory listed and where new groups are created.
 
+- [ ] The snippet expander should search the clipboard history
+- [ ] Merge main config and snippet config
+
 ### Herdr
 
 - [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?
   - Each `herdr-app`/`hc` call takes 5–8 ms, but it ran up to 11 of them one after another, about 75 ms with 7 agents: the layout twice, the status, the sub-agents, then each agent's creation time while Herdr is frontmost. Now the layout, status and sub-agents are read once and in parallel, creation times are cached (they never change), about 20 ms in all. The pane is focused before Herdr is activated, so the old pane no longer flashes first, and "Querying agents…" shows for a second.
 - [x] Remove the query alert; you made it fast enough.
+
+
+### Open
+
+- [x] Allow specifying which editor to use.
+  - `nailgun open --editor <name> ...` opens with that editor of the `editor` setting, whatever the file's extension.
+- [x] Update GoLand's Emacs external tool to use `nailgun open --editor emacs`.
+  - In GoLand 2026.3's `tools/External Tools.xml`: `~/bin/nailgun open --editor emacs "$FilePath$" $LineNumber$ $ColumnNumber$`; it called the removed `~/.bin/editor`.
+- [x] Configure opening at the line for GoLand.
+  - The built-in `goland` editor passed `{path}:{line}`; it now passes `--line {line} --column {column} {path}`, the JetBrains launcher's options, dropped when unknown.
