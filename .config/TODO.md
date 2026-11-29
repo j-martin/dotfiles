@@ -15,3 +15,6 @@ types:
 
 # Git
 - [ ] hsync should reset the home status async check
+
+# Shell
+- [ ] sshr should open the session in the background. I do not need to have a live shell running. Check if the sessions is already running before trying to connect. Prompt to restart it if there is one.
