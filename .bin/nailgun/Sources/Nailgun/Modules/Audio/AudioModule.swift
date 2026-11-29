@@ -70,6 +70,13 @@ final class AudioModule: Module {
       PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
     }
     automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
+    automation.register("audio.pauseAll") { [weak self] _ in
+      self?.media.pauseAll { paused, _ in
+        if paused.isEmpty {
+          Alert.show("Nothing playing")
+        }
+      }
+    }
     automation.register("audio.changeVolume") { [weak self] arguments in
       guard let increment = arguments.first?.number else {
         return

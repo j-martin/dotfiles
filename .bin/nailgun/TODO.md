@@ -1,16 +1,9 @@
 # TODO
 
-## Instructions
-
-This is a list of features and tasks I want Claude or Copilot to do.
-
-- Mark them as complete when they are done.
-- Create a commit per task.
-- Spell and grammar check this file.
-- Usage sub-agents when it makes sense.
-
 ## Tasks
 
+- [ ] Add an icon to the compiled app. The lightning in th emenu bar is fine.
+- [ ] Go through the exisitng code and check for places where we call external binaries. Consider implementing them directly. Give me choice on which to port.
 - [x] All Hammerspoon config has been ported to Nailgun. It now entirely replaces Hammerspoon, and all the Hammerspoon config has been removed.
 - [x] Fully replace `~/.bin/activity-hours/main.go`.
 - [x] Once Hammerspoon is gone, `~/.private/hammerspoon.lua` can be deleted.

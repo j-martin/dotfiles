@@ -3,23 +3,30 @@ import NailgunCore
 
 /// Pauses and resumes the media playing across apps: macOS Now Playing (through
 /// `media-control`), Music and every Brave tab, since the Now Playing session only controls the most recent
-/// player. Every subprocess and Apple Event runs on a background queue.
+/// player. Also keeps only one player playing, following Music's notifications and `media-control stream`. Every
+/// subprocess and Apple Event runs on a background queue.
 final class MediaController {
   private static let braveName = "Brave Browser"
+  /// Seconds before restarting `media-control stream` when it exits.
+  private static let streamRestartSeconds: TimeInterval = 30
 
   private let log: (String, String) -> Void
   private var lastPaused: [MediaSource] = []
   private var lastPauseID = ""
   private var statusAlert: Alert?
   private var mediaKeyTap: CFMachPort?
+  private var nowPlayingStream: Process?
+  private var playersState = PlayersState(music: false)
 
   /// - Parameter log: Logs a message at a level under the `media` logger.
   init(log: @escaping (String, String) -> Void) {
     self.log = log
   }
 
-  /// Intercepts the play/pause media key to run `toggle` instead.
+  /// Intercepts the play/pause media key to run `toggle` instead, and keeps only one player playing, see
+  /// `watchPlayers`.
   func start() {
+    watchPlayers()
     let callback: CGEventTapCallBack = { _, type, event, info in
       guard let info else {
         return Unmanaged.passUnretained(event)
@@ -116,6 +123,119 @@ final class MediaController {
         }
         completion?(paused, current)
       }
+    }
+  }
+
+  /// Follows whether Music plays, with its `com.apple.Music.playerInfo` notifications, and the Now Playing session,
+  /// with `media-control stream`, to keep only one player playing, see `playersChanged`.
+  private func watchPlayers() {
+    DistributedNotificationCenter.default().addObserver(
+      forName: NSNotification.Name("com.apple.Music.playerInfo"), object: nil, queue: .main
+    ) { [weak self] notification in
+      guard let self else {
+        return
+      }
+      let state = notification.userInfo?["Player State"] as? String
+      self.playersChanged(PlayersState(music: state == "Playing", nowPlaying: self.playersState.nowPlaying))
+    }
+    if PlayerApp.music.isRunning {
+      PlayerApp.queue.async { [weak self] in
+        let playing = PlayerApp.music.isPlayingBlocking()
+        DispatchQueue.main.async {
+          guard let self else {
+            return
+          }
+          self.playersChanged(PlayersState(music: playing, nowPlaying: self.playersState.nowPlaying))
+        }
+      }
+    }
+    startNowPlayingStream()
+  }
+
+  /// Starts `media-control stream`, restarted when it exits.
+  private func startNowPlayingStream() {
+    do {
+      nowPlayingStream = try Shell.stream(
+        "media-control", ["stream", "--no-diff", "--no-artwork"],
+        onLine: { [weak self] line in
+          guard let self, let current = MediaPlayback.decodeStreamLine(line) else {
+            return
+          }
+          let app = current.playing == true ? current.bundleIdentifier : nil
+          self.playersChanged(PlayersState(music: self.playersState.music, nowPlaying: app))
+        },
+        onExit: { [weak self] status, errors in
+          self?.nowPlayingStreamExited("exited with \(status): \(errors)")
+        })
+    } catch {
+      nowPlayingStreamExited("failed: \(error)")
+    }
+  }
+
+  private func nowPlayingStreamExited(_ reason: String) {
+    log("media-control stream \(reason), restarting in \(Int(Self.streamRestartSeconds))s", "warning")
+    nowPlayingStream = nil
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.streamRestartSeconds) { [weak self] in
+      self?.startNowPlayingStream()
+    }
+  }
+
+  /// Keeps only one player playing when `state` changed, see `keepOnePlayer`.
+  private func playersChanged(_ state: PlayersState) {
+    guard state != playersState else {
+      return
+    }
+    playersState = state
+    let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
+      .isEmpty
+    PlayerApp.queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      self.keepOnePlayer(self.playingPlayers(state, braveRunning: braveRunning), state: state)
+    }
+  }
+
+  /// Returns the players playing in `state`, checking the Brave tabs when Brave is not the Now Playing app and another
+  /// player plays. Blocking: call on `PlayerApp.queue`.
+  private func playingPlayers(_ state: PlayersState, braveRunning: Bool) -> [MediaSource] {
+    let recent = state.nowPlaying.map { MediaPlayback.sourceOf(bundleID: $0) }
+    var playing: [MediaSource] = []
+    if state.music {
+      playing.append(.music)
+    }
+    if let recent, recent != .music {
+      playing.append(recent)
+    }
+    if recent != .brave && !playing.isEmpty && braveRunning,
+      let count = runInBrave(MediaPlayback.playingScript), count > 0
+    {
+      playing.append(.brave)
+    }
+    return playing
+  }
+
+  /// Pauses every player in `playing` but the one returned by `MediaPlayback.keepChoice`. Blocking: call on
+  /// `PlayerApp.queue`.
+  private func keepOnePlayer(_ playing: [MediaSource], state: PlayersState) {
+    guard playing.count > 1 else {
+      return
+    }
+    let recent = state.nowPlaying.map { MediaPlayback.sourceOf(bundleID: $0) }
+    let keep = MediaPlayback.keepChoice(playing, recent: recent)
+    let paused = playing.filter { $0 != keep }
+    for source in paused {
+      switch source {
+      case .music: PlayerApp.music.sendBlocking("pause")
+      case .brave: _ = runInBrave(MediaPlayback.pauseScript(id: String(Int(Date().timeIntervalSince1970 * 1000))))
+      case .nowPlaying: mediaControl("pause")
+      }
+    }
+    DispatchQueue.main.async { [weak self] in
+      self?.log(
+        "Playing: " + playing.map(\.rawValue).joined(separator: ", ") + ", kept: " + (keep?.rawValue ?? "none"),
+        "info")
+      self?.showStatus("Paused: " + paused.map(\.displayName).joined(separator: ", "))
     }
   }
 
