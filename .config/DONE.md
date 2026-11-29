@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] sshr, if port 2222 is taken, kill the process lokcing it on the remote.
+  - `__ssh_reverse_free_port` lists then kills what listens on the port on the host (`lsof`), and stops if it is still taken.
 - [x] atmp, use ollama claude-code
   - The options are Local (`ollama launch claude --model $LOCAL_MODEL`), Claude and Copilot.
 - [x] `hto`: truncate the commit message title, it does not need everything.
