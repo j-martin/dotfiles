@@ -72,7 +72,7 @@ __home_prompt() {
   local value="${3:-}"
   local answer
   if command -v gum > /dev/null 2>&1; then
-    gum input --prompt "${prompt}" --placeholder "${placeholder}" --value "${value}" --width 0
+    gum input --prompt "${prompt}" --placeholder "${placeholder}" --value "${value}" --width 0 --char-limit 0
     return
   fi
   printf '%s' "${prompt}"

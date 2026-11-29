@@ -19,6 +19,3 @@ types:
 
 # Git
 - [ ] h sync, .config/herdr-app/layouts/jm-main.json is just too noisy, can we ignore a subset of the file and commit legit file changes. Review the git log on that file to identify the noisy parts. I am thinking of using jq to check what changed (could difft help?) and ignore the noisy part. Basically we can diff `jq '<query that ignores the noisy part>' <(git show HEAD:.config/herdr-app/layouts/jm-main.json)`. If it is just noise, stash the file before the pull/push and unstash it. Do you have a better idea?
-
-# Shell
-- [ ] hto, gum prompt seems to have some char limit
