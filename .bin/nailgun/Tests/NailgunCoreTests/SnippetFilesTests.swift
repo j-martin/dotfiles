@@ -190,6 +190,44 @@ import Testing
   }
 }
 
+@Suite struct SnippetsConfigTests {
+  @Test func readsTheSnippetsClipboardAndLogKeysOfNailgunYAML() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    let yaml = """
+      editor:
+        default: emacs
+      snippets:
+        prefix: ','
+        sound: Basso
+        directories: [snippets, /abs]
+      clipboard:
+        size: 5
+        path: clips.yaml
+      logFiles: [logs.jsonl]
+      """
+    try yaml.write(toFile: root + "/nailgun.yaml", atomically: true, encoding: .utf8)
+    let config = try SnippetsConfig.read(path: root + "/nailgun.yaml")
+    #expect(config.prefix == ",")
+    #expect(config.sound == "Basso")
+    #expect(config.directories == [root + "/snippets", "/abs"])
+    #expect(config.clipboard.size == 5)
+    #expect(config.clipboard.path == root + "/clips.yaml")
+    #expect(config.logFiles == [root + "/logs.jsonl"])
+  }
+
+  @Test func usesTheDefaultsWithoutTheKeys() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    try "editor:\n  default: emacs\n".write(toFile: root + "/nailgun.yaml", atomically: true, encoding: .utf8)
+    let config = try SnippetsConfig.read(path: root + "/nailgun.yaml")
+    #expect(config.prefix == SnippetsConfig().prefix)
+    #expect(config.clipboard.size == SnippetsConfig().clipboard.size)
+  }
+}
+
 @Suite struct VocabularyTests {
   private let snippets = [
     Snippet(trigger: ":)", text: "🙂", description: "smiling emoji"),

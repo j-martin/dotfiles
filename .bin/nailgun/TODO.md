@@ -114,7 +114,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
 
 - [x] The snippet expander should search the clipboard history.
   - The snippet picker has a Clipboard tab after All, and its clips follow the snippets in All; Enter pastes and ⌘C copies a clip, with its preview. `;c1` to `;c9` (`snippets/clips.yaml`) paste the latest text clips through the new `{clipboard:N}` placeholder.
-- [ ] Merge main config and snippet config
+- [x] Merge the main config and the snippet config.
+  - `snippets.yaml` is gone: its settings are under `snippets` in `nailgun.yaml`, with `clipboard` and `logFiles` at the top level; `--config` is gone too.
 
 ### Herdr
 

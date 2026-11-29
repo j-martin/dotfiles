@@ -5,15 +5,15 @@ let usage = """
   Usage: nailgun <command> [options]
 
   Commands:
-    daemon [--config <path>] [--standalone]  Run the hotkeys, modules, snippets and clipboard history, reading
+    daemon [--standalone]                    Run the hotkeys, modules, snippets and clipboard history, reading
                                              commands on stdin until it closes, unless standalone
     send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload` to reload
                                              its config
     reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it;
                                              the sources are in ~/.bin/nailgun or NAILGUN_SOURCE
     action <name> [args...]                  Run a named action of the daemon, e.g. `action display.brightness 0.8`
-    snippets dump [--config <path>]          Print the flattened snippets as JSON
-    snippets check [--config <path>]         Print the invalid snippets, failing when there are any
+    snippets dump                            Print the flattened snippets as JSON
+    snippets check                           Print the invalid snippets, failing when there are any
     snippets fmt [--check] [files...]         Format snippet YAML files, those of the config directories by default
     reminders lists|fetch|apply [json]       Read and change Reminders, see `reminders help`
     browser|finder <command>                 Script apps with Apple Events, see `browser help`
@@ -47,8 +47,8 @@ func takeOption(_ name: String, from arguments: inout [String]) -> String? {
   return value
 }
 
-var arguments = Array(CommandLine.arguments.dropFirst())
-let configPath = takeOption("config", from: &arguments) ?? SnippetsConfig.defaultPath
+let arguments = Array(CommandLine.arguments.dropFirst())
+let configPath = SnippetsConfig.defaultPath
 
 switch arguments.first {
 case "daemon":
