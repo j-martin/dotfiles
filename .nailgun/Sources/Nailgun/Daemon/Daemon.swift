@@ -364,7 +364,9 @@ final class Daemon {
           if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
             rows += clips.enumerated().compactMap { index, entry in
               SnippetMatcher.matchesWords(entry.text, query: query)
-                ? self.clipRow(entry, id: -index - 1, formatter: formatter) : nil
+                ? self.clipRow(
+                  entry, id: -index - 1, formatter: formatter,
+                  group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil) : nil
             }
           }
           return rows
@@ -453,15 +455,19 @@ final class Daemon {
     return formatter
   }
 
-  /// Returns the picker row of a clip: its text, then when it was copied, from which app and its line count.
-  private func clipRow(_ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter) -> PickerRow {
+  /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
+  /// then when it was copied, from which app and its line count.
+  private func clipRow(
+    _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
+  ) -> PickerRow {
     let app = entry.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
       .map { $0.deletingPathExtension().lastPathComponent }
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let details = [
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
-    return PickerRow(text: entry.text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
+    let text = group.map { $0 + " - " + entry.text } ?? entry.text
+    return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
 
   /// Returns the preview of a clip: an image, or a text of several lines.
