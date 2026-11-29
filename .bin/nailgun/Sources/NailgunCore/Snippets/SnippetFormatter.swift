@@ -42,6 +42,43 @@ public enum SnippetFormatter {
     return headerText + body
   }
 
+  /// What `formatFiles` did.
+  public struct FilesResult: Equatable, Sendable {
+    /// Files not formatted, rewritten unless only checked.
+    public var changed: [String] = []
+    /// A message per file that could not be read, formatted or written.
+    public var failures: [String] = []
+  }
+
+  /// Returns the YAML snippet files of `directories`, in order.
+  public static func yamlFiles(in directories: [String]) -> [String] {
+    return directories.flatMap { directory in
+      SnippetLoader.files(in: directory).filter { $0.hasSuffix(".yaml") || $0.hasSuffix(".yml") }
+        .map { (directory as NSString).appendingPathComponent($0) }
+    }
+  }
+
+  /// Formats `files`, rewriting the ones that change unless `checkOnly`.
+  public static func formatFiles(_ files: [String], checkOnly: Bool = false) -> FilesResult {
+    var result = FilesResult()
+    for file in files {
+      do {
+        let content = try String(contentsOfFile: file, encoding: .utf8)
+        let formatted = try format(content, source: file)
+        if formatted == content {
+          continue
+        }
+        result.changed.append(file)
+        if !checkOnly {
+          try formatted.write(toFile: file, atomically: true, encoding: .utf8)
+        }
+      } catch {
+        result.failures.append("\(file): \(error)")
+      }
+    }
+    return result
+  }
+
   static func isCommentOrBlank(_ line: String) -> Bool {
     let trimmed = line.trimmingCharacters(in: .whitespaces)
     return trimmed.isEmpty || trimmed.hasPrefix("#")
