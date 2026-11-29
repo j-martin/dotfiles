@@ -59,14 +59,9 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
-# Prints `<type>|<TODO.md>|<header>` for each change type in the `types` frontmatter of the TODO.md files tracked by
-# the dotfiles, in file order, e.g. `shell|.config/TODO.md|# Shell`.
+# Prints `<type>|<header>` for each change type in the `types` frontmatter of the TODO.md, e.g. `shell|# Shell`.
 __home_todo_types() {
-  local file
-  (cd "$HOME" && _home_git ls-files) | grep --extended-regexp '(^|/)TODO\.md$' | while IFS= read -r file; do
-    yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$HOME/${file}" 2> /dev/null \
-      | sed "s#|#|${file}|#"
-  done
+  yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$1" 2> /dev/null
 }
 
 # Adds `- [ ] <task>` at the end of the section of `header` in `file`, the header added at the end when missing, and
@@ -86,7 +81,7 @@ __home_todo_insert() {
         stop = NR + 1
         for (i = start + 1; i <= NR; i++) if (lines[i] ~ /^#/) { stop = i; break }
         last = stop - 1
-        while (last > start && lines[last] == "") last--
+        while (last > start && (lines[last] == "" || lines[last] ~ /^- \[ \] *$/)) last--
       }
       for (i = 1; i <= NR; i++) {
         if (lines[i] ~ /^- \[ \] *$/) continue
@@ -98,17 +93,28 @@ __home_todo_insert() {
   printf '%s\n' "${updated}" | cat -s > "${file}"
 }
 
-# Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, under the section of its change
-# type, picked with fzf from the `types` of their frontmatter (`other…` picking any TODO.md), and commits it, e.g. `nailgun, add
-# snippets TODO: ...`. Pushes the commit when it is the only one ahead of origin after a fetch, else warns.
+# Adds a task to a TODO.md tracked by the dotfiles: picks the file with fzf, then the change type of its `types`
+# frontmatter, whose section gets the task, then asks the task unless given as arguments, and commits it, e.g.
+# `nailgun, add snippets TODO: ...`. Pushes the commit when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
-  local types type entry file header component subject upstream ahead
-  types="$(__home_todo_types)"
-  type="$( (cut -d '|' -f 1 <<< "${types}" && echo 'other…') | __fzf --no-sort --prompt 'Type> ')"
-  if [[ -z "${type}" ]]; then
-    _error 'No type picked'
+  local file types type header component subject upstream ahead
+  file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
+  if [[ -z "${file}" ]]; then
+    _error 'No TODO.md picked'
     return 1
+  fi
+  types="$(__home_todo_types "$HOME/${file}")"
+  type="$(basename "$(dirname "${file}")")"
+  type="${type#.}"
+  header=''
+  if [[ -n "${types}" ]]; then
+    type="$(cut -d '|' -f 1 <<< "${types}" | __fzf --no-sort --prompt 'Type> ')"
+    if [[ -z "${type}" ]]; then
+      _error 'No type picked'
+      return 1
+    fi
+    header="$(awk -F '|' -v type="${type}" '$1 == type { print substr($0, length(type) + 2); exit }' <<< "${types}")"
   fi
   if [[ -z "${task}" ]]; then
     printf 'Task: '
@@ -117,23 +123,6 @@ _home_todo_add() {
   if [[ -z "${task}" ]]; then
     _error 'No task given'
     return 1
-  fi
-  while IFS= read -r entry; do
-    if [[ "${entry%%|*}" == "${type}" ]]; then
-      file="${entry#*|}"
-      header="${file#*|}"
-      file="${file%%|*}"
-    fi
-  done <<< "${types}"
-  if [[ -z "${file}" ]]; then
-    file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
-    if [[ -z "${file}" ]]; then
-      _error 'No TODO.md picked'
-      return 1
-    fi
-    type="$(basename "$(dirname "${file}")")"
-    type="${type#.}"
-    header=''
   fi
   if [[ -n "${header}" ]]; then
     __home_todo_insert "$HOME/${file}" "${header}" "${task}" || return 1
