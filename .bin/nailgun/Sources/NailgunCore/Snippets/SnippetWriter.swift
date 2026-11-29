@@ -306,14 +306,15 @@ public enum SnippetWriter {
     return node.sequence != nil || node.mapping?["snippets"]?.sequence != nil
   }
 
-  /// Returns the files a snippet can be added to: `defaultFile` first, even when missing, then the other snippet files
-  /// of its directory `append` can add to, lists or groups, sorted.
+  /// Returns the files a snippet can be added to: `defaultFile` first when it exists, then the other snippet files of
+  /// its directory `append` can add to, lists or groups, sorted.
   public static func targetFiles(defaultFile: String) -> [String] {
     let directory = (defaultFile as NSString).deletingLastPathComponent
     let others = SnippetLoader.files(in: directory)
       .map { (directory as NSString).appendingPathComponent($0) }
       .filter { $0 != defaultFile && canAppend(to: $0) }
-    return [defaultFile] + others
+    let first = FileManager.default.fileExists(atPath: defaultFile) && canAppend(to: defaultFile) ? [defaultFile] : []
+    return first + others
   }
 
   /// Returns the path of a new group named `name` in `directory`, a list file named in kebab case, e.g.

@@ -173,7 +173,9 @@ import Testing
     let group = try SnippetLoader.loadFile(path: path).0
     #expect(group.name == "A")
     #expect(group.snippets.map(\.text) == ["A", "B"])
-    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml") == [root + "/new.yaml", path])
+    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml") == [path])
+    try SnippetWriter.append(Snippet(text: "C"), to: root + "/z-new.yaml")
+    #expect(SnippetWriter.targetFiles(defaultFile: root + "/z-new.yaml") == [root + "/z-new.yaml", path])
   }
 
   @Test func appendRefusesAFileWithoutASnippetsList() throws {
@@ -184,7 +186,7 @@ import Testing
     #expect(throws: SnippetWriter.WriteError.self) {
       try SnippetWriter.append(Snippet(text: "x"), to: root + "/a.yaml")
     }
-    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml") == [root + "/new.yaml"])
+    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml").isEmpty)
   }
 }
 
