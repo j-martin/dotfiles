@@ -1,0 +1,34 @@
+# The text clips of the clipboard history, `{clipboard:N}` being the Nth latest, e.g. `;c2 ` pastes the one
+# before the last copy.
+
+name: Clips
+aliases:
+  - clipboard
+snippets:
+  - trigger: c1
+    description: 'Clip 1, the latest'
+    text: '{clipboard:1}'
+  - trigger: c2
+    description: 'Clip 2, the 2nd latest'
+    text: '{clipboard:2}'
+  - trigger: c3
+    description: 'Clip 3, the 3rd latest'
+    text: '{clipboard:3}'
+  - trigger: c4
+    description: 'Clip 4, the 4th latest'
+    text: '{clipboard:4}'
+  - trigger: c5
+    description: 'Clip 5, the 5th latest'
+    text: '{clipboard:5}'
+  - trigger: c6
+    description: 'Clip 6, the 6th latest'
+    text: '{clipboard:6}'
+  - trigger: c7
+    description: 'Clip 7, the 7th latest'
+    text: '{clipboard:7}'
+  - trigger: c8
+    description: 'Clip 8, the 8th latest'
+    text: '{clipboard:8}'
+  - trigger: c9
+    description: 'Clip 9, the 9th latest'
+    text: '{clipboard:9}'

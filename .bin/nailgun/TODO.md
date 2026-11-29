@@ -112,7 +112,8 @@ This is a list of features and tasks I want Claude or Copilot to do.
     - [x] We do not need the `new.yaml` default if it doesn't exist.
       - `newSnippetsFile` is listed first only when it exists; it still names the directory listed and where new groups are created.
 
-- [ ] The snippet expander should search the clipboard history
+- [x] The snippet expander should search the clipboard history.
+  - The snippet picker has a Clipboard tab after All, and its clips follow the snippets in All; Enter pastes and ⌘C copies a clip, with its preview. `;c1` to `;c9` (`snippets/clips.yaml`) paste the latest text clips through the new `{clipboard:N}` placeholder.
 - [ ] Merge main config and snippet config
 
 ### Herdr
@@ -130,3 +131,7 @@ This is a list of features and tasks I want Claude or Copilot to do.
   - In GoLand 2026.3's `tools/External Tools.xml`: `~/bin/nailgun open --editor emacs "$FilePath$" $LineNumber$ $ColumnNumber$`; it called the removed `~/.bin/editor`.
 - [x] Configure opening at the line for GoLand.
   - The built-in `goland` editor passed `{path}:{line}`; it now passes `--line {line} --column {column} {path}`, the JetBrains launcher's options, dropped when unknown.
+
+### ~/.bin
+
+- [ ] Consider porting the shellscripts in there to either the shell functions or into nailgun itself

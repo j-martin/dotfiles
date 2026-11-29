@@ -69,6 +69,16 @@ import Testing
 @Suite struct ClipboardHistoryTests {
   private let date = Date(timeIntervalSince1970: 0)
 
+  @Test func recentTextsSkipsRedactedImagesAndFiles() {
+    let history = ClipboardHistory(
+      entries: [
+        ClipboardEntry(text: "a", date: date), .redacted(date: date, app: nil),
+        .image(at: "/i.png", width: 1, height: 1, date: date, app: nil), ClipboardEntry(text: "b", date: date),
+        ClipboardEntry(text: "c", date: date),
+      ], size: 10)
+    #expect(history.recentTexts(limit: 2) == ["a", "b"])
+  }
+
   @Test func recordsTheMostRecentFirstWithoutDuplicates() {
     var history = ClipboardHistory(size: 3)
     for text in ["a", "b", "a"] {

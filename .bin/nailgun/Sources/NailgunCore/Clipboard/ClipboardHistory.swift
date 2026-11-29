@@ -157,6 +157,11 @@ public struct ClipboardHistory: Equatable, Sendable {
   /// Seconds an entry is kept.
   public var maxAge: TimeInterval
 
+  /// Returns the texts of up to `limit` text entries, the latest first, leaving out redacted ones, images and files.
+  public func recentTexts(limit: Int) -> [String] {
+    return Array(entries.lazy.filter { $0.isText && !$0.redacted }.map(\.text).prefix(limit))
+  }
+
   public init(entries: [ClipboardEntry] = [], size: Int, maxAge: TimeInterval = .infinity) {
     self.size = size
     self.maxAge = maxAge
