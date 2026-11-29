@@ -63,6 +63,26 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     return files == nil ? .text : .files
   }
 
+  /// Returns the alert of this copy: `Copied: ` and the first line of a text, cut at `limit` characters, with how many
+  /// more lines it has, the description of an image or files, or a note for a secret.
+  public func alertText(limit: Int = 80) -> String {
+    if redacted {
+      return "Copied a secret, not recorded"
+    }
+    guard kind == .text else {
+      return "Copied: " + text
+    }
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
+      $0.trimmingCharacters(in: .whitespaces)
+    }
+    var first = lines.first { !$0.isEmpty } ?? ""
+    if first.count > limit {
+      first = String(first.prefix(limit)) + "…"
+    }
+    let more = lines.count - 1
+    return "Copied: " + first + (more > 0 ? " (+\(more) more line\(more == 1 ? "" : "s"))" : "")
+  }
+
   /// Whether `other` holds the same copy, whenever it was made.
   public func hasSameContent(as other: ClipboardEntry) -> Bool {
     return text == other.text && redacted == other.redacted && image == other.image && files == other.files
