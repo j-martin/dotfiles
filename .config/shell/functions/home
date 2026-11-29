@@ -2,23 +2,6 @@
 
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
-# Change types `_home_todo_add` offers, most common first: `<type>|<TODO.md under ~>|<header of its section>`.
-__HOME_TODO_TYPES=(
-  'herdr|.config/TODO.md|# Herdr'
-  'shell|.config/TODO.md|# Shell'
-  'emacs|.config/TODO.md|# Emacs'
-  'nailgun, snippets|.nailgun/TODO.md|### Snippets'
-  'nailgun, clipboard|.nailgun/TODO.md|### Clipboard'
-  'nailgun|.nailgun/TODO.md|## Tasks'
-  'nailgun, launcher|.nailgun/TODO.md|### Launcher'
-  'nailgun, picker|.nailgun/TODO.md|### Picker'
-  'nailgun, herdr|.nailgun/TODO.md|### Herdr'
-  'nailgun, editors|.nailgun/TODO.md|### Editors'
-  'nailgun, windows|.nailgun/TODO.md|### Windows'
-  'nailgun, hotkeys|.nailgun/TODO.md|### Hotkeys'
-  'nailgun, menu bar|.nailgun/TODO.md|### Menu Bar'
-  'git|.config/TODO.md|# Git'
-)
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -76,6 +59,16 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
+# Prints `<type>|<TODO.md>|<header>` for each change type in the `types` frontmatter of the TODO.md files tracked by
+# the dotfiles, in file order, e.g. `shell|.config/TODO.md|# Shell`.
+__home_todo_types() {
+  local file
+  (cd "$HOME" && _home_git ls-files) | grep --extended-regexp '(^|/)TODO\.md$' | while IFS= read -r file; do
+    yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$HOME/${file}" 2> /dev/null \
+      | sed "s#|#|${file}|#"
+  done
+}
+
 # Adds `- [ ] <task>` at the end of the section of `header` in `file`, the header added at the end when missing, and
 # drops the empty `- [ ]` placeholder of an otherwise empty TODO.md.
 __home_todo_insert() {
@@ -106,12 +99,13 @@ __home_todo_insert() {
 }
 
 # Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, under the section of its change
-# type, picked with fzf (`__HOME_TODO_TYPES`, `other…` picking any TODO.md), and commits it, e.g. `nailgun, add
+# type, picked with fzf from the `types` of their frontmatter (`other…` picking any TODO.md), and commits it, e.g. `nailgun, add
 # snippets TODO: ...`. Pushes the commit when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
-  local type entry file header component subject upstream ahead
-  type="$(printf '%s\n' "${__HOME_TODO_TYPES[@]%%|*}" 'other…' | __fzf --no-sort --prompt 'Type> ')"
+  local types type entry file header component subject upstream ahead
+  types="$(__home_todo_types)"
+  type="$( (cut -d '|' -f 1 <<< "${types}" && echo 'other…') | __fzf --no-sort --prompt 'Type> ')"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
     return 1
@@ -124,13 +118,13 @@ _home_todo_add() {
     _error 'No task given'
     return 1
   fi
-  for entry in "${__HOME_TODO_TYPES[@]}"; do
+  while IFS= read -r entry; do
     if [[ "${entry%%|*}" == "${type}" ]]; then
       file="${entry#*|}"
       header="${file#*|}"
       file="${file%%|*}"
     fi
-  done
+  done <<< "${types}"
   if [[ -z "${file}" ]]; then
     file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
     if [[ -z "${file}" ]]; then
