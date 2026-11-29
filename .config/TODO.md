@@ -1,0 +1,2 @@
+- [ ] ng, Create an alias to open an agent in a tempdir, create a markdown file in it, open `mdlive` pointing to it and my ng open poiting to it.
+- [ ] I want to move ~/.bin into ~/bin, but I am not sure where the ~/.bin/nailgun source code should live. Make suggestiosn before doign that.
