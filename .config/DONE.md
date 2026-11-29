@@ -27,6 +27,8 @@
 
 # Herdr
 
+- [x] Can the agent view make it clear which machine it is on? Same thing about the pane idea.
+  - The shipped `agents` list already names the machine, small and dimmed, on the rows of agents on another machine; kept as is rather than forked into a `jm-agents` mod. The pane badge (`jm-pane`) covers panes.
 - [x] On this machine the zoom styling works, but not on my other machines.
   - The zoom frame is `jm-pane`'s, which only runs in the `jm-main` layout, and the shown layout is per machine in the untracked `shared.json`. `setup.sh`'s new `_herdr_layout` switches an open Herdr to `jm-main`, or sets it in `shared.json` for its next start: run `~/.setup/setup.sh _herdr_layout` on each machine.
 - [x] Either with Herdr or a shell function, allow opening a reverse SSH connection, so I can SSH from A to B, then B can open an SSH shell on A.
