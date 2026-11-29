@@ -102,6 +102,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Remove TSV support.
   - The TSV parser and `nailgun snippets convert`'s `.tsv` input are gone; it still converts JSON.
 
+- [x] Remove `snippets convert`.
+  - `nailgun snippets convert` is gone; snippet files are written as YAML, and `snippets fmt` formats them.
+
 ### Herdr
 
 - [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?

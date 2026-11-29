@@ -1,7 +1,7 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun snippets ...`: inspects and converts snippet files.
+/// `nailgun snippets ...`: inspects, formats and generates snippet files.
 enum SnippetsCommand {
   /// Runs the `snippets` subcommand in `arguments`.
   static func run(_ arguments: [String], configPath: String) {
@@ -14,11 +14,6 @@ enum SnippetsCommand {
       SnippetsGenerator.run(Array(arguments.dropFirst()))
     case "fmt":
       format(Array(arguments.dropFirst()), config: readConfig(configPath))
-    case "convert":
-      guard arguments.count == 3 else {
-        fail("Usage: nailgun snippets convert <in.json> <out.yaml>")
-      }
-      convert(input: arguments[1], output: arguments[2])
     default:
       fail(usage)
     }
@@ -97,24 +92,6 @@ enum SnippetsCommand {
     print("\(library.snippets.count) snippets, \(errors.count) errors")
     if !errors.isEmpty {
       exit(1)
-    }
-  }
-
-  static func convert(input: String, output: String) {
-    do {
-      let content = try String(contentsOfFile: input, encoding: .utf8)
-      let (group, errors) = try SnippetLoader.parse(content, source: input)
-      for error in errors {
-        FileHandle.standardError.write(Data(("Skipped " + error + "\n").utf8))
-      }
-      let yaml = try SnippetWriter.document(group)
-      if FileManager.default.fileExists(atPath: output) {
-        fail("\(output) already exists, not overwriting it")
-      }
-      try yaml.write(toFile: output, atomically: true, encoding: .utf8)
-      print("Wrote \(output)")
-    } catch {
-      fail("Could not convert \(input): \(error)")
     }
   }
 }

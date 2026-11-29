@@ -15,7 +15,6 @@ let usage = """
     snippets dump [--config <path>]          Print the flattened snippets as JSON
     snippets check [--config <path>]         Print the invalid snippets, failing when there are any
     snippets fmt [--check] [files...]         Format snippet YAML files, those of the config directories by default
-    snippets convert <in.json> <out.yaml>    Convert a JSON snippet file to YAML
     reminders lists|fetch|apply [json]       Read and change Reminders, see `reminders help`
     browser|finder <command>                 Script apps with Apple Events, see `browser help`
     display|messages <command>               Set the brightness and send iMessages, see `display help`
