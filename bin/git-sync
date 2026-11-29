@@ -2,7 +2,7 @@
 # `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
 # apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
 # pull, abort if unpushed commit titles contain `wip`, show unpushed changes, check them for secrets/machine specific paths
-# with a local ollama model, then with the $AGENT (claude or copilot) if it found nothing,
+# with gitleaks, a local ollama model, then with the $AGENT (claude or copilot) if they found nothing,
 # then confirm before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
 # so this also works for the dotfiles repo via `_git_or_home`/`home`.
@@ -155,13 +155,30 @@ _leak_check_with() {
   echo "No leaks found ($name)."
 }
 
-# Gemma first; when it finds nothing, double check with the $AGENT using the same prompt.
+# Returns 1 when gitleaks finds secrets in the diff, printing them redacted; skipped when it is not installed.
+_leak_check_gitleaks() {
+  local diff="$1"
+  if ! command -v gitleaks > /dev/null 2>&1; then
+    echo 'gitleaks is not installed (mise install gitleaks), skipping it.'
+    return 0
+  fi
+  echo 'Checking diff for secrets with gitleaks...'
+  if ! gitleaks stdin --no-banner --redact --verbose <<< "$diff"; then
+    echo 'Secrets found (gitleaks).' >&2
+    return 1
+  fi
+  echo 'No leaks found (gitleaks).'
+}
+
+# gitleaks first, fast and deterministic, then Gemma; when they find nothing, double check with the $AGENT using the
+# same prompt.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
   local diff
   diff="$(_leak_diff)"
 
-  if ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$diff" \
+  if ! _leak_check_gitleaks "$diff" \
+    || ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$diff" \
     || ! _leak_check_with "$agent" "$agent ($_LEAK_AGENT_MODEL)" "$diff"; then
     echo 'Aborting.' >&2
     exit 1
