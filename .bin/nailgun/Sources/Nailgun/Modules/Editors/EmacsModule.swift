@@ -1,7 +1,7 @@
 import AppKit
 import NailgunCore
 
-/// Emacs actions through `emacsclient`, the org-protocol capture of what the focused window shows, and the Emacs
+/// Emacs actions through the Emacs server socket, like `emacsclient`, the org-protocol capture of what the focused window shows, and the Emacs
 /// buffer context.
 final class EmacsModule: Module {
   static let name = "emacs"
@@ -40,15 +40,29 @@ final class EmacsModule: Module {
     }
   }
 
-  private func eval(_ sexp: String) {
-    run(["--eval", sexp])
+  private static var socketPath: String {
+    return EmacsServer.socketPath(temporaryDirectory: NSTemporaryDirectory(), uid: getuid())
   }
 
-  private func run(_ arguments: [String]) {
-    ProcessRunner.start("emacsclient", ["--no-wait", "--quiet", "--suppress-output"] + arguments) {
-      [context] result in
-      if !result.succeeded {
-        context.log("emacsclient failed: \(result.stdout) \(result.stderr)", level: "warning", logger: Self.name)
+  /// Sends `request`, see `EmacsServer`, to the Emacs server and returns its answer. Blocks: not on the main thread.
+  private static func send(_ request: String, timeout: Int) throws -> EmacsServer.Answer {
+    let response = try UnixSocket.exchange(path: socketPath, payload: Data(request.utf8), timeout: timeout)
+    return EmacsServer.answer(String(decoding: response, as: UTF8.self))
+  }
+
+  private func eval(_ sexp: String) {
+    send(EmacsServer.evalRequest(sexp, wait: false))
+  }
+
+  /// Sends `request` in the background, logging a failure, and brings Emacs forward.
+  private func send(_ request: String) {
+    DispatchQueue.global().async { [context] in
+      do {
+        if case .error(let error) = try Self.send(request, timeout: 5) {
+          context.log("Emacs failed: \(error)", level: "warning", logger: Self.name)
+        }
+      } catch {
+        context.log("The Emacs server did not answer, is Emacs running? \(error)", level: "warning", logger: Self.name)
       }
     }
     AppSwitcher.launchOrFocus(Self.appName)
@@ -71,7 +85,7 @@ final class EmacsModule: Module {
     let finish = { [weak self] (body: String) in
       let protocolURL = EmacsCapture.protocolURL(title: title, url: url, body: body, template: template)
       self?.context.log("URL: \(protocolURL)", level: "debug", logger: Self.name)
-      self?.run([protocolURL])
+      self?.send(EmacsServer.visitRequest(protocolURL))
     }
     if let selection = appContext?.selection {
       finish(selection)
@@ -84,9 +98,15 @@ final class EmacsModule: Module {
   /// answer.
   func buffer() -> EmacsBuffer? {
     let sexp = EmacsBuffer.sexp.split(separator: "\n").joined(separator: " ")
-    let result = ProcessRunner.run("emacsclient", ["--eval", sexp], timeout: 1)
-    guard result.succeeded, let buffer = EmacsBuffer.parse(output: result.stdout) else {
-      context.log("Could not get the Emacs buffer context: \(result.stdout)", level: "warning", logger: Self.name)
+    let answer: EmacsServer.Answer
+    do {
+      answer = try Self.send(EmacsServer.evalRequest(sexp, wait: true), timeout: 1)
+    } catch {
+      context.log("Could not get the Emacs buffer context: \(error)", level: "warning", logger: Self.name)
+      return nil
+    }
+    guard case .value(let output) = answer, let buffer = EmacsBuffer.parse(output: output) else {
+      context.log("Could not get the Emacs buffer context: \(answer)", level: "warning", logger: Self.name)
       return nil
     }
     return buffer

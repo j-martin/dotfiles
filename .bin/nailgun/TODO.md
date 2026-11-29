@@ -16,7 +16,7 @@
     - `herdr-app ls`, `status` and `do` go through `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`), one JSON line each way, about 0.2 ms instead of 7 ms. `hc` stays a CLI: its protocol is binary framed.
   - [ ] `gh` → GitHub's HTTP API.
   - [x] `obsidian create` → the `obsidian://new` URL (`ObsidianDraft.newNoteURL`). `obsidian eval`, reading the active note, stays a CLI call: the URL scheme cannot answer.
-  - [ ] `emacsclient` → the Emacs server socket.
+  - [x] `emacsclient` → the Emacs server socket (`EmacsServer`, `UnixSocket`, shared with Herdr's), about 3 ms; the `emacs` editor command of `nailgun.yaml` stays `emacsclient`, being user config.
   - [x] Read `RIC_IGNORED_REPOSITORIES` from the private config instead of the login shell.
     - The `githubIgnoredRepositories` setting, a list in `~/.private/nailgun.yaml`; the variable is still read when it is unset, e.g. from a shell.
 - [x] All Hammerspoon config has been ported to Nailgun. It now entirely replaces Hammerspoon, and all the Hammerspoon config has been removed.
