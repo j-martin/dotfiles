@@ -17,5 +17,4 @@ types:
   'nailgun, menu bar': '## Menu Bar'
 ---
 
-# Shell
-- [ ] is there a way to get a live reload of my shell config in my terminal when those files change?
+- [ ] 
