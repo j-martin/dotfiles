@@ -23,5 +23,6 @@ types:
 
 # Shell
 - [ ] atmp, claude is not working use open code
+- [ ] sshr, if port 2222 is taken, kill the process lokcing it on the remote.
 
 # Nailgun
