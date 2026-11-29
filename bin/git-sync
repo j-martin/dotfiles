@@ -9,7 +9,7 @@
 set -o errexit
 set -o pipefail
 
-_LEAK_OLLAMA_MODEL='gemma3:12b'
+_LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-gemma3:12b}"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
 
 _clear() {

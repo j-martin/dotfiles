@@ -135,7 +135,10 @@ _agent_run() {
   local tool="$1"
   shift
   local cmd=()
-  if [[ "$tool" == 'claude' ]]; then
+  if [[ "$tool" == 'ollama' ]]; then
+    _info "Starting Ollama with ${LOCAL_MODEL:-gemma3:12b}"
+    cmd=(ollama run "${LOCAL_MODEL:-gemma3:12b}" "$@")
+  elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
   else
@@ -231,13 +234,13 @@ _agent_tool() {
 }
 
 # Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
-# the editor, e.g. to draft a document with the agent. Prompts for the agent to use, `_agent_tool` first. Arguments go
-# to the agent.
+# the editor, e.g. to draft a document with the agent. Prompts for the agent to use: Ollama with `$LOCAL_MODEL`, then
+# `_agent_tool` first. Arguments go to the agent.
 _agent_scratch() {
   local tool dir file
-  local tools=(copilot claude)
+  local tools=(ollama copilot claude)
   if [[ "$(_agent_tool)" == 'claude' ]]; then
-    tools=(claude copilot)
+    tools=(ollama claude copilot)
   fi
   tool="$(printf '%s\n' "${tools[@]}" | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
   dir="$(mktemp --directory -t agent-scratch)" || return 1
