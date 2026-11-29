@@ -307,10 +307,4 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.inTab(list, tab: SnippetMatcher.allTab).map(\.text) == ["a", "b", "c"])
     #expect(SnippetMatcher.inTab(list, tab: "GitHub").map(\.text) == ["a", "c"])
   }
-
-  @Test func groupMatchesQueryMatchesEveryWordIgnoringCase() {
-    let group = SnippetGroupSummary(name: "GitHub - Team - nestoca", count: 1, keywords: ["gh"])
-    #expect(SnippetMatcher.groupMatchesQuery(group, query: "gh team"))
-    #expect(!SnippetMatcher.groupMatchesQuery(group, query: "email"))
-  }
 }

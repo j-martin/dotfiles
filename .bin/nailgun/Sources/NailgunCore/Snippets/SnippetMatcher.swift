@@ -229,11 +229,6 @@ public enum SnippetMatcher {
     return query.lowercased().split(whereSeparator: isSpace).allSatisfy { lowered.contains($0) }
   }
 
-  /// Returns whether every word of `query` is in the name or aliases of `group`, ignoring case.
-  public static func groupMatchesQuery(_ group: SnippetGroupSummary, query: String) -> Bool {
-    return matchesWords(([group.name] + group.keywords).joined(separator: " "), query: query)
-  }
-
   /// Returns whether every word of `query` is in the label, triggers, group aliases or text of `snippet`, ignoring case.
   public static func matchesQuery(_ snippet: Snippet, query: String) -> Bool {
     let haystack = [

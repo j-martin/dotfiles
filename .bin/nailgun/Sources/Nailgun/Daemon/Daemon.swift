@@ -163,8 +163,6 @@ final class Daemon {
     switch command {
     case "pick":
       showSnippetTabs()
-    case "pickGroup":
-      pickGroup()
     case "pickEmoji":
       let name = store.config.emojiGroup
       showSnippets(SnippetMatcher.inGroup(store.library.snippets, name: name), placeholder: name, withoutGroup: true)
@@ -355,27 +353,6 @@ final class Daemon {
         }))
   }
 
-  private func pickGroup() {
-    let groups = SnippetMatcher.groups(store.library.snippets)
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "Snippet groups",
-        rows: { query in
-          groups.enumerated().compactMap { index, group in
-            SnippetMatcher.groupMatchesQuery(group, query: query)
-              ? PickerRow(text: group.name, subText: "\(group.count) snippets", id: index) : nil
-          }
-        },
-        onChoose: { [weak self] row, _ in
-          guard let self, let row else {
-            return
-          }
-          let name = groups[row.id].name
-          self.showSnippets(
-            SnippetMatcher.inGroup(self.store.library.snippets, name: name), placeholder: name, withoutGroup: true)
-        }))
-  }
-
   /// Seconds between the two ⌘C of a double ⌘C merging copies.
   private static let doubleCopySeconds: TimeInterval = 0.5
   private static let cKeyCode: Int64 = 8
@@ -542,7 +519,6 @@ final class Daemon {
 
   private func registerActions() {
     automation.register("snippets.pick") { [weak self] _ in self?.run(command: "pick") }
-    automation.register("snippets.pickGroup") { [weak self] _ in self?.run(command: "pickGroup") }
     automation.register("snippets.pickEmoji") { [weak self] _ in self?.run(command: "pickEmoji") }
     automation.register("clipboard.pick") { [weak self] _ in self?.run(command: "clipboard") }
     automation.register("snippets.reload") { [weak self] _ in self?.store.reload() }
@@ -595,7 +571,6 @@ final class Daemon {
     items.append(.separator())
     items.append(contentsOf: [
       ActionItem("Pick Snippet…") { [weak self] in self?.later { $0.run(command: "pick") } },
-      ActionItem("Pick by Group…") { [weak self] in self?.later { $0.run(command: "pickGroup") } },
       ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
     ])
