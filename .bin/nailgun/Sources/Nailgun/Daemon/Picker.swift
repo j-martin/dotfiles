@@ -40,7 +40,8 @@ struct PickerRequest {
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
   var preview: ((PickerRow) -> PickerPreview?)? = nil
-  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys or a click.
+  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, or
+  /// tab then a fuzzy search of their names.
   var tabs: [String] = []
   /// Called with the index of the tab switched to, before the rows are read again.
   var onTab: ((Int) -> Void)? = nil
@@ -99,6 +100,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let tabStack = NSStackView()
   private var tabButtons: [NSButton] = []
   private var tabIndex = 0
+  private var tabTitles: [String] = []
+  /// The query typed before tab started searching the tabs, restored after; nil when not searching them.
+  private var queryBeforeTabSearch: String?
+  private let tabSearchPlaceholder = "Find a tab: ⏎ or ⇥ picks it, esc goes back"
   private var tabScrollHeight: NSLayoutConstraint!
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
@@ -249,6 +254,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     field.placeholderString = request.placeholder
     messageLabel.stringValue = request.message ?? ""
     messageLabel.isHidden = request.message == nil
+    queryBeforeTabSearch = nil
     showTabs(request.tabs)
     position()
     panel.makeKeyAndOrderFront(nil)
@@ -270,6 +276,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   private func showTabs(_ tabs: [String]) {
+    tabTitles = tabs
     for button in tabButtons {
       button.removeFromSuperview()
     }
@@ -307,13 +314,37 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     update()
   }
 
+  /// Lists the tabs as the rows, searched by the query, until one is picked or escape goes back.
+  private func searchTabs() {
+    queryBeforeTabSearch = field.stringValue
+    field.stringValue = ""
+    field.placeholderString = tabSearchPlaceholder
+    update()
+  }
+
+  /// Goes back to the rows, switching to the tab at `index` unless nil, with the query typed before.
+  private func endTabSearch(choosing index: Int?) {
+    field.stringValue = queryBeforeTabSearch ?? ""
+    field.placeholderString = request?.placeholder
+    queryBeforeTabSearch = nil
+    if let index {
+      switchTab(to: index)
+    } else {
+      update()
+    }
+  }
+
   @objc private func clickTab(_ sender: NSButton) {
     switchTab(to: sender.tag)
     panel.makeFirstResponder(field)
   }
 
   private func update() {
-    rows = request?.rows(field.stringValue) ?? []
+    if queryBeforeTabSearch != nil {
+      rows = PickerTabs.matching(tabTitles, query: field.stringValue).map { PickerRow(text: tabTitles[$0], id: $0) }
+    } else {
+      rows = request?.rows(field.stringValue) ?? []
+    }
     table.reloadData()
     if !rows.isEmpty {
       table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
@@ -323,7 +354,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   private func updatePreview() {
-    let preview = request?.preview.flatMap { preview in highlighted.flatMap(preview) }
+    let preview =
+      queryBeforeTabSearch == nil ? request?.preview.flatMap { preview in highlighted.flatMap(preview) } : nil
     let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
     guard let preview, let size = previewSize(preview, screen: screen),
       let frame = PreviewPlacement.frame(
@@ -411,11 +443,18 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   @objc private func choose() {
+    if queryBeforeTabSearch != nil {
+      endTabSearch(choosing: highlighted?.id)
+      return
+    }
     let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option]) ?? []
     close(with: highlighted, modifiers: flags)
   }
 
   private func copyHighlighted() -> Bool {
+    if queryBeforeTabSearch != nil {
+      return false
+    }
     if let editor = field.currentEditor(), editor.selectedRange.length > 0 {
       return false
     }
@@ -431,12 +470,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     guard number <= rows.count else {
       return false
     }
+    if queryBeforeTabSearch != nil {
+      endTabSearch(choosing: rows[number - 1].id)
+      return true
+    }
     close(with: rows[number - 1])
     return true
   }
 
   private func saveHighlighted() -> Bool {
-    guard request?.onSave != nil, let row = highlighted else {
+    guard request?.onSave != nil, queryBeforeTabSearch == nil, let row = highlighted else {
       return false
     }
     close(with: row, save: true)
@@ -446,7 +489,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   /// Deletes the highlighted row when the cursor is at the end of the query, where forward delete has nothing to
   /// delete, and keeps the same position in the rows read again.
   private func deleteHighlighted() -> Bool {
-    guard let onDelete = request?.onDelete, let row = highlighted, let editor = field.currentEditor(),
+    guard let onDelete = request?.onDelete, queryBeforeTabSearch == nil, let row = highlighted,
+      let editor = field.currentEditor(),
       editor.selectedRange.length == 0, editor.selectedRange.location == (field.stringValue as NSString).length
     else {
       return false
@@ -483,9 +527,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
-    case #selector(NSResponder.moveLeft(_:)) where !tabButtons.isEmpty:
+    case #selector(NSResponder.insertTab(_:)) where !tabButtons.isEmpty:
+      if queryBeforeTabSearch == nil {
+        searchTabs()
+      } else {
+        endTabSearch(choosing: highlighted?.id)
+      }
+    case #selector(NSResponder.cancelOperation(_:)) where queryBeforeTabSearch != nil: endTabSearch(choosing: nil)
+    case #selector(NSResponder.moveLeft(_:)) where !tabButtons.isEmpty && queryBeforeTabSearch == nil:
       switchTab(to: PickerTabs.index(tabIndex, movedBy: -1, count: tabButtons.count))
-    case #selector(NSResponder.moveRight(_:)) where !tabButtons.isEmpty:
+    case #selector(NSResponder.moveRight(_:)) where !tabButtons.isEmpty && queryBeforeTabSearch == nil:
       switchTab(to: PickerTabs.index(tabIndex, movedBy: 1, count: tabButtons.count))
     case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
