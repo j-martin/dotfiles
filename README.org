@@ -5,9 +5,9 @@ repository]]. The rest is just years of collecting stuff.
 
 ** Installation
  #+begin_src shell
-$ curl --fail --silent --show-error --location https://raw.githubusercontent.com/j-martin/dotfiles/main/.setup/bootstrap.sh | bash
+$ curl --fail --silent --show-error --location https://raw.githubusercontent.com/j-martin/dotfiles/main/.config/shell/setup/bootstrap | bash
  #+end_src
 
 Creates and registers the =~/.ssh/github= key, checks out the dotfiles (conflicting files are
-moved to =~/.files-backup/=), then runs =.setup/setup.sh= to install applications and settings.
-Safe to rerun; set =DOTFILES_SKIP_SETUP=true= to skip =setup.sh=.
+moved to =~/.files-backup/=), then runs =.config/shell/setup/setup= to install applications and settings.
+Safe to rerun; set =DOTFILES_SKIP_SETUP=true= to skip =setup=.

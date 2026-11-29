@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Sets up this Mac once the dotfiles are installed, run by ./bootstrap: apps, macOS settings, default apps, the keys
+# only sshd, Herdr's layout and Claude's permissions, from the shared functions of ~/.config/shell/functions.
+# `setup <function> [arguments...]` runs one of them, e.g. `setup _herdr_layout`.
+
+set -o errexit
+set -o pipefail
+set -o errtrace
+
+for file in logging home ssh macos herdr agents jetbrains; do
+  # shellcheck source=/dev/null
+  source "$HOME/.config/shell/functions/${file}"
+done
+
+# errtrace also fires the trap in subshells, only report once from the main shell.
+# A failing `return` comes from a function that already logged its own error.
+trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "Failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
+
+_main() {
+  _home_gnupg_permissions
+  _macos_apps
+  _macos_customizations
+  _macos_default_apps
+  _ssh_keys_only
+  _herdr_layout
+  _agent_claude_permissions
+  _home_vscode_extensions
+}
+
+# Runs `_main`, or the given function with the remaining arguments.
+_run() {
+  local function_name="${1:-_main}"
+  if ! declare -F "${function_name}" > /dev/null; then
+    _error "Unknown function '${function_name}'."
+    exit 1
+  fi
+  shift || true
+  _info "Running '${function_name}'."
+  "${function_name}" "$@"
+  _info "Done '${function_name}'."
+}
+
+_run "$@"

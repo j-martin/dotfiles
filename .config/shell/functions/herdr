@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 
+# Herdr's shown layout, kept per machine in its untracked shared.json; jm-pane's zoom styling needs jm-main.
+__HERDR_LAYOUT='jm-main'
+__HERDR_SHARED="$HOME/.config/herdr-app/shared.json"
+
 # Labels the Herdr terminal with the command about to run, for Herdr mods (`jm-goto`) to show.
 __herdr_label_last_command() {
   local command="${1%%$'\n'*}"
@@ -43,4 +47,27 @@ _herdr_space_has_terminal() {
   herdr-app ls \
     | jq --raw-output --arg id "${space_id}" '.spaces[] | select(.id == $id) | .tabs[].terminals[].terminal' \
     | grep --quiet --line-regexp --fixed-strings "${terminal}"
+}
+
+# Makes Herdr show the tracked jm-main layout: switches the open window to it, else sets it for its next start.
+_herdr_layout() {
+  if ! command -v herdr-app > /dev/null 2>&1; then
+    return 0
+  fi
+  local shown
+  if shown="$(herdr-app status 2> /dev/null | jq --raw-output '.layout // empty')" && [[ -n "${shown}" ]]; then
+    if [[ "${shown}" != "${__HERDR_LAYOUT}" ]]; then
+      _info "Switching Herdr from the '${shown}' layout to '${__HERDR_LAYOUT}'."
+      herdr-app 'do' layout.switch "{\"name\": \"${__HERDR_LAYOUT}\"}" > /dev/null
+    fi
+    return 0
+  fi
+  _info "Setting Herdr's layout to '${__HERDR_LAYOUT}' for its next start."
+  mkdir -p "$(dirname "${__HERDR_SHARED}")"
+  if [[ ! -s "${__HERDR_SHARED}" ]]; then
+    printf '{}\n' > "${__HERDR_SHARED}"
+  fi
+  local updated
+  updated="$(jq --arg layout "${__HERDR_LAYOUT}" '.layout = $layout' "${__HERDR_SHARED}")"
+  printf '%s\n' "${updated}" > "${__HERDR_SHARED}"
 }

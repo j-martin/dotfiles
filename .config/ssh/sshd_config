@@ -1,4 +1,4 @@
-# Installed as /etc/ssh/sshd_config.d/000-keys-only.conf by `setup.sh _ssh_keys_only`.
+# Installed as /etc/ssh/sshd_config.d/000-keys-only.conf by `_ssh_keys_only` (`~/.config/shell/functions/ssh`).
 # sshd keeps the first value it reads: the temporary override from `_ssh_allow_password` (`~/.config/shell/functions/ssh`)
 # must come first. It lives in /var/run, which macOS wipes at boot.
 Include /var/run/sshd-allow-password-temporarily.conf
