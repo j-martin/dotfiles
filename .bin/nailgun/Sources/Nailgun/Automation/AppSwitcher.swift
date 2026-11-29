@@ -145,14 +145,25 @@ enum AppSwitcher {
         return paths[name]
       }
     }
-    let query = "kMDItemContentType == 'com.apple.application-bundle' && kMDItemFSName == '\(name).app'"
-    guard let output = try? Shell.run("/usr/bin/mdfind", [query]),
-      let first = String(decoding: output, as: UTF8.self).split(separator: "\n").first
+    let escaped = name.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+    let query = "kMDItemContentType == 'com.apple.application-bundle' && kMDItemFSName == '\(escaped).app'"
+    guard let first = spotlightPath(query) else {
+      return nil
+    }
+    paths[name] = URL(fileURLWithPath: first)
+    return paths[name]
+  }
+
+  /// Returns the path of the first item Spotlight finds for `query`, waiting for the search like `mdfind`.
+  private static func spotlightPath(_ query: String) -> String? {
+    guard let search = MDQueryCreate(kCFAllocatorDefault, query as CFString, nil, nil),
+      MDQueryExecute(search, CFOptionFlags(kMDQuerySynchronous.rawValue)), MDQueryGetResultCount(search) > 0,
+      let result = MDQueryGetResultAtIndex(search, 0)
     else {
       return nil
     }
-    paths[name] = URL(fileURLWithPath: String(first))
-    return paths[name]
+    let item = Unmanaged<MDItem>.fromOpaque(result).takeUnretainedValue()
+    return MDItemCopyAttribute(item, kMDItemPath) as? String
   }
 
   private static func abort(_ message: String) {
