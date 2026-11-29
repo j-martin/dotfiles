@@ -333,7 +333,7 @@ final class Daemon {
     var snippets = all
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Snippets: ←/→ switch groups",
+        placeholder: "Snippets: ←/→ switch groups, ⇥ finds one",
         rows: { query in
           snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
@@ -402,7 +402,7 @@ final class Daemon {
     formatter.unitsStyle = .short
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard history: ←/→ switch types, fn⌫ deletes, ⌘S saves as a snippet",
+        placeholder: "Clipboard history: ←/→ or ⇥ switch types, fn⌫ deletes, ⌘S saves as a snippet",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           return entries.enumerated().compactMap { index, entry in
