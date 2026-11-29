@@ -7,7 +7,16 @@ import Yams
 public enum SnippetFormatter {
   /// Returns `content` formatted, throwing when it has invalid snippets or does not read back the same.
   public static func format(_ content: String, source: String) throws -> String {
-    let (group, errors) = try SnippetLoader.parse(content, source: source)
+    return try render(content, source: source, adding: nil)
+  }
+
+  /// Returns `content` with `snippet` added after its last snippet, formatted like `format`.
+  public static func appending(_ snippet: Snippet, to content: String, source: String) throws -> String {
+    return try render(content, source: source, adding: snippet)
+  }
+
+  private static func render(_ content: String, source: String, adding snippet: Snippet?) throws -> String {
+    var (group, errors) = try SnippetLoader.parse(content, source: source)
     if !errors.isEmpty {
       throw SnippetWriter.WriteError.roundTrip(source + ": " + errors.joined(separator: ", "))
     }
@@ -21,6 +30,9 @@ public enum SnippetFormatter {
       header.removeLast()
     }
     let (comments, trailing) = itemComments(Array(lines[headerEnd...]))
+    if let snippet {
+      group.snippets.append(snippet)
+    }
     let headerText = header.isEmpty ? "" : header.joined(separator: "\n") + "\n\n"
     let isList = (try? Yams.compose(yaml: content))??.sequence != nil
     let body =

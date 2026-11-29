@@ -105,6 +105,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Remove `snippets convert`.
   - `nailgun snippets convert` is gone; snippet files are written as YAML, and `snippets fmt` formats them.
 
+  - [x] Quick-save should list groups/files in `~/.private/snippets/`.
+    - It only listed list files; group files with a `name` and a `snippets` list, e.g. `nesto.yaml` and `personal.yaml`, are now listed too, the snippet added to their list and the file formatted as `snippets fmt` does, comments kept.
+
 ### Herdr
 
 - [x] hyper+i feels sluggish. Try to make it faster. Are we doing silly things? Does caching make sense? Can we add an alert message once it is triggered, like `Querying agents…`?

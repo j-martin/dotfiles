@@ -159,11 +159,28 @@ import Testing
     #expect(SnippetWriter.newGroupFile(named: "?!", in: "/s") == nil)
   }
 
-  @Test func appendRefusesAGroupFile() throws {
+  @Test func appendAddsToAGroupFileKeepingItsComments() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: root) }
     try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
-    try "name: A\nsnippets: []\n".write(toFile: root + "/a.yaml", atomically: true, encoding: .utf8)
+    let path = root + "/a.yaml"
+    try "# Header\n\nname: A\nprefix: ''\nsnippets:\n  # First\n  - trigger: a\n    text: A\n".write(
+      toFile: path, atomically: true, encoding: .utf8)
+    try SnippetWriter.append(Snippet(text: "B", description: "Bee"), to: path)
+    let content = try String(contentsOfFile: path, encoding: .utf8)
+    #expect(content.hasPrefix("# Header\n\nname: A\n"))
+    #expect(content.contains("# First"))
+    let group = try SnippetLoader.loadFile(path: path).0
+    #expect(group.name == "A")
+    #expect(group.snippets.map(\.text) == ["A", "B"])
+    #expect(SnippetWriter.targetFiles(defaultFile: root + "/new.yaml") == [root + "/new.yaml", path])
+  }
+
+  @Test func appendRefusesAFileWithoutASnippetsList() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    try "name: A\nsnippets: x\n".write(toFile: root + "/a.yaml", atomically: true, encoding: .utf8)
     #expect(throws: SnippetWriter.WriteError.self) {
       try SnippetWriter.append(Snippet(text: "x"), to: root + "/a.yaml")
     }
