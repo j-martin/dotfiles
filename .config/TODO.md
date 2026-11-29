@@ -24,9 +24,5 @@ types:
 - [ ] can the agent view make it clear which machine it is on? Same thing about the pane idea.
 - [ ] on this machine, the zoom styling works, but not on my other machines.
 
-# Shell
-- [ ] sshr should open the session in the background. I do not need to have a live shell running. Check if the sessions is already running before trying to connect. Prompt to restart it if there is one.
-- [ ] add alias `ho` for hostname
-
 ## Clipboard
 - [ ] clipboard should also search snippets. The clipboard should take priority.
