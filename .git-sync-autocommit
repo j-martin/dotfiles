@@ -1,0 +1,2 @@
+# Paths `git sync` commits before syncing the dotfiles, see ~/bin/git-sync: files apps rewrite.
+.config/herdr-app/layouts/jm-main.json

@@ -1,5 +1,6 @@
 *
 !/mise.toml
+!/.git-sync-autocommit
 !/.config/
 !/.config/shell/
 !/.config/shell/**

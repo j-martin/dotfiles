@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# `git sync`: abort if there are uncommitted changes (submodules ignored),
+# `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
+# apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
 # pull, abort if unpushed commit titles contain `wip`, show unpushed changes, check them for secrets/machine specific paths
 # with a local ollama model, then with the $AGENT (claude or copilot) if it found nothing,
 # then confirm before pushing.
@@ -18,6 +19,31 @@ _clear() {
   else
     clear && printf '\e[3J'
   fi
+}
+
+# Commits the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, one per line, blank
+# lines and `#` comments ignored.
+_autocommit() {
+  local list path
+  local changed=()
+  list="$(git rev-parse --show-toplevel)/.git-sync-autocommit"
+  if [[ ! -f "$list" ]]; then
+    return 0
+  fi
+  while IFS= read -r path || [[ -n "$path" ]]; do
+    if [[ -z "$path" ]] || [[ "$path" == '#'* ]]; then
+      continue
+    fi
+    if [[ -n "$(git status --short -- ":(top)${path}")" ]]; then
+      changed+=(":(top)${path}")
+    fi
+  done < "$list"
+  if [[ ${#changed[@]} -eq 0 ]]; then
+    return 0
+  fi
+  git add -- "${changed[@]}"
+  git commit --quiet --message "sync, auto-commit ${changed[*]//:(top)/}" -- "${changed[@]}"
+  echo "Auto-committed: ${changed[*]//:(top)/}"
 }
 
 _abort_if_uncommitted() {
@@ -145,6 +171,7 @@ _check_leaks() {
 
 _main() {
   _clear
+  _autocommit
   _abort_if_uncommitted
 
   if ! git pull; then
