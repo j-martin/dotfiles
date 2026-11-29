@@ -162,7 +162,7 @@ final class Daemon {
     }
     switch command {
     case "pick":
-      showSnippets(store.library.snippets, placeholder: "Snippets", withoutGroup: false)
+      showSnippetTabs()
     case "pickGroup":
       pickGroup()
     case "pickEmoji":
@@ -288,29 +288,70 @@ final class Daemon {
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
               return nil
             }
-            let triggers = (snippet.shown ?? snippet.triggers).joined(separator: " ")
-            return PickerRow(
-              text: SnippetMatcher.label(snippet, withoutGroup: withoutGroup),
-              subText: triggers + "  " + SnippetMatcher.preview(snippet), id: index)
+            return Self.snippetRow(snippet, id: index, withoutGroup: withoutGroup)
           }
         },
         onChoose: { [weak self] row, _ in
-          guard let self, let row else {
-            return
-          }
-          self.resolve(snippets[row.id]) { text in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-              self.insert(text)
-            }
+          if let row {
+            self?.paste(snippets[row.id])
           }
         },
-        onCopy: { [weak self] row in
-          self?.resolve(snippets[row.id]) { text in
-            let rendered = SnippetMatcher.render(text, values: .current(clipboard: Pasteboard.text()))
-            let copied = rendered.text + rendered.trailing
-            Pasteboard.write(copied, record: true)
-            Output.alert("Copied: " + Picker.singleLine(copied, limit: 100))
+        onCopy: { [weak self] row in self?.copy(snippets[row.id]) }))
+  }
+
+  private static func snippetRow(_ snippet: Snippet, id: Int, withoutGroup: Bool) -> PickerRow {
+    let triggers = (snippet.shown ?? snippet.triggers).joined(separator: " ")
+    return PickerRow(
+      text: SnippetMatcher.label(snippet, withoutGroup: withoutGroup),
+      subText: triggers + "  " + SnippetMatcher.preview(snippet), id: id)
+  }
+
+  /// Pastes `snippet`, once its prompts are answered.
+  private func paste(_ snippet: Snippet) {
+    resolve(snippet) { [weak self] text in
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        self?.insert(text)
+      }
+    }
+  }
+
+  /// Copies `snippet` with its placeholders replaced, once its prompts are answered.
+  private func copy(_ snippet: Snippet) {
+    resolve(snippet) { text in
+      let rendered = SnippetMatcher.render(text, values: .current(clipboard: Pasteboard.text()))
+      let copied = rendered.text + rendered.trailing
+      Pasteboard.write(copied, record: true)
+      Output.alert("Copied: " + Picker.singleLine(copied, limit: 100))
+    }
+  }
+
+  /// Shows every snippet, with a tab per group above them, `All` first.
+  private func showSnippetTabs() {
+    let all = store.library.snippets
+    let tabs = SnippetMatcher.tabs(all)
+    var tab = SnippetMatcher.allTab
+    var snippets = all
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Snippets: ←/→ switch groups",
+        rows: { query in
+          snippets.enumerated().compactMap { index, snippet in
+            guard SnippetMatcher.matchesQuery(snippet, query: query) else {
+              return nil
+            }
+            return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab)
           }
+        },
+        onChoose: { [weak self] row, _ in
+          if let row {
+            self?.paste(snippets[row.id])
+          }
+        },
+        onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
+        tabs: tabs,
+        onTab: { index in
+          tab = tabs[index]
+          snippets = SnippetMatcher.inTab(all, tab: tab)
         }))
   }
 

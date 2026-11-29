@@ -86,4 +86,5 @@ This is a list of features and tasks I want Claude or Copilot to do.
 
 ### Snippets
 
-- [ ] The snippet picker should show the groups on top; the default is `All`. We can switch groups with the left and right arrow keys.
+- [x] The snippet picker should show the groups on top; the default is `All`. We can switch groups with the left and right arrow keys.
+  - `snippets.pick` shows a tab per group above the rows, `All` first; ←/→ switch them, wrapping around, and a click picks one. Any picker can have tabs (`PickerRequest.tabs`).

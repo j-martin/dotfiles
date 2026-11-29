@@ -33,6 +33,10 @@ struct PickerRequest {
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a large image of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
   var preview: ((PickerRow) -> NSImage?)? = nil
+  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys or a click.
+  var tabs: [String] = []
+  /// Called with the index of the tab switched to, before the rows are read again.
+  var onTab: ((Int) -> Void)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -80,6 +84,12 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let messageLabel = NSTextField(wrappingLabelWithString: "")
   private let table = NSTableView()
   private let scroll = NSScrollView()
+  private let tabsHeight: CGFloat = 30
+  private let tabScroll = NSScrollView()
+  private let tabStack = NSStackView()
+  private var tabButtons: [NSButton] = []
+  private var tabIndex = 0
+  private var tabScrollHeight: NSLayoutConstraint!
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
   private var closing = false
@@ -144,7 +154,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
 
     setUpPreviewPanel()
 
-    for view in [field, messageLabel, scroll] as [NSView] {
+    tabStack.orientation = .horizontal
+    tabStack.spacing = 4
+    tabStack.translatesAutoresizingMaskIntoConstraints = false
+    tabScroll.documentView = tabStack
+    tabScroll.drawsBackground = false
+    tabScroll.hasHorizontalScroller = false
+    tabScroll.hasVerticalScroller = false
+    tabScrollHeight = tabScroll.heightAnchor.constraint(equalToConstant: 0)
+
+    for view in [field, messageLabel, tabScroll, scroll] as [NSView] {
       view.translatesAutoresizingMaskIntoConstraints = false
       background.addSubview(view)
     }
@@ -155,7 +174,14 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       messageLabel.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 6),
       messageLabel.leadingAnchor.constraint(equalTo: field.leadingAnchor),
       messageLabel.trailingAnchor.constraint(equalTo: field.trailingAnchor),
-      scroll.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 6),
+      tabScroll.topAnchor.constraint(equalTo: messageLabel.bottomAnchor, constant: 6),
+      tabScroll.leadingAnchor.constraint(equalTo: field.leadingAnchor, constant: -4),
+      tabScroll.trailingAnchor.constraint(equalTo: field.trailingAnchor),
+      tabScrollHeight,
+      tabStack.leadingAnchor.constraint(equalTo: tabScroll.contentView.leadingAnchor),
+      tabStack.topAnchor.constraint(equalTo: tabScroll.contentView.topAnchor),
+      tabStack.bottomAnchor.constraint(equalTo: tabScroll.contentView.bottomAnchor, constant: -6),
+      scroll.topAnchor.constraint(equalTo: tabScroll.bottomAnchor),
       scroll.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 6),
       scroll.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -6),
       scroll.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -6),
@@ -212,6 +238,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     field.placeholderString = request.placeholder
     messageLabel.stringValue = request.message ?? ""
     messageLabel.isHidden = request.message == nil
+    showTabs(request.tabs)
     position()
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
@@ -225,10 +252,53 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       return
     }
     let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
-    let height = 62 + messageHeight + CGFloat(maxVisibleRows) * rowHeight
+    let height = 62 + messageHeight + tabScrollHeight.constant + CGFloat(maxVisibleRows) * rowHeight
     panel.setFrame(
       NSRect(x: frame.midX - width / 2, y: frame.minY + frame.height * 0.72 - height, width: width, height: height),
       display: true)
+  }
+
+  private func showTabs(_ tabs: [String]) {
+    for button in tabButtons {
+      button.removeFromSuperview()
+    }
+    tabButtons = tabs.enumerated().map { index, title in
+      let button = NSButton(title: title, target: self, action: #selector(clickTab(_:)))
+      button.bezelStyle = .recessed
+      button.setButtonType(.pushOnPushOff)
+      button.showsBorderOnlyWhileMouseInside = true
+      button.refusesFirstResponder = true
+      button.tag = index
+      tabStack.addArrangedSubview(button)
+      return button
+    }
+    tabScroll.isHidden = tabs.isEmpty
+    tabScrollHeight.constant = tabs.isEmpty ? 0 : tabsHeight
+    selectTab(0)
+  }
+
+  private func selectTab(_ index: Int) {
+    tabIndex = index
+    for button in tabButtons {
+      button.state = button.tag == index ? .on : .off
+      button.showsBorderOnlyWhileMouseInside = button.tag != index
+    }
+    guard index < tabButtons.count else {
+      return
+    }
+    tabStack.layoutSubtreeIfNeeded()
+    tabButtons[index].scrollToVisible(tabButtons[index].bounds)
+  }
+
+  private func switchTab(to index: Int) {
+    selectTab(index)
+    request?.onTab?(index)
+    update()
+  }
+
+  @objc private func clickTab(_ sender: NSButton) {
+    switchTab(to: sender.tag)
+    panel.makeFirstResponder(field)
   }
 
   private func update() {
@@ -375,6 +445,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
+    case #selector(NSResponder.moveLeft(_:)) where !tabButtons.isEmpty:
+      switchTab(to: PickerTabs.index(tabIndex, movedBy: -1, count: tabButtons.count))
+    case #selector(NSResponder.moveRight(_:)) where !tabButtons.isEmpty:
+      switchTab(to: PickerTabs.index(tabIndex, movedBy: 1, count: tabButtons.count))
     case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
     case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): choose()

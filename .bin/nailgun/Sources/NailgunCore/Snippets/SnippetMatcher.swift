@@ -205,6 +205,19 @@ public enum SnippetMatcher {
     return result
   }
 
+  /// Name of the snippet picker's first tab, listing every group's snippets.
+  public static let allTab = "All"
+
+  /// Returns the tabs of the snippet picker: `allTab`, then the groups of `snippets` in order of first appearance.
+  public static func tabs(_ snippets: [Snippet]) -> [String] {
+    return [allTab] + groups(snippets).map(\.name)
+  }
+
+  /// Returns the snippets listed by the picker tab named `tab`: all of them for `allTab`, else its group's.
+  public static func inTab(_ snippets: [Snippet], tab: String) -> [Snippet] {
+    return tab == allTab ? snippets : inGroup(snippets, name: tab)
+  }
+
   /// Returns the snippets of the group named `name`, the ones without a group for `ungrouped`.
   public static func inGroup(_ snippets: [Snippet], name: String) -> [Snippet] {
     return snippets.filter { ($0.group ?? ungrouped) == name }

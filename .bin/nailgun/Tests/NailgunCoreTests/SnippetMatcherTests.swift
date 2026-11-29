@@ -297,6 +297,17 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.inGroup(list, name: SnippetMatcher.ungrouped).map(\.text) == ["b"])
   }
 
+  @Test func tabsStartWithAllThenTheGroups() {
+    let list = [Snippet(text: "a", group: "GitHub"), Snippet(text: "b"), Snippet(text: "c", group: "Email")]
+    #expect(SnippetMatcher.tabs(list) == ["All", "GitHub", SnippetMatcher.ungrouped, "Email"])
+  }
+
+  @Test func inTabListsEverySnippetForAllAndTheGroupsOtherwise() {
+    let list = [Snippet(text: "a", group: "GitHub"), Snippet(text: "b"), Snippet(text: "c", group: "GitHub")]
+    #expect(SnippetMatcher.inTab(list, tab: SnippetMatcher.allTab).map(\.text) == ["a", "b", "c"])
+    #expect(SnippetMatcher.inTab(list, tab: "GitHub").map(\.text) == ["a", "c"])
+  }
+
   @Test func groupMatchesQueryMatchesEveryWordIgnoringCase() {
     let group = SnippetGroupSummary(name: "GitHub - Team - nestoca", count: 1, keywords: ["gh"])
     #expect(SnippetMatcher.groupMatchesQuery(group, query: "gh team"))
