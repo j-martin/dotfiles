@@ -63,7 +63,8 @@ _show_unpushed() {
 
 _leak_prompt() {
   cat << 'EOF'
-You are a security reviewer. Below is a git diff about to be pushed to a public repository.
+You are a security reviewer. The input is a git diff about to be pushed to a public repository.
+It only contains the file headers and the added lines.
 Only consider added lines (starting with "+", excluding "+++" file headers).
 Report:
 - type "secret": API keys, tokens, passwords, private keys, credentials, auth headers, connection strings with credentials.
@@ -71,8 +72,6 @@ Report:
 Do NOT report placeholders, environment variable references ($HOME, $PATH, ~/...), example values, or other system paths (/usr/bin, /opt/homebrew, /tmp, /etc).
 Reply ONLY with JSON: {"findings": [{"type": "secret"|"path", "file": "...", "value": "<exact offending text>", "reason": "..."}]}
 Use an empty findings array when there is nothing to report.
-
-Diff:
 EOF
 }
 
@@ -91,22 +90,30 @@ _leak_findings() {
 }
 
 # Reviewer is `ollama` or an $AGENT value as in ~/.config/shell/functions/agents (`claude`, else copilot).
+# The diff goes through stdin since it can exceed the max argument size.
 _leak_run() {
-  local reviewer="$1" input="$2"
+  local reviewer="$1" diff="$2"
+  local prompt
+  prompt="$(_leak_prompt)"
   case "$reviewer" in
-    ollama) ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$input" ;;
-    claude) command claude -p "$input" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text ;;
-    *) command copilot -p "$input" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions ;;
+    ollama) ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff" ;;
+    claude) command claude -p "$prompt" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text <<< "$diff" ;;
+    *) command copilot -p "$prompt" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions <<< "$diff" ;;
   esac
+}
+
+# Only file headers and added lines, removed lines cannot leak anything.
+_leak_diff() {
+  git --no-pager diff -U0 '@{upstream}' | grep --extended-regexp '^(diff --git|\+)' || true
 }
 
 # Returns 1 and prints the findings when leaks are found, exits when the check cannot run.
 _leak_check_with() {
-  local reviewer="$1" name="$2" input="$3"
+  local reviewer="$1" name="$2" diff="$3"
   local result findings
 
   echo "Checking diff for secrets and machine specific paths with $name..."
-  if ! result="$(_leak_run "$reviewer" "$input")"; then
+  if ! result="$(_leak_run "$reviewer" "$diff")"; then
     echo "Leak check failed to run ($name)." >&2
     exit 1
   fi
@@ -125,11 +132,11 @@ _leak_check_with() {
 # Gemma first; when it finds nothing, double check with the $AGENT using the same prompt.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
-  local input
-  input="$(_leak_prompt)"$'\n'"$(git --no-pager diff -U0 '@{upstream}')"
+  local diff
+  diff="$(_leak_diff)"
 
-  if ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$input" \
-    || ! _leak_check_with "$agent" "$agent ($_LEAK_AGENT_MODEL)" "$input"; then
+  if ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$diff" \
+    || ! _leak_check_with "$agent" "$agent ($_LEAK_AGENT_MODEL)" "$diff"; then
     echo 'Aborting.' >&2
     exit 1
   fi
