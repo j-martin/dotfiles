@@ -18,6 +18,8 @@
 
 # Herdr
 
+- [x] Either with Herdr or a shell function, allow opening a reverse SSH connection, so I can SSH from A to B, then B can open an SSH shell on A.
+  - Herdr has no reverse connection (`hc machine add` only goes A -> B). `sshr <host> [port] [ssh options...]` (`_ssh_reverse`): opens a shell on B with `-R <port>:localhost:22` (2222 by default) and prints the `ssh -p <port> <user>@localhost` to run on B. A needs Remote Login on (it warns when nothing listens on port 22) and B's key in A's `authorized_keys`, or `-A` to forward A's agent.
 - [x] I am looking for a way to track the history of the notifications (needs you). Does Herdr do that by default? Can we write those to a file?
   - Herdr keeps none: its notifications are transient toasts. nailgun's `HerdrNotificationsModule` follows `hc events --json` and appends each agent turning `blocked` (needs you) or `done` to `~/.local/share/nailgun/herdr-notifications.jsonl` (date, status, terminal, title, folder; trimmed to 1,000 lines at start once over 2,000). The `herdr.notifications` action lists them latest first, Enter focusing the agent.
 

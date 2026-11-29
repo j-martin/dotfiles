@@ -106,12 +106,12 @@
                   },
                   "background": "background",
                   "border": {
-                    "width": 1,
-                    "color": "border"
+                    "width": 2,
+                    "color": "#d8be8780"
                   },
                   "focus": {
-                    "width": 1,
-                    "color": "accent"
+                    "width": 2,
+                    "color": "#d8be8780"
                   },
                   "radius": 10,
                   "gap": 8,
