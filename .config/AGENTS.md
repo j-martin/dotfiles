@@ -57,6 +57,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - fuzzy ==> `_fzf` functions
 - Scripts file names should start with the component/system they are related to and then what they do.
 - Use `kebab-case` in filenames.
+- If I ask for an alias and it is not a simple one liner, then it should be a function.
 - Avoid `.sh`
 - Always use the `#!/usr/bin/env bash`
 - Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be ran and `mise run lint` (`shellcheck`) must pass. Vendor code as git submodules: they are excluded from `fmt` and `lint`.
