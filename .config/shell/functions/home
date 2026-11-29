@@ -175,9 +175,16 @@ _home_todo_add() {
     printf -- '- [ ] %s\n' "${task}" >> "$HOME/${file}"
   fi
   component="${type%%, *}"
-  subject="add TODO: ${task}"
+  subject="add TODO: "
   if [[ "${type}" == *', '* ]]; then
-    subject="add ${type#*, } TODO: ${task}"
+    subject="add ${type#*, } TODO: "
+  fi
+  # The whole task is in the TODO.md: the commit title keeps git's 72 characters, cut with an ellipsis.
+  local room=$((72 - ${#component} - 2 - ${#subject}))
+  if [[ ${#task} -gt ${room} ]]; then
+    subject+="${task:0:$((room - 1))}…"
+  else
+    subject+="${task}"
   fi
   (cd "$HOME" && _home_git commit --quiet --message "${component}, ${subject}" -- "${file}") || return 1
   _info "Added to ${file}${header:+ under ${header}}: ${task}"
