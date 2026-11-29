@@ -1,3 +1,11 @@
+---
+# Change types `htodo` offers, most common first, and the header of their section here.
+types:
+  herdr: '# Herdr'
+  shell: '# Shell'
+  emacs: '# Emacs'
+  git: '# Git'
+---
 - [ ] herdr, is there a way to add a badge with the machine name on each pane?
 - [ ] herdr, jm-move is broken if a remote machine is unreachable. It should just ignore those.
 - [ ] Move the _ssh_allow_password and rollback out of .setup/setup and into .config/shell
