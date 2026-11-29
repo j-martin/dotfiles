@@ -10,6 +10,13 @@ struct PickerRow {
   var icon: NSImage? = nil
 }
 
+/// What the overlay beside the picker shows for the highlighted row.
+enum PickerPreview {
+  case image(NSImage)
+  /// A text, e.g. a multiline clip, wrapped and cut to fit.
+  case text(String)
+}
+
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
   var placeholder: String
@@ -31,8 +38,8 @@ struct PickerRequest {
   var onDelete: ((PickerRow) -> Void)? = nil
   /// Called with the highlighted row on command + S, once the picker is closed.
   var onSave: ((PickerRow) -> Void)? = nil
-  /// Returns a large image of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
-  var preview: ((PickerRow) -> NSImage?)? = nil
+  /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
+  var preview: ((PickerRow) -> PickerPreview?)? = nil
   /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys or a click.
   var tabs: [String] = []
   /// Called with the index of the tab switched to, before the rows are read again.
@@ -71,11 +78,14 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   static let shared = Picker()
 
   private let width: CGFloat = 720
-  private let previewMaxImageSize = CGSize(width: 480, height: 480)
+  private let previewMaxSize = CGSize(width: 480, height: 480)
+  /// Characters of a text preview measured and shown, more than fit `previewMaxSize`, so a huge clip stays fast.
+  private let previewMaxCharacters = 4000
   private let previewPadding: CGFloat = 10
   private let previewGap: CGFloat = 8
   private let previewPanel: NSPanel
   private let previewView = NSImageView()
+  private let previewText = NSTextField(wrappingLabelWithString: "")
   private let maxVisibleRows = 10
   private let rowHeight: CGFloat = 44
 
@@ -205,15 +215,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     background.layer?.cornerRadius = 12
     background.layer?.masksToBounds = true
     previewPanel.contentView = background
-    previewView.imageScaling = .scaleProportionallyDown
-    previewView.translatesAutoresizingMaskIntoConstraints = false
-    background.addSubview(previewView)
-    NSLayoutConstraint.activate([
-      previewView.topAnchor.constraint(equalTo: background.topAnchor, constant: previewPadding),
-      previewView.bottomAnchor.constraint(equalTo: background.bottomAnchor, constant: -previewPadding),
-      previewView.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: previewPadding),
-      previewView.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -previewPadding),
-    ])
+    previewView.imageScaling = .scaleProportionallyUpOrDown
+    previewText.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    previewText.textColor = .labelColor
+    previewText.lineBreakMode = .byCharWrapping
+    previewText.cell?.truncatesLastVisibleLine = true
+    // Sized by frame: with constraints, the views' intrinsic size, e.g. a large image's, would resize the panel.
+    for view in [previewView, previewText] as [NSView] {
+      view.autoresizingMask = [.width, .height]
+      background.addSubview(view)
+    }
   }
 
   /// Placeholder of the request shown, nil when the picker is closed.
@@ -312,25 +323,52 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   private func updatePreview() {
-    let image = request?.preview.flatMap { preview in highlighted.flatMap(preview) }
+    let preview = request?.preview.flatMap { preview in highlighted.flatMap(preview) }
     let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
-    guard let image,
+    guard let preview, let size = previewSize(preview, screen: screen),
       let frame = PreviewPlacement.frame(
-        picker: panel.frame, imageSize: image.size, screen: screen, maxImageSize: previewMaxImageSize,
-        padding: previewPadding, gap: previewGap)
+        picker: panel.frame, imageSize: size, screen: screen, maxImageSize: previewMaxSize, padding: previewPadding,
+        gap: previewGap)
     else {
       hidePreview()
       return
     }
-    previewView.image = image
-    previewPanel.setFrame(frame, display: true)
+    previewPanel.setFrame(frame, display: false)
+    let content = NSRect(origin: .zero, size: frame.size).insetBy(dx: previewPadding, dy: previewPadding)
+    previewView.frame = content
+    previewText.frame = content
+    previewPanel.display()
     if previewPanel.parent == nil {
       panel.addChildWindow(previewPanel, ordered: .above)
     }
   }
 
+  /// Returns the size of `preview`'s content, before scaling: an image's, or a text's wrapped to fit beside the picker,
+  /// cut to the overlay's height. Also shows it in its view.
+  private func previewSize(_ preview: PickerPreview, screen: NSRect) -> CGSize? {
+    switch preview {
+    case .image(let image):
+      previewView.image = image
+      previewView.isHidden = false
+      previewText.isHidden = true
+      return image.size
+    case .text(let text):
+      let width = PreviewPlacement.maxContentWidth(
+        picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
+      previewText.stringValue = String(text.prefix(previewMaxCharacters))
+      previewView.isHidden = true
+      previewText.isHidden = false
+      guard let cell = previewText.cell, width >= 1 else {
+        return nil
+      }
+      let fitting = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
+      return CGSize(width: min(width, ceil(fitting.width)), height: min(previewMaxSize.height, ceil(fitting.height)))
+    }
+  }
+
   private func hidePreview() {
     previewView.image = nil
+    previewText.stringValue = ""
     panel.removeChildWindow(previewPanel)
     previewPanel.orderOut(nil)
   }

@@ -34,6 +34,15 @@ import Testing
       frame(CGSize(width: 100, height: 400), picker: CGRect(x: 540, y: 1000, width: 720, height: 100))?.maxY == 1100)
   }
 
+  @Test func maxContentWidthIsTheRoomRightOfThePickerUpToTheMaximum() {
+    #expect(
+      PreviewPlacement.maxContentWidth(picker: picker, screen: screen, maxWidth: 480, padding: 10, gap: 8) == 480)
+    #expect(
+      PreviewPlacement.maxContentWidth(
+        picker: CGRect(x: 1300, y: 300, width: 300, height: 500), screen: screen, maxWidth: 480, padding: 10, gap: 8)
+        == 172)
+  }
+
   @Test func skipsAnEmptyImageOrNoRoom() {
     #expect(frame(CGSize(width: 0, height: 10)) == nil)
     #expect(frame(CGSize(width: 10, height: 10), picker: CGRect(x: 1000, y: 300, width: 790, height: 500)) == nil)

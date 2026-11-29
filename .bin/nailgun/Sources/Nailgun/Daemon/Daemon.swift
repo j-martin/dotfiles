@@ -445,7 +445,11 @@ final class Daemon {
           self.add(text: entries[row.id].text, source: "clipboard")
         },
         preview: { row in
-          return entries[row.id].image.flatMap { NSImage(contentsOfFile: $0) }
+          let entry = entries[row.id]
+          if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
+            return .image(image)
+          }
+          return entry.isText && !entry.redacted && entry.text.contains("\n") ? .text(entry.text) : nil
         },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) }))
