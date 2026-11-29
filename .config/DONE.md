@@ -17,9 +17,7 @@
 - [x] `hto` should ignore the push hooks.
   - Its push runs with `--no-verify`; the TODO commit itself still runs the commit hooks.
 - [x] `hto`: merge the nailgun TODOs into this file.
-  - The nailgun tasks and types moved to a `# Nailgun` section of `.config/TODO.md` (`## Clipboard`- [x] The clipboard picker should also search the snippets, the clipboard taking priority.
-  - In its All tab, once a query is typed, the matching snippets follow the matching clips, labeled `<group> - <name>`; Enter pastes and ⌘C copies them, fn⌫ and ⌘S only act on clips.
-, `## Snippets`… as types `nailgun, clipboard`…); `.nailgun/TODO.md` keeps the empty placeholder. The two `test` tasks from trying `hto` were dropped.
+  - The nailgun tasks and types moved to a `# Nailgun` section of `.config/TODO.md` (`## Clipboard`, `## Snippets`… as types `nailgun, clipboard`…); `.nailgun/TODO.md` keeps the empty placeholder. The two `test` tasks from trying `hto` were dropped.
 - [x] `gp`, `ghpr`, etc.: prompt to reformat or reword the commits before pushing. Allow pushing to master, but prompt for confirmation.
   - `__git_push`, moved to `functions/git` and behind `gp`, `gpp`, `gpfl` and so `ghpr`/`ghbp`, asks `Push to master?` instead of refusing, then, when commits are not on `origin/HEAD`, offers to reword them with `_agent_enhance_commit_messages` (`gcae`) before pushing.
 - [x] Check if I have an alias to pick a file with fzf and give me its absolute path.
@@ -202,5 +200,7 @@
 
 ### Clipboard
 
+- [x] The clipboard picker should also search the snippets, the clipboard taking priority.
+  - In its All tab, once a query is typed, the matching snippets follow the matching clips, labeled `<group> - <name>`; Enter pastes and ⌘C copies them, fn⌫ and ⌘S only act on clips.
 - [x] When a new item gets into the clipboard, show an alert with its first line (make it clear if it is multiline).
   - Each new copy shows `Copied: <first line>`, cut at 80 characters, with `(+N more lines)` for a multiline text; images and files show their description, secrets `Copied a secret, not recorded`. nailgun's own copies, e.g. ⌘C in a picker, keep their own alert (`Pasteboard.ownChangeCount`), and transient ones, e.g. the clipboard restored after a snippet, are not recorded so not shown.
