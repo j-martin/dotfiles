@@ -45,7 +45,14 @@ import Testing
 
   @Test func contentLinksToTheURL() {
     #expect(
-      ObsidianDraft.content(title: "A [b]", url: "https://e.com/a b)") == "[A \\[b\\]](https://e.com/a%20b%29)\\n\\n")
+      ObsidianDraft.content(title: "A [b]", url: "https://e.com/a b)") == "[A \\[b\\]](https://e.com/a%20b%29)\n\n")
+  }
+
+  @Test func newNoteURLEncodesEveryValueAndDropsTheExtension() {
+    let url = ObsidianDraft.newNoteURL(vault: "Work", path: "Message Drafts/a+b & c.md", content: "[x](y)\n\n")
+    #expect(
+      url?.absoluteString
+        == "obsidian://new?vault=Work&file=Message%20Drafts%2Fa%2Bb%20%26%20c&content=%5Bx%5D%28y%29%0A%0A")
   }
 
   @Test func contentIsEmptyWithoutAURL() {

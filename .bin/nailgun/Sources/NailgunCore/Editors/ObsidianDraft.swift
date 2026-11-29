@@ -30,13 +30,25 @@ public enum ObsidianDraft {
     return formatter.string(from: time) + " - " + clean + ".md"
   }
 
-  /// Returns the initial note content, a markdown link to `url` when there is one. Newlines are escaped as the
-  /// Obsidian CLI expects them.
+  /// Returns the initial note content, a markdown link to `url` when there is one.
   public static func content(title: String?, url: String?) -> String {
     guard let title, let url else {
       return ""
     }
-    return Markdown.link(title: title, url: url) + "\\n\\n"
+    return Markdown.link(title: title, url: url) + "\n\n"
+  }
+
+  /// Characters kept as is in the values of an Obsidian URL; Obsidian reads `+` as a space.
+  private static let urlValueCharacters = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+
+  /// Returns the `obsidian://new` URL creating and opening the note at `path` of `vault` with `content`, the `.md`
+  /// extension left to Obsidian.
+  public static func newNoteURL(vault: String, path: String, content: String) -> URL? {
+    let file = path.hasSuffix(".md") ? String(path.dropLast(3)) : path
+    let query = [("vault", vault), ("file", file), ("content", content)].map { name, value in
+      name + "=" + (value.addingPercentEncoding(withAllowedCharacters: urlValueCharacters) ?? "")
+    }
+    return URL(string: "obsidian://new?" + query.joined(separator: "&"))
   }
 }
 
