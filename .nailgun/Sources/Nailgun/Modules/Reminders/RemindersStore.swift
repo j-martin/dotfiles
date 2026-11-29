@@ -37,6 +37,15 @@ enum RemindersStore {
     }
   }
 
+  /// Resets the Reminders approval of `bundleID`, so a stale one from an earlier signature stops denying access, then
+  /// asks for it again and calls `completion`.
+  static func resetAccess(bundleID: String, completion: @escaping (Result<Void, Error>) -> Void) {
+    run(completion) {
+      try Shell.run("tccutil", ["reset", "Reminders", bundleID])
+      _ = try RemindersCommand.authorizedStore()
+    }
+  }
+
   private static func run<T>(_ completion: @escaping (Result<T, Error>) -> Void, _ work: @escaping () throws -> T) {
     queue.async {
       let result = Result { try work() }
