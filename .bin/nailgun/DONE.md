@@ -99,6 +99,8 @@
 
 ### Snippets
 
+- [x] Snippet YAML format: run the formatter async on load.
+  - Every load formats the snippet files like `nailgun snippets fmt` on a background queue (`SnippetFormatter.formatFiles`), logging each file rewritten; a rewritten file reloads the snippets once, then is left alone.
 - [x] The snippet picker should show the groups on top; the default is `All`. We can switch groups with the left and right arrow keys.
   - `snippets.pick` shows a tab per group above the rows, `All` first; ←/→ switch them, wrapping around, and a click picks one. Any picker can have tabs (`PickerRequest.tabs`).
   - [x] I want a hotkey to fuzzy-find the group once I am in the hyper+5 picker.

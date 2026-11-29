@@ -25,33 +25,16 @@ enum SnippetsCommand {
     let check = arguments.contains("--check")
     var files = arguments.filter { $0 != "--check" }.map(Paths.expand)
     if files.isEmpty {
-      files = config.directories.flatMap { directory in
-        SnippetLoader.files(in: directory).filter { $0.hasSuffix(".yaml") || $0.hasSuffix(".yml") }
-          .map { (directory as NSString).appendingPathComponent($0) }
-      }
+      files = SnippetFormatter.yamlFiles(in: config.directories)
     }
-    var changed: [String] = []
-    var failed = false
-    for file in files {
-      do {
-        let content = try String(contentsOfFile: file, encoding: .utf8)
-        let formatted = try SnippetFormatter.format(content, source: file)
-        if formatted == content {
-          continue
-        }
-        changed.append(file)
-        if !check {
-          try formatted.write(toFile: file, atomically: true, encoding: .utf8)
-        }
-      } catch {
-        failed = true
-        FileHandle.standardError.write(Data("\(file): \(error)\n".utf8))
-      }
+    let result = SnippetFormatter.formatFiles(files, checkOnly: check)
+    for failure in result.failures {
+      FileHandle.standardError.write(Data((failure + "\n").utf8))
     }
-    for file in changed {
+    for file in result.changed {
       print((check ? "Not formatted: " : "Formatted: ") + (file as NSString).abbreviatingWithTildeInPath)
     }
-    if failed || (check && !changed.isEmpty) {
+    if !result.failures.isEmpty || (check && !result.changed.isEmpty) {
       exit(1)
     }
   }

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import NailgunCore
@@ -67,5 +68,21 @@ import Testing
   @Test func keepsEmptyLists() throws {
     let content = "name: Code\naliases: []\nsnippets: []\n"
     #expect(try SnippetFormatter.format(content, source: "code.yaml") == content)
+  }
+
+  @Test func formatFilesRewritesOnlyTheFilesNotFormatted() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
+    try "- {trigger: a, text: A}\n".write(toFile: root + "/messy.yaml", atomically: true, encoding: .utf8)
+    try "- trigger: b\n  text: B\n".write(toFile: root + "/clean.yaml", atomically: true, encoding: .utf8)
+    try "- [unclosed\n".write(toFile: root + "/broken.yaml", atomically: true, encoding: .utf8)
+    let files = SnippetFormatter.yamlFiles(in: [root])
+    #expect(SnippetFormatter.formatFiles(files, checkOnly: true).changed == [root + "/messy.yaml"])
+    let result = SnippetFormatter.formatFiles(files)
+    #expect(result.changed == [root + "/messy.yaml"])
+    #expect(result.failures.count == 1 && result.failures[0].hasPrefix(root + "/broken.yaml"))
+    #expect(try String(contentsOfFile: root + "/messy.yaml", encoding: .utf8) == "- trigger: a\n  text: A\n")
+    #expect(SnippetFormatter.formatFiles(files).changed.isEmpty)
   }
 }

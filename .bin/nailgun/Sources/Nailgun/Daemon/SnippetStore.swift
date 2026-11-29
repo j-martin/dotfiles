@@ -7,6 +7,7 @@ final class SnippetStore {
   private(set) var config = SnippetsConfig()
   private(set) var library = SnippetLibrary(snippets: [])
   private var watcher: FileWatcher?
+  private var formatting = false
   /// Called on the main queue after every reload.
   var onReload: (() -> Void)?
 
@@ -34,7 +35,30 @@ final class SnippetStore {
     Output.log("Loaded \(library.snippets.count) snippets", logger: "snippets")
     writeVocabulary()
     watch()
+    formatFiles()
     onReload?()
+  }
+
+  /// Formats the snippet files like `nailgun snippets fmt`, in the background; a rewritten file reloads the snippets,
+  /// then is left alone as it is formatted.
+  private func formatFiles() {
+    guard !formatting else {
+      return
+    }
+    formatting = true
+    let files = SnippetFormatter.yamlFiles(in: config.directories)
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let result = SnippetFormatter.formatFiles(files)
+      DispatchQueue.main.async {
+        self?.formatting = false
+        for file in result.changed {
+          Output.log("Formatted " + (file as NSString).abbreviatingWithTildeInPath, logger: "snippets")
+        }
+        for failure in result.failures {
+          Output.log("Could not format " + failure, level: "warning", logger: "snippets")
+        }
+      }
+    }
   }
 
   private func watch() {
