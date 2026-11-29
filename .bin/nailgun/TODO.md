@@ -12,7 +12,8 @@
   - [x] `mdfind` → Spotlight in-process: the synchronous `MDQuery` API, since `AppSwitcher.path(of:)` returns at once.
   - [x] `open -a` → `NSWorkspace.openApplication`, the app found like `AppSwitcher`.
   - [x] `git branch`/`git rev-parse` → read `.git` (`GitRepository`, worktrees included).
-  - [ ] `herdr-app`/`hc` → Herdr's socket.
+  - [x] `herdr-app`/`hc` → Herdr's socket.
+    - `herdr-app ls`, `status` and `do` go through `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`), one JSON line each way, about 0.2 ms instead of 7 ms. `hc` stays a CLI: its protocol is binary framed.
   - [ ] `gh` → GitHub's HTTP API.
   - [ ] `obsidian create` → the `obsidian://new` URL.
   - [ ] `emacsclient` → the Emacs server socket.
