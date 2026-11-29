@@ -145,10 +145,8 @@ _agent_run() {
   shift
   local cmd=()
   if [[ "$tool" == 'local' ]]; then
-    _info "Starting Claude Code on Ollama with ${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"
-    # Claude Code does not know Ollama's models, so it is told the context Ollama serves them with.
-    cmd=(env "CLAUDE_CODE_MAX_CONTEXT_TOKENS=${LOCAL_AGENT_CONTEXT:-32768}"
-      ollama launch claude --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
+    _info "Starting OpenCode on Ollama with ${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"
+    cmd=(ollama launch opencode --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
@@ -245,7 +243,7 @@ _agent_tool() {
 }
 
 # Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
-# the editor, e.g. to draft a document with the agent. Prompts for the agent to use: Local (Claude Code on Ollama with
+# the editor, e.g. to draft a document with the agent. Prompts for the agent to use: Local (OpenCode on Ollama with
 # `$LOCAL_AGENT_MODEL`), Claude or Copilot. Arguments go to the agent.
 _agent_scratch() {
   local tool dir file
