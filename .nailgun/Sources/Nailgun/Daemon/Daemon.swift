@@ -22,6 +22,20 @@ final class Daemon {
   /// being the JSON command, e.g. `{"command":"action","name":"cheatsheet"}`.
   static let commandNotification = Notification.Name("dev.nailgun.command")
 
+  /// Posts `command` to the running daemon, like `nailgun send`.
+  static func post(_ command: [String: Any]) {
+    guard let data = try? JSONSerialization.data(withJSONObject: command) else {
+      return
+    }
+    DistributedNotificationCenter.default().postNotificationName(
+      commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil, deliverImmediately: true)
+  }
+
+  /// Asks the running daemon to run the action `name` with `arguments`, like `nailgun action`.
+  static func postAction(_ name: String, arguments: [Any] = []) {
+    post(["command": "action", "name": name, "args": arguments])
+  }
+
   private let standalone: Bool
   private var commandObserver: NSObjectProtocol?
 
@@ -865,6 +879,7 @@ final class Daemon {
       ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
       ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
+      ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
     ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {
