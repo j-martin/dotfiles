@@ -19,7 +19,6 @@ types:
 
 # Herdr
 - [ ] the `da` alias may not open the session on the local machine. Confirm my theory before going too far. DO NOT DO THIS TASK ON ANOTHER MACHINE than jmbp2416
-- [ ] / shell, instead of showing the branch in the prompt, show it in the tab title bar. If possible clicking on the item, should copy the branch name to my clipboard
 - [ ] add a cleanup keyboard shortcut (probably off jm-move and rename that module) to go thorugh all zsh sessions and prompt to close them one by one after showing them up.
 
 # Shell

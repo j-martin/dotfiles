@@ -43,6 +43,8 @@
 
 # Herdr
 
+- [x] / shell, instead of showing the branch in the prompt, show it in the tab title bar. If possible clicking on the item, should copy the branch name to my clipboard
+  - The `jm-pane` header shows the branch as a pill; a click copies it. The prompt drops it inside Herdr only (`_herdr_prompt`).
 - [x] Can the agent view make it clear which machine it is on? Same thing about the pane idea.
   - The shipped `agents` list already names the machine, small and dimmed, on the rows of agents on another machine; kept as is rather than forked into a `jm-agents` mod. The pane badge (`jm-pane`) covers panes.
 - [x] On this machine the zoom styling works, but not on my other machines.
