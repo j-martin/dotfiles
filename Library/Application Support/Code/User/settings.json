@@ -79,16 +79,6 @@
       ]
     },
     {
-      "before": ["<leader>", "o", "i"],
-      "after": [],
-      "commands": [
-        {
-          "command": "open-with.open",
-          "args": ["/Users/jm/.bin/iterm-open.sh '{dir}'"]
-        }
-      ]
-    },
-    {
       "before": ["<leader>", "<space>"],
       "after": [],
       "commands": [
