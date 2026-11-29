@@ -16,7 +16,8 @@
   - [ ] `gh` → GitHub's HTTP API.
   - [ ] `obsidian create` → the `obsidian://new` URL.
   - [ ] `emacsclient` → the Emacs server socket.
-  - [ ] Read `RIC_IGNORED_REPOSITORIES` from the private config instead of the login shell.
+  - [x] Read `RIC_IGNORED_REPOSITORIES` from the private config instead of the login shell.
+    - The `githubIgnoredRepositories` setting, a list in `~/.private/nailgun.yaml`; the variable is still read when it is unset, e.g. from a shell.
 - [x] All Hammerspoon config has been ported to Nailgun. It now entirely replaces Hammerspoon, and all the Hammerspoon config has been removed.
 - [x] Fully replace `~/.bin/activity-hours/main.go`.
 - [x] Once Hammerspoon is gone, `~/.private/hammerspoon.lua` can be deleted.

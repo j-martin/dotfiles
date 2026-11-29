@@ -1,7 +1,8 @@
 // Syncs the GitHub pull requests awaiting my review to macOS Reminders.
 //
 // Uses the same filter as ric: open, non-draft pull requests requested from me that nobody
-// reviewed yet, excluding the repositories in RIC_IGNORED_REPOSITORIES.
+// reviewed yet, excluding the repositories of the `githubIgnoredRepositories` setting, else of
+// RIC_IGNORED_REPOSITORIES.
 //
 // Each reminder note starts with the marker and the pull request URL, which identifies it,
 // e.g. "github-review-reminders <https://github.com/o/r/pull/1>". Reminders without the marker
@@ -30,8 +31,10 @@ enum GitHubReviewsSync {
     let list = options.value("list")
     let query = options.value("query", default: GitHubReviews.defaultQuery)
 
-    let searchArguments = GitHubReviews.searchArguments(
-      query: query, ignoredRepositories: ProcessInfo.processInfo.environment["RIC_IGNORED_REPOSITORIES"] ?? "")
+    let ignored =
+      Settings().value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",")
+      ?? ProcessInfo.processInfo.environment["RIC_IGNORED_REPOSITORIES"] ?? ""
+    let searchArguments = GitHubReviews.searchArguments(query: query, ignoredRepositories: ignored)
     let requested: [PullRequest]
     do {
       requested = try Shell.runJSON([PullRequest].self, "gh", searchArguments)
