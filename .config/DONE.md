@@ -18,3 +18,8 @@
 
 - [x] I am looking for a way to track the history of the notifications (needs you). Does Herdr do that by default? Can we write those to a file?
   - Herdr keeps none: its notifications are transient toasts. nailgun's `HerdrNotificationsModule` follows `hc events --json` and appends each agent turning `blocked` (needs you) or `done` to `~/.local/share/nailgun/herdr-notifications.jsonl` (date, status, terminal, title, folder; trimmed to 1,000 lines at start once over 2,000). The `herdr.notifications` action lists them latest first, Enter focusing the agent.
+
+# Emacs
+
+- [x] Add a keybinding and function to close all the file buffers whose file no longer exists, prompting before closing each one.
+  - `SPC b K` runs `jm/kill-buffers-of-deleted-files` (`~/.spacemacs.d/configuration.org`): for each buffer of a local file that is gone, it asks `Kill <buffer> (<file> is gone)?`, a modified one also asking Emacs's own confirmation, then reports how many it killed.
