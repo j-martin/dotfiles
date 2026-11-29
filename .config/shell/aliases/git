@@ -63,15 +63,6 @@ alias gcf='git commit --fixup "$(git log --oneline | fzf --no-sort | _pick_first
 alias gai='_git_add_ignored'
 unalias gcp 2> /dev/null
 alias gcp='git add -p && git commit' # Commiting part of a file.
-__git_push() {
-  local current_branch
-  current_branch="$(_git_current_branch)"
-  if [[ "${current_branch}" == 'master' ]] || [[ "${current_branch}" == 'main' ]]; then
-    _info "Do not push to ${current_branch}"
-    return 1
-  fi
-  git push --no-verify "$@"
-}
 alias gp=__git_push
 alias gpfl='__git_push --force-with-lease --no-verify'
 alias gpp='__git_push --set-upstream origin $(git symbolic-ref --short -q HEAD)'

@@ -148,6 +148,35 @@ _git_new_branch_from_commit() {
   git cherry-pick "${object}"
 }
 
+# Asks the question with `[y/N]`, and returns whether the answer is yes.
+__git_confirm() {
+  local answer
+  printf '%s [y/N] ' "$1"
+  read -r answer
+  [[ "${answer}" == 'y' ]] || [[ "${answer}" == 'Y' ]]
+}
+
+# Pushes the current branch with the arguments of `git push`, behind `gp`, `gpp` and `ghpr`. Offers to reword the
+# commits not on `origin/HEAD` with `_agent_enhance_commit_messages` first, and asks before pushing master or main.
+__git_push() {
+  local current_branch ahead
+  current_branch="$(_git_current_branch)"
+  if [[ "${current_branch}" == 'master' ]] || [[ "${current_branch}" == 'main' ]]; then
+    if ! __git_confirm "Push to ${current_branch}?"; then
+      _info 'Aborted'
+      return 1
+    fi
+  fi
+  ahead="$(git rev-list --count origin/HEAD..HEAD 2> /dev/null || echo 0)"
+  if [[ "${ahead}" != '0' ]] && __git_confirm "Reword the ${ahead} commit(s) not on origin/HEAD with an agent first?"; then
+    if ! _agent_enhance_commit_messages; then
+      _error 'Rewording failed, not pushing'
+      return 1
+    fi
+  fi
+  git push --no-verify "$@"
+}
+
 __git_get_default_branch_name() {
   git symbolic-ref --short refs/remotes/origin/HEAD \
     | sed 's#.*/##'
