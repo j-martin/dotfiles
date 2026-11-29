@@ -17,8 +17,10 @@ Living in this dir since that is `dot-agent` working dir.
 
 # TODO/DONE Instructions
 
-If there `TODO.md`  is a next to this `AGENTS.md` is a list of features and tasks I want Claude or Copilot to do.
+If there `TODO.md` tracked by my dotfiles repo files they are a list of features and tasks I want Claude or Copilot to do.
 
+- Go through all of them.
+  - Similar to AGENTS.md, they are scoped by directory (and their children)
 - Mark them as complete when they are done and move them to `DONE.md`
   - Preserve the headers.
 - Create a commit per task.
