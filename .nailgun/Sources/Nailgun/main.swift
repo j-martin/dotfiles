@@ -23,6 +23,7 @@ let usage = """
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
+    clipboard scan                           Scan the clipboard history for secrets with gitleaks, in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
                                              Open files in the editor of the `editor` setting of nailgun.yaml
     help                                     Show this help
@@ -53,6 +54,14 @@ let configPath = SnippetsConfig.defaultPath
 switch arguments.first {
 case "daemon":
   Daemon.run(configPath: configPath, standalone: arguments.contains("--standalone"))
+case "clipboard":
+  guard arguments.dropFirst().first == "scan" else {
+    fail(usage)
+  }
+  let data = try JSONSerialization.data(withJSONObject: ["command": "action", "name": "clipboard.scan", "args": []])
+  DistributedNotificationCenter.default().postNotificationName(
+    Daemon.commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil,
+    deliverImmediately: true)
 case "send", "action":
   guard arguments.count >= 2 else {
     fail(usage)
