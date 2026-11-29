@@ -8,20 +8,24 @@ public struct SnippetValues: Sendable {
   public var time: String
   /// Replaces `{clipboard}`, and `{clipboard:quote}` as a Markdown quote.
   public var clipboard: String
+  /// The text clips of the clipboard history, the latest first: `{clipboard:1}` is the first, `{clipboard:2}` the next.
+  public var clips: [String]
 
-  public init(date: String, time: String, clipboard: String) {
+  public init(date: String, time: String, clipboard: String, clips: [String] = []) {
     self.date = date
     self.time = time
     self.clipboard = clipboard
+    self.clips = clips
   }
 
   /// Returns the values for `now`, e.g. `2026-11-28` and `14:30`.
-  public static func current(now: Date = Date(), clipboard: String) -> SnippetValues {
+  public static func current(now: Date = Date(), clipboard: String, clips: [String] = []) -> SnippetValues {
     let date = DateFormatter()
     date.dateFormat = "yyyy-MM-dd"
     let time = DateFormatter()
     time.dateFormat = "HH:mm"
-    return SnippetValues(date: date.string(from: now), time: time.string(from: now), clipboard: clipboard)
+    return SnippetValues(
+      date: date.string(from: now), time: time.string(from: now), clipboard: clipboard, clips: clips)
   }
 }
 
@@ -353,7 +357,13 @@ public enum SnippetMatcher {
     ]
     var rendered = text.replacing(placeholderPattern) { match in
       let placeholder = String(match.output)
-      return replacements[placeholder] ?? placeholder
+      if let replacement = replacements[placeholder] {
+        return replacement
+      }
+      if placeholder.hasPrefix("{clipboard:"), let index = Int(placeholder.dropFirst(11).dropLast()), index >= 1 {
+        return index <= values.clips.count ? values.clips[index - 1] : ""
+      }
+      return placeholder
     }
     var cursorBack = 0
     if let cursor = rendered.range(of: "{cursor}") {

@@ -195,6 +195,13 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(rendered == RenderedSnippet(text: "2026-11-14 08:52 `x` ${HOME}", cursorBack: 0, trailing: ""))
   }
 
+  @Test func replacesTheClipsOfTheClipboardHistoryByPosition() {
+    let values = SnippetValues(date: "", time: "", clipboard: "x", clips: ["latest", "previous"])
+    #expect(
+      SnippetMatcher.render("{clipboard:1}|{clipboard:2}|{clipboard:3}", values: values).text == "latest|previous|")
+    #expect(SnippetMatcher.render("{clipboard:0}", values: values).text == "{clipboard:0}")
+  }
+
   @Test func quotesEveryLineOfTheClipboard() {
     let values = SnippetValues(date: "", time: "", clipboard: "a\r\n\nb\n\n")
     #expect(SnippetMatcher.render("{clipboard:quote}", values: values).text == "> a\n>\n> b")

@@ -227,8 +227,16 @@ final class Daemon {
   }
 
   /// Pastes `text` with its placeholders replaced, then restores the clipboard.
+  /// Returns the placeholder values of a snippet rendered now, with the latest text clips of the clipboard history.
+  private func snippetValues() -> SnippetValues {
+    return .current(clipboard: Pasteboard.text(), clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders))
+  }
+
+  /// Highest `N` of the `{clipboard:N}` placeholders.
+  private static let maxClipPlaceholders = 20
+
   private func insert(_ text: String) {
-    let rendered = SnippetMatcher.render(text, values: .current(clipboard: Pasteboard.text()))
+    let rendered = SnippetMatcher.render(text, values: snippetValues())
     Pasteboard.paste(rendered, pasteDelay: store.config.pasteDelay, restoreDelay: store.config.restoreDelay)
   }
 
@@ -315,8 +323,11 @@ final class Daemon {
 
   /// Copies `snippet` with its placeholders replaced, once its prompts are answered.
   private func copy(_ snippet: Snippet) {
-    resolve(snippet) { text in
-      let rendered = SnippetMatcher.render(text, values: .current(clipboard: Pasteboard.text()))
+    resolve(snippet) { [weak self] text in
+      guard let self else {
+        return
+      }
+      let rendered = SnippetMatcher.render(text, values: self.snippetValues())
       let copied = rendered.text + rendered.trailing
       Pasteboard.write(copied, record: true)
       Output.alert("Copied: " + Picker.singleLine(copied, limit: 100))
@@ -324,32 +335,62 @@ final class Daemon {
   }
 
   /// Shows every snippet, with a tab per group above them, `All` first.
+  /// Name of the snippet picker's tab listing the clipboard history, whose clips also follow the snippets in `All`.
+  private static let clipboardTab = "Clipboard"
+
+  /// Shows every snippet then the clipboard history, with a tab per group above them, `All` then `Clipboard` first.
+  /// Clip rows have negative ids, `-1` being the first clip.
   private func showSnippetTabs() {
     let all = store.library.snippets
-    let tabs = SnippetMatcher.tabs(all)
+    var tabs = SnippetMatcher.tabs(all)
+    tabs.insert(Self.clipboardTab, at: 1)
     var tab = SnippetMatcher.allTab
     var snippets = all
+    let clips = clipboard.history.entries
+    let formatter = Self.clipDateFormatter()
+    func clip(_ row: PickerRow) -> ClipboardEntry? {
+      return row.id < 0 ? clips[-row.id - 1] : nil
+    }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Snippets: ←/→ switch groups, ⇥ finds one",
-        rows: { query in
-          snippets.enumerated().compactMap { index, snippet in
+        placeholder: "Snippets and clipboard: ←/→ switch groups, ⇥ finds one",
+        rows: { [weak self] query in
+          var rows: [PickerRow] = snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
               return nil
             }
             return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab)
           }
+          if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
+            rows += clips.enumerated().compactMap { index, entry in
+              SnippetMatcher.matchesWords(entry.text, query: query)
+                ? self.clipRow(entry, id: -index - 1, formatter: formatter) : nil
+            }
+          }
+          return rows
         },
         onChoose: { [weak self] row, _ in
-          if let row {
+          guard let row else {
+            return
+          }
+          if let entry = clip(row) {
+            self?.pasteClip(entry)
+          } else {
             self?.paste(snippets[row.id])
           }
         },
-        onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
+        onCopy: { [weak self] row in
+          if let entry = clip(row) {
+            self?.copyClip(entry)
+          } else {
+            self?.copy(snippets[row.id])
+          }
+        },
+        preview: { row in clip(row).flatMap(Self.clipPreview) },
         tabs: tabs,
         onTab: { index in
           tab = tabs[index]
-          snippets = SnippetMatcher.inTab(all, tab: tab)
+          snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
         }))
   }
 
@@ -375,43 +416,23 @@ final class Daemon {
   private func pickClipboard() {
     var entries = clipboard.history.entries
     var kind: ClipboardKind?
-    let formatter = RelativeDateTimeFormatter()
-    formatter.unitsStyle = .short
+    let formatter = Self.clipDateFormatter()
     Picker.shared.show(
       PickerRequest(
         placeholder: "Clipboard history: ←/→ or ⇥ switch types, fn⌫ deletes, ⌘S saves as a snippet",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           return entries.enumerated().compactMap { index, entry in
-            guard SnippetMatcher.matchesWords(entry.text, query: query) else {
-              return nil
-            }
-            let app = entry.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-              .map { $0.deletingPathExtension().lastPathComponent }
-            let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
-            let details = [
-              formatter.localizedString(for: entry.date, relativeTo: Date()), app, lines > 1 ? "\(lines) lines" : nil,
-            ].compactMap { $0 }
-            return PickerRow(
-              text: entry.text, subText: details.joined(separator: " · "), id: index, icon: self?.clipIcon(entry))
+            SnippetMatcher.matchesWords(entry.text, query: query)
+              ? self?.clipRow(entry, id: index, formatter: formatter) : nil
           }
         },
         onChoose: { [weak self] row, _ in
-          guard let self, let row, !self.alertIfRedacted(entries[row.id]) else {
-            return
-          }
-          Pasteboard.write(entries[row.id])
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            KeyPoster.paste()
+          if let row {
+            self?.pasteClip(entries[row.id])
           }
         },
-        onCopy: { [weak self] row in
-          guard let self, !self.alertIfRedacted(entries[row.id]) else {
-            return
-          }
-          Pasteboard.write(entries[row.id])
-          Output.alert("Copied: " + Picker.singleLine(entries[row.id].text, limit: 100))
-        },
+        onCopy: { [weak self] row in self?.copyClip(entries[row.id]) },
         onDelete: { [weak self] row in
           self?.clipboard.remove(entries[row.id])
         },
@@ -421,15 +442,52 @@ final class Daemon {
           }
           self.add(text: entries[row.id].text, source: "clipboard")
         },
-        preview: { row in
-          let entry = entries[row.id]
-          if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
-            return .image(image)
-          }
-          return entry.isText && !entry.redacted && entry.text.contains("\n") ? .text(entry.text) : nil
-        },
+        preview: { row in Self.clipPreview(entries[row.id]) },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) }))
+  }
+
+  private static func clipDateFormatter() -> RelativeDateTimeFormatter {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.unitsStyle = .short
+    return formatter
+  }
+
+  /// Returns the picker row of a clip: its text, then when it was copied, from which app and its line count.
+  private func clipRow(_ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter) -> PickerRow {
+    let app = entry.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+      .map { $0.deletingPathExtension().lastPathComponent }
+    let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
+    let details = [
+      formatter.localizedString(for: entry.date, relativeTo: Date()), app, lines > 1 ? "\(lines) lines" : nil,
+    ].compactMap { $0 }
+    return PickerRow(text: entry.text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
+  }
+
+  /// Returns the preview of a clip: an image, or a text of several lines.
+  private static func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
+    if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
+      return .image(image)
+    }
+    return entry.isText && !entry.redacted && entry.text.contains("\n") ? .text(entry.text) : nil
+  }
+
+  private func pasteClip(_ entry: ClipboardEntry) {
+    guard !alertIfRedacted(entry) else {
+      return
+    }
+    Pasteboard.write(entry)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+      KeyPoster.paste()
+    }
+  }
+
+  private func copyClip(_ entry: ClipboardEntry) {
+    guard !alertIfRedacted(entry) else {
+      return
+    }
+    Pasteboard.write(entry)
+    Output.alert("Copied: " + Picker.singleLine(entry.text, limit: 100))
   }
 
   /// Returns the icon of a clip: a thumbnail of an image, the icon of the first file, nil for text.
