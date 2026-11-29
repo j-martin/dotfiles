@@ -12,3 +12,6 @@ types:
 
 # Herdr
 - [ ] can the agent view make it clear which machine it is on? Same thing about the pane idea.
+
+# Git
+- [ ] hsync should reset the home status async check
