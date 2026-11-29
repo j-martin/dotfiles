@@ -91,6 +91,52 @@ enum Shell {
     return process.terminationStatus
   }
 
+  /// Starts `program` with `arguments` without waiting for it, e.g. for a program that never exits, calling `onLine`
+  /// on the main queue with every line it prints, and `onExit` with its exit status and stderr. Throws when it is not
+  /// found or does not start.
+  static func stream(
+    _ program: String, _ arguments: [String], onLine: @escaping (String) -> Void,
+    onExit: @escaping (Int32, String) -> Void
+  ) throws -> Process {
+    guard let path = which(program) else {
+      throw Failure(
+        command: ([program] + arguments).joined(separator: " "), status: 127,
+        output: "\(program) not found in \(paths.joined(separator: ":"))")
+    }
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: path)
+    process.arguments = arguments
+    var environment = ProcessInfo.processInfo.environment
+    environment["PATH"] = paths.joined(separator: ":")
+    process.environment = environment
+    let stdout = Pipe()
+    let stderr = Pipe()
+    process.standardOutput = stdout
+    process.standardError = stderr
+    process.standardInput = FileHandle.nullDevice
+    var buffer = Data()
+    stdout.fileHandleForReading.readabilityHandler = { handle in
+      let data = handle.availableData
+      guard !data.isEmpty else {
+        handle.readabilityHandler = nil
+        return
+      }
+      buffer.append(data)
+      while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+        let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+        buffer.removeSubrange(buffer.startIndex...newline)
+        DispatchQueue.main.async { onLine(line) }
+      }
+    }
+    process.terminationHandler = { process in
+      let errors = String(decoding: stderr.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+      DispatchQueue.main.async { onExit(process.terminationStatus, errors) }
+    }
+    try process.run()
+    return process
+  }
+
   /// Runs `program` like `run` and decodes its JSON output.
   static func runJSON<T: Decodable>(_ type: T.Type, _ program: String, _ arguments: [String]) throws -> T {
     return try JSONDecoder().decode(type, from: run(program, arguments))

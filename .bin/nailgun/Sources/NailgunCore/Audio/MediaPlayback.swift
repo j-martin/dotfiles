@@ -27,6 +27,17 @@ public struct NowPlaying: Decodable, Equatable, Sendable {
   }
 }
 
+/// What the players watcher follows: whether Music plays, and the app of the Now Playing session when it plays.
+public struct PlayersState: Equatable, Sendable {
+  public var music: Bool
+  public var nowPlaying: String?
+
+  public init(music: Bool, nowPlaying: String? = nil) {
+    self.music = music
+    self.nowPlaying = nowPlaying
+  }
+}
+
 /// The pure decisions of the media controller: what to pause, what to resume.
 public enum MediaPlayback {
   public static let braveBundleID = "com.brave.Browser"
@@ -40,9 +51,39 @@ public enum MediaPlayback {
     return resumePriority.first { paused.contains($0) }
   }
 
+  /// Returns the player of the Now Playing session of the app `bundleID`: Music, Brave, or any other app.
+  public static func sourceOf(bundleID: String) -> MediaSource {
+    if bundleID == braveBundleID {
+      return .brave
+    }
+    return nativeBundleIDs[bundleID] ?? .nowPlaying
+  }
+
+  /// Returns the player to keep playing from those `playing`: the one started last, `recent`, unless it is Music
+  /// while another one plays, otherwise the first one by priority, which puts Music last.
+  public static func keepChoice(_ playing: [MediaSource], recent: MediaSource?) -> MediaSource? {
+    if let recent, recent != .music, playing.contains(recent) {
+      return recent
+    }
+    return resumeChoice(playing)
+  }
+
   /// Decodes the JSON printed by `media-control get`, nil when it is not an object, e.g. `null` when nothing plays.
   public static func decodeNowPlaying(_ output: Data) -> NowPlaying? {
     return try? JSONDecoder().decode(NowPlaying.self, from: output)
+  }
+
+  /// Decodes a line printed by `media-control stream --no-diff`, nil when it is not an update of the Now Playing
+  /// session. An empty session, without app, means nothing plays.
+  public static func decodeStreamLine(_ line: String) -> NowPlaying? {
+    struct Update: Decodable {
+      var type: String
+      var payload: NowPlaying
+    }
+    guard let update = try? JSONDecoder().decode(Update.self, from: Data(line.utf8)), update.type == "data" else {
+      return nil
+    }
+    return update.payload
   }
 
   /// Whether the Now Playing session must be paused through `media-control`: it is playing and its app is neither
@@ -79,6 +120,17 @@ public enum MediaPlayback {
       })()
       """
   }
+
+  /// JavaScript counting the playing media of a page.
+  public static let playingScript = """
+    (function () {
+      var count = 0;
+      document.querySelectorAll('video, audio').forEach(function (media) {
+        if (!media.paused) { count++; }
+      });
+      return count;
+    })()
+    """
 
   /// JavaScript playing the media paused with `id`. Returns how many it played.
   public static func playScript(id: String) -> String {

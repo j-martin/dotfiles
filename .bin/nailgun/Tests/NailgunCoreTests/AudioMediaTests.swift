@@ -24,6 +24,28 @@ import Testing
     #expect(MediaPlayback.resumeChoice([]) == nil)
   }
 
+  @Test func keepsThePlayerStartedLast() {
+    #expect(MediaPlayback.keepChoice([.nowPlaying, .brave], recent: .nowPlaying) == .nowPlaying)
+  }
+
+  @Test func keepsAnotherPlayerOverMusicStartedLast() {
+    #expect(MediaPlayback.keepChoice([.music, .brave], recent: .music) == .brave)
+  }
+
+  @Test func keepsAnotherPlayerOverMusicWithoutRecentPlayer() {
+    #expect(MediaPlayback.keepChoice([.music, .brave], recent: nil) == .brave)
+  }
+
+  @Test func keepsMusicWhenItIsTheOnlyPlayer() {
+    #expect(MediaPlayback.keepChoice([.music], recent: .music) == .music)
+  }
+
+  @Test func mapsTheNowPlayingAppToItsPlayer() {
+    #expect(MediaPlayback.sourceOf(bundleID: "com.brave.Browser") == .brave)
+    #expect(MediaPlayback.sourceOf(bundleID: "com.apple.Music") == .music)
+    #expect(MediaPlayback.sourceOf(bundleID: "com.apple.podcasts") == .nowPlaying)
+  }
+
   @Test func decodesTheNowPlayingSession() {
     let json = Data(#"{"playing":true,"bundleIdentifier":"com.brave.Browser","title":"x"}"#.utf8)
     #expect(
@@ -34,6 +56,14 @@ import Testing
   @Test func decodesNothingPlayingAsNil() {
     #expect(MediaPlayback.decodeNowPlaying(Data("null".utf8)) == nil)
     #expect(MediaPlayback.decodeNowPlaying(Data("not json".utf8)) == nil)
+  }
+
+  @Test func decodesTheNowPlayingStreamUpdates() {
+    let line = #"{"type":"data","diff":false,"payload":{"playing":true,"bundleIdentifier":"com.apple.Music"}}"#
+    #expect(
+      MediaPlayback.decodeStreamLine(line) == NowPlaying(playing: true, bundleIdentifier: "com.apple.Music"))
+    #expect(MediaPlayback.decodeStreamLine(#"{"type":"data","diff":false,"payload":{}}"#) == NowPlaying())
+    #expect(MediaPlayback.decodeStreamLine("not json") == nil)
   }
 
   @Test func pausesAnotherAppThroughTheNowPlayingSession() {

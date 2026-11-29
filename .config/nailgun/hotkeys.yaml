@@ -335,6 +335,11 @@ modes:
         action: audio.playpause
         exit: true
         description: Pause all media or resume
+      - key: space
+        shift: true
+        action: audio.pauseAll
+        exit: true
+        description: Pause all media
       - key: t
         action: obsidian.newDraft
         exit: true
