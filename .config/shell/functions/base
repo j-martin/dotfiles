@@ -147,6 +147,12 @@ _ssh_reverse() {
     open 'x-apple.systempreferences:com.apple.Sharing-Settings.extension'
     return 1
   fi
+  # Remote Login limited to some users keeps them in this group; the others' passwords are rejected as wrong.
+  if dscl . -read /Groups/com.apple.access_ssh > /dev/null 2>&1 \
+    && ! dseditgroup -o checkmember -m "${USER}" com.apple.access_ssh > /dev/null 2>&1; then
+    _error "Remote Login does not allow ${USER}: allow them in the Sharing settings (Remote Login, Allow access for)."
+    return 1
+  fi
   _info "On ${host}, run: ssh -p ${port} ${USER}@localhost"
   ssh -t -o ExitOnForwardFailure=yes -R "${port}:127.0.0.1:22" "${@:3}" "${host}"
 }
