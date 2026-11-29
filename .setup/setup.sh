@@ -19,6 +19,10 @@ readonly NAILGUN_APP="$HOME/Applications/Nailgun.app"
 readonly NAILGUN_APP_ID='dev.nailgun'
 readonly LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
+# Herdr's shown layout, kept per machine in its untracked shared.json; jm-pane's zoom styling needs jm-main.
+readonly HERDR_LAYOUT='jm-main'
+readonly HERDR_SHARED="$HOME/.config/herdr-app/shared.json"
+
 # ~/.claude/settings.json is untracked: it holds machine-specific hooks and private work context.
 readonly CLAUDE_SETTINGS="$HOME/.claude/settings.json"
 readonly CLAUDE_ALLOWED_TOOLS=(
@@ -229,6 +233,29 @@ EOF
 }
 
 # Adds `CLAUDE_ALLOWED_TOOLS` to the Claude Code permission allow list, keeping existing entries.
+# Makes Herdr show the tracked jm-main layout: switches the open window to it, else sets it for its next start.
+_herdr_layout() {
+  if ! command -v herdr-app > /dev/null 2>&1; then
+    return 0
+  fi
+  local shown
+  if shown="$(herdr-app status 2> /dev/null | jq --raw-output '.layout // empty')" && [[ -n "${shown}" ]]; then
+    if [[ "${shown}" != "${HERDR_LAYOUT}" ]]; then
+      _info "Switching Herdr from the '${shown}' layout to '${HERDR_LAYOUT}'."
+      herdr-app 'do' layout.switch "{\"name\": \"${HERDR_LAYOUT}\"}" > /dev/null
+    fi
+    return 0
+  fi
+  _info "Setting Herdr's layout to '${HERDR_LAYOUT}' for its next start."
+  mkdir -p "$(dirname "${HERDR_SHARED}")"
+  if [[ ! -s "${HERDR_SHARED}" ]]; then
+    printf '{}\n' > "${HERDR_SHARED}"
+  fi
+  local updated
+  updated="$(jq --arg layout "${HERDR_LAYOUT}" '.layout = $layout' "${HERDR_SHARED}")"
+  printf '%s\n' "${updated}" > "${HERDR_SHARED}"
+}
+
 _claude_permissions() {
   local settings="${CLAUDE_SETTINGS}"
   _info "Adding Claude Code permissions to '${settings}'."
@@ -253,6 +280,7 @@ _main() {
   _macos_customizations
   _macos_default_apps
   _ssh_keys_only
+  _herdr_layout
   _claude_permissions
 
   _info 'Installing VS Code extensions.'
