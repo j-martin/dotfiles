@@ -397,13 +397,14 @@ final class Daemon {
 
   private func pickClipboard() {
     var entries = clipboard.history.entries
+    var kind: ClipboardKind?
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .short
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard history: fn⌫ deletes, ⌘S saves as a snippet",
+        placeholder: "Clipboard history: ←/→ switch types, fn⌫ deletes, ⌘S saves as a snippet",
         rows: { [weak self] query in
-          entries = self?.clipboard.history.entries ?? entries
+          entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           return entries.enumerated().compactMap { index, entry in
             guard SnippetMatcher.matchesWords(entry.text, query: query) else {
               return nil
@@ -445,7 +446,9 @@ final class Daemon {
         },
         preview: { row in
           return entries[row.id].image.flatMap { NSImage(contentsOfFile: $0) }
-        }))
+        },
+        tabs: ClipboardKind.tabs,
+        onTab: { index in kind = ClipboardKind.ofTab(index) }))
   }
 
   /// Returns the icon of a clip: a thumbnail of an image, the icon of the first file, nil for text.

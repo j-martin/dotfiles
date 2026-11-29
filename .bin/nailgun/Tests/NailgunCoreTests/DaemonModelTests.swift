@@ -48,6 +48,24 @@ import Testing
   }
 }
 
+@Suite struct ClipboardKindTests {
+  private let date = Date(timeIntervalSince1970: 0)
+
+  @Test func tellsTextImagesAndFilesApart() {
+    #expect(ClipboardEntry(text: "a", date: date).kind == .text)
+    #expect(ClipboardEntry.redacted(date: date, app: nil).kind == .text)
+    #expect(ClipboardEntry.image(at: "/i/a.png", width: 1, height: 1, date: date, app: nil).kind == .image)
+    #expect(ClipboardEntry.files(["/a"], date: date, app: nil).kind == .files)
+  }
+
+  @Test func tabsStartWithAllThenEachKind() {
+    #expect(ClipboardKind.tabs == ["All", "Text", "Images", "Files"])
+    #expect(ClipboardKind.ofTab(0) == nil)
+    #expect(ClipboardKind.ofTab(2) == .image)
+    #expect(ClipboardKind.ofTab(4) == nil)
+  }
+}
+
 @Suite struct ClipboardHistoryTests {
   private let date = Date(timeIntervalSince1970: 0)
 

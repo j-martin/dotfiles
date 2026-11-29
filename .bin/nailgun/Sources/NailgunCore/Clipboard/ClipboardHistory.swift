@@ -1,6 +1,30 @@
 import Foundation
 import Yams
 
+/// What a clipboard entry holds, a tab of the clipboard picker.
+public enum ClipboardKind: CaseIterable, Sendable {
+  case text, image, files
+
+  /// Name of the clipboard picker's first tab, listing every kind.
+  public static let allTab = "All"
+  /// Tabs of the clipboard picker: `allTab`, then each kind.
+  public static let tabs = [allTab] + allCases.map(\.title)
+
+  /// Name of its tab.
+  public var title: String {
+    switch self {
+    case .text: return "Text"
+    case .image: return "Images"
+    case .files: return "Files"
+    }
+  }
+
+  /// Returns the kind listed by the tab at `index` of `tabs`, nil for `allTab`.
+  public static func ofTab(_ index: Int) -> ClipboardKind? {
+    return index > 0 && index <= allCases.count ? allCases[index - 1] : nil
+  }
+}
+
 /// A text, image or files copied to the clipboard. An image or files entry has a `text` describing it, to search.
 public struct ClipboardEntry: Equatable, Sendable, Codable {
   /// Text shown for a redacted entry.
@@ -30,6 +54,14 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
 
   /// Whether it is plain text, neither an image nor files.
   public var isText: Bool { image == nil && files == nil }
+
+  /// What it holds, a redacted entry being text.
+  public var kind: ClipboardKind {
+    if image != nil {
+      return .image
+    }
+    return files == nil ? .text : .files
+  }
 
   /// Whether `other` holds the same copy, whenever it was made.
   public func hasSameContent(as other: ClipboardEntry) -> Bool {
