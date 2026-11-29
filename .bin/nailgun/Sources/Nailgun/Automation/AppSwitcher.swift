@@ -3,62 +3,89 @@ import NailgunCore
 
 /// Launches or focuses apps by name: a frontmost app cycles
 /// to its next window, an app not answering is left alone, and the pointer goes back where it was in the window.
+/// The Accessibility, Spotlight and window work runs on a background queue, so a slow app never blocks the main
+/// thread; activating, launching and the completions happen on the main thread, where follow-up work continues.
 enum AppSwitcher {
   /// Seconds a running app has to become frontmost.
   static let switchTimeout: TimeInterval = 2
   /// Seconds a launched app has to become frontmost.
   static let launchTimeout: TimeInterval = 5
+  /// Seconds before "Waiting for <app>…" shows, until the app is frontmost.
+  static let waitingAlertDelay: TimeInterval = 1
 
-  private static var pointerPositions: [String: CGPoint] = [:]
-  private static var paths: [String: URL] = [:]
+  /// Where the state below is read and written, and the blocking calls are made.
+  private static let queue = DispatchQueue(label: "nailgun.appswitcher", qos: .userInteractive)
+  nonisolated(unsafe) private static var pointerPositions: [String: CGPoint] = [:]
+  nonisolated(unsafe) private static var paths: [String: URL] = [:]
 
-  /// Focuses the app `name`, or its next window when it is frontmost, then calls `completion` with whether it is
-  /// frontmost in time.
+  /// Focuses the app `name`, or its next window when it is frontmost, then calls `completion` on the main thread with
+  /// whether it is frontmost in time.
   static func launchOrCycleFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
-    if let window = Window.focused() {
-      pointerPositions[window.title] = currentPointer()
-    }
-    let frontmost = NSWorkspace.shared.frontmostApplication
-    if let frontmost, displayName(frontmost) == name {
-      cycleWindows(of: frontmost)
-      completion?(true)
-      return
-    }
-    launchOrFocus(name) { ok in
-      if ok {
-        restorePointer()
+    queue.async {
+      if let window = Window.focused() {
+        pointerPositions[window.title] = currentPointer()
       }
-      completion?(ok)
+      let frontmost = NSWorkspace.shared.frontmostApplication
+      if let frontmost, displayName(frontmost) == name {
+        cycleWindows(of: frontmost)
+        DispatchQueue.main.async { completion?(true) }
+        return
+      }
+      DispatchQueue.main.async {
+        launchOrFocus(name) { ok in
+          if ok {
+            queue.async { restorePointer() }
+          }
+          completion?(ok)
+        }
+      }
     }
   }
 
-  /// Launches or focuses the app `name` unless it is not responding, then calls `completion` with whether it is
-  /// frontmost in time, showing an alert otherwise.
+  /// Launches or focuses the app `name` unless it is not responding, then calls `completion` on the main thread with
+  /// whether it is frontmost in time, showing an alert otherwise. "Waiting for <app>…" shows when it takes more than
+  /// `waitingAlertDelay`, until then.
   static func launchOrFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
-    if let app = running(name) {
-      guard Accessibility.isResponsive(pid: app.processIdentifier) else {
-        abort("\(name) is not responding, aborted")
-        completion?(false)
+    let waiting = WaitingAlert(message: "Waiting for \(name)…", delay: waitingAlertDelay)
+    let done = { (ok: Bool) in
+      waiting.finish()
+      completion?(ok)
+    }
+    queue.async {
+      if let app = running(name) {
+        let responsive = Accessibility.isResponsive(pid: app.processIdentifier)
+        DispatchQueue.main.async {
+          guard responsive else {
+            waiting.finish()
+            abort("\(name) is not responding, aborted")
+            done(false)
+            return
+          }
+          app.unhide()
+          app.activate()
+          waitUntilFrontmost(name, deadline: Date().addingTimeInterval(switchTimeout), completion: done)
+        }
         return
       }
-      app.unhide()
-      app.activate()
-      waitUntilFrontmost(name, deadline: Date().addingTimeInterval(switchTimeout), completion: completion)
-      return
-    }
-    guard let url = path(of: name) else {
-      abort("\(name) not found")
-      completion?(false)
-      return
-    }
-    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+      let url = path(of: name)
       DispatchQueue.main.async {
-        if let error {
-          abort("Could not open \(name): \(error.localizedDescription)")
-          completion?(false)
+        guard let url else {
+          waiting.finish()
+          abort("\(name) not found")
+          done(false)
           return
         }
-        waitUntilFrontmost(name, deadline: Date().addingTimeInterval(launchTimeout), completion: completion)
+        NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+          DispatchQueue.main.async {
+            if let error {
+              waiting.finish()
+              abort("Could not open \(name): \(error.localizedDescription)")
+              done(false)
+              return
+            }
+            waitUntilFrontmost(name, deadline: Date().addingTimeInterval(launchTimeout), completion: done)
+          }
+        }
       }
     }
   }
@@ -99,8 +126,8 @@ enum AppSwitcher {
       return
     }
     if Date() > deadline {
-      abort("\(name) did not come to the front, aborted")
       completion?(false)
+      abort("\(name) did not come to the front, aborted")
       return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
@@ -124,7 +151,7 @@ enum AppSwitcher {
   }
 
   /// Returns the app bundle named `name`, in the usual folders, including the web apps of `~/Applications`, then
-  /// through Spotlight.
+  /// through Spotlight. Blocks on Spotlight: in the daemon, only call it on the switcher's queue.
   static func path(of name: String) -> URL? {
     if let cached = paths[name], FileManager.default.fileExists(atPath: cached.path) {
       return cached
@@ -169,5 +196,28 @@ enum AppSwitcher {
   private static func abort(_ message: String) {
     Output.log(message, level: "warning")
     Alert.show(message)
+  }
+}
+
+/// An alert shown once `delay` passed, until `finish`, e.g. while an app takes long to come to the front. Main thread
+/// only.
+private final class WaitingAlert {
+  private var shown: Alert?
+  private var pending: DispatchWorkItem?
+
+  init(message: String, delay: TimeInterval) {
+    let item = DispatchWorkItem { [weak self] in
+      self?.shown = Alert.show(message, seconds: 60)
+    }
+    pending = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+  }
+
+  /// Closes the alert, or keeps it from showing.
+  func finish() {
+    pending?.cancel()
+    pending = nil
+    shown?.close()
+    shown = nil
   }
 }
