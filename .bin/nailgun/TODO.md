@@ -135,4 +135,5 @@ This is a list of features and tasks I want Claude or Copilot to do.
 
 ### ~/.bin
 
-- [ ] Consider porting the shellscripts in there to either the shell functions or into nailgun itself
+- [x] Consider porting the shell scripts in there to either the shell functions or into nailgun itself.
+  - Deleted, unused or replaced: `open-in-iterm` (iTerm support is gone; its IntelliJ tool too), `notify`, `org-capture` (the `emacs.capture` action), `cron-descriptor`, `github-bulk-approve.sh`, `flatten-json` and `unwrap` (the `_unfill` function). Ported to nailgun: `find-secure-input-app`. Kept: `git-sync` and `git-enhance-commit-message` (git runs `git-<name>` executables), `kctl` (installed with curl), `agent-sanitize`, and `github-events`/`github-issues` (thin scripts over `functions/github`, `ghw` runs the first with `watch`).
