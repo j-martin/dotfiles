@@ -146,7 +146,9 @@ _agent_run() {
   local cmd=()
   if [[ "$tool" == 'local' ]]; then
     _info "Starting Claude Code on Ollama with ${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"
-    cmd=(ollama launch claude --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
+    # Claude Code does not know Ollama's models, so it is told the context Ollama serves them with.
+    cmd=(env "CLAUDE_CODE_MAX_CONTEXT_TOKENS=${LOCAL_AGENT_CONTEXT:-32768}"
+      ollama launch claude --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
