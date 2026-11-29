@@ -2,6 +2,23 @@
 
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
+# Change types `_home_todo_add` offers, most common first: `<type>|<TODO.md under ~>|<header of its section>`.
+__HOME_TODO_TYPES=(
+  'herdr|.config/TODO.md|# Herdr'
+  'shell|.config/TODO.md|# Shell'
+  'emacs|.config/TODO.md|# Emacs'
+  'nailgun, snippets|.nailgun/TODO.md|### Snippets'
+  'nailgun, clipboard|.nailgun/TODO.md|### Clipboard'
+  'nailgun|.nailgun/TODO.md|## Tasks'
+  'nailgun, launcher|.nailgun/TODO.md|### Launcher'
+  'nailgun, picker|.nailgun/TODO.md|### Picker'
+  'nailgun, herdr|.nailgun/TODO.md|### Herdr'
+  'nailgun, editors|.nailgun/TODO.md|### Editors'
+  'nailgun, windows|.nailgun/TODO.md|### Windows'
+  'nailgun, hotkeys|.nailgun/TODO.md|### Hotkeys'
+  'nailgun, menu bar|.nailgun/TODO.md|### Menu Bar'
+  'git|.config/TODO.md|# Git'
+)
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -59,12 +76,46 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
-# Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, picked with fzf, and commits it,
-# prefixed by its folder, e.g. `nailgun, add TODO: ...`. Pushes the commit when it is the only one ahead of origin
-# after a fetch, else warns that it is not pushed.
+# Adds `- [ ] <task>` at the end of the section of `header` in `file`, the header added at the end when missing, and
+# drops the empty `- [ ]` placeholder of an otherwise empty TODO.md.
+__home_todo_insert() {
+  local file="$1"
+  local header="$2"
+  local task="$3"
+  local updated
+  updated="$(awk -v header="${header}" -v task="- [ ] ${task}" '
+    { lines[NR] = $0 }
+    END {
+      start = 0
+      for (i = 1; i <= NR; i++) if (lines[i] == header) { start = i; break }
+      last = 0
+      if (start) {
+        stop = NR + 1
+        for (i = start + 1; i <= NR; i++) if (lines[i] ~ /^#/) { stop = i; break }
+        last = stop - 1
+        while (last > start && lines[last] == "") last--
+      }
+      for (i = 1; i <= NR; i++) {
+        if (lines[i] ~ /^- \[ \] *$/) continue
+        print lines[i]
+        if (i == last) print task
+      }
+      if (!start) { print ""; print header; print task }
+    }' "${file}")" || return 1
+  printf '%s\n' "${updated}" | cat -s > "${file}"
+}
+
+# Adds the task, the arguments or asked for, to a TODO.md tracked by the dotfiles, under the section of its change
+# type, picked with fzf (`__HOME_TODO_TYPES`, `other…` picking any TODO.md), and commits it, e.g. `nailgun, add
+# snippets TODO: ...`. Pushes the commit when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
-  local file component upstream ahead
+  local type entry file header component subject upstream ahead
+  type="$(printf '%s\n' "${__HOME_TODO_TYPES[@]%%|*}" 'other…' | __fzf --no-sort --prompt 'Type> ')"
+  if [[ -z "${type}" ]]; then
+    _error 'No type picked'
+    return 1
+  fi
   if [[ -z "${task}" ]]; then
     printf 'Task: '
     read -r task
@@ -73,19 +124,38 @@ _home_todo_add() {
     _error 'No task given'
     return 1
   fi
-  file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
+  for entry in "${__HOME_TODO_TYPES[@]}"; do
+    if [[ "${entry%%|*}" == "${type}" ]]; then
+      file="${entry#*|}"
+      header="${file#*|}"
+      file="${file%%|*}"
+    fi
+  done
   if [[ -z "${file}" ]]; then
-    _error 'No TODO.md picked'
-    return 1
+    file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
+    if [[ -z "${file}" ]]; then
+      _error 'No TODO.md picked'
+      return 1
+    fi
+    type="$(basename "$(dirname "${file}")")"
+    type="${type#.}"
+    header=''
   fi
-  if [[ -s "$HOME/${file}" ]] && [[ "$(tail -c 1 "$HOME/${file}")" != '' ]]; then
-    printf '\n' >> "$HOME/${file}"
+  if [[ -n "${header}" ]]; then
+    __home_todo_insert "$HOME/${file}" "${header}" "${task}" || return 1
+  else
+    if [[ -s "$HOME/${file}" ]] && [[ "$(tail -c 1 "$HOME/${file}")" != '' ]]; then
+      printf '\n' >> "$HOME/${file}"
+    fi
+    printf -- '- [ ] %s\n' "${task}" >> "$HOME/${file}"
   fi
-  printf -- '- [ ] %s\n' "${task}" >> "$HOME/${file}"
-  component="$(basename "$(dirname "${file}")")"
-  component="${component#.}"
-  (cd "$HOME" && _home_git commit --quiet --message "${component}, add TODO: ${task}" -- "${file}") || return 1
-  _info "Added to ${file}: ${task}"
+  component="${type%%, *}"
+  subject="add TODO: ${task}"
+  if [[ "${type}" == *', '* ]]; then
+    subject="add ${type#*, } TODO: ${task}"
+  fi
+  (cd "$HOME" && _home_git commit --quiet --message "${component}, ${subject}" -- "${file}") || return 1
+  _info "Added to ${file}${header:+ under ${header}}: ${task}"
   _home_git fetch --quiet origin || return 1
   if ! upstream="$(_home_git rev-parse --abbrev-ref '@{upstream}' 2> /dev/null)"; then
     _warn 'Not pushed: the branch has no upstream'
