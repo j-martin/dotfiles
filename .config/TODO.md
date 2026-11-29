@@ -19,3 +19,6 @@ types:
 
 ## Clipboard
 - [ ] add a function/command to scan and remove any suspicious things (secrets, etc) in the clipboard history. Prompt to delete individual items, one at a time, if they are less than 48h old. Other can be deleted in bulk.
+
+# Herdr
+- [ ] the `da` alias may not open the session on the local machine. Confirm my theory before going too far. DO NOT DO THIS TASK ON ANOTHER MACHINE than jmbp2416
