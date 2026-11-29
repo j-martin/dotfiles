@@ -17,6 +17,16 @@ enum PickerPreview {
   case text(String)
 }
 
+/// A shortcut acting on the highlighted row, run once the picker is closed, e.g. ⇧⌘C copying a clip's path.
+struct PickerKeyAction {
+  /// The key, as typed without modifiers, e.g. `c`.
+  var key: String
+  var modifiers: NSEvent.ModifierFlags
+  /// Whether it acts on the row; the key is left to the picker otherwise.
+  var applies: (PickerRow) -> Bool
+  var run: (PickerRow) -> Void
+}
+
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
   var placeholder: String
@@ -45,6 +55,8 @@ struct PickerRequest {
   var tabs: [String] = []
   /// Called with the index of the tab switched to, before the rows are read again.
   var onTab: ((Int) -> Void)? = nil
+  /// Shortcuts acting on the highlighted row, checked before the picker's own.
+  var keyActions: [PickerKeyAction] = []
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -52,6 +64,8 @@ struct PickerRequest {
 private final class PickerPanel: NSPanel {
   var onCopyKey: (() -> Bool)?
   var onSaveKey: (() -> Bool)?
+  /// Called with a key, without modifiers and lowercased, and its modifiers; returns whether it handled it.
+  var onKeyAction: ((String, NSEvent.ModifierFlags) -> Bool)?
   var onNumberKey: ((Int) -> Bool)?
 
   override var canBecomeKey: Bool { true }
@@ -59,6 +73,9 @@ private final class PickerPanel: NSPanel {
   override func performKeyEquivalent(with event: NSEvent) -> Bool {
     // Only these, so a keypad digit, which adds the numeric pad flag, still counts.
     let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+    if let key = event.charactersIgnoringModifiers?.lowercased(), let onKeyAction, onKeyAction(key, flags) {
+      return true
+    }
     if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
       return true
     }
@@ -129,6 +146,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
     panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
+    panel.onKeyAction = { [weak self] key, modifiers in self?.runKeyAction(key: key, modifiers: modifiers) ?? false }
     panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
 
     let background = NSVisualEffectView()
@@ -410,7 +428,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   private func close(
-    with row: PickerRow?, copy: Bool = false, save: Bool = false, modifiers: NSEvent.ModifierFlags = []
+    with row: PickerRow?, copy: Bool = false, save: Bool = false, modifiers: NSEvent.ModifierFlags = [],
+    action: ((PickerRow) -> Void)? = nil
   ) {
     guard let request, !closing else {
       return
@@ -421,6 +440,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     hidePreview()
     panel.orderOut(nil)
     DispatchQueue.main.async {
+      if let action, let row {
+        action(row)
+        return
+      }
       if copy, let row, let onCopy = request.onCopy {
         onCopy(row)
         return
@@ -475,6 +498,19 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       return true
     }
     close(with: rows[number - 1])
+    return true
+  }
+
+  /// Runs the key action of the request matching `key` and `modifiers` on the highlighted row, when it applies.
+  private func runKeyAction(key: String, modifiers: NSEvent.ModifierFlags) -> Bool {
+    guard queryBeforeTabSearch == nil, let row = highlighted,
+      let action = request?.keyActions.first(where: {
+        $0.key == key && $0.modifiers == modifiers && $0.applies(row)
+      })
+    else {
+      return false
+    }
+    close(with: row, action: action.run)
     return true
   }
 

@@ -393,7 +393,8 @@ final class Daemon {
         onTab: { index in
           tab = tabs[index]
           snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
-        }))
+        },
+        keyActions: Self.clipKeyActions(clip)))
   }
 
   /// Seconds between the two ⌘C of a double ⌘C merging copies.
@@ -430,7 +431,7 @@ final class Daemon {
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard history, then snippets: ←/→ or ⇥ switch types, fn⌫ deletes, ⌘S saves as a snippet",
+        placeholder: "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⇧⌘C copies a path, ⌘O opens",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
@@ -475,7 +476,54 @@ final class Daemon {
         },
         preview: { row in clip(row).flatMap(Self.clipPreview) },
         tabs: ClipboardKind.tabs,
-        onTab: { index in kind = ClipboardKind.ofTab(index) }))
+        onTab: { index in kind = ClipboardKind.ofTab(index) },
+        keyActions: Self.clipKeyActions(clip)))
+  }
+
+  /// Paths of an image clip, its saved PNG, or of a files clip, empty for a text.
+  private static func clipPaths(_ entry: ClipboardEntry) -> [String] {
+    return entry.image.map { [$0] } ?? entry.files ?? []
+  }
+
+  /// The picker shortcuts of image and file clips, `clip` returning the clip of a row, nil for another row: ⇧⌘C copies
+  /// their paths, ⌘O opens them, an image in Preview, files with their default app.
+  private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
+    let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
+    return [
+      PickerKeyAction(key: "c", modifiers: [.command, .shift], applies: hasPaths) { row in
+        guard let entry = clip(row) else {
+          return
+        }
+        let paths = clipPaths(entry).joined(separator: "\n")
+        Pasteboard.write(paths, record: true)
+        Alert.show("Copied: " + Picker.singleLine(paths, limit: 100))
+      },
+      PickerKeyAction(key: "o", modifiers: .command, applies: hasPaths) { row in
+        guard let entry = clip(row) else {
+          return
+        }
+        openClip(entry)
+      },
+    ]
+  }
+
+  /// Opens an image clip in Preview, the files of a files clip with their default app.
+  private static func openClip(_ entry: ClipboardEntry) {
+    let urls = clipPaths(entry).map { URL(fileURLWithPath: $0) }
+    guard entry.image != nil,
+      let preview = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview")
+    else {
+      for url in urls {
+        NSWorkspace.shared.open(url)
+      }
+      return
+    }
+    NSWorkspace.shared.open(urls, withApplicationAt: preview, configuration: NSWorkspace.OpenConfiguration()) {
+      _, error in
+      if let error {
+        DispatchQueue.main.async { Alert.show("Could not open the image: \(error.localizedDescription)") }
+      }
+    }
   }
 
   private static func clipDateFormatter() -> RelativeDateTimeFormatter {

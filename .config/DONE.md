@@ -221,3 +221,8 @@
   - `hsync` (`_home_sync`) compares `HEAD` before and after the sync: pulled `~/.nailgun` changes start `nailgun reload` in the background (logged to `~/Library/Logs/nailgun/reload.log`), pulled `~/.config/nailgun` changes only send `nailgun send reload`, the daemon also reloading its config by itself.
 - [x] Alerts should appear just under the notch, at the top, not in the middle of the screen.
   - `Alert` now stacks the alerts downward from the top of the main screen, centered, under the menu bar or, when it hides, the notch (`safeAreaInsets`), placed by `AlertLayout`.
+
+## Clipboard
+
+- [x] For files and images, have hotkeys to copy the data or the full path of the saved file, and another to open the item in Preview.
+  - In the clipboard picker and the snippet picker's clips: ⌘C copies the data as before, ⇧⌘C copies the path (the saved PNG in `~/.local/share/nailgun/clipboard-images`, or the files' paths), ⌘O opens an image in Preview, files with their default app. Text clips are unaffected. Built on a new `PickerKeyAction`, a picker shortcut acting on the highlighted row.
