@@ -11,7 +11,7 @@ public enum SnippetWriter {
 
     public var description: String {
       switch self {
-      case .notAList(let path): return "\(path) is not a list of snippets"
+      case .notAList(let path): return "\(path) is neither a list of snippets nor a group with a snippets list"
       case .roundTrip(let what): return "the YAML written for \(what) does not read back the same"
       }
     }
@@ -268,7 +268,8 @@ public enum SnippetWriter {
     return yaml
   }
 
-  /// Appends `snippet` to the list of snippets in the file at `path`, created when missing, keeping its content.
+  /// Appends `snippet` to the list of snippets in the file at `path`, created when missing, keeping its content; a
+  /// group file is rewritten as `snippets fmt` would, keeping its comments.
   public static func append(_ snippet: Snippet, to path: String) throws {
     let manager = FileManager.default
     if !manager.fileExists(atPath: path) {
@@ -281,6 +282,11 @@ public enum SnippetWriter {
     if !canAppend(content) {
       throw WriteError.notAList(path)
     }
+    if (try? Yams.compose(yaml: content))??.mapping != nil {
+      let updated = try SnippetFormatter.appending(snippet, to: content, source: path)
+      try updated.write(toFile: path, atomically: true, encoding: .utf8)
+      return
+    }
     if content.trimmingCharacters(in: .whitespacesAndNewlines) == "[]" {
       content = ""
     }
@@ -291,16 +297,17 @@ public enum SnippetWriter {
     try content.write(toFile: path, atomically: true, encoding: .utf8)
   }
 
-  /// Returns whether `content` is empty, or a block list of snippets that `append` can add to.
+  /// Returns whether `content` is empty, a list of snippets, or a group with a `snippets` list, that `append` can add
+  /// to.
   static func canAppend(_ content: String) -> Bool {
     guard let node = try? Yams.compose(yaml: content) else {
       return content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-    return node.sequence != nil
+    return node.sequence != nil || node.mapping?["snippets"]?.sequence != nil
   }
 
-  /// Returns the files a snippet can be added to: `defaultFile` first, even when missing, then the other list files of
-  /// its directory, sorted.
+  /// Returns the files a snippet can be added to: `defaultFile` first, even when missing, then the other snippet files
+  /// of its directory `append` can add to, lists or groups, sorted.
   public static func targetFiles(defaultFile: String) -> [String] {
     let directory = (defaultFile as NSString).deletingLastPathComponent
     let others = SnippetLoader.files(in: directory)
