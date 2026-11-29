@@ -12,7 +12,7 @@ if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMIN
     _git_or_home "$@"
   }
 fi
-alisa hg='home grep'
+alias hg='home grep'
 alias hd='home diff'
 alias hdf='home icdiff'
 hadd() {
