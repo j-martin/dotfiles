@@ -15,6 +15,16 @@ Living in this dir since that is `dot-agent` working dir.
 - When refactoring code, renaming, always use `home grep` to check for previous usages.
 - Always run `mise run lint` (and fix) and `mise run fmt` after you are done. Never `mise fmt`: it is a mise built-in that only formats `mise.toml` and shadows the `fmt` task.
 
+# TODO/DONE Instructions
+
+If there `TODO.md`  is a next to this `AGENTS.md` is a list of features and tasks I want Claude or Copilot to do.
+
+- Mark them as complete when they are done and move them to `DONE.md`
+  - Preserve the headers.
+- Create a commit per task.
+- Spell and grammar check this file.
+- Usage sub-agents when it makes sense.
+
 # Git
 
 - The dotfiles (`~`, including `~/.config`, `~/.bin`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
@@ -50,6 +60,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 
 # Nailgun
 
+- `ng` -> `nailgun`
 - `nailgun` (`~/.bin/nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history. Never reintroduce Hammerspoon or Lua automation.
 - It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent, and signed with the self-signed `nailgun` identity so its permissions survive rebuilds. `~/bin/nailgun` links to its binary for the CLI subcommands. Never use the Xcode UI.
 - In `~/.bin/nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`. On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
