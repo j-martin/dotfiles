@@ -98,6 +98,8 @@
     - A multiline text clip shows in the overlay, wrapped to the room right of the picker and cut at 480 points high.
 
 ### Snippets
+- [x] When showing the clipboard results, prefix them like snippet groups: `Clipboard - `.
+  - In the snippet picker's All tab, clips read `Clipboard - <text>` like the snippets' `<group> - <name>`; the Clipboard tab and the clipboard picker show them plain.
 - [x] Snippet YAML format: run the formatter async on load.
   - Every load formats the snippet files like `nailgun snippets fmt` on a background queue (`SnippetFormatter.formatFiles`), logging each file rewritten; a rewritten file reloads the snippets once, then is left alone.
 - [x] The snippet picker should show the groups on top; the default is `All`. We can switch groups with the left and right arrow keys.
