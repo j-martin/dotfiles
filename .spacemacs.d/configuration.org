@@ -260,6 +260,25 @@ From http://akrl.sdf.org/.
        (company-mode -1))
 
      (add-hook 'markdown-mode-hook 'jm/markdown-disable-company t)
+
+     ;; Return at the end of a task, `- [ ] text`, starts a new unchecked task with the same indent and bullet; on an
+     ;; empty task it removes the bullet, ending the list. Anywhere else it is markdown's usual return.
+     (defun jm/markdown-task-return ()
+       "Continue a Markdown task list on return."
+       (interactive)
+       (let ((line (buffer-substring-no-properties (line-beginning-position) (line-end-position))))
+         (cond
+          ((string-match "^[ \t]*[-*+] \\[[ xX]\\][ \t]*$" line)
+           (delete-region (line-beginning-position) (line-end-position)))
+          ((and (eolp) (string-match "^\\([ \t]*\\)\\([-*+]\\) \\[[ xX]\\] " line))
+           (let ((prefix (concat (match-string 1 line) (match-string 2 line) " [ ] ")))
+             (newline)
+             (delete-region (line-beginning-position) (point))
+             (insert prefix)))
+          (t (call-interactively #'markdown-enter-key)))))
+
+     (with-eval-after-load 'markdown-mode
+       (define-key markdown-mode-map (kbd "RET") #'jm/markdown-task-return))
    #+end_src
 
 ** Aggresive Indent
