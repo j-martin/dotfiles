@@ -13,3 +13,8 @@
   - There was none: `_fzf`, `_fzf_pick`, `_fzf_with_preview` and `_with_fzf` give the relative path. Added `fza [query]` (`_fzf_absolute_path`): picks a file with the preview picker and prints its absolute path.
 - [x] Go through all aliases: for every `git` alias starting with `g`, create the equivalent `h` one dynamically when the shell starts, and remove the old `h…` aliases the dynamic ones overwrite, e.g. `gms` => `hms`.
   - `_home_aliases_from_git`, run by `aliases/home`, defines `h<name>` for each `g<name>` alias (oh-my-zsh's included) as `__home_run g<name>`, which runs that alias's command with the arguments in a subshell where `GIT_DIR` and `GIT_WORK_TREE` target the dotfiles, so every git call inside, functions included, does. Names taken by a command or function, e.g. herdr's `hc`, are skipped. Removed the hand-written `hd`, `hdf`, `hll` and `hms`.
+
+# Herdr
+
+- [x] I am looking for a way to track the history of the notifications (needs you). Does Herdr do that by default? Can we write those to a file?
+  - Herdr keeps none: its notifications are transient toasts. nailgun's `HerdrNotificationsModule` follows `hc events --json` and appends each agent turning `blocked` (needs you) or `done` to `~/.local/share/nailgun/herdr-notifications.jsonl` (date, status, terminal, title, folder; trimmed to 1,000 lines at start once over 2,000). The `herdr.notifications` action lists them latest first, Enter focusing the agent.
