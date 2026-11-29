@@ -5,7 +5,7 @@ swift = "6.4.2"
 [tasks.build]
 description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, skipped when up to date"
 alias = "install"
-sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "scripts/nailgun-app"]
+sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun"]
 run = ["swift build --configuration release", "scripts/nailgun-app"]
 

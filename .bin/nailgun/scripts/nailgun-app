@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Assembles ~/Applications/Nailgun.app around the release binary, signs it with the `nailgun` identity (see
-# `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, points ~/bin/nailgun at its binary, and restarts the LaunchAgent.
+# Assembles ~/Applications/Nailgun.app around the release binary and the icon drawn by `nailgun-icon.swift`, signs
+# it with the `nailgun` identity (see `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, points ~/bin/nailgun at its
+# binary, and restarts the LaunchAgent.
 set -o errexit -o nounset -o pipefail
 
 readonly APP="${HOME}/Applications/Nailgun.app"
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
+readonly ICON=".build/AppIcon.icns"
 
 _main() {
   local binary
@@ -12,6 +14,11 @@ _main() {
   mkdir -p "${APP}/Contents/MacOS"
   install -m 0644 App/Info.plist "${APP}/Contents/Info.plist"
   install -m 0755 "${binary}" "${APP}/Contents/MacOS/nailgun"
+  if [[ ! -f "${ICON}" ]] || [[ scripts/nailgun-icon.swift -nt "${ICON}" ]]; then
+    xcrun swift scripts/nailgun-icon.swift "${ICON}"
+  fi
+  mkdir -p "${APP}/Contents/Resources"
+  install -m 0644 "${ICON}" "${APP}/Contents/Resources/AppIcon.icns"
   if security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
     codesign --force --sign "${IDENTITY}" --identifier dev.nailgun "${APP}"
   else
