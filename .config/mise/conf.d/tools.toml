@@ -27,6 +27,7 @@ difftastic = "latest"
 cloc = "latest"
 croc = "latest"
 gum = "latest"
+gitleaks = "latest"                # secrets in git-sync and the nailgun clipboard scan
 mole = "latest"                    # mac cleanup tool
 rclone = "latest"
 exiftool = "latest"
