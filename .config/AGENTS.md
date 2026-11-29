@@ -30,7 +30,7 @@ If there `TODO.md` tracked by my dotfiles repo files they are a list of features
 
 # Git
 
-- The dotfiles (`~`, including `~/.config`, `~/.bin`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
+- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo: plain `git` fails with `fatal: not a git repository`. They live in the bare repo `~/.files.git` with `~` as the work tree.
   - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
   - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`). When unsure, check with `git rev-parse --is-inside-work-tree` first.
@@ -64,9 +64,9 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 # Nailgun
 
 - `ng` -> `nailgun`
-- `nailgun` (`~/.bin/nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history. Never reintroduce Hammerspoon or Lua automation.
+- `nailgun` (`~/.nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history. Never reintroduce Hammerspoon or Lua automation.
 - It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent, and signed with the self-signed `nailgun` identity so its permissions survive rebuilds. `~/bin/nailgun` links to its binary for the CLI subcommands. Never use the Xcode UI.
-- In `~/.bin/nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`. On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
+- In `~/.nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`. On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
 - Everything runs on the daemon's main thread: never block it. Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main. Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
 - A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests. Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`). Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`. Update the private file when adding a private setting to the public code.

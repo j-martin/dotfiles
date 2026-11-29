@@ -4,3 +4,5 @@
   - `htodo [task]` (`_home_todo_add`): asks the task when not given, appends `- [ ] <task>` to the picked file, commits only it as `<folder>, add TODO: <task>`, fetches, then pushes when it is the only commit ahead of the upstream, else warns with the count.
 - [x] emacs, In Markdown mode, hitting return in a task (`- [ ] ...`) should create a new task (same prefix).
   - `jm/markdown-task-return` on RET in `markdown-mode-map` (`~/.spacemacs.d/configuration.org`): at the end of a task it starts an unchecked one with the same indent and bullet, on an empty task it removes the bullet, elsewhere it is markdown's usual return.
+- [x] I want to move `~/.bin` into `~/bin`, but I am not sure where the `~/.bin/nailgun` source code should live. Make suggestions before doing that.
+  - Picked `~/.nailgun` (`~/bin/nailgun` is the symlink to the app's binary): the source moved there, and `git-sync`, `kctl` and the `AGENTS.md` symlink to `~/bin`, where `.gitignore` tracks only them among the downloaded binaries. PATH, `mise.toml`, the docs and nailgun's default source path follow; the dead `ep` alias is gone.

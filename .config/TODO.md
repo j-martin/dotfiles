@@ -1,1 +1,0 @@
-- [ ] I want to move ~/.bin into ~/bin, but I am not sure where the ~/.bin/nailgun source code should live. Make suggestiosn before doign that.

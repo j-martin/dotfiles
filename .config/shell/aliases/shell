@@ -63,7 +63,6 @@ alias cay='cal -y'
 alias clf='clf -c'
 alias comp='_notify "Done!"'
 alias epoch='date +%s000'
-alias ep='pbpaste | $HOME/.bin/ep.py'
 alias gist='gist -p'
 alias goo='google ' # Depends on ZSH google plugin.
 alias hey="growlnotify 'Command Done!' -m 'Yes!'"
