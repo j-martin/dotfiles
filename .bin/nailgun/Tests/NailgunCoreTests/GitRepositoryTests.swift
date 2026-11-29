@@ -1,0 +1,28 @@
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct GitRepositoryTests {
+  @Test func readsTheBranchOfHEAD() {
+    #expect(GitRepository.branch(head: "ref: refs/heads/feat/a-b\n") == "feat/a-b")
+    #expect(GitRepository.branch(head: "4b825dc642cb6eb9a060e54bf8d69288fbee4904\n") == "")
+  }
+
+  @Test func followsTheGitFileOfAWorktree() {
+    let files = ["/w/infra-x/.git": "gitdir: /src/infra/.git/worktrees/infra-x\n"]
+    #expect(GitRepository.gitDirectory(root: "/w/infra-x", read: { files[$0] }) == "/src/infra/.git/worktrees/infra-x")
+    #expect(GitRepository.gitDirectory(root: "/src/infra", read: { files[$0] }) == "/src/infra/.git")
+    let relative = ["/r/sub/.git": "gitdir: ../.git/modules/sub"]
+    #expect(GitRepository.gitDirectory(root: "/r/sub", read: { relative[$0] }) == "/r/sub/../.git/modules/sub")
+  }
+
+  @Test func readsTheBranchOfTheRepositoryHoldingAPath() {
+    let files = [
+      "/w/infra-x/.git": "gitdir: /src/infra/.git/worktrees/infra-x",
+      "/src/infra/.git/worktrees/infra-x/HEAD": "ref: refs/heads/PLT-1\n",
+    ]
+    let exists: (String) -> Bool = { $0 == "/w/infra-x/.git" }
+    #expect(GitRepository.branch(of: "/w/infra-x/tools/pu", exists: exists, read: { files[$0] }) == "PLT-1")
+    #expect(GitRepository.branch(of: "/tmp", exists: exists, read: { files[$0] }) == "")
+  }
+}

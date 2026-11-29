@@ -11,7 +11,7 @@
   - [x] `pmset sleepnow` → IOKit: `IOPMSleepSystem`.
   - [x] `mdfind` → Spotlight in-process: the synchronous `MDQuery` API, since `AppSwitcher.path(of:)` returns at once.
   - [x] `open -a` → `NSWorkspace.openApplication`, the app found like `AppSwitcher`.
-  - [ ] `git branch`/`git rev-parse` → read `.git`.
+  - [x] `git branch`/`git rev-parse` → read `.git` (`GitRepository`, worktrees included).
   - [ ] `herdr-app`/`hc` → Herdr's socket.
   - [ ] `gh` → GitHub's HTTP API.
   - [ ] `obsidian create` → the `obsidian://new` URL.
