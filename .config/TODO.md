@@ -19,3 +19,6 @@ types:
 
 # Nailgun
 - [ ] I want to nailgun reload if h sync changes nailgun files or config
+
+# Shell
+- [ ] hto doesn't allow to move the cursor in the prompt. if `gum` solves that problem, let's do that.
