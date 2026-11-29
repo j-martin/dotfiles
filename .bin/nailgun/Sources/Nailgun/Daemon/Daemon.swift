@@ -612,6 +612,9 @@ final class Daemon {
       Alert.show("Clipboard - Cleared \(removed) " + (removed == 1 ? "entry" : "entries"))
     }
     automation.register("rebuild") { _ in Self.rebuild() }
+    automation.register("secureInput") { _ in
+      Alert.show(Self.secureInputHolder().map(SecureInput.message) ?? "Secure Input is off", seconds: 4)
+    }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
         self?.add(text: text, source: source)
@@ -625,11 +628,25 @@ final class Daemon {
     menu?.update(symbolName: status.symbolName, toolTip: "nailgun · " + status.summary())
   }
 
+  /// Returns the name of the app holding Secure Input, nil when it is off.
+  private static func secureInputHolder() -> String? {
+    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], let pid = SecureInput.pid(session: session)
+    else {
+      return nil
+    }
+    return NSRunningApplication(processIdentifier: pid)?.localizedName ?? "process \(pid)"
+  }
+
   private func menuItems() -> [NSMenuItem] {
     var items: [NSMenuItem] = []
     let summary = NSMenuItem(title: status.summary(), action: nil, keyEquivalent: "")
     summary.isEnabled = false
     items.append(summary)
+    if let holder = Self.secureInputHolder() {
+      let item = NSMenuItem(title: SecureInput.message(app: holder), action: nil, keyEquivalent: "")
+      item.isEnabled = false
+      items.append(item)
+    }
     if !status.errors.isEmpty {
       let errors = NSMenuItem(title: "Snippet errors", action: nil, keyEquivalent: "")
       let submenu = NSMenu()
