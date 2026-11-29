@@ -21,7 +21,7 @@ public enum EmacsCapture {
   }
 }
 
-/// The current buffer of Emacs, as printed by the `emacsclient --eval` of `EmacsBuffer.sexp`.
+/// The current buffer of Emacs, as printed by the eval of `EmacsBuffer.sexp` through the Emacs server.
 public struct EmacsBuffer: Equatable, Sendable, Decodable {
   public var buffer: String
   public var file: String?
@@ -53,7 +53,7 @@ public struct EmacsBuffer: Equatable, Sendable, Decodable {
         t))
     """
 
-  /// Returns the buffer of the output of `emacsclient --eval`, a quoted base64 string, nil when it is not that.
+  /// Returns the buffer of the value printed by the eval, a quoted base64 string, nil when it is not that.
   public static func parse(output: String) -> EmacsBuffer? {
     guard let regex = try? NSRegularExpression(pattern: #""([A-Za-z0-9+/=]+)""#),
       let match = regex.firstMatch(in: output, range: NSRange(output.startIndex..., in: output)),
