@@ -81,4 +81,9 @@ This is a list of features and tasks I want Claude or Copilot to do.
 - [x] Clipboard: show a bigger thumbnail of pictures on the right if it's an image.
   - The picker gains a preview pane, shown for image clips.
   - [x] Do not show it in the picker; show it in an overlay on the right of the picker.
-    - The highlighted image shows at its size, up to 480 points, in an overlay right of the picker, or left of it when the screen lacks room; the overlay moves with the picker.
+    - The highlighted image shows at its size, up to 480 points, in an overlay right of the picker; the overlay moves with the picker.
+  - [x] The overlay should scale the image so it doesn't go past the right edge of the screen. Its vertical position should be adjusted so that the center of the image is in line with the center of the picker.
+
+### Snippets
+
+- [ ] The snippet picker should show the groups on top; the default is `All`. We can switch groups with the left and right arrow keys.
