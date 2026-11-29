@@ -8,6 +8,79 @@ _AGENT_HOME_IGNORED_DIRS=(
 _AGENT_HOME_EXTRA_DIRS=(
   '.private/snippets/'
 )
+# Agent config deleted by `_agent_sanitize`, matched by basename anywhere in the tree (file or directory).
+_AGENT_SANITIZE_NAMES=(
+  'CLAUDE.md'
+  'CLAUDE.local.md'
+  'AGENTS.md'
+  'AGENT.md'
+  'AGENTS.override.md'
+  'GEMINI.md'
+  'QWEN.md'
+  'CRUSH.md'
+  'WARP.md'
+  '.claude'
+  '.claude-plugin'
+  '.mcp.json'
+  '.agents'
+  '.agent'
+  '.codex'
+  '.gemini'
+  '.qwen'
+  '.cursor'
+  '.cursorrules'
+  '.cursorignore'
+  '.cursorindexingignore'
+  '.windsurf'
+  '.windsurfrules'
+  '.codeiumignore'
+  '.clinerules'
+  '.clineignore'
+  '.roo'
+  '.roorules'
+  '.roomodes'
+  '.rooignore'
+  '.kilocode'
+  '.continue'
+  '.continuerc.json'
+  '.aider.conf.yml'
+  '.aider.model.settings.yml'
+  '.aider.model.metadata.json'
+  '.aiderignore'
+  '.goosehints'
+  '.junie'
+  '.kiro'
+  '.amazonq'
+  '.augment'
+  '.augment-guidelines'
+  '.opencode'
+  'opencode.json'
+  'opencode.jsonc'
+  '.crush.json'
+  'crush.json'
+  '.trae'
+  '.zed'
+  '.rules'
+  '.aiexclude'
+  '.tabnine'
+  '.sourcegraph'
+)
+# Agent config deleted by `_agent_sanitize`, matched by path relative to its directory, anywhere in the tree.
+_AGENT_SANITIZE_PATHS=(
+  '*/.github/copilot-instructions.md'
+  '*/.github/instructions'
+  '*/.github/prompts'
+  '*/.github/chatmodes'
+  '*/.github/agents'
+  '*/.vscode/mcp.json'
+  '*/.idx/airules.md'
+  '*/.idx/mcp.json'
+)
+# shellcheck disable=SC2016 # Backticks are Markdown, not command substitutions.
+_AGENT_ENHANCE_PROMPT='Rewrite the message of the commit below so it is clear and explains why the change was made.
+Keep the subject prefix and style, a subject under 72 characters, a body wrapped at 72 characters, backticks
+around code, files and commands, and every trailer (e.g. `Co-Authored-By`). Do not invent facts that are
+not in the diff or the current message. Output only the new commit message, with no code fence.'
 
 _agent_home_entries() {
   (cd "$HOME" && _home_git ls-files --stage)
@@ -95,7 +168,28 @@ __agent_herdr_new_tab() {
   fi
 }
 
-# Runs `git enhance-commit-message` on each commit since `origin/HEAD`, oldest first, to rewrite their messages
+# Asks Claude for a clearer message for `HEAD`, based on its diff, then amends the commit with it after a review in
+# the editor. Keeps the current message when the edit is aborted, so it can run from `git rebase --exec`.
+# GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repo.
+_agent_enhance_commit_message() {
+  local subject message
+  subject="$(git log --max-count=1 --format='%h %s' HEAD)"
+  echo "Asking Claude for a better message for ${subject}"
+  if ! message="$(git show --stat --patch HEAD \
+    | claude -p "${_AGENT_ENHANCE_PROMPT}" --model "${_AGENT_MODEL//./-}" --output-format text)"; then
+    _error "Claude failed to rewrite the message of ${subject}, keeping it."
+    return 1
+  fi
+  if [[ -z "${message}" ]]; then
+    _error "Claude returned an empty message for ${subject}, keeping it."
+    return 1
+  fi
+  if ! git commit --amend --edit --message "${message}"; then
+    _warn "Edit aborted, keeping the message of ${subject}."
+  fi
+}
+
+# Runs `_agent_enhance_commit_message` on each commit since `origin/HEAD`, oldest first, to rewrite their messages
 # with Claude after a review in the editor.
 _agent_enhance_commit_messages() {
   local base
@@ -107,7 +201,10 @@ _agent_enhance_commit_messages() {
     _info 'No commits since origin/HEAD'
     return 0
   fi
-  _AGENT_MODEL="${_AGENT_MODEL}" git rebase --autostash --exec 'git enhance-commit-message' "${base}"
+  # `--exec` runs in `sh`, without these functions, so a bash sources them first.
+  git rebase --autostash \
+    --exec "bash -c 'for file in logging agents; do source \"\$HOME/.config/shell/functions/\$file\"; done && _agent_enhance_commit_message'" \
+    "${base}"
 }
 
 # Claude prompts for every --add-dir not marked trusted in ~/.claude.json, so pre-trust them
@@ -175,4 +272,76 @@ _agent() {
     return
   fi
   _agent_home "$@"
+}
+
+# Deletes the AI agent / LLM config (instructions, rules, MCP servers, hooks, settings) of a repository, so opening it
+# with an agent does not load untrusted config.
+# Usage: _agent_sanitize [--dry-run] [--yes] [DIR], DIR defaulting to the git root, else the current directory.
+_agent_sanitize() {
+  local dry_run='false'
+  local yes='false'
+  local dir=''
+  local targets target answer
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run) dry_run='true' ;;
+      --yes) yes='true' ;;
+      --help)
+        echo 'Usage: _agent_sanitize [--dry-run] [--yes] [DIR]'
+        return 0
+        ;;
+      -*)
+        _error "Unknown option: $1"
+        return 1
+        ;;
+      *) dir="$1" ;;
+    esac
+    shift
+  done
+  dir="${dir:-$(git rev-parse --show-toplevel 2> /dev/null || pwd)}"
+  if [[ ! -d "${dir}" ]]; then
+    _error "Not a directory: ${dir}"
+    return 1
+  fi
+  dir="$(cd "${dir}" && pwd)"
+  targets="$(__agent_sanitize_targets "${dir}")"
+  if [[ -z "${targets}" ]]; then
+    _info "No agent config found in ${dir}"
+    return 0
+  fi
+  _info "Agent config found in ${dir}:"
+  while IFS= read -r target; do
+    echo "  ${target#"${dir}"/}"
+  done <<< "${targets}"
+  if [[ "${dry_run}" == 'true' ]]; then
+    return 0
+  fi
+  if [[ "${yes}" != 'true' ]]; then
+    printf 'Delete all of the above? [y/N] '
+    read -r answer
+    if [[ "${answer}" != 'y' ]] && [[ "${answer}" != 'Y' ]]; then
+      _info 'Aborted'
+      return 1
+    fi
+  fi
+  while IFS= read -r target; do
+    # macOS rm has no long options
+    rm -R -f "${target}"
+  done <<< "${targets}"
+  _info 'Deleted'
+}
+
+# Prints the agent config files and folders under the directory, one per line, outermost first.
+__agent_sanitize_targets() {
+  local dir="$1"
+  local expression=()
+  local item
+  for item in "${_AGENT_SANITIZE_NAMES[@]}"; do
+    expression+=(-o -name "${item}")
+  done
+  for item in "${_AGENT_SANITIZE_PATHS[@]}"; do
+    expression+=(-o -path "${item}")
+  done
+  # -prune on matches so nested hits inside a deleted folder are not listed twice; `-false` starts the `-o` chain.
+  find "${dir}" -mindepth 1 '(' -false "${expression[@]}" ')' -print -prune
 }
