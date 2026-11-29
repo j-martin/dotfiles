@@ -16,10 +16,30 @@ snippets:
     description: Link
     text: '[{cursor}]({clipboard})'
   - trigger: m-note
-    description: Markdown Notes
-    text: "> [!NOTE]  \n> "
-  - description: Markdown Blocks
-    text: "> [!NOTE]  \n> \n\n> [!TIP]\n> \n\n> [!IMPORTANT]  \n> \n\n> [!WARNING]  \n> \n\n> [!CAUTION]\n> "
+    description: Alert - Note
+    text: |-
+      > [!NOTE]
+      > {cursor}
+  - trigger: m-tip
+    description: Alert - Tip
+    text: |-
+      > [!TIP]
+      > {cursor}
+  - trigger: m-important
+    description: Alert - Important
+    text: |-
+      > [!IMPORTANT]
+      > {cursor}
+  - trigger: m-warning
+    description: Alert - Warning
+    text: |-
+      > [!WARNING]
+      > {cursor}
+  - trigger: m-caution
+    description: Alert - Caution
+    text: |-
+      > [!CAUTION]
+      > {cursor}
   - description: Markdown Expand
     text: |-
       <details>
