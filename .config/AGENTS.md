@@ -24,6 +24,7 @@ If there `TODO.md`  is a next to this `AGENTS.md` is a list of features and task
 - Create a commit per task.
 - Spell and grammar check this file.
 - Usage sub-agents when it makes sense.
+- After completing a task, commit, pull, and read for more todos to complete.
 
 # Git
 
