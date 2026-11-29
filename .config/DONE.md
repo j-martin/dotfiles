@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] `hto`: truncate the commit message title, it does not need everything.
+  - The title keeps git's 72 characters, the task cut with `…`; the whole task stays in the TODO.md.
 - [x] `hto`: the gum prompt seems to have a character limit.
   - It did: `gum input` stops at 400 characters by default; `__home_prompt` now passes `--char-limit 0`.
 - [x] Is there a way to live reload my shell config in my terminals when those files change?
