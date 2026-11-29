@@ -4,7 +4,8 @@ import NailgunCore
 /// Runs `nailgun` subcommands periodically:
 ///
 /// - `nailgun sync github-reviews` and `nailgun sync jira`, every 5 minutes, logged as `githubReviews` and
-///   `jiraTickets`. The first one gets `RIC_IGNORED_REPOSITORIES` from the login shell.
+///   `jiraTickets`. The first one ignores the repositories of the `githubIgnoredRepositories` setting, e.g. in
+///   `~/.private/nailgun.yaml`.
 /// - `nailgun snippets generate`, every 12 hours, logged as `snippetsGenerator`, and at start when the output
 ///   directory has no YAML files.
 ///
@@ -17,7 +18,6 @@ final class SchedulesModule: Module {
   private static let syncTimeout: TimeInterval = 2 * 60
   private static let defaultGenerateInterval: TimeInterval = 12 * 60 * 60
   private static let generateTimeout: TimeInterval = 10 * 60
-  private static let shellTimeout: TimeInterval = 30
   private static let snippetsDirectory = Paths.expand("~/.local/share/nailgun/snippets")
 
   private let context: ModuleContext
@@ -37,11 +37,7 @@ final class SchedulesModule: Module {
     let jira = scheduled(
       logger: "jiraTickets", interval: syncInterval, timeout: Self.syncTimeout,
       arguments: { ScheduleOutput.syncArguments("jira", list: settings.remindersList) })
-    readIgnoredRepositories {
-      github.environment["RIC_IGNORED_REPOSITORIES"] = $0
-    } then: {
-      github.start()
-    }
+    github.start()
     jira.start()
 
     let generateInterval =
@@ -66,33 +62,11 @@ final class SchedulesModule: Module {
     let names = (try? FileManager.default.contentsOfDirectory(atPath: snippetsDirectory)) ?? []
     return !ScheduleOutput.hasSnippetFiles(names)
   }
-
-  /// Reads `RIC_IGNORED_REPOSITORIES` from the login shell, which has the user's environment unlike the daemon, calls
-  /// `set` with it when set, then `then`.
-  private func readIgnoredRepositories(set: @escaping (String?) -> Void, then: @escaping () -> Void) {
-    ScheduleProcess.run(
-      executable: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh",
-      arguments: ScheduleOutput.ignoredRepositoriesShellArguments, timeout: Self.shellTimeout
-    ) { [context] result in
-      let ignored = ScheduleOutput.ignoredRepositories(fromShellOutput: result.output)
-      if ignored.isEmpty {
-        set(nil)
-        context.log(
-          "RIC_IGNORED_REPOSITORIES is not set in the shell (exit \(result.status)), no repository is ignored",
-          logger: "githubReviews")
-      } else {
-        set(ignored)
-      }
-      then()
-    }
-  }
 }
 
 extension SchedulesModule {
   /// A `nailgun` subcommand run on a timer, never twice at once, its output logged.
   fileprivate final class ScheduledCommand {
-    var environment: [String: String] = [:]
-
     private let context: ModuleContext
     private let logger: String
     private let interval: TimeInterval
@@ -130,7 +104,7 @@ extension SchedulesModule {
       }
       running = true
       let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
-      ScheduleProcess.run(executable: executable, arguments: arguments(), environment: environment, timeout: timeout) {
+      ScheduleProcess.run(executable: executable, arguments: arguments(), timeout: timeout) {
         [weak self] result in
         guard let self else {
           return
