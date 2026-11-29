@@ -2,3 +2,5 @@
   - `atmp` (`_agent_scratch`): a new temporary folder with a `notes.md`, shown live by `mdlive` and opened by `nailgun open`, the agent started in it, in a new Herdr tab when inside Herdr; arguments go to the agent.
 - [x] sh, Add an alias to add new tasks to a TODO.md (an fzf picker of the tracked TODO.md files), and commit it. If it is the only commit since `git fetch` of origin, push that commit. If not, show a warning.
   - `htodo [task]` (`_home_todo_add`): asks the task when not given, appends `- [ ] <task>` to the picked file, commits only it as `<folder>, add TODO: <task>`, fetches, then pushes when it is the only commit ahead of the upstream, else warns with the count.
+- [x] emacs, In Markdown mode, hitting return in a task (`- [ ] ...`) should create a new task (same prefix).
+  - `jm/markdown-task-return` on RET in `markdown-mode-map` (`~/.spacemacs.d/configuration.org`): at the end of a task it starts an unchecked one with the same indent and bullet, on an empty task it removes the bullet, elsewhere it is markdown's usual return.

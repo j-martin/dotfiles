@@ -1,2 +1,1 @@
 - [ ] I want to move ~/.bin into ~/bin, but I am not sure where the ~/.bin/nailgun source code should live. Make suggestiosn before doign that.
-- [ ] emacs, in markdown mode, if in a task (`- [ ] ...`), then hitting return, it should create a new task (same prefix)
