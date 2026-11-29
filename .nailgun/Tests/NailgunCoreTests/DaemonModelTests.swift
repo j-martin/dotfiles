@@ -58,6 +58,16 @@ import Testing
     #expect(ClipboardEntry.files(["/a"], date: date, app: nil).kind == .files)
   }
 
+  @Test func alertTextShowsTheFirstLineAndHowManyMore() {
+    #expect(ClipboardEntry(text: "hello", date: date).alertText() == "Copied: hello")
+    #expect(ClipboardEntry(text: "\n  a\nb\nc", date: date).alertText() == "Copied: a (+3 more lines)")
+    #expect(ClipboardEntry(text: "a\nb", date: date).alertText() == "Copied: a (+1 more line)")
+    #expect(ClipboardEntry(text: "abcdef", date: date).alertText(limit: 3) == "Copied: abc…")
+    #expect(
+      ClipboardEntry.image(at: "/i.png", width: 4, height: 2, date: date, app: nil).alertText() == "Copied: Image 4×2")
+    #expect(ClipboardEntry.redacted(date: date, app: nil).alertText() == "Copied a secret, not recorded")
+  }
+
   @Test func tabsStartWithAllThenEachKind() {
     #expect(ClipboardKind.tabs == ["All", "Text", "Images", "Files"])
     #expect(ClipboardKind.ofTab(0) == nil)

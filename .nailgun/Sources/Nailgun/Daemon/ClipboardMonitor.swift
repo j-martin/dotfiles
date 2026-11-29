@@ -95,6 +95,14 @@ final class ClipboardMonitor {
     }
     if history.record(entry) {
       scheduleWrite()
+      alert(entry, changeCount: changeCount)
+    }
+  }
+
+  /// Shows what was copied, unless nailgun copied it, as it says so itself.
+  private func alert(_ entry: ClipboardEntry, changeCount: Int) {
+    if changeCount != Pasteboard.ownChangeCount {
+      Alert.show(entry.alertText())
     }
   }
 
@@ -106,6 +114,7 @@ final class ClipboardMonitor {
     }
     let directory = imagesDirectory
     let date = Date()
+    let changeCount = self.changeCount
     DispatchQueue.global(qos: .utility).async { [weak self] in
       guard let bitmap = NSBitmapImageRep(data: data), let png = bitmap.representation(using: .png, properties: [:])
       else {
@@ -131,6 +140,7 @@ final class ClipboardMonitor {
           return
         }
         self.scheduleWrite()
+        self.alert(entry, changeCount: changeCount)
       }
     }
   }

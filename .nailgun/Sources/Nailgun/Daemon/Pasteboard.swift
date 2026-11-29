@@ -10,6 +10,9 @@ enum Pasteboard {
   typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
 
   static var general: NSPasteboard { NSPasteboard.general }
+  /// Change count of the pasteboard after nailgun's last recorded write, e.g. ⌘C in a picker, which shows its own
+  /// alert.
+  nonisolated(unsafe) static var ownChangeCount = -1
 
   /// Returns the text of the pasteboard, empty without text.
   static func text() -> String {
@@ -56,6 +59,7 @@ enum Pasteboard {
     } else {
       write(entry.text, record: true)
     }
+    ownChangeCount = general.changeCount
   }
 
   /// Replaces the content of the pasteboard with `text`, marked transient unless `record` is true.
@@ -67,6 +71,9 @@ enum Pasteboard {
       item.setData(Data(), forType: transient)
     }
     general.writeObjects([item])
+    if record {
+      ownChangeCount = general.changeCount
+    }
   }
 
   /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds.
