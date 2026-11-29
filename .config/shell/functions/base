@@ -131,13 +131,47 @@ _open_tunnel() {
   _info "Tunnel to '${host}:${port}' open on '127.0.0.1:${local_port}'"
 }
 
+# Adds the public keys of the host, `~/.ssh/id_*.pub` there, to `~/.ssh/authorized_keys` here, like `ssh-copy-id`
+# run from the host, through the ssh connection this Mac already has. The other arguments go to ssh.
+__ssh_reverse_authorize() {
+  local host="$1"
+  shift
+  local keys key
+  local added=0
+  local authorized="$HOME/.ssh/authorized_keys"
+  if ! keys="$(ssh "$@" "${host}" 'cat ~/.ssh/id_*.pub 2> /dev/null')"; then
+    _error "Could not read the public keys of ${host}"
+    return 1
+  fi
+  if [[ -z "${keys}" ]]; then
+    _error "${host} has no ~/.ssh/id_*.pub: create one there with ssh-keygen -t ed25519"
+    return 1
+  fi
+  if [[ ! -d "$HOME/.ssh" ]]; then
+    mkdir -m 700 "$HOME/.ssh"
+  fi
+  if [[ ! -f "${authorized}" ]]; then
+    touch "${authorized}"
+  fi
+  chmod 600 "${authorized}"
+  while IFS= read -r key; do
+    if [[ -n "${key}" ]] && ! grep --quiet --line-regexp --fixed-strings -- "${key}" "${authorized}"; then
+      printf '%s\n' "${key}" >> "${authorized}"
+      added=$((added + 1))
+    fi
+  done <<< "${keys}"
+  _info "Authorized the keys of ${host} here (${added} new)"
+}
+
 # Opens a shell on the host with a reverse tunnel, so that from there `ssh -p <port> <user>@localhost` opens a shell
-# back on this Mac, e.g. A -> B, then B -> A. This Mac needs Remote Login (System Settings > General > Sharing), and
-# the host's key in ~/.ssh/authorized_keys here, or pass `-A` to forward this Mac's agent. Other arguments go to ssh.
+# back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the way back with
+# keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). This Mac needs Remote
+# Login (System Settings > General > Sharing) allowing the user. Other arguments go to ssh.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
   local host="$1"
   local port="${2:-2222}"
+  local back test
   if [[ -z "${host}" ]]; then
     _error 'Usage: _ssh_reverse <host> [port] [ssh options...]'
     return 1
@@ -153,8 +187,17 @@ _ssh_reverse() {
     _error "Remote Login does not allow ${USER}: allow them in the Sharing settings (Remote Login, Allow access for)."
     return 1
   fi
-  _info "On ${host}, run: ssh -p ${port} ${USER}@localhost"
-  ssh -t -o ExitOnForwardFailure=yes -R "${port}:127.0.0.1:22" "${@:3}" "${host}"
+  __ssh_reverse_authorize "${host}" "${@:3}" || return 1
+  back="ssh -p ${port} ${USER}@localhost"
+  # Runs on the host before its shell: UseKeychain is Apple only, so other systems ignore it.
+  test="if ssh -p ${port} -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new"
+  test+=" -o IgnoreUnknown=UseKeychain -o UseKeychain=yes ${USER}@localhost true; then"
+  test+=" echo '[sshr] OK, back to this Mac with: ${back}';"
+  test+=" else echo '[sshr] ssh back failed: is the key loaded (/usr/bin/ssh-add --apple-use-keychain)?'; fi;"
+  # shellcheck disable=SC2016 # Expanded on the host.
+  test+=' exec "${SHELL:-/bin/sh}" -l'
+  _info "On ${host}: ${back}"
+  ssh -t -o ExitOnForwardFailure=yes -R "${port}:127.0.0.1:22" "${@:3}" "${host}" "${test}"
 }
 
 _close_tunnel() {
