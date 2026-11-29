@@ -34,10 +34,9 @@ enum GitHubReviewsSync {
     let ignored =
       Settings().value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",")
       ?? ProcessInfo.processInfo.environment["RIC_IGNORED_REPOSITORIES"] ?? ""
-    let searchArguments = GitHubReviews.searchArguments(query: query, ignoredRepositories: ignored)
     let requested: [PullRequest]
     do {
-      requested = try Shell.runJSON([PullRequest].self, "gh", searchArguments)
+      requested = try GitHubReviews.search(GitHubClient.api(), query: query, ignoredRepositories: ignored)
     } catch {
       throw SyncFailure(message: "failed to search pull requests: \(error)")
     }

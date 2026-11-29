@@ -1,6 +1,6 @@
 import Foundation
 
-/// Repositories of the organizations returned by `gh org list`, a file per organization, archived ones left out.
+/// Repositories of the organizations of the authenticated user, a file per organization, archived ones left out.
 /// The repositories of the organizations are fetched concurrently.
 public enum GitHubRepos {
   /// `groupPrefix` and `filePrefix` are followed by the organization, a file per organization.
@@ -9,9 +9,7 @@ public enum GitHubRepos {
 
   /// Returns the `<org>/<repo>` names of the repositories of `org` that are not archived.
   static func list(_ context: GeneratorContext, org: String) throws -> [String] {
-    let output = try context.text(
-      "gh", "api", "--paginate", "orgs/\(org)/repos?per_page=100", "--jq", ".[] | select(.archived | not) | .full_name")
-    return output.split(whereSeparator: \.isWhitespace).map(String.init)
+    return try context.gitHub().repos(org)
   }
 
   /// Returns a snippet per repository of `org`, `<repo>` as description and `<org>/<repo>` as text, the organization

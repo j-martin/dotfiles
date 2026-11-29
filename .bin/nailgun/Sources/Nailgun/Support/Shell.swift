@@ -175,6 +175,15 @@ enum HTTP {
   static func request(
     _ method: String, _ url: URL, headers: [String: String] = [:], json body: Any? = nil, timeout: TimeInterval = 30
   ) throws -> Data {
+    let data = try body.map { try JSONSerialization.data(withJSONObject: $0) }
+    return try send(method, url, headers: headers, body: data, timeout: timeout).data
+  }
+
+  /// Sends `method` to `url` with `headers` and the JSON `body`, and returns the response body and the response,
+  /// throwing on a status that is not 2xx.
+  static func send(
+    _ method: String, _ url: URL, headers: [String: String] = [:], body: Data? = nil, timeout: TimeInterval = 30
+  ) throws -> (data: Data, response: HTTPURLResponse) {
     var request = URLRequest(url: url, timeoutInterval: timeout)
     request.httpMethod = method
     request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -183,7 +192,7 @@ enum HTTP {
     }
     if let body {
       request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+      request.httpBody = body
     }
     let semaphore = DispatchSemaphore(value: 0)
     var result: Result<(Data, HTTPURLResponse), Error> = .failure(URLError(.unknown))
@@ -200,7 +209,7 @@ enum HTTP {
     guard (200..<300).contains(response.statusCode) else {
       throw Failure(url: url.absoluteString, status: response.statusCode, body: String(decoding: data, as: UTF8.self))
     }
-    return data
+    return (data, response)
   }
 
   /// Returns the `Authorization` header value of a basic authentication.

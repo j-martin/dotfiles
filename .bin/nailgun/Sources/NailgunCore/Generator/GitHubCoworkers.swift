@@ -1,6 +1,6 @@
 import Foundation
 
-/// Members of the organizations returned by `gh org list`, a login file and an email file per organization, named
+/// Members of the organizations of the authenticated user, a login file and an email file per organization, named
 /// from their SAML/SSO identity, whose NameID is the work email, e.g. jane.doe@example.com -> Jane Doe, since the SAML
 /// attributes hold no name. The GitHub profile name, then the login, are the fallbacks. The organizations, and the
 /// members and the SAML identities of each, are fetched concurrently.
@@ -13,7 +13,7 @@ public enum GitHubCoworkers {
   static let emailsFilePrefix = "coworkers-email"
 
   /// A member of an organization.
-  struct Member: Decodable, Equatable {
+  struct Member: Decodable, Equatable, Sendable {
     var login: String
     var name: String
 
@@ -36,7 +36,7 @@ public enum GitHubCoworkers {
   }
 
   /// The SAML identity of a member, its email being its NameID.
-  struct SAMLIdentity: Decodable, Equatable {
+  struct SAMLIdentity: Decodable, Equatable, Sendable {
     var login: String
     var email: String
   }
@@ -74,38 +74,12 @@ public enum GitHubCoworkers {
     }
     """
 
-  /// Returns the organizations of the authenticated user, increasing gh's limit until the complete list fits.
+  /// Returns the organizations of the authenticated user.
   static func listOrgs(_ context: GeneratorContext) throws -> [String] {
-    var limit = 100
-    while true {
-      let output: String
-      do {
-        output = try context.text("gh", "org", "list", "--limit", String(limit))
-      } catch {
-        throw GeneratorError("listing GitHub organizations: \(error)")
-      }
-      let orgs = output.split(whereSeparator: \.isWhitespace).map(String.init)
-      if orgs.count < limit {
-        return orgs
-      }
-      limit *= 2
-    }
-  }
-
-  /// Runs a paginated GraphQL query on `org` and decodes each JSON line printed by `jq` into a `T`.
-  static func graphql<T: Decodable>(_ context: GeneratorContext, query: String, org: String, jq: String) throws -> [T] {
-    let output = try context.text(
-      "gh", "api", "graphql", "--paginate", "-f", "query=" + query, "-f", "org=" + org, "--jq", jq)
-    let decoder = JSONDecoder()
-    return try output.split(whereSeparator: \.isNewline).compactMap { line in
-      if line.allSatisfy(\.isWhitespace) {
-        return nil
-      }
-      do {
-        return try decoder.decode(T.self, from: Data(line.utf8))
-      } catch {
-        throw GeneratorError("decoding gh output: \(error)")
-      }
+    do {
+      return try context.gitHub().orgs()
+    } catch {
+      throw GeneratorError("listing GitHub organizations: \(error)")
     }
   }
 
@@ -115,17 +89,10 @@ public enum GitHubCoworkers {
     let identities = Concurrent.Locked<Result<[SAMLIdentity], Error>?>(nil)
     Concurrent.perform(2) { index in
       if index == 0 {
-        let result = Result<[Member], Error> {
-          try graphql(context, query: membersQuery, org: org, jq: ".data.organization.membersWithRole.nodes[]")
-        }
+        let result = Result<[Member], Error> { try context.gitHub().members(org) }
         members.withLock { $0 = result }
       } else {
-        let result = Result<[SAMLIdentity], Error> {
-          try graphql(
-            context, query: samlQuery, org: org,
-            jq: ".data.organization.samlIdentityProvider.externalIdentities.nodes[]?"
-              + " | select(.user != null) | {login: .user.login, email: (.samlIdentity.nameId // \"\")}")
-        }
+        let result = Result<[SAMLIdentity], Error> { try context.gitHub().identities(org) }
         identities.withLock { $0 = result }
       }
     }

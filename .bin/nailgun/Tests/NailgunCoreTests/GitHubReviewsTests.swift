@@ -50,11 +50,36 @@ import Testing
     #expect(GitHubReviews.ignoredReposQualifiers(" o/a, ,o/b") == ["-repo:o/a", "-repo:o/b"])
   }
 
-  @Test func searchArgumentsSplitTheQueryAndExcludeTheIgnoredRepositories() {
+  @Test func searchQueryJoinsTheTermsAndExcludesTheIgnoredRepositories() {
     #expect(
-      GitHubReviews.searchArguments(query: " is:pr  is:open ", ignoredRepositories: "o/a") == [
-        "search", "prs", "--limit", "200", "--json", "url,title,number,repository,author", "--", "is:pr", "is:open",
-        "-repo:o/a",
+      GitHubReviews.searchQuery(query: " is:pr  is:open ", ignoredRepositories: "o/a") == "is:pr is:open -repo:o/a")
+  }
+
+  @Test func searchReadsThePullRequestsOfEveryPage() throws {
+    let page1 =
+      #"{"items":[{"html_url":"https://github.com/o/r/pull/1","title":"A","number":1,"#
+      + #""repository_url":"https://api.github.com/repos/o/r","user":{"login":"jane"}}]}"#
+    let page2 =
+      #"{"items":[{"html_url":"https://github.com/o/s/pull/2","title":"B","number":2,"#
+      + #""repository_url":"https://api.github.com/repos/o/s","user":null}]}"#
+    let requests = Concurrent.Locked<[String]>([])
+    let api = GitHubAPI(token: "t") { method, url, _, _ in
+      requests.withLock { $0.append(method + " " + url.absoluteString) }
+      if url.absoluteString.contains("page=2") {
+        return (Data(page2.utf8), nil)
+      }
+      return (Data(page1.utf8), #"<https://api.github.com/search/issues?q=x&page=2>; rel="next""#)
+    }
+    let found = try GitHubReviews.search(api, query: "is:pr is:open", ignoredRepositories: "o/z")
+    #expect(
+      found == [
+        PullRequest(url: "https://github.com/o/r/pull/1", title: "A", number: 1, repository: "o/r", author: "jane"),
+        PullRequest(url: "https://github.com/o/s/pull/2", title: "B", number: 2, repository: "o/s", author: ""),
+      ])
+    #expect(
+      requests.withLock { $0 } == [
+        "GET https://api.github.com/search/issues?q=is:pr%20is:open%20-repo:o/z&per_page=100",
+        "GET https://api.github.com/search/issues?q=x&page=2",
       ])
   }
 }
