@@ -10,7 +10,7 @@ Living in this dir since that is `dot-agent` working dir.
 - Avoid reference to machine specific local dir/file paths as much as possible.
 - Use `mise` tasks (`mise.toml`, `mise run <task>`) for project tasks, never `Taskfile.yml`/`task` or Makefiles. Convert existing `Taskfile.yml` files to `mise.toml` when touching them.
 - Iterate on the AGENTS.md file to add new rules and instructions, and update the snippets library accordingly based on the instructions you are given during regular prompting.
-- Only add a customization to `~/.setup/setup.sh` if it cannot be committed as a text file or symlink in the home dir, or if it lives outside the home dir.
+- Only add a customization to `~/.config/shell/setup/setup` (high level steps only, the logic in shared `~/.config/shell/functions`) if it cannot be committed as a text file or symlink in the home dir, or if it lives outside the home dir.
 - Never run `brew install`. Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install them with `mise bootstrap packages apply`.
 - When refactoring code, renaming, always use `home grep` to check for previous usages.
 - Always run `mise run lint` (and fix) and `mise run fmt` after you are done. Never `mise fmt`: it is a mise built-in that only formats `mise.toml` and shadows the `fmt` task.
@@ -38,7 +38,7 @@ If there `TODO.md` tracked by my dotfiles repo files they are a list of features
 
 # Git
 
-- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo. They live in the bare repo `~/.files.git` with `~` as the work tree. `~/.setup/bootstrap.sh` creates a `~/.git` gitfile pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with `fatal: not a git repository`.
+- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo. They live in the bare repo `~/.files.git` with `~` as the work tree. `~/.config/shell/setup/bootstrap` creates a `~/.git` gitfile pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with `fatal: not a git repository`.
   - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
   - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`). When unsure, check with `git rev-parse --is-inside-work-tree` first.

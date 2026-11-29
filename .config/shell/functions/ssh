@@ -2,15 +2,15 @@
 # ssh: the keys-only sshd of this Mac, a temporary password override, and `sshr`'s reverse tunnels.
 
 # Lives in /var/run, which macOS wipes at boot, so password auth never survives a reboot.
-# Must match the `Include` in ~/.setup/sshd_config.
+# Must match the `Include` in ~/.config/ssh/sshd_config.
 __SSH_PASSWORD_CONF='/var/run/sshd-allow-password-temporarily.conf'
 __SSH_KEYS_ONLY_CONF='/etc/ssh/sshd_config.d/000-keys-only.conf'
 
-# Restricts sshd to ssh-key auth and removes any temporary password override, also run by ~/.setup/setup.sh.
+# Restricts sshd to ssh-key auth and removes any temporary password override, also run by ~/.config/shell/setup/setup.
 _ssh_keys_only() {
   _info "Installing '${__SSH_KEYS_ONLY_CONF}'."
   sudo rm -f "${__SSH_PASSWORD_CONF}"
-  sudo install -m 0644 "$HOME/.setup/sshd_config" "${__SSH_KEYS_ONLY_CONF}"
+  sudo install -m 0644 "$HOME/.config/ssh/sshd_config" "${__SSH_KEYS_ONLY_CONF}"
   sudo sshd -t || return 1
   _info "Password auth disabled, ssh-key only. Run '_ssh_allow_password [minutes]' to allow it temporarily."
 }

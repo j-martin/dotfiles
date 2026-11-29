@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 
 _AGENT_MODEL="claude-opus-5.5"
+# ~/.claude/settings.json is untracked: it holds machine-specific hooks and private work context.
+__AGENT_CLAUDE_SETTINGS="$HOME/.claude/settings.json"
+# Allowed in Claude Code by `_agent_claude_permissions`.
+__AGENT_CLAUDE_ALLOWED_TOOLS=(
+  'Bash(hc wait:*)'
+  'Bash(hc read:*)'
+  'Bash(hc ls:*)'
+  'Bash(hc get:*)'
+)
 _AGENT_HOME_IGNORED_DIRS=(
   '.gnupg/'
 )
@@ -367,4 +376,20 @@ __agent_sanitize_targets() {
   done
   # -prune on matches so nested hits inside a deleted folder are not listed twice; `-false` starts the `-o` chain.
   find "${dir}" -mindepth 1 '(' -false "${expression[@]}" ')' -print -prune
+}
+
+# Adds `__AGENT_CLAUDE_ALLOWED_TOOLS` to the Claude Code permission allow list, keeping existing entries.
+_agent_claude_permissions() {
+  local settings="${__AGENT_CLAUDE_SETTINGS}"
+  _info "Adding Claude Code permissions to '${settings}'."
+  mkdir -p "$(dirname "${settings}")"
+  if [[ ! -s "${settings}" ]]; then
+    printf '{}\n' > "${settings}"
+  fi
+  local allowed
+  allowed="$(printf '%s\n' "${__AGENT_CLAUDE_ALLOWED_TOOLS[@]}" | jq --raw-input --slurp 'split("\n") | map(select(length > 0))')"
+  local updated
+  updated="$(jq --argjson allowed "${allowed}" \
+    '.permissions.allow = ((.permissions.allow // []) as $existing | $existing + ($allowed - $existing))' "${settings}")"
+  printf '%s\n' "${updated}" > "${settings}"
 }

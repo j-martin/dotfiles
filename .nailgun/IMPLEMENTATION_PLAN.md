@@ -55,7 +55,7 @@ deleted.
 ## Stage 7: Standalone app
 **Goal**: `Nailgun.app` bundle (`LSUIElement`, usage descriptions) built and signed by `mise run build` with a
 self-signed code signing certificate, a LaunchAgent keeping `nailgun daemon` running, a local socket replacing the
-stdin commands (`nailgun send <command>`), and its own JSON Lines log read by the log viewer. `mise run nailgun:install` (in `~/mise.toml`, run by `~/.setup/setup.sh`) also installs the app and the LaunchAgent.
+stdin commands (`nailgun send <command>`), and its own JSON Lines log read by the log viewer. `mise run nailgun:install` (in `~/mise.toml`, run by `~/.config/shell/setup/setup`) also installs the app and the LaunchAgent.
 **Success Criteria**: permissions granted once survive rebuilds; the daemon runs without Hammerspoon; Hammerspoon
 hotkeys reach it through `nailgun send`.
 **Tests**: command socket round trip, log writer.

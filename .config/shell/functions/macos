@@ -1,37 +1,13 @@
 #!/usr/bin/env bash
-
-set -o errexit
-set -o pipefail
-set -o errtrace
-
-# shellcheck source=/dev/null
-source "$HOME/.config/shell/functions/logging"
-# shellcheck source=/dev/null
-source "$HOME/.config/shell/functions/ssh"
-
-# errtrace also fires the trap in subshells, only report once from the main shell.
-# A failing `return` comes from a function that already logged its own error.
-trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "Failed at line ${LINENO}: ${BASH_COMMAND}"' ERR
+# macOS settings, apps and default apps, applied by ~/.config/shell/setup/setup.
 
 # Nailgun.app opens the files it is the default app for with `nailgun open`, in the editor of the `editor`
 # setting of ~/.config/nailgun/nailgun.yaml, or runs them when they are executable.
-readonly NAILGUN_APP="$HOME/Applications/Nailgun.app"
-readonly NAILGUN_APP_ID='dev.nailgun'
-readonly LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
+__MACOS_NAILGUN_APP="$HOME/Applications/Nailgun.app"
+__MACOS_NAILGUN_APP_ID='dev.nailgun'
+__MACOS_LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
-# Herdr's shown layout, kept per machine in its untracked shared.json; jm-pane's zoom styling needs jm-main.
-readonly HERDR_LAYOUT='jm-main'
-readonly HERDR_SHARED="$HOME/.config/herdr-app/shared.json"
-
-# ~/.claude/settings.json is untracked: it holds machine-specific hooks and private work context.
-readonly CLAUDE_SETTINGS="$HOME/.claude/settings.json"
-readonly CLAUDE_ALLOWED_TOOLS=(
-  'Bash(hc wait:*)'
-  'Bash(hc read:*)'
-  'Bash(hc ls:*)'
-  'Bash(hc get:*)'
-)
-
+# Applies the macOS defaults: power, Finder, Dock, keyboard and the other settings.
 _macos_customizations() {
   _info 'Applying macOS customizations.'
   sudo pmset -a standbydelay 86400
@@ -134,6 +110,7 @@ _macos_customizations() {
   killall Finder || true
 }
 
+# Installs the Xcode command line tools, Homebrew and the bootstrap packages, and makes zsh the shell.
 _macos_apps() {
   _info 'Installing Xcode command line tools.'
   xcode-select --install || true
@@ -160,6 +137,7 @@ _macos_apps() {
     | sudo tee -a /etc/shells
 }
 
+# Makes Nailgun.app the default app of text and extensionless files.
 _macos_default_apps() {
   # public.data covers files without a more specific type (e.g. no extension).
   local targets=(
@@ -172,7 +150,7 @@ _macos_default_apps() {
   _info 'Setting Nailgun.app as the default app for text files.'
   # `duti -s` fails (error -50) for public.data and extensions without a declared
   # type on recent macOS, so first write the handlers like Finder's "Change All" does.
-  /usr/bin/python3 - "${NAILGUN_APP_ID}" "${targets[@]}" << 'EOF'
+  /usr/bin/python3 - "${__MACOS_NAILGUN_APP_ID}" "${targets[@]}" << 'EOF'
 import os, plistlib, sys
 
 path = os.path.expanduser(
@@ -222,82 +200,12 @@ EOF
     sleep 1
   fi
   # The restart drops registrations that were not flushed yet.
-  "${LSREGISTER}" -f -R "${NAILGUN_APP}"
+  "${__MACOS_LSREGISTER}" -f -R "${__MACOS_NAILGUN_APP}"
 
   # Extensions with a type declared by another app (e.g. .toml, .log) need the
   # handler set on that type, which duti resolves.
   local target
   for target in "${targets[@]}"; do
-    duti -s "${NAILGUN_APP_ID}" "${target}" all 2> /dev/null || true
+    duti -s "${__MACOS_NAILGUN_APP_ID}" "${target}" all 2> /dev/null || true
   done
 }
-
-# Adds `CLAUDE_ALLOWED_TOOLS` to the Claude Code permission allow list, keeping existing entries.
-# Makes Herdr show the tracked jm-main layout: switches the open window to it, else sets it for its next start.
-_herdr_layout() {
-  if ! command -v herdr-app > /dev/null 2>&1; then
-    return 0
-  fi
-  local shown
-  if shown="$(herdr-app status 2> /dev/null | jq --raw-output '.layout // empty')" && [[ -n "${shown}" ]]; then
-    if [[ "${shown}" != "${HERDR_LAYOUT}" ]]; then
-      _info "Switching Herdr from the '${shown}' layout to '${HERDR_LAYOUT}'."
-      herdr-app 'do' layout.switch "{\"name\": \"${HERDR_LAYOUT}\"}" > /dev/null
-    fi
-    return 0
-  fi
-  _info "Setting Herdr's layout to '${HERDR_LAYOUT}' for its next start."
-  mkdir -p "$(dirname "${HERDR_SHARED}")"
-  if [[ ! -s "${HERDR_SHARED}" ]]; then
-    printf '{}\n' > "${HERDR_SHARED}"
-  fi
-  local updated
-  updated="$(jq --arg layout "${HERDR_LAYOUT}" '.layout = $layout' "${HERDR_SHARED}")"
-  printf '%s\n' "${updated}" > "${HERDR_SHARED}"
-}
-
-_claude_permissions() {
-  local settings="${CLAUDE_SETTINGS}"
-  _info "Adding Claude Code permissions to '${settings}'."
-  mkdir -p "$(dirname "${settings}")"
-  if [[ ! -s "${settings}" ]]; then
-    printf '{}\n' > "${settings}"
-  fi
-  local allowed
-  allowed="$(printf '%s\n' "${CLAUDE_ALLOWED_TOOLS[@]}" | jq --raw-input --slurp 'split("\n") | map(select(length > 0))')"
-  local updated
-  updated="$(jq --argjson allowed "${allowed}" \
-    '.permissions.allow = ((.permissions.allow // []) as $existing | $existing + ($allowed - $existing))' "${settings}")"
-  printf '%s\n' "${updated}" > "${settings}"
-}
-
-_main() {
-  _info 'Fixing ~/.gnupg permissions.'
-  find "$HOME/.gnupg" -type d -exec chmod 700 {} +
-  find "$HOME/.gnupg" -type f -exec chmod 600 {} +
-
-  _macos_apps
-  _macos_customizations
-  _macos_default_apps
-  _ssh_keys_only
-  _herdr_layout
-  _claude_permissions
-
-  _info 'Installing VS Code extensions.'
-  xargs -n1 code --install-extension < "$HOME/.vscode/extensions/list"
-}
-
-# Runs `_main`, or the given function (e.g. `setup.sh _ssh_keys_only`) with the remaining arguments.
-_run() {
-  local function_name="${1:-_main}"
-  if ! declare -F "${function_name}" > /dev/null; then
-    _error "Unknown function '${function_name}'."
-    exit 1
-  fi
-  shift || true
-  _info "Running '${function_name}'."
-  "${function_name}" "$@"
-  _info "Done '${function_name}'."
-}
-
-_run "$@"

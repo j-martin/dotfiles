@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# JetBrains IDEs: the shared External Tools config.
+
+__JETBRAINS_EXTERNAL_TOOLS="$HOME/Library/Preferences/IntelliJIdeaCurrent/tools/External Tools.xml"
+__JETBRAINS_DIR="$HOME/Library/Application Support/JetBrains"
+
+# Symlinks the shared External Tools config into every installed JetBrains IDE, keeping an existing regular file as
+# `External Tools.xml.bak`. BSD ln/mkdir/mv on macOS have no long options.
+_jetbrains_link_external_tools() {
+  local config_dir target
+  local found='false'
+  if [[ ! -f "${__JETBRAINS_EXTERNAL_TOOLS}" ]]; then
+    _error "Missing ${__JETBRAINS_EXTERNAL_TOOLS}"
+    return 1
+  fi
+  # IDE config dirs are versioned, e.g. GoLand2026.2, IdeaIC2025.2.
+  while IFS= read -r config_dir; do
+    found='true'
+    target="${config_dir}/tools/External Tools.xml"
+    if [[ -L "${target}" ]] && [[ "$(readlink "${target}")" == "${__JETBRAINS_EXTERNAL_TOOLS}" ]]; then
+      _info "Already linked: ${target}"
+      continue
+    fi
+    mkdir -p "${config_dir}/tools"
+    if [[ -e "${target}" ]] && [[ ! -L "${target}" ]]; then
+      mv -f "${target}" "${target}.bak"
+      _info "Backed up: ${target}.bak"
+    fi
+    ln -s -f "${__JETBRAINS_EXTERNAL_TOOLS}" "${target}"
+    _info "Linked: ${target}"
+  done < <(find "${__JETBRAINS_DIR}" -mindepth 1 -maxdepth 1 -type d -name '*[0-9][0-9][0-9][0-9].[0-9]*' 2> /dev/null)
+  if [[ "${found}" == 'false' ]]; then
+    _warn "No JetBrains IDE config found in ${__JETBRAINS_DIR}"
+  fi
+}

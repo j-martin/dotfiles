@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] Move `~/.setup` to `~/.config/shell`, keeping the two entrypoints but referencing shared functions. Reuse existing shared functions or adapt them. The bootstrap and setup should only have high-level logic.
+  - The entrypoints are `~/.config/shell/setup/bootstrap` (its pre-checkout steps stay inline, nothing can be sourced yet) and `~/.config/shell/setup/setup`, which only lists the steps and runs one with `setup <function>`. The logic moved by topic: `functions/macos` (settings, apps, default apps), `_herdr_layout` to `functions/herdr`, `_agent_claude_permissions` to `functions/agents`, `jetbrains.sh` to `_jetbrains_link_external_tools` in `functions/jetbrains`, `sync.sh` and the gnupg and VS Code steps to `functions/home`. `sshd_config` is now `~/.config/ssh/sshd_config`. `~/.setup/bootstrap.sh` remains as a stub forwarding the old curl URL; README and AGENTS.md follow.
 - [x] `hto` doesn't allow moving the cursor in the prompt. If `gum` solves that problem, let's use it.
   - The task prompt is now `gum input` (installed by mise), with the type as placeholder, cursor movement and editing; plain `read` stays the fallback without it.
 - [x] `sshr` should open the session in the background, without a live shell. Check whether the session is already running before connecting, and prompt to restart it if there is one.

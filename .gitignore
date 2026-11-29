@@ -3,6 +3,8 @@
 !/.git-sync-autocommit
 !/.config/
 !/.config/shell/
+!/.config/ssh/
+!/.config/ssh/sshd_config
 !/.config/shell/**
 !/.config/mise/
 !/.config/mise/*

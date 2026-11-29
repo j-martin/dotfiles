@@ -288,3 +288,23 @@ _home_sync_status() {
   fi
   (_home_sync_check > /dev/null 2>&1 &)
 }
+
+# Makes ~/.gnupg private: its folders 700, its files 600.
+_home_gnupg_permissions() {
+  _info 'Fixing ~/.gnupg permissions.'
+  find "$HOME/.gnupg" -type d -exec chmod 700 {} +
+  find "$HOME/.gnupg" -type f -exec chmod 600 {} +
+}
+
+# Installs the VS Code extensions listed in ~/.vscode/extensions/list.
+_home_vscode_extensions() {
+  _info 'Installing VS Code extensions.'
+  xargs -n1 code --install-extension < "$HOME/.vscode/extensions/list"
+}
+
+# Records what is installed in the dotfiles: the mise bootstrap packages (a dry run of their import) and the VS Code
+# extensions list.
+_home_snapshot_packages() {
+  "$HOME/.local/bin/mise" bootstrap packages import --global --dry-run
+  code --list-extensions > "$HOME/.vscode/extensions/list"
+}

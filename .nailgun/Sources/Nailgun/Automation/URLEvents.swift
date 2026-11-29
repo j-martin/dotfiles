@@ -2,7 +2,7 @@ import AppKit
 import NailgunCore
 
 /// The app delegate receiving what is opened with Nailgun.app: links, once it is the default browser in System
-/// Settings, routed with `LinkRouter`, and files, once it is their default app (see `~/.setup/setup.sh`): executables
+/// Settings, routed with `LinkRouter`, and files, once it is their default app (see `_macos_default_apps` in `~/.config/shell/functions/macos`): executables
 /// are run in their folder, the others opened with `nailgun open`.
 final class URLEvents: NSObject, NSApplicationDelegate {
   static let shared = URLEvents()
