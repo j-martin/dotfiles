@@ -64,6 +64,21 @@ __home_todo_types() {
   yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$1" 2> /dev/null
 }
 
+# Commits only the dotfile `file` as `<component>, <message>`, the message being the arguments after the file, else
+# `default`, required when empty, e.g. `__home_commit_file agent 'more rules' .config/AGENTS.md`.
+__home_commit_file() {
+  local component="$1"
+  local default="$2"
+  local file="$3"
+  shift 3
+  local message="${*:-${default}}"
+  if [[ -z "${message}" ]]; then
+    _error "Give the commit message, after \`${component}, \`"
+    return 1
+  fi
+  (cd "$HOME" && _home_git commit --message "${component}, ${message}" -- "${file}")
+}
+
 # Adds `- [ ] <task>` at the end of the section of `header` in `file`, the header added at the end when missing, and
 # drops the empty `- [ ]` placeholder of an otherwise empty TODO.md.
 __home_todo_insert() {

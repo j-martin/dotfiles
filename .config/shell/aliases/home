@@ -6,6 +6,10 @@ alias h=_home_git
 _home_aliases_from_git
 # After the generated aliases, to replace their `hsync`.
 alias hsync=_home_sync
+# Commit one file, `<component>, <message>`; the message is the arguments, else the default when there is one.
+alias hcag='__home_commit_file agent "more rules" .config/AGENTS.md'
+alias hcem='__home_commit_file emacs "" .spacemacs.d/configuration.org'
+alias hcmi='__home_commit_file mise "" .config/mise/conf.d/bootstrap.toml'
 alias hto=_home_todo_add
 # Agents expect plain git; outside a repo the fallback silently targets the home repo.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
