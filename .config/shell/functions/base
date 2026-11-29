@@ -100,6 +100,13 @@ _fzf_pick() {
     | awk '{print $1}'
 }
 
+# Picks a file under the current directory with fzf, the arguments being the query, and prints its absolute path.
+_fzf_absolute_path() {
+  local file
+  file="$(_fzf_with_preview "$@")" || return 1
+  realpath "${file}"
+}
+
 _fzf_with_preview() {
   # shellcheck disable=SC2016
   __fzf --height 70% \
