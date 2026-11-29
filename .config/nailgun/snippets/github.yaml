@@ -6,6 +6,10 @@ aliases:
 prefix: "gh"
 suffix: " "
 snippets:
+  - description: gh
+    text: GitHub
+  - description: gha
+    text: GitHub Actions
   - trigger: lgtm
     description: LGTM
     prefix: ""
