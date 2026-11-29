@@ -230,6 +230,20 @@ _agent_tool() {
   # echo copilot
 }
 
+# Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
+# the editor, e.g. to draft a document with the agent. Arguments go to the agent.
+_agent_scratch() {
+  local dir file
+  dir="$(mktemp --directory -t agent-scratch)" || return 1
+  file="${dir}/notes.md"
+  printf '# Notes\n\n' > "${file}"
+  _info "Scratch folder: ${dir}"
+  # A subshell, so the background server is not one of this shell's jobs.
+  (mdlive "${file}" > /dev/null 2>&1 &)
+  nailgun open "${file}"
+  (cd "${dir}" && _agent_run "$(_agent_tool)" "$@")
+}
+
 # Start an agent on the dotfiles with every tracked home dir exposed, working
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory.
 # Set AGENT=claude to use Claude Code instead of Copilot.
