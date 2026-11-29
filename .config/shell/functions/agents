@@ -4,7 +4,7 @@ _AGENT_MODEL="claude-opus-5.5"
 _AGENT_HOME_IGNORED_DIRS=(
   '.gnupg/'
 )
-# Untracked dirs agents may read and edit, e.g. the private snippets of `~/.config/nailgun/snippets.yaml`.
+# Untracked dirs agents may read and edit, e.g. the private snippets of `~/.config/nailgun/nailgun.yaml`.
 _AGENT_HOME_EXTRA_DIRS=(
   '.private/snippets/'
 )

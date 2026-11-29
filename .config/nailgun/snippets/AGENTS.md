@@ -1,6 +1,6 @@
 # Snippet library
 
-Snippets are expanded by `nailgun daemon` (`~/.bin/nailgun`, Swift), running from `Nailgun.app`. Its settings are in `~/.config/nailgun/snippets.yaml`, which lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
+Snippets are expanded by `nailgun daemon` (`~/.bin/nailgun`, Swift), running from `Nailgun.app`. Its settings are under `snippets` in `~/.config/nailgun/nailgun.yaml`, whose `directories` lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
 
 The daemon reloads when a file changes: adding or editing a snippet needs no rebuild. Run `mise run check` in `~/.bin/nailgun` (or `nailgun snippets check`) to list the invalid snippets.
 
@@ -59,7 +59,7 @@ The header is a `#` comment holding a single-line YAML flow mapping with the sni
 
 ## Private and added snippets
 
-Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), to `newSnippetsFile` of `~/.config/nailgun/snippets.yaml`, another list file of its directory, or a new group's file.
+Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), to `snippets.newSnippetsFile` of `~/.config/nailgun/nailgun.yaml`, another list file of its directory, or a new group's file.
 
 ## Generated snippets
 

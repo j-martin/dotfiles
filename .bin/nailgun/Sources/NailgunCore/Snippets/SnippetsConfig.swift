@@ -1,7 +1,8 @@
 import Foundation
 import Yams
 
-/// Settings of the snippet expander and the clipboard history, read from `config.yaml`.
+/// Settings of the snippet expander and the clipboard history, read from the `snippets`, `clipboard` and `logFiles`
+/// keys of `nailgun.yaml`.
 public struct SnippetsConfig: Equatable, Sendable, Codable {
   /// Typed before a trigger, unless its group or snippet sets its own.
   public var prefix: String = ";"
@@ -64,8 +65,15 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     }
   }
 
-  /// Config read when no `--config` is given.
-  public static let defaultPath = "~/.config/nailgun/snippets.yaml"
+  /// The config file holding these settings among the other modules'.
+  public static let defaultPath = "~/.config/nailgun/nailgun.yaml"
+
+  /// The keys of `nailgun.yaml` read, its other keys being the other modules' settings.
+  private struct File: Decodable {
+    var snippets: SnippetsConfig?
+    var clipboard: ClipboardConfig?
+    var logFiles: [String]?
+  }
 
   public init() {}
 
@@ -86,11 +94,15 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     logFiles = try container.decodeIfPresent([String].self, forKey: .logFiles) ?? defaults.logFiles
   }
 
-  /// Reads the config at `path`, relative paths in it resolved against its directory and `~` expanded.
+  /// Reads the `snippets`, `clipboard` and `logFiles` keys of the `nailgun.yaml` at `path`, relative paths in them
+  /// resolved against its directory and `~` expanded.
   public static func read(path: String) throws -> SnippetsConfig {
     let url = URL(fileURLWithPath: Paths.expand(path))
     let content = try String(contentsOf: url, encoding: .utf8)
-    var config = try YAMLDecoder().decode(SnippetsConfig.self, from: content)
+    let file = try YAMLDecoder().decode(File.self, from: content)
+    var config = file.snippets ?? SnippetsConfig()
+    config.clipboard = file.clipboard ?? config.clipboard
+    config.logFiles = file.logFiles ?? config.logFiles
     let base = url.deletingLastPathComponent().path
     config.directories = config.directories.map { Paths.resolve($0, base: base) }
     config.newSnippetsFile = config.newSnippetsFile.map { Paths.resolve($0, base: base) }

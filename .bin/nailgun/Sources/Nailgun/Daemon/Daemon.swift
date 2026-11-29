@@ -521,7 +521,7 @@ final class Daemon {
       return
     }
     guard let defaultFile = store.config.newSnippetsFile else {
-      Output.alert("Snippets - Set newSnippetsFile in \(store.configPath)")
+      Output.alert("Snippets - Set snippets.newSnippetsFile in \(store.configPath)")
       return
     }
     Picker.shared.show(
@@ -722,7 +722,7 @@ final class Daemon {
     ]
     return OpenMenu.groups(
       [
-        [config, Paths.expand(HotkeyConfig.defaultPath), Settings.publicPath, store.configPath, Settings.privatePath],
+        [config, Paths.expand(HotkeyConfig.defaultPath), Settings.publicPath, Settings.privatePath],
         snippets, other,
       ], home: NSHomeDirectory(), isDirectory: OpenMenu.fileSystemIsDirectory)
   }
