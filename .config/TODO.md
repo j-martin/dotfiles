@@ -23,5 +23,6 @@ types:
 - [ ] add a cleanup keyboard shortcut (probably off jm-move and rename that module) to go thorugh all zsh sessions and prompt to close them one by one after showing them up.
 
 # Shell
+- [ ] atmp, claude is not working use open code
 
 # Nailgun
