@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import NailgunCore
 
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
@@ -51,10 +51,27 @@ enum OpenCommand {
       let command = EditorChoice.arguments(editor.command, path: absolute, line: line, column: column)
       try launch(command)
       if let app = editor.app {
-        try launch(["/usr/bin/open", "-a", app])
+        try activate(app)
       }
     } catch {
       fail("\(error)")
+    }
+  }
+
+  /// Launches or brings forward the app named `app`, like `open -a`, waiting for it to be.
+  private static func activate(_ app: String) throws {
+    guard let url = AppSwitcher.path(of: app) else {
+      throw Shell.Failure(command: "activate \(app)", status: 127, output: "app not found")
+    }
+    let done = DispatchSemaphore(value: 0)
+    var failure: Error?
+    NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+      failure = error
+      done.signal()
+    }
+    done.wait()
+    if let failure {
+      throw failure
     }
   }
 

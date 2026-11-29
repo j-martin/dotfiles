@@ -10,7 +10,7 @@
   - Kept: `security` (the Security framework would prompt for the go-keyring items), `tailscale`, `gcloud`, `media-control`, Chrome for Meet, `git ls-files`, `mise`, and nailgun running itself.
   - [x] `pmset sleepnow` → IOKit: `IOPMSleepSystem`.
   - [x] `mdfind` → Spotlight in-process: the synchronous `MDQuery` API, since `AppSwitcher.path(of:)` returns at once.
-  - [ ] `open -a` → `NSWorkspace`.
+  - [x] `open -a` → `NSWorkspace.openApplication`, the app found like `AppSwitcher`.
   - [ ] `git branch`/`git rev-parse` → read `.git`.
   - [ ] `herdr-app`/`hc` → Herdr's socket.
   - [ ] `gh` → GitHub's HTTP API.
