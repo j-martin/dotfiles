@@ -19,3 +19,4 @@ types:
 
 # Nailgun
 - [ ] alert should appear just under the notch (on top), not the middle of the screen.
+- [ ] I want to nailgun reload if h sync changes nailgun files or config
