@@ -1,7 +1,7 @@
 import Foundation
 import NailgunCore
 
-/// Runs `herdr-app` and `hc`, which block: only call it off the main thread.
+/// Talks to the Herdr app through its socket and runs `hc`, which block: only call it off the main thread.
 final class HerdrClient {
   private let log: (String, String) -> Void
   /// When each terminal was created by address, which never changes, so `hc get` runs once per terminal.
@@ -38,30 +38,55 @@ final class HerdrClient {
     }
   }
 
-  /// Runs `herdr-app do <command> <flags>`.
-  @discardableResult
-  func doCommand(_ command: String, flags: [String] = []) -> String? {
-    return run("herdr-app", ["do", command] + flags)
-  }
-
-  /// Runs `herdr-app do <command> <json>`, nil values of `arguments` left out.
-  @discardableResult
-  func doCommand(_ command: String, arguments: [String: Any?]) -> String? {
-    let object = arguments.compactMapValues { $0 }
-    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else {
+  /// Sends `request` to Herdr's socket and returns its answer, nil and logged when it fails or answers an error.
+  private func send(_ request: [String: Any]) -> Data? {
+    do {
+      let response = try HerdrSocket.send(request)
+      if let error = HerdrRequest.error(of: response) {
+        log("Herdr \(request.keys.sorted().joined(separator: " ")) failed: \(error)", "error")
+        return nil
+      }
+      return response
+    } catch {
+      log("\(error)", "error")
       return nil
     }
-    return run("herdr-app", ["do", command, String(decoding: data, as: UTF8.self)])
   }
 
-  /// Returns the `herdr-app ls` layout.
+  private func decode<T: Decodable>(_ type: T.Type, _ request: [String: Any]) -> T? {
+    guard let response = send(request) else {
+      return nil
+    }
+    do {
+      return try JSONDecoder().decode(type, from: response)
+    } catch {
+      log("Could not decode Herdr's answer to \(request.keys.sorted()): \(error)", "error")
+      return nil
+    }
+  }
+
+  /// Runs `command` like `herdr-app do <command> <flags>`.
+  @discardableResult
+  func doCommand(_ command: String, flags: [String] = []) -> String? {
+    return send(HerdrRequest.run(command, arguments: HerdrRequest.arguments(flags: flags)))
+      .map { String(decoding: $0, as: UTF8.self) }
+  }
+
+  /// Runs `command` like `herdr-app do <command> <json>`, nil values of `arguments` left out.
+  @discardableResult
+  func doCommand(_ command: String, arguments: [String: Any?]) -> String? {
+    return send(HerdrRequest.run(command, arguments: arguments.compactMapValues { $0 }))
+      .map { String(decoding: $0, as: UTF8.self) }
+  }
+
+  /// Returns the spaces, tabs and terminals, like `herdr-app ls`.
   func layout() -> HerdrLayout? {
-    return decode(HerdrLayout.self, "herdr-app", ["ls"])
+    return decode(HerdrLayout.self, HerdrRequest.layout)
   }
 
-  /// Returns the `herdr-app status` output.
+  /// Returns what the window shows, like `herdr-app status`.
   func status() -> HerdrStatus? {
-    return decode(HerdrStatus.self, "herdr-app", ["status"])
+    return decode(HerdrStatus.self, HerdrRequest.status)
   }
 
   /// Returns the terminals of `hc ls --json`.
