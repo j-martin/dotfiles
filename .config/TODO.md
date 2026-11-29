@@ -19,7 +19,6 @@ types:
 
 # Herdr
 - [ ] the `da` alias may not open the session on the local machine. Confirm my theory before going too far. DO NOT DO THIS TASK ON ANOTHER MACHINE than jmbp2416
-- [ ] add a cleanup keyboard shortcut (probably off jm-move and rename that module) to go thorugh all zsh sessions and prompt to close them one by one after showing them up.
 
 # Shell
 - [ ] atmp, claude is not working use open code
