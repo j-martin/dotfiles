@@ -10,7 +10,7 @@ let usage = """
     send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload` to reload
                                              its config
     reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it;
-                                             the sources are in ~/.bin/nailgun or NAILGUN_SOURCE
+                                             the sources are in ~/.nailgun or NAILGUN_SOURCE
     action <name> [args...]                  Run a named action of the daemon, e.g. `action display.brightness 0.8`
     snippets dump                            Print the flattened snippets as JSON
     snippets check                           Print the invalid snippets, failing when there are any
@@ -71,7 +71,7 @@ case "send", "action":
 case "reload":
   let source =
     ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
-    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".bin/nailgun").path
+    ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nailgun").path
   guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
     fail("No nailgun sources in \(source), set NAILGUN_SOURCE")
   }

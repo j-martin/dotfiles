@@ -735,7 +735,7 @@ final class Daemon {
     let snippets = [store.config.newSnippetsFile].compactMap { $0 } + store.config.directories
     let other = [
       (Paths.expand(store.config.clipboard.path) as NSString).deletingLastPathComponent,
-      (Log.path as NSString).deletingLastPathComponent, Paths.expand("~/.bin/nailgun"),
+      (Log.path as NSString).deletingLastPathComponent, Paths.expand("~/.nailgun"),
     ]
     return OpenMenu.groups(
       [

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 
 # Installation command:
-# curl https://raw.githubusercontent.com/j-martin/dotfiles/master/.bin/kctl | bash -s -- install
+# curl https://raw.githubusercontent.com/j-martin/dotfiles/master/bin/kctl | bash -s -- install
 
 set -o errexit
 set -o pipefail
 set -u
 
 IFS=$'\n\t'
-KCTL_URL='https://raw.githubusercontent.com/j-martin/dotfiles/master/.bin/kctl'
+KCTL_URL='https://raw.githubusercontent.com/j-martin/dotfiles/master/bin/kctl'
 DEFAULT_KUBECONFIG="${HOME}/.kube/config"
 
 _info() {

@@ -1,8 +1,8 @@
 # Snippet library
 
-Snippets are expanded by `nailgun daemon` (`~/.bin/nailgun`, Swift), running from `Nailgun.app`. Its settings are under `snippets` in `~/.config/nailgun/nailgun.yaml`, whose `directories` lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
+Snippets are expanded by `nailgun daemon` (`~/.nailgun`, Swift), running from `Nailgun.app`. Its settings are under `snippets` in `~/.config/nailgun/nailgun.yaml`, whose `directories` lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
 
-The daemon reloads when a file changes: adding or editing a snippet needs no rebuild. Run `mise run check` in `~/.bin/nailgun` (or `nailgun snippets check`) to list the invalid snippets.
+The daemon reloads when a file changes: adding or editing a snippet needs no rebuild. Run `mise run check` in `~/.nailgun` (or `nailgun snippets check`) to list the invalid snippets.
 
 ## Snippet files
 
@@ -11,7 +11,7 @@ Every `*.yaml` or `*.yml` file of a snippet directory is a group (`*.json` is st
 - a mapping with `name`, `aliases` (searched in the picker), `prefix`, `suffix` and `snippets`, e.g. `github.yaml`, or
 - a list of snippets, named after the file in title case, e.g. `git-aliases.yaml` is `Git Aliases`.
 
-Snippet fields, see `Snippet` in `~/.bin/nailgun/Sources/HelperCore/Snippets/Snippet.swift`:
+Snippet fields, see `Snippet` in `~/.nailgun/Sources/NailgunCore/Snippets/Snippet.swift`:
 
 - `text`, required. Placeholders: `{cursor}`, `{date:short}`, `{time:short}`, `{clipboard}`, `{clipboard:quote}` (the clipboard as a Markdown quote), `{clipboard:N}` (the Nth latest text clip of the clipboard history, up to 20, e.g. `clips.yaml`'s `;c2`).
 - `trigger`, typed between the group `prefix` and `suffix` to expand it, none for snippets only in the picker.
@@ -63,4 +63,4 @@ Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard pic
 
 ## Generated snippets
 
-Generated snippets live outside the repository, in `~/.local/share/nailgun/snippets`: every `*.yaml` file there is a group, e.g. `name: GitHub - Coworkers` with `snippets: [{description: Jane Doe, text: jdoe}]`. nailgun's schedules module runs `nailgun snippets generate` every 12 hours, and on load when the directory has no YAML files. Keep source discovery in Swift (`~/.bin/nailgun/Sources/NailgunCore/Generator`); the schedule only passes the output directory. When `gh` is logged in, the generator calls GitHub's API with its token, discovers all organizations of the user, and writes their repositories, teams, and coworker logins and work emails, deduplicating snippet texts. No GitHub organization setting is needed. When gcloud is installed, it also generates the GCP organizations, billing accounts, a file of projects per organization, and the regions and zones of Canada and the US.
+Generated snippets live outside the repository, in `~/.local/share/nailgun/snippets`: every `*.yaml` file there is a group, e.g. `name: GitHub - Coworkers` with `snippets: [{description: Jane Doe, text: jdoe}]`. nailgun's schedules module runs `nailgun snippets generate` every 12 hours, and on load when the directory has no YAML files. Keep source discovery in Swift (`~/.nailgun/Sources/NailgunCore/Generator`); the schedule only passes the output directory. When `gh` is logged in, the generator calls GitHub's API with its token, discovers all organizations of the user, and writes their repositories, teams, and coworker logins and work emails, deduplicating snippet texts. No GitHub organization setting is needed. When gcloud is installed, it also generates the GCP organizations, billing accounts, a file of projects per organization, and the regions and zones of Canada and the US.

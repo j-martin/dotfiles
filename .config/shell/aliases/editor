@@ -43,7 +43,7 @@ alias eo='emacsclient --no-wait --eval "(jm/helm-org-dir)"'
 
 # Sublime
 alias st='subl'
-alias stt='subl ./' # Depends on the 'st' command in the ~/.bin dir.
+alias stt='subl ./'
 
 # Markdown
 alias vir='$EDITOR README.md'

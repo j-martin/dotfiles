@@ -64,7 +64,7 @@ if [[ -n "${ZSH_VERSION:-}" ]]; then
   unset '_postpatcomps[_*]'
 fi
 
-export PATH="$GOPATH/bin:$HOME/.bin:$HOME/.local/bin:$PATH"
+export PATH="$GOPATH/bin:$HOME/bin:$HOME/.local/bin:$PATH"
 
 export PAGER='less -SRi'
 export HOSTNAME="$HOST"

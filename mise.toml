@@ -12,7 +12,7 @@ description = "Format shell files, nailgun and snippets"
 alias = "f"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --write",
-  "mise --cd .bin/nailgun run fmt",
+  "mise --cd .nailgun run fmt",
   '"$HOME/bin/nailgun" snippets fmt',
 ]
 
@@ -20,7 +20,7 @@ run = [
 description = "Fail if shell files, nailgun or snippets are not formatted"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --diff",
-  "mise --cd .bin/nailgun run lint",
+  "mise --cd .nailgun run lint",
   '"$HOME/bin/nailgun" snippets fmt --check',
 ]
 
@@ -28,16 +28,16 @@ run = [
 description = "Lint shell files and nailgun"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
-  "mise --cd .bin/nailgun run lint",
+  "mise --cd .nailgun run lint",
 ]
 
 [tasks.check]
 description = "Check formatting, lint and nailgun tests"
-run = ["mise run fmt:check", "mise run lint", "mise --cd .bin/nailgun run test"]
+run = ["mise run fmt:check", "mise run lint", "mise --cd .nailgun run test"]
 
 [tasks."nailgun:install"]
 description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
 alias = "nailgun"
-dir = "{{env.HOME}}/.bin/nailgun"
+dir = "{{env.HOME}}/.nailgun"
 run = ["mise trust --quiet .", "mise install", "mise run signing", "mise run setup", "mise run check"]
 
