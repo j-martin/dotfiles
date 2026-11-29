@@ -142,11 +142,13 @@ _ssh_reverse() {
     _error 'Usage: _ssh_reverse <host> [port] [ssh options...]'
     return 1
   fi
-  if ! nc -z localhost 22 > /dev/null 2>&1; then
-    _warn 'Nothing listens on port 22 here: turn on Remote Login in System Settings > General > Sharing'
+  if ! nc -z 127.0.0.1 22 > /dev/null 2>&1; then
+    _error 'Remote Login is off: nothing listens on port 22 here. Turn it on in the Sharing settings, opening.'
+    open 'x-apple.systempreferences:com.apple.Sharing-Settings.extension'
+    return 1
   fi
   _info "On ${host}, run: ssh -p ${port} ${USER}@localhost"
-  ssh -t -o ExitOnForwardFailure=yes -R "${port}:localhost:22" "${@:3}" "${host}"
+  ssh -t -o ExitOnForwardFailure=yes -R "${port}:127.0.0.1:22" "${@:3}" "${host}"
 }
 
 _close_tunnel() {
