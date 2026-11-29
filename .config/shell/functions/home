@@ -256,12 +256,24 @@ _home_sync_check() {
 }
 
 # Runs `git sync` on the dotfiles, then drops the cached out of sync warning and checks again in the background, so
-# the next shells do not warn about what was just synced.
+# the next shells do not warn about what was just synced. When the sync pulled nailgun changes, it rebuilds nailgun in
+# the background for its sources (`nailgun reload`, logged to ~/Library/Logs/nailgun/reload.log), or reloads its
+# config, which the daemon also notices by itself.
 _home_sync() {
   local status=0
+  local before changed
+  before="$(_home_git rev-parse HEAD)"
   __home_run gsync "$@" || status=$?
   rm -f "$__HOME_SYNC_CACHE"
   (_home_sync_check > /dev/null 2>&1 &)
+  changed="$(_home_git diff --name-only "${before}" HEAD -- .nailgun .config/nailgun 2> /dev/null)"
+  if grep --quiet '^\.nailgun/' <<< "${changed}"; then
+    _info 'The sync pulled nailgun changes: rebuilding it in the background (~/Library/Logs/nailgun/reload.log)'
+    (nailgun reload > "$HOME/Library/Logs/nailgun/reload.log" 2>&1 &)
+  elif [[ -n "${changed}" ]]; then
+    _info 'The sync pulled nailgun config changes: reloading it'
+    nailgun send reload
+  fi
   return "${status}"
 }
 
