@@ -7,12 +7,17 @@ enum OpenCommand {
     Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | -
       Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
       of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin
-      in a temporary file.
+      in a temporary file. When the editor command fails, e.g. emacsclient while Emacs is not running, its app is
+      started and the command retried until the app is ready.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
   /// running, e.g. an IDE binary that starts the IDE.
   private static let failureWindow: TimeInterval = 2
+  /// Seconds an editor app just launched is given to start, e.g. Emacs to load its configuration and start its server.
+  private static let appStartTimeout: TimeInterval = 60
+  /// Seconds between the tries of the editor command while its app starts.
+  private static let appStartRetryInterval: TimeInterval = 1
 
   /// Runs the command with its `arguments`, those after `open`.
   static func run(_ arguments: [String]) {
@@ -49,9 +54,18 @@ enum OpenCommand {
     do {
       let editor = try name.map(config.editor(named:)) ?? config.editor(for: absolute).command
       let command = EditorChoice.arguments(editor.command, path: absolute, line: line, column: column)
-      try launch(command)
-      if let app = editor.app {
+      guard let app = editor.app else {
+        try launch(command)
+        return
+      }
+      do {
+        try launch(command)
         try activate(app)
+      } catch let failure as Shell.Failure where failure.status == 127 {
+        throw failure
+      } catch {
+        try activate(app)
+        try launchOnceStarted(command)
       }
     } catch {
       fail("\(error)")
@@ -72,6 +86,22 @@ enum OpenCommand {
     done.wait()
     if let failure {
       throw failure
+    }
+  }
+
+  /// Runs `command` until it succeeds, while its editor app starts, e.g. `emacsclient` until Emacs started its server.
+  private static func launchOnceStarted(_ command: [String]) throws {
+    let deadline = Date().addingTimeInterval(appStartTimeout)
+    while true {
+      do {
+        try launch(command)
+        return
+      } catch {
+        if Date() >= deadline {
+          throw error
+        }
+        Thread.sleep(forTimeInterval: appStartRetryInterval)
+      }
     }
   }
 
