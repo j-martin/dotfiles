@@ -13,8 +13,8 @@ struct PickerRow {
 /// What the overlay beside the picker shows for the highlighted row.
 enum PickerPreview {
   case image(NSImage)
-  /// A text, e.g. a multiline clip, wrapped and cut to fit.
-  case text(String)
+  /// A text, e.g. a multiline clip, wrapped and cut to fit, under its `title` when set, e.g. `Markdown preview`.
+  case text(String, title: String? = nil)
 }
 
 /// A shortcut acting on the highlighted row, run once the picker is closed, e.g. ⇧⌘C copying a clip's path.
@@ -402,10 +402,23 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       previewView.isHidden = false
       previewText.isHidden = true
       return image.size
-    case .text(let text):
+    case .text(let text, let title):
       let width = PreviewPlacement.maxContentWidth(
         picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
-      previewText.stringValue = String(text.prefix(previewMaxCharacters))
+      let content = NSMutableAttributedString()
+      if let title {
+        content.append(
+          NSAttributedString(
+            string: title + "\n\n",
+            attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+      }
+      content.append(
+        NSAttributedString(
+          string: String(text.prefix(previewMaxCharacters)),
+          attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
+          ]))
+      previewText.attributedStringValue = content
       previewView.isHidden = true
       previewText.isHidden = false
       guard let cell = previewText.cell, width >= 1 else {
