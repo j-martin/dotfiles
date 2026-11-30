@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] atmp, claude is not working use open code
+  - Local now runs OpenCode on Ollama (`ollama launch opencode`, `qwen3-coder:30b` unless `LOCAL_AGENT_MODEL` is set) instead of Claude Code.
 - [x] sshr, if port 2222 is taken, kill the process lokcing it on the remote.
   - `__ssh_reverse_free_port` lists then kills what listens on the port on the host (`lsof`), and stops if it is still taken.
 - [x] atmp, use ollama claude-code
