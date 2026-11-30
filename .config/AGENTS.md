@@ -21,6 +21,7 @@ Living in this dir since that is `dot-agent` working dir.
 `~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them.
 
 - A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then `- [ ] <task>`, sometimes with more notes.
+- A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs. Without it, the task is async: an agent can do it alone, still asking when something is unclear.
 - Files ending in `-done.md` are done. The older done tasks are in `~/.config/DONE.md` and `~/.nailgun/DONE.md`, kept as an archive.
 - If I say `todo`, run `git pull` before.
 - Go through all of them.

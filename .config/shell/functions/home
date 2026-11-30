@@ -105,11 +105,12 @@ __home_commit_file() {
 
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
-# installed) unless given as arguments, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit,
+# installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
+# (synchronous, `synchronous: true`), and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit,
 # skipping the push hooks a TODO need not pass, when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
-  local type component subject upstream ahead file slug
+  local type component subject upstream ahead file slug mode synchronous=false
   type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
@@ -130,9 +131,24 @@ _home_todo_add() {
     _error 'No task given'
     return 1
   fi
+  mode="$(printf '%s\n' 'async: an agent can do it alone' 'synchronous: involves me' \
+    | __fzf --no-sort --prompt 'Mode> ')"
+  if [[ -z "${mode}" ]]; then
+    _error 'No mode picked'
+    return 1
+  fi
+  if [[ "${mode}" == synchronous* ]]; then
+    synchronous=true
+  fi
   slug="$(__home_todo_slug "${task}")"
   file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
-  printf -- '---\ntype: %s\n---\n\n- [ ] %s\n' "${type}" "${task}" > "$HOME/${file}" || return 1
+  {
+    printf -- '---\ntype: %s\n' "${type}"
+    if [[ "${synchronous}" == true ]]; then
+      printf 'synchronous: true\n'
+    fi
+    printf -- '---\n\n- [ ] %s\n' "${task}"
+  } > "$HOME/${file}" || return 1
   component="${type%%, *}"
   subject="add TODO: "
   if [[ "${type}" == *', '* ]]; then
