@@ -11,6 +11,8 @@ let usage = """
                                              its config
     reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it;
                                              the sources are in ~/.nailgun or NAILGUN_SOURCE
+    quit                                     Stop the daemon, unloading its LaunchAgent until `start` or the next login
+    start                                    Start the daemon, loading its LaunchAgent
     action <name> [args...]                  Run a named action of the daemon, e.g. `action display.brightness 0.8`
     snippets dump                            Print the flattened snippets as JSON
     snippets check                           Print the invalid snippets, failing when there are any
@@ -107,6 +109,8 @@ case "jobs":
   JobsCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
   ActivityHoursCommand.run(Array(arguments.dropFirst()))
+case "quit", "start":
+  LaunchAgentCommand.run(arguments)
 case "secure-input":
   SecureInputCommand.run(Array(arguments.dropFirst()))
 case "open":

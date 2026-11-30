@@ -829,6 +829,7 @@ final class Daemon {
       Alert.show("Clipboard - Cleared \(removed) " + (removed == 1 ? "entry" : "entries"))
     }
     automation.register("rebuild") { _ in Self.rebuild() }
+    automation.register("quit") { _ in Self.quit() }
     automation.register("secureInput") { _ in
       Alert.show(SecureInput.status(), seconds: 4)
     }
@@ -918,6 +919,7 @@ final class Daemon {
     items.append(contentsOf: [expansion, recording, .separator()])
     items.append(ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() })
     items.append(ActionItem("Rebuild and Restart") { Self.rebuild() })
+    items.append(ActionItem("Quit Nailgun", key: "q") { Self.quit() })
     items.append(ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() })
     items.append(
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
@@ -966,6 +968,20 @@ final class Daemon {
       if !result.succeeded {
         Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
         Output.alert("Nailgun - Rebuild failed, see Show Logs…")
+      }
+    }
+  }
+
+  /// Runs `nailgun quit` in the background, which unloads the LaunchAgent and so stops this daemon. Exits when that
+  /// fails, e.g. when not started by the LaunchAgent.
+  private static func quit() {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    ProcessRunner.start(binary, ["quit"], timeout: 30) { result in
+      if !result.succeeded {
+        Output.log("Quit through the LaunchAgent failed, exiting: \(result.stderr.suffix(2000))", level: "error")
+        exit(0)
       }
     }
   }
