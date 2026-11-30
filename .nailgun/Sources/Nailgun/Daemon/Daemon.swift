@@ -601,6 +601,27 @@ final class Daemon {
     return icon
   }
 
+  // MARK: Clipboard table
+
+  /// Replaces the clipboard with its table as Markdown: the copied HTML table, e.g. Google Sheets cells or a web page
+  /// table, else its tab-separated text. Parses in the background.
+  private static func copyTableAsMarkdown() {
+    let html = Pasteboard.general.string(forType: .html)
+    let text = Pasteboard.general.string(forType: .string)
+    DispatchQueue.global(qos: .userInitiated).async {
+      let table = MarkdownTable.markdown(html: html, text: text)
+      DispatchQueue.main.async {
+        guard let table else {
+          Alert.show("Clipboard - No table to convert")
+          return
+        }
+        Pasteboard.write(table, record: true)
+        let rows = table.split(separator: "\n").count - 1
+        Alert.show("Clipboard - Copied table as Markdown, \(rows) " + (rows == 1 ? "row" : "rows"))
+      }
+    }
+  }
+
   // MARK: Clipboard scan
 
   /// Scans the text clips of the clipboard history for secrets with `gitleaks`, in the background, then asks about
@@ -817,6 +838,7 @@ final class Daemon {
     automation.register("logs") { [weak self] _ in self?.showLogs() }
     // Minutes of history to clear, every entry without one.
     automation.register("clipboard.scan") { [weak self] _ in self?.scanClipboard() }
+    automation.register("clipboard.tableToMarkdown") { _ in Self.copyTableAsMarkdown() }
     automation.register("clipboard.clear") { [weak self] arguments in
       guard let self else {
         return
@@ -871,6 +893,7 @@ final class Daemon {
       ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
       ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
+      ActionItem("Convert Clipboard Table to Markdown") { Self.copyTableAsMarkdown() },
       ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
       ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
     ])

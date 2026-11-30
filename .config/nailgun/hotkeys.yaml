@@ -164,6 +164,10 @@ global:
     shift: true
     action: selection.paste
     description: Paste - Type
+  - key: c
+    shift: true
+    action: clipboard.tableToMarkdown
+    description: Clipboard - Convert a copied table, e.g. Google Sheets cells, to Markdown
   - key: w
     shift: true
     action: emacs.workInbox
