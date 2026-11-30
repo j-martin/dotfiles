@@ -78,7 +78,9 @@ snippets:
     - ~/.private/snippets
 
   # ⌘S in the clipboard picker, or the snippets.addFromSelection action, adds a clip or the selection to a snippet file
-  # of this file's directory, this one first when it exists, or to a new group there.
+  # of this file's directory, this one first when it exists, or to a new group there. Its directory holds the private
+  # snippets and the first of `directories` the public ones: ⌘P in the snippet pickers moves a snippet between their
+  # files of the same name.
   newSnippetsFile: ~/.private/snippets/new.yaml
 
   # Emoji words for MacParakeet dictation, regenerated when the source changes.

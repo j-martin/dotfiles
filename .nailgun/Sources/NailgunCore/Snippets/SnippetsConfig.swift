@@ -28,6 +28,16 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   /// JSON Lines logs shown by the log viewer of the menu bar.
   public var logFiles: [String] = ["~/Library/Logs/nailgun/logs.jsonl"]
 
+  /// Directory of the public snippets, the first of `directories`, nil when it holds the private ones.
+  public var publicDirectory: String? {
+    return directories.first.flatMap { $0 == privateDirectory ? nil : $0 }
+  }
+
+  /// Directory of the private snippets, the one of `newSnippetsFile`.
+  public var privateDirectory: String? {
+    return newSnippetsFile.map { ($0 as NSString).deletingLastPathComponent }
+  }
+
   /// The MacParakeet vocabulary written from the snippets of a file.
   public struct VocabularyConfig: Equatable, Sendable, Codable {
     /// Snippet file whose descriptions are the spoken words, e.g. the emojis.

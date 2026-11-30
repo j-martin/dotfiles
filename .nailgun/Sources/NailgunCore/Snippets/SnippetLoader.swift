@@ -54,6 +54,10 @@ public enum SnippetLoader {
         let path = (directory as NSString).appendingPathComponent(file)
         do {
           var (group, errors) = try loadFile(path: path)
+          for index in group.snippets.indices {
+            group.snippets[index].source = path
+            group.snippets[index].sourceIndex = index
+          }
           let fileSnippets = loadFileSnippets(
             directory: (path as NSString).deletingPathExtension, errors: &errors)
           group.snippets += fileSnippets
@@ -144,7 +148,9 @@ public enum SnippetLoader {
           continue
         }
         mapping["text"] = Node(text, Tag(.str), .literal)
-        snippets.append(try YAMLDecoder().decode(Snippet.self, from: Node.mapping(mapping)))
+        var snippet = try YAMLDecoder().decode(Snippet.self, from: Node.mapping(mapping))
+        snippet.source = path
+        snippets.append(snippet)
       } catch {
         errors.append("\(path): \(describe(error))")
       }

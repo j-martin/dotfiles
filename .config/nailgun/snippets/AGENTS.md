@@ -61,6 +61,8 @@ The header is a `#` comment holding a single-line YAML flow mapping with the sni
 
 Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), to `snippets.newSnippetsFile` of `~/.config/nailgun/nailgun.yaml`, another list file of its directory, or a new group's file.
 
+The snippet pickers show whether a snippet is `Public` (this library) or `Private`, and ⌘P moves the highlighted snippet to the file of the same name in the other directory, created with the same group header when missing (see `SnippetMover`). File snippets and generated snippets cannot be moved.
+
 ## Generated snippets
 
 Generated snippets live outside the repository, in `~/.local/share/nailgun/snippets`: every `*.yaml` file there is a group, e.g. `name: GitHub - Coworkers` with `snippets: [{description: Jane Doe, text: jdoe}]`. nailgun's schedules module runs `nailgun snippets generate` every 12 hours, and on load when the directory has no YAML files. Keep source discovery in Swift (`~/.nailgun/Sources/NailgunCore/Generator`); the schedule only passes the output directory. When `gh` is logged in, the generator calls GitHub's API with its token, discovers all organizations of the user, and writes their repositories, teams, and coworker logins and work emails, deduplicating snippet texts. No GitHub organization setting is needed. When gcloud is installed, it also generates the GCP organizations, billing accounts, a file of projects per organization, and the regions and zones of Canada and the US.

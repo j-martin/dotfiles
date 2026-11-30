@@ -304,15 +304,16 @@ final class Daemon {
   // MARK: Pickers
 
   private func showSnippets(_ snippets: [Snippet], placeholder: String, withoutGroup: Bool) {
+    let config = store.config
     Picker.shared.show(
       PickerRequest(
-        placeholder: placeholder,
+        placeholder: placeholder + ": " + Self.moveHint,
         rows: { query in
           snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
               return nil
             }
-            return Self.snippetRow(snippet, id: index, withoutGroup: withoutGroup)
+            return Self.snippetRow(snippet, id: index, withoutGroup: withoutGroup, config: config)
           }
         },
         onChoose: { [weak self] row, _ in
@@ -320,14 +321,62 @@ final class Daemon {
             self?.paste(snippets[row.id])
           }
         },
-        onCopy: { [weak self] row in self?.copy(snippets[row.id]) }))
+        onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
+        keyActions: snippetKeyActions { snippets[$0.id] }))
   }
 
-  private static func snippetRow(_ snippet: Snippet, id: Int, withoutGroup: Bool) -> PickerRow {
+  /// Hint of the snippet pickers' shortcut moving a snippet between the public and private snippets.
+  private static let moveHint = "⌘P moves to private or public"
+
+  /// Returns the picker row of a snippet: its label, then whether it is public or private with the shortcut moving it,
+  /// its triggers and its text.
+  private static func snippetRow(_ snippet: Snippet, id: Int, withoutGroup: Bool, config: SnippetsConfig) -> PickerRow {
     let triggers = (snippet.shown ?? snippet.triggers).joined(separator: " ")
     return PickerRow(
       text: SnippetMatcher.label(snippet, withoutGroup: withoutGroup),
-      subText: triggers + "  " + SnippetMatcher.preview(snippet), id: id)
+      subText: snippetVisibility(snippet, config: config) + triggers + "  " + SnippetMatcher.preview(snippet), id: id)
+  }
+
+  /// Returns whether `snippet` is public or private, with the hint of the shortcut moving it when it can be, e.g.
+  /// `Private · ⌘P makes public · `, empty for a generated snippet.
+  private static func snippetVisibility(_ snippet: Snippet, config: SnippetsConfig) -> String {
+    let visibility = SnippetMover.visibility(of: snippet, config: config)
+    guard let label = visibility.label else {
+      return ""
+    }
+    guard SnippetMover.destination(of: snippet, config: config) != nil else {
+      return label + " · "
+    }
+    return label + " · ⌘P makes " + (visibility == .private ? "public" : "private") + " · "
+  }
+
+  /// The picker shortcut of snippets, `snippet` returning the snippet of a row, nil for another row: ⌘P moves it
+  /// between the public and private snippets.
+  private func snippetKeyActions(_ snippet: @escaping (PickerRow) -> Snippet?) -> [PickerKeyAction] {
+    let config = store.config
+    let destination = { (row: PickerRow) in snippet(row).flatMap { SnippetMover.destination(of: $0, config: config) } }
+    return [
+      PickerKeyAction(
+        key: "p", modifiers: .command, applies: { destination($0) != nil },
+        run: { [weak self] row in
+          guard let snippet = snippet(row), let file = destination(row) else {
+            return
+          }
+          self?.move(snippet, to: file)
+        })
+    ]
+  }
+
+  /// Moves `snippet` to `file`, see `SnippetMover.move`, and reloads the snippets.
+  private func move(_ snippet: Snippet, to file: String) {
+    do {
+      try SnippetMover.move(snippet, to: file)
+      store.reload()
+      Output.alert("Snippets - Moved to " + (file as NSString).abbreviatingWithTildeInPath)
+    } catch {
+      Output.log("Could not move the snippet to \(file): \(error)", level: "error", logger: "snippets")
+      Output.alert("Snippets - Could not move: \(error)")
+    }
   }
 
   /// Pastes `snippet`, once its prompts are answered.
@@ -366,18 +415,19 @@ final class Daemon {
     var snippets = all
     let clips = clipboard.history.entries
     let formatter = Self.clipDateFormatter()
+    let config = store.config
     func clip(_ row: PickerRow) -> ClipboardEntry? {
       return row.id < 0 ? clips[-row.id - 1] : nil
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Snippets and clipboard: ←/→ switch groups, ⇥ finds one",
+        placeholder: "Snippets and clipboard: ←/→ switch groups, ⇥ finds one, " + Self.moveHint,
         rows: { [weak self] query in
           var rows: [PickerRow] = snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
               return nil
             }
-            return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab)
+            return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab, config: config)
           }
           if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
             rows += clips.enumerated().compactMap { index, entry in
@@ -412,7 +462,7 @@ final class Daemon {
           tab = tabs[index]
           snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
         },
-        keyActions: Self.clipKeyActions(clip)))
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil }))
   }
 
   /// Seconds between the two ⌘C of a double ⌘C merging copies.
@@ -441,6 +491,7 @@ final class Daemon {
     var kind: ClipboardKind?
     let snippets = store.library.snippets
     let formatter = Self.clipDateFormatter()
+    let config = store.config
     func clip(_ row: PickerRow) -> ClipboardEntry? {
       return row.id >= 0 ? entries[row.id] : nil
     }
@@ -450,7 +501,8 @@ final class Daemon {
     Picker.shared.show(
       PickerRequest(
         placeholder:
-          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⇧⌘C copies a path, ⌘O opens",
+          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⇧⌘C copies a path, ⌘O opens, "
+          + Self.moveHint,
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
@@ -460,7 +512,7 @@ final class Daemon {
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             rows += snippets.enumerated().compactMap { index, snippet in
               SnippetMatcher.matchesQuery(snippet, query: query)
-                ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false) : nil
+                ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false, config: config) : nil
             }
           }
           return rows
@@ -496,7 +548,7 @@ final class Daemon {
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
-        keyActions: Self.clipKeyActions(clip)))
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet)))
   }
 
   /// Paths of an image clip, its saved PNG, or of a files clip, empty for a text.

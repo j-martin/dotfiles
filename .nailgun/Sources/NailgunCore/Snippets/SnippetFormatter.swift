@@ -15,7 +15,15 @@ public enum SnippetFormatter {
     return try render(content, source: source, adding: snippet)
   }
 
-  private static func render(_ content: String, source: String, adding snippet: Snippet?) throws -> String {
+  /// Returns `content` without its snippet at `index`, formatted like `format`, the comments before it kept before the
+  /// next one.
+  public static func removing(at index: Int, from content: String, source: String) throws -> String {
+    return try render(content, source: source, adding: nil, removing: index)
+  }
+
+  private static func render(
+    _ content: String, source: String, adding snippet: Snippet?, removing removed: Int? = nil
+  ) throws -> String {
     var (group, errors) = try SnippetLoader.parse(content, source: source)
     if !errors.isEmpty {
       throw SnippetWriter.WriteError.roundTrip(source + ": " + errors.joined(separator: ", "))
@@ -29,7 +37,15 @@ public enum SnippetFormatter {
     while let last = header.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
       header.removeLast()
     }
-    let (comments, trailing) = itemComments(Array(lines[headerEnd...]))
+    var (comments, trailing) = itemComments(Array(lines[headerEnd...]))
+    if let removed {
+      guard group.snippets.indices.contains(removed) else {
+        throw SnippetWriter.WriteError.roundTrip(source + ": no snippet \(removed + 1)")
+      }
+      group.snippets.remove(at: removed)
+      (comments, trailing) = commentsWithout(
+        removed, comments: comments, trailing: trailing, count: group.snippets.count)
+    }
     if let snippet {
       group.snippets.append(snippet)
     }
@@ -77,6 +93,26 @@ public enum SnippetFormatter {
       }
     }
     return result
+  }
+
+  /// Returns the item `comments` once the item at `removed` is gone: its comments move to the next item, or to the
+  /// `trailing` ones when it was the last of the `count` left, and the later items' shift down.
+  static func commentsWithout(
+    _ removed: Int, comments: [Int: [String]], trailing: [String], count: Int
+  ) -> ([Int: [String]], [String]) {
+    var shifted: [Int: [String]] = [:]
+    for (index, lines) in comments where index != removed {
+      shifted[index > removed ? index - 1 : index] = lines
+    }
+    let moved = comments[removed] ?? []
+    if moved.isEmpty {
+      return (shifted, trailing)
+    }
+    if removed < count {
+      shifted[removed] = moved + (shifted[removed] ?? [])
+      return (shifted, trailing)
+    }
+    return (shifted, moved + trailing)
   }
 
   static func isCommentOrBlank(_ line: String) -> Bool {
