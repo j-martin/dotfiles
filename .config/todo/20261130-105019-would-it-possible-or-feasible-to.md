@@ -3,3 +3,8 @@ type: nailgun
 ---
 
 - [ ] would it possible or feasible to convert an html table (or part of, from GSheet for example) in the clipboard to markdown?
+  - Answer: yes, feasible, about 150 lines plus tests. Copying cells from Google Sheets (or Excel, Numbers) puts two formats on the clipboard: `public.html` (a `<table>`) and plain text as TSV. A table selected in a web page only has the HTML.
+  - Options:
+    1. TSV to Markdown: simplest, pure logic in `NailgunCore/Text/Markdown.swift`. Covers spreadsheets only, and loses links and bold.
+    2. HTML to Markdown with Foundation's `XMLDocument` (`.documentTidyHTML`, works off the main thread): covers spreadsheets and web pages, keeps links, `|` escaped, line breaks in cells as `<br>`. Falls back to TSV when there is no HTML. Merged cells (`colspan`/`rowspan`) are filled with empty cells. Recommended.
+  - Either way: a `clipboard.tableToMarkdown` action (hotkey in `hotkeys.yaml`, `nailgun action clipboard.tableToMarkdown`, and a menu bar entry) that replaces the clipboard with the table, first row as the header.
