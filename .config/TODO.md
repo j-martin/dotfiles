@@ -23,6 +23,7 @@ types:
 # Shell
 - [x] atmp, claude is not working use open code
 - [ ] add alias `ho` for hostname
+- [ ] hto, allow a way to type `hto <blah> <blah>` (all args are words in a sentence) and prompt the section afterward.
 
 # Nailgun
 - [ ] add shutdown or quit commant to quit nailgun
