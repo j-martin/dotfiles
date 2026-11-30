@@ -1,0 +1,3 @@
+[hooks]
+# Tools are skipped as mise install has just installed them.
+postinstall = "mise bootstrap --yes --skip tools"
