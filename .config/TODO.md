@@ -21,6 +21,7 @@ types:
 - [ ] the `da` alias may not open the session on the local machine. Confirm my theory before going too far. DO NOT DO THIS TASK ON ANOTHER MACHINE than jmbp2416
 
 # Shell
-- [ ] atmp, claude is not working use open code
+- [x] atmp, claude is not working use open code
+- [ ] add alias `ho` for hostname
 
 # Nailgun
