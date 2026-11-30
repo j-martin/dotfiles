@@ -42,11 +42,12 @@ public enum ClipboardScan {
     return rules.keys.sorted().map { ClipboardFinding(index: $0, rules: rules[$0] ?? []) }
   }
 
-  /// Splits `findings` of `entries` into the clips copied within `recentSeconds` of `now` and the older ones.
+  /// Splits `findings` of `entries` into the clips copied within `recentSeconds` of `now` and the older ones, leaving
+  /// out the email addresses, never deleted.
   public static func split(
     _ findings: [ClipboardFinding], entries: [ClipboardEntry], now: Date
   ) -> (recent: [ClipboardFinding], older: [ClipboardFinding]) {
-    let valid = findings.filter { $0.index < entries.count }
+    let valid = findings.filter { $0.index < entries.count && !entries[$0.index].isEmailAddress }
     let isRecent = { (finding: ClipboardFinding) in
       now.timeIntervalSince(entries[finding.index].date) < recentSeconds
     }

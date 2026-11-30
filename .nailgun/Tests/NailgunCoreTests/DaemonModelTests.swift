@@ -154,6 +154,35 @@ import Testing
     #expect(!prunedAgain)
   }
 
+  @Test func tellsEmailAddressesApart() {
+    #expect(ClipboardEntry(text: " team-eng@googlegroups.com\n", date: date).isEmailAddress)
+    #expect(ClipboardEntry(text: "a@nesto.ca, b.c+d@example.co.uk; e@x.io", date: date).isEmailAddress)
+    #expect(!ClipboardEntry(text: "write to a@nesto.ca", date: date).isEmailAddress)
+    #expect(!ClipboardEntry(text: "@handle", date: date).isEmailAddress)
+    #expect(!ClipboardEntry.files(["/tmp/a@b.com"], date: date, app: nil).isEmailAddress)
+  }
+
+  @Test func keepsEmailAddressesPastItsSize() {
+    var history = ClipboardHistory(size: 2)
+    for text in ["group@googlegroups.com", "a", "b", "c"] {
+      history.record(ClipboardEntry(text: text, date: date))
+    }
+    #expect(history.entries.map(\.text) == ["c", "b", "group@googlegroups.com"])
+  }
+
+  @Test func keepsEmailAddressesPastItsMaxAge() {
+    var history = ClipboardHistory(size: 10, maxAge: 60)
+    history.record(ClipboardEntry(text: "group@googlegroups.com", date: date))
+    history.record(ClipboardEntry(text: "old", date: date))
+    history.prune(now: date.addingTimeInterval(120))
+    #expect(history.entries.map(\.text) == ["group@googlegroups.com"])
+  }
+
+  @Test func keepsEmailAddressesWhenReadPastItsSize() {
+    let entries = ["a", "b@example.com", "c"].map { ClipboardEntry(text: $0, date: date) }
+    #expect(ClipboardHistory(entries: entries, size: 1).entries.map(\.text) == ["a", "b@example.com"])
+  }
+
   @Test func removesTheEntriesOfExceptionApps() {
     var history = ClipboardHistory(size: 10)
     history.record(ClipboardEntry(text: "password", date: date, app: "com.1password.1password"))
