@@ -78,6 +78,21 @@ public enum OfficeAutomation {
     return [command == "on" ? .pauseMusic : .setDefaultVolume]
   }
 
+  /// Seconds waited before each new try of a scene failing because the network is not up yet, e.g. after waking.
+  public static let retryDelays: [TimeInterval] = [2, 4, 8, 12, 15]
+
+  /// Whether a scene failing with the `NSURLErrorDomain` `code` may work once the network is up: offline, host not
+  /// found or not reachable, connection lost or timed out.
+  public static func isTransient(urlErrorCode code: Int) -> Bool {
+    return [-1001, -1003, -1004, -1005, -1009].contains(code)
+  }
+
+  /// Returns the scene as shown in its alert: `office_call`, `on` -> `Office call on`.
+  public static func title(scene: String, command: String) -> String {
+    let words = scene.replacingOccurrences(of: "_", with: " ")
+    return words.prefix(1).uppercased() + words.dropFirst() + " " + command
+  }
+
   /// Effects done after the scene is requested.
   public static func after(scene: String, command: String) -> [Effect] {
     return scene == "desk" && command == "off" ? [.pauseMusic, .sleepMac] : []

@@ -43,14 +43,17 @@ public enum ActionArgument: Equatable, Sendable, Codable {
   case number(Double)
   case bool(Bool)
 
+  /// Reads `true` and `false` as booleans and numbers as numbers, the rest as strings: unlike YAML 1.1, `on`, `off`,
+  /// `yes` and `no` stay strings, e.g. the `on` of a Home Assistant scene.
   public init(from decoder: Decoder) throws {
     let container = try decoder.singleValueContainer()
-    if let value = try? container.decode(Bool.self) {
-      self = .bool(value)
-    } else if let value = try? container.decode(Double.self) {
+    let raw = try container.decode(String.self)
+    if raw == "true" || raw == "false" {
+      self = .bool(raw == "true")
+    } else if let value = Double(raw) {
       self = .number(value)
     } else {
-      self = .string(try container.decode(String.self))
+      self = .string(raw)
     }
   }
 

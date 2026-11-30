@@ -35,6 +35,17 @@ import Testing
     #expect(OfficeAutomation.before(scene: "desk", command: "on") == [])
   }
 
+  @Test func retriesASceneWhileTheNetworkIsNotUpYet() {
+    #expect(OfficeAutomation.isTransient(urlErrorCode: -1009))
+    #expect(OfficeAutomation.isTransient(urlErrorCode: -1001))
+    #expect(!OfficeAutomation.isTransient(urlErrorCode: -1011))
+    #expect(OfficeAutomation.retryDelays.reduce(0, +) <= 60)
+  }
+
+  @Test func namesTheSceneForItsAlert() {
+    #expect(OfficeAutomation.title(scene: "office_call", command: "on") == "Office call on")
+  }
+
   @Test func turningTheDeskOffSleepsTheMac() {
     #expect(OfficeAutomation.after(scene: "desk", command: "off") == [.pauseMusic, .sleepMac])
     #expect(OfficeAutomation.after(scene: "desk", command: "on") == [])
