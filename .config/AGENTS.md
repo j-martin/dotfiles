@@ -18,19 +18,20 @@ Living in this dir since that is `dot-agent` working dir.
 
 # TODO/DONE Instructions
 
-If there `TODO.md` tracked by my dotfiles repo files they are a list of features and tasks I want Claude or Copilot to do.
+`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them.
 
+- A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then `- [ ] <task>`, sometimes with more notes.
+- Files ending in `-done.md` are done. The older done tasks are in `~/.config/DONE.md` and `~/.nailgun/DONE.md`, kept as an archive.
 - If I say `todo`, run `git pull` before.
 - Go through all of them.
 - If there is a question, answer it, give options, and ask to continue.
 - If something is unclear, or you have suggestion, prompt to with your questions.
  - Do not just plow through tasks. Asks clarifying questions as needed.
-- Mark them as complete when they are done and move them to `DONE.md` (must be tracked and committed)
-  - `~/.gitignore` ignores everything, so add a new `DONE.md` with `add --force`.
-  - Preserve the headers.
-  - Do not delete the `TODO.md` if it is empty, leave a `- [ ] ` and ignore it.
-  - I may give you feedback on a completed task by adding more in `DONE.md`
-    - Do those first (before `TODO.md`)
+- When a task is done, check it (`- [x]`), add an indented summary of what was done below it, and rename the file with a `-done` suffix (`git mv`).
+  - `~/.gitignore` ignores everything, so add new files with `add --force`.
+  - I may give you feedback on a completed task by adding a `- [ ]` item in its `-done.md` file.
+    - Do those first (before the open tasks), checking them with a summary like the task itself.
+- Commit with the task's type as prefix, e.g. `nailgun, …` for `nailgun, snippets`.
 - Create a commit per task.
 - Spell and grammar check this file.
 - Usage sub-agents when it makes sense.
