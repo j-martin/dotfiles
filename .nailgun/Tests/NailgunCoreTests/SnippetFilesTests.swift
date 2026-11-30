@@ -103,7 +103,9 @@ import Testing
     let loaded = SnippetLoader.load(directories: [root, root + "/missing"])
     #expect(loaded.errors.isEmpty)
     #expect(loaded.groups.map(\.name) == ["B", "Code"])
-    #expect(loaded.groups[1].snippets == [Snippet(trigger: "hsh", text: "#!/bin/sh\necho\n")])
+    #expect(
+      loaded.groups[1].snippets == [Snippet(trigger: "hsh", text: "#!/bin/sh\necho\n", source: root + "/code/a.sh")])
+    #expect(loaded.groups[0].snippets.map(\.sourceIndex) == [0])
   }
 }
 

@@ -101,6 +101,10 @@ public struct Snippet: Equatable, Sendable, Codable {
   public var group: String?
   /// Aliases of its group, only searched in the picker, set by `SnippetMatcher.flatten`.
   public var keywords: [String]?
+  /// Path of the file it was read from, set by `SnippetLoader.load`.
+  public var source: String?
+  /// Position in the snippets list of its `source`, nil for a file snippet, set by `SnippetLoader.load`.
+  public var sourceIndex: Int?
 
   public init(
     trigger: String? = nil,
@@ -114,7 +118,9 @@ public struct Snippet: Equatable, Sendable, Codable {
     suffixes: [String]? = nil,
     shown: [String]? = nil,
     group: String? = nil,
-    keywords: [String]? = nil
+    keywords: [String]? = nil,
+    source: String? = nil,
+    sourceIndex: Int? = nil
   ) {
     self.trigger = trigger
     self.text = text
@@ -128,6 +134,8 @@ public struct Snippet: Equatable, Sendable, Codable {
     self.shown = shown
     self.group = group
     self.keywords = keywords
+    self.source = source
+    self.sourceIndex = sourceIndex
   }
 
   /// The trigger followed by the aliases, empty for snippets only in the picker.
