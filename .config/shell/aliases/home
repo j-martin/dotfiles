@@ -12,6 +12,11 @@ alias hcem='__home_commit_file emacs "" .spacemacs.d/configuration.org'
 alias hcmi='__home_commit_file mise "" .config/mise/conf.d/bootstrap.toml'
 alias hto=_home_todo_add
 alias hot=_home_todo_add
+# The task can be typed as plain words, `?` or `*` included, e.g. `hto is this ok?`.
+if [ -n "$ZSH_VERSION" ]; then
+  alias hto='noglob _home_todo_add'
+  alias hot='noglob _home_todo_add'
+fi
 # Agents expect plain git; outside a repo the fallback silently targets the home repo.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
   # A function, not an alias: aliases are expanded when ~/.config/shell/functions are defined, before this file loads.
