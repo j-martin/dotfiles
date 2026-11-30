@@ -85,3 +85,20 @@ import Testing
     #expect(!WindowGeometry.isUltraWide(screen))
   }
 }
+
+@Suite struct ActionArgumentTests {
+  @Test func keepsQuotedOnAndOffAsStrings() throws {
+    let config = try HotkeyConfig.parse(
+      """
+      global:
+        - key: w
+          action: usb.officeAutomation
+          args: [office_call, "on", 'off', true, 0.8]
+      """)
+    guard case .named(_, let arguments) = config.global[0].action else {
+      Issue.record("not a named action")
+      return
+    }
+    #expect(arguments == [.string("office_call"), .string("on"), .string("off"), .bool(true), .number(0.8)])
+  }
+}

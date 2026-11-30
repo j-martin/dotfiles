@@ -286,7 +286,7 @@ modes:
         action: usb.officeAutomation
         args: [desk, "off"]
         description: Turn desk off
-      - key: e
+      - key: w
         action: usb.officeAutomation
         args: [office_call, "on"]
         description: Office call on

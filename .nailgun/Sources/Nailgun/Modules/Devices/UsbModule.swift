@@ -77,11 +77,26 @@ final class UsbModule: Module {
     }
     let after = OfficeAutomation.after(scene: scene, command: command)
     let log = context.log
+    let title = OfficeAutomation.title(scene: scene, command: command)
     DispatchQueue.global().async {
-      do {
-        try HomeAssistantScene.turnOn([scene, command])
-      } catch {
-        log("Scene \(scene) \(command) failed: \(error)", "error", Self.name)
+      var delays = OfficeAutomation.retryDelays[...]
+      while true {
+        do {
+          try HomeAssistantScene.turnOn([scene, command])
+          log("Scene \(scene) \(command) turned on", "info", Self.name)
+          DispatchQueue.main.async { Alert.show("🏠 " + title) }
+          break
+        } catch {
+          let code = (error as NSError).domain == NSURLErrorDomain ? (error as NSError).code : 0
+          if OfficeAutomation.isTransient(urlErrorCode: code), let delay = delays.popFirst() {
+            log("Scene \(scene) \(command) failed, retrying in \(Int(delay))s: \(error)", "info", Self.name)
+            Thread.sleep(forTimeInterval: delay)
+            continue
+          }
+          log("Scene \(scene) \(command) failed: \(error)", "error", Self.name)
+          DispatchQueue.main.async { Alert.show("🏠 \(title) failed, see logs", seconds: 4) }
+          break
+        }
       }
       DispatchQueue.main.async {
         for effect in after {
