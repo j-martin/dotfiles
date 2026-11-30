@@ -15,3 +15,5 @@ type: nailgun
   - Clips copied with HTML are a `Rich Text` kind with its own tab, after `Text`. Each picker row starts its details with the clip's type (`Text`, `Rich Text`, `Image`, `Files`).
 - [x] Show the ⌘M keyboard shortcut, and render the rich text as Markdown in the preview, saying so.
   - Rich Text rows say `⌘M pastes as Markdown` after their type, and their preview shows the converted Markdown under `Markdown preview, ⌘M pastes it`, cached per clip, for HTML up to 256 KB.
+- [x] Show the ⌘O shortcut too.
+  - Image rows say `⌘O opens in Preview` and Files rows `⌘O opens` after their type, like the ⌘M hint of Rich Text rows.

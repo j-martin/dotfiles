@@ -559,7 +559,8 @@ final class Daemon {
   }
 
   /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
-  /// then its kind, e.g. `Rich Text` with its ⌘M shortcut, when it was copied, from which app and its line count.
+  /// then its kind with its shortcut, e.g. `Rich Text · ⌘M pastes as Markdown`, when it was copied, from which app and
+  /// its line count.
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
   ) -> PickerRow {
@@ -567,12 +568,22 @@ final class Daemon {
       .map { $0.deletingPathExtension().lastPathComponent }
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let details = [
-      entry.kind.label, entry.kind == .richText ? "⌘M pastes as Markdown" : nil,
+      entry.kind.label, Self.clipShortcut(entry.kind),
       formatter.localizedString(for: entry.date, relativeTo: Date()), app,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
     let text = group.map { $0 + " - " + entry.text } ?? entry.text
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
+  }
+
+  /// Returns the hint of the shortcut of a clip of `kind`, among `clipKeyActions`, nil for a plain text.
+  private static func clipShortcut(_ kind: ClipboardKind) -> String? {
+    switch kind {
+    case .richText: return "⌘M pastes as Markdown"
+    case .image: return "⌘O opens in Preview"
+    case .files: return "⌘O opens"
+    case .text: return nil
+    }
   }
 
   /// Returns the preview of a clip: an image, a rich text as Markdown, or a text of several lines.
