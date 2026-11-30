@@ -69,10 +69,10 @@ import Testing
   }
 
   @Test func tabsStartWithAllThenEachKind() {
-    #expect(ClipboardKind.tabs == ["All", "Text", "Images", "Files"])
+    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Images", "Files"])
     #expect(ClipboardKind.ofTab(0) == nil)
-    #expect(ClipboardKind.ofTab(2) == .image)
-    #expect(ClipboardKind.ofTab(4) == nil)
+    #expect(ClipboardKind.ofTab(2) == .richText)
+    #expect(ClipboardKind.ofTab(5) == nil)
   }
 }
 
@@ -219,6 +219,19 @@ import Testing
     #expect(
       history.unreferencedFiles(in: ["/i/a.png", "/i/old.png", "/h/a.html", "/h/old.html"])
         == ["/i/old.png", "/h/old.html"])
+  }
+
+  @Test func groupsTextsCopiedWithHTMLAsRichText() {
+    #expect(ClipboardEntry(text: "t", date: date, html: "/h/a.html").kind == .richText)
+    #expect(ClipboardEntry(text: "t", date: date).kind == .text)
+  }
+
+  @Test func labelsOneClipOfEachKind() {
+    #expect(ClipboardKind.allCases.map(\.label) == ["Text", "Rich Text", "Image", "Files"])
+  }
+
+  @Test func alertsARichTextCopyLikeAText() {
+    #expect(ClipboardEntry(text: "a\nb", date: date, html: "/h/a.html").alertText() == "Copied: a (+1 more line)")
   }
 
   @Test func savesTheHTMLPathOfAnEntry() throws {

@@ -555,7 +555,7 @@ final class Daemon {
   }
 
   /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
-  /// then when it was copied, from which app and its line count.
+  /// then its kind, e.g. `Rich Text`, when it was copied, from which app and its line count.
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
   ) -> PickerRow {
@@ -563,7 +563,8 @@ final class Daemon {
       .map { $0.deletingPathExtension().lastPathComponent }
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let details = [
-      formatter.localizedString(for: entry.date, relativeTo: Date()), app, lines > 1 ? "\(lines) lines" : nil,
+      entry.kind.label, formatter.localizedString(for: entry.date, relativeTo: Date()), app,
+      lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
     let text = group.map { $0 + " - " + entry.text } ?? entry.text
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))

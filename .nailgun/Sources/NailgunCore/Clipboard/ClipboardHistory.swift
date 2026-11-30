@@ -3,7 +3,8 @@ import Yams
 
 /// What a clipboard entry holds, a tab of the clipboard picker.
 public enum ClipboardKind: CaseIterable, Sendable {
-  case text, image, files
+  /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page.
+  case text, richText, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -14,8 +15,17 @@ public enum ClipboardKind: CaseIterable, Sendable {
   public var title: String {
     switch self {
     case .text: return "Text"
+    case .richText: return "Rich Text"
     case .image: return "Images"
     case .files: return "Files"
+    }
+  }
+
+  /// Name of one clip of this kind, shown in its picker row.
+  public var label: String {
+    switch self {
+    case .image: return "Image"
+    default: return title
     }
   }
 
@@ -65,7 +75,10 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     if image != nil {
       return .image
     }
-    return files == nil ? .text : .files
+    if files != nil {
+      return .files
+    }
+    return html == nil || redacted ? .text : .richText
   }
 
   /// Returns the alert of this copy: `Copied: ` and the first line of a text, cut at `limit` characters, with how many
@@ -74,7 +87,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     if redacted {
       return "Copied a secret, not recorded"
     }
-    guard kind == .text else {
+    guard isText else {
       return "Copied: " + text
     }
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map {
