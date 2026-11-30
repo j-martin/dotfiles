@@ -59,6 +59,29 @@ _git_changed_files() {
     done
 }
 
+# Picks a tracked file with fzf, then the tracked files with the same name under its directory (all preselected), and opens them in the editor.
+_git_edit_similar_files() {
+  (
+    cd "$(git rev-parse --show-toplevel)" || exit 1
+    local file
+    file="$(git ls-files | _fzf_with_preview "$@")" || exit 1
+    local files=()
+    local similar
+    while IFS= read -r similar; do
+      files+=("${similar}")
+    done < <(
+      git ls-files -- "$(dirname "${file}")" \
+        | awk -F/ -v name="$(basename "${file}")" '$NF == name' \
+        | __fzf --multi --bind 'load:select-all' --height 70% \
+          --preview 'bat --color always {}' --preview-window='down:75%'
+    )
+    if [[ "${#files[@]}" -eq 0 ]]; then
+      exit 1
+    fi
+    nailgun open "${files[@]}"
+  )
+}
+
 _git_pick_unstaged_files() {
   {
     echo '.'
