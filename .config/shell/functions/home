@@ -66,10 +66,10 @@ __home_todo_types() {
   yq '.[]' "$HOME/${__HOME_TODO_DIR}/types.yaml" 2> /dev/null
 }
 
-# Prints the task as a file name part: lowercase words joined by dashes, at most 50 characters.
+# Prints the task as a file name part: lowercase words joined by dashes, at most 32 characters.
 __home_todo_slug() {
   printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-*//' \
-    | cut -c 1-50 | sed -e 's/-*$//'
+    | cut -c 1-32 | sed -e 's/-*$//'
 }
 
 # Prints the line typed after the prompt, with `gum input` when installed (cursor moves and edits), prefilled with the
