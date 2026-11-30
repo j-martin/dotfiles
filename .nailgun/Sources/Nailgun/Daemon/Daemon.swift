@@ -13,6 +13,10 @@ final class Daemon {
   private var lastCopyKey: Date?
   /// Icons of the image and files clips by path, read once.
   private var clipIcons: [String: NSImage] = [:]
+  /// Markdown of the rich text clips previewed, by HTML file.
+  private var markdownPreviews: [String: String] = [:]
+  /// Largest HTML of a rich text clip converted for its preview, in bytes, as it is converted on the main thread.
+  private static let maxPreviewHTMLBytes = 256 * 1024
   private var menu: StatusMenu?
   private let automation = Automation()
   private var modules: [Module] = []
@@ -402,7 +406,7 @@ final class Daemon {
             self?.copy(snippets[row.id])
           }
         },
-        preview: { row in clip(row).flatMap(Self.clipPreview) },
+        preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
         tabs: tabs,
         onTab: { index in
           tab = tabs[index]
@@ -489,7 +493,7 @@ final class Daemon {
           }
           self.add(text: entry.text, source: "clipboard")
         },
-        preview: { row in clip(row).flatMap(Self.clipPreview) },
+        preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
         keyActions: Self.clipKeyActions(clip)))
@@ -555,7 +559,7 @@ final class Daemon {
   }
 
   /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
-  /// then its kind, e.g. `Rich Text`, when it was copied, from which app and its line count.
+  /// then its kind, e.g. `Rich Text` with its ⌘M shortcut, when it was copied, from which app and its line count.
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
   ) -> PickerRow {
@@ -563,19 +567,38 @@ final class Daemon {
       .map { $0.deletingPathExtension().lastPathComponent }
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let details = [
-      entry.kind.label, formatter.localizedString(for: entry.date, relativeTo: Date()), app,
+      entry.kind.label, entry.kind == .richText ? "⌘M pastes as Markdown" : nil,
+      formatter.localizedString(for: entry.date, relativeTo: Date()), app,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
     let text = group.map { $0 + " - " + entry.text } ?? entry.text
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
 
-  /// Returns the preview of a clip: an image, or a text of several lines.
-  private static func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
+  /// Returns the preview of a clip: an image, a rich text as Markdown, or a text of several lines.
+  private func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
     if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
       return .image(image)
     }
+    if entry.kind == .richText, let markdown = entry.html.flatMap(markdownPreview) {
+      return .text(markdown, title: "Markdown preview, ⌘M pastes it")
+    }
     return entry.isText && !entry.redacted && entry.text.contains("\n") ? .text(entry.text) : nil
+  }
+
+  /// Returns the Markdown of the HTML file of a rich text clip, cached, nil when missing, too large or without text.
+  private func markdownPreview(_ path: String) -> String? {
+    if let markdown = markdownPreviews[path] {
+      return markdown
+    }
+    guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int,
+      size <= Self.maxPreviewHTMLBytes,
+      let markdown = (try? String(contentsOfFile: path, encoding: .utf8)).flatMap(HTMLMarkdown.markdown(html:))
+    else {
+      return nil
+    }
+    markdownPreviews[path] = markdown
+    return markdown
   }
 
   private func pasteClip(_ entry: ClipboardEntry) {

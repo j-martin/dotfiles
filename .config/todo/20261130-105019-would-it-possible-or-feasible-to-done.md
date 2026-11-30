@@ -13,3 +13,5 @@ type: nailgun
   - ⌘M in the clipboard picker pastes the highlighted text clip as Markdown. The history now keeps the HTML copied with a text (Google Docs, Sheets, web pages) as a file in `clipboard-html/`, like images, and `HTMLMarkdown` converts paragraphs, headings, emphasis, links, images, lists, quotes, code and tables, else tab-separated text as a table. hyper+⇧C (`clipboard.toMarkdown`, `nailgun clipboard to-markdown`, Convert Clipboard to Markdown in the menu bar) converts the current clipboard the same way.
 - [x] The clipboard viewer should mark and group those as `Rich Text`, and state the type in the line below.
   - Clips copied with HTML are a `Rich Text` kind with its own tab, after `Text`. Each picker row starts its details with the clip's type (`Text`, `Rich Text`, `Image`, `Files`).
+- [x] Show the ⌘M keyboard shortcut, and render the rich text as Markdown in the preview, saying so.
+  - Rich Text rows say `⌘M pastes as Markdown` after their type, and their preview shows the converted Markdown under `Markdown preview, ⌘M pastes it`, cached per clip, for HTML up to 256 KB.
