@@ -40,9 +40,13 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   public var image: String?
   /// Paths of copied files, e.g. in Finder.
   public var files: [String]?
+  /// Path of the file holding the HTML copied with a text, e.g. Google Docs or Sheets rich text, to paste it as
+  /// Markdown.
+  public var html: String?
 
   public init(
-    text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil
+    text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
+    html: String? = nil
   ) {
     self.text = text
     self.date = date
@@ -50,6 +54,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     self.redacted = redacted
     self.image = image
     self.files = files
+    self.html = html
   }
 
   /// Whether it is plain text, neither an image nor files.
@@ -105,7 +110,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files
+    case text, date, app, redacted, image, files, html
   }
 
   public init(from decoder: Decoder) throws {
@@ -116,6 +121,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     redacted = try container.decodeIfPresent(Bool.self, forKey: .redacted) ?? false
     image = try container.decodeIfPresent(String.self, forKey: .image)
     files = try container.decodeIfPresent([String].self, forKey: .files)
+    html = try container.decodeIfPresent(String.self, forKey: .html)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -128,6 +134,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     }
     try container.encodeIfPresent(image, forKey: .image)
     try container.encodeIfPresent(files, forKey: .files)
+    try container.encodeIfPresent(html, forKey: .html)
   }
 }
 
@@ -265,9 +272,9 @@ public struct ClipboardHistory: Equatable, Sendable {
     return merged
   }
 
-  /// Returns the image files in `paths` that no entry refers to, e.g. those of entries dropped since.
-  public func unreferencedImages(in paths: [String]) -> [String] {
-    let referenced = Set(entries.compactMap(\.image))
+  /// Returns the image and HTML files in `paths` that no entry refers to, e.g. those of entries dropped since.
+  public func unreferencedFiles(in paths: [String]) -> [String] {
+    let referenced = Set(entries.compactMap(\.image) + entries.compactMap(\.html))
     return paths.filter { !referenced.contains($0) }
   }
 

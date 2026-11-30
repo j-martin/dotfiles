@@ -18,10 +18,17 @@ final class ClipboardMonitor {
   private static let mergeWindow: TimeInterval = 1.5
   /// Largest copied image recorded, in bytes.
   private static let maxImageBytes = 20 * 1024 * 1024
+  /// Largest HTML recorded with a copied text, in bytes.
+  private static let maxHTMLBytes = 2 * 1024 * 1024
 
   /// Folder of the copied images, next to the history file.
   private var imagesDirectory: String {
     return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-images"
+  }
+
+  /// Folder of the HTML copied with texts, next to the history file.
+  private var htmlDirectory: String {
+    return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-html"
   }
 
   /// Applies `config`, reading the saved history when its file or size changed, dropping its expired entries and the
@@ -81,7 +88,8 @@ final class ClipboardMonitor {
       if !files.isEmpty {
         entry = .files(files.map(\.path), date: Date(), app: app)
       } else if let text = pasteboard.string(forType: .string) {
-        entry = ClipboardEntry(text: text, date: Date(), app: app)
+        entry = ClipboardEntry(
+          text: text, date: Date(), app: app, html: pasteboard.data(forType: .html).flatMap(saveHTML))
       } else if let data = pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) {
         recordImage(data, app: app)
         return
@@ -145,6 +153,31 @@ final class ClipboardMonitor {
     }
   }
 
+  /// Returns the path of a file named by its content that will hold the HTML `data` copied with a text, written in the
+  /// background, nil when over `maxHTMLBytes`.
+  private func saveHTML(_ data: Data) -> String? {
+    guard data.count <= Self.maxHTMLBytes else {
+      Output.log("Copied HTML of \(data.count) bytes not recorded, over \(Self.maxHTMLBytes)", level: "info")
+      return nil
+    }
+    let directory = htmlDirectory
+    let name = SHA256.hash(data: data).prefix(16).map { String(format: "%02x", $0) }.joined()
+    let path = directory + "/" + name + ".html"
+    DispatchQueue.global(qos: .utility).async {
+      do {
+        try FileManager.default.createDirectory(
+          atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        if !FileManager.default.fileExists(atPath: path) {
+          try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+          try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        }
+      } catch {
+        Output.log("Could not save the copied HTML to \(path): \(error)", level: "error")
+      }
+    }
+    return path
+  }
+
   /// Merges the next copy into the previous one, after a double ⌘C.
   func mergeNextCopy() {
     mergeAfterChange = NSPasteboard.general.changeCount
@@ -186,15 +219,17 @@ final class ClipboardMonitor {
     pendingWrite?.cancel()
     let history = self.history
     let path = config.path
-    let images = imagesDirectory
+    let directories = [imagesDirectory, htmlDirectory]
     let work = DispatchWorkItem {
       do {
         try history.write(path: path)
       } catch {
         Output.log("Could not save the clipboard history to \(path): \(error)", level: "error")
       }
-      let saved = ((try? FileManager.default.contentsOfDirectory(atPath: images)) ?? []).map { images + "/" + $0 }
-      for unused in history.unreferencedImages(in: saved) {
+      let saved = directories.flatMap { directory in
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).map { directory + "/" + $0 }
+      }
+      for unused in history.unreferencedFiles(in: saved) {
         try? FileManager.default.removeItem(atPath: unused)
       }
     }

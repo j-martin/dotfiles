@@ -27,7 +27,8 @@ let usage = """
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     secure-input                             Print the app holding Secure Input, which stops snippets from expanding
     clipboard scan                           Scan the clipboard history for secrets with gitleaks, in the daemon
-    clipboard table-to-markdown              Replace the clipboard table, e.g. Google Sheets cells, with Markdown
+    clipboard to-markdown                    Replace the clipboard rich text, e.g. Google Docs or Sheets, with
+                                             Markdown
     jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
                                              Open files in the editor of the `editor` setting of nailgun.yaml
@@ -62,7 +63,7 @@ case "daemon":
 case "clipboard":
   switch arguments.dropFirst().first {
   case "scan": Daemon.postAction("clipboard.scan")
-  case "table-to-markdown": Daemon.postAction("clipboard.tableToMarkdown")
+  case "to-markdown": Daemon.postAction("clipboard.toMarkdown")
   default: fail(usage)
   }
 case "send", "action":
