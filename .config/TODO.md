@@ -25,3 +25,4 @@ types:
 - [ ] add alias `ho` for hostname
 
 # Nailgun
+- [ ] add shutdown or quit commant to quit nailgun
