@@ -2,7 +2,7 @@
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "jm-pane" } } } }
 // Each header shows its pane's number in the tab; keys.json binds
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
-// It also shows the pane's git branch, instead of the shell prompt; a click copies it.
+// It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -144,7 +144,7 @@ function folder(cwd) {
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
-    this.copied = false;
+    this.copied = null;
     if (localMachine === null) {
       localMachine = "";
       cx.spawn(async (cx) => {
@@ -236,12 +236,58 @@ export default class Pane extends View {
   }
 
   /**
+   * Copies text, and names what was copied for a moment so its pill can say so.
+   * @param {any} cx
+   * @param {string} what
+   * @param {string} text
+   */
+  copyFor(cx, what, text) {
+    cx.spawn(async (cx) => {
+      await copy(text);
+      this.copied = what;
+      cx.notify();
+      await cx.sleep(1200);
+      if (this.copied === what) {
+        this.copied = null;
+      }
+      cx.notify();
+    });
+  }
+
+  /**
+   * The pane's folder; a click copies its full path and says so for a moment.
+   * @param {any} t theme
+   * @param {string} pane
+   * @param {string} cwd
+   */
+  folderLabel(t, pane, cwd) {
+    const copied = this.copied === "cwd";
+    return div()
+      .id(`ph-cwd-${pane}`)
+      .flex_shrink(1)
+      .min_w(0)
+      .px(4)
+      .rounded(5)
+      .truncate()
+      .text_color(copied ? t.done : t.dim)
+      .cursor_pointer()
+      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .tooltip("Click to copy the folder path")
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.copyFor(cx, "cwd", cwd);
+      })
+      .child(copied ? "Copied" : folder(cwd));
+  }
+
+  /**
    * The pill naming the pane's git branch; a click copies it and says so for a moment.
    * @param {any} t theme
    * @param {string} pane
    * @param {string} branch
    */
   branchBadge(t, pane, branch) {
+    const copied = this.copied === "branch";
     return h_flex()
       .id(`ph-branch-${pane}`)
       .flex_shrink(1)
@@ -252,23 +298,16 @@ export default class Pane extends View {
       .items_center()
       .rounded(5)
       .text_size(11)
-      .text_color(this.copied ? t.done : t.muted)
+      .text_color(copied ? t.done : t.muted)
       .cursor_pointer()
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .tooltip("Click to copy the branch name")
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        cx.spawn(async (cx) => {
-          await copy(branch);
-          this.copied = true;
-          cx.notify();
-          await cx.sleep(1200);
-          this.copied = false;
-          cx.notify();
-        });
+        this.copyFor(cx, "branch", branch);
       })
-      .child(svg(`mods/workspace-chrome/${this.copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
-      .child(div().truncate().child(this.copied ? "Copied" : branch));
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
+      .child(div().truncate().child(copied ? "Copied" : branch));
   }
 
   render(cx) {
@@ -304,7 +343,7 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(pic))
       .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
       .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
-      .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.dim).child(folder(p.cwd)))
+      .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
       .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
