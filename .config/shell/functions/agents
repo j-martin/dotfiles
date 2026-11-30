@@ -406,3 +406,77 @@ _agent_claude_permissions() {
     '.permissions.allow = ((.permissions.allow // []) as $existing | $existing + ($allowed - $existing))' "${settings}")"
   printf '%s\n' "${updated}" > "${settings}"
 }
+
+# Prints the directories whose Claude Code sessions belong to the current git repository: its worktrees and `~/src/worktrees/<repo>-*`.
+_agent_claude_repo_dirs() {
+  local root
+  root="$(git rev-parse --show-toplevel 2> /dev/null || pwd)"
+  local main
+  main="$(git worktree list --porcelain 2> /dev/null | awk '/^worktree /{print substr($0, 10); exit}')"
+  {
+    echo "${root}"
+    git worktree list --porcelain 2> /dev/null | awk '/^worktree /{print substr($0, 10)}'
+    find "${HOME}/src/worktrees" -mindepth 1 -maxdepth 1 -type d -name "$(basename "${main:-${root}}")-*" 2> /dev/null
+  } | sort --unique
+}
+
+# Prints the Claude Code sessions run under the given directories, newest first, skipping `claude --print` runs, as `date<TAB>branch<TAB>dir<TAB>summary<TAB>cwd<TAB>id`.
+_agent_claude_sessions() {
+  local roots
+  roots="$(jq --null-input --compact-output '$ARGS.positional' --args "$@")"
+  local dir
+  local prefix
+  local file
+  for dir in "$@"; do
+    prefix="${dir//[^a-zA-Z0-9]/-}"
+    find "${HOME}/.claude/projects" -mindepth 2 -maxdepth 2 -type f -name '*.jsonl' \
+      -path "${HOME}/.claude/projects/${prefix}*" 2> /dev/null
+  done \
+    | sort --unique \
+    | while IFS= read -r file; do
+      jq --null-input --raw-output --argjson roots "${roots}" --arg id "$(basename "${file}" .jsonl)" '
+        reduce inputs as $line ({};
+          if ($line.cwd // "") != "" and .cwd == null then .cwd = $line.cwd | .entrypoint = $line.entrypoint else . end
+          | if ($line.gitBranch // "") != "" then .branch = $line.gitBranch else . end
+          | if $line.timestamp then .ts = $line.timestamp else . end
+          | if $line.type == "custom-title" then .title = $line.customTitle
+            elif $line.type == "ai-title" then .ai = $line.aiTitle
+            elif .prompt == null and $line.type == "user" and $line.isMeta != true
+              and (($line.message.content // null) | type) == "string" then .prompt = $line.message.content
+            else . end)
+        | select(.cwd and .ts and .entrypoint != "sdk-cli")
+        | select(.cwd as $cwd | $roots | any(. as $root | $cwd == $root or ($cwd | startswith($root + "/"))))
+        | [
+            (.ts | sub("\\.[0-9]+Z$"; "Z") | fromdate | strflocaltime("%Y-%m-%d %H:%M")),
+            (.branch // "-"),
+            (.cwd | split("/") | last),
+            ((.title // .ai // .prompt // "") | .[0:240] | gsub("\\s+"; " ") | .[0:120]),
+            .cwd,
+            $id
+          ]
+        | @tsv' < <(
+        grep --max-count 1 '"cwd":"' "${file}"
+        grep --max-count 1 '"role":"user","content":"' "${file}"
+        grep --extended-regexp '^\{"type":"(custom|ai)-title"' "${file}"
+        tail -n 20 "${file}" | grep '"timestamp":"'
+      ) 2> /dev/null
+    done \
+    | sort --reverse
+}
+
+# Picks a Claude Code session of the current git repository (and its worktrees) with fzf and resumes it in its directory.
+_agent_claude_resume() {
+  local dirs=()
+  local dir
+  while IFS= read -r dir; do
+    dirs+=("${dir}")
+  done < <(_agent_claude_repo_dirs)
+  local session
+  session="$(_agent_claude_sessions "${dirs[@]}" \
+    | _fzf "$*" --delimiter $'\t' --with-nth 1..4 --tabstop 2)" || return 1
+  local cwd
+  cwd="$(cut -f 5 <<< "${session}")"
+  local id
+  id="$(cut -f 6 <<< "${session}")"
+  (cd "${cwd}" && \claude --resume "${id}")
+}
