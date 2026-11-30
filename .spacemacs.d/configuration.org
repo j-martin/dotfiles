@@ -859,6 +859,7 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
     (spacemacs/set-leader-keys "wa" 'jm/split-window-below-and-find-file)
     (spacemacs/set-leader-keys "ws" 'jm/split-window-below)
     (spacemacs/set-leader-keys "wv" 'jm/split-window)
+    (spacemacs/set-leader-keys "xds" 'jm/delete-extra-spaces)
 #+end_src
 *** Org-mode
 #+begin_src emacs-lisp :results none
@@ -972,6 +973,48 @@ helm-core calls it with the optional =no-properties= argument.
       (end-of-line)
       (insert " ")
       (yank)))
+
+  (defconst jm/delete-extra-spaces-protected-faces
+    '(font-lock-string-face font-lock-comment-face font-lock-comment-delimiter-face
+      font-lock-doc-face markdown-code-face markdown-inline-code-face markdown-pre-face
+      markdown-table-face org-block org-code org-verbatim org-table)
+    "Faces whose text `jm/delete-extra-spaces' leaves untouched.")
+
+  (defun jm/delete-extra-spaces--protected-p (pos)
+    "Return non-nil when the spaces at POS are indentation, trailing, a table, a string, a comment or code."
+    (save-match-data
+      (save-excursion
+        (goto-char pos)
+        (let ((faces (ensure-list (get-text-property pos 'face)))
+              (state (syntax-ppss pos)))
+          (or (looking-back "^[ \t]*" (line-beginning-position))
+              (looking-at "[ \t]*$")
+              (save-excursion
+                (beginning-of-line)
+                (looking-at "[ \t]*|"))
+              (nth 3 state)
+              (nth 4 state)
+              (seq-intersection faces jm/delete-extra-spaces-protected-faces))))))
+
+  (defun jm/delete-extra-spaces (beg end)
+    "Collapse runs of spaces between words to one in the region, or the current line.
+  Indentation, trailing spaces, tables, strings, comments and code are left untouched."
+    (interactive
+     (if (use-region-p)
+         (list (region-beginning) (region-end))
+       (list (line-beginning-position) (line-end-position))))
+    (font-lock-ensure beg end)
+    (save-excursion
+      (let ((end (copy-marker end))
+            (count 0))
+        (goto-char beg)
+        (while (re-search-forward "[ \t]\\{2,\\}" end t)
+          (unless (jm/delete-extra-spaces--protected-p (match-beginning 0))
+            (replace-match " ")
+            (setq count (1+ count))))
+        (set-marker end nil)
+        (message "Collapsed %d run(s) of spaces" count))))
+
 #+end_src
 
 ** Utils
