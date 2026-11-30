@@ -79,3 +79,175 @@ _herdr_layout() {
   updated="$(jq --arg layout "${__HERDR_LAYOUT}" '.layout = $layout' "${__HERDR_SHARED}")"
   printf '%s\n' "${updated}" > "${__HERDR_SHARED}"
 }
+
+# Prints when the process started, in epoch seconds.
+__herdr_process_epoch() {
+  local started
+  started="$(ps -o lstart= -p "$1" 2> /dev/null)" || return 1
+  LC_ALL=C date -j -f '%a %b %d %T %Y' "${started%"${started##*[![:space:]]}"}" +%s 2> /dev/null
+}
+
+# Prints the pid and terminal count, tab separated, of each Herdr holder started before the current macOS login,
+# whose start is the one of its `loginwindow`.
+__herdr_stale_holders() {
+  local login pid count started
+  login="$(__herdr_process_epoch "$(pgrep -x loginwindow | head -1)")" || return 1
+  hc server status | jq --raw-output '.holders[] | [.pid, .terminals] | @tsv' \
+    | while IFS=$'\t' read -r pid count; do
+      started="$(__herdr_process_epoch "${pid}")" || continue
+      if [[ "${started}" -lt "${login}" ]]; then
+        printf '%s\t%s\n' "${pid}" "${count}"
+      fi
+    done
+}
+
+# Agent flags taking a value, kept when resuming a session; other arguments, like a first prompt, are dropped.
+__HERDR_AGENT_KEPT_FLAGS=' --add-dir --allowedTools --allow-tool --model --permission-mode --agent '
+
+# Prints the id of the session of the agent: the Claude one of its pid, else the newest Copilot or OpenCode one of
+# its dir. Prints nothing when unknown.
+__herdr_agent_session() {
+  local tool="$1"
+  local pid="$2"
+  local dir="$3"
+  if [[ "${tool}" == 'claude' ]]; then
+    jq --raw-output '.sessionId // empty' "${HOME}/.claude/sessions/${pid}.json" 2> /dev/null
+  elif [[ "${tool}" == 'copilot' ]]; then
+    grep --files-with-matches --fixed-strings --line-regexp "cwd: ${dir}" "${HOME}"/.copilot/session-state/*/workspace.yaml 2> /dev/null \
+      | xargs ls -t 2> /dev/null | head -1 | xargs -I {} dirname {} | xargs -I {} basename {}
+  else
+    dir="$(cd "${dir}" 2> /dev/null && pwd -P)" || return 0
+    sqlite3 "${HOME}/.local/share/opencode/opencode.db" \
+      "select id from session where directory = '${dir//\'/\'\'}' and parent_id is null order by time_updated desc limit 1" 2> /dev/null
+  fi
+}
+
+# Prints the command resuming the agent session, from the argv of the agent (`tool` then its args): its kept flags,
+# then the flag of the session, or the one continuing the latest session of its dir.
+__herdr_agent_resume_command() {
+  local tool="$1"
+  local session="$2"
+  shift 3
+  local args=("${tool}")
+  while [[ $# -gt 0 ]]; do
+    if [[ "${__HERDR_AGENT_KEPT_FLAGS}" == *" ${1%%=*} "* ]]; then
+      args+=("$1")
+      if [[ "$1" != *=* && $# -gt 1 ]]; then
+        args+=("$2")
+        shift
+      fi
+    fi
+    shift
+  done
+  if [[ -z "${session}" ]]; then
+    args+=(--continue)
+  elif [[ "${tool}" == 'opencode' ]]; then
+    args+=(--session "${session}")
+  else
+    args+=("--resume=${session}")
+  fi
+  printf 'command'
+  printf ' %q' "${args[@]}"
+}
+
+# Prints the address, dir and resume command, tab separated, of each terminal of the holders running a Claude,
+# Copilot or OpenCode session. Skips Herdr helper terminals, which belong to their parent's session.
+__herdr_agent_terminals() {
+  local holders=" $* "
+  local address terminal tool pid dir
+  local agent_argv=()
+  while IFS= read -r address; do
+    terminal="$(hc get "${address}" --json)" || continue
+    if [[ "${holders}" != *" $(ps -o ppid= -p "$(jq --raw-output '.pid' <<< "${terminal}")" | tr -d ' ') "* ]]; then
+      continue
+    fi
+    if [[ "$(jq --raw-output '.parent // empty' <<< "${terminal}")" != '' ]]; then
+      continue
+    fi
+    agent_argv=()
+    while IFS= read -r tool; do
+      agent_argv+=("${tool}")
+    done < <(jq --raw-output '.foreground.argv // [] | .[]' <<< "${terminal}")
+    tool=''
+    if [[ ${#agent_argv[@]} -gt 0 ]]; then
+      tool="$(basename "${agent_argv[@]:0:1}")"
+    fi
+    if [[ "${tool}" != 'claude' && "${tool}" != 'copilot' && "${tool}" != 'opencode' ]]; then
+      continue
+    fi
+    pid="$(jq --raw-output '.foreground.pid' <<< "${terminal}")"
+    dir="$(jq --raw-output '.foreground.cwd' <<< "${terminal}")"
+    printf '%s\t%s\t%s\n' "${address}" "${dir}" \
+      "$(__herdr_agent_resume_command "${tool}" "$(__herdr_agent_session "${tool}" "${pid}" "${dir}")" "${agent_argv[@]}")"
+  done < <(hc ls --json | jq --raw-output '.terminals[] | select(.state == "live") | .address')
+}
+
+# Resumes the agent session in its terminal, once Herdr restarted it as a shell, else in a new terminal.
+__herdr_agent_resume() {
+  local address="$1"
+  local dir="$2"
+  local command="$3"
+  hc wait "${address}" --timeout 30 > /dev/null 2>&1
+  if hc send "${address}" "cd $(printf '%q' "${dir}") && ${command}" > /dev/null 2>&1; then
+    _info "Resumed in ${address}: ${command}"
+    return 0
+  fi
+  if hc run --bg --no-parent --keep --cwd "${dir}" -- /bin/zsh -lic "${command}" > /dev/null; then
+    _warn "${address} is gone, resumed in a new terminal: ${command}"
+    return 0
+  fi
+  _error "Cannot resume in ${dir}: ${command}"
+  return 1
+}
+
+# Ends the Herdr holders left from a previous macOS login, whose programs lost Keychain, clipboard and GUI access,
+# then resumes their Claude, Copilot and OpenCode sessions in the same terminals. Lists what it will end and resume,
+# and asks to confirm unless given `--yes`.
+_herdr_reap_stale() {
+  local yes=''
+  if [[ "${1:-}" == '--yes' ]]; then
+    yes=1
+  fi
+  local holders
+  holders="$(__herdr_stale_holders)" || {
+    _error 'Cannot read the Herdr holders or the login time.'
+    return 1
+  }
+  if [[ -z "${holders}" ]]; then
+    _info 'No Herdr holder from a previous login.'
+    return 0
+  fi
+  local pid count pids=()
+  while IFS=$'\t' read -r pid count; do
+    pids+=("${pid}")
+    _warn "Holder ${pid} has ${count} terminals from a previous login:"
+    ps -o pid=,command= -p "$(pgrep -P "${pid}" | paste -s -d , -)" | cut -c 1-140 >&2
+  done <<< "${holders}"
+  local agents
+  agents="$(__herdr_agent_terminals "${pids[@]}")"
+  if [[ -n "${agents}" ]]; then
+    _info 'Agent sessions to resume:'
+    cut -f 1,3 <<< "${agents}" | cut -c 1-200 >&2
+  fi
+  if [[ -z "${yes}" ]]; then
+    local answer
+    printf 'End them? [y/N] ' >&2
+    read -r answer
+    if [[ "${answer}" != [yY]* ]]; then
+      _info 'Left them running.'
+      return 0
+    fi
+  fi
+  for pid in "${pids[@]}"; do
+    pkill -HUP -P "${pid}"
+    kill "${pid}"
+    _info "Ended holder ${pid}."
+  done
+  if [[ -z "${agents}" ]]; then
+    return 0
+  fi
+  local address dir command
+  while IFS=$'\t' read -r address dir command; do
+    __herdr_agent_resume "${address}" "${dir}" "${command}"
+  done <<< "${agents}"
+}
