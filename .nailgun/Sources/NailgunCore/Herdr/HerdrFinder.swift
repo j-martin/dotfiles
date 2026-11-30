@@ -210,6 +210,21 @@ public enum HerdrFinder {
     return merges
   }
 
+  /// Returns how long ago a session started at `createdMs`, in its largest unit: `45s`, `12m`, `3h` or `2d`.
+  public static func age(createdMs: Int, nowMs: Int) -> String {
+    let seconds = max(0, (nowMs - createdMs) / 1000)
+    if seconds < 60 {
+      return "\(seconds)s"
+    }
+    if seconds < 3600 {
+      return "\(seconds / 60)m"
+    }
+    if seconds < 86400 {
+      return "\(seconds / 3600)h"
+    }
+    return "\(seconds / 86400)d"
+  }
+
   /// Returns the `@` file reference for agents, relative to their folder when inside it, with `#L<line>` or
   /// `#L<line>-<endLine>`. Folders end with `/`, the agent folder itself is `./`.
   public static func reference(path: String, line: Int? = nil, endLine: Int? = nil, cwd: String? = nil) -> String {

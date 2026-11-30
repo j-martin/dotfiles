@@ -16,6 +16,17 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
 }
 
 @Suite struct HerdrFinderTests {
+  @Test func ageUsesTheLargestUnit() {
+    let now = 10_000_000_000
+    #expect(
+      [45, 12 * 60, 3 * 3600 + 59 * 60, 2 * 86400].map { HerdrFinder.age(createdMs: now - $0 * 1000, nowMs: now) }
+        == ["45s", "12m", "3h", "2d"])
+  }
+
+  @Test func ageOfAFutureStartIsZero() {
+    #expect(HerdrFinder.age(createdMs: 2000, nowMs: 1000) == "0s")
+  }
+
   @Test func findAgentPicksTheFirstAgentOfTheShownTab() {
     let layout = HerdrLayout(spaces: [
       HerdrSpace(tabs: [HerdrTab(active: true, terminals: [term("t1", "claude-code")])]),

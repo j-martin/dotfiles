@@ -502,13 +502,16 @@ final class HerdrModule: Module {
       var others: [HerdrChoice] = []
       let described = client.summaries()
       let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
+      let nowMs = Int(Date().timeIntervalSince1970 * 1000)
       for agent in agents {
-        let cwd = cwds[agent.address]?.first ?? client.details(agent.address)?.liveCwd ?? agent.cwd
+        let terminal = client.details(agent.address)
+        let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
         let description = described[agent.address] ?? ""
         references[agent.address] =
           file.map { HerdrFinder.reference(path: $0.path, line: $0.line, endLine: $0.endLine, cwd: cwd) } ?? ""
+        let age = terminal?.createdMs.map { "  " + HerdrFinder.age(createdMs: $0, nowMs: nowMs) + " old" } ?? ""
         let details =
-          "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")  \(agent.location ?? "")  \(cwd ?? "")"
+          "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")\(age)  \(agent.location ?? "")  \(cwd ?? "")"
         let choice = HerdrChoice(
           text: description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description,
           subText: details + attached, address: agent.address, isNew: false)
