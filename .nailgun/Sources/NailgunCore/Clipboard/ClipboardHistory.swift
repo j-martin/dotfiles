@@ -70,6 +70,19 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   /// Whether it is plain text, neither an image nor files.
   public var isText: Bool { image == nil && files == nil }
 
+  /// Whether it is a text made only of email addresses, e.g. a Google Groups address, never deleted by the history's
+  /// size and age limits nor flagged by the secrets scan.
+  public var isEmailAddress: Bool {
+    guard isText && !redacted else {
+      return false
+    }
+    let addresses = text.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" })
+    return !addresses.isEmpty && addresses.allSatisfy { $0.wholeMatch(of: Self.emailPattern) != nil }
+  }
+
+  nonisolated(unsafe) private static let emailPattern =
+    /[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/
+
   /// What it holds, a redacted entry being text.
   public var kind: ClipboardKind {
     if image != nil {
@@ -181,7 +194,8 @@ public struct ClipboardExceptions: Equatable, Sendable, Codable {
   }
 }
 
-/// The copies made to the clipboard, most recent first, without duplicates, none older than `maxAge`.
+/// The copies made to the clipboard, most recent first, without duplicates, none older than `maxAge`, apart from email
+/// addresses, kept past `size` and `maxAge`.
 public struct ClipboardHistory: Equatable, Sendable {
   /// Pasteboard type of secrets, whose text no clipboard manager records, see http://nspasteboard.org.
   public static let concealedType = "org.nspasteboard.ConcealedType"
@@ -205,7 +219,8 @@ public struct ClipboardHistory: Equatable, Sendable {
   public init(entries: [ClipboardEntry] = [], size: Int, maxAge: TimeInterval = .infinity) {
     self.size = size
     self.maxAge = maxAge
-    self.entries = Array(entries.prefix(max(0, size)))
+    self.entries = entries
+    dropPastSize()
   }
 
   /// Returns what to do with content of `types` copied while `app` was frontmost.
@@ -231,21 +246,29 @@ public struct ClipboardHistory: Equatable, Sendable {
     }
     entries.removeAll { $0.hasSameContent(as: entry) }
     entries.insert(entry, at: 0)
-    if entries.count > size {
-      entries.removeLast(entries.count - size)
-    }
+    dropPastSize()
     prune(now: entry.date)
     return true
   }
 
-  /// Removes the entries older than `maxAge` at `now`, and returns whether any was removed.
+  /// Removes the oldest entries past `size`, the email addresses being kept and not counted.
+  private mutating func dropPastSize() {
+    var kept = 0
+    entries.removeAll { entry in
+      if entry.isEmailAddress {
+        return false
+      }
+      kept += 1
+      return kept > max(0, size)
+    }
+  }
+
+  /// Removes the entries older than `maxAge` at `now`, apart from email addresses, and returns whether any was removed.
   @discardableResult
   public mutating func prune(now: Date) -> Bool {
-    guard let oldest = entries.last, now.timeIntervalSince(oldest.date) > maxAge else {
-      return false
-    }
-    entries.removeAll { now.timeIntervalSince($0.date) > maxAge }
-    return true
+    let count = entries.count
+    entries.removeAll { now.timeIntervalSince($0.date) > maxAge && !$0.isEmailAddress }
+    return entries.count != count
   }
 
   /// Removes the entries copied from one of the `exceptions` apps, e.g. recorded before the app was added, keeping the

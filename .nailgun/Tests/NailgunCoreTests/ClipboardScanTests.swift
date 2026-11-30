@@ -35,6 +35,15 @@ import Testing
     #expect(older.map(\.index) == [1])
   }
 
+  @Test func leavesEmailAddressesOutOfTheFindings() {
+    let entries = [
+      ClipboardEntry(text: "group@googlegroups.com", date: now),
+      ClipboardEntry(text: "ghp_secret", date: now),
+    ]
+    let findings = [ClipboardFinding(index: 0, rules: ["x"]), ClipboardFinding(index: 1, rules: ["y"])]
+    #expect(ClipboardScan.split(findings, entries: entries, now: now).recent.map(\.index) == [1])
+  }
+
   @Test func masksThePreview() {
     #expect(ClipboardScan.maskedPreview("ghp_aB3dE6fG9hJ\nmore") == "ghp_aB… (20 characters)")
   }
