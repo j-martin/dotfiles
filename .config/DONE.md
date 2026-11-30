@@ -12,6 +12,8 @@
 
 # Shell
 
+- [x] add alias `ho` for hostname
+  - `ho` runs `hostname` (`aliases/shell`).
 - [x] atmp, claude is not working use open code
   - Local now runs OpenCode on Ollama (`ollama launch opencode`, `qwen3-coder:30b` unless `LOCAL_AGENT_MODEL` is set) instead of Claude Code.
 - [x] sshr, if port 2222 is taken, kill the process lokcing it on the remote.
