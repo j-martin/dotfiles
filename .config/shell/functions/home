@@ -2,6 +2,8 @@
 
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
+# A file per task, so tasks added on several machines never conflict, see `.config/AGENTS.md`.
+__HOME_TODO_DIR=".config/todo"
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -59,9 +61,15 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
-# Prints `<type>|<header>` for each change type in the `types` frontmatter of the TODO.md, e.g. `shell|# Shell`.
+# Prints the change types of `types.yaml` in the TODO folder, one per line, most common first.
 __home_todo_types() {
-  yq --front-matter=extract '(.types // {}) | to_entries | .[] | .key + "|" + .value' "$1" 2> /dev/null
+  yq '.[]' "$HOME/${__HOME_TODO_DIR}/types.yaml" 2> /dev/null
+}
+
+# Prints the task as a file name part: lowercase words joined by dashes, at most 50 characters.
+__home_todo_slug() {
+  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-*//' \
+    | cut -c 1-50 | sed -e 's/-*$//'
 }
 
 # Prints the line typed after the prompt, with `gum input` when installed (cursor moves and edits), prefilled with the
@@ -95,69 +103,25 @@ __home_commit_file() {
   (cd "$HOME" && _home_git commit --message "${component}, ${message}" -- "${file}")
 }
 
-# Adds `- [ ] <task>` at the end of the section of `header` in `file`, the header added at the end when missing, and
-# drops the empty `- [ ]` placeholder of an otherwise empty TODO.md.
-__home_todo_insert() {
-  local file="$1"
-  local header="$2"
-  local task="$3"
-  local updated
-  updated="$(awk -v header="${header}" -v task="- [ ] ${task}" '
-    { lines[NR] = $0 }
-    END {
-      start = 0
-      for (i = 1; i <= NR; i++) if (lines[i] == header) { start = i; break }
-      last = 0
-      if (start) {
-        stop = NR + 1
-        for (i = start + 1; i <= NR; i++) if (lines[i] ~ /^#/) { stop = i; break }
-        last = stop - 1
-        while (last > start && (lines[last] == "" || lines[last] ~ /^- \[ \] *$/)) last--
-      }
-      for (i = 1; i <= NR; i++) {
-        if (lines[i] ~ /^- \[ \] *$/) continue
-        print lines[i]
-        if (i == last) print task
-      }
-      if (!start) { print ""; print header; print task }
-    }' "${file}")" || return 1
-  printf '%s\n' "${updated}" | cat -s > "${file}"
-}
-
-# Adds a task to a TODO.md tracked by the dotfiles: picks the file with fzf, then the change type of its `types`
-# frontmatter (or a new one, added there), whose section gets the task, then asks the task (with `gum input` when
+# Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
+# picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit,
 # skipping the push hooks a TODO need not pass, when it is the only one ahead of origin after a fetch, else warns.
 _home_todo_add() {
   local task="$*"
-  local file types type header component subject upstream ahead
-  file="$(cd "$HOME" && _home_git ls-files | grep --extended-regexp '(^|/)TODO\.md$' | __fzf --prompt 'TODO.md> ')"
-  if [[ -z "${file}" ]]; then
-    _error 'No TODO.md picked'
+  local type component subject upstream ahead file slug
+  type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
+  if [[ -z "${type}" ]]; then
+    _error 'No type picked'
     return 1
   fi
-  types="$(__home_todo_types "$HOME/${file}")"
-  type="$(basename "$(dirname "${file}")")"
-  type="${type#.}"
-  header=''
-  if [[ -n "${types}" ]]; then
-    type="$( (cut -d '|' -f 1 <<< "${types}" && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
+  if [[ "${type}" == 'new type…' ]]; then
+    type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker')"
     if [[ -z "${type}" ]]; then
-      _error 'No type picked'
+      _error 'No type given'
       return 1
     fi
-    if [[ "${type}" == 'new type…' ]]; then
-      type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker')"
-      header="$(__home_prompt 'Header: ' 'the section of its tasks' "# $(tr '[:lower:]' '[:upper:]' <<< "${type:0:1}")${type:1}")"
-      if [[ -z "${type}" ]] || [[ -z "${header}" ]]; then
-        _error 'No type or header given'
-        return 1
-      fi
-      T_NAME="${type}" T_HEADER="${header}" \
-        yq --inplace --front-matter=process '.types[strenv(T_NAME)] = strenv(T_HEADER)' "$HOME/${file}" || return 1
-    else
-      header="$(awk -F '|' -v type="${type}" '$1 == type { print substr($0, length(type) + 2); exit }' <<< "${types}")"
-    fi
+    T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_DIR}/types.yaml" || return 1
   fi
   if [[ -z "${task}" ]]; then
     task="$(__home_prompt 'Task: ' "${type}")"
@@ -166,28 +130,25 @@ _home_todo_add() {
     _error 'No task given'
     return 1
   fi
-  if [[ -n "${header}" ]]; then
-    __home_todo_insert "$HOME/${file}" "${header}" "${task}" || return 1
-  else
-    if [[ -s "$HOME/${file}" ]] && [[ "$(tail -c 1 "$HOME/${file}")" != '' ]]; then
-      printf '\n' >> "$HOME/${file}"
-    fi
-    printf -- '- [ ] %s\n' "${task}" >> "$HOME/${file}"
-  fi
+  slug="$(__home_todo_slug "${task}")"
+  file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
+  printf -- '---\ntype: %s\n---\n\n- [ ] %s\n' "${type}" "${task}" > "$HOME/${file}" || return 1
   component="${type%%, *}"
   subject="add TODO: "
   if [[ "${type}" == *', '* ]]; then
     subject="add ${type#*, } TODO: "
   fi
-  # The whole task is in the TODO.md: the commit title keeps git's 72 characters, cut with an ellipsis.
+  # The whole task is in its file: the commit title keeps git's 72 characters, cut with an ellipsis.
   local room=$((72 - ${#component} - 2 - ${#subject}))
   if [[ ${#task} -gt ${room} ]]; then
     subject+="${task:0:$((room - 1))}…"
   else
     subject+="${task}"
   fi
-  (cd "$HOME" && _home_git commit --quiet --message "${component}, ${subject}" -- "${file}") || return 1
-  _info "Added to ${file}${header:+ under ${header}}: ${task}"
+  (cd "$HOME" && _home_git add --force -- "${file}" "${__HOME_TODO_DIR}/types.yaml" \
+    && _home_git commit --quiet --message "${component}, ${subject}" -- "${file}" "${__HOME_TODO_DIR}/types.yaml") \
+    || return 1
+  _info "Added ${file}: ${task}"
   _home_git fetch --quiet origin || return 1
   if ! upstream="$(_home_git rev-parse --abbrev-ref '@{upstream}' 2> /dev/null)"; then
     _warn 'Not pushed: the branch has no upstream'
