@@ -830,7 +830,7 @@ final class Daemon {
     }
     automation.register("rebuild") { _ in Self.rebuild() }
     automation.register("secureInput") { _ in
-      Alert.show(Self.secureInputHolder().map(SecureInput.message) ?? "Secure Input is off", seconds: 4)
+      Alert.show(SecureInput.status(), seconds: 4)
     }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
@@ -845,21 +845,12 @@ final class Daemon {
     menu?.update(symbolName: status.symbolName, toolTip: "nailgun · " + status.summary())
   }
 
-  /// Returns the name of the app holding Secure Input, nil when it is off.
-  private static func secureInputHolder() -> String? {
-    guard let session = CGSessionCopyCurrentDictionary() as? [String: Any], let pid = SecureInput.pid(session: session)
-    else {
-      return nil
-    }
-    return NSRunningApplication(processIdentifier: pid)?.localizedName ?? "process \(pid)"
-  }
-
   private func menuItems() -> [NSMenuItem] {
     var items: [NSMenuItem] = []
     let summary = NSMenuItem(title: status.summary(), action: nil, keyEquivalent: "")
     summary.isEnabled = false
     items.append(summary)
-    if let holder = Self.secureInputHolder() {
+    if let holder = SecureInput.holder() {
       let item = NSMenuItem(title: SecureInput.message(app: holder), action: nil, keyEquivalent: "")
       item.isEnabled = false
       items.append(item)
@@ -880,6 +871,7 @@ final class Daemon {
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
       ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
       ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
+      ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
     ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {

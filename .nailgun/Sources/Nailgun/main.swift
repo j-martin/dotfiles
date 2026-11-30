@@ -23,6 +23,7 @@ let usage = """
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
+    secure-input                             Print the app holding Secure Input, which stops snippets from expanding
     clipboard scan                           Scan the clipboard history for secrets with gitleaks, in the daemon
     jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
@@ -106,6 +107,8 @@ case "jobs":
   JobsCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
   ActivityHoursCommand.run(Array(arguments.dropFirst()))
+case "secure-input":
+  SecureInputCommand.run(Array(arguments.dropFirst()))
 case "open":
   OpenCommand.run(Array(arguments.dropFirst()))
 case nil, "help", "--help":
