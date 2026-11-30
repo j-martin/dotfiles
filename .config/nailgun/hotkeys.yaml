@@ -166,8 +166,8 @@ global:
     description: Paste - Type
   - key: c
     shift: true
-    action: clipboard.tableToMarkdown
-    description: Clipboard - Convert a copied table, e.g. Google Sheets cells, to Markdown
+    action: clipboard.toMarkdown
+    description: Clipboard - Convert copied rich text, e.g. Google Docs or Sheets, to Markdown
   - key: w
     shift: true
     action: emacs.workInbox

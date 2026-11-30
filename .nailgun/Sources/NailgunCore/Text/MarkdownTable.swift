@@ -3,26 +3,9 @@ import Foundation
 /// Converts a copied table, e.g. Google Sheets cells or a web page table, to a Markdown table, its first row as the
 /// header.
 public enum MarkdownTable {
-  /// Returns the first table of `html` as Markdown, else the tab-separated `text` as Markdown, nil without either.
-  /// Parses HTML: not on the main thread.
-  public static func markdown(html: String?, text: String?) -> String? {
-    if let html, let table = markdown(html: html) {
-      return table
-    }
-    if let text {
-      return markdown(tsv: text)
-    }
-    return nil
-  }
-
-  /// Returns the first table of `html` as Markdown, nil without one. Keeps links and line breaks, ignores nested
-  /// tables, and fills merged cells with empty ones.
-  public static func markdown(html: String) -> String? {
-    guard let document = try? XMLDocument(xmlString: html, options: [.documentTidyHTML]),
-      let table = try? document.nodes(forXPath: "//*[local-name()='table']").first
-    else {
-      return nil
-    }
+  /// Returns the HTML `table` element as Markdown, nil without cells. Keeps emphasis, links and line breaks, ignores
+  /// nested tables, and fills merged cells with empty ones.
+  static func markdown(table: XMLNode) -> String? {
     let rowPath =
       "./*[local-name()='tr'] | ./*[local-name()='thead' or local-name()='tbody' or local-name()='tfoot']"
       + "/*[local-name()='tr']"
@@ -45,7 +28,7 @@ public enum MarkdownTable {
           if rowspan > 1 {
             pending[row.count] = rowspan - 1
           }
-          row.append(column == 0 ? cellText(cell) : "")
+          row.append(column == 0 ? escape(HTMLMarkdown.inlineText(cell.children ?? [])) : "")
         }
       }
       fillPending()
@@ -98,43 +81,6 @@ public enum MarkdownTable {
       return nil
     }
     return render(rows.map { $0.map { escape($0.trimmingCharacters(in: .whitespaces)) } })
-  }
-
-  /// Returns the text of an HTML cell: whitespace collapsed, links as Markdown links, `<br>` kept, pipes escaped.
-  private static func cellText(_ cell: XMLNode) -> String {
-    var lines = [""]
-    func walk(_ node: XMLNode) {
-      if node.kind == .text {
-        lines[lines.count - 1] += node.stringValue ?? ""
-        return
-      }
-      switch node.localName?.lowercased() {
-      case "table", "style", "script":
-        return
-      case "br":
-        lines.append("")
-        return
-      case "a":
-        if let href = (node as? XMLElement)?.attribute(forName: "href")?.stringValue, !href.isEmpty {
-          lines[lines.count - 1] += " " + Markdown.link(title: collapse(node.stringValue ?? ""), url: href) + " "
-          return
-        }
-      default:
-        break
-      }
-      for child in node.children ?? [] {
-        walk(child)
-      }
-    }
-    for child in cell.children ?? [] {
-      walk(child)
-    }
-    return escape(lines.map(collapse).joined(separator: "\n"))
-  }
-
-  /// Returns `text` with its whitespace runs as single spaces, trimmed.
-  private static func collapse(_ text: String) -> String {
-    return text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
   }
 
   /// Returns `cell` safe in a table row: pipes escaped and newlines as `<br>`.

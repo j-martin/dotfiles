@@ -212,10 +212,22 @@ import Testing
     #expect(history.entries.compactMap(\.image) == ["/i/a.png", "/i/b.png"])
   }
 
-  @Test func listsTheImageFilesNoEntryRefersTo() {
+  @Test func listsTheImageAndHTMLFilesNoEntryRefersTo() {
     var history = ClipboardHistory(size: 5)
     history.record(.image(at: "/i/a.png", width: 2, height: 2, date: date, app: nil))
-    #expect(history.unreferencedImages(in: ["/i/a.png", "/i/old.png"]) == ["/i/old.png"])
+    history.record(ClipboardEntry(text: "t", date: date, html: "/h/a.html"))
+    #expect(
+      history.unreferencedFiles(in: ["/i/a.png", "/i/old.png", "/h/a.html", "/h/old.html"])
+        == ["/i/old.png", "/h/old.html"])
+  }
+
+  @Test func savesTheHTMLPathOfAnEntry() throws {
+    let path = NSTemporaryDirectory() + "nailgun-history-\(UUID().uuidString).yaml"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "t", date: date, html: "/h/a.html"))
+    try history.write(path: path)
+    #expect(ClipboardHistory.read(path: path, size: 5).entries.first?.html == "/h/a.html")
   }
 
   @Test func neverMergesIntoOrFromFilesOrImages() {

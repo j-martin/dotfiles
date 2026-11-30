@@ -445,7 +445,8 @@ final class Daemon {
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⇧⌘C copies a path, ⌘O opens",
+        placeholder:
+          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⇧⌘C copies a path, ⌘O opens",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
@@ -499,11 +500,18 @@ final class Daemon {
     return entry.image.map { [$0] } ?? entry.files ?? []
   }
 
-  /// The picker shortcuts of image and file clips, `clip` returning the clip of a row, nil for another row: ⇧⌘C copies
-  /// their paths, ⌘O opens them, an image in Preview, files with their default app.
+  /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
+  /// Markdown, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview, files with their default
+  /// app.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
+    let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
     return [
+      PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
+        if let entry = clip(row) {
+          pasteAsMarkdown(entry)
+        }
+      },
       PickerKeyAction(key: "c", modifiers: [.command, .shift], applies: hasPaths) { row in
         guard let entry = clip(row) else {
           return
@@ -601,23 +609,43 @@ final class Daemon {
     return icon
   }
 
-  // MARK: Clipboard table
+  // MARK: Clipboard as Markdown
 
-  /// Replaces the clipboard with its table as Markdown: the copied HTML table, e.g. Google Sheets cells or a web page
-  /// table, else its tab-separated text. Parses in the background.
-  private static func copyTableAsMarkdown() {
+  /// Replaces the clipboard with its rich text as Markdown, e.g. from Google Docs, Google Sheets or a web page, else
+  /// its tab-separated text as a table. Converts in the background.
+  private static func copyAsMarkdown() {
     let html = Pasteboard.general.string(forType: .html)
     let text = Pasteboard.general.string(forType: .string)
+    convertToMarkdown(html: html, text: text) { markdown in
+      Pasteboard.write(markdown, record: true)
+      Alert.show("Copied as Markdown: " + Picker.singleLine(markdown, limit: 80))
+    }
+  }
+
+  /// Pastes a text clip as Markdown, from the HTML copied with it, else its tab-separated text as a table.
+  private static func pasteAsMarkdown(_ entry: ClipboardEntry) {
+    convertToMarkdown(htmlFile: entry.html, text: entry.text) { markdown in
+      Pasteboard.write(markdown, record: true)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+        KeyPoster.paste()
+      }
+    }
+  }
+
+  /// Converts `html`, else the content of `htmlFile`, else `text` to Markdown in the background, then calls
+  /// `completion` on the main thread with it, or alerts when there is nothing to convert.
+  private static func convertToMarkdown(
+    html: String? = nil, htmlFile: String? = nil, text: String?, completion: @escaping (String) -> Void
+  ) {
     DispatchQueue.global(qos: .userInitiated).async {
-      let table = MarkdownTable.markdown(html: html, text: text)
+      let html = html ?? htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+      let markdown = HTMLMarkdown.markdown(html: html, text: text)
       DispatchQueue.main.async {
-        guard let table else {
-          Alert.show("Clipboard - No table to convert")
+        guard let markdown else {
+          Alert.show("Clipboard - No rich text or table to convert to Markdown")
           return
         }
-        Pasteboard.write(table, record: true)
-        let rows = table.split(separator: "\n").count - 1
-        Alert.show("Clipboard - Copied table as Markdown, \(rows) " + (rows == 1 ? "row" : "rows"))
+        completion(markdown)
       }
     }
   }
@@ -838,7 +866,7 @@ final class Daemon {
     automation.register("logs") { [weak self] _ in self?.showLogs() }
     // Minutes of history to clear, every entry without one.
     automation.register("clipboard.scan") { [weak self] _ in self?.scanClipboard() }
-    automation.register("clipboard.tableToMarkdown") { _ in Self.copyTableAsMarkdown() }
+    automation.register("clipboard.toMarkdown") { _ in Self.copyAsMarkdown() }
     automation.register("clipboard.clear") { [weak self] arguments in
       guard let self else {
         return
@@ -893,7 +921,7 @@ final class Daemon {
       ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
       ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
       ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
-      ActionItem("Convert Clipboard Table to Markdown") { Self.copyTableAsMarkdown() },
+      ActionItem("Convert Clipboard to Markdown") { Self.copyAsMarkdown() },
       ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
       ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
     ])
