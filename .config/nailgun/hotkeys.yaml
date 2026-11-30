@@ -331,6 +331,11 @@ modes:
         action: snippets.pick
         exit: true
         description: Snippets - Pick and paste
+      - key: s
+        shift: true
+        action: secureInput
+        exit: true
+        description: Show the app holding Secure Input
       - key: space
         action: audio.playpause
         exit: true
