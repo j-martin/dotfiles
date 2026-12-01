@@ -112,10 +112,10 @@ public struct HotkeyBinding: Equatable, Sendable {
   public var chord: KeyChord
   public var action: HotkeyAction
   public var description: String?
-  /// For a mode binding, whether running it leaves the mode.
+  /// For a mode binding, whether running it leaves the mode: all do but the ones with `stay: true`, e.g. the volume.
   public var exitsMode: Bool
 
-  public init(chord: KeyChord, action: HotkeyAction, description: String? = nil, exitsMode: Bool = false) {
+  public init(chord: KeyChord, action: HotkeyAction, description: String? = nil, exitsMode: Bool = true) {
     self.chord = chord
     self.action = action
     self.description = description
@@ -163,7 +163,7 @@ public struct HotkeyConfig: Equatable, Sendable {
     var mods: [Modifier]?
     var shift: Bool?
     var description: String?
-    var exit: Bool?
+    var stay: Bool?
     var app: String?
     var position: [[Double]]?
     var ultraWide: [[Double]]?
@@ -243,6 +243,6 @@ public struct HotkeyConfig: Equatable, Sendable {
     if case .position(let positions, _) = action, positions.contains(where: { $0.count != 4 }) {
       throw Failure(description: "\(chord.label) positions are [x, y, w, h]")
     }
-    return HotkeyBinding(chord: chord, action: action, description: file.description, exitsMode: file.exit ?? false)
+    return HotkeyBinding(chord: chord, action: action, description: file.description, exitsMode: !(file.stay ?? false))
   }
 }

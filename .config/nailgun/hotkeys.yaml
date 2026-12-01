@@ -6,7 +6,8 @@
 #   ones on an ultra wide screen. A single position toggles with the previous frame.
 # - `remap`: presses another `key` with its `mods`.
 # - `action`: a named action with `args`, see the cheat sheet (hyper + space, then /) or `Automation.register`.
-# Mode bindings work with or without hyper, `exit: true` leaving the mode. Escape, Q or a click anywhere leaves it.
+# Mode bindings work with or without hyper and leave the mode once run, unless `stay: true`, e.g. to press the volume
+# again. Escape, Q or a click anywhere leaves it.
 
 hyper:
   - cmd
@@ -264,11 +265,9 @@ modes:
     bindings:
       - key: /
         action: cheatsheet
-        exit: true
         description: List hotkeys
       - key: a
         action: audio.pickOutputDevice
-        exit: true
         description: Audio - Pick output device
       - key: b
         action: display.brightness
@@ -296,9 +295,11 @@ modes:
         args: [office_call, "off"]
         description: Office call off
       - key: h
+        stay: true
         action: audio.current
         description: Current song
       - key: i
+        stay: true
         action: audio.changeVolume
         args: [-5]
         description: Decrease the volume by 5%
@@ -311,20 +312,23 @@ modes:
         args: [office_light, "off"]
         description: Turn office light off
       - key: j
+        stay: true
         action: audio.next
         description: Next song
       - key: k
+        stay: true
         action: audio.previous
         description: Previous song
       - key: m
         action: audio.pickInputDevice
-        exit: true
         description: Audio - Pick input device
       - key: o
+        stay: true
         action: audio.setVolume
         args: [default]
         description: Default volume level
       - key: p
+        stay: true
         action: audio.setVolume
         args: [100]
         description: High volume level
@@ -333,35 +337,31 @@ modes:
         description: Reload snippets and hotkeys
       - key: s
         action: snippets.pick
-        exit: true
         description: Snippets - Pick and paste
       - key: s
         shift: true
         action: secureInput
-        exit: true
         description: Show the app holding Secure Input
       - key: space
         action: audio.playpause
-        exit: true
         description: Pause all media or resume
       - key: space
         shift: true
         action: audio.pauseAll
-        exit: true
         description: Pause all media
       - key: t
         action: obsidian.newDraft
-        exit: true
         description: Obsidian - New message draft
       - key: u
+        stay: true
         action: audio.changeVolume
         args: [5]
         description: Increase the volume by 5%
       - key: x
         action: messages.sendSelection
-        exit: true
         description: iMessage - Send selection
       - key: y
+        stay: true
         action: audio.changeVolume
         args: [-100]
         description: Mute
