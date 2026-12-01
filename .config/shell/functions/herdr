@@ -116,7 +116,7 @@ __herdr_pick_repo() {
   printf '%s/%s\n' "${src}" "${picked}"
 }
 
-# Splits a `$SHELL` pane below the pane of the Herdr terminal.
+# Splits a `$SHELL` pane below the pane of the Herdr terminal, then focuses its pane back, where the command runs.
 __herdr_split_shell_below() {
   local terminal="$1"
   local pane
@@ -127,7 +127,8 @@ __herdr_split_shell_below() {
     return 1
   fi
   herdr-app 'do' pane.split "$(jq --null-input --compact-output --arg pane "${pane}" --arg shell "${SHELL}" \
-    '{direction: "down", pane: $pane, argv: [$shell]}')" > /dev/null
+    '{direction: "down", pane: $pane, argv: [$shell]}')" > /dev/null || return 1
+  herdr-app 'do' pane.focus "$(jq --null-input --compact-output --arg pane "${pane}" '{pane: $pane}')" > /dev/null
 }
 
 # Succeeds when the terminal is in one of the tabs of the Herdr space.
