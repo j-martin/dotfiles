@@ -9,6 +9,8 @@ final class Daemon {
   private let store: SnippetStore
   private let clipboard = ClipboardMonitor()
   private var clipboardEnricher: ClipboardEnricher?
+  /// Shown while `nailgun reload` rebuilds the app, until it restarts this daemon or fails.
+  private var rebuildAlert: Alert?
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
   private var lastCopyKey: Date?
@@ -1088,6 +1090,15 @@ final class Daemon {
       Alert.show("Clipboard - Cleared \(removed) " + (removed == 1 ? "entry" : "entries"))
     }
     automation.register("rebuild") { _ in Self.rebuild() }
+    automation.register("rebuilding") { [weak self] _ in
+      self?.rebuildAlert?.close()
+      self?.rebuildAlert = Alert.show("Nailgun - Rebuilding…", seconds: 600)
+    }
+    automation.register("rebuildFailed") { [weak self] _ in
+      self?.rebuildAlert?.close()
+      self?.rebuildAlert = nil
+      Alert.show("Nailgun - Rebuild failed, see Show Logs…", seconds: 4)
+    }
     automation.register("quit") { _ in Self.quit() }
     automation.register("secureInput") { _ in
       Alert.show(SecureInput.status(), seconds: 4)
@@ -1217,17 +1228,15 @@ final class Daemon {
       ], home: NSHomeDirectory(), isDirectory: OpenMenu.fileSystemIsDirectory)
   }
 
-  /// Runs `nailgun reload` in the background, which rebuilds the app and restarts this daemon, so success shows as the
-  /// restart and only a failure is reported.
+  /// Runs `nailgun reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
+  /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun reload`.
   private static func rebuild() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
-    Output.alert("Nailgun - Rebuilding…")
     ProcessRunner.start(binary, ["reload"], timeout: 600) { result in
       if !result.succeeded {
         Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
-        Output.alert("Nailgun - Rebuild failed, see Show Logs…")
       }
     }
   }
