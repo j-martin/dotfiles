@@ -194,20 +194,31 @@ fi
 # The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
 __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 
-# Before each prompt, re-sources ~/.config/shell/base when one of its files changed since this shell loaded it, so
-# open terminals pick up config edits. Functions and aliases removed from the files stay defined until a new shell.
+# Before each prompt, re-sources the files of ~/.config/shell changed since this shell loaded them, so open terminals
+# pick up config edits: only the changed functions and aliases files, as all of ~/.config/shell/base takes ~0.5s,
+# else all of it when base itself changed. Functions and aliases removed from the files stay defined until a new shell.
 __shell_reload_if_changed() {
-  local changed=()
+  local changed=() names=() shell_file
   # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
   eval 'changed=(
     "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
   )'
-  if [[ ${#changed[@]} -gt 0 ]]; then
-    _info "Shell config changed (${changed[*]##*/}), reloading"
+  if [[ ${#changed[@]} -eq 0 ]]; then
+    return
+  fi
+  names=("${changed[@]##*/}")
+  _info "Shell config changed (${names[*]}), reloading"
+  : >| "${__SHELL_RELOAD_MARKER}"
+  if [[ "${changed[1]}" == "$HOME/.config/shell/base" ]]; then
     # shellcheck source=/dev/null
     source "$HOME/.config/shell/base"
+    return
   fi
+  for shell_file in "${changed[@]}"; do
+    # shellcheck source=/dev/null
+    source "${shell_file}"
+  done
 }
 
 __shell_reload_cleanup() {
