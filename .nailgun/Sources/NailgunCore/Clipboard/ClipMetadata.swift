@@ -137,10 +137,22 @@ public struct ClipPullRequest: Hashable, Sendable, Codable {
 }
 
 /// A GitHub pull request URL, e.g. `https://github.com/owner/name/pull/42/files`.
+/// A comment of a pull request linked from its URL fragment.
+public enum GitHubCommentReference: Hashable, Sendable {
+  /// `#issuecomment-<id>`, in the conversation.
+  case issueComment(Int)
+  /// `#discussion_r<id>`, or `#r<id>` in the Files view, on a line of the diff.
+  case reviewComment(Int)
+  /// `#pullrequestreview-<id>`.
+  case review(Int)
+}
+
+/// A GitHub pull request URL, e.g. `https://github.com/owner/name/pull/42/files`, and the comment it links to.
 public struct GitHubPullRequestURL: Equatable, Sendable {
   public var owner: String
   public var repository: String
   public var number: Int
+  public var comment: GitHubCommentReference? = nil
 
   /// Returns the pull request of `text` when it is only a pull request URL, surrounding whitespace aside.
   public static func parse(_ text: String) -> GitHubPullRequestURL? {
@@ -152,11 +164,111 @@ public struct GitHubPullRequestURL: Equatable, Sendable {
     else {
       return nil
     }
-    return GitHubPullRequestURL(owner: String(match.1), repository: String(match.2), number: number)
+    let fragment = trimmed.split(separator: "#", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
+    return GitHubPullRequestURL(
+      owner: String(match.1), repository: String(match.2), number: number, comment: commentReference(fragment))
+  }
+
+  /// Returns the comment a URL `fragment` links to, nil for another fragment.
+  private static func commentReference(_ fragment: String) -> GitHubCommentReference? {
+    if let match = fragment.wholeMatch(of: #/issuecomment-(\d+)/#), let id = Int(match.1) {
+      return .issueComment(id)
+    }
+    if let match = fragment.wholeMatch(of: #/(?:discussion_)?r(\d+)/#), let id = Int(match.1) {
+      return .reviewComment(id)
+    }
+    if let match = fragment.wholeMatch(of: #/pullrequestreview-(\d+)/#), let id = Int(match.1) {
+      return .review(id)
+    }
+    return nil
   }
 
   /// Path of the pull request in GitHub's REST API.
   public var apiPath: String { "repos/\(owner)/\(repository)/pulls/\(number)" }
+
+  /// Path of the linked comment in GitHub's REST API, nil without one.
+  public var commentAPIPath: String? {
+    switch comment {
+    case .issueComment(let id): return "repos/\(owner)/\(repository)/issues/comments/\(id)"
+    case .reviewComment(let id): return "repos/\(owner)/\(repository)/pulls/comments/\(id)"
+    case .review(let id): return "repos/\(owner)/\(repository)/pulls/\(number)/reviews/\(id)"
+    case nil: return nil
+    }
+  }
+}
+
+/// A comment of a GitHub pull request a copied URL links to.
+public struct ClipComment: Hashable, Sendable, Codable {
+  /// `Comment`, `Review comment` or `Review`.
+  public var kind: String
+  /// Login of its author.
+  public var author: String
+  /// Its Markdown, line endings `\n`.
+  public var body: String
+  /// File and line of a review comment.
+  public var path: String?
+  public var line: Int?
+  /// State of a review, e.g. `Approved`.
+  public var state: String?
+
+  public init(
+    kind: String, author: String, body: String, path: String? = nil, line: Int? = nil, state: String? = nil
+  ) {
+    self.kind = kind
+    self.author = author
+    self.body = body
+    self.path = path
+    self.line = line
+    self.state = state
+  }
+
+  /// Reads the comment of `reference` from the answer of GitHub's REST API.
+  public init(apiJSON data: Data, reference: GitHubCommentReference) throws {
+    struct Answer: Decodable {
+      struct User: Decodable {
+        var login: String
+      }
+      var user: User
+      var body: String?
+      var path: String?
+      var line: Int?
+      var originalLine: Int?
+      var state: String?
+    }
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    let answer = try decoder.decode(Answer.self, from: data)
+    let body = String(
+      (answer.body ?? "").replacingOccurrences(of: "\r\n", with: "\n").prefix(ClipPullRequest.maxBody))
+    switch reference {
+    case .issueComment:
+      self.init(kind: "Comment", author: answer.user.login, body: body)
+    case .reviewComment:
+      self.init(
+        kind: "Review comment", author: answer.user.login, body: body, path: answer.path,
+        line: answer.line ?? answer.originalLine)
+    case .review:
+      self.init(
+        kind: "Review", author: answer.user.login, body: body,
+        state: answer.state.map { $0.replacingOccurrences(of: "_", with: " ").capitalized })
+    }
+  }
+
+  /// Returns `<kind> by @<author> on <title> (<owner/name#42>)`, the review state after the kind.
+  public func title(pullRequest: ClipPullRequest?) -> String {
+    let kind = state.map { "\(self.kind) (\($0))" } ?? self.kind
+    let on = pullRequest.map { " on \($0.title) (\($0.reference))" } ?? ""
+    return "\(kind) by @\(author)" + on
+  }
+
+  /// Returns the preview of the comment: its title, its file and line, then its Markdown.
+  public func preview(pullRequest: ClipPullRequest?) -> String {
+    var lines = [title(pullRequest: pullRequest)]
+    if let path {
+      lines.append(line.map { "\(path):\($0)" } ?? path)
+    }
+    return lines.joined(separator: "\n") + (body.isEmpty ? "" : "\n\n" + body)
+  }
 }
 
 /// Markdown made of clips and what is known about them.
@@ -166,6 +278,18 @@ public enum ClipMarkdown {
     return Markdown.link(
       title: "\(pullRequest.title) (\(pullRequest.reference))", url: url.trimmingCharacters(in: .whitespacesAndNewlines)
     )
+  }
+
+  /// Returns a link to the comment at `url` titled after it.
+  public static func commentLink(_ comment: ClipComment, pullRequest: ClipPullRequest?, url: String) -> String {
+    return Markdown.link(
+      title: comment.title(pullRequest: pullRequest), url: url.trimmingCharacters(in: .whitespacesAndNewlines))
+  }
+
+  /// Returns a link to the comment at `url` then its Markdown quoted below it.
+  public static func commentQuote(_ comment: ClipComment, pullRequest: ClipPullRequest?, url: String) -> String {
+    let link = commentLink(comment, pullRequest: pullRequest, url: url)
+    return comment.body.isEmpty ? link : link + "\n\n" + Markdown.quote(comment.body)
   }
 
   /// Returns a link to `source` titled after it.
@@ -254,7 +378,12 @@ public enum ClipOptions {
     }
     var options: [ClipOption] = []
     let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
-    if let pullRequest = entry.pullRequest {
+    if let comment = entry.comment {
+      options.append(
+        ClipOption(
+          title: "⌘M pastes as Markdown link",
+          text: ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text)))
+    } else if let pullRequest = entry.pullRequest {
       options.append(
         ClipOption(
           title: "⌘M pastes as Markdown link", text: ClipMarkdown.pullRequestLink(pullRequest, url: entry.text)))
@@ -266,7 +395,12 @@ public enum ClipOptions {
     if entry.hasTable, let csv = CSVTable.csv(html: html, text: entry.text) {
       options.append(ClipOption(title: "⌘T pastes as CSV", text: csv))
     }
-    if entry.canQuote, let source = entry.source {
+    if let comment = entry.comment {
+      options.append(
+        ClipOption(
+          title: "⌘L quotes the comment",
+          text: ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text)))
+    } else if entry.canQuote, let source = entry.source {
       options.append(
         ClipOption(title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
     }

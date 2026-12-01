@@ -593,7 +593,9 @@ final class Daemon {
         guard let entry = clip(row) else {
           return
         }
-        if let pullRequest = entry.pullRequest {
+        if let comment = entry.comment {
+          pasteText(ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text))
+        } else if let pullRequest = entry.pullRequest {
           pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
         } else if entry.isPageURL, let source = entry.source {
           pasteText(ClipMarkdown.pageLink(source))
@@ -668,7 +670,7 @@ final class Daemon {
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
-    let shown = entry.pullRequest?.title ?? entry.text
+    let shown = entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.text
     let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
@@ -705,7 +707,7 @@ final class Daemon {
       hints.append("⌘T pastes as CSV")
     }
     if entry.canQuote {
-      hints.append("⌘L quotes with its page")
+      hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
     }
     return hints.isEmpty ? nil : hints.joined(separator: " · ")
   }
@@ -715,6 +717,9 @@ final class Daemon {
   private func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
     if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
       return .image(image)
+    }
+    if let comment = entry.comment {
+      return .text(comment.preview(pullRequest: entry.pullRequest), title: entry.kind.label)
     }
     if let pullRequest = entry.pullRequest {
       let updated = pullRequest.updatedAt.flatMap { ISO8601DateFormatter().date(from: $0) }.map {
@@ -796,8 +801,13 @@ final class Daemon {
     convertToMarkdown(htmlFile: entry.html, text: entry.text, completion: pasteText)
   }
 
-  /// Pastes a text clip quoted under a link to the page it was copied from, its rich text as Markdown.
+  /// Pastes a pull request comment quoted under its link, else a text clip quoted under a link to the page it was
+  /// copied from, its rich text as Markdown.
   private static func pasteQuote(_ entry: ClipboardEntry) {
+    if let comment = entry.comment {
+      pasteText(ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text))
+      return
+    }
     guard let source = entry.source else {
       return
     }
