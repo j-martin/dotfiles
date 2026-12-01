@@ -180,8 +180,9 @@ __agent_herdr_new_tab() {
   fi
 }
 
-# Asks Claude for a clearer message for `HEAD`, based on its diff, then amends the commit with it after a review in
-# the editor. Keeps the current message when the edit is aborted, so it can run from `git rebase --exec`.
+# Asks Claude for a clearer message for `HEAD`, based on its diff, then updates the commit with it, edits it or
+# skips it, as asked by `__agent_apply_commit_message`. Keeps the current message on failure, so it can run from
+# `git rebase --exec`.
 # GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repo.
 _agent_enhance_commit_message() {
   local subject message
@@ -196,13 +197,39 @@ _agent_enhance_commit_message() {
     _error "Claude returned an empty message for ${subject}, keeping it."
     return 1
   fi
-  if ! git commit --amend --edit --message "${message}"; then
-    _warn "Edit aborted, keeping the message of ${subject}."
+  __agent_apply_commit_message "${subject}" "${message}"
+}
+
+# Shows the current message of `HEAD` and the proposed one, then asks with `gum` whether to update it, edit the
+# proposed one in the editor first, or skip it; without `gum`, goes straight to the editor. Reads the answer from the
+# terminal, as it runs from `git rebase --exec`.
+__agent_apply_commit_message() {
+  local subject="$1"
+  local message="$2"
+  local choice='Edit'
+  if command -v gum > /dev/null 2>&1; then
+    printf '\n%s\n%s\n\n%s\n%s\n\n' "Current message of ${subject}:" "$(git log --max-count=1 --format='%B' HEAD)" \
+      'Proposed message:' "${message}"
+    choice="$(gum choose --header "Update the message of ${subject}?" 'Update' 'Edit' 'Skip' < /dev/tty)" \
+      || choice='Skip'
   fi
+  case "${choice}" in
+    'Update')
+      git commit --amend --message "${message}" > /dev/null
+      ;;
+    'Edit')
+      if ! git commit --amend --edit --message "${message}"; then
+        _warn "Edit aborted, keeping the message of ${subject}."
+      fi
+      ;;
+    *)
+      _info "Keeping the message of ${subject}."
+      ;;
+  esac
 }
 
 # Runs `_agent_enhance_commit_message` on each commit since `origin/HEAD`, oldest first, to rewrite their messages
-# with Claude after a review in the editor.
+# with Claude, each updated, edited or skipped when asked.
 _agent_enhance_commit_messages() {
   local base
   if ! base="$(git merge-base HEAD origin/HEAD)"; then
