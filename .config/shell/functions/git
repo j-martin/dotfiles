@@ -298,9 +298,10 @@ __git_branch_worktree() {
 }
 
 # Checks out a branch, or when it is already checked out in another worktree, prompts to switch to that worktree (or
-# its Herdr space) or remove it and check out the branch here.
+# its Herdr space, unless the second argument is `false`) or remove it and check out the branch here.
 _git_checkout_branch_or_worktree() {
   local branch="$1"
+  local offer_space="${2:-true}"
   if [[ -z "${branch}" ]]; then
     return 1
   fi
@@ -320,9 +321,9 @@ _git_checkout_branch_or_worktree() {
   local space_id="${space%%$'\t'*}"
   local space_name="${space#*$'\t'}"
   local space_entry=""
-  if [[ -n "${space_id}" ]]; then
+  if [[ "${offer_space}" == true && -n "${space_id}" ]]; then
     space_entry="Switch to Herdr space '${space_name}'"
-  elif [[ "${in_herdr}" == true ]]; then
+  elif [[ "${offer_space}" == true && "${in_herdr}" == true ]]; then
     space_entry="Open worktree '${worktree}' in a new Herdr space"
   fi
   local switch_entry="Switch to worktree '${worktree}'"

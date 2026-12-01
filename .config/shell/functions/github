@@ -448,13 +448,13 @@ _github_list_repo_secrets() {
 # Clones the repository of the PR at `url` when missing, then checks out its branch, or switches to the worktree
 # holding it. In Herdr, once checked out, it opens the checkout in a new tab of its space with `hrun` and stays in the
 # current directory, unless `__GIT_CHECKOUT_HERE` is set, e.g. by nailgun's clipboard picker already running it in a
-# new tab.
+# new tab. Either way Herdr opens the checkout, so the worktree prompt does not offer to switch to its Herdr space.
 _git_checkout_pr_from_url() {
   local url="$1" origin="${PWD}" branch folder
   _git_clone "${url}" || return
   git fetch origin
   branch="$(gh pr view --json headRefName --jq .headRefName "${url}")" || return
-  _git_checkout_branch_or_worktree "${branch}" || return
+  _git_checkout_branch_or_worktree "${branch}" false || return
   folder="${PWD}"
   if [[ -n "${__GIT_CHECKOUT_HERE:-}" ]] || ! _herdr_in_app \
     || [[ "$(git -C "${folder}" branch --show-current)" != "${branch}" ]]; then
