@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 
 alias herdr-reap=_herdr_reap_stale
-alias cdh=_herdr_cd
+alias hrun=_herdr_run
