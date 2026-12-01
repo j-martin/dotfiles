@@ -58,13 +58,20 @@ _herdr_space_containing() {
     | [.id, .name] | @tsv'
 }
 
-# Runs the command, `claude` by default, in a new tab of the Herdr space opened on the current folder or on its
-# closest parent, else in a new space, e.g. `hrun` or `hrun npm test`. It runs in an interactive zsh, so aliases
-# work, and leaves a shell in the tab once done.
+# Runs the command, `claude` by default, in the folder, the current one by default, in a new tab of the Herdr space
+# opened on the folder or on its closest parent, else in a new space, e.g. `hrun`, `hrun npm test` or
+# `hrun ~/src/repo claude`. It runs in an interactive zsh, so aliases work, and leaves a shell in the tab once done.
 _herdr_run() {
-  local space command
+  local space command folder="${PWD}"
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
+    return 1
+  fi
+  if [[ $# -gt 0 ]] && [[ -d "$1" ]]; then
+    folder="$(cd -- "$1" && pwd)" || return 1
+    shift
+  elif [[ $# -gt 0 ]] && [[ "$1" == */* ]] && [[ ! -e "$1" ]]; then
+    _error "No folder ${1}"
     return 1
   fi
   command="claude"
@@ -73,14 +80,14 @@ _herdr_run() {
     command="${command% }"
   fi
   local argv=(zsh -i -c "${command}; exec zsh -i")
-  space="$(_herdr_space_containing "${PWD}")" || return 1
+  space="$(_herdr_space_containing "${folder}")" || return 1
   if [[ -n "${space}" ]]; then
     _info "Running ${command} in a new tab of the Herdr space ${space#*$'\t'}"
-    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${PWD}" \
+    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
       '{space: $space, folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
   else
-    _info "Running ${command} in a new Herdr space for ${PWD}"
-    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${PWD}" \
+    _info "Running ${command} in a new Herdr space for ${folder}"
+    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${folder}" \
       '{folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
   fi
 }
