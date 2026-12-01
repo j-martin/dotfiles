@@ -53,6 +53,18 @@ struct Window {
     nonmutating set {
       var position = newValue.origin
       var size = newValue.size
+      // Apps with AXEnhancedUserInterface on, like Chromium ones once something reads their Accessibility tree, apply
+      // moves and resizes late and drop the ones that follow, so it is off while setting the frame.
+      let app = AXUIElementCreateApplication(pid)
+      let enhanced = (Accessibility.value(app, "AXEnhancedUserInterface") as Bool?) == true
+      if enhanced {
+        AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse)
+      }
+      defer {
+        if enhanced {
+          AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
+      }
       // Moved first, so the size fits the destination screen, and again since some apps refuse a size past the
       // screen edge.
       for _ in 0..<2 {
