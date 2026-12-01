@@ -13,6 +13,31 @@ set -o pipefail
 _LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-gemma3:12b}"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
 
+# Why the sync failed, repeated in a red banner as the last thing on screen, below the long diffs.
+_FAILURE=''
+
+# Exits with `message` as the reason of the failure banner.
+_fail() {
+  _FAILURE="$1"
+  exit 1
+}
+
+# Ends a failed sync with a red banner of its reason, or of its exit status when a command failed on its own.
+_failure_banner() {
+  local status=$?
+  local message="${_FAILURE:-The sync failed (exit status ${status}), see above.}"
+  if [[ "${status}" -eq 0 ]]; then
+    return
+  fi
+  echo >&2
+  if command -v gum > /dev/null 2>&1; then
+    gum style --foreground 1 --border-foreground 1 --border thick --bold --padding '0 1' \
+      "git sync FAILED" "" "${message}" >&2
+  else
+    printf '\e[1;31m!!! git sync FAILED !!!\n%s\e[0m\n' "${message}" >&2
+  fi
+}
+
 _clear() {
   if [[ -n "$TMUX" ]]; then
     tmux clear-history && tmux send-keys C-l
@@ -56,8 +81,8 @@ _abort_if_uncommitted() {
     echo "Diff:"
     git --no-pager diff --ignore-submodules=all HEAD
     echo
-    echo 'Commit or stash your changes before syncing.' >&2
-    exit 1
+    _fail "Uncommitted changes, commit or stash them before syncing:
+${uncommitted}"
   fi
 }
 
@@ -68,8 +93,8 @@ _abort_if_wip() {
     echo "WIP commits:"
     echo "$wip"
     echo
-    echo 'Reword or squash WIP commits before syncing.' >&2
-    exit 1
+    _fail "WIP commits, reword or squash them before syncing:
+${wip}"
   fi
 }
 
@@ -140,16 +165,16 @@ _leak_check_with() {
 
   echo "Checking diff for secrets and machine specific paths with $name..."
   if ! result="$(_leak_run "$reviewer" "$diff")"; then
-    echo "Leak check failed to run ($name)." >&2
-    exit 1
+    _fail "Leak check failed to run ($name)."
   fi
   if ! findings="$(_leak_findings "$result")"; then
-    echo "Leak check returned invalid output ($name): $result" >&2
-    exit 1
+    _fail "Leak check returned invalid output ($name): $result"
   fi
   if [[ -n "$findings" ]]; then
     echo "Possible secrets or machine specific paths found ($name):" >&2
     echo "$findings" >&2
+    _FAILURE="Possible secrets or machine specific paths found ($name), not pushing:
+${findings}"
     return 1
   fi
   echo "No leaks found ($name)."
@@ -165,6 +190,7 @@ _leak_check_gitleaks() {
   echo 'Checking diff for secrets with gitleaks...'
   if ! gitleaks stdin --no-banner --redact --verbose <<< "$diff"; then
     echo 'Secrets found (gitleaks).' >&2
+    _FAILURE='Secrets found by gitleaks (redacted above), not pushing.'
     return 1
   fi
   echo 'No leaks found (gitleaks).'
@@ -180,20 +206,19 @@ _check_leaks() {
   if ! _leak_check_gitleaks "$diff" \
     || ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$diff" \
     || ! _leak_check_with "$agent" "$agent ($_LEAK_AGENT_MODEL)" "$diff"; then
-    echo 'Aborting.' >&2
     exit 1
   fi
   echo
 }
 
 _main() {
+  trap _failure_banner EXIT
   _clear
   _autocommit
   _abort_if_uncommitted
 
   if ! git pull; then
-    echo 'Failed to pull from upstream.' >&2
-    exit 1
+    _fail 'Failed to pull from upstream, see the git output above.'
   fi
   if [[ -z "$(git rev-list '@{upstream}..HEAD')" ]]; then
     echo "Nothing to push."
