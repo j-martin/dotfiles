@@ -24,24 +24,58 @@ public enum WindowGeometry {
     return screen.width / screen.height > 2
   }
 
-  /// Returns the position after `current` among `positions`: the first one unless `current` is one of them, skipping
-  /// the ones equal to `current`.
-  public static func next(after current: [Double], in positions: [[Double]]) -> [Double] {
-    guard let index = positions.firstIndex(where: { same($0, current) }) else {
-      return positions[0]
+  /// The position a press applied to a window, and the frame the app gave the window then, which may differ from the
+  /// position's when the app snaps its size or has a minimum one.
+  public struct AppliedPosition: Equatable {
+    public let positions: [[Double]]
+    public let index: Int
+    public let frame: CGRect
+
+    public init(positions: [[Double]], index: Int, frame: CGRect) {
+      self.positions = positions
+      self.index = index
+      self.frame = frame
     }
-    for offset in 1...positions.count {
-      let candidate = positions[(index + offset) % positions.count]
-      if !same(candidate, current) {
-        return candidate
-      }
-    }
-    return positions[index]
   }
 
-  /// Returns whether two unit rects are equal to a tenth.
-  public static func same(_ lhs: [Double], _ rhs: [Double]) -> Bool {
-    return lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { abs($0 - $1) < 0.05 }
+  /// Returns the index among `positions` of the one a window at `frame` is at on `screen`: the `applied` one while the
+  /// window still has the frame it got then, else the one overlapping it most, by at least 80% of their union.
+  public static func index(of frame: CGRect, among positions: [[Double]], in screen: CGRect, applied: AppliedPosition?)
+    -> Int?
+  {
+    if let applied, applied.positions == positions, applied.index < positions.count, near(frame, applied.frame) {
+      return applied.index
+    }
+    let overlaps = positions.map { overlap(frame, self.frame(unit: $0, in: screen)) }
+    guard let best = overlaps.indices.max(by: { overlaps[$0] < overlaps[$1] }), overlaps[best] >= 0.8 else {
+      return nil
+    }
+    return best
+  }
+
+  /// Returns the index of the position after the one at `index` among `count`, the first one when none.
+  public static func nextIndex(after index: Int?, count: Int) -> Int {
+    guard let index else {
+      return 0
+    }
+    return (index + 1) % count
+  }
+
+  /// Returns whether the frames are the same to a couple of pixels.
+  private static func near(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+    let edges = [lhs.minX - rhs.minX, lhs.minY - rhs.minY, lhs.maxX - rhs.maxX, lhs.maxY - rhs.maxY]
+    return edges.allSatisfy { abs($0) <= 2 }
+  }
+
+  /// Returns the area the frames share over the area they cover together.
+  private static func overlap(_ lhs: CGRect, _ rhs: CGRect) -> Double {
+    let shared = lhs.intersection(rhs)
+    if shared.isNull {
+      return 0
+    }
+    let sharedArea = shared.width * shared.height
+    let union = lhs.width * lhs.height + rhs.width * rhs.height - sharedArea
+    return union > 0 ? Double(sharedArea / union) : 0
   }
 
   /// Returns `frame` moved by one cell of a `columns` by `rows` grid of `screen` in direction `dx`, `dy`, kept inside
