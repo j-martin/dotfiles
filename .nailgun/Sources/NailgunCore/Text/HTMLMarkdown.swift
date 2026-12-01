@@ -33,6 +33,27 @@ public enum HTMLMarkdown {
     return markdown.isEmpty ? nil : markdown
   }
 
+  /// Returns the first table of `html`, the outermost when nested, nil without one. Parses HTML: not on the main thread.
+  static func firstTable(html: String) -> XMLNode? {
+    let document = try? XMLDocument(xmlString: html, options: [.documentTidyHTML])
+    return (try? document?.nodes(forXPath: "//*[local-name()='table']"))?.first
+  }
+
+  /// Returns the plain text of `node`, whitespace collapsed, `<br>` as a newline, nested tables left out.
+  static func plainText(_ node: XMLNode) -> String {
+    func walk(_ node: XMLNode) -> String {
+      if node.kind == .text {
+        return collapseKeepingEnds(node.stringValue ?? "")
+      }
+      switch name(node) {
+      case "br": return "\n"
+      case "table", "style", "script": return ""
+      default: return (node.children ?? []).map(walk).joined()
+      }
+    }
+    return clean((node.children ?? []).map(walk).joined())
+  }
+
   /// Returns the text of `nodes` on one line or a few, emphasis, links and images as Markdown, line breaks kept.
   static func inlineText(_ nodes: [XMLNode]) -> String {
     return clean(nodes.map(inline).joined())

@@ -1,0 +1,206 @@
+import Foundation
+import Testing
+import Yams
+
+@testable import NailgunCore
+
+@Suite struct ClipMetadataTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let pullRequest = ClipPullRequest(
+    repository: "nestoca/catalog", number: 42, title: "Add the thing", author: "jm", state: "Open")
+
+  @Test func parsesPullRequestURLs() {
+    #expect(
+      GitHubPullRequestURL.parse(" https://github.com/nestoca/catalog/pull/42/files#diff-1\n")
+        == GitHubPullRequestURL(owner: "nestoca", repository: "catalog", number: 42))
+    #expect(GitHubPullRequestURL.parse("https://github.com/nestoca/catalog/issues/42") == nil)
+    #expect(GitHubPullRequestURL.parse("see https://github.com/nestoca/catalog/pull/42") == nil)
+  }
+
+  @Test func readsThePullRequestOfTheAPI() throws {
+    let json = """
+      {"number": 42, "title": "Add the thing", "state": "closed", "draft": false, "merged_at": "2026-11-30T00:00:00Z",
+       "user": {"login": "jm"}, "base": {"repo": {"full_name": "nestoca/catalog"}}}
+      """
+    let read = try ClipPullRequest(apiJSON: Data(json.utf8))
+    #expect(
+      read
+        == ClipPullRequest(
+          repository: "nestoca/catalog", number: 42, title: "Add the thing", author: "jm", state: "Merged"))
+  }
+
+  @Test func readsTheDetailsShownInThePreview() throws {
+    let json = """
+      {"number": 42, "title": "T", "state": "open", "user": {"login": "jm"},
+       "base": {"ref": "main", "repo": {"full_name": "o/r"}}, "head": {"ref": "feature"},
+       "body": "<!-- template\\nnote -->\\nWhy\\r\\nand how", "additions": 120, "deletions": 30, "changed_files": 5,
+       "updated_at": "2026-11-30T10:00:00Z"}
+      """
+    let read = try ClipPullRequest(apiJSON: Data(json.utf8))
+    #expect(read.body == "Why\nand how")
+    #expect(read.headBranch == "feature")
+    #expect(read.baseBranch == "main")
+    #expect(read.additions == 120 && read.deletions == 30 && read.changedFiles == 5)
+    #expect(read.updatedAt == "2026-11-30T10:00:00Z")
+  }
+
+  @Test func previewsThePullRequestThenItsDescription() {
+    var pullRequest = ClipPullRequest(
+      repository: "o/r", number: 42, title: "Add the thing", author: "jm", state: "Open", body: "Why\nand how",
+      headBranch: "feature", baseBranch: "main", additions: 120, deletions: 30, changedFiles: 5,
+      updatedAt: "2026-11-30T10:00:00Z")
+    #expect(
+      pullRequest.preview(updated: "2 hr. ago")
+        == "Add the thing\no/r#42 · Open · @jm\nfeature → main · +120 −30 in 5 files\nUpdated 2 hr. ago\n\nWhy\nand how"
+    )
+    pullRequest.body = nil
+    pullRequest.additions = nil
+    #expect(pullRequest.preview(updated: nil) == "Add the thing\no/r#42 · Open · @jm\nfeature → main")
+  }
+
+  @Test func readsTheHistoryOfPullRequestsWithoutDetails() throws {
+    let yaml = "repository: o/r\nnumber: 1\ntitle: T\nauthor: a\nstate: Open\n"
+    let read = try YAMLDecoder().decode(ClipPullRequest.self, from: yaml)
+    #expect(read.body == nil && read.number == 1)
+  }
+
+  @Test func namesTheStateOfOpenDraftAndClosedPullRequests() {
+    #expect(ClipPullRequest.state(apiState: "open", draft: false, merged: false) == "Open")
+    #expect(ClipPullRequest.state(apiState: "open", draft: true, merged: false) == "Draft")
+    #expect(ClipPullRequest.state(apiState: "closed", draft: false, merged: false) == "Closed")
+  }
+
+  @Test func linksAPullRequestInMarkdown() {
+    #expect(
+      ClipMarkdown.pullRequestLink(pullRequest, url: "https://github.com/nestoca/catalog/pull/42")
+        == "[Add the thing (nestoca/catalog#42)](https://github.com/nestoca/catalog/pull/42)")
+  }
+
+  @Test func quotesTheTextUnderTheLinkOfItsPage() {
+    let source = ClipSource(title: "A page", url: "https://e.com/a")
+    #expect(
+      ClipMarkdown.quote("first\nsecond", source: source) == "[A page](https://e.com/a)\n\n> first\n> second")
+  }
+
+  @Test func pullRequestClipsHaveTheirOwnKind() {
+    #expect(ClipboardEntry(text: "u", date: date, pullRequest: pullRequest).kind == .pullRequest)
+    #expect(ClipboardKind.pullRequest.title == "Pull Requests")
+    #expect(ClipboardKind.pullRequest.label == "Pull Request")
+  }
+
+  @Test func searchesThePullRequestAndPageTitles() {
+    let entry = ClipboardEntry(
+      text: "u", date: date, source: ClipSource(title: "A page", url: "https://e.com"), pullRequest: pullRequest)
+    #expect(entry.searchText == "u Add the thing nestoca/catalog#42 A page")
+  }
+
+  @Test func annotatesTheLatestEntryWithTheText() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "a", date: date))
+    history.record(ClipboardEntry(text: "b", date: date))
+    #expect(history.annotate(text: "a") { $0.pullRequest = pullRequest })
+    #expect(history.entries.map(\.pullRequest) == [nil, pullRequest])
+    #expect(!history.annotate(text: "missing") { $0.pullRequest = pullRequest })
+  }
+
+  @Test func savesTheMetadataOfAnEntry() throws {
+    let path = NSTemporaryDirectory() + "nailgun-history-\(UUID().uuidString).yaml"
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    var history = ClipboardHistory(size: 5)
+    let source = ClipSource(title: "A page", url: "https://e.com")
+    history.record(ClipboardEntry(text: "t", date: date, source: source, pullRequest: pullRequest))
+    try history.write(path: path)
+    let read = ClipboardHistory.read(path: path, size: 5).entries.first
+    #expect(read?.source == source)
+    #expect(read?.pullRequest == pullRequest)
+  }
+}
+
+@Suite struct PullRequestCacheTests {
+  private let pullRequest = ClipPullRequest(repository: "o/r", number: 1, title: "T", author: "a", state: "Open")
+
+  @Test func returnsAPullRequestUntilItExpires() {
+    var cache = PullRequestCache(lifetime: 300)
+    cache.store(pullRequest, key: "repos/o/r/pulls/1", now: Date(timeIntervalSince1970: 0))
+    #expect(cache.fresh("repos/o/r/pulls/1", now: Date(timeIntervalSince1970: 299)) == pullRequest)
+    #expect(cache.fresh("repos/o/r/pulls/1", now: Date(timeIntervalSince1970: 301)) == nil)
+    #expect(cache.fresh("repos/o/r/pulls/2", now: Date(timeIntervalSince1970: 0)) == nil)
+  }
+
+  @Test func listsTheStaleKeysOnceEach() {
+    var cache = PullRequestCache(lifetime: 300)
+    cache.store(pullRequest, key: "a", now: Date(timeIntervalSince1970: 0))
+    #expect(cache.stale(["a", "b", "b", "c"], now: Date(timeIntervalSince1970: 10)) == ["b", "c"])
+  }
+}
+
+@Suite struct ClipboardMetadataDedupeTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let pageA = ClipSource(title: "A", url: "https://e.com/a")
+  private let pageB = ClipSource(title: "B", url: "https://e.com/b")
+
+  @Test func keepsAnOlderCopyWithMetadataWhenTheSameTextIsCopiedAgain() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "tables", date: date, source: pageA))
+    history.record(ClipboardEntry(text: "tables", date: date))
+    #expect(history.entries.map(\.source) == [nil, pageA])
+  }
+
+  @Test func keepsTheSameTextCopiedFromAnotherPage() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "tables", date: date, source: pageA))
+    history.record(ClipboardEntry(text: "tables", date: date))
+    history.annotate(text: "tables") { $0.source = pageB }
+    #expect(history.entries.map(\.source) == [pageB, pageA])
+  }
+
+  @Test func dropsTheOlderCopyOnceTheNewOneHasTheSameMetadata() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "tables", date: date, source: pageA))
+    history.record(ClipboardEntry(text: "other", date: date))
+    history.record(ClipboardEntry(text: "tables", date: date))
+    history.annotate(text: "tables") { $0.source = pageA }
+    #expect(history.entries.map(\.text) == ["tables", "other"])
+    #expect(history.entries.first?.source == pageA)
+  }
+
+  @Test func stillDropsAnOlderCopyWithoutMetadata() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "a", date: date))
+    history.record(ClipboardEntry(text: "a", date: date))
+    #expect(history.entries.count == 1)
+  }
+}
+
+@Suite struct ClipPageURLTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let page = ClipSource(title: "A page", url: "https://e.com/a")
+
+  @Test func knowsAClipIsTheURLOfItsPage() {
+    #expect(ClipboardEntry(text: " https://e.com/a\n", date: date, source: page).isPageURL)
+    #expect(!ClipboardEntry(text: "some text", date: date, source: page).isPageURL)
+    #expect(!ClipboardEntry(text: "https://e.com/a", date: date).isPageURL)
+  }
+
+  @Test func linksThePageOfAURLClip() {
+    #expect(ClipMarkdown.pageLink(page) == "[A page](https://e.com/a)")
+  }
+}
+
+@Suite struct ClipDetailsTests {
+  private let date = Date(timeIntervalSince1970: 0)
+
+  @Test func listsThePageThePullRequestTheAppAndWhen() {
+    let entry = ClipboardEntry(
+      text: "t", date: date, source: ClipSource(title: "A page", url: "https://e.com/a"),
+      pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "T", author: "jm", state: "Open"))
+    #expect(
+      ClipDetails.text(entry, app: "Brave Browser", copied: "2 min. ago")
+        == "Page    A page\nURL     https://e.com/a\nPR      o/r#1 · Open · @jm\nApp     Brave Browser\nCopied  2 min. ago"
+    )
+  }
+
+  @Test func hasNoDetailsWithoutMetadata() {
+    #expect(ClipDetails.text(ClipboardEntry(text: "t", date: date), app: "Emacs", copied: "now") == nil)
+  }
+}

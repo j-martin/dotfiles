@@ -8,6 +8,7 @@ import NailgunCore
 final class Daemon {
   private let store: SnippetStore
   private let clipboard = ClipboardMonitor()
+  private var clipboardEnricher: ClipboardEnricher?
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
   private var lastCopyKey: Date?
@@ -95,6 +96,9 @@ final class Daemon {
     registerActions()
     let context = ModuleContext(
       automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts())
+    let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard)
+    clipboard.onRecordText = { enricher.enrich($0) }
+    clipboardEnricher = enricher
     modules = Modules.all.map { $0.init(context: context) }
     for module in modules {
       module.start()
@@ -431,7 +435,7 @@ final class Daemon {
           }
           if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
             rows += clips.enumerated().compactMap { index, entry in
-              SnippetMatcher.matchesWords(entry.text, query: query)
+              SnippetMatcher.matchesWords(entry.searchText, query: query)
                 ? self.clipRow(
                   entry, id: -index - 1, formatter: formatter,
                   group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil) : nil
@@ -457,6 +461,7 @@ final class Daemon {
           }
         },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
+        details: { row in clip(row).flatMap(Self.clipDetails) },
         tabs: tabs,
         onTab: { index in
           tab = tabs[index]
@@ -498,15 +503,15 @@ final class Daemon {
     func snippet(_ row: PickerRow) -> Snippet? {
       return row.id < 0 ? snippets[-row.id - 1] : nil
     }
-    Picker.shared.show(
+    let request =
       PickerRequest(
         placeholder:
-          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⇧⌘C copies a path, ⌘O opens, "
+          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⌘T as CSV, ⌘L quotes with its page, ⇧⌘C copies a path, ⌘O opens, "
           + Self.moveHint,
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
-            SnippetMatcher.matchesWords(entry.text, query: query)
+            SnippetMatcher.matchesWords(entry.searchText, query: query)
               ? self?.clipRow(entry, id: index, formatter: formatter) : nil
           }
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -546,9 +551,25 @@ final class Daemon {
           self.add(text: entry.text, source: "clipboard")
         },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
+        details: { row in clip(row).flatMap(Self.clipDetails) },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet)))
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet))
+    Picker.shared.show(request)
+    refreshPullRequests(of: request)
+  }
+
+  /// Refreshes the pull request clips not looked up lately while the clipboard picker of `request` shows their cached
+  /// details, saying so above the rows, then shows the new details.
+  private func refreshPullRequests(of request: PickerRequest) {
+    let count =
+      clipboardEnricher?.refreshPullRequests(of: clipboard.history.entries) {
+        Picker.shared.refresh(id: request.id, message: nil)
+      } ?? 0
+    if count > 0 {
+      Picker.shared.refresh(
+        id: request.id, message: "Refreshing \(count) pull request\(count == 1 ? "" : "s") from GitHub…")
+    }
   }
 
   /// Paths of an image clip, its saved PNG, or of a files clip, empty for a text.
@@ -557,15 +578,35 @@ final class Daemon {
   }
 
   /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
-  /// Markdown, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview, files with their default
-  /// app.
+  /// Markdown, a pull request or a page URL as a link, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
+  /// to the page it was copied from, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview,
+  /// files with their default app.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
     let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
+    let hasSource = { (row: PickerRow) in clip(row).map(canQuote) ?? false }
+    let hasTableRow = { (row: PickerRow) in clip(row).map(hasTable) ?? false }
     return [
       PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
-        if let entry = clip(row) {
+        guard let entry = clip(row) else {
+          return
+        }
+        if let pullRequest = entry.pullRequest {
+          pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
+        } else if entry.isPageURL, let source = entry.source {
+          pasteText(ClipMarkdown.pageLink(source))
+        } else {
           pasteAsMarkdown(entry)
+        }
+      },
+      PickerKeyAction(key: "t", modifiers: .command, applies: hasTableRow) { row in
+        if let entry = clip(row) {
+          pasteCSV(entry)
+        }
+      },
+      PickerKeyAction(key: "l", modifiers: .command, applies: hasSource) { row in
+        if let entry = clip(row) {
+          pasteQuote(entry)
         }
       },
       PickerKeyAction(key: "c", modifiers: [.command, .shift], applies: hasPaths) { row in
@@ -583,6 +624,16 @@ final class Daemon {
         openClip(entry)
       },
     ]
+  }
+
+  /// Whether ⌘T pastes the clip as CSV: a text with tabs, as tables copied from spreadsheets and web pages are.
+  private static func hasTable(_ entry: ClipboardEntry) -> Bool {
+    return entry.isText && !entry.redacted && entry.text.contains("\t")
+  }
+
+  /// Whether ⌘L quotes the clip under a link to its page: a text with a page that is not only its URL.
+  private static func canQuote(_ entry: ClipboardEntry) -> Bool {
+    return entry.source != nil && !entry.redacted && !entry.isPageURL
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
@@ -616,32 +667,66 @@ final class Daemon {
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
   ) -> PickerRow {
-    let app = entry.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
-      .map { $0.deletingPathExtension().lastPathComponent }
+    let app = Self.appName(of: entry)
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
+    let pullRequest = entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
+    let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
-      entry.kind.label, Self.clipShortcut(entry.kind),
-      formatter.localizedString(for: entry.date, relativeTo: Date()), app,
+      entry.kind.label, Self.clipShortcut(entry), pullRequest,
+      formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
-    let text = group.map { $0 + " - " + entry.text } ?? entry.text
+    let shown = entry.pullRequest?.title ?? entry.text
+    let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
 
-  /// Returns the hint of the shortcut of a clip of `kind`, among `clipKeyActions`, nil for a plain text.
-  private static func clipShortcut(_ kind: ClipboardKind) -> String? {
-    switch kind {
-    case .richText: return "⌘M pastes as Markdown"
-    case .image: return "⌘O opens in Preview"
-    case .files: return "⌘O opens"
-    case .text: return nil
-    }
+  /// Returns the name of the app a clip was copied from, nil when unknown.
+  private static func appName(of entry: ClipboardEntry) -> String? {
+    return entry.app.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+      .map { $0.deletingPathExtension().lastPathComponent }
   }
 
-  /// Returns the preview of a clip: an image, a rich text as Markdown, or a text of several lines.
+  /// Returns the details overlay of a clip with a page or pull request: where and when it was copied.
+  private static func clipDetails(_ entry: ClipboardEntry) -> PickerPreview? {
+    let copied = clipDateFormatter().localizedString(for: entry.date, relativeTo: Date())
+    return ClipDetails.text(entry, app: appName(of: entry), copied: copied).map { .text($0, title: "Metadata") }
+  }
+
+  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`, nil for a plain text without a page.
+  private static func clipShortcut(_ entry: ClipboardEntry) -> String? {
+    var hints: [String] = []
+    switch entry.kind {
+    case .richText: hints.append("⌘M pastes as Markdown")
+    case .pullRequest: hints.append("⌘M pastes as Markdown link")
+    case .image: hints.append("⌘O opens in Preview")
+    case .files: hints.append("⌘O opens")
+    case .text where entry.isPageURL: hints.append("⌘M pastes as Markdown link")
+    case .text: break
+    }
+    if hasTable(entry) {
+      hints.append("⌘T pastes as CSV")
+    }
+    if canQuote(entry) {
+      hints.append("⌘L quotes with its page")
+    }
+    return hints.isEmpty ? nil : hints.joined(separator: " · ")
+  }
+
+  /// Returns the preview of a clip: an image, a pull request and its description, the title of the page of a URL, a
+  /// rich text as Markdown, or a text of several lines.
   private func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
     if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
       return .image(image)
+    }
+    if let pullRequest = entry.pullRequest {
+      let updated = pullRequest.updatedAt.flatMap { ISO8601DateFormatter().date(from: $0) }.map {
+        Self.clipDateFormatter().localizedString(for: $0, relativeTo: Date())
+      }
+      return .text(pullRequest.preview(updated: updated), title: "Pull request, ⌘M pastes it as a Markdown link")
+    }
+    if entry.isPageURL, let source = entry.source {
+      return .text(source.title + "\n" + source.url, title: "Page, ⌘M pastes it as a Markdown link")
     }
     if entry.kind == .richText, let markdown = entry.html.flatMap(markdownPreview) {
       return .text(markdown, title: "Markdown preview, ⌘M pastes it")
@@ -711,11 +796,48 @@ final class Daemon {
 
   /// Pastes a text clip as Markdown, from the HTML copied with it, else its tab-separated text as a table.
   private static func pasteAsMarkdown(_ entry: ClipboardEntry) {
-    convertToMarkdown(htmlFile: entry.html, text: entry.text) { markdown in
-      Pasteboard.write(markdown, record: true)
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-        KeyPoster.paste()
+    convertToMarkdown(htmlFile: entry.html, text: entry.text, completion: pasteText)
+  }
+
+  /// Pastes a text clip quoted under a link to the page it was copied from, its rich text as Markdown.
+  private static func pasteQuote(_ entry: ClipboardEntry) {
+    guard let source = entry.source else {
+      return
+    }
+    let htmlFile = entry.html
+    let text = entry.text
+    DispatchQueue.global(qos: .userInitiated).async {
+      let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+      let quoted = html.flatMap(HTMLMarkdown.markdown(html:)) ?? text
+      DispatchQueue.main.async {
+        pasteText(ClipMarkdown.quote(quoted, source: source))
       }
+    }
+  }
+
+  /// Pastes the table of a clip as CSV: its HTML table, else its tab-separated text.
+  private static func pasteCSV(_ entry: ClipboardEntry) {
+    let htmlFile = entry.html
+    let text = entry.text
+    DispatchQueue.global(qos: .userInitiated).async {
+      let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+      let csv = CSVTable.csv(html: html, text: text)
+      DispatchQueue.main.async {
+        guard let csv else {
+          Alert.show("Clipboard - No table to convert to CSV")
+          return
+        }
+        pasteText(csv)
+      }
+    }
+  }
+
+  /// Puts `text` on the clipboard and pastes it into the focused app, without recording it: it is made of a clip the
+  /// history already holds.
+  private static func pasteText(_ text: String) {
+    Pasteboard.write(text, record: false)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+      KeyPoster.paste()
     }
   }
 

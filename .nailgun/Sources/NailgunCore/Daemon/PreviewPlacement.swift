@@ -30,4 +30,26 @@ public enum PreviewPlacement {
     let y = min(max(screen.minY, (picker.midY - height / 2).rounded()), screen.maxY - height)
     return CGRect(x: x, y: y, width: width, height: height)
   }
+
+  /// Returns the frames of the `preview` overlay, when shown, and of a details overlay of content `detailsSize` plus
+  /// `padding` under it, `gap` apart, both moved up when the details would leave the `screen` at the bottom. Without
+  /// preview, the details are vertically centered on the `picker`, `gap` right of it.
+  public static func stacked(
+    preview: CGRect?, detailsSize: CGSize, picker: CGRect, screen: CGRect, padding: CGFloat, gap: CGFloat
+  ) -> (preview: CGRect?, details: CGRect) {
+    let width = detailsSize.width + 2 * padding
+    let height = detailsSize.height + 2 * padding
+    let x = picker.maxX + gap
+    guard var preview else {
+      let y = min(max(screen.minY, (picker.midY - height / 2).rounded()), screen.maxY - height)
+      return (nil, CGRect(x: x, y: y, width: width, height: height))
+    }
+    var y = preview.minY - gap - height
+    if y < screen.minY {
+      let shift = min(screen.minY - y, max(0, screen.maxY - preview.maxY))
+      preview.origin.y += shift
+      y += shift
+    }
+    return (preview, CGRect(x: preview.minX, y: y, width: width, height: height))
+  }
 }

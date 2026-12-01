@@ -6,6 +6,11 @@ public enum MarkdownTable {
   /// Returns the HTML `table` element as Markdown, nil without cells. Keeps emphasis, links and line breaks, ignores
   /// nested tables, and fills merged cells with empty ones.
   static func markdown(table: XMLNode) -> String? {
+    return render(rows(table: table) { escape(HTMLMarkdown.inlineText($0.children ?? [])) })
+  }
+
+  /// Returns the rows of the HTML `table` element, each cell read by `read`, merged cells filled with empty ones.
+  static func rows(table: XMLNode, read: (XMLNode) -> String) -> [[String]] {
     let rowPath =
       "./*[local-name()='tr'] | ./*[local-name()='thead' or local-name()='tbody' or local-name()='tfoot']"
       + "/*[local-name()='tr']"
@@ -28,18 +33,23 @@ public enum MarkdownTable {
           if rowspan > 1 {
             pending[row.count] = rowspan - 1
           }
-          row.append(column == 0 ? escape(HTMLMarkdown.inlineText(cell.children ?? [])) : "")
+          row.append(column == 0 ? read(cell) : "")
         }
       }
       fillPending()
       rows.append(row)
     }
-    return render(rows)
+    return rows
   }
 
-  /// Returns tab-separated `text` as Markdown, nil when no line has a tab. Reads cells quoted by spreadsheets, which
-  /// may hold tabs, newlines and doubled quotes.
+  /// Returns tab-separated `text` as Markdown, nil when no line has a tab.
   public static func markdown(tsv text: String) -> String? {
+    return rows(tsv: text).flatMap { render($0.map { $0.map(escape) }) }
+  }
+
+  /// Returns the rows of tab-separated `text`, cells trimmed, nil when no line has a tab. Reads cells quoted by
+  /// spreadsheets, which may hold tabs, newlines and doubled quotes.
+  public static func rows(tsv text: String) -> [[String]]? {
     var rows: [[String]] = [[]]
     var cell = ""
     var quoted = false
@@ -80,7 +90,7 @@ public enum MarkdownTable {
     guard rows.contains(where: { $0.count > 1 }) else {
       return nil
     }
-    return render(rows.map { $0.map { escape($0.trimmingCharacters(in: .whitespaces)) } })
+    return rows.map { $0.map { $0.trimmingCharacters(in: .whitespaces) } }
   }
 
   /// Returns `cell` safe in a table row: pipes escaped and newlines as `<br>`.
@@ -89,17 +99,24 @@ public enum MarkdownTable {
       .replacingOccurrences(of: "\n", with: "<br>")
   }
 
-  /// Returns `rows` as a Markdown table, short rows padded, nil without rows.
+  /// Returns `rows` as a pretty-printed Markdown table, nil without rows: short rows padded, each column as wide as its
+  /// widest cell, at least 3 characters.
   private static func render(_ rows: [[String]]) -> String? {
-    let width = rows.map(\.count).max() ?? 0
-    guard width > 0 else {
+    let count = rows.map(\.count).max() ?? 0
+    guard count > 0 else {
       return nil
     }
+    let widths = (0..<count).map { column in
+      max(3, rows.map { column < $0.count ? $0[column].count : 0 }.max() ?? 0)
+    }
     func line(_ cells: [String]) -> String {
-      let padded = cells + Array(repeating: "", count: width - cells.count)
+      let padded = (0..<count).map { column in
+        let cell = column < cells.count ? cells[column] : ""
+        return cell + String(repeating: " ", count: widths[column] - cell.count)
+      }
       return "| " + padded.joined(separator: " | ") + " |"
     }
-    let separator = line(Array(repeating: "---", count: width))
+    let separator = line(widths.map { String(repeating: "-", count: $0) })
     return ([line(rows[0]), separator] + rows.dropFirst().map(line)).joined(separator: "\n")
   }
 }
