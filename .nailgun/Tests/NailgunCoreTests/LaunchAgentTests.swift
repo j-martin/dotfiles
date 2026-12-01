@@ -9,7 +9,7 @@ import Testing
 
   @Test func startLoadsTheAgentFromItsPlist() {
     #expect(
-      LaunchAgent.startArguments(uid: 501, plist: LaunchAgent.plistPath(home: "/Users/jm"))
-        == ["bootstrap", "gui/501", "/Users/jm/Library/LaunchAgents/dev.nailgun.plist"])
+      LaunchAgent.startArguments(uid: 501, plist: LaunchAgent.plistPath(home: "/Users/someone"))
+        == ["bootstrap", "gui/501", "/Users/someone/Library/LaunchAgents/dev.nailgun.plist"])
   }
 }
