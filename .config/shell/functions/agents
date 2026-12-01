@@ -339,7 +339,7 @@ _agent_scratch() {
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory.
-# A first argument not starting with `-` is the prompt, e.g. `da "do: ~/.config/todo/<task>.md"`.
+# A first argument not starting with `-` is the prompt, e.g. `_agent_home "do: ~/.config/todo/<task>.md"`.
 # Set AGENT=claude to use Claude Code instead of Copilot.
 _agent_home() {
   local tool
