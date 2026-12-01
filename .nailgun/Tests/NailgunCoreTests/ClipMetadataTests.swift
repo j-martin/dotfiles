@@ -244,3 +244,64 @@ import Yams
     #expect(ClipOptions.options(for: .redacted(date: date, app: nil), html: nil) == [])
   }
 }
+
+@Suite struct ClipCommentTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let pullRequest = ClipPullRequest(repository: "o/r", number: 42, title: "T", author: "a", state: "Open")
+  private let comment = ClipComment(kind: "Comment", author: "jm", body: "Looks good\nShip it")
+
+  @Test func parsesTheCommentOfAPullRequestURL() {
+    let base = "https://github.com/o/r/pull/42"
+    #expect(GitHubPullRequestURL.parse(base + "#issuecomment-11")?.comment == .issueComment(11))
+    #expect(GitHubPullRequestURL.parse(base + "#discussion_r22")?.comment == .reviewComment(22))
+    #expect(GitHubPullRequestURL.parse(base + "/files#r33")?.comment == .reviewComment(33))
+    #expect(GitHubPullRequestURL.parse(base + "#pullrequestreview-44")?.comment == .review(44))
+    #expect(GitHubPullRequestURL.parse(base + "/files")?.comment == nil)
+  }
+
+  @Test func givesTheAPIPathOfEachComment() {
+    let url = { GitHubPullRequestURL.parse("https://github.com/o/r/pull/42" + $0)?.commentAPIPath }
+    #expect(url("#issuecomment-11") == "repos/o/r/issues/comments/11")
+    #expect(url("#discussion_r22") == "repos/o/r/pulls/comments/22")
+    #expect(url("#pullrequestreview-44") == "repos/o/r/pulls/42/reviews/44")
+  }
+
+  @Test func readsTheCommentsOfTheAPI() throws {
+    let issue = #"{"user": {"login": "jm"}, "body": "Hi\r\nthere"}"#
+    #expect(
+      try ClipComment(apiJSON: Data(issue.utf8), reference: .issueComment(1))
+        == ClipComment(kind: "Comment", author: "jm", body: "Hi\nthere"))
+    let review = #"{"user": {"login": "jm"}, "body": "Nit", "path": "a.go", "line": null, "original_line": 7}"#
+    #expect(
+      try ClipComment(apiJSON: Data(review.utf8), reference: .reviewComment(2))
+        == ClipComment(kind: "Review comment", author: "jm", body: "Nit", path: "a.go", line: 7))
+    let approval = #"{"user": {"login": "jm"}, "body": "", "state": "APPROVED"}"#
+    #expect(
+      try ClipComment(apiJSON: Data(approval.utf8), reference: .review(3))
+        == ClipComment(kind: "Review", author: "jm", body: "", state: "Approved"))
+  }
+
+  @Test func quotesTheCommentUnderItsLink() {
+    #expect(
+      ClipMarkdown.commentQuote(comment, pullRequest: pullRequest, url: "https://github.com/o/r/pull/42#issuecomment-1")
+        == "[Comment by @jm on T (o/r#42)](https://github.com/o/r/pull/42#issuecomment-1)\n\n> Looks good\n> Ship it")
+  }
+
+  @Test func previewsTheCommentWithItsFileAndLine() {
+    let comment = ClipComment(kind: "Review comment", author: "jm", body: "Nit", path: "a.go", line: 7)
+    #expect(comment.preview(pullRequest: pullRequest) == "Review comment by @jm on T (o/r#42)\na.go:7\n\nNit")
+  }
+
+  @Test func offersTheLinkAndTheQuoteOfAComment() {
+    let entry = ClipboardEntry(
+      text: "https://github.com/o/r/pull/42#issuecomment-1", date: date, pullRequest: pullRequest, comment: comment)
+    #expect(entry.canQuote)
+    #expect(
+      ClipOptions.options(for: entry, html: nil).map(\.title) == [
+        "⌘M pastes as Markdown link", "⌘L quotes the comment",
+      ])
+    #expect(
+      ClipOptions.options(for: entry, html: nil).first?.text
+        == "[Comment by @jm on T (o/r#42)](https://github.com/o/r/pull/42#issuecomment-1)")
+  }
+}

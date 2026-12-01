@@ -59,10 +59,12 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var source: ClipSource?
   /// The GitHub pull request the copied URL points to.
   public var pullRequest: ClipPullRequest?
+  /// The pull request comment the copied URL links to.
+  public var comment: ClipComment?
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
-    html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil
+    html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil
   ) {
     self.text = text
     self.date = date
@@ -73,11 +75,15 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.html = html
     self.source = source
     self.pullRequest = pullRequest
+    self.comment = comment
   }
 
   /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
   public var searchText: String {
-    let parts = [text, pullRequest.map { $0.title + " " + $0.reference }, source?.title]
+    let parts = [
+      text, pullRequest.map { $0.title + " " + $0.reference }, source?.title,
+      comment.map { "@" + $0.author + " " + $0.body.prefix(200) },
+    ]
     return parts.compactMap { $0 }.joined(separator: " ")
   }
 
@@ -148,11 +154,11 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   /// Whether it can be quoted under a link to its page: a text with a page that is not only its URL.
   public var canQuote: Bool {
-    return source != nil && !redacted && !isPageURL
+    return !redacted && (comment != nil || (source != nil && !isPageURL))
   }
 
   /// Whether it knows where it was copied from or what it refers to, its page or pull request.
-  public var hasMetadata: Bool { source != nil || pullRequest != nil }
+  public var hasMetadata: Bool { source != nil || pullRequest != nil || comment != nil }
 
   /// Whether `other` holds the same copy with the same page and pull request, whenever it was made.
   public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
@@ -177,7 +183,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html, source, pullRequest
+    case text, date, app, redacted, image, files, html, source, pullRequest, comment
   }
 
   public init(from decoder: Decoder) throws {
@@ -191,6 +197,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     html = try container.decodeIfPresent(String.self, forKey: .html)
     source = try container.decodeIfPresent(ClipSource.self, forKey: .source)
     pullRequest = try container.decodeIfPresent(ClipPullRequest.self, forKey: .pullRequest)
+    comment = try container.decodeIfPresent(ClipComment.self, forKey: .comment)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -206,6 +213,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(html, forKey: .html)
     try container.encodeIfPresent(source, forKey: .source)
     try container.encodeIfPresent(pullRequest, forKey: .pullRequest)
+    try container.encodeIfPresent(comment, forKey: .comment)
   }
 }
 

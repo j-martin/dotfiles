@@ -22,6 +22,7 @@ final class ClipboardEnricher {
   func enrich(_ entry: ClipboardEntry) {
     if let pullRequest = GitHubPullRequestURL.parse(entry.text) {
       resolve(pullRequest, text: entry.text)
+      resolveComment(pullRequest, text: entry.text)
     }
     guard let window = Window.focused() else {
       return
@@ -29,7 +30,8 @@ final class ClipboardEnricher {
     let contexts = self.contexts
     let text = entry.text
     queue.async { [weak self] in
-      guard let context = contexts.context(of: window), let url = context.url, !url.isEmpty else {
+      // Editors and terminals give file paths and folders, not pages.
+      guard let context = contexts.context(of: window), let url = context.url, url.hasPrefix("http") else {
         return
       }
       let source = ClipSource(title: context.title, url: url)
@@ -53,6 +55,26 @@ final class ClipboardEnricher {
         }
         self.cache.store(pullRequest, key: url.apiPath, now: Date())
         self.monitor.annotate(text: text) { $0.pullRequest = pullRequest }
+      }
+    }
+  }
+
+  /// Fetches the comment `url` links to, when it does, and adds it to the entry of `text`.
+  private func resolveComment(_ url: GitHubPullRequestURL, text: String) {
+    guard let path = url.commentAPIPath, let reference = url.comment else {
+      return
+    }
+    queue.async { [weak self] in
+      do {
+        guard let data = try GitHubClient.api().pages(path, maxPages: 1).first else {
+          return
+        }
+        let comment = try ClipComment(apiJSON: data, reference: reference)
+        DispatchQueue.main.async {
+          self?.monitor.annotate(text: text) { $0.comment = comment }
+        }
+      } catch {
+        Output.log("Could not look up the comment \(path): \(error)", level: "info", logger: "clipboard")
       }
     }
   }
