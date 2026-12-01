@@ -58,11 +58,12 @@ _herdr_space_containing() {
     | [.id, .name] | @tsv'
 }
 
-# Runs the command, `claude` by default, in the folder, the current one by default, in a new tab of the Herdr space
-# opened on the folder or on its closest parent, else in a new space, e.g. `hrun`, `hrun npm test` or
-# `hrun ~/src/repo claude`. It runs in an interactive zsh, so aliases work, and leaves a shell in the tab once done.
+# Runs the command in the folder, the current one by default, in a new tab of the Herdr space opened on the folder or
+# on its closest parent, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
+# interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
+# command, e.g. `hrun` or `hrun ~/src/repo`, the tab only has a `$SHELL` pane.
 _herdr_run() {
-  local space command folder="${PWD}"
+  local space command made folder="${PWD}"
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
     return 1
@@ -74,22 +75,40 @@ _herdr_run() {
     _error "No folder ${1}"
     return 1
   fi
-  command="claude"
+  local program=(env __HOME_SYNC_QUIET=1 "${SHELL}" -i)
+  command="a shell"
   if [[ $# -gt 0 ]]; then
     command="$(printf '%q ' "$@")"
     command="${command% }"
+    program=(env __HOME_SYNC_QUIET=1 zsh -i -c "${command}; exec zsh -i")
   fi
-  local argv=(env __HOME_SYNC_QUIET=1 zsh -i -c "${command}; exec zsh -i")
   space="$(_herdr_space_containing "${folder}")" || return 1
   if [[ -n "${space}" ]]; then
     _info "Running ${command} in a new tab of the Herdr space ${space#*$'\t'}"
-    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
-      '{space: $space, folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
+    made="$(herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
+      '{space: $space, folder: $folder, argv: $ARGS.positional}' --args -- "${program[@]}")")" || return 1
   else
     _info "Running ${command} in a new Herdr space for ${folder}"
-    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${folder}" \
-      '{folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
+    made="$(herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${folder}" \
+      '{folder: $folder, argv: $ARGS.positional}' --args -- "${program[@]}")")" || return 1
   fi
+  if [[ $# -gt 0 ]]; then
+    __herdr_split_shell_below "$(jq --raw-output '.terminal' <<< "${made}")"
+  fi
+}
+
+# Splits a `$SHELL` pane below the pane of the Herdr terminal.
+__herdr_split_shell_below() {
+  local terminal="$1"
+  local pane
+  pane="$(herdr-app ls | jq --raw-output --arg terminal "${terminal}" \
+    'first(.spaces[].tabs[].terminals[] | select(.terminal == $terminal) | .pane) // empty')"
+  if [[ -z "${pane}" ]]; then
+    _error "No Herdr pane for the terminal ${terminal}"
+    return 1
+  fi
+  herdr-app 'do' pane.split "$(jq --null-input --compact-output --arg pane "${pane}" --arg shell "${SHELL}" \
+    '{direction: "down", pane: $pane, argv: [$shell]}')" > /dev/null
 }
 
 # Succeeds when the terminal is in one of the tabs of the Herdr space.
