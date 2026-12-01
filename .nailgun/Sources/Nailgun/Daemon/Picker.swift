@@ -395,7 +395,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
         }
     }
     var detailsFrames: [CGRect] = []
-    if !sizes.isEmpty {
+    if previewFrame != nil || !sizes.isEmpty {
       let stacked = PreviewPlacement.stacked(
         preview: previewFrame, details: sizes, picker: panel.frame, screen: screen, padding: previewPadding,
         gap: previewGap)

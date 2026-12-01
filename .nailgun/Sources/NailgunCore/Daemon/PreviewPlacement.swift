@@ -32,30 +32,29 @@ public enum PreviewPlacement {
   }
 
   /// Returns the frames of the `preview` overlay, when shown, and of the details overlays of content `details` plus
-  /// `padding`, stacked under it `gap` apart, all moved up when the last would leave the `screen` at the bottom.
-  /// Without preview, the details are vertically centered on the `picker`, `gap` right of it.
+  /// `padding`, stacked under it `gap` apart: the block's top aligned with the `picker`'s, moved up when its bottom
+  /// would leave the `screen`. The overlays keep the preview's left edge, else start `gap` right of the picker.
   public static func stacked(
     preview: CGRect?, details: [CGSize], picker: CGRect, screen: CGRect, padding: CGFloat, gap: CGFloat
   ) -> (preview: CGRect?, details: [CGRect]) {
     let heights = details.map { $0.height + 2 * padding }
-    let x = preview?.minX ?? picker.maxX + gap
-    var top: CGFloat
-    if let preview {
-      top = preview.minY - gap
-    } else {
-      let total = heights.reduce(0, +) + gap * CGFloat(max(0, heights.count - 1))
-      top = min(max(screen.minY, (picker.midY - total / 2).rounded()), screen.maxY - total) + total
+    let overlays = (preview.map { [$0.height] } ?? []) + heights
+    let total = overlays.reduce(0, +) + gap * CGFloat(max(0, overlays.count - 1))
+    var top = min(picker.maxY, screen.maxY)
+    if top - total < screen.minY {
+      top = min(screen.maxY, screen.minY + total)
     }
+    var placed = preview
+    if let shown = preview {
+      placed = CGRect(x: shown.minX, y: top - shown.height, width: shown.width, height: shown.height)
+      top -= shown.height + gap
+    }
+    let x = preview?.minX ?? picker.maxX + gap
     var frames: [CGRect] = []
     for (size, height) in zip(details, heights) {
       frames.append(CGRect(x: x, y: top - height, width: size.width + 2 * padding, height: height))
       top -= height + gap
     }
-    guard var preview, let bottom = frames.last?.minY, bottom < screen.minY else {
-      return (preview, frames)
-    }
-    let shift = min(screen.minY - bottom, max(0, screen.maxY - preview.maxY))
-    preview.origin.y += shift
-    return (preview, frames.map { $0.offsetBy(dx: 0, dy: shift) })
+    return (placed, frames)
   }
 }
