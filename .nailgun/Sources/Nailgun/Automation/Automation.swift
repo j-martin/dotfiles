@@ -135,7 +135,8 @@ final class Automation {
     }
   }
 
-  private func exitMode() {
+  /// Leaves the active mode, e.g. on a click anywhere, nothing without one.
+  func exitMode() {
     guard let (_, alert) = mode else {
       return
     }

@@ -6,7 +6,7 @@
 #   ones on an ultra wide screen. A single position toggles with the previous frame.
 # - `remap`: presses another `key` with its `mods`.
 # - `action`: a named action with `args`, see the cheat sheet (hyper + space, then /) or `Automation.register`.
-# Mode bindings work with or without hyper, `exit: true` leaving the mode. Escape or Q leaves it.
+# Mode bindings work with or without hyper, `exit: true` leaving the mode. Escape, Q or a click anywhere leaves it.
 
 hyper:
   - cmd
