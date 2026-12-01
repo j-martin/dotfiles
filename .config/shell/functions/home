@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+# Holds `fetch failed` when the last background fetch of the dotfiles failed, empty otherwise.
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
 # A file per task, so tasks added on several machines never conflict, see `.config/AGENTS.md`.
@@ -247,16 +248,25 @@ __home_sync_fetch() {
   GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' _home_git fetch --quiet origin
 }
 
-# Writes a one-line summary of how the dotfiles differ from their upstream to
-# the cache file, or empties it when they are in sync. Submodules are ignored.
+# Fetches the dotfiles' upstream, at most every `__HOME_SYNC_FETCH_TTL_MINUTES`, and writes `fetch failed` to the
+# cache file when it fails, empties it otherwise, for `_home_sync_summary` to show.
 _home_sync_check() {
-  local fetch_failed='' behind ahead dirty
+  local summary='' tmp="${__HOME_SYNC_CACHE}.$$"
+  if ! __home_sync_fetch; then
+    summary='fetch failed'
+  fi
+  _gnu mkdir --parents "$(dirname "$__HOME_SYNC_CACHE")"
+  printf '%s' "$summary" > "$tmp"
+  mv "$tmp" "$__HOME_SYNC_CACHE"
+}
+
+# Prints a one-line summary of how the dotfiles differ from their upstream as last fetched, nothing when in sync:
+# commits behind and ahead, uncommitted changes (submodules ignored), and a failed last fetch.
+_home_sync_summary() {
+  local behind ahead dirty
   local problems=()
-
-  __home_sync_fetch || fetch_failed=1
-  read -r behind ahead < <(_home_git rev-list --left-right --count '@{upstream}...HEAD')
+  read -r behind ahead < <(_home_git rev-list --left-right --count '@{upstream}...HEAD' 2> /dev/null)
   dirty="$(_home_git status --porcelain --untracked-files=no --ignore-submodules=all | grep --count '')"
-
   if [[ "${behind:-0}" -gt 0 ]]; then
     problems+=("${behind} behind")
   fi
@@ -266,31 +276,25 @@ _home_sync_check() {
   if [[ "${dirty}" -gt 0 ]]; then
     problems+=("${dirty} uncommitted")
   fi
-  if [[ -n "$fetch_failed" ]]; then
-    problems+=('fetch failed')
+  if [[ -s "$__HOME_SYNC_CACHE" ]]; then
+    problems+=("$(cat "$__HOME_SYNC_CACHE")")
   fi
-
-  local summary='' tmp="${__HOME_SYNC_CACHE}.$$"
   if [[ ${#problems[@]} -gt 0 ]]; then
+    local summary
     summary="$(printf '%s, ' "${problems[@]}")"
-    summary="Dotfiles out of sync: ${summary%, }"
+    printf 'Dotfiles out of sync: %s\n' "${summary%, }"
   fi
-  _gnu mkdir --parents "$(dirname "$__HOME_SYNC_CACHE")"
-  printf '%s' "$summary" > "$tmp"
-  mv "$tmp" "$__HOME_SYNC_CACHE"
 }
 
-# Runs `git sync` on the dotfiles, then drops the cached out of sync warning and checks again in the background, so
-# the next shells do not warn about what was just synced. When the sync pulled nailgun changes, it rebuilds nailgun in
-# the background for its sources (`nailgun reload`, logged to ~/Library/Logs/nailgun/reload.log), or reloads its
-# config, which the daemon also notices by itself.
+# Runs `git sync` on the dotfiles, then drops the cached failed fetch, which it just retried. When the sync pulled
+# nailgun changes, it rebuilds nailgun in the background for its sources (`nailgun reload`, logged to
+# ~/Library/Logs/nailgun/reload.log), or reloads its config, which the daemon also notices by itself.
 _home_sync() {
   local status=0
   local before changed
   before="$(_home_git rev-parse HEAD)"
   __home_run gsync "$@" || status=$?
   rm -f "$__HOME_SYNC_CACHE"
-  (_home_sync_check > /dev/null 2>&1 &)
   changed="$(_home_git diff --name-only "${before}" HEAD -- .nailgun .config/nailgun 2> /dev/null)"
   if grep --quiet '^\.nailgun/' <<< "${changed}"; then
     _info 'The sync pulled nailgun changes: rebuilding it in the background (~/Library/Logs/nailgun/reload.log)'
@@ -302,10 +306,13 @@ _home_sync() {
   return "${status}"
 }
 
-# Prints the warning cached by the previous shell, then refreshes it in the background.
+# Warns about how the dotfiles differ from their upstream now, from the last fetch, which it refreshes in the
+# background for the next shells.
 _home_sync_status() {
-  if [[ -s "$__HOME_SYNC_CACHE" ]]; then
-    _warn "$(cat "$__HOME_SYNC_CACHE") (h status)"
+  local summary
+  summary="$(_home_sync_summary)"
+  if [[ -n "${summary}" ]]; then
+    _warn "${summary} (h status)"
   fi
   (_home_sync_check > /dev/null 2>&1 &)
 }
