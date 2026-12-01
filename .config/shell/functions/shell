@@ -34,6 +34,29 @@ _copy_command_from_history() {
   __copy_command_with_pwd "${command}"
 }
 
+# Changes to the directory of an executable named `name` on the PATH, symlinks resolved with `realpath`, picking with
+# fzf when there are several, e.g. `cdw node` goes to the bin directory of the mise install, not of its shim.
+_which_cd() {
+  local name="${1:-}" executable directory
+  local directories=()
+  if [[ -z "${name}" ]]; then
+    _error 'Usage: _which_cd name'
+    return 1
+  fi
+  while IFS= read -r executable; do
+    if [[ "${executable}" == /* ]]; then
+      directories+=("$(dirname "$(realpath "${executable}")")")
+    fi
+  done < <(command which -a "${name}" 2> /dev/null)
+  if [[ ${#directories[@]} -eq 0 ]]; then
+    _error "No '${name}' executable on the PATH"
+    return 1
+  fi
+  directory="$(printf '%s\n' "${directories[@]}" | awk '!seen[$0]++' \
+    | __fzf --height 40% --reverse --header "cd to the directory of '${name}'" --preview 'ls -l {}')" || return
+  cd -- "${directory}" || return
+}
+
 # Runs `which` on each name, then on the functions and aliases they reference, up to `--depth` levels (default 3).
 # The output is also copied to the clipboard.
 _which_recursive() {
