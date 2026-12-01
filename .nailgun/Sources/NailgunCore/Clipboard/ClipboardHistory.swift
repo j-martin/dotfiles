@@ -38,7 +38,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
 }
 
 /// A text, image or files copied to the clipboard. An image or files entry has a `text` describing it, to search.
-public struct ClipboardEntry: Equatable, Sendable, Codable {
+public struct ClipboardEntry: Hashable, Sendable, Codable {
   /// Text shown for a redacted entry.
   public static let redactedText = "REDACTED"
 
@@ -139,6 +139,16 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   /// Whether the text is the URL of the page it was copied from, e.g. copied from a browser's address bar.
   public var isPageURL: Bool {
     return source.map { $0.url == text.trimmingCharacters(in: .whitespacesAndNewlines) } ?? false
+  }
+
+  /// Whether it can be pasted as CSV: a text with tabs, as tables copied from spreadsheets and web pages are.
+  public var hasTable: Bool {
+    return isText && !redacted && text.contains("\t")
+  }
+
+  /// Whether it can be quoted under a link to its page: a text with a page that is not only its URL.
+  public var canQuote: Bool {
+    return source != nil && !redacted && !isPageURL
   }
 
   /// Whether it knows where it was copied from or what it refers to, its page or pull request.

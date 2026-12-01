@@ -16,8 +16,8 @@ final class Daemon {
   private var lastCopyKey: Date?
   /// Icons of the image and files clips by path, read once.
   private var clipIcons: [String: NSImage] = [:]
-  /// Markdown of the rich text clips previewed, by HTML file.
-  private var markdownPreviews: [String: String] = [:]
+  /// Ways to paste the clips previewed, by clip, computed once.
+  private var clipOptions: [ClipboardEntry: [ClipOption]] = [:]
   /// Largest HTML of a rich text clip converted for its preview, in bytes, as it is converted on the main thread.
   private static let maxPreviewHTMLBytes = 256 * 1024
   private var menu: StatusMenu?
@@ -463,7 +463,7 @@ final class Daemon {
           }
         },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
-        details: { row in clip(row).flatMap(Self.clipDetails) },
+        details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
         tabs: tabs,
         onTab: { index in
           tab = tabs[index]
@@ -553,7 +553,7 @@ final class Daemon {
           self.add(text: entry.text, source: "clipboard")
         },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
-        details: { row in clip(row).flatMap(Self.clipDetails) },
+        details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
         keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet))
@@ -586,8 +586,8 @@ final class Daemon {
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
     let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
-    let hasSource = { (row: PickerRow) in clip(row).map(canQuote) ?? false }
-    let hasTableRow = { (row: PickerRow) in clip(row).map(hasTable) ?? false }
+    let hasSource = { (row: PickerRow) in clip(row)?.canQuote ?? false }
+    let hasTableRow = { (row: PickerRow) in clip(row)?.hasTable ?? false }
     return [
       PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
         guard let entry = clip(row) else {
@@ -626,16 +626,6 @@ final class Daemon {
         openClip(entry)
       },
     ]
-  }
-
-  /// Whether ⌘T pastes the clip as CSV: a text with tabs, as tables copied from spreadsheets and web pages are.
-  private static func hasTable(_ entry: ClipboardEntry) -> Bool {
-    return entry.isText && !entry.redacted && entry.text.contains("\t")
-  }
-
-  /// Whether ⌘L quotes the clip under a link to its page: a text with a page that is not only its URL.
-  private static func canQuote(_ entry: ClipboardEntry) -> Bool {
-    return entry.source != nil && !entry.redacted && !entry.isPageURL
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
@@ -689,10 +679,15 @@ final class Daemon {
       .map { $0.deletingPathExtension().lastPathComponent }
   }
 
-  /// Returns the details overlay of a clip with a page or pull request: where and when it was copied.
-  private static func clipDetails(_ entry: ClipboardEntry) -> PickerPreview? {
-    let copied = clipDateFormatter().localizedString(for: entry.date, relativeTo: Date())
-    return ClipDetails.text(entry, app: appName(of: entry), copied: copied).map { .text($0, title: "Metadata") }
+  /// Returns the overlays under the preview of a clip: each way to paste it, titled after its shortcut, then where
+  /// and when it was copied when it has a page or pull request.
+  private func clipDetails(_ entry: ClipboardEntry) -> [PickerPreview] {
+    var details = options(of: entry).map { PickerPreview.text($0.text, title: $0.title) }
+    let copied = Self.clipDateFormatter().localizedString(for: entry.date, relativeTo: Date())
+    if let metadata = ClipDetails.text(entry, app: Self.appName(of: entry), copied: copied) {
+      details.append(.text(metadata, title: "Metadata"))
+    }
+    return details
   }
 
   /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`, nil for a plain text without a page.
@@ -706,17 +701,17 @@ final class Daemon {
     case .text where entry.isPageURL: hints.append("⌘M pastes as Markdown link")
     case .text: break
     }
-    if hasTable(entry) {
+    if entry.hasTable {
       hints.append("⌘T pastes as CSV")
     }
-    if canQuote(entry) {
+    if entry.canQuote {
       hints.append("⌘L quotes with its page")
     }
     return hints.isEmpty ? nil : hints.joined(separator: " · ")
   }
 
-  /// Returns the preview of a clip: an image, a pull request and its description, the title of the page of a URL, a
-  /// rich text as Markdown, or a text of several lines.
+  /// Returns the preview of a clip as copied: an image, a pull request and its description, or its text when it has
+  /// several lines or ways to paste it, shown under it.
   private func clipPreview(_ entry: ClipboardEntry) -> PickerPreview? {
     if let image = entry.image.flatMap({ NSImage(contentsOfFile: $0) }) {
       return .image(image)
@@ -725,30 +720,30 @@ final class Daemon {
       let updated = pullRequest.updatedAt.flatMap { ISO8601DateFormatter().date(from: $0) }.map {
         Self.clipDateFormatter().localizedString(for: $0, relativeTo: Date())
       }
-      return .text(pullRequest.preview(updated: updated), title: "Pull request, ⌘M pastes it as a Markdown link")
+      return .text(pullRequest.preview(updated: updated), title: entry.kind.label)
     }
-    if entry.isPageURL, let source = entry.source {
-      return .text(source.title + "\n" + source.url, title: "Page, ⌘M pastes it as a Markdown link")
-    }
-    if entry.kind == .richText, let markdown = entry.html.flatMap(markdownPreview) {
-      return .text(markdown, title: "Markdown preview, ⌘M pastes it")
-    }
-    return entry.isText && !entry.redacted && entry.text.contains("\n") ? .text(entry.text) : nil
-  }
-
-  /// Returns the Markdown of the HTML file of a rich text clip, cached, nil when missing, too large or without text.
-  private func markdownPreview(_ path: String) -> String? {
-    if let markdown = markdownPreviews[path] {
-      return markdown
-    }
-    guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int,
-      size <= Self.maxPreviewHTMLBytes,
-      let markdown = (try? String(contentsOfFile: path, encoding: .utf8)).flatMap(HTMLMarkdown.markdown(html:))
-    else {
+    guard entry.isText, !entry.redacted, entry.text.contains("\n") || !options(of: entry).isEmpty else {
       return nil
     }
-    markdownPreviews[path] = markdown
-    return markdown
+    return .text(entry.text, title: entry.kind.label)
+  }
+
+  /// Returns the ways to paste a text clip, cached, its HTML read when not too large to convert on the main thread.
+  private func options(of entry: ClipboardEntry) -> [ClipOption] {
+    if let options = clipOptions[entry] {
+      return options
+    }
+    let html = entry.html.flatMap { path -> String? in
+      guard let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int,
+        size <= Self.maxPreviewHTMLBytes
+      else {
+        return nil
+      }
+      return try? String(contentsOfFile: path, encoding: .utf8)
+    }
+    let options = ClipOptions.options(for: entry, html: html)
+    clipOptions[entry] = options
+    return options
   }
 
   private func pasteClip(_ entry: ClipboardEntry) {

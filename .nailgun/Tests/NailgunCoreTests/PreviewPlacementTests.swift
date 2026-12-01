@@ -53,10 +53,10 @@ import Testing
     let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
     let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
     let stacked = PreviewPlacement.stacked(
-      preview: preview, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8
+      preview: preview, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8
     )
     #expect(stacked.preview == preview)
-    #expect(stacked.details == CGRect(x: 708, y: 432, width: 200, height: 60))
+    #expect(stacked.details == [CGRect(x: 708, y: 432, width: 200, height: 60)])
   }
 
   @Test func movesBothUpWhenTheDetailsWouldLeaveTheScreen() {
@@ -64,9 +64,9 @@ import Testing
     let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
     let preview = CGRect(x: 708, y: 20, width: 300, height: 200)
     let stacked = PreviewPlacement.stacked(
-      preview: preview, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8
+      preview: preview, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8
     )
-    #expect(stacked.details.minY == 0)
+    #expect(stacked.details.first?.minY == 0)
     #expect(stacked.preview == CGRect(x: 708, y: 68, width: 300, height: 200))
   }
 
@@ -74,8 +74,20 @@ import Testing
     let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
     let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
     let stacked = PreviewPlacement.stacked(
-      preview: nil, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8)
+      preview: nil, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8)
     #expect(stacked.preview == nil)
-    #expect(stacked.details == CGRect(x: 708, y: 570, width: 200, height: 60))
+    #expect(stacked.details == [CGRect(x: 708, y: 570, width: 200, height: 60)])
+  }
+
+  @Test func stacksSeveralDetailsInOrder() {
+    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
+    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
+    let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
+    let stacked = PreviewPlacement.stacked(
+      preview: preview, details: [CGSize(width: 180, height: 40), CGSize(width: 100, height: 20)], picker: picker,
+      screen: screen, padding: 10, gap: 8)
+    #expect(
+      stacked.details
+        == [CGRect(x: 708, y: 432, width: 200, height: 60), CGRect(x: 708, y: 384, width: 120, height: 40)])
   }
 }
