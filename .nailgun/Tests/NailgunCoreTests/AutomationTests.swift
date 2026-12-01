@@ -27,12 +27,14 @@ import Testing
         - name: Hyper
           trigger: {key: space}
           bindings:
-            - {key: i, action: audio.changeVolume, args: [-5], exit: true}
+            - {key: i, action: audio.changeVolume, args: [-5], stay: true}
+            - {key: r, action: reload}
       """)
     #expect(config.apps["Messages"]?[0].action == .remap(KeyChord(modifiers: [.cmd], key: "f")))
     let binding = try #require(config.modes.first?.bindings.first)
     #expect(binding.action == .named("audio.changeVolume", arguments: [.number(-5)]))
-    #expect(binding.exitsMode)
+    #expect(!binding.exitsMode)
+    #expect(config.modes.first?.bindings.last?.exitsMode == true)
   }
 
   @Test func rejectsABindingWithoutOrWithSeveralActions() {
