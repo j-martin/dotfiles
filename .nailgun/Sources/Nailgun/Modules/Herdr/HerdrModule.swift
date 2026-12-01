@@ -204,21 +204,24 @@ final class HerdrModule: Module {
 
   // MARK: focusNext
 
-  /// Merges the spaces sharing a name, then switches to Herdr like other apps and focuses, in priority order, cycling
-  /// within a level on each call and falling to the next one only when the current level has nothing else:
+  /// Activates Herdr, launching it when needed, without changing its focused pane when it is not frontmost. When it
+  /// is, merges the spaces sharing a name and focuses, in priority order, cycling within a level on each call and
+  /// falling to the next one only when the current level has nothing else:
   /// 1. Needs you: agents of every space waiting for input (`blocked`), peeking at sub-agents without a pane that need
   ///    you (`blocked` or `error`) over their parent's.
   /// 2. Done: agents of every space done and not seen since (`done`, blue).
   /// 3. Working: agents of every space still running their turn (`working`).
-  /// 4. While Herdr is frontmost, the next agent of every space from the youngest to the oldest.
-  /// The pane is focused before Herdr is activated, so it shows the target at once rather than the pane it had.
+  /// 4. The next agent of every space from the youngest to the oldest.
   private func focusNext() {
-    let app = herdrApp()
-    let isFrontmost = app != nil && NSWorkspace.shared.frontmostApplication?.processIdentifier == app?.processIdentifier
+    guard let app = herdrApp(), NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier
+    else {
+      AppSwitcher.launchOrCycleFocus(Self.appName)
+      return
+    }
     let previous = peeked
     let patterns = settings.agentPatterns
     queue.async { [self] in
-      let target = app == nil ? nil : nextTarget(frontmost: isFrontmost, peeked: previous, patterns: patterns)
+      let target = nextTarget(peeked: previous, patterns: patterns)
       if let target {
         client.doCommand("pane.focus", flags: ["--pane", target.pane])
         if target.parent != nil {
@@ -226,8 +229,7 @@ final class HerdrModule: Module {
         }
       }
       DispatchQueue.main.async { [self] in
-        guard let app, let target else {
-          AppSwitcher.launchOrCycleFocus(Self.appName)
+        guard let target else {
           return
         }
         peeked = target.parent != nil ? target : nil
@@ -236,7 +238,7 @@ final class HerdrModule: Module {
     }
   }
 
-  private func nextTarget(frontmost: Bool, peeked previous: HerdrTarget?, patterns: [String]) -> HerdrTarget? {
+  private func nextTarget(peeked previous: HerdrTarget?, patterns: [String]) -> HerdrTarget? {
     let snapshot = client.snapshot()
     guard var layout = snapshot.layout else {
       return nil
@@ -272,7 +274,7 @@ final class HerdrModule: Module {
     if target.map(current) ?? true {
       target = asTarget(HerdrFinder.findWorking(layout, focusedPane: focusedPane)) ?? target
     }
-    if frontmost && (target.map(current) ?? true) {
+    if target.map(current) ?? true {
       let created = client.createdTimes(layout, patterns: patterns)
       target = asTarget(
         HerdrFinder.nextAgent(layout, focusedPane: focusedPane, createdAt: created, patterns: patterns))

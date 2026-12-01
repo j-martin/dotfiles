@@ -69,7 +69,7 @@ global:
     description: Herdr - Focus the pane, picking when several, else the space, of the repo or folder of the focused window
   - key: i
     action: herdr.focusNext
-    description: Herdr - Focus the next agent that needs you, else done, else working
+    description: Herdr - Activate it, then focus the next agent that needs you, else done, else working
   - key: i
     shift: true
     action: herdr.sendFileReference
