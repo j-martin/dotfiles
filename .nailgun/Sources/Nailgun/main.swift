@@ -9,7 +9,8 @@ let usage = """
                                              commands on stdin until it closes, unless standalone
     send <command>                           Send a command to the daemon, e.g. `send pick`, `send reload` to reload
                                              its config
-    reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it;
+    reload                                   Rebuild, sign and install Nailgun.app from its sources, then restart it,
+                                             the daemon running and showing a Rebuilding… alert until then;
                                              the sources are in ~/.nailgun or NAILGUN_SOURCE
     quit                                     Stop the daemon, unloading its LaunchAgent until `start` or the next login
     start                                    Start the daemon, loading its LaunchAgent
@@ -85,9 +86,15 @@ case "reload":
   guard FileManager.default.fileExists(atPath: source + "/Package.swift") else {
     fail("No nailgun sources in \(source), set NAILGUN_SOURCE")
   }
+  Daemon.postAction("rebuilding")
   do {
-    exit(try Shell.runAttached("mise", ["run", "--force", "build"], in: source))
+    let status = try Shell.runAttached("mise", ["run", "--force", "build"], in: source)
+    if status != 0 {
+      Daemon.postAction("rebuildFailed")
+    }
+    exit(status)
   } catch {
+    Daemon.postAction("rebuildFailed")
     fail("\(error)")
   }
 case "snippets":
