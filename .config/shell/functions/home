@@ -307,12 +307,15 @@ _home_sync() {
 }
 
 # Warns about how the dotfiles differ from their upstream now, from the last fetch, which it refreshes in the
-# background for the next shells.
+# background for the next shells. Only a first shell warns: not a nested one, one running a command (`zsh -c`), or
+# one started with `__HOME_SYNC_QUIET` set, e.g. by `hrun`.
 _home_sync_status() {
   local summary
-  summary="$(_home_sync_summary)"
-  if [[ -n "${summary}" ]]; then
-    _warn "${summary} (h status)"
+  if [[ "${SHLVL:-1}" -le 1 ]] && [[ -z "${ZSH_EXECUTION_STRING:-}" ]] && [[ -z "${__HOME_SYNC_QUIET:-}" ]]; then
+    summary="$(_home_sync_summary)"
+    if [[ -n "${summary}" ]]; then
+      _warn "${summary} (h status)"
+    fi
   fi
   (_home_sync_check > /dev/null 2>&1 &)
 }
