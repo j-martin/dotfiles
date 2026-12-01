@@ -52,8 +52,9 @@ struct PickerRequest {
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
   var preview: ((PickerRow) -> PickerPreview?)? = nil
-  /// Returns details of a row, e.g. where a clip was copied from, shown in an overlay under its preview.
-  var details: ((PickerRow) -> PickerPreview?)? = nil
+  /// Returns details of a row, e.g. the ways to paste a clip and where it was copied from, each shown in an overlay
+  /// under its preview, in order.
+  var details: ((PickerRow) -> [PickerPreview])? = nil
   /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, or
   /// tab then a fuzzy search of their names.
   var tabs: [String] = []
@@ -106,7 +107,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let previewPadding: CGFloat = 10
   private let previewGap: CGFloat = 8
   private let previewOverlay = PickerOverlay()
-  private let detailsOverlay = PickerOverlay()
+  /// Overlays of the details, made as needed.
+  private var detailsOverlays: [PickerOverlay] = []
+  /// Height of the preview's content at least, when the details leave little room.
+  private let previewMinHeight: CGFloat = 80
   /// Height of the details overlay's content at most.
   private let detailsMaxHeight: CGFloat = 160
   private let maxVisibleRows = 10
@@ -363,40 +367,53 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     updatePreview()
   }
 
-  /// Shows the overlays of the highlighted row: its preview beside the picker, and its details under it.
+  /// Shows the overlays of the highlighted row: its preview beside the picker, and its details stacked under it, the
+  /// preview made shorter so they fit the screen.
   private func updatePreview() {
     let searching = queryBeforeTabSearch != nil
     let preview = searching ? nil : request?.preview.flatMap { preview in highlighted.flatMap(preview) }
-    let details = searching ? nil : request?.details.flatMap { details in highlighted.flatMap(details) }
+    let details = searching ? [] : request?.details.flatMap { details in highlighted.map(details) } ?? []
     let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
     let maxWidth = PreviewPlacement.maxContentWidth(
       picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
+    while detailsOverlays.count < details.count {
+      detailsOverlays.append(PickerOverlay())
+    }
+    let sizes = zip(details, detailsOverlays).compactMap { detail, overlay in
+      overlay.content(detail, maxWidth: maxWidth, maxHeight: detailsMaxHeight, limit: previewMaxCharacters)
+    }
+    let detailsHeight = sizes.reduce(0) { $0 + $1.height + 2 * previewPadding + previewGap }
+    let previewMaxHeight = max(
+      previewMinHeight, min(previewMaxSize.height, screen.height - detailsHeight - 2 * previewPadding))
     var previewFrame = preview.flatMap { preview in
-      previewOverlay.content(preview, maxWidth: maxWidth, maxHeight: previewMaxSize.height, limit: previewMaxCharacters)
+      previewOverlay.content(preview, maxWidth: maxWidth, maxHeight: previewMaxHeight, limit: previewMaxCharacters)
         .flatMap { size in
           PreviewPlacement.frame(
-            picker: panel.frame, imageSize: size, screen: screen, maxImageSize: previewMaxSize,
-            padding: previewPadding, gap: previewGap)
+            picker: panel.frame, imageSize: size, screen: screen,
+            maxImageSize: CGSize(width: previewMaxSize.width, height: previewMaxHeight), padding: previewPadding,
+            gap: previewGap)
         }
     }
-    var detailsFrame: CGRect?
-    if let details,
-      let size = detailsOverlay.content(
-        details, maxWidth: maxWidth, maxHeight: detailsMaxHeight, limit: previewMaxCharacters)
-    {
+    var detailsFrames: [CGRect] = []
+    if !sizes.isEmpty {
       let stacked = PreviewPlacement.stacked(
-        preview: previewFrame, detailsSize: size, picker: panel.frame, screen: screen, padding: previewPadding,
+        preview: previewFrame, details: sizes, picker: panel.frame, screen: screen, padding: previewPadding,
         gap: previewGap)
       previewFrame = stacked.preview
-      detailsFrame = stacked.details
+      detailsFrames = stacked.details
     }
     previewOverlay.show(frame: previewFrame, padding: previewPadding, parent: panel)
-    detailsOverlay.show(frame: detailsFrame, padding: previewPadding, parent: panel)
+    for (index, overlay) in detailsOverlays.enumerated() {
+      overlay.show(
+        frame: index < detailsFrames.count ? detailsFrames[index] : nil, padding: previewPadding, parent: panel)
+    }
   }
 
   private func hidePreview() {
     previewOverlay.show(frame: nil, padding: previewPadding, parent: panel)
-    detailsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+    for overlay in detailsOverlays {
+      overlay.show(frame: nil, padding: previewPadding, parent: panel)
+    }
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {

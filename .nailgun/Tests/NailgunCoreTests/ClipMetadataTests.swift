@@ -204,3 +204,43 @@ import Yams
     #expect(ClipDetails.text(ClipboardEntry(text: "t", date: date), app: "Emacs", copied: "now") == nil)
   }
 }
+
+@Suite struct ClipOptionsTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let page = ClipSource(title: "A page", url: "https://e.com/a")
+
+  @Test func offersNothingForAPlainText() {
+    #expect(ClipOptions.options(for: ClipboardEntry(text: "plain", date: date), html: nil) == [])
+  }
+
+  @Test func offersMarkdownAndCSVForATabSeparatedText() {
+    let options = ClipOptions.options(for: ClipboardEntry(text: "a\tb", date: date), html: nil)
+    #expect(options.map(\.title) == ["⌘M pastes as Markdown", "⌘T pastes as CSV"])
+    #expect(options.map(\.text) == ["| a   | b   |\n| --- | --- |", "a,b\r\n"])
+  }
+
+  @Test func offersMarkdownAndTheQuoteOfARichTextFromAPage() {
+    let entry = ClipboardEntry(text: "Bold", date: date, html: "/h.html", source: page)
+    let options = ClipOptions.options(for: entry, html: "<p><b>Bold</b></p>")
+    #expect(options.map(\.title) == ["⌘M pastes as Markdown", "⌘L quotes with its page"])
+    #expect(options.map(\.text) == ["**Bold**", "[A page](https://e.com/a)\n\n> **Bold**"])
+  }
+
+  @Test func offersTheLinkOfAPageURL() {
+    let entry = ClipboardEntry(text: "https://e.com/a", date: date, source: page)
+    #expect(
+      ClipOptions.options(for: entry, html: nil)
+        == [ClipOption(title: "⌘M pastes as Markdown link", text: "[A page](https://e.com/a)")])
+  }
+
+  @Test func offersTheLinkOfAPullRequest() {
+    let pullRequest = ClipPullRequest(repository: "o/r", number: 1, title: "T", author: "a", state: "Open")
+    let entry = ClipboardEntry(text: "https://github.com/o/r/pull/1", date: date, pullRequest: pullRequest)
+    #expect(
+      ClipOptions.options(for: entry, html: nil).map(\.text) == ["[T (o/r#1)](https://github.com/o/r/pull/1)"])
+  }
+
+  @Test func offersNothingForASecret() {
+    #expect(ClipOptions.options(for: .redacted(date: date, app: nil), html: nil) == [])
+  }
+}

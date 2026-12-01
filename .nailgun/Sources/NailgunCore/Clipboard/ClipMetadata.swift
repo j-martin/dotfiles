@@ -1,7 +1,7 @@
 import Foundation
 
 /// The page a text was copied from, e.g. the active browser tab.
-public struct ClipSource: Equatable, Sendable, Codable {
+public struct ClipSource: Hashable, Sendable, Codable {
   public var title: String
   public var url: String
 
@@ -12,7 +12,7 @@ public struct ClipSource: Equatable, Sendable, Codable {
 }
 
 /// The GitHub pull request a copied URL points to.
-public struct ClipPullRequest: Equatable, Sendable, Codable {
+public struct ClipPullRequest: Hashable, Sendable, Codable {
   /// `owner/name` of its repository.
   public var repository: String
   public var number: Int
@@ -229,5 +229,47 @@ public enum ClipDetails {
     }
     lines.append("Copied  " + copied)
     return lines.joined(separator: "\n")
+  }
+}
+
+/// A way to paste a clip, e.g. as Markdown, titled after its picker shortcut.
+public struct ClipOption: Equatable, Sendable {
+  public var title: String
+  public var text: String
+
+  public init(title: String, text: String) {
+    self.title = title
+    self.text = text
+  }
+}
+
+/// The ways to paste a clip, shown under its preview, matching the shortcuts of the clipboard picker.
+public enum ClipOptions {
+  /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
+  /// for a pull request or a page URL, else as Markdown for a rich text or a table, ⌘T as CSV for a table, and ⌘L
+  /// quoted under the link to its page. Parses HTML: not on the main thread for large ones.
+  public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
+    guard entry.isText, !entry.redacted else {
+      return []
+    }
+    var options: [ClipOption] = []
+    let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
+    if let pullRequest = entry.pullRequest {
+      options.append(
+        ClipOption(
+          title: "⌘M pastes as Markdown link", text: ClipMarkdown.pullRequestLink(pullRequest, url: entry.text)))
+    } else if entry.isPageURL, let source = entry.source {
+      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.pageLink(source)))
+    } else if let converted = markdown ?? MarkdownTable.markdown(tsv: entry.text) {
+      options.append(ClipOption(title: "⌘M pastes as Markdown", text: converted))
+    }
+    if entry.hasTable, let csv = CSVTable.csv(html: html, text: entry.text) {
+      options.append(ClipOption(title: "⌘T pastes as CSV", text: csv))
+    }
+    if entry.canQuote, let source = entry.source {
+      options.append(
+        ClipOption(title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
+    }
+    return options
   }
 }
