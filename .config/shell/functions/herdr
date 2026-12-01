@@ -107,12 +107,16 @@ _herdr_run() {
   fi
 }
 
-# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path.
+# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path. The query
+# starts filtered on the repos of `$GITHUB_WORK_ORG` and the worktrees, when it is set: clear it to see them all.
 __herdr_pick_repo() {
-  local src="${HOME}/src" picked
+  local src="${HOME}/src" picked query=''
+  if [[ -n "${GITHUB_WORK_ORG:-}" ]]; then
+    query="'${GITHUB_WORK_ORG}/ | 'worktrees/ "
+  fi
   picked="$(find "${src}" -mindepth 2 -maxdepth 4 -name .git -prune -print 2> /dev/null \
     | sed -e "s#^${src}/##" -e 's#/\.git$##' | sort \
-    | __fzf --height 40% --reverse --prompt 'Repo> ')" || return 1
+    | __fzf --height 40% --reverse --prompt 'Repo> ' --query "${query}")" || return 1
   printf '%s/%s\n' "${src}" "${picked}"
 }
 
