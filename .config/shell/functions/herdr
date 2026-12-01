@@ -61,12 +61,22 @@ _herdr_space_containing() {
 # Runs the command in the folder, the current one by default, in a new tab of the Herdr space opened on the folder or
 # on its closest parent, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
 # interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
-# command, e.g. `hrun` or `hrun ~/src/repo`, the tab only has a `$SHELL` pane.
+# command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
+# under ~/src, then an agent or zsh, with fzf.
 _herdr_run() {
   local space command made folder="${PWD}"
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
     return 1
+  fi
+  if [[ $# -eq 0 ]]; then
+    local repo tool
+    repo="$(__herdr_pick_repo)" || return 1
+    tool="$(printf '%s\n' claude copilot zsh | __fzf --height 6 --reverse --prompt "Run in ${repo##*/}> ")" || return 1
+    set -- "${repo}"
+    if [[ "${tool}" != 'zsh' ]]; then
+      set -- "${repo}" "${tool}"
+    fi
   fi
   if [[ $# -gt 0 ]] && [[ -d "$1" ]]; then
     folder="$(cd -- "$1" && pwd)" || return 1
@@ -95,6 +105,15 @@ _herdr_run() {
   if [[ $# -gt 0 ]]; then
     __herdr_split_shell_below "$(jq --raw-output '.terminal' <<< "${made}")"
   fi
+}
+
+# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path.
+__herdr_pick_repo() {
+  local src="${HOME}/src" picked
+  picked="$(find "${src}" -mindepth 2 -maxdepth 4 -name .git -prune -print 2> /dev/null \
+    | sed -e "s#^${src}/##" -e 's#/\.git$##' | sort \
+    | __fzf --height 40% --reverse --prompt 'Repo> ')" || return 1
+  printf '%s/%s\n' "${src}" "${picked}"
 }
 
 # Splits a `$SHELL` pane below the pane of the Herdr terminal.
