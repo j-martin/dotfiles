@@ -58,27 +58,30 @@ _herdr_space_containing() {
     | [.id, .name] | @tsv'
 }
 
-# Opens a shell on the folder, the current one by default, in a new tab of the Herdr space opened on it or on its
-# closest parent, else in a new space, e.g. `cdh ~/src/github.com/nestoca/catalog/docs`.
-_herdr_cd() {
-  local folder space
+# Runs the command, `claude` by default, in a new tab of the Herdr space opened on the current folder or on its
+# closest parent, else in a new space, e.g. `hrun` or `hrun npm test`. It runs in an interactive zsh, so aliases
+# work, and leaves a shell in the tab once done.
+_herdr_run() {
+  local space command
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
     return 1
   fi
-  if ! folder="$(cd -- "${1:-$PWD}" 2> /dev/null && pwd)"; then
-    _error "No folder ${1}"
-    return 1
+  command="claude"
+  if [[ $# -gt 0 ]]; then
+    command="$(printf '%q ' "$@")"
+    command="${command% }"
   fi
-  space="$(_herdr_space_containing "${folder}")" || return 1
+  local argv=(zsh -i -c "${command}; exec zsh -i")
+  space="$(_herdr_space_containing "${PWD}")" || return 1
   if [[ -n "${space}" ]]; then
-    _info "Opening ${folder} in a new tab of the Herdr space ${space#*$'\t'}"
-    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
-      '{space: $space, folder: $folder}')" > /dev/null
+    _info "Running ${command} in a new tab of the Herdr space ${space#*$'\t'}"
+    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${PWD}" \
+      '{space: $space, folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
   else
-    _info "Opening ${folder} in a new Herdr space"
-    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${folder}" '{folder: $folder}')" \
-      > /dev/null
+    _info "Running ${command} in a new Herdr space for ${PWD}"
+    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${PWD}" \
+      '{folder: $folder, argv: $ARGS.positional}' --args -- "${argv[@]}")" > /dev/null
   fi
 }
 
