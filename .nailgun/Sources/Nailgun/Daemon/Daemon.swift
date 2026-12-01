@@ -89,7 +89,8 @@ final class Daemon {
     store.start()
     let monitor = KeyMonitor(
       onKey: { [weak self] key in self?.type(key) },
-      onClick: { [weak self] in self?.buffer.reset() })
+      onClick: { [weak self] in self?.buffer.reset() },
+      onMouseDown: { [weak self] in self?.automation.exitMode() })
     if !monitor.start() {
       Output.log(
         "Could not monitor the keyboard, allow Nailgun in Privacy & Security → Accessibility", level: "error")

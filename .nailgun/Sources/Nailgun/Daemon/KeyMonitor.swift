@@ -15,12 +15,15 @@ final class KeyMonitor {
 
   private let onKey: (Key) -> Void
   private let onClick: () -> Void
+  private let onMouseDown: () -> Void
   private var tap: CFMachPort?
 
-  /// Calls `onKey` for every key typed outside secure input, and `onClick` for clicks and secure input keys.
-  init(onKey: @escaping (Key) -> Void, onClick: @escaping () -> Void) {
+  /// Calls `onKey` for every key typed outside secure input, `onClick` for clicks and secure input keys, and
+  /// `onMouseDown` for clicks only.
+  init(onKey: @escaping (Key) -> Void, onClick: @escaping () -> Void, onMouseDown: @escaping () -> Void) {
     self.onKey = onKey
     self.onClick = onClick
+    self.onMouseDown = onMouseDown
   }
 
   /// Starts the tap on the main run loop, returning false when macOS refused it, e.g. without Accessibility access.
@@ -79,6 +82,7 @@ final class KeyMonitor {
             == .maskCommand))
     default:
       onClick()
+      onMouseDown()
     }
   }
 }
