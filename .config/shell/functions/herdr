@@ -48,6 +48,40 @@ _herdr_space_for_folder() {
     | [.id, .name] | @tsv'
 }
 
+# Prints the id and name, tab separated, of the Herdr space opened on the folder or else on its closest parent,
+# nothing without one.
+_herdr_space_containing() {
+  local folder="$1"
+  herdr-app ls | jq --raw-output --arg folder "${folder}" '
+    [.spaces[] | select(.folder as $space | $space != null and ($space == $folder or ($folder | startswith($space + "/"))))]
+    | max_by(.folder | length) // empty
+    | [.id, .name] | @tsv'
+}
+
+# Opens a shell on the folder, the current one by default, in a new tab of the Herdr space opened on it or on its
+# closest parent, else in a new space, e.g. `cdh ~/src/github.com/nestoca/catalog/docs`.
+_herdr_cd() {
+  local folder space
+  if ! _herdr_in_app; then
+    _error 'Not in a Herdr terminal'
+    return 1
+  fi
+  if ! folder="$(cd -- "${1:-$PWD}" 2> /dev/null && pwd)"; then
+    _error "No folder ${1}"
+    return 1
+  fi
+  space="$(_herdr_space_containing "${folder}")" || return 1
+  if [[ -n "${space}" ]]; then
+    _info "Opening ${folder} in a new tab of the Herdr space ${space#*$'\t'}"
+    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
+      '{space: $space, folder: $folder}')" > /dev/null
+  else
+    _info "Opening ${folder} in a new Herdr space"
+    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${folder}" '{folder: $folder}')" \
+      > /dev/null
+  fi
+}
+
 # Succeeds when the terminal is in one of the tabs of the Herdr space.
 _herdr_space_has_terminal() {
   local space_id="$1"
