@@ -180,52 +180,99 @@ __agent_herdr_new_tab() {
   fi
 }
 
-# Asks Claude for a clearer message for `HEAD`, based on its diff, then updates the commit with it, edits it or
-# skips it, as asked by `__agent_apply_commit_message`. Keeps the current message on failure, so it can run from
-# `git rebase --exec`.
-# GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repo.
-_agent_enhance_commit_message() {
+# Prints the message Claude proposes for the commit, from its diff, failing when Claude fails or returns nothing.
+__agent_proposed_message() {
+  local commit="$1"
   local subject message
-  subject="$(git log --max-count=1 --format='%h %s' HEAD)"
-  echo "Asking Claude for a better message for ${subject}"
-  if ! message="$(git show --stat --patch HEAD \
+  subject="$(git log --max-count=1 --format='%h %s' "${commit}")"
+  _info "Asking Claude for a better message for ${subject}" >&2
+  if ! message="$(git show --stat --patch "${commit}" \
     | claude -p "${_AGENT_ENHANCE_PROMPT}" --model "${_AGENT_MODEL//./-}" --output-format text)"; then
-    _error "Claude failed to rewrite the message of ${subject}, keeping it."
+    _error "Claude failed to rewrite the message of ${subject}, keeping it." >&2
     return 1
   fi
   if [[ -z "${message}" ]]; then
-    _error "Claude returned an empty message for ${subject}, keeping it."
+    _error "Claude returned an empty message for ${subject}, keeping it." >&2
     return 1
   fi
-  __agent_apply_commit_message "${subject}" "${message}"
+  printf '%s\n' "${message}"
 }
 
-# Shows the current message of `HEAD` and the proposed one, then asks with `gum` whether to update it, edit the
-# proposed one in the editor first, or skip it; without `gum`, goes straight to the editor. Reads the answer from the
-# terminal, as it runs from `git rebase --exec`.
-__agent_apply_commit_message() {
-  local subject="$1"
-  local message="$2"
-  local choice='Edit'
+# Shows the current message of the commit and the `proposed` one, asks with `gum` whether to update it, edit the
+# proposed one in git's editor first, or skip it, then prints the message to use, failing when skipped. Without
+# `gum`, goes straight to the editor. Talks with the terminal, as it runs from `git rebase --exec`.
+__agent_review_message() {
+  local commit="$1"
+  local proposed="$2"
+  local subject choice='Edit' file
+  subject="$(git log --max-count=1 --format='%h %s' "${commit}")"
   if command -v gum > /dev/null 2>&1; then
-    printf '\n%s\n%s\n\n%s\n%s\n\n' "Current message of ${subject}:" "$(git log --max-count=1 --format='%B' HEAD)" \
-      'Proposed message:' "${message}"
+    printf '\n%s\n%s\n\n%s\n%s\n\n' "Current message of ${subject}:" "$(git log --max-count=1 --format='%B' "${commit}")" \
+      'Proposed message:' "${proposed}" > /dev/tty
     choice="$(gum choose --header "Update the message of ${subject}?" 'Update' 'Edit' 'Skip' < /dev/tty)" \
       || choice='Skip'
   fi
   case "${choice}" in
     'Update')
-      git commit --amend --message "${message}" > /dev/null
+      printf '%s\n' "${proposed}"
       ;;
     'Edit')
-      if ! git commit --amend --edit --message "${message}"; then
-        _warn "Edit aborted, keeping the message of ${subject}."
+      file="$(mktemp)"
+      printf '%s\n' "${proposed}" > "${file}"
+      # GIT_EDITOR may hold arguments, e.g. `emacsclient -t`.
+      if ! eval "$(git var GIT_EDITOR) \"\${file}\"" < /dev/tty > /dev/tty || [[ ! -s "${file}" ]]; then
+        rm -f "${file}"
+        _warn "Edit aborted, keeping the message of ${subject}." >&2
+        return 1
       fi
+      cat "${file}"
+      rm -f "${file}"
       ;;
     *)
-      _info "Keeping the message of ${subject}."
+      _info "Keeping the message of ${subject}." >&2
+      return 1
       ;;
   esac
+}
+
+# Asks Claude for a clearer message for `HEAD`, based on its diff, then updates the commit with it, edited or not,
+# unless skipped (`__agent_review_message`). Keeps the current message on failure, so it can run from
+# `git rebase --exec`.
+# GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repo.
+_agent_enhance_commit_message() {
+  local proposed message
+  proposed="$(__agent_proposed_message HEAD)" || return 0
+  message="$(__agent_review_message HEAD "${proposed}")" || return 0
+  git commit --quiet --amend --message "${message}"
+}
+
+# Rewrites the message of the commit, `HEAD` by default, with Claude like `_agent_enhance_commit_message`. An older
+# commit gets an `amend!` commit, squashed into it by a non interactive `git rebase --autosquash`, the staged and
+# unstaged changes kept aside meanwhile.
+_agent_enhance_commit() {
+  local commit proposed message amend
+  if ! commit="$(git rev-parse --verify --quiet "${1:-HEAD}^{commit}")"; then
+    _error "No commit ${1:-HEAD}"
+    return 1
+  fi
+  if [[ "${commit}" == "$(git rev-parse HEAD)" ]]; then
+    _agent_enhance_commit_message
+    return
+  fi
+  if ! git merge-base --is-ancestor "${commit}" HEAD; then
+    _error "${1} is not a commit of the current branch"
+    return 1
+  fi
+  local base=(--root)
+  if git rev-parse --verify --quiet "${commit}^" > /dev/null; then
+    base=("${commit}^")
+  fi
+  proposed="$(__agent_proposed_message "${commit}")" || return 1
+  message="$(__agent_review_message "${commit}" "${proposed}")" || return 0
+  amend="$(git commit-tree 'HEAD^{tree}' -p HEAD \
+    -m "amend! $(git log --max-count=1 --format='%s' "${commit}")" -m "${message}")" || return 1
+  git update-ref -m 'reword with Claude' HEAD "${amend}"
+  GIT_SEQUENCE_EDITOR=true git rebase --quiet --interactive --autosquash --autostash "${base[@]}"
 }
 
 # Runs `_agent_enhance_commit_message` on each commit since `origin/HEAD`, oldest first, to rewrite their messages
