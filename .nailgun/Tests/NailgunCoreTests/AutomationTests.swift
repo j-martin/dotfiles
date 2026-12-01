@@ -69,9 +69,31 @@ import Testing
 
   @Test func cyclesPositionsStartingWithTheFirst() {
     let positions = [[0.0, 0, 0.5, 1], [0.0, 0, 0.7, 1]]
-    #expect(WindowGeometry.next(after: [0.2, 0.2, 0.3, 0.3], in: positions) == positions[0])
-    #expect(WindowGeometry.next(after: positions[0], in: positions) == positions[1])
-    #expect(WindowGeometry.next(after: positions[1], in: positions) == positions[0])
+    let elsewhere = CGRect(x: 200, y: 185, width: 300, height: 240)
+    let at = { (frame: CGRect) in WindowGeometry.index(of: frame, among: positions, in: self.screen, applied: nil) }
+    #expect(at(elsewhere) == nil)
+    #expect(WindowGeometry.nextIndex(after: nil, count: 2) == 0)
+    #expect(WindowGeometry.nextIndex(after: at(WindowGeometry.frame(unit: positions[0], in: screen)), count: 2) == 1)
+    #expect(WindowGeometry.nextIndex(after: at(WindowGeometry.frame(unit: positions[1], in: screen)), count: 2) == 0)
+  }
+
+  @Test func matchesAPositionTheAppSnappedTheWindowNear() {
+    let positions = [[0.5, 0.0, 0.5, 1.0], [0.3, 0.0, 0.7, 1.0]]
+    // A terminal snapping its size to its cells, a few pixels short of the right half.
+    let snapped = CGRect(x: 503, y: 27, width: 494, height: 796)
+    #expect(WindowGeometry.index(of: snapped, among: positions, in: screen, applied: nil) == 0)
+  }
+
+  @Test func remembersThePositionAppliedWhenTheAppTookAnotherFrame() {
+    let positions = [[0.7, 0.0, 0.3, 1.0], [0.3, 0.0, 0.7, 1.0]]
+    // An app with a minimum width, pushed back on the screen, as wide as the second position.
+    let taken = CGRect(x: 300, y: 25, width: 700, height: 800)
+    let applied = WindowGeometry.AppliedPosition(positions: positions, index: 0, frame: taken)
+    #expect(WindowGeometry.index(of: taken, among: positions, in: screen, applied: applied) == 0)
+    let other = WindowGeometry.AppliedPosition(positions: [[0.0, 0.0, 1.0, 1.0]], index: 0, frame: taken)
+    #expect(WindowGeometry.index(of: taken, among: positions, in: screen, applied: other) == 1)
+    let moved = taken.offsetBy(dx: -40, dy: 0)
+    #expect(WindowGeometry.index(of: moved, among: positions, in: screen, applied: applied) == 1)
   }
 
   @Test func pushStaysOnTheScreen() {

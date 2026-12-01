@@ -135,6 +135,8 @@ enum Screens {
 enum WindowActions {
   /// Frames before a single position was applied, by window and position, to toggle back.
   private static var previousFrames: [String: CGRect] = [:]
+  /// The position last applied to each window, to keep cycling when the app gave it another frame.
+  private static var applied: [CGWindowID: WindowGeometry.AppliedPosition] = [:]
 
   /// Moves the focused window to the next of `positions`, or of `ultraWide` on an ultra wide screen. A single position
   /// toggles with the frame the window had before.
@@ -144,18 +146,21 @@ enum WindowActions {
     }
     let screen = window.screen
     let candidates = WindowGeometry.isUltraWide(screen) ? (ultraWide ?? positions) : positions
-    let current = WindowGeometry.unit(of: window.frame, in: screen)
+    let id = window.id
+    let current = WindowGeometry.index(of: window.frame, among: candidates, in: screen, applied: applied[id])
     if candidates.count == 1 {
-      let key = "\(window.id) \(candidates[0])"
-      if WindowGeometry.same(current, candidates[0]), let previous = previousFrames.removeValue(forKey: key) {
+      let key = "\(id) \(candidates[0])"
+      if current != nil, let previous = previousFrames.removeValue(forKey: key) {
         window.frame = previous
-      } else {
-        previousFrames[key] = window.frame
-        window.frame = WindowGeometry.frame(unit: candidates[0], in: screen)
+        applied[id] = nil
+        pointAtTitle(window.frame)
+        return
       }
-    } else {
-      window.frame = WindowGeometry.frame(unit: WindowGeometry.next(after: current, in: candidates), in: screen)
+      previousFrames[key] = window.frame
     }
+    let index = WindowGeometry.nextIndex(after: current, count: candidates.count)
+    window.frame = WindowGeometry.frame(unit: candidates[index], in: screen)
+    applied[id] = WindowGeometry.AppliedPosition(positions: candidates, index: index, frame: window.frame)
     pointAtTitle(window.frame)
   }
 
