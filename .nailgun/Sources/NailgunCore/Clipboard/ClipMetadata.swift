@@ -348,6 +348,9 @@ public enum ClipDetails {
     if let pullRequest = entry.pullRequest {
       lines.append("PR      \(pullRequest.reference) · \(pullRequest.state) · @\(pullRequest.author)")
     }
+    if let commit = entry.commit {
+      lines.append("Commit  \(commit.reference) · \(commit.subject) · \(commit.author)")
+    }
     if let app {
       lines.append("App     " + app)
     }
@@ -378,7 +381,9 @@ public enum ClipOptions {
     }
     var options: [ClipOption] = []
     let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
-    if let comment = entry.comment {
+    if let commit = entry.commit, let link = ClipMarkdown.commitLink(commit) {
+      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: link))
+    } else if let comment = entry.comment {
       options.append(
         ClipOption(
           title: "⌘M pastes as Markdown link",
@@ -405,5 +410,70 @@ public enum ClipOptions {
         ClipOption(title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
     }
     return options
+  }
+}
+
+/// The git commit a copied SHA names, looked up in the repository it was copied from.
+public struct ClipCommit: Hashable, Sendable, Codable {
+  public var sha: String
+  public var subject: String
+  public var author: String
+  /// ISO 8601 date of its authoring.
+  public var date: String?
+  /// `owner/name` of its GitHub repository, nil for another remote.
+  public var repository: String?
+
+  public init(sha: String, subject: String, author: String, date: String?, repository: String?) {
+    self.sha = sha
+    self.subject = subject
+    self.author = author
+    self.date = date
+    self.repository = repository
+  }
+
+  /// Reads the commit of `git log -1 --format=%H%x00%s%x00%an%x00%aI`, its repository from the `remote` URL, nil
+  /// without one.
+  public init?(log: String, remote: String?) {
+    let fields = log.trimmingCharacters(in: .newlines).components(separatedBy: "\u{0}")
+    guard fields.count >= 3, !fields[0].isEmpty else {
+      return nil
+    }
+    self.init(
+      sha: fields[0], subject: fields[1], author: fields[2], date: fields.count > 3 ? fields[3] : nil,
+      repository: remote.flatMap(Self.gitHubRepository))
+  }
+
+  /// Returns `text` when it is only a SHA, 7 to 40 hexadecimal digits, surrounding whitespace aside.
+  public static func sha(in text: String) -> String? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.wholeMatch(of: #/[0-9a-f]{7,40}/#) != nil ? trimmed : nil
+  }
+
+  /// Returns `owner/name` of a GitHub `remote` URL, SSH or HTTPS, nil for another host.
+  public static func gitHubRepository(remote: String) -> String? {
+    let trimmed = remote.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard
+      let match = trimmed.wholeMatch(
+        of: #/(?:git@github\.com:|ssh://git@github\.com/|https://github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?/#)
+    else {
+      return nil
+    }
+    return "\(match.1)/\(match.2)"
+  }
+
+  /// URL of the commit on GitHub, nil outside GitHub.
+  public var url: String? { repository.map { "https://github.com/\($0)/commit/\(sha)" } }
+
+  /// `owner/name@abc1234`, or the short SHA outside GitHub.
+  public var reference: String {
+    let short = String(sha.prefix(7))
+    return repository.map { "\($0)@\(short)" } ?? short
+  }
+}
+
+extension ClipMarkdown {
+  /// Returns a link to the commit titled after its subject and reference, nil outside GitHub.
+  public static func commitLink(_ commit: ClipCommit) -> String? {
+    return commit.url.map { Markdown.link(title: "\(commit.subject) (\(commit.reference))", url: $0) }
   }
 }

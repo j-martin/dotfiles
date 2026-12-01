@@ -2,11 +2,13 @@ import AppKit
 import NailgunCore
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied
-/// pull request URL, and the page the text was copied from, e.g. the active browser tab.
+/// pull request URL, the commit of a SHA copied in Herdr, from the repository of its focused pane, and the page the
+/// text was copied from, e.g. the active browser tab.
 final class ClipboardEnricher {
   private let contexts: AppContexts
   private let monitor: ClipboardMonitor
   private let queue = DispatchQueue(label: "nailgun.clipboard.enricher")
+  private let herdr = HerdrClient { message, level in Output.log(message, level: level, logger: "clipboard") }
   /// Pull requests are looked up again after 5 minutes, e.g. to show they were merged.
   private var cache = PullRequestCache(lifetime: 5 * 60)
   /// Most pull request clips refreshed when a picker opens.
@@ -23,6 +25,10 @@ final class ClipboardEnricher {
     if let pullRequest = GitHubPullRequestURL.parse(entry.text) {
       resolve(pullRequest, text: entry.text)
       resolveComment(pullRequest, text: entry.text)
+    }
+    if let sha = ClipCommit.sha(in: entry.text), NSWorkspace.shared.frontmostApplication?.localizedName == "Herdr" {
+      resolveCommit(sha, text: entry.text)
+      return
     }
     guard let window = Window.focused() else {
       return
@@ -55,6 +61,27 @@ final class ClipboardEnricher {
         }
         self.cache.store(pullRequest, key: url.apiPath, now: Date())
         self.monitor.annotate(text: text) { $0.pullRequest = pullRequest }
+      }
+    }
+  }
+
+  /// Looks up the commit `sha` in the git repository of the focused Herdr pane, and adds it to the entry of `text`;
+  /// nothing when the pane is not in a repository or the SHA is not one of its commits.
+  private func resolveCommit(_ sha: String, text: String) {
+    queue.async { [weak self] in
+      guard let self, let folder = self.herdr.focusedCwd() else {
+        return
+      }
+      func git(_ arguments: [String]) -> String? {
+        return (try? Shell.run("git", ["-C", folder] + arguments)).map { String(decoding: $0, as: UTF8.self) }
+      }
+      guard let log = git(["log", "-1", "--format=%H%x00%s%x00%an%x00%aI", sha + "^{commit}", "--"]),
+        let commit = ClipCommit(log: log, remote: git(["remote", "get-url", "origin"]))
+      else {
+        return
+      }
+      DispatchQueue.main.async {
+        self.monitor.annotate(text: text) { $0.commit = commit }
       }
     }
   }
