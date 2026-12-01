@@ -48,46 +48,36 @@ import Testing
     #expect(frame(CGSize(width: 10, height: 10), picker: CGRect(x: 1000, y: 300, width: 790, height: 500)) == nil)
   }
 
+  private let stackScreen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
+  private let stackPicker = CGRect(x: 0, y: 400, width: 700, height: 400)
+  private let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
+
+  private func stacked(_ preview: CGRect?, _ details: [CGSize], picker: CGRect? = nil) -> (
+    preview: CGRect?, details: [CGRect]
+  ) {
+    return PreviewPlacement.stacked(
+      preview: preview, details: details, picker: picker ?? stackPicker, screen: stackScreen, padding: 10, gap: 8)
+  }
+
+  @Test func alignsThePreviewWithTheTopOfThePicker() {
+    #expect(stacked(preview, []).preview == CGRect(x: 708, y: 600, width: 300, height: 200))
+  }
+
   @Test func stacksTheDetailsUnderThePreview() {
-    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
-    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
-    let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
-    let stacked = PreviewPlacement.stacked(
-      preview: preview, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8
-    )
-    #expect(stacked.preview == preview)
-    #expect(stacked.details == [CGRect(x: 708, y: 432, width: 200, height: 60)])
-  }
-
-  @Test func movesBothUpWhenTheDetailsWouldLeaveTheScreen() {
-    let picker = CGRect(x: 0, y: 0, width: 700, height: 300)
-    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
-    let preview = CGRect(x: 708, y: 20, width: 300, height: 200)
-    let stacked = PreviewPlacement.stacked(
-      preview: preview, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8
-    )
-    #expect(stacked.details.first?.minY == 0)
-    #expect(stacked.preview == CGRect(x: 708, y: 68, width: 300, height: 200))
-  }
-
-  @Test func centersTheDetailsWithoutPreview() {
-    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
-    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
-    let stacked = PreviewPlacement.stacked(
-      preview: nil, details: [CGSize(width: 180, height: 40)], picker: picker, screen: screen, padding: 10, gap: 8)
-    #expect(stacked.preview == nil)
-    #expect(stacked.details == [CGRect(x: 708, y: 570, width: 200, height: 60)])
-  }
-
-  @Test func stacksSeveralDetailsInOrder() {
-    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
-    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
-    let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
-    let stacked = PreviewPlacement.stacked(
-      preview: preview, details: [CGSize(width: 180, height: 40), CGSize(width: 100, height: 20)], picker: picker,
-      screen: screen, padding: 10, gap: 8)
+    let placed = stacked(preview, [CGSize(width: 180, height: 40), CGSize(width: 100, height: 20)])
+    #expect(placed.preview == CGRect(x: 708, y: 600, width: 300, height: 200))
     #expect(
-      stacked.details
-        == [CGRect(x: 708, y: 432, width: 200, height: 60), CGRect(x: 708, y: 384, width: 120, height: 40)])
+      placed.details
+        == [CGRect(x: 708, y: 532, width: 200, height: 60), CGRect(x: 708, y: 484, width: 120, height: 40)])
+  }
+
+  @Test func movesTheBlockUpWhenItWouldLeaveTheScreen() {
+    let placed = stacked(preview, [CGSize(width: 180, height: 40)], picker: CGRect(x: 0, y: 0, width: 700, height: 100))
+    #expect(placed.preview == CGRect(x: 708, y: 68, width: 300, height: 200))
+    #expect(placed.details == [CGRect(x: 708, y: 0, width: 200, height: 60)])
+  }
+
+  @Test func alignsTheDetailsWithThePickerWithoutPreview() {
+    #expect(stacked(nil, [CGSize(width: 180, height: 40)]).details == [CGRect(x: 708, y: 740, width: 200, height: 60)])
   }
 }
