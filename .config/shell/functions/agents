@@ -152,6 +152,10 @@ _agent_run() {
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
   else
     _info 'Starting Copilot'
+    # Copilot takes no positional prompt: it would be read as a subcommand.
+    if [[ $# -gt 0 ]] && [[ "$1" != -* ]]; then
+      set -- --interactive "$@"
+    fi
     cmd=(copilot "$@" --model "$_AGENT_MODEL")
   fi
   _info "$(printf '%q ' "${cmd[@]}")"
@@ -335,6 +339,7 @@ _agent_scratch() {
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory.
+# A first argument not starting with `-` is the prompt, e.g. `da "do: ~/.config/todo/<task>.md"`.
 # Set AGENT=claude to use Claude Code instead of Copilot.
 _agent_home() {
   local tool

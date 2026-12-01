@@ -109,7 +109,8 @@ __home_commit_file() {
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
 # (synchronous, `synchronous: true`), then asks to commit, edit the file with `$EDITOR` (asking again after) or
 # cancel, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit, skipping the push hooks a TODO
-# need not pass, when it is the only one ahead of origin after a fetch, else warns. Last, offers to start Claude on it.
+# need not pass, when it is the only one ahead of origin after a fetch, else warns. Last, offers to start the dotfiles
+# agent (`da`) on it.
 _home_todo_add() {
   local task="$*"
   local type component subject file slug mode action synchronous=false
@@ -205,20 +206,15 @@ __home_todo_push() {
   fi
 }
 
-# Asks whether to start Claude on the TODO `file`, relative to the home dir, now: in a new Herdr tab on the dotfiles
-# with `hrun`, else here.
+# Asks whether to start the dotfiles agent (`da`, `_agent_home`) on the TODO `file`, relative to the home dir, now:
+# in a new Herdr tab when in Herdr, else here.
 __home_todo_offer_agent() {
   local file="$1" answer
-  answer="$(printf '%s\n' 'Later' 'Start Claude on it now' | __fzf --no-sort --prompt 'Run> ')"
-  if [[ "${answer}" != 'Start Claude on it now' ]]; then
+  answer="$(printf '%s\n' 'Later' 'Start the agent on it now' | __fzf --no-sort --prompt 'Run> ')"
+  if [[ "${answer}" != 'Start the agent on it now' ]]; then
     return 0
   fi
-  if _herdr_in_app; then
-    _herdr_run "$HOME/.config" claude "do: ~/${file}"
-    return
-  fi
-  # eval, so the `claude` alias, defined after this function, applies.
-  (cd "$HOME/.config" && eval 'claude "do: ~/${file}"')
+  _agent_home "do: ~/${file}"
 }
 
 _home_submodule_update() {
