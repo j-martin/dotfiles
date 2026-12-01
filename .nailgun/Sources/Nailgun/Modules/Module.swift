@@ -20,6 +20,7 @@ struct ModuleContext {
   let settings: Settings
   let appEvents: AppEvents
   let contexts: AppContexts
+  let clipboard: ClipboardMonitor
 
   /// Logs `message` under `logger`.
   func log(_ message: String, level: String = "info", logger: String) {

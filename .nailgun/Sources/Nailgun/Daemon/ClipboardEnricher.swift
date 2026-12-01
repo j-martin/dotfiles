@@ -20,11 +20,15 @@ final class ClipboardEnricher {
   }
 
   /// Looks up what the text clip `entry`, just copied, refers to, and adds it to its history entry: the page it was
-  /// copied from, its URL included when copied from the address bar, and the pull request of a pull request URL.
+  /// copied from, unless already known, its URL included when copied from the address bar, and the pull request of a
+  /// pull request URL.
   func enrich(_ entry: ClipboardEntry) {
     if let pullRequest = GitHubPullRequestURL.parse(entry.text) {
       resolve(pullRequest, text: entry.text)
       resolveComment(pullRequest, text: entry.text)
+    }
+    if entry.source != nil {
+      return
     }
     if let sha = ClipCommit.sha(in: entry.text), NSWorkspace.shared.frontmostApplication?.localizedName == "Herdr" {
       resolveCommit(sha, text: entry.text)

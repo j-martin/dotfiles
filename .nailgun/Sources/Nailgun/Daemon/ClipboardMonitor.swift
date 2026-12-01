@@ -213,6 +213,18 @@ final class ClipboardMonitor {
     return removed
   }
 
+  /// Adds the text `entry`, not copied, e.g. a page visited, below the latest entry so the clipboard and what ⌘V
+  /// pastes are left alone, then looks up what it refers to. Nothing while paused or when `entry.app` is an exception.
+  func recordBelowLatest(_ entry: ClipboardEntry) {
+    if paused || ClipboardHistory.decision(types: [], app: entry.app, exceptions: config.exceptions) != .record {
+      return
+    }
+    if history.recordBelowLatest(entry) {
+      scheduleWrite()
+      onRecordText?(entry)
+    }
+  }
+
   /// Changes the latest entry with `text`, e.g. adding what it refers to once looked up.
   func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) {
     if history.annotate(text: text, change) {

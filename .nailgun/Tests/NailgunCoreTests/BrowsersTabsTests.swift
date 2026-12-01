@@ -17,6 +17,14 @@ import Testing
     #expect(close.map(\.index) == [2, 1])
   }
 
+  @Test func tabLinksAcceptsMatchingURLsOncePerVisit() {
+    var links = TabLinks(prefixes: ["https://github.com/"])
+    let seen = ["https://github.com/a", "https://github.com/a", "https://x.com", "https://github.com/a"].map {
+      links.accept($0)
+    }
+    #expect(seen == [true, false, false, true])
+  }
+
   @Test func stayingHostsAreTheConfiguredAndKeptOnes() {
     #expect(
       BrowserTabs.stayingHosts(configured: ["google.com"], kept: ["b.com", "a.com"]) == [

@@ -97,6 +97,28 @@ import Testing
     #expect(history.entries.map(\.text) == ["a", "b"])
   }
 
+  @Test func recordsBelowTheLatestEntryWithoutDuplicates() {
+    var history = ClipboardHistory(size: 5)
+    for text in ["c", "b", "a"] {
+      history.record(ClipboardEntry(text: text, date: date))
+    }
+    history.recordBelowLatest(ClipboardEntry(text: "c", date: date))
+    #expect(history.entries.map(\.text) == ["a", "c", "b"])
+  }
+
+  @Test func recordsBelowTheLatestNothingWhenTheLatestIsTheSame() {
+    var history = ClipboardHistory(size: 5)
+    history.record(ClipboardEntry(text: "a", date: date))
+    let changed = history.recordBelowLatest(ClipboardEntry(text: "a", date: date))
+    #expect(!changed)
+  }
+
+  @Test func recordsBelowTheLatestFirstInAnEmptyHistory() {
+    var history = ClipboardHistory(size: 5)
+    history.recordBelowLatest(ClipboardEntry(text: "a", date: date))
+    #expect(history.entries.map(\.text) == ["a"])
+  }
+
   @Test func dropsTheOldestPastItsSizeAndIgnoresBlankTexts() {
     var history = ClipboardHistory(size: 2)
     for text in ["a", "b", "c", " \n"] {
