@@ -4,7 +4,7 @@ import Yams
 /// What a clipboard entry holds, a tab of the clipboard picker.
 public enum ClipboardKind: CaseIterable, Sendable {
   /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page.
-  case text, richText, image, files
+  case text, richText, pullRequest, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -16,6 +16,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     switch self {
     case .text: return "Text"
     case .richText: return "Rich Text"
+    case .pullRequest: return "Pull Requests"
     case .image: return "Images"
     case .files: return "Files"
     }
@@ -25,6 +26,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
   public var label: String {
     switch self {
     case .image: return "Image"
+    case .pullRequest: return "Pull Request"
     default: return title
     }
   }
@@ -53,10 +55,14 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   /// Path of the file holding the HTML copied with a text, e.g. Google Docs or Sheets rich text, to paste it as
   /// Markdown.
   public var html: String?
+  /// The page the text was copied from, e.g. the active browser tab.
+  public var source: ClipSource?
+  /// The GitHub pull request the copied URL points to.
+  public var pullRequest: ClipPullRequest?
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
-    html: String? = nil
+    html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil
   ) {
     self.text = text
     self.date = date
@@ -65,6 +71,14 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     self.image = image
     self.files = files
     self.html = html
+    self.source = source
+    self.pullRequest = pullRequest
+  }
+
+  /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
+  public var searchText: String {
+    let parts = [text, pullRequest.map { $0.title + " " + $0.reference }, source?.title]
+    return parts.compactMap { $0 }.joined(separator: " ")
   }
 
   /// Whether it is plain text, neither an image nor files.
@@ -90,6 +104,9 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     }
     if files != nil {
       return .files
+    }
+    if pullRequest != nil {
+      return .pullRequest
     }
     return html == nil || redacted ? .text : .richText
   }
@@ -119,6 +136,20 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     return text == other.text && redacted == other.redacted && image == other.image && files == other.files
   }
 
+  /// Whether the text is the URL of the page it was copied from, e.g. copied from a browser's address bar.
+  public var isPageURL: Bool {
+    return source.map { $0.url == text.trimmingCharacters(in: .whitespacesAndNewlines) } ?? false
+  }
+
+  /// Whether it knows where it was copied from or what it refers to, its page or pull request.
+  public var hasMetadata: Bool { source != nil || pullRequest != nil }
+
+  /// Whether `other` holds the same copy with the same page and pull request, whenever it was made.
+  public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
+    return hasSameContent(as: other) && source == other.source
+      && pullRequest?.reference == other.pullRequest?.reference
+  }
+
   /// Returns the entry of copied `files`, described by their names.
   public static func files(_ paths: [String], date: Date, app: String?) -> ClipboardEntry {
     let names = paths.map { ($0 as NSString).lastPathComponent }.joined(separator: ", ")
@@ -136,7 +167,7 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html
+    case text, date, app, redacted, image, files, html, source, pullRequest
   }
 
   public init(from decoder: Decoder) throws {
@@ -148,6 +179,8 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     image = try container.decodeIfPresent(String.self, forKey: .image)
     files = try container.decodeIfPresent([String].self, forKey: .files)
     html = try container.decodeIfPresent(String.self, forKey: .html)
+    source = try container.decodeIfPresent(ClipSource.self, forKey: .source)
+    pullRequest = try container.decodeIfPresent(ClipPullRequest.self, forKey: .pullRequest)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -161,6 +194,8 @@ public struct ClipboardEntry: Equatable, Sendable, Codable {
     try container.encodeIfPresent(image, forKey: .image)
     try container.encodeIfPresent(files, forKey: .files)
     try container.encodeIfPresent(html, forKey: .html)
+    try container.encodeIfPresent(source, forKey: .source)
+    try container.encodeIfPresent(pullRequest, forKey: .pullRequest)
   }
 }
 
@@ -237,14 +272,15 @@ public struct ClipboardHistory: Equatable, Sendable {
     return .record
   }
 
-  /// Records `entry` first, removing an older entry with the same text, and drops the entries past `size` or older
-  /// than `maxAge`. Returns whether the history changed, blank texts being ignored.
+  /// Records `entry` first, removing an older entry with the same text, unless that one has a page or pull request
+  /// `entry` does not have (`annotate` removes it once `entry` gets the same), and drops the entries past `size` or
+  /// older than `maxAge`. Returns whether the history changed, blank texts being ignored.
   @discardableResult
   public mutating func record(_ entry: ClipboardEntry) -> Bool {
     if size <= 0 || entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return false
     }
-    entries.removeAll { $0.hasSameContent(as: entry) }
+    entries.removeAll { $0.hasSameContent(as: entry) && (!$0.hasMetadata || $0.hasSameMetadata(as: entry)) }
     entries.insert(entry, at: 0)
     dropPastSize()
     prune(now: entry.date)
@@ -278,6 +314,20 @@ public struct ClipboardHistory: Equatable, Sendable {
     let count = entries.count
     entries.removeAll { entry in !entry.redacted && (entry.app.map(exceptions.apps.contains) ?? false) }
     return entries.count != count
+  }
+
+  /// Changes the latest entry with `text`, e.g. adding what was found about it after it was recorded, removes the
+  /// older entries now holding the same copy with the same page and pull request, and returns whether there was one.
+  @discardableResult
+  public mutating func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) -> Bool {
+    guard let index = entries.firstIndex(where: { $0.text == text && !$0.redacted }) else {
+      return false
+    }
+    change(&entries[index])
+    let annotated = entries[index]
+    entries = entries.enumerated().filter { $0.offset <= index || !$0.element.hasSameMetadata(as: annotated) }
+      .map(\.element)
+    return true
   }
 
   /// Removes `entry`, a redacted one included.

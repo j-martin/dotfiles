@@ -11,6 +11,8 @@ final class ClipboardMonitor {
   private var pendingWrite: DispatchWorkItem?
   /// Copies are not recorded while true.
   var paused = false
+  /// Called with each text copy recorded, unless nailgun made it, e.g. to look up what it refers to.
+  var onRecordText: ((ClipboardEntry) -> Void)?
   /// Change count of the pasteboard when a double ⌘C asked to merge the next copy, nil when none is pending.
   private var mergeAfterChange: Int?
   private var mergeDeadline = Date.distantPast
@@ -104,6 +106,9 @@ final class ClipboardMonitor {
     if history.record(entry) {
       scheduleWrite()
       alert(entry, changeCount: changeCount)
+      if entry.isText && !entry.redacted && changeCount != Pasteboard.ownChangeCount {
+        onRecordText?(entry)
+      }
     }
   }
 
@@ -206,6 +211,13 @@ final class ClipboardMonitor {
     let removed = history.removeCopied(since: seconds.map { Date().addingTimeInterval(-$0) } ?? .distantPast)
     scheduleWrite()
     return removed
+  }
+
+  /// Changes the latest entry with `text`, e.g. adding what it refers to once looked up.
+  func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) {
+    if history.annotate(text: text, change) {
+      scheduleWrite()
+    }
   }
 
   /// Removes the entry with `text` from the history.

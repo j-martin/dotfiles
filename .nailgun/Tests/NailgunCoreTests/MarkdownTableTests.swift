@@ -11,17 +11,19 @@ import Testing
     """
 
   @Test func rendersAGoogleSheetsTable() {
-    #expect(HTMLMarkdown.markdown(html: Self.sheetsHTML) == "| Name | Price |\n| --- | --- |\n| Café | 3 |")
+    #expect(HTMLMarkdown.markdown(html: Self.sheetsHTML) == "| Name | Price |\n| ---- | ----- |\n| Café | 3     |")
   }
 
   @Test func keepsLinks() {
     let html = #"<table><tr><th>Site</th></tr><tr><td><a href="https://e.com/a b">E  x</a></td></tr></table>"#
-    #expect(HTMLMarkdown.markdown(html: html) == "| Site |\n| --- |\n| [E x](https://e.com/a%20b) |")
+    #expect(
+      HTMLMarkdown.markdown(html: html)
+        == "| Site                       |\n| -------------------------- |\n| [E x](https://e.com/a%20b) |")
   }
 
   @Test func escapesPipesAndKeepsLineBreaks() {
     let html = "<table><tr><td>a | b</td></tr><tr><td>c<br>d\n  e</td></tr></table>"
-    #expect(HTMLMarkdown.markdown(html: html) == "| a \\| b |\n| --- |\n| c<br>d e |")
+    #expect(HTMLMarkdown.markdown(html: html) == "| a \\| b   |\n| -------- |\n| c<br>d e |")
   }
 
   @Test func fillsMergedCellsWithEmptyOnes() {
@@ -31,28 +33,29 @@ import Testing
       """
     #expect(
       HTMLMarkdown.markdown(html: html)
-        == "| A |  | B |\n| --- | --- | --- |\n| 1 | 2 | 3 |\n|  | 4 | 5 |")
+        == "| A   |     | B   |\n| --- | --- | --- |\n| 1   | 2   | 3   |\n|     | 4   | 5   |")
   }
 
   @Test func padsShortRows() {
     #expect(
       HTMLMarkdown.markdown(html: "<table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>")
-        == "| a | b |\n| --- | --- |\n| c |  |")
+        == "| a   | b   |\n| --- | --- |\n| c   |     |")
   }
 
   @Test func ignoresNestedTables() {
     let html = "<table><tr><td>a<table><tr><td>x</td></tr></table></td></tr></table>"
-    #expect(HTMLMarkdown.markdown(html: html) == "| a |\n| --- |")
+    #expect(HTMLMarkdown.markdown(html: html) == "| a   |\n| --- |")
   }
 
   @Test func rendersTabSeparatedText() {
-    #expect(MarkdownTable.markdown(tsv: "Name\tPrice\nCafé\t3\n") == "| Name | Price |\n| --- | --- |\n| Café | 3 |")
+    #expect(
+      MarkdownTable.markdown(tsv: "Name\tPrice\nCafé\t3\n") == "| Name | Price |\n| ---- | ----- |\n| Café | 3     |")
   }
 
   @Test func readsQuotedTabSeparatedCells() {
     #expect(
       MarkdownTable.markdown(tsv: "a\t\"b\nc\"\n\"say \"\"hi\"\"\"\td")
-        == "| a | b<br>c |\n| --- | --- |\n| say \"hi\" | d |")
+        == "| a        | b<br>c |\n| -------- | ------ |\n| say \"hi\" | d      |")
   }
 
   @Test func returnsNilForTextWithoutTabs() {
@@ -62,6 +65,6 @@ import Testing
   @Test func prefersTheHTML() {
     #expect(
       HTMLMarkdown.markdown(html: "<table><tr><td>h</td></tr></table>", text: "t1\tt2")
-        == "| h |\n| --- |")
+        == "| h   |\n| --- |")
   }
 }

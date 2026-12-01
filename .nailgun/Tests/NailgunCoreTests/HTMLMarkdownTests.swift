@@ -38,7 +38,7 @@ import Testing
 
   @Test func convertsTablesBetweenParagraphs() {
     let html = "<p>T</p><table><tr><th>A</th></tr><tr><td><b>1</b></td></tr></table><p>U</p>"
-    #expect(HTMLMarkdown.markdown(html: html) == "T\n\n| A |\n| --- |\n| **1** |\n\nU")
+    #expect(HTMLMarkdown.markdown(html: html) == "T\n\n| A     |\n| ----- |\n| **1** |\n\nU")
   }
 
   @Test func keepsLineBreaks() {
@@ -55,7 +55,7 @@ import Testing
   }
 
   @Test func fallsBackToTabSeparatedText() {
-    #expect(HTMLMarkdown.markdown(html: nil, text: "a\tb") == "| a | b |\n| --- | --- |")
+    #expect(HTMLMarkdown.markdown(html: nil, text: "a\tb") == "| a   | b   |\n| --- | --- |")
   }
 
   @Test func returnsNilForPlainText() {

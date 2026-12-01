@@ -47,4 +47,35 @@ import Testing
     #expect(frame(CGSize(width: 0, height: 10)) == nil)
     #expect(frame(CGSize(width: 10, height: 10), picker: CGRect(x: 1000, y: 300, width: 790, height: 500)) == nil)
   }
+
+  @Test func stacksTheDetailsUnderThePreview() {
+    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
+    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
+    let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
+    let stacked = PreviewPlacement.stacked(
+      preview: preview, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8
+    )
+    #expect(stacked.preview == preview)
+    #expect(stacked.details == CGRect(x: 708, y: 432, width: 200, height: 60))
+  }
+
+  @Test func movesBothUpWhenTheDetailsWouldLeaveTheScreen() {
+    let picker = CGRect(x: 0, y: 0, width: 700, height: 300)
+    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
+    let preview = CGRect(x: 708, y: 20, width: 300, height: 200)
+    let stacked = PreviewPlacement.stacked(
+      preview: preview, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8
+    )
+    #expect(stacked.details.minY == 0)
+    #expect(stacked.preview == CGRect(x: 708, y: 68, width: 300, height: 200))
+  }
+
+  @Test func centersTheDetailsWithoutPreview() {
+    let picker = CGRect(x: 0, y: 400, width: 700, height: 400)
+    let screen = CGRect(x: 0, y: 0, width: 2000, height: 1200)
+    let stacked = PreviewPlacement.stacked(
+      preview: nil, detailsSize: CGSize(width: 180, height: 40), picker: picker, screen: screen, padding: 10, gap: 8)
+    #expect(stacked.preview == nil)
+    #expect(stacked.details == CGRect(x: 708, y: 570, width: 200, height: 60))
+  }
 }

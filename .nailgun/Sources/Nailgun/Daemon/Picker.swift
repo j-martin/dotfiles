@@ -29,6 +29,8 @@ struct PickerKeyAction {
 
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
+  /// Identifies it, e.g. to `refresh` it only while it is still shown.
+  let id = UUID()
   var placeholder: String
   /// Returns the rows matching the typed query.
   var rows: (String) -> [PickerRow]
@@ -50,6 +52,8 @@ struct PickerRequest {
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
   var preview: ((PickerRow) -> PickerPreview?)? = nil
+  /// Returns details of a row, e.g. where a clip was copied from, shown in an overlay under its preview.
+  var details: ((PickerRow) -> PickerPreview?)? = nil
   /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, or
   /// tab then a fuzzy search of their names.
   var tabs: [String] = []
@@ -101,9 +105,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let previewMaxCharacters = 4000
   private let previewPadding: CGFloat = 10
   private let previewGap: CGFloat = 8
-  private let previewPanel: NSPanel
-  private let previewView = NSImageView()
-  private let previewText = NSTextField(wrappingLabelWithString: "")
+  private let previewOverlay = PickerOverlay()
+  private let detailsOverlay = PickerOverlay()
+  /// Height of the details overlay's content at most.
+  private let detailsMaxHeight: CGFloat = 160
   private let maxVisibleRows = 10
   private let rowHeight: CGFloat = 44
 
@@ -130,8 +135,6 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel = PickerPanel(
       contentRect: NSRect(x: 0, y: 0, width: 720, height: 400),
       styleMask: [.nonactivatingPanel, .titled, .fullSizeContentView], backing: .buffered, defer: true)
-    previewPanel = NSPanel(
-      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     super.init()
     panel.titleVisibility = .hidden
     panel.titlebarAppearsTransparent = true
@@ -185,8 +188,6 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     scroll.hasVerticalScroller = true
     scroll.autohidesScrollers = true
 
-    setUpPreviewPanel()
-
     tabStack.orientation = .horizontal
     tabStack.spacing = 4
     tabStack.translatesAutoresizingMaskIntoConstraints = false
@@ -221,35 +222,6 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     ])
   }
 
-  /// Sets up the overlay showing the highlighted row's preview, a child of the picker's panel so it moves with it.
-  private func setUpPreviewPanel() {
-    previewPanel.level = .modalPanel
-    previewPanel.hasShadow = true
-    previewPanel.isOpaque = false
-    previewPanel.backgroundColor = .clear
-    previewPanel.ignoresMouseEvents = true
-    previewPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-    previewPanel.appearance = NSAppearance(named: .darkAqua)
-    let background = NSVisualEffectView()
-    background.material = .hudWindow
-    background.state = .active
-    background.blendingMode = .behindWindow
-    background.wantsLayer = true
-    background.layer?.cornerRadius = 12
-    background.layer?.masksToBounds = true
-    previewPanel.contentView = background
-    previewView.imageScaling = .scaleProportionallyUpOrDown
-    previewText.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-    previewText.textColor = .labelColor
-    previewText.lineBreakMode = .byCharWrapping
-    previewText.cell?.truncatesLastVisibleLine = true
-    // Sized by frame: with constraints, the views' intrinsic size, e.g. a large image's, would resize the panel.
-    for view in [previewView, previewText] as [NSView] {
-      view.autoresizingMask = [.width, .height]
-      background.addSubview(view)
-    }
-  }
-
   /// Placeholder of the request shown, nil when the picker is closed.
   var shownPlaceholder: String? {
     return request?.placeholder
@@ -278,6 +250,26 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
     update()
+  }
+
+  /// Shows `message` above the rows of the picker of the request `id`, nil hiding it, and reads its rows again,
+  /// keeping the highlighted one, e.g. once data loaded in the background. Does nothing once that picker is closed or
+  /// replaced.
+  func refresh(id: UUID, message: String?) {
+    guard request?.id == id, !closing else {
+      return
+    }
+    request?.message = message
+    messageLabel.stringValue = message ?? ""
+    messageLabel.isHidden = message == nil
+    position()
+    let index = table.selectedRow
+    update()
+    if index > 0 && !rows.isEmpty {
+      let kept = min(index, rows.count - 1)
+      table.selectRowIndexes(IndexSet(integer: kept), byExtendingSelection: false)
+      table.scrollRowToVisible(kept)
+    }
   }
 
   private func position() {
@@ -371,69 +363,40 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     updatePreview()
   }
 
+  /// Shows the overlays of the highlighted row: its preview beside the picker, and its details under it.
   private func updatePreview() {
-    let preview =
-      queryBeforeTabSearch == nil ? request?.preview.flatMap { preview in highlighted.flatMap(preview) } : nil
+    let searching = queryBeforeTabSearch != nil
+    let preview = searching ? nil : request?.preview.flatMap { preview in highlighted.flatMap(preview) }
+    let details = searching ? nil : request?.details.flatMap { details in highlighted.flatMap(details) }
     let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
-    guard let preview, let size = previewSize(preview, screen: screen),
-      let frame = PreviewPlacement.frame(
-        picker: panel.frame, imageSize: size, screen: screen, maxImageSize: previewMaxSize, padding: previewPadding,
+    let maxWidth = PreviewPlacement.maxContentWidth(
+      picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
+    var previewFrame = preview.flatMap { preview in
+      previewOverlay.content(preview, maxWidth: maxWidth, maxHeight: previewMaxSize.height, limit: previewMaxCharacters)
+        .flatMap { size in
+          PreviewPlacement.frame(
+            picker: panel.frame, imageSize: size, screen: screen, maxImageSize: previewMaxSize,
+            padding: previewPadding, gap: previewGap)
+        }
+    }
+    var detailsFrame: CGRect?
+    if let details,
+      let size = detailsOverlay.content(
+        details, maxWidth: maxWidth, maxHeight: detailsMaxHeight, limit: previewMaxCharacters)
+    {
+      let stacked = PreviewPlacement.stacked(
+        preview: previewFrame, detailsSize: size, picker: panel.frame, screen: screen, padding: previewPadding,
         gap: previewGap)
-    else {
-      hidePreview()
-      return
+      previewFrame = stacked.preview
+      detailsFrame = stacked.details
     }
-    previewPanel.setFrame(frame, display: false)
-    let content = NSRect(origin: .zero, size: frame.size).insetBy(dx: previewPadding, dy: previewPadding)
-    previewView.frame = content
-    previewText.frame = content
-    previewPanel.display()
-    if previewPanel.parent == nil {
-      panel.addChildWindow(previewPanel, ordered: .above)
-    }
-  }
-
-  /// Returns the size of `preview`'s content, before scaling: an image's, or a text's wrapped to fit beside the picker,
-  /// cut to the overlay's height. Also shows it in its view.
-  private func previewSize(_ preview: PickerPreview, screen: NSRect) -> CGSize? {
-    switch preview {
-    case .image(let image):
-      previewView.image = image
-      previewView.isHidden = false
-      previewText.isHidden = true
-      return image.size
-    case .text(let text, let title):
-      let width = PreviewPlacement.maxContentWidth(
-        picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
-      let content = NSMutableAttributedString()
-      if let title {
-        content.append(
-          NSAttributedString(
-            string: title + "\n\n",
-            attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
-      }
-      content.append(
-        NSAttributedString(
-          string: String(text.prefix(previewMaxCharacters)),
-          attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
-          ]))
-      previewText.attributedStringValue = content
-      previewView.isHidden = true
-      previewText.isHidden = false
-      guard let cell = previewText.cell, width >= 1 else {
-        return nil
-      }
-      let fitting = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude))
-      return CGSize(width: min(width, ceil(fitting.width)), height: min(previewMaxSize.height, ceil(fitting.height)))
-    }
+    previewOverlay.show(frame: previewFrame, padding: previewPadding, parent: panel)
+    detailsOverlay.show(frame: detailsFrame, padding: previewPadding, parent: panel)
   }
 
   private func hidePreview() {
-    previewView.image = nil
-    previewText.stringValue = ""
-    panel.removeChildWindow(previewPanel)
-    previewPanel.orderOut(nil)
+    previewOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+    detailsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
   }
 
   func tableViewSelectionDidChange(_ notification: Notification) {
@@ -682,5 +645,95 @@ extension Picker {
   /// Returns `text` with its whitespace runs collapsed, cut after `limit` characters.
   static func singleLine(_ text: String, limit: Int) -> String {
     return DaemonStatus.menuTitle(text, limit: limit)
+  }
+}
+
+/// A borderless overlay beside the picker showing an image or a text, e.g. the preview of the highlighted row, a
+/// child of the picker's panel so it moves with it.
+private final class PickerOverlay {
+  private let panel = NSPanel(
+    contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+  private let imageView = NSImageView()
+  private let textField = NSTextField(wrappingLabelWithString: "")
+
+  init() {
+    panel.level = .modalPanel
+    panel.hasShadow = true
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.ignoresMouseEvents = true
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.appearance = NSAppearance(named: .darkAqua)
+    let background = NSVisualEffectView()
+    background.material = .hudWindow
+    background.state = .active
+    background.blendingMode = .behindWindow
+    background.wantsLayer = true
+    background.layer?.cornerRadius = 12
+    background.layer?.masksToBounds = true
+    panel.contentView = background
+    imageView.imageScaling = .scaleProportionallyUpOrDown
+    textField.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+    textField.textColor = .labelColor
+    textField.lineBreakMode = .byCharWrapping
+    textField.cell?.truncatesLastVisibleLine = true
+    // Sized by frame: with constraints, the views' intrinsic size, e.g. a large image's, would resize the panel.
+    for view in [imageView, textField] as [NSView] {
+      view.autoresizingMask = [.width, .height]
+      background.addSubview(view)
+    }
+  }
+
+  /// Shows `preview` in its view and returns the size of its content, before scaling: an image's, or a text's, the
+  /// first `limit` characters under its title, wrapped to `maxWidth` and cut to `maxHeight`.
+  func content(_ preview: PickerPreview, maxWidth: CGFloat, maxHeight: CGFloat, limit: Int) -> CGSize? {
+    switch preview {
+    case .image(let image):
+      imageView.image = image
+      imageView.isHidden = false
+      textField.isHidden = true
+      return image.size
+    case .text(let text, let title):
+      let content = NSMutableAttributedString()
+      if let title {
+        content.append(
+          NSAttributedString(
+            string: title + "\n\n",
+            attributes: [.font: NSFont.boldSystemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]))
+      }
+      content.append(
+        NSAttributedString(
+          string: String(text.prefix(limit)),
+          attributes: [
+            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
+          ]))
+      textField.attributedStringValue = content
+      imageView.isHidden = true
+      textField.isHidden = false
+      guard let cell = textField.cell, maxWidth >= 1 else {
+        return nil
+      }
+      let fitting = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: maxWidth, height: .greatestFiniteMagnitude))
+      return CGSize(width: min(maxWidth, ceil(fitting.width)), height: min(maxHeight, ceil(fitting.height)))
+    }
+  }
+
+  /// Shows the overlay at `frame`, its content `padding` inside, above `parent`; hides it when nil.
+  func show(frame: CGRect?, padding: CGFloat, parent: NSPanel) {
+    guard let frame else {
+      imageView.image = nil
+      textField.stringValue = ""
+      parent.removeChildWindow(panel)
+      panel.orderOut(nil)
+      return
+    }
+    panel.setFrame(frame, display: false)
+    let content = NSRect(origin: .zero, size: frame.size).insetBy(dx: padding, dy: padding)
+    imageView.frame = content
+    textField.frame = content
+    panel.display()
+    if panel.parent == nil {
+      parent.addChildWindow(panel, ordered: .above)
+    }
   }
 }

@@ -1,0 +1,26 @@
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct CSVTableTests {
+  @Test func convertsTheHTMLTableWithPlainCells() {
+    let html = """
+      <p>Intro</p><table><tr><th>Name</th><th>Note</th></tr>\
+      <tr><td><b>Café</b></td><td><a href="https://e.com">a, "b"</a></td></tr>\
+      <tr><td colspan="2">x<br>y</td></tr></table>
+      """
+    #expect(CSVTable.csv(html: html, text: nil) == "Name,Note\r\nCafé,\"a, \"\"b\"\"\"\r\n\"x\ny\",\r\n")
+  }
+
+  @Test func convertsTabSeparatedTextWithQuotedCells() {
+    #expect(CSVTable.csv(html: nil, text: "a\t\"b\nc\"\n1\t2,5\n") == "a,\"b\nc\"\r\n1,\"2,5\"\r\n")
+  }
+
+  @Test func prefersTheHTMLTable() {
+    #expect(CSVTable.csv(html: "<table><tr><td>h</td></tr></table>", text: "t1\tt2") == "h\r\n")
+  }
+
+  @Test func returnsNilWithoutATable() {
+    #expect(CSVTable.csv(html: "<p>x</p>", text: "just text") == nil)
+  }
+}
