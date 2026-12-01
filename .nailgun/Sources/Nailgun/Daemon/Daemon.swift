@@ -582,12 +582,13 @@ final class Daemon {
   /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
   /// Markdown, a pull request or a page URL as a link, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
   /// to the page it was copied from, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview,
-  /// files with their default app.
+  /// files with their default app, ⌘G checks out a pull request in a new Herdr tab.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
     let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
     let hasSource = { (row: PickerRow) in clip(row)?.canQuote ?? false }
     let hasTableRow = { (row: PickerRow) in clip(row)?.hasTable ?? false }
+    let hasPullRequest = { (row: PickerRow) in clip(row)?.pullRequest != nil }
     return [
       PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
         guard let entry = clip(row) else {
@@ -629,7 +630,38 @@ final class Daemon {
         }
         openClip(entry)
       },
+      PickerKeyAction(key: "g", modifiers: .command, applies: hasPullRequest) { row in
+        if let pullRequest = clip(row)?.pullRequest {
+          checkOut(pullRequest)
+        }
+      },
     ]
+  }
+
+  private static let herdrQueue = DispatchQueue(label: "nailgun.clipboard.herdr")
+  private static let herdr = HerdrClient { message, level in Output.log(message, level: level, logger: "clipboard") }
+
+  /// Runs `gco` on the pull request in a new tab of the Herdr space holding its clone, else a new space, then brings
+  /// Herdr forward.
+  private static func checkOut(_ pullRequest: ClipPullRequest) {
+    let home = Paths.expand("~")
+    let folder = PullRequestCheckout.startFolder(pullRequest, home: home) { FileManager.default.fileExists(atPath: $0) }
+    let argv = PullRequestCheckout.argv(pullRequest)
+    herdrQueue.async {
+      let space = HerdrFinder.findSpace(herdr.layout(), path: folder, root: nil, cwds: nil)?.space
+      let output =
+        space?.id != nil
+        ? herdr.doCommand("tab.new", arguments: ["space": space?.id, "folder": folder, "argv": argv])
+        : herdr.doCommand("space.new", arguments: ["folder": folder, "argv": argv])
+      DispatchQueue.main.async {
+        guard output != nil else {
+          Alert.show("Herdr: could not check out \(pullRequest.reference), see logs")
+          return
+        }
+        NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
+        Alert.show("Checking out \(pullRequest.reference) in Herdr")
+      }
+    }
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
@@ -711,6 +743,9 @@ final class Daemon {
     }
     if entry.hasTable {
       hints.append("⌘T pastes as CSV")
+    }
+    if entry.pullRequest != nil {
+      hints.append("⌘G checks out in Herdr")
     }
     if entry.canQuote {
       hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
