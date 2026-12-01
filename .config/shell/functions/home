@@ -110,7 +110,7 @@ __home_commit_file() {
 # (synchronous, `synchronous: true`), then asks to commit, edit the file with `$EDITOR` (asking again after) or
 # cancel, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit, skipping the push hooks a TODO
 # need not pass, when it is the only one ahead of origin after a fetch, else warns. Last, offers to start the dotfiles
-# agent (`da`) on it.
+# agent (`_agent_home`) on it.
 _home_todo_add() {
   local task="$*"
   local type component subject file slug mode action synchronous=false
@@ -206,7 +206,7 @@ __home_todo_push() {
   fi
 }
 
-# Asks whether to start the dotfiles agent (`da`, `_agent_home`) on the TODO `file`, relative to the home dir, now:
+# Asks whether to start the dotfiles agent (`_agent_home`) on the TODO `file`, relative to the home dir, now:
 # in a new Herdr tab when in Herdr, else here.
 __home_todo_offer_agent() {
   local file="$1" answer
