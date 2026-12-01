@@ -219,3 +219,4 @@ When multiple valid approaches exist, choose based on:
   - Wait: `hc wait --children any` (next one with news) or `hc wait --children all`. Never poll with `sleep`.
   - Read results: `hc read <name>`. Follow up: `hc send <name> "<text>"`.
   - Use `--rm` for one-shot workers and `--outlive-parent` only when it must survive the parent.
+  - An interactive `claude` never exits by itself, so `--rm` does not close it: once a child's final report is read, close it with `hc kill <name>` then `hc rm <name>`, unless it asked a question or the user is talking to it.
