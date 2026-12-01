@@ -305,3 +305,49 @@ import Yams
         == "[Comment by @jm on T (o/r#42)](https://github.com/o/r/pull/42#issuecomment-1)")
   }
 }
+
+@Suite struct ClipCommitTests {
+  private let date = Date(timeIntervalSince1970: 0)
+  private let sha = "0123456789abcdef0123456789abcdef01234567"
+
+  @Test func recognizesCopiedSHAs() {
+    #expect(ClipCommit.sha(in: " 0123abc\n") == "0123abc")
+    #expect(ClipCommit.sha(in: sha) == sha)
+    #expect(ClipCommit.sha(in: "0123ab") == nil)
+    #expect(ClipCommit.sha(in: "0123abg") == nil)
+    #expect(ClipCommit.sha(in: "fix 0123abc") == nil)
+  }
+
+  @Test func turnsGitHubRemotesIntoTheirRepository() {
+    #expect(ClipCommit.gitHubRepository(remote: "git@github.com:nestoca/catalog.git") == "nestoca/catalog")
+    #expect(ClipCommit.gitHubRepository(remote: "https://github.com/nestoca/catalog") == "nestoca/catalog")
+    #expect(ClipCommit.gitHubRepository(remote: "ssh://git@github.com/nestoca/catalog.git\n") == "nestoca/catalog")
+    #expect(ClipCommit.gitHubRepository(remote: "git@gitlab.com:o/r.git") == nil)
+  }
+
+  @Test func readsTheCommitOfGitLog() {
+    let log = "\(sha)\u{0}Fix the thing\u{0}J-M\u{0}2026-11-30T10:00:00-07:00\n"
+    let commit = ClipCommit(log: log, remote: "git@github.com:o/r.git")
+    #expect(
+      commit
+        == ClipCommit(
+          sha: sha, subject: "Fix the thing", author: "J-M", date: "2026-11-30T10:00:00-07:00", repository: "o/r"))
+    #expect(commit?.url == "https://github.com/o/r/commit/\(sha)")
+    #expect(commit?.reference == "o/r@0123456")
+    #expect(ClipCommit(log: "", remote: nil) == nil)
+  }
+
+  @Test func linksTheCommitInMarkdown() {
+    let commit = ClipCommit(sha: sha, subject: "Fix [it]", author: "J-M", date: nil, repository: "o/r")
+    #expect(ClipMarkdown.commitLink(commit) == "[Fix \\[it\\] (o/r@0123456)](https://github.com/o/r/commit/\(sha))")
+  }
+
+  @Test func offersTheLinkOfACommitOfAGitHubRepository() {
+    let commit = ClipCommit(sha: sha, subject: "Fix", author: "J-M", date: nil, repository: "o/r")
+    let entry = ClipboardEntry(text: "0123456", date: date, commit: commit)
+    #expect(ClipOptions.options(for: entry, html: nil).map(\.title) == ["⌘M pastes as Markdown link"])
+    var local = commit
+    local.repository = nil
+    #expect(ClipOptions.options(for: ClipboardEntry(text: "0123456", date: date, commit: local), html: nil) == [])
+  }
+}

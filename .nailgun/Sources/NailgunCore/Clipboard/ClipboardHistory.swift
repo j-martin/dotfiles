@@ -61,10 +61,13 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var pullRequest: ClipPullRequest?
   /// The pull request comment the copied URL links to.
   public var comment: ClipComment?
+  /// The git commit the copied SHA names.
+  public var commit: ClipCommit?
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
-    html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil
+    html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil,
+    commit: ClipCommit? = nil
   ) {
     self.text = text
     self.date = date
@@ -76,13 +79,14 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.source = source
     self.pullRequest = pullRequest
     self.comment = comment
+    self.commit = commit
   }
 
   /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
   public var searchText: String {
     let parts = [
       text, pullRequest.map { $0.title + " " + $0.reference }, source?.title,
-      comment.map { "@" + $0.author + " " + $0.body.prefix(200) },
+      comment.map { "@" + $0.author + " " + $0.body.prefix(200) }, commit.map { $0.subject + " " + $0.reference },
     ]
     return parts.compactMap { $0 }.joined(separator: " ")
   }
@@ -158,12 +162,12 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   /// Whether it knows where it was copied from or what it refers to, its page or pull request.
-  public var hasMetadata: Bool { source != nil || pullRequest != nil || comment != nil }
+  public var hasMetadata: Bool { source != nil || pullRequest != nil || comment != nil || commit != nil }
 
   /// Whether `other` holds the same copy with the same page and pull request, whenever it was made.
   public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
     return hasSameContent(as: other) && source == other.source
-      && pullRequest?.reference == other.pullRequest?.reference
+      && pullRequest?.reference == other.pullRequest?.reference && commit?.reference == other.commit?.reference
   }
 
   /// Returns the entry of copied `files`, described by their names.
@@ -183,7 +187,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html, source, pullRequest, comment
+    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit
   }
 
   public init(from decoder: Decoder) throws {
@@ -198,6 +202,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     source = try container.decodeIfPresent(ClipSource.self, forKey: .source)
     pullRequest = try container.decodeIfPresent(ClipPullRequest.self, forKey: .pullRequest)
     comment = try container.decodeIfPresent(ClipComment.self, forKey: .comment)
+    commit = try container.decodeIfPresent(ClipCommit.self, forKey: .commit)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -214,6 +219,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(source, forKey: .source)
     try container.encodeIfPresent(pullRequest, forKey: .pullRequest)
     try container.encodeIfPresent(comment, forKey: .comment)
+    try container.encodeIfPresent(commit, forKey: .commit)
   }
 }
 

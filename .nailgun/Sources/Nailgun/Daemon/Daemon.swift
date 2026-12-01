@@ -593,7 +593,9 @@ final class Daemon {
         guard let entry = clip(row) else {
           return
         }
-        if let comment = entry.comment {
+        if let commit = entry.commit, let link = ClipMarkdown.commitLink(commit) {
+          pasteText(link)
+        } else if let comment = entry.comment {
           pasteText(ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text))
         } else if let pullRequest = entry.pullRequest {
           pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
@@ -663,14 +665,18 @@ final class Daemon {
   ) -> PickerRow {
     let app = Self.appName(of: entry)
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
-    let pullRequest = entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
+    let reference =
+      entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
+      ?? entry.commit.map { "\($0.reference) · \($0.author)" }
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
-      entry.kind.label, Self.clipShortcut(entry), pullRequest,
+      entry.kind.label, Self.clipShortcut(entry), reference,
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
-    let shown = entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.text
+    let shown =
+      entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.commit?.subject
+      ?? entry.text
     let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
@@ -700,7 +706,7 @@ final class Daemon {
     case .pullRequest: hints.append("⌘M pastes as Markdown link")
     case .image: hints.append("⌘O opens in Preview")
     case .files: hints.append("⌘O opens")
-    case .text where entry.isPageURL: hints.append("⌘M pastes as Markdown link")
+    case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
     case .text: break
     }
     if entry.hasTable {
