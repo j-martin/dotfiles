@@ -373,7 +373,8 @@ public struct ClipOption: Equatable, Sendable {
 /// The ways to paste a clip, shown under its preview, matching the shortcuts of the clipboard picker.
 public enum ClipOptions {
   /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
-  /// for a pull request or a page URL, else as Markdown for a rich text or a table, ⌘T as CSV for a table, and ⌘L
+  /// for a pull request or a page URL, as a ```console block for a terminal's text, else as Markdown for a rich text or
+  /// a table, ⌘T as CSV for a table, and ⌘L
   /// quoted under the link to its page. Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
     guard entry.isText, !entry.redacted else {
@@ -394,6 +395,8 @@ public enum ClipOptions {
           title: "⌘M pastes as Markdown link", text: ClipMarkdown.pullRequestLink(pullRequest, url: entry.text)))
     } else if entry.isPageURL, let source = entry.source {
       options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.pageLink(source)))
+    } else if TerminalLog.isTerminal(entry), let console = TerminalLog.markdown(entry.text) {
+      options.append(ClipOption(title: "⌘M pastes as a console block", text: console))
     } else if let converted = markdown ?? MarkdownTable.markdown(tsv: entry.text) {
       options.append(ClipOption(title: "⌘M pastes as Markdown", text: converted))
     }
