@@ -4,7 +4,7 @@ import NailgunCore
 
 /// Brave: Slack tab shortcuts, the sign in button, the active tab
 /// opened in other browsers or copied as a Markdown link, and tabs that only work elsewhere moved to Google Chrome or
-/// the Google Meet app.
+/// the Google Meet app. The GitHub pages visited are added to the clipboard history, below its latest entry.
 final class BraveModule: Module {
   static let name = "brave"
   static let appName = "Brave Browser"
@@ -14,6 +14,8 @@ final class BraveModule: Module {
   private var mover: Debouncer?
   private var watcher: WindowWatcher?
   private var moving = false
+  private var linkRecorder: Debouncer?
+  private var tabLinks = TabLinks(prefixes: [])
 
   required init(context: ModuleContext) {
     self.context = context
@@ -46,7 +48,11 @@ final class BraveModule: Module {
     }
 
     mover = Debouncer(delay: { [weak self] in self?.moveDelay ?? 0.5 }, action: { [weak self] in self?.moveTabs() })
-    watcher = WindowWatcher(bundleID: Self.bundleID, firesOnCreate: true) { [weak self] in self?.mover?.start() }
+    linkRecorder = Debouncer(delay: { 1 }, action: { [weak self] in self?.recordActiveTabLink() })
+    watcher = WindowWatcher(bundleID: Self.bundleID, firesOnCreate: true) { [weak self] in
+      self?.mover?.start()
+      self?.linkRecorder?.start()
+    }
     watcher?.start(appEvents: context.appEvents)
   }
 
@@ -209,6 +215,26 @@ final class BraveModule: Module {
     let link = Markdown.link(title: tab.title, url: tab.url)
     Pasteboard.write(link, record: true)
     Alert.show("Copied " + link)
+  }
+
+  // MARK: Clipboard links
+
+  /// Adds the URL of the active tab to the clipboard history, below its latest entry so ⌘V still pastes what was
+  /// copied, when it starts with one of `braveClipboardUrlPrefixes` and was not the active tab's URL last time.
+  func recordActiveTabLink() {
+    tabLinks.prefixes = list("braveClipboardUrlPrefixes", default: ["https://github.com/"])
+    BrowserSupport.queue.async {
+      let tab = BrowserSupport.activeTab(appName: Self.appName, bundleID: Self.bundleID)
+      DispatchQueue.main.async {
+        guard let tab, self.tabLinks.accept(tab.url) else {
+          return
+        }
+        Output.log("Adding the visited page to the clipboard history: " + tab.url, level: "debug", logger: Self.name)
+        self.context.clipboard.recordBelowLatest(
+          ClipboardEntry(
+            text: tab.url, date: Date(), app: Self.bundleID, source: ClipSource(title: tab.title, url: tab.url)))
+      }
+    }
   }
 
   // MARK: Moving tabs

@@ -98,7 +98,8 @@ final class Daemon {
     self.monitor = monitor
     registerActions()
     let context = ModuleContext(
-      automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts())
+      automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts(),
+      clipboard: clipboard)
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard)
     clipboard.onRecordText = { enricher.enrich($0) }
     clipboardEnricher = enricher

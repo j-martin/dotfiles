@@ -311,6 +311,27 @@ public struct ClipboardHistory: Equatable, Sendable {
     return true
   }
 
+  /// Records `entry` second, below the latest entry, so the one ⌘V pastes stays first, e.g. a page visited rather than
+  /// copied. Removes the older entries like `record`, and does nothing when the latest entry holds the same copy.
+  /// Returns whether the history changed.
+  @discardableResult
+  public mutating func recordBelowLatest(_ entry: ClipboardEntry) -> Bool {
+    if size <= 0 || entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      return false
+    }
+    if let latest = entries.first, latest.hasSameContent(as: entry) {
+      return false
+    }
+    let latest = entries.first
+    entries.removeAll {
+      $0 != latest && $0.hasSameContent(as: entry) && (!$0.hasMetadata || $0.hasSameMetadata(as: entry))
+    }
+    entries.insert(entry, at: min(1, entries.count))
+    dropPastSize()
+    prune(now: entry.date)
+    return true
+  }
+
   /// Removes the oldest entries past `size`, the email addresses being kept and not counted.
   private mutating func dropPastSize() {
     var kept = 0
