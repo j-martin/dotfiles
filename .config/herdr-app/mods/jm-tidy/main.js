@@ -15,7 +15,7 @@
 // `sortPlan`) there: a whole tab together when none of it stays, else as a new tab; new spaces
 // are made for folders no space holds, and emptied spaces are closed.
 // "Close idle shells" shows each zsh or bash pane at its prompt in turn (see `idleShells`) and asks
-// to close it, keep it, or stop; then focus goes back where it was.
+// to close it, close it and all the rest, keep it, or stop; then focus goes back where it was.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -29,7 +29,7 @@ const WAIT_MS = 5000;
 
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string }} Target
- * @typedef {{ kind: "close" | "keep" | "stop" }} Answer
+ * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
  * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "shells" } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
@@ -219,6 +219,35 @@ const closePane = (pane) => {
 };
 
 /**
+ * Closes panes at once: a space whose panes are all among them closes whole, so no close waits on
+ * `panes()` catching up with the one before. Returns how many panes it closed.
+ * @param {any[]} list
+ * @returns {number}
+ */
+const closePanes = (list) => {
+  const all = panes();
+  const closing = new Set(list.map((p) => p.pane));
+  let closed = 0;
+  for (const space of spaces()) {
+    const tabs = new Set(space.tabs.map((t) => t.id));
+    const own = all.filter((p) => tabs.has(p.tab));
+    const hit = own.filter((p) => closing.has(p.pane));
+    if (!hit.length) {
+      continue;
+    }
+    if (hit.length === own.length) {
+      run("space.close", { id: space.id, confirmed: true });
+    } else {
+      for (const p of hit) {
+        run("pane.close", { pane: p.pane });
+      }
+    }
+    closed += hit.length;
+  }
+  return closed;
+};
+
+/**
  * Shows a pane: its space, its tab, then focuses it.
  * @param {any} pane
  */
@@ -371,7 +400,9 @@ export default class Move extends View {
    */
   rows() {
     if (this.review) {
-      return /** @type {Row[]} */ ([{ kind: "close" }, { kind: "keep" }, { kind: "stop" }]).filter((r) => matches(r.kind, this.filter));
+      return /** @type {Row[]} */ ([{ kind: "close" }, ...(this.review.queue.length ? [{ kind: "all" }] : []), { kind: "keep" }, { kind: "stop" }]).filter((r) =>
+        matches(r.kind === "all" ? "close all" : r.kind, this.filter),
+      );
     }
     if (!this.source) {
       return [];
@@ -440,9 +471,13 @@ export default class Move extends View {
       this.nextShell(cx);
       return;
     }
-    if (row.kind === "close" || row.kind === "keep" || row.kind === "stop") {
+    if (row.kind === "close" || row.kind === "all" || row.kind === "keep" || row.kind === "stop") {
       const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
-      if (row.kind === "stop") {
+      if (row.kind === "all") {
+        const rest = new Set([review.current?.terminal, ...review.queue]);
+        review.queue = [];
+        review.closed += closePanes(panes().filter((p) => p.terminal && rest.has(p.terminal) && p.program?.shell));
+      } else if (row.kind === "stop") {
         review.queue = [];
       } else if (row.kind === "close" && panes().some((p) => p.pane === review.current?.pane)) {
         closePane(review.current);
@@ -530,6 +565,8 @@ export default class Move extends View {
           return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
         case "close":
           return ["Close it", ""];
+        case "all":
+          return ["Close all", `this and the ${this.review?.queue.length ?? 0} other idle shell(s)`];
         case "keep":
           return ["Keep it", ""];
         case "stop":
