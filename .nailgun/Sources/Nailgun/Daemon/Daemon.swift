@@ -581,7 +581,7 @@ final class Daemon {
   }
 
   /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
-  /// Markdown, a pull request or a page URL as a link, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
+  /// Markdown, a pull request or a page URL as a link, a terminal's text as a ```console block, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
   /// to the page it was copied from, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview,
   /// files with their default app, ⌘G checks out a pull request in a new Herdr tab.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
@@ -603,6 +603,8 @@ final class Daemon {
           pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
         } else if entry.isPageURL, let source = entry.source {
           pasteText(ClipMarkdown.pageLink(source))
+        } else if TerminalLog.isTerminal(entry), let console = TerminalLog.markdown(entry.text) {
+          pasteText(console)
         } else {
           pasteAsMarkdown(entry)
         }
@@ -740,6 +742,7 @@ final class Daemon {
     case .image: hints.append("⌘O opens in Preview")
     case .files: hints.append("⌘O opens")
     case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
+    case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a console block")
     case .text: break
     }
     if entry.hasTable {
