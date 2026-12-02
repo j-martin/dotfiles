@@ -35,11 +35,21 @@ import Testing
     #expect(SelectionActions.lines(of: "a\r\n\nb\rc\n") == ["a", "b", "c"])
   }
 
-  @Test func clicksNotificationsLowerOnANotchScreen() {
-    let flat = CGRect(x: 0, y: 0, width: 1728, height: 1117)
-    let notch = CGRect(x: 0, y: 0, width: 1728, height: 1125)
-    #expect(NotificationClick.point(in: flat, offsetX: 120, offsetY: 70) == CGPoint(x: 1608, y: 70))
-    #expect(NotificationClick.point(in: notch, offsetX: 120, offsetY: 70) == CGPoint(x: 1608, y: 110))
+  @Test func picksTheFirstNotificationAloneBeforeAStack() {
+    let subroles = [nil, "AXHostingView", "AXNotificationCenterBannerStack", "AXNotificationCenterBanner"]
+    #expect(NotificationClick.latest(subroles) == 3)
+    #expect(NotificationClick.latest([nil, "AXNotificationCenterAlertStack"]) == 1)
+    #expect(NotificationClick.latest([nil, "AXHostingView"]) == nil)
+  }
+
+  @Test func opensWithPressAndClosesWithTheCloseAction() {
+    let actions = [
+      "AXPress", "Name:Show Details\nTarget:0x0\nSelector:(null)", "Name:Close\nTarget:0x0\nSelector:(null)",
+    ]
+    #expect(NotificationClick.action(.open, in: actions) == "AXPress")
+    #expect(NotificationClick.action(.close, in: actions) == "Name:Close\nTarget:0x0\nSelector:(null)")
+    #expect(NotificationClick.action(.close, in: ["AXPress", "Name:Clear All"]) == "Name:Clear All")
+    #expect(NotificationClick.action(.close, in: ["AXPress"]) == nil)
   }
 
   @Test func buildsAnActivityEventLine() throws {

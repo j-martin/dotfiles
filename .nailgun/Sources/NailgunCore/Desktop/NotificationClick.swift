@@ -1,18 +1,40 @@
-import CoreGraphics
-
-/// Where to click the notifications.
+/// Picks the latest notification of Notification Center's Accessibility tree, and its action to open or close it.
 public enum NotificationClick {
-  /// Height of the screen of the laptops with a notch, whose notifications sit lower.
-  public static let notchScreenHeight: CGFloat = 1125
+  /// Bundle identifier of the Notification Center process showing the notifications.
+  public static let bundleID = "com.apple.notificationcenterui"
 
-  /// Offsets from the right and top edge of the latest notification.
-  public static let open = (x: CGFloat(120), y: CGFloat(70))
-  public static let close = (x: CGFloat(355), y: CGFloat(50))
+  /// What to do to the notification.
+  public enum Action: Sendable {
+    case open, close
+  }
 
-  /// Returns the point to click, `offsetX` from the right edge of the primary screen `frame` and `offsetY` from its
-  /// top, lower on a screen with a notch.
-  public static func point(in frame: CGRect, offsetX: CGFloat, offsetY: CGFloat) -> CGPoint {
-    let notch: CGFloat = frame.height == notchScreenHeight ? 40 : 0
-    return CGPoint(x: frame.width - offsetX, y: offsetY + notch)
+  /// Subroles of a notification, a banner or an alert, alone.
+  private static let notificationSubroles: Set<String> = ["AXNotificationCenterBanner", "AXNotificationCenterAlert"]
+  /// Subroles of the notifications of one app stacked together.
+  private static let stackSubroles: Set<String> = [
+    "AXNotificationCenterBannerStack", "AXNotificationCenterAlertStack",
+  ]
+  /// Names of the custom actions closing a notification, or the notifications of a stack.
+  private static let closeNames: Set<String> = ["Close", "Clear All"]
+
+  /// Returns the index in `subroles`, in the tree's depth-first order, of the latest notification: the first one alone,
+  /// else the first stack, nil without any.
+  public static func latest(_ subroles: [String?]) -> Int? {
+    return subroles.firstIndex { $0.map(notificationSubroles.contains) == true }
+      ?? subroles.firstIndex { $0.map(stackSubroles.contains) == true }
+  }
+
+  /// Returns the one of a notification's Accessibility `actions` to perform: `AXPress` to open it, the custom `Close`
+  /// (`Name:Close` then its target) or `Clear All` action to close it, nil when it has none.
+  public static func action(_ action: Action, in actions: [String]) -> String? {
+    switch action {
+    case .open:
+      return actions.first { $0 == "AXPress" }
+    case .close:
+      return actions.first { name in
+        let first = name.split(separator: "\n").first.map(String.init) ?? name
+        return first.hasPrefix("Name:") && closeNames.contains(String(first.dropFirst("Name:".count)))
+      }
+    }
   }
 }

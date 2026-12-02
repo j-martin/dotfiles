@@ -49,7 +49,7 @@ global:
   - key: b
     shift: true
     action: notificationCenter.close
-    description: Notification - Action
+    description: Notification - Close
   - key: c
     app: Google Calendar
   - key: d
