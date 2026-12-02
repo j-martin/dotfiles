@@ -29,6 +29,7 @@ alias ghsm='gh stack modify'
 alias ghsr='gh stack rebase'
 alias ghsp='gh stack push'
 alias ghss='gh stack submit'
+alias ghsso='gh stack submit --open'
 alias ghsa='_git_stack_add_from_last_commit'
 alias ghsab='_git_stack_add_pick_branch'
 
