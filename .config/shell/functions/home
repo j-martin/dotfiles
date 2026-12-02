@@ -115,9 +115,9 @@ __home_commit_file() {
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
-# (synchronous, `synchronous: true`), then asks to save, edit the file with `$EDITOR` (asking again after) or
-# cancel. It is not committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. Last,
-# offers to start the dotfiles agent (`_agent_home`) on it.
+# (synchronous, `synchronous: true`), then asks to save, save and start the dotfiles agent (`_agent_home`) on it, in
+# a new Herdr tab when in Herdr, edit the file with `$EDITOR` (asking again after) or cancel. It is not committed:
+# `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`.
 _home_todo_add() {
   local task="$*"
   local type file slug mode action synchronous=false
@@ -160,9 +160,10 @@ _home_todo_add() {
     printf -- '---\n\n- [ ] %s\n' "${task}"
   } > "$HOME/${file}" || return 1
   while true; do
-    action="$(printf '%s\n' 'Save' 'Edit' 'Cancel' | __fzf --no-sort --prompt "${file##*/}> ")"
+    action="$(printf '%s\n' 'Save' 'Save and start the agent' 'Edit' 'Cancel' \
+      | __fzf --no-sort --prompt "${file##*/}> ")"
     case "${action}" in
-      Save) break ;;
+      Save*) break ;;
       Edit)
         "${EDITOR:-vi}" "$HOME/${file}" || return 1
         task="$(sed -n 's/^- \[ \] //p' "$HOME/${file}" | head -n 1)"
@@ -175,18 +176,9 @@ _home_todo_add() {
     esac
   done
   _info "Added ${file}: ${task}, committed by the next \`hsync\`"
-  __home_todo_offer_agent "${file}"
-}
-
-# Asks whether to start the dotfiles agent (`_agent_home`) on the TODO `file`, relative to the home dir, now:
-# in a new Herdr tab when in Herdr, else here.
-__home_todo_offer_agent() {
-  local file="$1" answer
-  answer="$(printf '%s\n' 'Later' 'Start the agent on it now' | __fzf --no-sort --prompt 'Run> ')"
-  if [[ "${answer}" != 'Start the agent on it now' ]]; then
-    return 0
+  if [[ "${action}" == 'Save and start the agent' ]]; then
+    _agent_home "do: ~/${file}"
   fi
-  _agent_home "do: ~/${file}"
 }
 
 _home_submodule_update() {
