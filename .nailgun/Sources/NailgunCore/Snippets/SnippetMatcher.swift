@@ -6,26 +6,34 @@ public struct SnippetValues: Sendable {
   public var date: String
   /// Replaces `{time:short}`.
   public var time: String
-  /// Replaces `{clipboard}`, and `{clipboard:quote}` as a Markdown quote.
+  /// Replaces `{clipboard}`, `{clipboard:quote}` as a Markdown quote, and `{clipboard:link}` as a link to it without
+  /// `clipboardLink`.
   public var clipboard: String
   /// The text clips of the clipboard history, the latest first: `{clipboard:1}` is the first, `{clipboard:2}` the next.
   public var clips: [String]
+  /// Replaces `{clipboard:link}`: the Markdown link of the clipboard from its metadata, as ⌘M pastes it in the
+  /// clipboard picker, nil when unknown, then `[{cursor}](clipboard)`.
+  public var clipboardLink: String?
 
-  public init(date: String, time: String, clipboard: String, clips: [String] = []) {
+  public init(date: String, time: String, clipboard: String, clips: [String] = [], clipboardLink: String? = nil) {
     self.date = date
     self.time = time
     self.clipboard = clipboard
     self.clips = clips
+    self.clipboardLink = clipboardLink
   }
 
   /// Returns the values for `now`, e.g. `2026-11-28` and `14:30`.
-  public static func current(now: Date = Date(), clipboard: String, clips: [String] = []) -> SnippetValues {
+  public static func current(
+    now: Date = Date(), clipboard: String, clips: [String] = [], clipboardLink: String? = nil
+  ) -> SnippetValues {
     let date = DateFormatter()
     date.dateFormat = "yyyy-MM-dd"
     let time = DateFormatter()
     time.dateFormat = "HH:mm"
     return SnippetValues(
-      date: date.string(from: now), time: time.string(from: now), clipboard: clipboard, clips: clips)
+      date: date.string(from: now), time: time.string(from: now), clipboard: clipboard, clips: clips,
+      clipboardLink: clipboardLink)
   }
 }
 
@@ -354,6 +362,7 @@ public enum SnippetMatcher {
       "{time:short}": values.time,
       "{clipboard}": values.clipboard,
       "{clipboard:quote}": markdownQuote(values.clipboard),
+      "{clipboard:link}": values.clipboardLink ?? "[{cursor}](\(values.clipboard))",
     ]
     var rendered = text.replacing(placeholderPattern) { match in
       let placeholder = String(match.output)
