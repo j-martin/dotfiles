@@ -212,10 +212,18 @@ const SHELLS = new Set(["zsh", "bash"]);
 
 /**
  * The terminal panes sitting at a zsh or bash prompt, nothing else running in the foreground, in space then tab order.
- * @template {{ tab: string, terminal?: string | null, program?: { name: string, shell: boolean } | null }} P
+ * A shell sharing its tab with only one agent is left out: it is the agent's companion shell, e.g. from `hrun`.
+ * @template {{ tab: string, terminal?: string | null, program?: { name: string, shell: boolean, agent?: boolean } | null }} P
  * @param {Space[]} all
  * @param {P[]} panes
  * @returns {P[]}
  */
 export const idleShells = (all, panes) =>
-  all.flatMap((s) => s.tabs).flatMap((t) => panes.filter((p) => p.tab === t.id && p.terminal && p.program?.shell && SHELLS.has(p.program.name)));
+  all
+    .flatMap((s) => s.tabs)
+    .flatMap((t) => {
+      const terminals = panes.filter((p) => p.tab === t.id && p.terminal);
+      const shells = terminals.filter((p) => p.program?.shell && SHELLS.has(p.program.name));
+      const companion = terminals.length === 2 && shells.length === 1 && terminals.some((p) => p.program?.agent);
+      return companion ? [] : shells;
+    });
