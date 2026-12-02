@@ -338,6 +338,11 @@ public struct ClipboardHistory: Equatable, Sendable {
     return true
   }
 
+  /// Whether an entry, not redacted, holds `text`.
+  public func contains(text: String) -> Bool {
+    return entries.contains { $0.text == text && !$0.redacted }
+  }
+
   /// Records `entry` second, below the latest entry, so the one ⌘V pastes stays first, e.g. a page visited rather than
   /// copied. Removes the older entries like `record`, and does nothing when the latest entry holds the same copy.
   /// Returns whether the history changed.

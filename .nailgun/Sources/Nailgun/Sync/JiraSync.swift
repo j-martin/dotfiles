@@ -22,6 +22,8 @@ import NailgunCore
 enum JiraSync {
   static let usage = """
     Usage: nailgun sync jira [options]
+      -clipboard
+        \tprint the URLs of the matching issues for the clipboard history (see ScheduleOutput.clipboardLine)
       -dry-run
         \tprint the changes without applying them
       -jql string
@@ -48,11 +50,13 @@ enum JiraSync {
     }
     let options: Options
     do {
-      options = try Options(arguments, boolean: ["dry-run"])
+      options = try Options(arguments, boolean: ["dry-run", "clipboard"])
     } catch {
       fail("\(error)\n\(usage)", code: 2)
     }
-    if let unknown = Set(options.values.keys).union(options.flags).subtracting(["list", "jql", "dry-run"]).first {
+    if let unknown = Set(options.values.keys).union(options.flags).subtracting(["list", "jql", "dry-run", "clipboard"])
+      .first
+    {
       fail("flag provided but not defined: -\(unknown)\n\(usage)", code: 2)
     }
     return options
@@ -110,6 +114,12 @@ enum JiraSync {
       }
     }
 
+    if options.flag("clipboard") {
+      for issue in issues {
+        let url = JiraReminders.issueURL(baseURL: client.baseURL, key: issue.key)
+        print(ScheduleOutput.clipboardLine(url: url, title: "\(issue.key) \(issue.summary)"))
+      }
+    }
     let plan = JiraReminders.plan(baseURL: client.baseURL, issues: issues, reminders: reminders)
     for created in plan.create {
       logLine("create: \(created.url) \(created.title)")

@@ -4,7 +4,8 @@ import NailgunCore
 /// Runs `nailgun` subcommands periodically:
 ///
 /// - `nailgun sync github-reviews` and `nailgun sync jira`, every 5 minutes, logged as `githubReviews` and
-///   `jiraTickets`. The first one ignores the repositories of the `githubIgnoredRepositories` setting, e.g. in
+///   `jiraTickets`, the URLs of the pull requests and issues they find added to the clipboard history when missing,
+///   below its latest entry so the clipboard is left alone. The first one ignores the repositories of the `githubIgnoredRepositories` setting, e.g. in
 ///   `~/.private/nailgun.yaml`.
 /// - `nailgun snippets generate`, every 12 hours, logged as `snippetsGenerator`, and at start when the output
 ///   directory has no YAML files.
@@ -110,7 +111,9 @@ extension SchedulesModule {
           return
         }
         self.running = false
-        let output = ScheduleOutput.trimmed(result.output)
+        let (links, rest) = ScheduleOutput.links(in: result.output)
+        let output = ScheduleOutput.trimmed(rest)
+        self.context.clipboard.recordBelowLatestIfMissing(links)
         if result.status != 0 {
           let reason = result.timedOut ? "timed out after \(Int(self.timeout)) seconds, " : ""
           self.context.log("Sync failed (\(reason)\(result.status)): \(output)", level: "error", logger: self.logger)

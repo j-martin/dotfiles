@@ -2,9 +2,45 @@ import Foundation
 
 /// Pure parts of the schedules running `nailgun` subcommands.
 public enum ScheduleOutput {
-  /// Returns the arguments of `nailgun sync <subcommand>` for the Reminders `list`, without `-list` when empty.
+  /// Starts the lines of a sync's output naming a link to add to the clipboard history, see `clipboardLine`.
+  static let clipboardMarker = "clipboard-url"
+
+  /// A link a sync found, e.g. a Jira issue or a pull request, to add to the clipboard history.
+  public struct Link: Equatable, Sendable {
+    public var url: String
+    public var title: String
+
+    public init(url: String, title: String) {
+      self.url = url
+      self.title = title
+    }
+  }
+
+  /// Returns the arguments of `nailgun sync <subcommand>` for the Reminders `list`, without `-list` when empty, with
+  /// `-clipboard` so it prints the links it finds for the clipboard history.
   public static func syncArguments(_ subcommand: String, list: String) -> [String] {
-    return ["sync", subcommand] + (list.isEmpty ? [] : ["-list", list])
+    return ["sync", subcommand, "-clipboard"] + (list.isEmpty ? [] : ["-list", list])
+  }
+
+  /// Returns the line a sync run with `-clipboard` prints for a link it found, its tabs and line breaks as spaces.
+  public static func clipboardLine(url: String, title: String) -> String {
+    let clean = { (text: String) in text.replacing(/[\t\r\n]+/, with: " ") }
+    return [clipboardMarker, clean(url), clean(title)].joined(separator: "\t")
+  }
+
+  /// Splits a sync's `output` into the links of its `clipboardLine`s, in order, and the rest, logged.
+  public static func links(in output: String) -> (links: [Link], rest: String) {
+    var links: [Link] = []
+    var rest: [Substring] = []
+    for line in output.split(separator: "\n", omittingEmptySubsequences: false) {
+      let fields = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+      if fields.count == 3, fields[0] == clipboardMarker, !fields[1].isEmpty {
+        links.append(Link(url: String(fields[1]), title: String(fields[2])))
+      } else {
+        rest.append(line)
+      }
+    }
+    return (links, rest.joined(separator: "\n"))
   }
 
   /// Returns `output` without its trailing whitespace, for the logs.

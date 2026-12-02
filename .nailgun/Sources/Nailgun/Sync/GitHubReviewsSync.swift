@@ -15,7 +15,8 @@ import NailgunCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {
-  /// Runs the sync with `arguments`, `-list`, `-query` and `-dry-run`, exiting 1 on failure.
+  /// Runs the sync with `arguments`, `-list`, `-query`, `-dry-run` and `-clipboard`, printing the URLs of the pull
+  /// requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on failure.
   static func run(_ arguments: [String]) {
     do {
       try sync(arguments)
@@ -27,7 +28,7 @@ enum GitHubReviewsSync {
 
   /// Searches the pull requests to review, plans the Reminders changes and applies them unless `-dry-run` is set.
   static func sync(_ arguments: [String]) throws {
-    let options = try Options(arguments, boolean: ["dry-run"])
+    let options = try Options(arguments, boolean: ["dry-run", "clipboard"])
     let list = options.value("list")
     let query = options.value("query", default: GitHubReviews.defaultQuery)
 
@@ -50,6 +51,11 @@ enum GitHubReviewsSync {
       throw SyncFailure(message: "failed to read reminders: \(error)")
     }
 
+    if options.flag("clipboard") {
+      for pullRequest in requested {
+        print(ScheduleOutput.clipboardLine(url: pullRequest.url, title: pullRequest.title))
+      }
+    }
     var changes = GitHubReviews.plan(requested: requested, reminders: reminders)
     changes.list = list
 
