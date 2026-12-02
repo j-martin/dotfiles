@@ -53,4 +53,15 @@ import Testing
     let issue = ClipJiraIssue(key: "ABC-1", url: "u")
     #expect(ClipboardEntry(text: "ABC-1", date: .distantPast, jiraIssue: issue).kind == .jira)
   }
+
+  @Test func opensTheJiraIssueOfABareKeyAndTheURLOfAText() {
+    let issue = ClipJiraIssue(key: "ABC-1", url: "https://example.atlassian.net/browse/ABC-1")
+    #expect(
+      ClipboardEntry(text: "ABC-1", date: .distantPast, jiraIssue: issue).webURL
+        == "https://example.atlassian.net/browse/ABC-1")
+    #expect(
+      ClipboardEntry(text: " https://example.com/a?b=1\n", date: .distantPast).webURL == "https://example.com/a?b=1")
+    #expect(ClipboardEntry(text: "see https://example.com", date: .distantPast).webURL == nil)
+    #expect(ClipboardEntry.redacted(date: .distantPast, app: nil).webURL == nil)
+  }
 }
