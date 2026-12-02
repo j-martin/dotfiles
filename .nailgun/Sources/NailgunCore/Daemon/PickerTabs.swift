@@ -17,4 +17,17 @@ public enum PickerTabs {
     }
     return scored.sorted { $0.match != $1.match ? $0.match > $1.match : $0.index < $1.index }.map(\.index)
   }
+
+  /// Letters ⌃ keeps for the picker's rows, ⌃N and ⌃P moving down and up, never jumping to a tab.
+  public static let rowLetters: Set<Character> = ["n", "p"]
+
+  /// Returns the tab ⌃`letter` jumps to: the next one after `index` whose title starts with `letter`, ignoring case,
+  /// cycling through them, nil when none does or the letter is one of `rowLetters`.
+  public static func jump(_ titles: [String], letter: Character, from index: Int) -> Int? {
+    let letter = Character(letter.lowercased())
+    guard !rowLetters.contains(letter), !titles.isEmpty else {
+      return nil
+    }
+    return (1...titles.count).map { (index + $0) % titles.count }.first { titles[$0].lowercased().first == letter }
+  }
 }
