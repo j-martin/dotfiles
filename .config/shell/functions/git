@@ -500,3 +500,45 @@ _git_log_author() {
   local author="${1:-$(git config user.name | awk '{print $NF}')}"
   git log -p --regexp-ignore-case --author="${author}" "${@:2}"
 }
+
+# Prints the uncommitted files of the repository, staged, unstaged and untracked, relative to the current directory.
+# Deleted files are skipped.
+__git_uncommitted_files() {
+  local line file
+  git -c core.quotePath=false status --short --untracked-files=all 2> /dev/null \
+    | while IFS= read -r line; do
+      file="${line:3}"
+      file="${file##* -> }"
+      file="${file#\"}"
+      file="${file%\"}"
+      if [[ -e "${file}" ]]; then
+        printf '%s\n' "${file}"
+      fi
+    done
+}
+
+# Picks uncommitted or untracked files of the repository with fzf, their diff or content previewed, and inserts them
+# at the cursor, like ctrl+t for files.
+__git_uncommitted_files_widget() {
+  local selected file
+  local files=()
+  # shellcheck disable=SC2016
+  selected="$(__git_uncommitted_files \
+    | fzf --multi --height 70% --reverse \
+      --preview 'if git ls-files --error-unmatch -- {} > /dev/null 2>&1; then git diff --color=always HEAD -- {}; else bat --color always {}; fi' \
+      --preview-window 'down:60%')"
+  while IFS= read -r file; do
+    if [[ -n "${file}" ]]; then
+      files+=("$(printf '%q' "${file}")")
+    fi
+  done <<< "${selected}"
+  if [[ ${#files[@]} -gt 0 ]]; then
+    LBUFFER="${LBUFFER}${files[*]} "
+  fi
+  zle reset-prompt
+}
+
+if [[ -n "${ZSH_VERSION:-}" && $- == *i* ]]; then
+  zle -N __git_uncommitted_files_widget
+  bindkey '^[g' __git_uncommitted_files_widget
+fi
