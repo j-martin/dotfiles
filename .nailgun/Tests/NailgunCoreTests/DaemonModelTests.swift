@@ -56,6 +56,7 @@ import Testing
     #expect(ClipboardEntry.redacted(date: date, app: nil).kind == .text)
     #expect(ClipboardEntry.image(at: "/i/a.png", width: 1, height: 1, date: date, app: nil).kind == .image)
     #expect(ClipboardEntry.files(["/a"], date: date, app: nil).kind == .files)
+    #expect(ClipboardEntry(text: "someone@example.com", date: date).kind == .email)
   }
 
   @Test func alertTextShowsTheFirstLineAndHowManyMore() {
@@ -69,10 +70,11 @@ import Testing
   }
 
   @Test func tabsStartWithAllThenEachKind() {
-    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Pull Requests", "Images", "Files"])
+    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Pull Requests", "Emails", "Images", "Files"])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
-    #expect(ClipboardKind.ofTab(6) == nil)
+    #expect(ClipboardKind.ofTab(4) == .email)
+    #expect(ClipboardKind.ofTab(7) == nil)
   }
 }
 
@@ -200,6 +202,17 @@ import Testing
     #expect(history.entries.map(\.text) == ["group@googlegroups.com"])
   }
 
+  @Test func keepsAnEmailAddressOnceWhateverItsPage() {
+    var history = ClipboardHistory(size: 10)
+    let first = ClipSource(title: "Inbox", url: "https://mail.example.com/1")
+    let second = ClipSource(title: "Thread", url: "https://mail.example.com/2")
+    history.record(ClipboardEntry(text: "someone@example.com", date: date, source: first))
+    history.record(ClipboardEntry(text: "note", date: date))
+    history.record(ClipboardEntry(text: "someone@example.com", date: date, source: second))
+    #expect(history.entries.map(\.text) == ["someone@example.com", "note"])
+    #expect(history.entries.first?.source == second)
+  }
+
   @Test func keepsEmailAddressesWhenReadPastItsSize() {
     let entries = ["a", "b@example.com", "c"].map { ClipboardEntry(text: $0, date: date) }
     #expect(ClipboardHistory(entries: entries, size: 1).entries.map(\.text) == ["a", "b@example.com"])
@@ -278,7 +291,7 @@ import Testing
   }
 
   @Test func labelsOneClipOfEachKind() {
-    #expect(ClipboardKind.allCases.map(\.label) == ["Text", "Rich Text", "Pull Request", "Image", "Files"])
+    #expect(ClipboardKind.allCases.map(\.label) == ["Text", "Rich Text", "Pull Request", "Email", "Image", "Files"])
   }
 
   @Test func alertsARichTextCopyLikeAText() {
