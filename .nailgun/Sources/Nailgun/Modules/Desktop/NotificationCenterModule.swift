@@ -1,40 +1,76 @@
 import AppKit
 import NailgunCore
 
-/// Clicks the latest notification or its close button.
+/// Opens or closes the latest notification through Accessibility, as clicking it at a fixed point missed it or hit its
+/// text, which shows a menu.
 final class NotificationCenterModule: Module {
   static let name = "notificationCenter"
 
   private let context: ModuleContext
+  private let queue = DispatchQueue(label: "nailgun.notificationCenter")
 
   init(context: ModuleContext) {
     self.context = context
   }
 
   func start() {
-    context.automation.register("notificationCenter.open") { _ in
-      Self.click(NotificationClick.open)
+    context.automation.register("notificationCenter.open") { [weak self] _ in
+      self?.perform(.open)
     }
-    context.automation.register("notificationCenter.close") { _ in
-      Self.click(NotificationClick.close)
+    context.automation.register("notificationCenter.close") { [weak self] _ in
+      self?.perform(.close)
     }
   }
 
-  private static func click(_ offset: (x: CGFloat, y: CGFloat)) {
-    guard let screen = NSScreen.screens.first else {
+  /// Performs `action` on the latest notification in the background, showing an alert when there is none.
+  private func perform(_ action: NotificationClick.Action) {
+    guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: NotificationClick.bundleID).first
+    else {
+      Alert.show("No Notification Center")
       return
     }
-    let previous = CGEvent(source: nil)?.location ?? .zero
-    let target = NotificationClick.point(in: screen.frame, offsetX: offset.x, offsetY: offset.y)
-    CGWarpMouseCursorPosition(target)
-    // The pointer has to rest on the notification for it to take the click.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-      for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: target, mouseButton: .left)
-        event?.setIntegerValueField(.eventSourceUserData, value: KeyPoster.marker)
-        event?.post(tap: .cghidEventTap)
+    let pid = app.processIdentifier
+    queue.async {
+      let done = Self.perform(action, pid: pid)
+      if !done {
+        DispatchQueue.main.async {
+          Alert.show("No notification")
+        }
       }
-      CGWarpMouseCursorPosition(previous)
+    }
+  }
+
+  /// Performs `action` on the latest notification of Notification Center at `pid`, returning whether it found one with
+  /// that action. Blocks: not on the main thread.
+  private static func perform(_ action: NotificationClick.Action, pid: pid_t) -> Bool {
+    let app = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(app, 1)
+    let windows: [AXUIElement] = Accessibility.value(app, kAXWindowsAttribute) ?? []
+    var elements: [AXUIElement] = []
+    for window in windows {
+      collect(window, into: &elements, depth: 0)
+    }
+    guard let index = NotificationClick.latest(elements.map { Accessibility.value($0, kAXSubroleAttribute) }) else {
+      return false
+    }
+    let notification = elements[index]
+    var names: CFArray?
+    AXUIElementCopyActionNames(notification, &names)
+    guard let name = NotificationClick.action(action, in: names as? [String] ?? []) else {
+      return false
+    }
+    return AXUIElementPerformAction(notification, name as CFString) == .success
+  }
+
+  /// Appends `element` and its descendants, depth first, to `elements`, down to a depth enough for the notifications.
+  private static func collect(_ element: AXUIElement, into elements: inout [AXUIElement], depth: Int) {
+    elements.append(element)
+    guard depth < 8 else {
+      return
+    }
+    let children: [AXUIElement] = Accessibility.value(element, kAXChildrenAttribute) ?? []
+    for child in children {
+      collect(child, into: &elements, depth: depth + 1)
     }
   }
 }
