@@ -89,7 +89,7 @@ final class MediaController {
     }
   }
 
-  /// Pauses every Brave tab, the Now Playing session and Music, remembers what was paused, then calls
+  /// Pauses Music, then every Brave tab and the Now Playing session, remembers what was paused, then calls
   /// `completion` on the main thread with it and the Now Playing session from before the pause.
   func pauseAll(completion: (([MediaSource], NowPlaying?) -> Void)? = nil) {
     let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
@@ -100,19 +100,20 @@ final class MediaController {
       guard let self else {
         return
       }
+      var paused: [MediaSource] = []
+      // Music first, as asking Brave's tabs and the Now Playing session takes a while.
+      for player in nativePlayers where player.isPlayingBlocking() {
+        player.sendBlocking("pause")
+        paused.append(.music)
+      }
       let current = self.nowPlaying()
       let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID)) : nil
-      var paused: [MediaSource] = []
       if let brave, brave > 0 {
         paused.append(.brave)
       }
       if MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: brave != nil) {
         self.mediaControl("pause")
         paused.append(.nowPlaying)
-      }
-      for player in nativePlayers where player.isPlayingBlocking() {
-        player.sendBlocking("pause")
-        paused.append(.music)
       }
       DispatchQueue.main.async {
         if !paused.isEmpty {
