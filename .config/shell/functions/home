@@ -115,13 +115,12 @@ __home_commit_file() {
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
-# (synchronous, `synchronous: true`), then asks to commit, edit the file with `$EDITOR` (asking again after) or
-# cancel, and commits it, e.g. `nailgun, add snippets TODO: ...`. Pushes the commit, skipping the push hooks a TODO
-# need not pass, when it is the only one ahead of origin after a fetch, else warns. Last, offers to start the dotfiles
-# agent (`_agent_home`) on it.
+# (synchronous, `synchronous: true`), then asks to save, edit the file with `$EDITOR` (asking again after) or
+# cancel. It is not committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. Last,
+# offers to start the dotfiles agent (`_agent_home`) on it.
 _home_todo_add() {
   local task="$*"
-  local type component subject file slug mode action synchronous=false
+  local type file slug mode action synchronous=false
   type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
@@ -161,9 +160,9 @@ _home_todo_add() {
     printf -- '---\n\n- [ ] %s\n' "${task}"
   } > "$HOME/${file}" || return 1
   while true; do
-    action="$(printf '%s\n' 'Commit' 'Edit' 'Cancel' | __fzf --no-sort --prompt "${file##*/}> ")"
+    action="$(printf '%s\n' 'Save' 'Edit' 'Cancel' | __fzf --no-sort --prompt "${file##*/}> ")"
     case "${action}" in
-      Commit) break ;;
+      Save) break ;;
       Edit)
         "${EDITOR:-vi}" "$HOME/${file}" || return 1
         task="$(sed -n 's/^- \[ \] //p' "$HOME/${file}" | head -n 1)"
@@ -175,43 +174,8 @@ _home_todo_add() {
         ;;
     esac
   done
-  component="${type%%, *}"
-  subject="add TODO: "
-  if [[ "${type}" == *', '* ]]; then
-    subject="add ${type#*, } TODO: "
-  fi
-  # The whole task is in its file: the commit title keeps git's 72 characters, cut with an ellipsis.
-  local room=$((72 - ${#component} - 2 - ${#subject}))
-  if [[ ${#task} -gt ${room} ]]; then
-    subject+="${task:0:$((room - 1))}…"
-  else
-    subject+="${task}"
-  fi
-  (cd "$HOME" && _home_git add --force -- "${file}" "${__HOME_TODO_DIR}/types.yaml" \
-    && _home_git commit --quiet --message "${component}, ${subject}" -- "${file}" "${__HOME_TODO_DIR}/types.yaml") \
-    || return 1
-  _info "Added ${file}: ${task}"
-  __home_todo_push
+  _info "Added ${file}: ${task}, committed by the next \`hsync\`"
   __home_todo_offer_agent "${file}"
-}
-
-# Pushes the TODO commit, skipping the push hooks, when it is the only commit ahead of origin after a fetch, else warns.
-__home_todo_push() {
-  local upstream ahead
-  if ! _home_git fetch --quiet origin; then
-    _warn 'Not pushed: the fetch failed'
-    return 1
-  fi
-  if ! upstream="$(_home_git rev-parse --abbrev-ref '@{upstream}' 2> /dev/null)"; then
-    _warn 'Not pushed: the branch has no upstream'
-    return 0
-  fi
-  ahead="$(_home_git rev-list --count "${upstream}..HEAD")"
-  if [[ "${ahead}" == '1' ]]; then
-    _home_git push --quiet --no-verify && _info "Pushed to ${upstream}"
-  else
-    _warn "Not pushed: ${ahead} commits ahead of ${upstream}"
-  fi
 }
 
 # Asks whether to start the dotfiles agent (`_agent_home`) on the TODO `file`, relative to the home dir, now:

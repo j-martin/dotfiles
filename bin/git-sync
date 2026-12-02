@@ -47,7 +47,8 @@ _clear() {
 }
 
 # Commits the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, one per line, blank
-# lines and `#` comments ignored.
+# lines and `#` comments ignored. They are pathspecs, e.g. `dir/*.md`, and their new files are added even when
+# ignored.
 _autocommit() {
   local list path
   local changed=()
@@ -59,14 +60,15 @@ _autocommit() {
     if [[ -z "$path" ]] || [[ "$path" == '#'* ]]; then
       continue
     fi
-    if [[ -n "$(git status --short -- ":(top)${path}")" ]]; then
+    if [[ -n "$(git status --short -- ":(top)${path}")" ]] \
+      || [[ -n "$(git ls-files --others -- ":(top)${path}")" ]]; then
       changed+=(":(top)${path}")
     fi
   done < "$list"
   if [[ ${#changed[@]} -eq 0 ]]; then
     return 0
   fi
-  git add -- "${changed[@]}"
+  git add --force -- "${changed[@]}"
   git commit --quiet --message "sync, auto-commit ${changed[*]//:(top)/}" -- "${changed[@]}"
   echo "Auto-committed: ${changed[*]//:(top)/}"
 }
