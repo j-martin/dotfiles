@@ -3,8 +3,9 @@ import Yams
 
 /// What a clipboard entry holds, a tab of the clipboard picker.
 public enum ClipboardKind: CaseIterable, Sendable {
-  /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page.
-  case text, richText, pullRequest, image, files
+  /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. An email is a text made only of email
+  /// addresses, each kept once and forever.
+  case text, richText, pullRequest, email, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -17,6 +18,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .text: return "Text"
     case .richText: return "Rich Text"
     case .pullRequest: return "Pull Requests"
+    case .email: return "Emails"
     case .image: return "Images"
     case .files: return "Files"
     }
@@ -27,6 +29,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     switch self {
     case .image: return "Image"
     case .pullRequest: return "Pull Request"
+    case .email: return "Email"
     default: return title
     }
   }
@@ -118,6 +121,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     if pullRequest != nil {
       return .pullRequest
     }
+    if isEmailAddress {
+      return .email
+    }
     return html == nil || redacted ? .text : .richText
   }
 
@@ -168,6 +174,12 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
     return hasSameContent(as: other) && source == other.source
       && pullRequest?.reference == other.pullRequest?.reference && commit?.reference == other.commit?.reference
+  }
+
+  /// Whether it is an older copy of `entry` that recording `entry` replaces: the same copy without a page or pull
+  /// request, with the same ones, or email addresses, whatever their page.
+  public func isOlderCopy(of entry: ClipboardEntry) -> Bool {
+    return hasSameContent(as: entry) && (!hasMetadata || hasSameMetadata(as: entry) || isEmailAddress)
   }
 
   /// Returns the entry of copied `files`, described by their names.
@@ -297,14 +309,15 @@ public struct ClipboardHistory: Equatable, Sendable {
   }
 
   /// Records `entry` first, removing an older entry with the same text, unless that one has a page or pull request
-  /// `entry` does not have (`annotate` removes it once `entry` gets the same), and drops the entries past `size` or
-  /// older than `maxAge`. Returns whether the history changed, blank texts being ignored.
+  /// `entry` does not have (`annotate` removes it once `entry` gets the same) and is not email addresses, kept once
+  /// whatever their page, and drops the entries past `size` or older than `maxAge`. Returns whether the history
+  /// changed, blank texts being ignored.
   @discardableResult
   public mutating func record(_ entry: ClipboardEntry) -> Bool {
     if size <= 0 || entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return false
     }
-    entries.removeAll { $0.hasSameContent(as: entry) && (!$0.hasMetadata || $0.hasSameMetadata(as: entry)) }
+    entries.removeAll { $0.isOlderCopy(of: entry) }
     entries.insert(entry, at: 0)
     dropPastSize()
     prune(now: entry.date)
@@ -323,9 +336,7 @@ public struct ClipboardHistory: Equatable, Sendable {
       return false
     }
     let latest = entries.first
-    entries.removeAll {
-      $0 != latest && $0.hasSameContent(as: entry) && (!$0.hasMetadata || $0.hasSameMetadata(as: entry))
-    }
+    entries.removeAll { $0 != latest && $0.isOlderCopy(of: entry) }
     entries.insert(entry, at: min(1, entries.count))
     dropPastSize()
     prune(now: entry.date)

@@ -744,7 +744,7 @@ final class Daemon {
     case .files: hints.append("⌘O opens")
     case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
     case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
-    case .text: break
+    case .text, .email: break
     }
     if entry.hasTable {
       hints.append("⌘T pastes as CSV")
