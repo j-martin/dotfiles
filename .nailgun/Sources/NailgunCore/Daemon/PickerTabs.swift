@@ -35,7 +35,7 @@ public enum PickerTabs {
 /// The keyboard shortcuts shown in the overlay under a picker.
 public enum PickerShortcuts {
   /// Shortcuts of the pickers with tabs.
-  public static let tabs = ["←/→ or ⌃ and a letter switch tabs", "⇥ finds a tab"]
+  public static let tabs = ["←/→, ⌃←/⌃→ or ⌃ and a letter switch tabs", "⇥ finds a tab"]
 
   /// Returns the overlay's text: the shortcuts of the highlighted row on a first line, then the picker's on a second,
   /// each joined with ` · `, nil when there is none.

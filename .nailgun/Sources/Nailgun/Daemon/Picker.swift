@@ -80,17 +80,27 @@ private final class PickerPanel: NSPanel {
   var onNumberKey: ((Int) -> Bool)?
   /// Called with the letter of a ⌃ letter key; returns whether it jumped to a tab, the field getting it otherwise.
   var onControlLetter: ((Character) -> Bool)?
+  /// Called with -1 on ⌃← and 1 on ⌃→; returns whether it switched tabs, the field getting it otherwise.
+  var onControlArrow: ((Int) -> Bool)?
 
-  /// Jumps to a tab on ⌃ letter before the field editor, which binds most of them, e.g. ⌃E to the end of the line.
+  /// Jumps to a tab on ⌃ letter, and switches tabs on ⌃← and ⌃→, before the field editor, which binds most of them,
+  /// e.g. ⌃E and ⌃→ to the end of the line.
   override func sendEvent(_ event: NSEvent) {
-    if event.type == .keyDown, event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control,
-      let letter = event.charactersIgnoringModifiers?.lowercased().first, letter.isLetter,
-      let onControlLetter, onControlLetter(letter)
-    {
-      return
+    if event.type == .keyDown, event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control {
+      if let direction = Self.arrowDirections[event.keyCode], let onControlArrow, onControlArrow(direction) {
+        return
+      }
+      if let letter = event.charactersIgnoringModifiers?.lowercased().first, letter.isLetter,
+        let onControlLetter, onControlLetter(letter)
+      {
+        return
+      }
     }
     super.sendEvent(event)
   }
+
+  /// The tab moves of the left and right arrow key codes.
+  private static let arrowDirections: [UInt16: Int] = [123: -1, 124: 1]
 
   override var canBecomeKey: Bool { true }
 
@@ -179,6 +189,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel.onKeyAction = { [weak self] key, modifiers in self?.runKeyAction(key: key, modifiers: modifiers) ?? false }
     panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
     panel.onControlLetter = { [weak self] letter in self?.jumpToTab(letter: letter) ?? false }
+    panel.onControlArrow = { [weak self] direction in self?.moveTab(by: direction) ?? false }
 
     let background = NSVisualEffectView()
     background.material = .hudWindow
@@ -352,6 +363,15 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       return false
     }
     switchTab(to: index)
+    return true
+  }
+
+  /// Switches to the tab `offset` away, cycling; returns false without tabs or while searching them.
+  private func moveTab(by offset: Int) -> Bool {
+    guard !tabButtons.isEmpty, queryBeforeTabSearch == nil else {
+      return false
+    }
+    switchTab(to: PickerTabs.index(tabIndex, movedBy: offset, count: tabButtons.count))
     return true
   }
 
@@ -641,10 +661,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
         endTabSearch(choosing: highlighted?.id)
       }
     case #selector(NSResponder.cancelOperation(_:)) where queryBeforeTabSearch != nil: endTabSearch(choosing: nil)
-    case #selector(NSResponder.moveLeft(_:)) where !tabButtons.isEmpty && queryBeforeTabSearch == nil:
-      switchTab(to: PickerTabs.index(tabIndex, movedBy: -1, count: tabButtons.count))
-    case #selector(NSResponder.moveRight(_:)) where !tabButtons.isEmpty && queryBeforeTabSearch == nil:
-      switchTab(to: PickerTabs.index(tabIndex, movedBy: 1, count: tabButtons.count))
+    case #selector(NSResponder.moveLeft(_:)): return moveTab(by: -1)
+    case #selector(NSResponder.moveRight(_:)): return moveTab(by: 1)
     case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
     case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): choose()
