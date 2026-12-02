@@ -70,11 +70,11 @@ import Testing
   }
 
   @Test func tabsStartWithAllThenEachKind() {
-    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Pull Requests", "Emails", "Images", "Files"])
+    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Pull Requests", "Jira", "Emails", "Images", "Files"])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
-    #expect(ClipboardKind.ofTab(4) == .email)
-    #expect(ClipboardKind.ofTab(7) == nil)
+    #expect(ClipboardKind.ofTab(5) == .email)
+    #expect(ClipboardKind.ofTab(8) == nil)
   }
 }
 
@@ -291,7 +291,10 @@ import Testing
   }
 
   @Test func labelsOneClipOfEachKind() {
-    #expect(ClipboardKind.allCases.map(\.label) == ["Text", "Rich Text", "Pull Request", "Email", "Image", "Files"])
+    #expect(
+      ClipboardKind.allCases.map(\.label) == [
+        "Text", "Rich Text", "Pull Request", "Jira Issue", "Email", "Image", "Files",
+      ])
   }
 
   @Test func alertsARichTextCopyLikeAText() {

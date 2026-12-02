@@ -1,15 +1,18 @@
 import Foundation
 
-/// A Jira issue, as returned by the search with its summary and status.
+/// A Jira issue, as returned by the search with its summary and status, and by `JiraClient.issue` with its assignee.
 public struct JiraIssue: Equatable, Sendable, Decodable {
   public var key: String
   public var summary: String
   public var status: String
+  /// Display name of its assignee, empty when unassigned or not asked.
+  public var assignee: String
 
-  public init(key: String, summary: String = "", status: String = "") {
+  public init(key: String, summary: String = "", status: String = "", assignee: String = "") {
     self.key = key
     self.summary = summary
     self.status = status
+    self.assignee = assignee
   }
 
   private enum CodingKeys: String, CodingKey {
@@ -19,19 +22,25 @@ public struct JiraIssue: Equatable, Sendable, Decodable {
   private struct Fields: Decodable {
     var summary: String?
     var status: Named?
+    var assignee: Person?
   }
 
   private struct Named: Decodable {
     var name: String?
   }
 
-  /// Decodes `{ key, fields: { summary, status: { name } } }`, the missing fields being empty.
+  private struct Person: Decodable {
+    var displayName: String?
+  }
+
+  /// Decodes `{ key, fields: { summary, status: { name }, assignee: { displayName } } }`, the missing fields being
+  /// empty.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let fields = try container.decodeIfPresent(Fields.self, forKey: .fields)
     self.init(
       key: try container.decodeIfPresent(String.self, forKey: .key) ?? "", summary: fields?.summary ?? "",
-      status: fields?.status?.name ?? "")
+      status: fields?.status?.name ?? "", assignee: fields?.assignee?.displayName ?? "")
   }
 }
 
@@ -379,6 +388,14 @@ public struct JiraClient {
       }
       token = next
     }
+  }
+
+  /// Returns the issue with `key`, e.g. `ABC-123`, with its summary, status and assignee.
+  public func issue(_ key: String) throws -> JiraIssue {
+    guard key.wholeMatch(of: /[A-Z][A-Z0-9_]+-[0-9]+/) != nil else {
+      throw JiraError("invalid issue key \(key)")
+    }
+    return try request("GET", "/rest/api/3/issue/\(key)?fields=summary,status,assignee", as: JiraIssue.self)
   }
 
   /// Moves the issue to the `target` status with the first available transition leading to it.

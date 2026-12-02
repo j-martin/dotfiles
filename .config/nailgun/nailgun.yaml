@@ -92,6 +92,8 @@ snippets:
 logFiles:
   - ~/Library/Logs/nailgun/logs.jsonl
 
+# Copied Jira issue URLs and keys become Jira clips with `jiraClipboard: {url: <site>, projects: [<key>, ...]}` in
+# ~/.private/nailgun.yaml, looked up with the `jira` keyring service like `nailgun sync jira`.
 clipboard:
   # Entries are kept this many days, and at most `size` of them.
   retentionDays: 7
