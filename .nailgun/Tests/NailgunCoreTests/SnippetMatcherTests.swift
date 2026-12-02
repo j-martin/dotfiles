@@ -207,6 +207,18 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.render("{clipboard:quote}", values: values).text == "> a\n>\n> b")
   }
 
+  @Test func replacesTheClipboardLinkWithItsMetadata() {
+    let values = SnippetValues(date: "", time: "", clipboard: "https://e.com", clipboardLink: "[A page](https://e.com)")
+    #expect(SnippetMatcher.render("{clipboard:link}", values: values).text == "[A page](https://e.com)")
+  }
+
+  @Test func linksTheClipboardWithTheCursorInTheTitleWithoutMetadata() {
+    let values = SnippetValues(date: "", time: "", clipboard: "https://e.com")
+    #expect(
+      SnippetMatcher.render("{clipboard:link}", values: values)
+        == RenderedSnippet(text: "[](https://e.com)", cursorBack: 16, trailing: ""))
+  }
+
   @Test func removesTheCursorAndCountsTheCharactersAfterIt() {
     #expect(SnippetMatcher.render("use {cursor}?é", values: noValues).cursorBack == 2)
   }

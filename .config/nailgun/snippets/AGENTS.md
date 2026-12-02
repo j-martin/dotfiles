@@ -13,7 +13,7 @@ Every `*.yaml` or `*.yml` file of a snippet directory is a group (`*.json` is st
 
 Snippet fields, see `Snippet` in `~/.nailgun/Sources/NailgunCore/Snippets/Snippet.swift`:
 
-- `text`, required. Placeholders: `{cursor}`, `{date:short}`, `{time:short}`, `{clipboard}`, `{clipboard:quote}` (the clipboard as a Markdown quote), `{clipboard:N}` (the Nth latest text clip of the clipboard history, up to 20, e.g. `clips.yaml`'s `;c2`).
+- `text`, required. Placeholders: `{cursor}`, `{date:short}`, `{time:short}`, `{clipboard}`, `{clipboard:quote}` (the clipboard as a Markdown quote), `{clipboard:link}` (the Markdown link of the clipboard, titled from its clipboard history metadata like ⌘M in the clipboard picker, else `[{cursor}](clipboard)`), `{clipboard:N}` (the Nth latest text clip of the clipboard history, up to 20, e.g. `clips.yaml`'s `;c2`).
 - `trigger`, typed between the group `prefix` and `suffix` to expand it, none for snippets only in the picker.
 - `description`, the label in the picker, also the spoken word of the emojis in the MacParakeet vocabulary.
 - `aliases`, other triggers, `prefix` and `suffix` overriding the group ones, `skipVocabulary`.

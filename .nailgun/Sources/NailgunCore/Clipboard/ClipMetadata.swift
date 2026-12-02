@@ -273,6 +273,27 @@ public struct ClipComment: Hashable, Sendable, Codable {
 
 /// Markdown made of clips and what is known about them.
 public enum ClipMarkdown {
+  /// Returns the Markdown link of a clip from what is known about it, its commit, comment, pull request, Jira issue or
+  /// page, nil without any.
+  public static func link(_ entry: ClipboardEntry) -> String? {
+    if let commit = entry.commit, let link = commitLink(commit) {
+      return link
+    }
+    if let comment = entry.comment {
+      return commentLink(comment, pullRequest: entry.pullRequest, url: entry.text)
+    }
+    if let pullRequest = entry.pullRequest {
+      return pullRequestLink(pullRequest, url: entry.text)
+    }
+    if let issue = entry.jiraIssue {
+      return jiraLink(issue)
+    }
+    if entry.isPageURL, let source = entry.source {
+      return pageLink(source)
+    }
+    return nil
+  }
+
   /// Returns a link to a pull request titled after it and its reference: `[Title (owner/name#42)](url)`.
   public static func pullRequestLink(_ pullRequest: ClipPullRequest, url: String) -> String {
     return Markdown.link(
@@ -392,21 +413,8 @@ public enum ClipOptions {
     }
     var options: [ClipOption] = []
     let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
-    if let commit = entry.commit, let link = ClipMarkdown.commitLink(commit) {
+    if let link = ClipMarkdown.link(entry) {
       options.append(ClipOption(title: "⌘M pastes as Markdown link", text: link))
-    } else if let comment = entry.comment {
-      options.append(
-        ClipOption(
-          title: "⌘M pastes as Markdown link",
-          text: ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text)))
-    } else if let pullRequest = entry.pullRequest {
-      options.append(
-        ClipOption(
-          title: "⌘M pastes as Markdown link", text: ClipMarkdown.pullRequestLink(pullRequest, url: entry.text)))
-    } else if let issue = entry.jiraIssue {
-      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.jiraLink(issue)))
-    } else if entry.isPageURL, let source = entry.source {
-      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.pageLink(source)))
     } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {
       options.append(ClipOption(title: "⌘M pastes as a code block", text: block))
     } else if let converted = markdown ?? MarkdownTable.markdown(tsv: entry.text) {

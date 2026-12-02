@@ -185,6 +185,15 @@ import Yams
   @Test func linksThePageOfAURLClip() {
     #expect(ClipMarkdown.pageLink(page) == "[A page](https://e.com/a)")
   }
+
+  @Test func linksAPageURLClip() {
+    let entry = ClipboardEntry(text: "https://e.com/a", date: date, source: page)
+    #expect(ClipMarkdown.link(entry) == "[A page](https://e.com/a)")
+  }
+
+  @Test func hasNoLinkWithoutMetadata() {
+    #expect(ClipMarkdown.link(ClipboardEntry(text: "https://e.com/a", date: date)) == nil)
+  }
 }
 
 @Suite struct ClipDetailsTests {

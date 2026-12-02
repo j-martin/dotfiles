@@ -14,7 +14,7 @@ snippets:
       ```
   - trigger: l
     description: Link
-    text: '[{cursor}]({clipboard})'
+    text: '{clipboard:link}'
   - trigger: m-note
     description: Alert - Note
     text: |-

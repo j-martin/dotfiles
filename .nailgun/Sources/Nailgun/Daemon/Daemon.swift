@@ -255,10 +255,14 @@ final class Daemon {
     }
   }
 
-  /// Pastes `text` with its placeholders replaced, then restores the clipboard.
-  /// Returns the placeholder values of a snippet rendered now, with the latest text clips of the clipboard history.
+  /// Returns the placeholder values of a snippet rendered now, with the latest text clips of the clipboard history and
+  /// the Markdown link of the clipboard when the history knows it.
   private func snippetValues() -> SnippetValues {
-    return .current(clipboard: Pasteboard.text(), clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders))
+    let text = Pasteboard.text()
+    let latest = clipboard.history.entries.first { $0.isText && !$0.redacted }
+    return .current(
+      clipboard: text, clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders),
+      clipboardLink: latest.flatMap { $0.text == text ? ClipMarkdown.link($0) : nil })
   }
 
   /// Highest `N` of the `{clipboard:N}` placeholders.
@@ -620,16 +624,8 @@ final class Daemon {
         guard let entry = clip(row) else {
           return
         }
-        if let commit = entry.commit, let link = ClipMarkdown.commitLink(commit) {
+        if let link = ClipMarkdown.link(entry) {
           pasteText(link)
-        } else if let comment = entry.comment {
-          pasteText(ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text))
-        } else if let pullRequest = entry.pullRequest {
-          pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
-        } else if let issue = entry.jiraIssue {
-          pasteText(ClipMarkdown.jiraLink(issue))
-        } else if entry.isPageURL, let source = entry.source {
-          pasteText(ClipMarkdown.pageLink(source))
         } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {
           pasteText(block)
         } else {
