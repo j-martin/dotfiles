@@ -12,7 +12,7 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   public var sound: String? = "Tink"
   /// Bundle IDs of apps with vim bindings, where snippets also expand right after an insert command.
   public var vimApps: [String] = []
-  /// Directories of snippet files, loaded in order, a later snippet replacing an earlier one with the same trigger.
+  /// Directories of snippet files, loaded in order. Snippets sharing a trigger are all kept, to pick from.
   public var directories: [String] = []
   /// File the snippets added from the selection or clipboard are appended to, the first choice when its directory has
   /// other files.

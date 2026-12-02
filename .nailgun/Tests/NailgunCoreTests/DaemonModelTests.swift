@@ -11,7 +11,7 @@ import Testing
     for character in text {
       match =
         buffer.type(keyCode: 0, characters: String(character), hasModifiers: false, library: library, vim: false)?
-        .snippet
+        .snippets.first
         ?? match
     }
     return match
