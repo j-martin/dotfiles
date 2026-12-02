@@ -63,7 +63,8 @@ _herdr_space_containing() {
 # interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
 # command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
 # under ~/src, then an agent or zsh, with fzf; a single argument neither a folder nor a command, without `/`, is the
-# query of that repo picker, e.g. `hrun catalog`.
+# query of that repo picker, e.g. `hrun catalog`. When this terminal is already in that space, it asks whether to run in
+# this pane instead, after a `cd` to the folder.
 _herdr_run() {
   local space command made folder="${PWD}"
   if ! _herdr_in_app; then
@@ -94,6 +95,18 @@ _herdr_run() {
     program=(env __HOME_SYNC_QUIET=1 zsh -i -c "${command}; exec zsh -i")
   fi
   space="$(_herdr_space_containing "${folder}")" || return 1
+  if [[ -n "${space}" ]] && _herdr_space_has_terminal "${space%%$'\t'*}" "${HC_TERMINAL_ID}"; then
+    local where
+    where="$(printf '%s\n' 'This pane' 'A new tab' \
+      | __fzf --no-sort --height 4 --reverse --prompt 'Already in this space, run in> ')" || return 1
+    if [[ "${where}" == 'This pane' ]]; then
+      cd -- "${folder}" || return 1
+      if [[ $# -gt 0 ]]; then
+        eval "${command}"
+      fi
+      return
+    fi
+  fi
   if [[ -n "${space}" ]]; then
     _info "Running ${command} in a new tab of the Herdr space ${space#*$'\t'}"
     made="$(herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "${space%%$'\t'*}" --arg folder "${folder}" \
