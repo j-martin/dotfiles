@@ -295,11 +295,9 @@ modes:
         args: [office_call, "off"]
         description: Office call off
       - key: h
-        stay: true
         action: audio.current
         description: Current song
       - key: i
-        stay: true
         action: audio.changeVolume
         args: [-5]
         description: Decrease the volume by 5%
@@ -312,23 +310,19 @@ modes:
         args: [office_light, "off"]
         description: Turn office light off
       - key: j
-        stay: true
         action: audio.next
         description: Next song
       - key: k
-        stay: true
         action: audio.previous
         description: Previous song
       - key: m
         action: audio.pickInputDevice
         description: Audio - Pick input device
       - key: o
-        stay: true
         action: audio.setVolume
         args: [default]
         description: Default volume level
       - key: p
-        stay: true
         action: audio.setVolume
         args: [100]
         description: High volume level
@@ -353,7 +347,6 @@ modes:
         action: obsidian.newDraft
         description: Obsidian - New message draft
       - key: u
-        stay: true
         action: audio.changeVolume
         args: [5]
         description: Increase the volume by 5%
@@ -361,7 +354,6 @@ modes:
         action: messages.sendSelection
         description: iMessage - Send selection
       - key: y
-        stay: true
         action: audio.changeVolume
         args: [-100]
         description: Mute
