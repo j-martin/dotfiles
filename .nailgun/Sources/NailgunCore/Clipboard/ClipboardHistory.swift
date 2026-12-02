@@ -166,6 +166,17 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     return source.map { $0.url == text.trimmingCharacters(in: .whitespacesAndNewlines) } ?? false
   }
 
+  /// The web page ⌘O opens in the browser: its Jira issue's, its text when only a web URL, e.g. a pull request's, else
+  /// its commit's on GitHub, nil without one.
+  public var webURL: String? {
+    guard isText, !redacted else {
+      return nil
+    }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let isURL = trimmed.wholeMatch(of: /https?:\/\/\S+/) != nil
+    return jiraIssue?.url ?? (isURL ? trimmed : nil) ?? commit?.url
+  }
+
   /// Whether it can be pasted as CSV: a text with tabs, as tables copied from spreadsheets and web pages are.
   public var hasTable: Bool {
     return isText && !redacted && text.contains("\t")

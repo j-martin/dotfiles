@@ -585,15 +585,17 @@ final class Daemon {
   }
 
   /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
-  /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
-  /// to the page it was copied from, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview,
-  /// files with their default app, ⌘G checks out a pull request in a new Herdr tab.
+  /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes
+  /// a table as CSV, ⌘L pastes a text quoted under a link to the page it was copied from, ⇧⌘C copies the paths of
+  /// images and files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira
+  /// issue or a commit in the browser, ⌘G checks out a pull request in a new Herdr tab.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
     let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
     let hasSource = { (row: PickerRow) in clip(row)?.canQuote ?? false }
     let hasTableRow = { (row: PickerRow) in clip(row)?.hasTable ?? false }
     let hasPullRequest = { (row: PickerRow) in clip(row)?.pullRequest != nil }
+    let canOpen = { (row: PickerRow) in hasPaths(row) || clip(row)?.webURL != nil }
     return [
       PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
         guard let entry = clip(row) else {
@@ -633,11 +635,15 @@ final class Daemon {
         Pasteboard.write(paths, record: true)
         Alert.show("Copied: " + Picker.singleLine(paths, limit: 100))
       },
-      PickerKeyAction(key: "o", modifiers: .command, applies: hasPaths) { row in
+      PickerKeyAction(key: "o", modifiers: .command, applies: canOpen) { row in
         guard let entry = clip(row) else {
           return
         }
-        openClip(entry)
+        if let page = entry.webURL.flatMap(URL.init(string:)) {
+          NSWorkspace.shared.open(page)
+        } else {
+          openClip(entry)
+        }
       },
       PickerKeyAction(key: "g", modifiers: .command, applies: hasPullRequest) { row in
         if let pullRequest = clip(row)?.pullRequest {
@@ -750,6 +756,9 @@ final class Daemon {
     case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
     case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
     case .text, .email: break
+    }
+    if entry.webURL != nil {
+      hints.append("⌘O opens in the browser")
     }
     if entry.hasTable {
       hints.append("⌘T pastes as CSV")
