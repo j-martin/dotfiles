@@ -235,7 +235,25 @@ final class Daemon {
     else {
       return
     }
-    expand(match.snippet, trigger: match.trigger)
+    if match.snippets.count == 1 {
+      expand(match.snippets[0], trigger: match.trigger)
+    } else {
+      pickDuplicate(match.snippets, trigger: match.trigger)
+    }
+  }
+
+  /// Shows a menu at the text cursor, else at the mouse, listing the snippets of a duplicate trigger, and expands the
+  /// one picked. Closing it keeps the typed trigger. Out of the key event tap, which a menu would hold up.
+  private func pickDuplicate(_ snippets: [Snippet], trigger: String) {
+    Caret.point { [weak self] point in
+      let menu = SnippetMenu(snippets: snippets) { snippet in
+        // The app needs a moment to take the keyboard back from the menu.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+          self?.expand(snippet, trigger: trigger)
+        }
+      }
+      menu.popUp(at: point ?? NSEvent.mouseLocation)
+    }
   }
 
   /// Deletes the typed trigger and inserts the snippet text, once its prompts are answered.

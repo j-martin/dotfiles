@@ -144,13 +144,21 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.appendFor(snippet, trigger: "lgtm") == "")
   }
 
-  @Test func letsALaterGroupReplaceASnippetWithTheSameTrigger() {
+  @Test func keepsTheSnippetsWithTheSameTrigger() {
     let flat = SnippetMatcher.flatten(
       [
         SnippetGroup(snippets: [Snippet(trigger: "sig", text: "Public")]),
         SnippetGroup(snippets: [Snippet(trigger: "sig", text: "Private")]),
       ], prefix: ";", suffix: " ")
-    #expect(flat.map(\.text) == ["Private"])
+    #expect(SnippetMatcher.findMatches("ok ;sig ", in: flat)?.snippets.map(\.text) == ["Public", "Private"])
+  }
+
+  @Test func matchesTheSnippetsWithAnAliasOfTheTrigger() {
+    let snippets = [
+      Snippet(trigger: ";a ", text: "A"), Snippet(trigger: ";b ", text: "B", aliases: [";a "]),
+      Snippet(trigger: ";c ", text: "C"),
+    ]
+    #expect(SnippetMatcher.findMatches(";a ", in: snippets)?.snippets.map(\.text) == ["A", "B"])
   }
 
   @Test func keepsSnippetsWithoutATriggerThatNeverMatch() {
@@ -159,10 +167,6 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(flat.count == 2)
     #expect(SnippetMatcher.findMatch("a ", in: flat) == nil)
     #expect(SnippetMatcher.maxTriggerLength(flat) == 0)
-  }
-
-  @Test func mergeAppendsNewSnippets() {
-    #expect(SnippetMatcher.merge(snippets, [Snippet(trigger: ";new", text: "New")]).count == 4)
   }
 }
 

@@ -88,24 +88,6 @@ public enum SnippetMatcher {
     return (String(text[..<end]), String(text[end...]))
   }
 
-  /// Returns the public snippets with the private ones added, a later snippet replacing an earlier one with the same
-  /// trigger.
-  public static func merge(_ earlier: [Snippet], _ later: [Snippet]) -> [Snippet] {
-    var indexByTrigger: [String: Int] = [:]
-    var merged: [Snippet] = []
-    for snippet in earlier + later {
-      if let trigger = snippet.trigger, let index = indexByTrigger[trigger] {
-        merged[index] = snippet
-        continue
-      }
-      merged.append(snippet)
-      if let trigger = snippet.trigger {
-        indexByTrigger[trigger] = merged.count - 1
-      }
-    }
-    return merged
-  }
-
   /// Returns `suffix` as a list, a named suffix replaced by its list, e.g. `sentence`.
   static func suffixList(_ suffix: SnippetSuffix) -> [String] {
     switch suffix {
@@ -167,8 +149,8 @@ public enum SnippetMatcher {
     return best
   }
 
-  /// Returns the snippets of `groups`, each wrapped by its group prefix and suffix or the defaults.
-  /// A later snippet replaces an earlier one with the same wrapped trigger.
+  /// Returns the snippets of `groups`, each wrapped by its group prefix and suffix or the defaults. Snippets with the
+  /// same wrapped trigger are all kept, see `matches`.
   public static func flatten(_ groups: [SnippetGroup], prefix: String, suffix: String) -> [Snippet] {
     var snippets: [Snippet] = []
     for group in groups {
@@ -177,7 +159,7 @@ public enum SnippetMatcher {
         wrapped[index].group = group.name
         wrapped[index].keywords = group.aliases
       }
-      snippets = merge(snippets, wrapped)
+      snippets += wrapped
     }
     return snippets
   }
@@ -188,7 +170,7 @@ public enum SnippetMatcher {
   }
 
   /// Returns `text` with its whitespace runs collapsed to a space, and trimmed.
-  static func singleLine(_ text: String) -> String {
+  public static func singleLine(_ text: String) -> String {
     return text.split(whereSeparator: isSpace).joined(separator: " ")
   }
 
@@ -316,6 +298,17 @@ public enum SnippetMatcher {
     // Visual motions are not all word characters, e.g. `V}c`, so the keys since the last whitespace are checked.
     let keys = before.reversed().prefix { !isSpace($0) }.reversed()
     return endsWithVimInsert(String(keys))
+  }
+
+  /// Returns the snippets with the longest trigger or alias that ends `buffer` as its own word, in order, and that
+  /// trigger. Several snippets share it when it is a duplicate, to pick from.
+  public static func findMatches(_ buffer: String, in snippets: [Snippet], vim: Bool = false) -> (
+    snippets: [Snippet], trigger: String
+  )? {
+    guard let match = findMatch(buffer, in: snippets, vim: vim) else {
+      return nil
+    }
+    return (snippets.filter { $0.triggers.contains(match.trigger) }, match.trigger)
   }
 
   /// Returns the snippet with the longest trigger or alias that ends `buffer` as its own word, and that trigger.

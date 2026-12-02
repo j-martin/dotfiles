@@ -52,3 +52,48 @@ enum Selection {
     return text
   }
 }
+
+/// Where the text cursor of the focused app is, through Accessibility.
+enum Caret {
+  /// Calls `completion` on the main queue with the bottom left of the text cursor in screen coordinates, nil when the
+  /// focused app does not expose it. Asks Accessibility on a background queue.
+  static func point(completion: @escaping (NSPoint?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let rect = accessibilityRect()
+      DispatchQueue.main.async {
+        completion(rect.map(screenPoint))
+      }
+    }
+  }
+
+  /// Returns the frame of the text cursor, with the origin at the top left of the main screen.
+  private static func accessibilityRect() -> CGRect? {
+    let system = AXUIElementCreateSystemWide()
+    AXUIElementSetMessagingTimeout(system, 0.5)
+    guard let element: AXUIElement = Accessibility.value(system, kAXFocusedUIElementAttribute),
+      let range: AXValue = Accessibility.value(element, kAXSelectedTextRangeAttribute)
+    else {
+      return nil
+    }
+    var bounds: CFTypeRef?
+    guard
+      AXUIElementCopyParameterizedAttributeValue(
+        element, kAXBoundsForRangeParameterizedAttribute as CFString, range, &bounds) == .success,
+      let value = bounds, CFGetTypeID(value) == AXValueGetTypeID()
+    else {
+      return nil
+    }
+    var rect = CGRect.zero
+    // swift-format-ignore: NeverForceUnwrap
+    guard AXValueGetValue(value as! AXValue, .cgRect, &rect), rect.origin != .zero || rect.height > 0 else {
+      return nil
+    }
+    return rect
+  }
+
+  /// Returns the bottom left of `rect`, with the origin at the top left of the main screen, in screen coordinates.
+  private static func screenPoint(_ rect: CGRect) -> NSPoint {
+    let height = NSScreen.screens.first?.frame.height ?? 0
+    return NSPoint(x: rect.minX, y: height - rect.maxY)
+  }
+}

@@ -1,6 +1,6 @@
 # Snippet library
 
-Snippets are expanded by `nailgun daemon` (`~/.nailgun`, Swift), running from `Nailgun.app`. Its settings are under `snippets` in `~/.config/nailgun/nailgun.yaml`, whose `directories` lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. A later snippet replaces an earlier one with the same trigger.
+Snippets are expanded by `nailgun daemon` (`~/.nailgun`, Swift), running from `Nailgun.app`. Its settings are under `snippets` in `~/.config/nailgun/nailgun.yaml`, whose `directories` lists the snippet directories loaded in order: this library, the generated snippets, then the private ones. Snippets sharing a trigger or alias are all kept: typing it shows a menu at the text cursor listing them, `1`–`9` or a click expanding one, escape keeping the typed trigger.
 
 The daemon reloads when a file changes: adding or editing a snippet needs no rebuild. Run `mise run check` in `~/.nailgun` (or `nailgun snippets check`) to list the invalid snippets.
 
