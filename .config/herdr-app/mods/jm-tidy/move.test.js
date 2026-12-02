@@ -166,3 +166,19 @@ test("idleShells: zsh and bash panes at their prompt, in space then tab order", 
   ];
   assert.deepEqual(idleShells([a, b], ps).map((p) => p.pane), ["p1", "p3"]);
 });
+
+test("idleShells: leaves out the shell of a tab holding only it and one agent", () => {
+  const shell = { name: "zsh", shell: true };
+  const agent = { name: "Claude Code", shell: false, agent: true };
+  const a = space("a", "api", [tab("t1"), tab("t2"), tab("t3")]);
+  const ps = [
+    { pane: "p1", tab: "t1", terminal: "x1", program: agent },
+    { pane: "p2", tab: "t1", terminal: "x2", program: shell },
+    { pane: "p3", tab: "t2", terminal: "x3", program: agent },
+    { pane: "p4", tab: "t2", terminal: "x4", program: shell },
+    { pane: "p5", tab: "t2", terminal: "x5", program: shell },
+    { pane: "p6", tab: "t3", terminal: "x6", program: { name: "nvim", shell: false, agent: false } },
+    { pane: "p7", tab: "t3", terminal: "x7", program: shell },
+  ];
+  assert.deepEqual(idleShells([a], ps).map((p) => p.pane), ["p4", "p5", "p7"]);
+});

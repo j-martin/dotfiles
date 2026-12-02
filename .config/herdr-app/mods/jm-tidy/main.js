@@ -15,7 +15,8 @@
 // `sortPlan`) there: a whole tab together when none of it stays, else as a new tab; new spaces
 // are made for folders no space holds, and emptied spaces are closed.
 // "Close idle shells" shows each zsh or bash pane at its prompt in turn (see `idleShells`) and asks
-// to close it, close it and all the rest, keep it, or stop; then focus goes back where it was.
+// to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A
+// shell alone in a tab with one agent is left alone.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
