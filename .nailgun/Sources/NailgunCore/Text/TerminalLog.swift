@@ -1,6 +1,6 @@
 import Foundation
 
-/// Turns text copied from a terminal into a Markdown ```console block, its shell prompts as `$ `.
+/// Turns text copied from a terminal into a Markdown code block, without a language,, its shell prompts as `$ `.
 public enum TerminalLog {
   /// Bundle identifiers of the terminal apps.
   public static let apps: Set<String> = [
@@ -21,7 +21,7 @@ public enum TerminalLog {
     return entry.isText && !entry.redacted && entry.app.map(apps.contains) == true
   }
 
-  /// Returns `text` as a ```console block, each prompt as `$ `, trailing spaces and the blank or bare prompt lines at
+  /// Returns `text` as a ``` code block, each prompt as `$ `, trailing spaces and the blank or bare prompt lines at
   /// its ends dropped, nil when nothing is left. The fence is longer than the backtick runs of the text.
   public static func markdown(_ text: String) -> String? {
     var lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(
@@ -40,7 +40,7 @@ public enum TerminalLog {
     let body = lines.joined(separator: "\n")
     let longest = body.matches(of: #/`+/#).map { $0.output.count }.max() ?? 0
     let fence = String(repeating: "`", count: max(3, longest + 1))
-    return fence + "console\n" + body + "\n" + fence
+    return fence + "\n" + body + "\n" + fence
   }
 
   /// Returns `line` with its prompt as `$ `, unchanged without one.

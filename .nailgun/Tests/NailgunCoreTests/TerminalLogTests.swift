@@ -7,23 +7,23 @@ import Testing
   @Test func replacesTheRobbyrussellPrompt() {
     #expect(
       TerminalLog.markdown("➜  catalog git:(main) ✗ ls -l\ntotal 0\n➜  catalog git:(main) ✗ ")
-        == "```console\n$ ls -l\ntotal 0\n```")
+        == "```\n$ ls -l\ntotal 0\n```")
   }
 
   @Test func replacesThePromptOutsideARepository() {
-    #expect(TerminalLog.markdown("➜  ~ echo hi\nhi") == "```console\n$ echo hi\nhi\n```")
+    #expect(TerminalLog.markdown("➜  ~ echo hi\nhi") == "```\n$ echo hi\nhi\n```")
   }
 
   @Test func replacesTheBashPrompt() {
-    #expect(TerminalLog.markdown("someone@host:~/src$ make\nok") == "```console\n$ make\nok\n```")
+    #expect(TerminalLog.markdown("someone@host:~/src$ make\nok") == "```\n$ make\nok\n```")
   }
 
   @Test func keepsOutputWithoutPrompt() {
-    #expect(TerminalLog.markdown("  a  \n\nb\n") == "```console\n  a\n\nb\n```")
+    #expect(TerminalLog.markdown("  a  \n\nb\n") == "```\n  a\n\nb\n```")
   }
 
   @Test func lengthensTheFenceAroundBackticks() {
-    #expect(TerminalLog.markdown("```\nx\n```") == "````console\n```\nx\n```\n````")
+    #expect(TerminalLog.markdown("```\nx\n```") == "````\n```\nx\n```\n````")
   }
 
   @Test func returnsNilForABarePrompt() {
