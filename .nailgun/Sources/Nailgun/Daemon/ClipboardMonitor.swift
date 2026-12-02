@@ -225,6 +225,15 @@ final class ClipboardMonitor {
     }
   }
 
+  /// Adds the `links` a sync found missing from the history below its latest entry, the first one right below it, like
+  /// `recordBelowLatest`, leaving those already in it where they are.
+  func recordBelowLatestIfMissing(_ links: [ScheduleOutput.Link], app: String? = nil) {
+    for link in links.reversed() where !history.contains(text: link.url) {
+      recordBelowLatest(
+        ClipboardEntry(text: link.url, date: Date(), app: app, source: ClipSource(title: link.title, url: link.url)))
+    }
+  }
+
   /// Changes the latest entry with `text`, e.g. adding what it refers to once looked up.
   func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) {
     if history.annotate(text: text, change) {
