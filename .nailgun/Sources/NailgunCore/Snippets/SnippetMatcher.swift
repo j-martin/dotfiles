@@ -130,7 +130,9 @@ public enum SnippetMatcher {
         description: snippet.description,
         aliases: triggers.count > 1 ? Array(triggers.dropFirst()) : nil,
         suffixes: addedBack,
-        shown: shown.isEmpty ? nil : shown
+        shown: shown.isEmpty ? nil : shown,
+        source: snippet.source,
+        sourceIndex: snippet.sourceIndex
       )
     }
   }

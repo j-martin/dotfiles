@@ -144,6 +144,14 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.appendFor(snippet, trigger: "lgtm") == "")
   }
 
+  @Test func keepsTheFileOfTheSnippets() {
+    let snippet = SnippetMatcher.flatten(
+      [SnippetGroup(snippets: [Snippet(trigger: "sig", text: "S", source: "/s/base.yaml", sourceIndex: 3)])],
+      prefix: ";", suffix: " ")[0]
+    #expect(snippet.source == "/s/base.yaml")
+    #expect(snippet.sourceIndex == 3)
+  }
+
   @Test func keepsTheSnippetsWithTheSameTrigger() {
     let flat = SnippetMatcher.flatten(
       [
