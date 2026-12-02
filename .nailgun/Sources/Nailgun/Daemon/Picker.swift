@@ -55,8 +55,8 @@ struct PickerRequest {
   /// Returns details of a row, e.g. the ways to paste a clip and where it was copied from, each shown in an overlay
   /// under its preview, in order.
   var details: ((PickerRow) -> [PickerPreview])? = nil
-  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, or
-  /// tab then a fuzzy search of their names.
+  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, ⌃ and
+  /// their first letter (see `PickerTabs.jump`), or tab then a fuzzy search of their names.
   var tabs: [String] = []
   /// Called with the index of the tab switched to, before the rows are read again.
   var onTab: ((Int) -> Void)? = nil
@@ -72,6 +72,19 @@ private final class PickerPanel: NSPanel {
   /// Called with a key, without modifiers and lowercased, and its modifiers; returns whether it handled it.
   var onKeyAction: ((String, NSEvent.ModifierFlags) -> Bool)?
   var onNumberKey: ((Int) -> Bool)?
+  /// Called with the letter of a ⌃ letter key; returns whether it jumped to a tab, the field getting it otherwise.
+  var onControlLetter: ((Character) -> Bool)?
+
+  /// Jumps to a tab on ⌃ letter before the field editor, which binds most of them, e.g. ⌃E to the end of the line.
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .keyDown, event.modifierFlags.intersection([.command, .option, .control, .shift]) == .control,
+      let letter = event.charactersIgnoringModifiers?.lowercased().first, letter.isLetter,
+      let onControlLetter, onControlLetter(letter)
+    {
+      return
+    }
+    super.sendEvent(event)
+  }
 
   override var canBecomeKey: Bool { true }
 
@@ -155,6 +168,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
     panel.onKeyAction = { [weak self] key, modifiers in self?.runKeyAction(key: key, modifiers: modifiers) ?? false }
     panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
+    panel.onControlLetter = { [weak self] letter in self?.jumpToTab(letter: letter) ?? false }
 
     let background = NSVisualEffectView()
     background.material = .hudWindow
@@ -320,6 +334,15 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     tabStack.layoutSubtreeIfNeeded()
     tabButtons[index].scrollToVisible(tabButtons[index].bounds)
+  }
+
+  /// Switches to the next tab starting with `letter`, see `PickerTabs.jump`, returning whether there is one.
+  private func jumpToTab(letter: Character) -> Bool {
+    guard queryBeforeTabSearch == nil, let index = PickerTabs.jump(tabTitles, letter: letter, from: tabIndex) else {
+      return false
+    }
+    switchTab(to: index)
+    return true
   }
 
   private func switchTab(to index: Int) {
