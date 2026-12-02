@@ -355,16 +355,20 @@ final class Daemon {
           }
         },
         onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
+        onDelete: { [weak self] row in self?.confirmDelete(snippets[row.id]) },
         keyActions: snippetKeyActions { snippets[$0.id] },
         shortcuts: { row in
           PickerShortcuts.text(
             row: row.flatMap { Self.snippetShortcut(snippets[$0.id], config: config) }.map { [$0] } ?? [],
-            picker: Self.pickerShortcuts)
+            picker: Self.snippetPickerShortcuts)
         }))
   }
 
   /// Shortcuts of the snippet and clipboard pickers acting on any row.
   private static let pickerShortcuts = ["⏎ pastes", "⌘C copies", "⌘1–9 pastes that row", "esc closes"]
+
+  /// Shortcuts of the pickers listing snippets, fn⌫ deleting a clip, or a snippet after a confirmation.
+  private static let snippetPickerShortcuts = pickerShortcuts + ["fn⌫ deletes"]
 
   /// Returns the picker row of a snippet: its label, then whether it is public or private, its triggers and its text.
   private static func snippetRow(_ snippet: Snippet, id: Int, withoutGroup: Bool, config: SnippetsConfig) -> PickerRow {
@@ -403,6 +407,37 @@ final class Daemon {
           self?.move(snippet, to: file)
         })
     ]
+  }
+
+  /// Asks to delete `snippet` in a picker of its own, ⏎ deleting it and reloading the snippets, esc keeping it. Shown
+  /// once the picker it was asked from has read its rows again.
+  private func confirmDelete(_ snippet: Snippet) {
+    let file = (snippet.source as NSString?)?.abbreviatingWithTildeInPath ?? "no file"
+    let row = PickerRow(
+      text: "🗑 Delete \(SnippetMatcher.label(snippet))?",
+      subText: (snippet.shown ?? snippet.triggers).joined(separator: " ") + " · " + file, id: 0)
+    DispatchQueue.main.async {
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: "⏎ deletes the snippet, esc keeps it", rows: { _ in [row] },
+          onChoose: { [weak self] chosen, _ in
+            if chosen != nil {
+              self?.delete(snippet)
+            }
+          }))
+    }
+  }
+
+  /// Deletes `snippet`, see `SnippetMover.delete`, and reloads the snippets.
+  private func delete(_ snippet: Snippet) {
+    do {
+      try SnippetMover.delete(snippet)
+      store.reload()
+      Output.alert("Snippets - Deleted " + SnippetMatcher.label(snippet))
+    } catch {
+      Output.log("Could not delete the snippet: \(error)", level: "error", logger: "snippets")
+      Output.alert("Snippets - Could not delete: \(error)")
+    }
   }
 
   /// Moves `snippet` to `file`, see `SnippetMover.move`, and reloads the snippets.
@@ -494,6 +529,13 @@ final class Daemon {
             self?.copy(snippets[row.id])
           }
         },
+        onDelete: { [weak self] row in
+          if let entry = clip(row) {
+            self?.clipboard.remove(entry)
+          } else {
+            self?.confirmDelete(snippets[row.id])
+          }
+        },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
         details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
         tabs: tabs,
@@ -508,7 +550,7 @@ final class Daemon {
           return PickerShortcuts.text(
             row: entry.map(Self.clipShortcuts) ?? snippet.flatMap { Self.snippetShortcut($0, config: config) }
               .map { [$0] } ?? [],
-            picker: Self.pickerShortcuts + PickerShortcuts.tabs)
+            picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) }))
   }
@@ -583,6 +625,8 @@ final class Daemon {
         onDelete: { [weak self] row in
           if let entry = clip(row) {
             self?.clipboard.remove(entry)
+          } else if let snippet = snippet(row) {
+            self?.confirmDelete(snippet)
           }
         },
         onSave: { [weak self] row in
@@ -602,7 +646,7 @@ final class Daemon {
           let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
           return PickerShortcuts.text(
             row: (clipped.map(Self.clipShortcuts) ?? snippetShortcut.map { [$0] } ?? []) + saving,
-            picker: Self.pickerShortcuts + ["fn⌫ deletes a clip"] + PickerShortcuts.tabs)
+            picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
     Picker.shared.show(request)

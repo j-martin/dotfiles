@@ -17,7 +17,7 @@ public enum SnippetVisibility: Equatable, Sendable {
 }
 
 /// Moves snippets between the public library and the private snippets, from a group file to the file of the same name
-/// in the other directory.
+/// in the other directory, and deletes them.
 public enum SnippetMover {
   /// Raised when a snippet cannot be moved.
   public struct MoveError: Error, Equatable, CustomStringConvertible {
@@ -77,6 +77,25 @@ public enum SnippetMover {
         atPath: (destination as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
       try newFile(holding: original, like: group, content: content)
         .write(toFile: destination, atomically: true, encoding: .utf8)
+    }
+    try SnippetFormatter.removing(at: index, from: content, source: source)
+      .write(toFile: source, atomically: true, encoding: .utf8)
+  }
+
+  /// Deletes `snippet`: removes it from its group file, keeping the comments around it, or removes its file for a file
+  /// snippet. Throws when its source changed since it was read.
+  public static func delete(_ snippet: Snippet) throws {
+    guard let source = snippet.source else {
+      throw MoveError(description: "the snippet has no file")
+    }
+    guard let index = snippet.sourceIndex else {
+      try FileManager.default.removeItem(atPath: source)
+      return
+    }
+    let content = try String(contentsOfFile: source, encoding: .utf8)
+    let (group, _) = try SnippetLoader.parse(content, source: source)
+    guard group.snippets.indices.contains(index), group.snippets[index].text == snippet.text else {
+      throw MoveError(description: "\(source) changed since it was read, try again")
     }
     try SnippetFormatter.removing(at: index, from: content, source: source)
       .write(toFile: source, atomically: true, encoding: .utf8)

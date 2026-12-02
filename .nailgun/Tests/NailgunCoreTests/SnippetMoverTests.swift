@@ -95,6 +95,26 @@ import Testing
     #expect(try SnippetLoader.loadFile(path: privateDirectory + "/misc.yaml").0.snippets.isEmpty)
   }
 
+  @Test func deletesASnippetOfAGroupFile() throws {
+    try write("- trigger: x\n  text: X\n- trigger: y\n  text: Y\n", to: privateDirectory + "/misc.yaml")
+    try SnippetMover.delete(Snippet(text: "X", source: privateDirectory + "/misc.yaml", sourceIndex: 0))
+    #expect(try SnippetLoader.loadFile(path: privateDirectory + "/misc.yaml").0.snippets.map(\.text) == ["Y"])
+  }
+
+  @Test func deletesTheFileOfAFileSnippet() throws {
+    try write("echo hi\n", to: publicDirectory + "/code/hi.sh")
+    try SnippetMover.delete(Snippet(text: "echo hi", source: publicDirectory + "/code/hi.sh"))
+    #expect(!FileManager.default.fileExists(atPath: publicDirectory + "/code/hi.sh"))
+  }
+
+  @Test func refusesToDeleteASnippetWhoseFileChanged() throws {
+    try write("- trigger: x\n  text: X\n", to: privateDirectory + "/misc.yaml")
+    #expect(throws: SnippetMover.MoveError.self) {
+      try SnippetMover.delete(Snippet(text: "Old", source: privateDirectory + "/misc.yaml", sourceIndex: 0))
+    }
+    #expect(try SnippetLoader.loadFile(path: privateDirectory + "/misc.yaml").0.snippets.map(\.text) == ["X"])
+  }
+
   @Test func refusesToMoveASnippetWhoseFileChanged() throws {
     try write("- trigger: x\n  text: X\n", to: privateDirectory + "/misc.yaml")
     let snippet = Snippet(text: "Old", source: privateDirectory + "/misc.yaml", sourceIndex: 0)
