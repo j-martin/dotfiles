@@ -318,7 +318,7 @@ final class Daemon {
     let config = store.config
     Picker.shared.show(
       PickerRequest(
-        placeholder: placeholder + ": " + Self.moveHint,
+        placeholder: placeholder,
         rows: { query in
           snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
@@ -333,14 +333,18 @@ final class Daemon {
           }
         },
         onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
-        keyActions: snippetKeyActions { snippets[$0.id] }))
+        keyActions: snippetKeyActions { snippets[$0.id] },
+        shortcuts: { row in
+          PickerShortcuts.text(
+            row: row.flatMap { Self.snippetShortcut(snippets[$0.id], config: config) }.map { [$0] } ?? [],
+            picker: Self.pickerShortcuts)
+        }))
   }
 
-  /// Hint of the snippet pickers' shortcut moving a snippet between the public and private snippets.
-  private static let moveHint = "⌘P moves to private or public"
+  /// Shortcuts of the snippet and clipboard pickers acting on any row.
+  private static let pickerShortcuts = ["⏎ pastes", "⌘C copies", "⌘1–9 pastes that row", "esc closes"]
 
-  /// Returns the picker row of a snippet: its label, then whether it is public or private with the shortcut moving it,
-  /// its triggers and its text.
+  /// Returns the picker row of a snippet: its label, then whether it is public or private, its triggers and its text.
   private static func snippetRow(_ snippet: Snippet, id: Int, withoutGroup: Bool, config: SnippetsConfig) -> PickerRow {
     let triggers = (snippet.shown ?? snippet.triggers).joined(separator: " ")
     return PickerRow(
@@ -348,17 +352,18 @@ final class Daemon {
       subText: snippetVisibility(snippet, config: config) + triggers + "  " + SnippetMatcher.preview(snippet), id: id)
   }
 
-  /// Returns whether `snippet` is public or private, with the hint of the shortcut moving it when it can be, e.g.
-  /// `Private · ⌘P makes public · `, empty for a generated snippet.
+  /// Returns whether `snippet` is public or private, e.g. `Private · `, empty for a generated snippet.
   private static func snippetVisibility(_ snippet: Snippet, config: SnippetsConfig) -> String {
-    let visibility = SnippetMover.visibility(of: snippet, config: config)
-    guard let label = visibility.label else {
-      return ""
-    }
+    return SnippetMover.visibility(of: snippet, config: config).label.map { $0 + " · " } ?? ""
+  }
+
+  /// Returns the hint of the shortcut moving `snippet` between the public and private snippets, e.g.
+  /// `⌘P makes public`, nil when it cannot move, e.g. a generated snippet.
+  private static func snippetShortcut(_ snippet: Snippet, config: SnippetsConfig) -> String? {
     guard SnippetMover.destination(of: snippet, config: config) != nil else {
-      return label + " · "
+      return nil
     }
-    return label + " · ⌘P makes " + (visibility == .private ? "public" : "private") + " · "
+    return "⌘P makes " + (SnippetMover.visibility(of: snippet, config: config) == .private ? "public" : "private")
   }
 
   /// The picker shortcut of snippets, `snippet` returning the snippet of a row, nil for another row: ⌘P moves it
@@ -432,7 +437,7 @@ final class Daemon {
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Snippets and clipboard: ←/→ switch groups, ⇥ finds one, " + Self.moveHint,
+        placeholder: "Snippets and clipboard",
         rows: { [weak self] query in
           var rows: [PickerRow] = snippets.enumerated().compactMap { index, snippet in
             guard SnippetMatcher.matchesQuery(snippet, query: query) else {
@@ -474,7 +479,15 @@ final class Daemon {
           tab = tabs[index]
           snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
         },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil }))
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil },
+        shortcuts: { row in
+          let entry = row.flatMap(clip)
+          let snippet = row.flatMap { $0.id >= 0 ? snippets[$0.id] : nil }
+          return PickerShortcuts.text(
+            row: entry.map(Self.clipShortcuts) ?? snippet.flatMap { Self.snippetShortcut($0, config: config) }
+              .map { [$0] } ?? [],
+            picker: Self.pickerShortcuts + PickerShortcuts.tabs)
+        }))
   }
 
   /// Seconds between the two ⌘C of a double ⌘C merging copies.
@@ -512,9 +525,7 @@ final class Daemon {
     }
     let request =
       PickerRequest(
-        placeholder:
-          "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⌘T as CSV, ⌘L quotes with its page, ⇧⌘C copies a path, ⌘O opens, "
-          + Self.moveHint,
+        placeholder: "Clipboard, then snippets",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { $0.isListed(in: kind) }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
@@ -561,7 +572,15 @@ final class Daemon {
         details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet))
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet),
+        shortcuts: { row in
+          let clipped = row.flatMap(clip)
+          let snippetShortcut = row.flatMap(snippet).flatMap { Self.snippetShortcut($0, config: config) }
+          let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
+          return PickerShortcuts.text(
+            row: (clipped.map(Self.clipShortcuts) ?? snippetShortcut.map { [$0] } ?? []) + saving,
+            picker: Self.pickerShortcuts + ["fn⌫ deletes a clip"] + PickerShortcuts.tabs)
+        })
     Picker.shared.show(request)
     refreshPullRequests(of: request)
   }
@@ -705,8 +724,8 @@ final class Daemon {
   }
 
   /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
-  /// then its kind with its shortcut, e.g. `Rich Text · ⌘M pastes as Markdown`, when it was copied, from which app and
-  /// its line count.
+  /// then its kind, its pull request, commit or Jira issue, when it was copied, from which app and its line count, its
+  /// shortcuts being in the picker's shortcuts overlay.
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
   ) -> PickerRow {
@@ -717,7 +736,7 @@ final class Daemon {
       ?? entry.commit.map { "\($0.reference) · \($0.author)" } ?? entry.jiraIssue?.reference
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
-      entry.kind.label, Self.clipShortcut(entry), reference,
+      entry.kind.label, reference,
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
@@ -745,8 +764,8 @@ final class Daemon {
     return details
   }
 
-  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`, nil for a plain text without a page.
-  private static func clipShortcut(_ entry: ClipboardEntry) -> String? {
+  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`, empty for a plain text without a page.
+  private static func clipShortcuts(_ entry: ClipboardEntry) -> [String] {
     var hints: [String] = []
     switch entry.kind {
     case .richText: hints.append("⌘M pastes as Markdown")
@@ -770,7 +789,7 @@ final class Daemon {
     if entry.canQuote {
       hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
     }
-    return hints.isEmpty ? nil : hints.joined(separator: " · ")
+    return hints
   }
 
   /// Returns the preview of a clip as copied: an image, a pull request and its description, or its text when it has

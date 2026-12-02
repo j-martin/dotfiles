@@ -62,6 +62,9 @@ struct PickerRequest {
   var onTab: ((Int) -> Void)? = nil
   /// Shortcuts acting on the highlighted row, checked before the picker's own.
   var keyActions: [PickerKeyAction] = []
+  /// Returns the keyboard shortcuts of the highlighted row, nil when none, shown in an overlay under the picker, see
+  /// `PickerShortcuts.text`.
+  var shortcuts: ((PickerRow?) -> String?)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -120,6 +123,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let previewPadding: CGFloat = 10
   private let previewGap: CGFloat = 8
   private let previewOverlay = PickerOverlay()
+  /// Overlay under the picker listing the keyboard shortcuts.
+  private let shortcutsOverlay = PickerOverlay()
   /// Overlays of the details, made as needed.
   private var detailsOverlays: [PickerOverlay] = []
   /// Height of the preview's content at least, when the details leave little room.
@@ -430,10 +435,34 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       overlay.show(
         frame: index < detailsFrames.count ? detailsFrames[index] : nil, padding: previewPadding, parent: panel)
     }
+    updateShortcuts(screen: screen)
+  }
+
+  /// Shows the keyboard shortcuts of the highlighted row in the overlay under the picker, as wide as it, above it
+  /// when there is no room under it; hides it without any or while searching the tabs.
+  private func updateShortcuts(screen: CGRect) {
+    let text = queryBeforeTabSearch != nil ? nil : request?.shortcuts?(highlighted)
+    guard let text,
+      let size = shortcutsOverlay.content(
+        .text(text), maxWidth: panel.frame.width - 2 * previewPadding, maxHeight: detailsMaxHeight,
+        limit: previewMaxCharacters)
+    else {
+      shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+      return
+    }
+    let height = size.height + 2 * previewPadding
+    var y = panel.frame.minY - previewGap - height
+    if y < screen.minY {
+      y = panel.frame.maxY + previewGap
+    }
+    shortcutsOverlay.show(
+      frame: CGRect(x: panel.frame.minX, y: y, width: panel.frame.width, height: height), padding: previewPadding,
+      parent: panel)
   }
 
   private func hidePreview() {
     previewOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+    shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
     for overlay in detailsOverlays {
       overlay.show(frame: nil, padding: previewPadding, parent: panel)
     }

@@ -40,3 +40,11 @@ import Testing
     #expect(PickerTabs.jump(["All", "Pull Requests", "Nesto"], letter: "n", from: 0) == nil)
   }
 }
+
+@Suite struct PickerShortcutsTests {
+  @Test func listsTheRowsShortcutsThenThePickers() {
+    #expect(PickerShortcuts.text(row: ["⌘M a", "⌘O b"], picker: ["⏎ c"]) == "⌘M a · ⌘O b\n⏎ c")
+    #expect(PickerShortcuts.text(row: [], picker: ["⏎ c"]) == "⏎ c")
+    #expect(PickerShortcuts.text(row: [], picker: []) == nil)
+  }
+}
