@@ -516,7 +516,7 @@ final class Daemon {
           "Clipboard, then snippets: ⇥ types, fn⌫ deletes, ⌘S saves, ⌘M pastes as Markdown, ⌘T as CSV, ⌘L quotes with its page, ⇧⌘C copies a path, ⌘O opens, "
           + Self.moveHint,
         rows: { [weak self] query in
-          entries = (self?.clipboard.history.entries ?? entries).filter { kind == nil || $0.kind == kind }
+          entries = (self?.clipboard.history.entries ?? entries).filter { $0.isListed(in: kind) }
           var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
             SnippetMatcher.matchesWords(entry.searchText, query: query)
               ? self?.clipRow(entry, id: index, formatter: formatter) : nil
@@ -753,9 +753,10 @@ final class Daemon {
     case .pullRequest, .jira: hints.append("⌘M pastes as Markdown link")
     case .image: hints.append("⌘O opens in Preview")
     case .files: hints.append("⌘O opens")
-    case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
+    case .url where entry.isPageURL, .text where entry.commit?.url != nil:
+      hints.append("⌘M pastes as Markdown link")
     case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
-    case .text, .email: break
+    case .text, .url, .email: break
     }
     if entry.webURL != nil {
       hints.append("⌘O opens in the browser")

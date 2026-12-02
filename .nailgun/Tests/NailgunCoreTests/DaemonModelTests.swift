@@ -57,6 +57,20 @@ import Testing
     #expect(ClipboardEntry.image(at: "/i/a.png", width: 1, height: 1, date: date, app: nil).kind == .image)
     #expect(ClipboardEntry.files(["/a"], date: date, app: nil).kind == .files)
     #expect(ClipboardEntry(text: "someone@example.com", date: date).kind == .email)
+    #expect(ClipboardEntry(text: "https://example.com/a\n", date: date).kind == .url)
+    #expect(ClipboardEntry(text: "see https://example.com", date: date).kind == .text)
+  }
+
+  @Test func listsPullRequestsAndJiraIssuesInTheURLsTabToo() {
+    let pullRequest = ClipboardEntry(
+      text: "https://github.com/o/r/pull/1", date: date,
+      pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
+    let jira = ClipboardEntry(text: "ABC-1", date: date, jiraIssue: ClipJiraIssue(key: "ABC-1", url: "u"))
+    let text = ClipboardEntry(text: "a", date: date)
+    #expect(pullRequest.isListed(in: .url) && pullRequest.isListed(in: .pullRequest))
+    #expect(jira.isListed(in: .url) && jira.isListed(in: .jira))
+    #expect(!text.isListed(in: .url) && text.isListed(in: nil) && text.isListed(in: .text))
+    #expect(!pullRequest.isListed(in: .text))
   }
 
   @Test func alertTextShowsTheFirstLineAndHowManyMore() {
@@ -70,11 +84,13 @@ import Testing
   }
 
   @Test func tabsStartWithAllThenEachKind() {
-    #expect(ClipboardKind.tabs == ["All", "Text", "Rich Text", "Pull Requests", "Jira", "Emails", "Images", "Files"])
+    #expect(
+      ClipboardKind.tabs == ["All", "Text", "Rich Text", "URLs", "Pull Requests", "Jira", "Emails", "Images", "Files"])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
-    #expect(ClipboardKind.ofTab(5) == .email)
-    #expect(ClipboardKind.ofTab(8) == nil)
+    #expect(ClipboardKind.ofTab(3) == .url)
+    #expect(ClipboardKind.ofTab(6) == .email)
+    #expect(ClipboardKind.ofTab(9) == nil)
   }
 }
 
@@ -293,7 +309,7 @@ import Testing
   @Test func labelsOneClipOfEachKind() {
     #expect(
       ClipboardKind.allCases.map(\.label) == [
-        "Text", "Rich Text", "Pull Request", "Jira Issue", "Email", "Image", "Files",
+        "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Email", "Image", "Files",
       ])
   }
 

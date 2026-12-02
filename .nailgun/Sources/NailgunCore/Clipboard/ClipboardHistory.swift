@@ -3,9 +3,10 @@ import Yams
 
 /// What a clipboard entry holds, a tab of the clipboard picker.
 public enum ClipboardKind: CaseIterable, Sendable {
-  /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. An email is a text made only of email
-  /// addresses, each kept once and forever.
-  case text, richText, pullRequest, jira, email, image, files
+  /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. A URL is a text made only of a web URL
+  /// that is neither a pull request nor a Jira issue, its tab listing those too (see `ClipboardEntry.isListed`). An
+  /// email is a text made only of email addresses, each kept once and forever.
+  case text, richText, url, pullRequest, jira, email, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -17,6 +18,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     switch self {
     case .text: return "Text"
     case .richText: return "Rich Text"
+    case .url: return "URLs"
     case .pullRequest: return "Pull Requests"
     case .jira: return "Jira"
     case .email: return "Emails"
@@ -29,6 +31,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
   public var label: String {
     switch self {
     case .image: return "Image"
+    case .url: return "URL"
     case .pullRequest: return "Pull Request"
     case .jira: return "Jira Issue"
     case .email: return "Email"
@@ -133,6 +136,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     if isEmailAddress {
       return .email
     }
+    if isURL {
+      return .url
+    }
     return html == nil || redacted ? .text : .richText
   }
 
@@ -166,6 +172,26 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     return source.map { $0.url == text.trimmingCharacters(in: .whitespacesAndNewlines) } ?? false
   }
 
+  /// Whether it is a text made only of a web URL, or a Jira issue, e.g. its bare key.
+  public var isURL: Bool {
+    guard isText, !redacted else {
+      return false
+    }
+    return jiraIssue != nil
+      || text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: Self.urlPattern) != nil
+  }
+
+  nonisolated(unsafe) private static let urlPattern = /https?:\/\/\S+/
+
+  /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, and the URLs tab for a
+  /// pull request, a Jira issue or another URL.
+  public func isListed(in kind: ClipboardKind?) -> Bool {
+    guard let kind else {
+      return true
+    }
+    return self.kind == kind || (kind == .url && isURL)
+  }
+
   /// The web page ⌘O opens in the browser: its Jira issue's, its text when only a web URL, e.g. a pull request's, else
   /// its commit's on GitHub, nil without one.
   public var webURL: String? {
@@ -173,7 +199,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
       return nil
     }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let isURL = trimmed.wholeMatch(of: /https?:\/\/\S+/) != nil
+    let isURL = trimmed.wholeMatch(of: Self.urlPattern) != nil
     return jiraIssue?.url ?? (isURL ? trimmed : nil) ?? commit?.url
   }
 
