@@ -129,11 +129,25 @@ __ssh_reverse_free_port() {
   fi
 }
 
+# Keeps this Mac from idle sleep until the tunnel of the ssh master at `socket` to `host` closes, in the background.
+__ssh_reverse_caffeinate() {
+  local socket="$1" host="$2" pid
+  pid="$(ssh -S "${socket}" -O check "${host}" 2>&1 | sed -n 's/.*(pid=\([0-9]*\)).*/\1/p')"
+  if [[ -z "${pid}" ]]; then
+    _warn "Could not find the tunnel's process: this Mac may sleep while it is open"
+    return 0
+  fi
+  # A subshell, so the background caffeinate is not one of this shell's jobs.
+  (caffeinate -i -w "${pid}" > /dev/null 2>&1 &)
+  _info "This Mac stays awake until the tunnel closes (caffeinate -w ${pid})"
+}
+
 # Opens a reverse tunnel to the host in the background, so that from there `sshr`, or `ssh -p <port> <user>@localhost`,
 # opens a shell back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the
 # way back with keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). A tunnel
-# already open to the host is kept unless restarting it is confirmed, and what else holds the port there is killed. This Mac needs Remote Login (System Settings >
-# General > Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
+# already open to the host is kept unless restarting it is confirmed, and what else holds the port there is killed.
+# `caffeinate` keeps this Mac awake until the tunnel closes. This Mac needs Remote Login (System Settings > General >
+# Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
   local host="$1"
@@ -143,6 +157,7 @@ _ssh_reverse() {
     __ssh_reverse_back
     return
   fi
+  sudo systemsetup -setremotelogin on
   socket="$HOME/.ssh/sshr-${host}.sock"
   if ssh -S "${socket}" -O check "${host}" > /dev/null 2>&1; then
     printf 'An sshr tunnel to %s is already open. Restart it? [y/N] ' "${host}"
@@ -171,6 +186,7 @@ _ssh_reverse() {
     _error "Could not open the tunnel to ${host}, is port ${port} free there?"
     return 1
   fi
+  __ssh_reverse_caffeinate "${socket}" "${host}"
   back="ssh -p ${port} ${USER}@localhost"
   # Runs on the host: saves the way back for its `sshr`, then tries it. UseKeychain is Apple only, others ignore it.
   test="mkdir -p ~/.cache && echo '${port} ${USER}' > ~/.cache/sshr-back;"
