@@ -65,6 +65,9 @@ struct PickerRequest {
   /// Returns the keyboard shortcuts of the highlighted row, nil when none, shown in an overlay under the picker, see
   /// `PickerShortcuts.text`.
   var shortcuts: ((PickerRow?) -> String?)? = nil
+  /// Returns a text of the highlighted row shown in an overlay above the picker, as wide as it, e.g. the copied text of
+  /// a clip whose preview shows what is known about it, nil for none.
+  var header: ((PickerRow) -> PickerPreview?)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -125,6 +128,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let previewOverlay = PickerOverlay()
   /// Overlay under the picker listing the keyboard shortcuts.
   private let shortcutsOverlay = PickerOverlay()
+  /// Overlay above the picker, see `PickerRequest.header`.
+  private let headerOverlay = PickerOverlay()
   /// Overlays of the details, made as needed.
   private var detailsOverlays: [PickerOverlay] = []
   /// Height of the preview's content at least, when the details leave little room.
@@ -435,12 +440,14 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       overlay.show(
         frame: index < detailsFrames.count ? detailsFrames[index] : nil, padding: previewPadding, parent: panel)
     }
-    updateShortcuts(screen: screen)
+    let shortcuts = updateShortcuts(screen: screen)
+    updateHeader(above: shortcuts.map { max($0.maxY, panel.frame.maxY) } ?? panel.frame.maxY)
   }
 
   /// Shows the keyboard shortcuts of the highlighted row in the overlay under the picker, as wide as it, above it
-  /// when there is no room under it; hides it without any or while searching the tabs.
-  private func updateShortcuts(screen: CGRect) {
+  /// when there is no room under it, and returns its frame; hides it without any or while searching the tabs.
+  @discardableResult
+  private func updateShortcuts(screen: CGRect) -> CGRect? {
     let text = queryBeforeTabSearch != nil ? nil : request?.shortcuts?(highlighted)
     guard let text,
       let size = shortcutsOverlay.content(
@@ -448,21 +455,40 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
         limit: previewMaxCharacters, monospaced: false)
     else {
       shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
-      return
+      return nil
     }
     let height = size.height + 2 * previewPadding
     var y = panel.frame.minY - previewGap - height
     if y < screen.minY {
       y = panel.frame.maxY + previewGap
     }
-    shortcutsOverlay.show(
-      frame: CGRect(x: panel.frame.minX, y: y, width: panel.frame.width, height: height), padding: previewPadding,
-      parent: panel)
+    let frame = CGRect(x: panel.frame.minX, y: y, width: panel.frame.width, height: height)
+    shortcutsOverlay.show(frame: frame, padding: previewPadding, parent: panel)
+    return frame
+  }
+
+  /// Shows the header of the highlighted row in the overlay above `top`, the picker or the shortcuts above it, as
+  /// wide as the picker; hides it without one or while searching the tabs.
+  private func updateHeader(above top: CGFloat) {
+    let header = queryBeforeTabSearch != nil ? nil : request?.header.flatMap { header in highlighted.flatMap(header) }
+    guard let header,
+      let size = headerOverlay.content(
+        header, maxWidth: panel.frame.width - 2 * previewPadding, maxHeight: detailsMaxHeight,
+        limit: previewMaxCharacters)
+    else {
+      headerOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+      return
+    }
+    let height = size.height + 2 * previewPadding
+    headerOverlay.show(
+      frame: CGRect(x: panel.frame.minX, y: top + previewGap, width: panel.frame.width, height: height),
+      padding: previewPadding, parent: panel)
   }
 
   private func hidePreview() {
     previewOverlay.show(frame: nil, padding: previewPadding, parent: panel)
     shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
+    headerOverlay.show(frame: nil, padding: previewPadding, parent: panel)
     for overlay in detailsOverlays {
       overlay.show(frame: nil, padding: previewPadding, parent: panel)
     }

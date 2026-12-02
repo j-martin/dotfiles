@@ -509,7 +509,8 @@ final class Daemon {
             row: entry.map(Self.clipShortcuts) ?? snippet.flatMap { Self.snippetShortcut($0, config: config) }
               .map { [$0] } ?? [],
             picker: Self.pickerShortcuts + PickerShortcuts.tabs)
-        }))
+        },
+        header: { row in clip(row).flatMap(Self.clipHeader) }))
   }
 
   /// Seconds between the two ⌘C of a double ⌘C merging copies.
@@ -602,7 +603,8 @@ final class Daemon {
           return PickerShortcuts.text(
             row: (clipped.map(Self.clipShortcuts) ?? snippetShortcut.map { [$0] } ?? []) + saving,
             picker: Self.pickerShortcuts + ["fn⌫ deletes a clip"] + PickerShortcuts.tabs)
-        })
+        },
+        header: { row in clip(row).flatMap(Self.clipHeader) })
     Picker.shared.show(request)
     refreshPullRequests(of: request)
   }
@@ -804,6 +806,15 @@ final class Daemon {
       hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
     }
     return hints
+  }
+
+  /// Returns the copied text of a clip with metadata, e.g. a Jira or GitHub URL, whose preview shows what is known
+  /// about it, shown above the picker; nil for another clip.
+  private static func clipHeader(_ entry: ClipboardEntry) -> PickerPreview? {
+    guard entry.isText, !entry.redacted, entry.hasMetadata else {
+      return nil
+    }
+    return .text(entry.text, title: "Copied text")
   }
 
   /// Returns the preview of a clip as copied: an image, a pull request and its description, or its text when it has
