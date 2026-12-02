@@ -62,16 +62,17 @@ _herdr_space_containing() {
 # on its closest parent, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
 # interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
 # command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
-# under ~/src, then an agent or zsh, with fzf.
+# under ~/src, then an agent or zsh, with fzf; a single argument neither a folder nor a command, without `/`, is the
+# query of that repo picker, e.g. `hrun catalog`.
 _herdr_run() {
   local space command made folder="${PWD}"
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
     return 1
   fi
-  if [[ $# -eq 0 ]]; then
+  if [[ $# -eq 0 ]] || __herdr_run_is_query "$@"; then
     local repo tool
-    repo="$(__herdr_pick_repo)" || return 1
+    repo="$(__herdr_pick_repo "${1:-}")" || return 1
     tool="$(printf '%s\n' claude copilot zsh | __fzf --height 6 --reverse --prompt "Run in ${repo##*/}> ")" || return 1
     set -- "${repo}"
     if [[ "${tool}" != 'zsh' ]]; then
@@ -107,16 +108,25 @@ _herdr_run() {
   fi
 }
 
-# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path. The query
-# starts filtered on the repos of `$GITHUB_WORK_ORG` and the worktrees, when it is set: clear it to see them all.
+# Whether the arguments of `_herdr_run` are a query of its repo picker: a single one, neither a folder nor a command,
+# without `/`.
+__herdr_run_is_query() {
+  if [[ $# -ne 1 ]] || [[ -e "$1" ]] || [[ "$1" == */* ]] || command -v -- "$1" > /dev/null 2>&1; then
+    return 1
+  fi
+}
+
+# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path, directly when
+# only one matches. The query is the given one, else starts filtered on the repos of `$GITHUB_WORK_ORG` and the
+# worktrees, when it is set: clear it to see them all.
 __herdr_pick_repo() {
-  local src="${HOME}/src" picked query=''
-  if [[ -n "${GITHUB_WORK_ORG:-}" ]]; then
+  local src="${HOME}/src" picked query="${1:-}"
+  if [[ -z "${query}" ]] && [[ -n "${GITHUB_WORK_ORG:-}" ]]; then
     query="'${GITHUB_WORK_ORG}/ | 'worktrees/ "
   fi
   picked="$(find "${src}" -mindepth 2 -maxdepth 4 -name .git -prune -print 2> /dev/null \
     | sed -e "s#^${src}/##" -e 's#/\.git$##' | sort \
-    | __fzf --height 40% --reverse --prompt 'Repo> ' --query "${query}")" || return 1
+    | __fzf --height 40% --reverse --prompt 'Repo> ' --query "${query}" --select-1)" || return 1
   printf '%s/%s\n' "${src}" "${picked}"
 }
 
