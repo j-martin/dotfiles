@@ -3,3 +3,4 @@
 
 [bootstrap.packages]
 "brew-cask:wifiman" = "latest"
+"brew:pstree" = "latest"
