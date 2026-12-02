@@ -445,7 +445,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     guard let text,
       let size = shortcutsOverlay.content(
         .text(text), maxWidth: panel.frame.width - 2 * previewPadding, maxHeight: detailsMaxHeight,
-        limit: previewMaxCharacters)
+        limit: previewMaxCharacters, monospaced: false)
     else {
       shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
       return
@@ -754,8 +754,11 @@ private final class PickerOverlay {
   }
 
   /// Shows `preview` in its view and returns the size of its content, before scaling: an image's, or a text's, the
-  /// first `limit` characters under its title, wrapped to `maxWidth` and cut to `maxHeight`.
-  func content(_ preview: PickerPreview, maxWidth: CGFloat, maxHeight: CGFloat, limit: Int) -> CGSize? {
+  /// first `limit` characters under its title, wrapped to `maxWidth` and cut to `maxHeight`, in a monospaced font
+  /// unless `monospaced` is false.
+  func content(
+    _ preview: PickerPreview, maxWidth: CGFloat, maxHeight: CGFloat, limit: Int, monospaced: Bool = true
+  ) -> CGSize? {
     switch preview {
     case .image(let image):
       imageView.image = image
@@ -774,9 +777,12 @@ private final class PickerOverlay {
         NSAttributedString(
           string: String(text.prefix(limit)),
           attributes: [
-            .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular), .foregroundColor: NSColor.labelColor,
+            .font: monospaced
+              ? NSFont.monospacedSystemFont(ofSize: 12, weight: .regular) : NSFont.systemFont(ofSize: 12),
+            .foregroundColor: NSColor.labelColor,
           ]))
       textField.attributedStringValue = content
+      textField.lineBreakMode = monospaced ? .byCharWrapping : .byWordWrapping
       imageView.isHidden = true
       textField.isHidden = false
       guard let cell = textField.cell, maxWidth >= 1 else {
