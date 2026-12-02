@@ -18,7 +18,7 @@ Living in this dir since that is `dot-agent` working dir.
 
 # TODO/DONE Instructions
 
-`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them.
+`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
 
 - A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then `- [ ] <task>`, sometimes with more notes.
 - A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs. Without it, the task is async: an agent can do it alone, still asking when something is unclear.
@@ -28,7 +28,7 @@ Living in this dir since that is `dot-agent` working dir.
 - If there is a question, answer it, give options, and ask to continue.
 - If something is unclear, or you have suggestion, prompt to with your questions.
  - Do not just plow through tasks. Asks clarifying questions as needed.
-- When a task is done, check it (`- [x]`), add an indented summary of what was done below it, and move the file to `~/.config/todo/done/` (`git mv`).
+- When a task is done, check it (`- [x]`), add an indented summary of what was done below it, and move the file to `~/.config/todo/done/` (`git mv`, or `mv` then `add --force` when it is not committed yet).
   - `~/.gitignore` ignores everything, so add new files with `add --force`.
   - I may give you feedback on a completed task by adding a `- [ ]` item in its file in `done/`.
     - Do those first (before the open tasks), checking them with a summary like the task itself.

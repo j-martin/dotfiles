@@ -1,2 +1,5 @@
-# Paths `git sync` commits before syncing the dotfiles, see ~/bin/git-sync: files apps rewrite.
+# Paths `git sync` commits before syncing the dotfiles, see ~/bin/git-sync: files apps rewrite, and the TODO tasks `hto`
+# adds without committing them.
 .config/herdr-app/layouts/jm-main.json
+.config/todo/*.md
+.config/todo/types.yaml
