@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// An agent `focusNext` goes to.
@@ -451,6 +452,25 @@ public enum HerdrFinder {
       return agent.argv + [prompt]
     }
     return agent.argv
+  }
+
+  /// Returns the process owning the frontmost window at `point` of `windows`, front to back as
+  /// `CGWindowListCopyWindowInfo` lists them, with the origin at the top left of the main screen. Windows below the
+  /// normal level, e.g. the desktop, are skipped.
+  public static func windowOwner(at point: CGPoint, in windows: [[String: Any]]) -> pid_t? {
+    for window in windows {
+      guard let layer = window[kCGWindowLayer as String] as? Int, layer >= 0,
+        let bounds = window[kCGWindowBounds as String] as? [String: Any],
+        let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point)
+      else {
+        continue
+      }
+      if let alpha = window[kCGWindowAlpha as String] as? Double, alpha == 0 {
+        continue
+      }
+      return (window[kCGWindowOwnerPID as String] as? Int).map { pid_t($0) }
+    }
+    return nil
   }
 
   /// Returns whether a click has cmd as its only modifier.

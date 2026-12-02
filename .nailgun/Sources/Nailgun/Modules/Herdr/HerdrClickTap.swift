@@ -4,7 +4,8 @@ import NailgunCore
 
 /// Cmd-click in Herdr goes to the `jm-open-file` mod's `link.js` for what Herdr detects as a link. Herdr skips bare
 /// filenames and cannot tell a mod where a click was, so when `link.js` did not run, this opens the word under the
-/// pointer. The click itself is left to Herdr, the tap only listens.
+/// pointer. The click itself is left to Herdr, the tap only listens. A cmd-click on the window of another app, which
+/// leaves Herdr frontmost, is ignored.
 final class HerdrClickTap {
   private static let linkHandledFile = NSHomeDirectory() + "/.cache/herdr-link-handled"
   private static let cmdClickFile = NSHomeDirectory() + "/.cache/herdr-cmd-click"
@@ -66,9 +67,11 @@ final class HerdrClickTap {
       }
     case .leftMouseDown:
       let flags = event.flags
-      cmdClicked = HerdrFinder.isCmdClick(
-        cmd: flags.contains(.maskCommand), alt: flags.contains(.maskAlternate), shift: flags.contains(.maskShift),
-        ctrl: flags.contains(.maskControl), fn: flags.contains(.maskSecondaryFn))
+      cmdClicked =
+        HerdrFinder.isCmdClick(
+          cmd: flags.contains(.maskCommand), alt: flags.contains(.maskAlternate), shift: flags.contains(.maskShift),
+          ctrl: flags.contains(.maskControl), fn: flags.contains(.maskSecondaryFn))
+        && isHerdrWindow(at: event.location)
       if cmdClicked {
         try? FileManager.default.removeItem(atPath: Self.linkHandledFile)
       }
@@ -89,6 +92,16 @@ final class HerdrClickTap {
     default:
       break
     }
+  }
+
+  /// Whether the frontmost window at `point` is one of the frontmost app, Herdr while the tap is on.
+  private func isHerdrWindow(at point: CGPoint) -> Bool {
+    guard let herdr = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+      let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]]
+    else {
+      return false
+    }
+    return HerdrFinder.windowOwner(at: point, in: windows) == herdr
   }
 
   /// Opens the word at the point with the `jm-open-file` mod, which reads it and its line.
