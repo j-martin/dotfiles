@@ -97,7 +97,7 @@ logFiles:
 clipboard:
   # Entries are kept this many days, and at most `size` of them.
   retentionDays: 7
-  size: 1000
+  size: 10000
   path: ~/.local/share/nailgun/clipboard.yaml
   # Shown as REDACTED, without their text, like the copies marked concealed (http://nspasteboard.org); copies marked
   # transient are left out. Entries of these apps already in the history with their text are removed.
