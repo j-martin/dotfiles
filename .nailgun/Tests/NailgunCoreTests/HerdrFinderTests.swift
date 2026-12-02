@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -208,6 +209,28 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     let single = HerdrLayout(spaces: [HerdrSpace(id: "s1", name: "app", active: true)])
     #expect(HerdrFinder.duplicateSpaces(single).isEmpty)
     #expect(HerdrFinder.duplicateSpaces(nil).isEmpty)
+  }
+
+  private func window(pid: Int, layer: Int = 0, x: Double, alpha: Double = 1) -> [String: Any] {
+    let bounds = CGRect(x: x, y: 0, width: 100, height: 100).dictionaryRepresentation as NSDictionary
+    return [
+      kCGWindowOwnerPID as String: pid, kCGWindowLayer as String: layer, kCGWindowBounds as String: bounds,
+      kCGWindowAlpha as String: alpha,
+    ]
+  }
+
+  @Test func findsTheOwnerOfTheFrontmostWindowAtAPoint() {
+    let windows = [window(pid: 1, x: 200), window(pid: 2, x: 0), window(pid: 3, x: 0)]
+    #expect(HerdrFinder.windowOwner(at: CGPoint(x: 50, y: 50), in: windows) == 2)
+  }
+
+  @Test func skipsTransparentWindowsAndTheDesktop() {
+    let windows = [window(pid: 1, x: 0, alpha: 0), window(pid: 2, layer: -1, x: 0), window(pid: 3, x: 0)]
+    #expect(HerdrFinder.windowOwner(at: CGPoint(x: 50, y: 50), in: windows) == 3)
+  }
+
+  @Test func hasNoOwnerOutsideTheWindows() {
+    #expect(HerdrFinder.windowOwner(at: CGPoint(x: 500, y: 50), in: [window(pid: 1, x: 0)]) == nil)
   }
 
   @Test func isCmdClickIsOnlyCmdWithoutOtherModifiers() {
