@@ -280,6 +280,13 @@ public enum ClipMarkdown {
     )
   }
 
+  /// Returns a link to a Jira issue titled after it and its key: `[Summary (ABC-1)](url)`, `[ABC-1](url)` until it is
+  /// looked up.
+  public static func jiraLink(_ issue: ClipJiraIssue) -> String {
+    let title = issue.title == issue.key ? issue.key : "\(issue.title) (\(issue.key))"
+    return Markdown.link(title: title, url: issue.url)
+  }
+
   /// Returns a link to the comment at `url` titled after it.
   public static func commentLink(_ comment: ClipComment, pullRequest: ClipPullRequest?, url: String) -> String {
     return Markdown.link(
@@ -351,6 +358,9 @@ public enum ClipDetails {
     if let commit = entry.commit {
       lines.append("Commit  \(commit.reference) · \(commit.subject) · \(commit.author)")
     }
+    if let issue = entry.jiraIssue {
+      lines.append("Jira    " + issue.reference)
+    }
     if let app {
       lines.append("App     " + app)
     }
@@ -373,7 +383,7 @@ public struct ClipOption: Equatable, Sendable {
 /// The ways to paste a clip, shown under its preview, matching the shortcuts of the clipboard picker.
 public enum ClipOptions {
   /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
-  /// for a pull request or a page URL, as a ``` code block for a terminal's text, else as Markdown for a rich text or
+  /// for a pull request, a Jira issue or a page URL, as a ``` code block for a terminal's text, else as Markdown for a rich text or
   /// a table, ⌘T as CSV for a table, and ⌘L
   /// quoted under the link to its page. Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
@@ -393,6 +403,8 @@ public enum ClipOptions {
       options.append(
         ClipOption(
           title: "⌘M pastes as Markdown link", text: ClipMarkdown.pullRequestLink(pullRequest, url: entry.text)))
+    } else if let issue = entry.jiraIssue {
+      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.jiraLink(issue)))
     } else if entry.isPageURL, let source = entry.source {
       options.append(ClipOption(title: "⌘M pastes as Markdown link", text: ClipMarkdown.pageLink(source)))
     } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {

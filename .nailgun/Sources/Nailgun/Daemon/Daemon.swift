@@ -100,7 +100,10 @@ final class Daemon {
     let context = ModuleContext(
       automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts(),
       clipboard: clipboard)
-    let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard)
+    let settings = context.settings
+    let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
+      settings.value("jiraClipboard", as: JiraClipConfig.self)
+    }
     clipboard.onRecordText = { enricher.enrich($0) }
     clipboardEnricher = enricher
     modules = Modules.all.map { $0.init(context: context) }
@@ -582,7 +585,7 @@ final class Daemon {
   }
 
   /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
-  /// Markdown, a pull request or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
+  /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes a table as CSV, ⌘L pastes a text quoted under a link
   /// to the page it was copied from, ⇧⌘C copies the paths of images and files, ⌘O opens them, an image in Preview,
   /// files with their default app, ⌘G checks out a pull request in a new Herdr tab.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
@@ -602,6 +605,8 @@ final class Daemon {
           pasteText(ClipMarkdown.commentLink(comment, pullRequest: entry.pullRequest, url: entry.text))
         } else if let pullRequest = entry.pullRequest {
           pasteText(ClipMarkdown.pullRequestLink(pullRequest, url: entry.text))
+        } else if let issue = entry.jiraIssue {
+          pasteText(ClipMarkdown.jiraLink(issue))
         } else if entry.isPageURL, let source = entry.source {
           pasteText(ClipMarkdown.pageLink(source))
         } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {
@@ -703,7 +708,7 @@ final class Daemon {
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let reference =
       entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
-      ?? entry.commit.map { "\($0.reference) · \($0.author)" }
+      ?? entry.commit.map { "\($0.reference) · \($0.author)" } ?? entry.jiraIssue?.reference
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
       entry.kind.label, Self.clipShortcut(entry), reference,
@@ -712,7 +717,7 @@ final class Daemon {
     ].compactMap { $0 }
     let shown =
       entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.commit?.subject
-      ?? entry.text
+      ?? entry.jiraIssue?.title ?? entry.text
     let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
@@ -739,7 +744,7 @@ final class Daemon {
     var hints: [String] = []
     switch entry.kind {
     case .richText: hints.append("⌘M pastes as Markdown")
-    case .pullRequest: hints.append("⌘M pastes as Markdown link")
+    case .pullRequest, .jira: hints.append("⌘M pastes as Markdown link")
     case .image: hints.append("⌘O opens in Preview")
     case .files: hints.append("⌘O opens")
     case .text where entry.isPageURL || entry.commit?.url != nil: hints.append("⌘M pastes as Markdown link")
@@ -772,6 +777,9 @@ final class Daemon {
         Self.clipDateFormatter().localizedString(for: $0, relativeTo: Date())
       }
       return .text(pullRequest.preview(updated: updated), title: entry.kind.label)
+    }
+    if let issue = entry.jiraIssue {
+      return .text(issue.preview, title: entry.kind.label)
     }
     guard entry.isText, !entry.redacted, entry.text.contains("\n") || !options(of: entry).isEmpty else {
       return nil

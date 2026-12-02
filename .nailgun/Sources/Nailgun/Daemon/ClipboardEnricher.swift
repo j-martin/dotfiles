@@ -2,8 +2,9 @@ import AppKit
 import NailgunCore
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied
-/// pull request URL, the commit of a SHA copied in Herdr, from the repository of its focused pane, and the page the
-/// text was copied from, e.g. the active browser tab.
+/// pull request URL, the Jira issue of a copied Jira URL or issue key (see `JiraClipConfig`), the commit of a SHA
+/// copied in Herdr, from the repository of its focused pane, and the page the text was copied from, e.g. the active
+/// browser tab.
 final class ClipboardEnricher {
   private let contexts: AppContexts
   private let monitor: ClipboardMonitor
@@ -13,19 +14,28 @@ final class ClipboardEnricher {
   private var cache = PullRequestCache(lifetime: 5 * 60)
   /// Most pull request clips refreshed when a picker opens.
   private static let maxRefreshed = 30
+  /// Returns the Jira settings, nil without them.
+  private let jiraConfig: () -> JiraClipConfig?
+  /// The Jira client, made from the keyring on `queue` the first time an issue is looked up.
+  private var jira: JiraClient?
 
-  init(contexts: AppContexts, monitor: ClipboardMonitor) {
+  /// - Parameter jiraConfig: Returns the Jira settings, read on the main thread for each copy.
+  init(contexts: AppContexts, monitor: ClipboardMonitor, jiraConfig: @escaping () -> JiraClipConfig?) {
     self.contexts = contexts
     self.monitor = monitor
+    self.jiraConfig = jiraConfig
   }
 
   /// Looks up what the text clip `entry`, just copied, refers to, and adds it to its history entry: the page it was
   /// copied from, unless already known, its URL included when copied from the address bar, and the pull request of a
-  /// pull request URL.
+  /// pull request URL, and the Jira issue of a Jira URL or issue key.
   func enrich(_ entry: ClipboardEntry) {
     if let pullRequest = GitHubPullRequestURL.parse(entry.text) {
       resolve(pullRequest, text: entry.text)
       resolveComment(pullRequest, text: entry.text)
+    } else if let config = jiraConfig(), let issue = ClipJiraIssue.parse(entry.text, config: config) {
+      monitor.annotate(text: entry.text) { $0.jiraIssue = issue }
+      resolve(issue, text: entry.text)
     }
     if entry.source != nil {
       return
@@ -65,6 +75,31 @@ final class ClipboardEnricher {
         }
         self.cache.store(pullRequest, key: url.apiPath, now: Date())
         self.monitor.annotate(text: text) { $0.pullRequest = pullRequest }
+      }
+    }
+  }
+
+  /// Looks up the Jira `issue` in the background, and adds its summary, status and assignee to the entry of `text`.
+  private func resolve(_ issue: ClipJiraIssue, text: String) {
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      do {
+        if self.jira == nil {
+          self.jira = try JiraClient.fromKeyring(
+            get: { try Keyring.get(service: $0, account: $1) },
+            send: { try HTTP.request($0, $1, headers: $2, json: $3) })
+        }
+        guard let jira = self.jira else {
+          return
+        }
+        let found = issue.with(try jira.issue(issue.key))
+        DispatchQueue.main.async {
+          self.monitor.annotate(text: text) { $0.jiraIssue = found }
+        }
+      } catch {
+        Output.log("Could not look up the Jira issue \(issue.key): \(error)", level: "info", logger: "clipboard")
       }
     }
   }

@@ -5,7 +5,7 @@ import Yams
 public enum ClipboardKind: CaseIterable, Sendable {
   /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. An email is a text made only of email
   /// addresses, each kept once and forever.
-  case text, richText, pullRequest, email, image, files
+  case text, richText, pullRequest, jira, email, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -18,6 +18,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .text: return "Text"
     case .richText: return "Rich Text"
     case .pullRequest: return "Pull Requests"
+    case .jira: return "Jira"
     case .email: return "Emails"
     case .image: return "Images"
     case .files: return "Files"
@@ -29,6 +30,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     switch self {
     case .image: return "Image"
     case .pullRequest: return "Pull Request"
+    case .jira: return "Jira Issue"
     case .email: return "Email"
     default: return title
     }
@@ -66,11 +68,13 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var comment: ClipComment?
   /// The git commit the copied SHA names.
   public var commit: ClipCommit?
+  /// The Jira issue the copied URL or issue key refers to.
+  public var jiraIssue: ClipJiraIssue?
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
     html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil,
-    commit: ClipCommit? = nil
+    commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil
   ) {
     self.text = text
     self.date = date
@@ -83,6 +87,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.pullRequest = pullRequest
     self.comment = comment
     self.commit = commit
+    self.jiraIssue = jiraIssue
   }
 
   /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
@@ -90,6 +95,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     let parts = [
       text, pullRequest.map { $0.title + " " + $0.reference }, source?.title,
       comment.map { "@" + $0.author + " " + $0.body.prefix(200) }, commit.map { $0.subject + " " + $0.reference },
+      jiraIssue.map { $0.title + " " + $0.reference },
     ]
     return parts.compactMap { $0 }.joined(separator: " ")
   }
@@ -120,6 +126,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     }
     if pullRequest != nil {
       return .pullRequest
+    }
+    if jiraIssue != nil {
+      return .jira
     }
     if isEmailAddress {
       return .email
@@ -168,12 +177,15 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   /// Whether it knows where it was copied from or what it refers to, its page or pull request.
-  public var hasMetadata: Bool { source != nil || pullRequest != nil || comment != nil || commit != nil }
+  public var hasMetadata: Bool {
+    source != nil || pullRequest != nil || comment != nil || commit != nil || jiraIssue != nil
+  }
 
   /// Whether `other` holds the same copy with the same page and pull request, whenever it was made.
   public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
     return hasSameContent(as: other) && source == other.source
       && pullRequest?.reference == other.pullRequest?.reference && commit?.reference == other.commit?.reference
+      && jiraIssue?.key == other.jiraIssue?.key
   }
 
   /// Whether it is an older copy of `entry` that recording `entry` replaces: the same copy without a page or pull
@@ -199,7 +211,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit
+    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue
   }
 
   public init(from decoder: Decoder) throws {
@@ -215,6 +227,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     pullRequest = try container.decodeIfPresent(ClipPullRequest.self, forKey: .pullRequest)
     comment = try container.decodeIfPresent(ClipComment.self, forKey: .comment)
     commit = try container.decodeIfPresent(ClipCommit.self, forKey: .commit)
+    jiraIssue = try container.decodeIfPresent(ClipJiraIssue.self, forKey: .jiraIssue)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -232,6 +245,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(pullRequest, forKey: .pullRequest)
     try container.encodeIfPresent(comment, forKey: .comment)
     try container.encodeIfPresent(commit, forKey: .commit)
+    try container.encodeIfPresent(jiraIssue, forKey: .jiraIssue)
   }
 }
 

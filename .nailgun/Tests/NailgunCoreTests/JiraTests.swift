@@ -201,4 +201,22 @@ private final class FakeJira {
     secrets["password"] = nil
     #expect(throws: JiraError.self) { try JiraClient.fromKeyring(get: get, send: send) }
   }
+
+  @Test func issueGetsTheSummaryStatusAndAssigneeOfAKey() throws {
+    let fake = FakeJira { _ in
+      #"{"key":"ABC-1","fields":{"summary":"Fix","status":{"name":"Done"},"assignee":{"displayName":"Someone"}}}"#
+    }
+    let issue = try fake.client().issue("ABC-1")
+    #expect(issue == JiraIssue(key: "ABC-1", summary: "Fix", status: "Done", assignee: "Someone"))
+    #expect(fake.requests.first?.method == "GET")
+    #expect(
+      fake.requests.first?.url.absoluteString
+        == "https://x.atlassian.net/rest/api/3/issue/ABC-1?fields=summary,status,assignee")
+  }
+
+  @Test func issueRejectsAnInvalidKey() {
+    let fake = FakeJira { _ in "{}" }
+    #expect(throws: JiraError.self) { try fake.client().issue("../ABC-1") }
+    #expect(fake.requests.isEmpty)
+  }
 }

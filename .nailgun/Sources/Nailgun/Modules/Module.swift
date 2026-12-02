@@ -44,6 +44,9 @@ final class Settings {
     # Wi-Fi networks matched by SSID and address, `tailscale` being whether Tailscale is up on them, e.g.
     # - {ssid: Office, cidrs: [192.168.1.0/24], tailscale: false}
     networks: []
+    # Jira site whose copied issue URLs, and issue keys of `projects`, are Jira clips, looked up with the `jira` keyring
+    # service, e.g. {url: https://example.atlassian.net, projects: [ABC]}.
+    # jiraClipboard: {url: "", projects: []}
 
     """
 
