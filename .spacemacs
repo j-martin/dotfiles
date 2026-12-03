@@ -72,7 +72,7 @@ This function should only modify configuration layer settings."
      ruby
      rust
      (shell :variables shell-default-shell 'eshell)
-     shell-scripts
+     (shell-scripts :variables shell-scripts-mark-executable-after-save nil)
      (spell-checking :variables
                      enable-flyspell-auto-completion t
                      spell-checking-enable-by-default nil)
