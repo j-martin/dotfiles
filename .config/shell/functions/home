@@ -43,6 +43,18 @@ __home_run() {
   )
 }
 
+# Succeeds when the name is a command, a function or a builtin. In zsh it looks the name up in its tables, as
+# `command -v` searches the whole `PATH` for each missing name, ~150ms over the git aliases at startup.
+__home_command_exists() {
+  local name="$1"
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    # shellcheck disable=SC2154 # zsh's tables of the commands, functions and builtins.
+    ((${+commands[${name}]} || ${+functions[${name}]} || ${+builtins[${name}]}))
+  else
+    command -v "${name}" > /dev/null 2>&1
+  fi
+}
+
 # Defines an `h<name>` alias for every `g<name>` alias, running the same command on the dotfiles repo with
 # `__home_run`, e.g. `gms` -> `hms`. A name already taken by a command, a function or another alias, e.g. herdr's
 # `hc` or agents' `ha`, is left alone; an alias taken that way is warned about unless `HOME_ALIASES_NO_WARN` is set.
@@ -55,14 +67,20 @@ _home_aliases_from_git() {
       continue
     fi
     home_name="h${name#g}"
-    value="$(__home_alias_value "${home_name}")"
+    # Read the alias table in place: a `$(...)` per alias costs ~300ms at startup.
+    if [[ -n "${ZSH_VERSION:-}" ]]; then
+      # shellcheck disable=SC2154 # zsh's table of the aliases.
+      value="${aliases[${home_name}]}"
+    else
+      value="${BASH_ALIASES[${home_name}]:-}"
+    fi
     if [[ -n "${value}" ]] && [[ "${value}" != "__home_run ${name}" ]]; then
       if [[ -z "${HOME_ALIASES_NO_WARN:-}" ]]; then
         _warn "\`${home_name}\` is already an alias, not replaced by the dotfiles one of \`${name}\`"
       fi
       continue
     fi
-    if [[ -z "${value}" ]] && command -v "${home_name}" > /dev/null 2>&1; then
+    if [[ -z "${value}" ]] && __home_command_exists "${home_name}"; then
       continue
     fi
     # shellcheck disable=SC2139 # Expanded now, on purpose.
