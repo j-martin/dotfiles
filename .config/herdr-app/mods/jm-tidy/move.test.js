@@ -1,7 +1,7 @@
 // node --test mods/jm-tidy/move.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { baseName, duplicateGroups, folderSpace, freshId, idleShells, localId, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
+import { IDLE_HOURS, baseName, duplicateGroups, folderSpace, freshId, idleShells, localId, parseIdle, shellsIdleFor, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
 
 const tab = (id, name = id) => ({ id, name });
 const space = (id, name, tabs, machine = null) => ({ id, name, machine, active: false, tabs });
@@ -202,4 +202,20 @@ test("idleShells: leaves out the shell of a tab holding only it and one agent", 
     { pane: "p7", tab: "t3", terminal: "x7", program: shell },
   ];
   assert.deepEqual(idleShells([a], ps).map((p) => p.pane), ["p4", "p5", "p7"]);
+});
+
+test("IDLE_HOURS: any, then Fibonacci hours under a day", () => {
+  assert.deepEqual(IDLE_HOURS, [0, 1, 2, 3, 5, 8, 13, 21]);
+});
+
+test("parseIdle: seconds since the last key or output, by process", () => {
+  const idle = parseIdle("10 1000 400 900\n11 1000 990 100\nbad line\n");
+  assert.deepEqual([...idle], [["10", 100], ["11", 10]]);
+});
+
+test("shellsIdleFor: the shells idle long enough, unknown ones only for any", () => {
+  const shells = [{ terminal: "a" }, { terminal: "b" }, { terminal: "c" }];
+  const idle = new Map([["a", 7200], ["b", 600]]);
+  assert.deepEqual(shellsIdleFor(shells, idle, 1).map((p) => p.terminal), ["a"]);
+  assert.deepEqual(shellsIdleFor(shells, idle, 0).map((p) => p.terminal), ["a", "b", "c"]);
 });
