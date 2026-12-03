@@ -111,6 +111,17 @@ clipboard:
     # Copies holding one of these pasteboard types, from any app, e.g. 1Password's browser extension and Quick Access.
     types:
       - com.agilebits.onepassword
+  # Selecting text with the mouse (a drag, a double or triple click, a shift click) copies it, like iTerm and Herdr,
+  # flagged "selected" in the history. Read through Accessibility, leaving out editable text so a selection can still
+  # be replaced with a paste, and the exception apps. Copy Selections in the menu bar menu toggles it until this changes.
+  autoCopySelection:
+    enabled: true
+    # Apps whose selection Accessibility does not expose, copied with ⌘C instead, e.g. some Electron or Java apps.
+    copyApps: []
+    # Apps never copied from, the terminals copying their selection themselves.
+    skipApps:
+      - dev.herdr.app
+      - com.googlecode.iterm2
 
 # Jobs run on a schedule in the local time zone, see `nailgun jobs` and Run Job… in the menu bar. Each has a `name`, one
 # of `schedule` (cron: minute hour day month weekday), `at: "HH:MM"` with optional `days: [mon, fri]`, or `every: 30m`

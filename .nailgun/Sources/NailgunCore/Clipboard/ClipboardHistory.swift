@@ -73,11 +73,13 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var commit: ClipCommit?
   /// The Jira issue the copied URL or issue key refers to.
   public var jiraIssue: ClipJiraIssue?
+  /// Whether it was copied by selecting it, see `AutoCopySelection`.
+  public var selected = false
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
     html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil,
-    commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil
+    commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil, selected: Bool = false
   ) {
     self.text = text
     self.date = date
@@ -91,6 +93,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.comment = comment
     self.commit = commit
     self.jiraIssue = jiraIssue
+    self.selected = selected
   }
 
   /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
@@ -248,7 +251,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue
+    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, selected
   }
 
   public init(from decoder: Decoder) throws {
@@ -265,6 +268,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     comment = try container.decodeIfPresent(ClipComment.self, forKey: .comment)
     commit = try container.decodeIfPresent(ClipCommit.self, forKey: .commit)
     jiraIssue = try container.decodeIfPresent(ClipJiraIssue.self, forKey: .jiraIssue)
+    selected = try container.decodeIfPresent(Bool.self, forKey: .selected) ?? false
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -283,6 +287,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(comment, forKey: .comment)
     try container.encodeIfPresent(commit, forKey: .commit)
     try container.encodeIfPresent(jiraIssue, forKey: .jiraIssue)
+    if selected {
+      try container.encode(selected, forKey: .selected)
+    }
   }
 }
 

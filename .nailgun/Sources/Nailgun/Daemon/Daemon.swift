@@ -8,6 +8,7 @@ import NailgunCore
 final class Daemon {
   private let store: SnippetStore
   private let clipboard = ClipboardMonitor()
+  private let selectionCopier = SelectionCopier()
   private var clipboardEnricher: ClipboardEnricher?
   /// Shown while `nailgun reload` rebuilds the app, until it restarts this daemon or fails.
   private var rebuildAlert: Alert?
@@ -69,11 +70,14 @@ final class Daemon {
       }
       self.buffer.reset()
       self.clipboard.configure(self.store.config.clipboard)
+      self.selectionCopier.configure(
+        self.store.config.clipboard.autoCopySelection, exceptions: self.store.config.clipboard.exceptions)
       self.status.snippetCount = self.store.library.snippets.count
       self.status.errors = self.store.library.errors
       self.status.reloadedAt = Date()
       self.updateIcon()
     }
+    selectionCopier.onCopyKey = { [weak self] in self?.clipboard.flagNextCopyAsSelection() }
     menu = StatusMenu(items: { [weak self] in self?.menuItems() ?? [] })
     Alert.show("Nailgun - Starting…")
     URLEvents.shared.start()
@@ -819,7 +823,7 @@ final class Daemon {
       ?? entry.commit.map { "\($0.reference) · \($0.author)" } ?? entry.jiraIssue?.reference
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
-      entry.kind.label, reference,
+      entry.kind.label, entry.selected ? "selected" : nil, reference,
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
       lines > 1 ? "\(lines) lines" : nil,
     ].compactMap { $0 }
@@ -1370,7 +1374,10 @@ final class Daemon {
       self.updateIcon()
     }
     recording.state = status.clipboardPaused ? .on : .off
-    items.append(contentsOf: [expansion, recording, .separator()])
+    let selections = ActionItem("Copy Selections") { [weak self] in self?.selectionCopier.toggle() }
+    selections.state = selectionCopier.enabled ? .on : .off
+    selections.toolTip = "Selecting text copies it, like iTerm; `clipboard.autoCopySelection` in nailgun.yaml"
+    items.append(contentsOf: [expansion, recording, selections, .separator()])
     items.append(ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() })
     items.append(ActionItem("Rebuild and Restart") { Self.rebuild() })
     items.append(ActionItem("Quit Nailgun", key: "q") { Self.quit() })
