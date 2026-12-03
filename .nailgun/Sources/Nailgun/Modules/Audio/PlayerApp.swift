@@ -5,7 +5,7 @@ import AppKit
 struct PlayerApp {
   static let music = PlayerApp(name: "Music", bundleID: "com.apple.Music")
 
-  /// Serial queue of every Apple Event of the players and Brave.
+  /// Serial queue of every Apple Event of the players, Brave having its own in `MediaController`.
   static let queue = DispatchQueue(label: "nailgun.audio.apple-events", qos: .userInitiated)
 
   let name: String
@@ -18,10 +18,12 @@ struct PlayerApp {
 
   /// Returns whether the app is running and playing, blocking: call on `queue`.
   func isPlayingBlocking() -> Bool {
-    guard let result = try? AppleScript.run("tell application \"\(name)\" to return player state is playing") else {
+    do {
+      return (try AppleScript.run("tell application \"\(name)\" to return player state is playing") as? Bool) ?? false
+    } catch {
+      Output.log("\(name) player state failed: \(error)", level: "warning", logger: "audio")
       return false
     }
-    return (result as? Bool) ?? false
   }
 
   /// Sends `verb`, e.g. `pause`, `play`, `next track`, blocking: call on `queue`.

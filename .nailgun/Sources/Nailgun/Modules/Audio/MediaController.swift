@@ -10,6 +10,14 @@ final class MediaController {
   /// Seconds before restarting `media-control stream` when it exits.
   private static let streamRestartSeconds: TimeInterval = 30
 
+  /// Serial queue of the Brave tabs and the Now Playing session, which can take seconds, so Music's Apple Events on
+  /// `PlayerApp.queue` never wait on them.
+  private static let braveQueue = DispatchQueue(label: "nailgun.audio.brave", qos: .userInitiated)
+  /// Seconds each Brave tab has to run a script, a hung tab blocking the Apple Event otherwise.
+  private static let braveTabTimeout = 2
+  /// Seconds a pause waits for Brave and the Now Playing session before going on with Music only.
+  private static let braveDeadline = 3.0
+
   private let log: (String, String) -> Void
   private var lastPaused: [MediaSource] = []
   private var lastPauseID = ""
@@ -17,6 +25,8 @@ final class MediaController {
   private var mediaKeyTap: CFMachPort?
   private var nowPlayingStream: Process?
   private var playersState = PlayersState(music: false)
+  /// Jobs queued on `braveQueue` and not done, so a hung Brave does not pile them up.
+  private var braveJobs = 0
 
   /// - Parameter log: Logs a message at a level under the `media` logger.
   init(log: @escaping (String, String) -> Void) {
@@ -90,22 +100,63 @@ final class MediaController {
   }
 
   /// Pauses Music, then every Brave tab and the Now Playing session, remembers what was paused, then calls
-  /// `completion` on the main thread with it and the Now Playing session from before the pause.
+  /// `completion` on the main thread with it and the Now Playing session from before the pause. When Brave or the Now
+  /// Playing session is still busy, or does not answer within `braveDeadline` seconds, e.g. a hung Brave tab blocking
+  /// its scripting, `completion` gets Music only.
   func pauseAll(completion: (([MediaSource], NowPlaying?) -> Void)? = nil) {
     let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
       .isEmpty
     let nativePlayers = [PlayerApp.music].filter(\.isRunning)
     let pauseID = String(Int(Date().timeIntervalSince1970 * 1000))
     PlayerApp.queue.async { [weak self] in
-      guard let self else {
-        return
-      }
       var paused: [MediaSource] = []
-      // Music first, as asking Brave's tabs and the Now Playing session takes a while.
+      // Music first, on its own queue, as asking Brave's tabs and the Now Playing session takes a while.
       for player in nativePlayers where player.isPlayingBlocking() {
         player.sendBlocking("pause")
         paused.append(.music)
       }
+      DispatchQueue.main.async {
+        self?.pauseOthers(
+          paused: paused, braveRunning: braveRunning, pauseID: pauseID, completion: completion)
+      }
+    }
+  }
+
+  /// Pauses every Brave tab and the Now Playing session after Music was, see `pauseAll`.
+  private func pauseOthers(
+    paused music: [MediaSource], braveRunning: Bool, pauseID: String,
+    completion: (([MediaSource], NowPlaying?) -> Void)?
+  ) {
+    var finished = false
+    let finish = { [weak self] (paused: [MediaSource], current: NowPlaying?) in
+      guard let self, !finished else {
+        return
+      }
+      finished = true
+      if !paused.isEmpty {
+        self.lastPaused = paused
+        self.lastPauseID = pauseID
+        self.log("Paused: " + paused.map(\.rawValue).joined(separator: ", "), "info")
+        self.showStatus("All Paused")
+      }
+      completion?(paused, current)
+    }
+    guard braveJobs == 0 else {
+      log("Brave or Now Playing still busy, only Music was paused", "warning")
+      finish(music, nil)
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.braveDeadline) { [weak self] in
+      if !finished {
+        self?.log("Brave or Now Playing did not answer within \(Self.braveDeadline)s, a Brave tab may hang", "warning")
+      }
+      finish(music, nil)
+    }
+    onBraveQueue { [weak self] in
+      guard let self else {
+        return
+      }
+      var paused = music
       let current = self.nowPlaying()
       let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID)) : nil
       if let brave, brave > 0 {
@@ -115,15 +166,16 @@ final class MediaController {
         self.mediaControl("pause")
         paused.append(.nowPlaying)
       }
-      DispatchQueue.main.async {
-        if !paused.isEmpty {
-          self.lastPaused = paused
-          self.lastPauseID = pauseID
-          self.log("Paused: " + paused.map(\.rawValue).joined(separator: ", "), "info")
-          self.showStatus("All Paused")
-        }
-        completion?(paused, current)
-      }
+      DispatchQueue.main.async { finish(paused, current) }
+    }
+  }
+
+  /// Runs `work` on `braveQueue`, counted in `braveJobs` until done. Call on the main thread.
+  private func onBraveQueue(_ work: @escaping () -> Void) {
+    braveJobs += 1
+    Self.braveQueue.async { [weak self] in
+      work()
+      DispatchQueue.main.async { self?.braveJobs -= 1 }
     }
   }
 
@@ -187,9 +239,13 @@ final class MediaController {
       return
     }
     playersState = state
+    guard braveJobs == 0 else {
+      log("Brave or Now Playing still busy, not checking which players play", "debug")
+      return
+    }
     let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
       .isEmpty
-    PlayerApp.queue.async { [weak self] in
+    onBraveQueue { [weak self] in
       guard let self else {
         return
       }
@@ -198,7 +254,7 @@ final class MediaController {
   }
 
   /// Returns the players playing in `state`, checking the Brave tabs when Brave is not the Now Playing app and another
-  /// player plays. Blocking: call on `PlayerApp.queue`.
+  /// player plays. Blocking: call on `braveQueue`.
   private func playingPlayers(_ state: PlayersState, braveRunning: Bool) -> [MediaSource] {
     let recent = state.nowPlaying.map { MediaPlayback.sourceOf(bundleID: $0) }
     var playing: [MediaSource] = []
@@ -216,8 +272,8 @@ final class MediaController {
     return playing
   }
 
-  /// Pauses every player in `playing` but the one returned by `MediaPlayback.keepChoice`. Blocking: call on
-  /// `PlayerApp.queue`.
+  /// Pauses every player in `playing` but the one returned by `MediaPlayback.keepChoice`, Music on its queue. Blocking:
+  /// call on `braveQueue`.
   private func keepOnePlayer(_ playing: [MediaSource], state: PlayersState) {
     guard playing.count > 1 else {
       return
@@ -227,7 +283,7 @@ final class MediaController {
     let paused = playing.filter { $0 != keep }
     for source in paused {
       switch source {
-      case .music: PlayerApp.music.sendBlocking("pause")
+      case .music: PlayerApp.queue.async { PlayerApp.music.sendBlocking("pause") }
       case .brave: _ = runInBrave(MediaPlayback.pauseScript(id: String(Int(Date().timeIntervalSince1970 * 1000))))
       case .nowPlaying: mediaControl("pause")
       }
@@ -246,14 +302,14 @@ final class MediaController {
     case .music: PlayerApp.music.play()
     case .brave:
       let script = MediaPlayback.playScript(id: lastPauseID)
-      PlayerApp.queue.async { [weak self] in _ = self?.runInBrave(script) }
+      onBraveQueue { [weak self] in _ = self?.runInBrave(script) }
     case .nowPlaying:
-      PlayerApp.queue.async { [weak self] in self?.mediaControl("play") }
+      onBraveQueue { [weak self] in self?.mediaControl("play") }
     }
     showStatus("Play: " + source.displayName)
   }
 
-  /// Returns the Now Playing session, blocking: call on `PlayerApp.queue`.
+  /// Returns the Now Playing session, blocking: call on `braveQueue`.
   private func nowPlaying() -> NowPlaying? {
     guard let output = mediaControl("get") else {
       return nil
@@ -272,10 +328,11 @@ final class MediaController {
   }
 
   /// Runs `script` in every Brave tab, returning the number it returned, or nil when Brave refuses JavaScript from Apple
-  /// Events. Blocking: call on `PlayerApp.queue`.
+  /// Events, each tab having `braveTabTimeout` seconds. Blocking: call on `braveQueue`.
   private func runInBrave(_ script: String) -> Int? {
     do {
-      let result = try AppsCommand.runJavaScript(app: Self.braveName, source: script)
+      let result = try AppsCommand.runJavaScript(
+        app: Self.braveName, source: script, timeout: Self.braveTabTimeout)
       if let error = result["error"] as? String, error.contains("turned off") {
         DispatchQueue.main.async {
           Alert.show("Enable Brave: View > Developer > Allow JavaScript from Apple Events")
