@@ -377,6 +377,39 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
       HerdrFinder.paneLabel(match(HerdrTerminal(terminal: "t3")), branch: nil, summary: nil) == "infra - 2 - shell")
   }
 
+  @Test func findPaneMatchGivesTheSpaceAndTabOfThePane() {
+    let layout = HerdrLayout(spaces: [
+      HerdrSpace(name: "app", folder: "/src/app", tabs: [HerdrTab(name: "1", terminals: [term("t1", pane: "p1")])]),
+      HerdrSpace(name: "infra", tabs: [HerdrTab(name: "2", terminals: [term("t2", pane: "p2")])]),
+    ])
+    let found = HerdrFinder.findPaneMatch(layout, pane: "p1")
+    #expect(
+      [found?.space.name, found?.tab.name, found?.terminal.terminal, found?.folder] == ["app", "1", "t1", "/src/app"])
+  }
+
+  @Test func findPaneMatchIsNilForAnUnknownPane() {
+    #expect(HerdrFinder.findPaneMatch(layout([[term("t1", pane: "p1")]]), pane: "p9") == nil)
+  }
+
+  @Test func paneContextShowsThePaneThenItsFolderAndBranch() {
+    let match = HerdrMatch(
+      terminal: HerdrTerminal(terminal: "t1", app: "claude-code"), space: HerdrSpace(name: "infra"),
+      tab: HerdrTab(name: "2"), folder: "/src/infra")
+    #expect(
+      HerdrFinder.paneContext(match, cwd: "/src/infra/vpn", branch: "main", summary: "Fix VPN alert")
+        == HerdrPromptContext(
+          title: "Herdr — infra - main - 2 - claude-code: Fix VPN alert",
+          details: ["Folder: /src/infra/vpn", "Branch: main"]))
+  }
+
+  @Test func paneContextLeavesOutAMissingFolderAndBranch() {
+    let match = HerdrMatch(
+      terminal: HerdrTerminal(terminal: "t1"), space: HerdrSpace(name: "infra"), tab: HerdrTab(name: "2"), folder: "")
+    #expect(
+      HerdrFinder.paneContext(match, cwd: nil, branch: "", summary: nil)
+        == HerdrPromptContext(title: "Herdr — infra - 2 - shell"))
+  }
+
   @Test func agentArgvAddsThePromptAsTheLastArgumentNoneWhenBlank() {
     let claude = HerdrSettings.NewAgent(name: "Claude Code", argv: ["claude", "--verbose"])
     #expect(HerdrFinder.agentArgv(claude, prompt: "fix @a.go") == ["claude", "--verbose", "fix @a.go"])

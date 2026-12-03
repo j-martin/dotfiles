@@ -22,6 +22,7 @@ final class HerdrModule: Module {
   static let name = "herdr"
 
   private static let appName = "Herdr"
+  private static let bundleID = "dev.herdr.app"
   private static let lastAgentKey = "herdr.lastAgent"
   private static let parkPolls = 20
   private static let parkPollSeconds = 0.1
@@ -59,6 +60,13 @@ final class HerdrModule: Module {
     context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
     context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
     context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
+    context.contexts.register(bundleID: Self.bundleID) { [weak self] _, _, completion in
+      guard let self else {
+        completion(nil)
+        return
+      }
+      self.focusedPaneContext(completion: completion)
+    }
     context.appEvents.subscribe { [weak self] event, app in
       guard app.localizedName == Self.appName else {
         return
@@ -353,6 +361,22 @@ final class HerdrModule: Module {
 
   private func repoRoot(of path: String) -> String? {
     return HerdrFinder.repoRoot(of: path) { FileManager.default.fileExists(atPath: $0) }
+  }
+
+  /// Calls `completion` on the main queue with what the focused pane shows: its space, tab and agent, working
+  /// directory and git branch, nil when Herdr does not answer.
+  private func focusedPaneContext(completion: @escaping (AppContext?) -> Void) {
+    queue.async { [self] in
+      var found: AppContext?
+      if let pane = client.status()?.focusedPane, let match = HerdrFinder.findPaneMatch(client.layout(), pane: pane) {
+        let cwd = client.details(match.terminal.terminal)?.liveCwd
+        let shown = HerdrFinder.paneContext(
+          match, cwd: cwd, branch: cwd.map { branch(of: $0) },
+          summary: client.summaries()[match.terminal.terminal])
+        found = AppContext(title: shown.title, url: shown.url, path: cwd, details: shown.details)
+      }
+      DispatchQueue.main.async { completion(found) }
+    }
   }
 
   private func branch(of folder: String) -> String {

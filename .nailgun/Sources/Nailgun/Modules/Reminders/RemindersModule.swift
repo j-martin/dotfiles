@@ -56,14 +56,20 @@ final class RemindersModule: Module {
   /// Prompts for a reminder, prefilled with the selected text, and with what the focused window shows in its notes,
   /// then for the list to add it to.
   private func add() {
-    let window = Window.focused()
-    let appContext = window.map { context.contexts.windowContext(of: $0) }
-    if let selection = appContext?.selection {
-      prompt(window: window, appContext: appContext, selected: selection)
+    guard let window = Window.focused() else {
+      Selection.text { [weak self] selected in
+        self?.prompt(window: nil, appContext: nil, selected: selected)
+      }
       return
     }
-    Selection.text { [weak self] selected in
-      self?.prompt(window: window, appContext: appContext, selected: selected)
+    context.contexts.windowContext(of: window) { [weak self] appContext in
+      if let selection = appContext.selection {
+        self?.prompt(window: window, appContext: appContext, selected: selection)
+        return
+      }
+      Selection.text { [weak self] selected in
+        self?.prompt(window: window, appContext: appContext, selected: selected)
+      }
     }
   }
 

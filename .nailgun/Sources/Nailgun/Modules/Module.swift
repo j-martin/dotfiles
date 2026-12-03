@@ -170,8 +170,11 @@ struct AppContext: Equatable {
 /// tab and editors the file and line.
 final class AppContexts {
   typealias Provider = (Window, NSRunningApplication) -> AppContext?
+  /// A provider that must not block the main thread, e.g. one asking Herdr: it calls its completion on the main queue.
+  typealias AsyncProvider = (Window, NSRunningApplication, @escaping (AppContext?) -> Void) -> Void
 
   private var providers: [(matches: (String) -> Bool, provide: Provider)] = []
+  private var asyncProviders: [String: AsyncProvider] = [:]
 
   /// Registers `provider` for the apps whose bundle ID `matches`.
   func register(matching matches: @escaping (String) -> Bool, _ provider: @escaping Provider) {
@@ -200,6 +203,24 @@ final class AppContexts {
     }
     let app = NSRunningApplication(processIdentifier: window.pid)?.localizedName ?? ""
     return AppContext(title: app + " — " + window.title)
+  }
+
+  /// Registers `provider` for the app with `bundleID`, used only by `windowContext(of:completion:)`.
+  func register(bundleID: String, async provider: @escaping AsyncProvider) {
+    asyncProviders[bundleID] = provider
+  }
+
+  /// Like `windowContext(of:)`, also asking the async providers: calls `completion` on the main queue.
+  func windowContext(of window: Window, completion: @escaping (AppContext) -> Void) {
+    guard let app = NSRunningApplication(processIdentifier: window.pid), let bundleID = app.bundleIdentifier,
+      let provider = asyncProviders[bundleID]
+    else {
+      completion(windowContext(of: window))
+      return
+    }
+    provider(window, app) { [weak self] found in
+      completion(found ?? self?.windowContext(of: window) ?? AppContext(title: window.title))
+    }
   }
 }
 

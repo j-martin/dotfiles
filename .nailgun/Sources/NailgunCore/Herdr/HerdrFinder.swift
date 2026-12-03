@@ -447,6 +447,37 @@ public enum HerdrFinder {
     return parts.joined(separator: " - ")
   }
 
+  /// Returns the terminal of `pane` with its space and tab, the folder being the space's, else empty.
+  public static func findPaneMatch(_ layout: HerdrLayout?, pane: String?) -> HerdrMatch? {
+    guard let layout, let pane else {
+      return nil
+    }
+    for space in layout.spaces {
+      for tab in space.tabs {
+        if let terminal = tab.terminals.first(where: { $0.pane == pane }) {
+          return HerdrMatch(terminal: terminal, space: space, tab: tab, folder: space.folder ?? "")
+        }
+      }
+    }
+    return nil
+  }
+
+  /// Returns what the pane of `match` shows, e.g. for a reminder: its `paneLabel` as the title, then its working
+  /// directory `cwd` and git `branch` when known.
+  public static func paneContext(_ match: HerdrMatch, cwd: String?, branch: String?, summary: String?)
+    -> HerdrPromptContext
+  {
+    var details: [String] = []
+    if let cwd, !cwd.isEmpty {
+      details.append("Folder: " + cwd)
+    }
+    if let branch, !branch.isEmpty {
+      details.append("Branch: " + branch)
+    }
+    return HerdrPromptContext(
+      title: "Herdr — " + paneLabel(match, branch: branch, summary: summary), details: details)
+  }
+
   /// Returns the command starting the agent with the prompt as its first message, without it when blank.
   public static func agentArgv(_ agent: HerdrSettings.NewAgent, prompt: String) -> [String] {
     if prompt.contains(where: { !$0.isWhitespace }) {
