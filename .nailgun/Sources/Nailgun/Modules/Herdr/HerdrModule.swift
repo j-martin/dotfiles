@@ -442,8 +442,9 @@ final class HerdrModule: Module {
   /// Shows a picker to type the prompt in, about a reference to what the focused window shows: an `@` reference to the
   /// editor or Obsidian file and selected lines, or to the working directory of Herdr and Finder. Other apps,
   /// e.g. Brave, add what their window shows, like its URL, and the selection as a quote after the prompt. Lists the
-  /// agents about the same repo, else holding the path, then a row starting a new agent with the prompt in that repo
-  /// and its space, then the other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
+  /// active agent, the one of the shown Herdr tab focused last, whatever its repo, and the agents about the same repo,
+  /// else holding the path, then a row starting a new agent with the prompt in that repo and its space, then the
+  /// other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
   /// comes first and the new one goes in the shown space. Picking an agent pastes the prompt into it without Enter,
   /// to finish it in Herdr; picking the new one starts it with the prompt. Escape goes back to the app focused before.
   private func sendFileReference() {
@@ -483,12 +484,21 @@ final class HerdrModule: Module {
     let last = UserDefaults.standard.string(forKey: Self.lastAgentKey)
     queue.async { [self] in
       let layout = client.layout()
-      let focusedHere = HerdrFinder.findAgent(layout, focusedAt: snapshot, patterns: patterns)
-      let agents = HerdrFinder.orderAgents(
-        client.hcTerminals() ?? [], last: last, preferred: focusedHere?.terminal, patterns: patterns
-      ) { [self] address in
-        client.details(address)?.foreground?.argv?.first.map { ($0 as NSString).lastPathComponent }
+      let terminals = client.hcTerminals() ?? []
+      var programs: [String: String?] = [:]
+      let program = { [self] (address: String) -> String? in
+        if let known = programs[address] {
+          return known
+        }
+        let found = client.details(address)?.foreground?.argv?.first.map { ($0 as NSString).lastPathComponent }
+        programs[address] = found
+        return found
       }
+      let live = HerdrFinder.orderAgents(terminals, last: nil, preferred: nil, patterns: patterns, program: program)
+      let focusedHere = HerdrFinder.findAgent(
+        layout, focusedAt: snapshot, patterns: patterns, agents: Set(live.map(\.address)))
+      let agents = HerdrFinder.orderAgents(
+        terminals, last: last, preferred: focusedHere?.terminal, patterns: patterns, program: program)
       let path = file?.path
       let root = path.flatMap(repoRoot)
       let cwds = path != nil ? layout.map(client.terminalFolders) ?? [:] : [:]
@@ -517,7 +527,9 @@ final class HerdrModule: Module {
         let choice = HerdrChoice(
           text: description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description,
           subText: details + attached, address: agent.address, isNew: false)
-        if path == nil || HerdrFinder.relates(folder: cwd, path: path, root: root) {
+        if agent.address == focusedHere?.terminal || path == nil
+          || HerdrFinder.relates(folder: cwd, path: path, root: root)
+        {
           related.append(choice)
         } else {
           others.append(choice)

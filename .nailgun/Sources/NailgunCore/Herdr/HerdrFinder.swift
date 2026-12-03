@@ -52,16 +52,17 @@ public enum HerdrFinder {
     return patterns.contains { app.contains($0) }
   }
 
-  /// Returns the agent of the shown tab focused last according to `focusedAt`, else its first agent.
-  public static func findAgent(_ layout: HerdrLayout?, focusedAt: [String: Int], patterns: [String])
-    -> HerdrTerminal?
-  {
+  /// Returns the agent of the shown tab focused last according to `focusedAt`, else its first agent, the terminals of
+  /// `agents` being agents whatever their app, e.g. a Claude Code named after its version until prompted.
+  public static func findAgent(
+    _ layout: HerdrLayout?, focusedAt: [String: Int], patterns: [String], agents: Set<String> = []
+  ) -> HerdrTerminal? {
     let tab = layout?.spaces.first(where: \.active)?.tabs.first(where: \.active)
     var found: HerdrTerminal?
     var foundAt = -1
     for terminal in tab?.terminals ?? [] {
       let at = focusedAt[terminal.terminal] ?? 0
-      if isAgent(terminal.app, patterns: patterns) && at > foundAt {
+      if (agents.contains(terminal.terminal) || isAgent(terminal.app, patterns: patterns)) && at > foundAt {
         found = terminal
         foundAt = at
       }
@@ -250,8 +251,8 @@ public enum HerdrFinder {
     return "@" + file + lines
   }
 
-  /// Orders the live `hc` agents: the one picked last, then `preferred` (the agent of the shown Herdr tab focused
-  /// last), then the others as listed. Terminals not running an agent are left out. `hc ls` only names the agent once
+  /// Orders the live `hc` agents: `preferred` (the agent of the shown Herdr tab focused last), then the one picked
+  /// last, then the others as listed. Terminals not running an agent are left out. `hc ls` only names the agent once
   /// it reported a status, else it names the foreground process, e.g. `2.1.332` for a Claude Code not prompted yet,
   /// so `program` gives the command the terminal's foreground process was started with, to recognize those.
   public static func orderAgents(
@@ -264,7 +265,7 @@ public enum HerdrFinder {
           || (program.map { isAgent($0(terminal.address), patterns: patterns) } ?? false))
     }
     func rank(_ terminal: HcTerminal) -> Int {
-      return terminal.address == last ? 0 : terminal.address == preferred ? 1 : 2
+      return terminal.address == preferred ? 0 : terminal.address == last ? 1 : 2
     }
     return agents.enumerated().sorted { first, second in
       let firstRank = rank(first.element)
