@@ -23,6 +23,14 @@ public enum Markdown {
     return "[" + escapedTitle + "](" + escapedURL + ")"
   }
 
+  /// Returns `text` as a fenced code block, its fence longer than its backtick runs, its trailing newlines dropped.
+  public static func codeBlock(_ text: String) -> String {
+    let body = text.trimmingCharacters(in: .newlines)
+    let longest = body.matches(of: #/`+/#).map { $0.output.count }.max() ?? 0
+    let fence = String(repeating: "`", count: max(3, longest + 1))
+    return fence + "\n" + body + "\n" + fence
+  }
+
   /// Returns `text` as a quote, without its trailing newlines: `a\n\nb\n` -> `> a\n>\n> b`.
   public static func quote(_ text: String) -> String {
     return SnippetMatcher.markdownQuote(text)

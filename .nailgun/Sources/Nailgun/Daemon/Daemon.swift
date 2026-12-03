@@ -851,6 +851,14 @@ final class Daemon {
           pasteCSV(entry)
         }
       },
+      PickerKeyAction(
+        key: "l", modifiers: [.command, .shift],
+        applies: { clip($0).map { $0.canQuote && $0.comment == nil } ?? false },
+        run: { row in
+          if let entry = clip(row) {
+            pasteQuote(entry, asCode: true)
+          }
+        }),
       PickerKeyAction(key: "l", modifiers: .command, applies: hasSource) { row in
         if let entry = clip(row) {
           pasteQuote(entry)
@@ -1022,6 +1030,9 @@ final class Daemon {
     }
     if entry.canQuote {
       hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
+      if entry.comment == nil {
+        hints.append("⇧⌘L quotes as code")
+      }
     }
     if entry.isText, !entry.redacted {
       hints.append("⌘N starts a scratch agent")
@@ -1135,8 +1146,10 @@ final class Daemon {
 
   /// Pastes a pull request comment quoted under its link, else a text clip quoted under a link to the page it was
   /// copied from, its rich text as Markdown.
-  private static func pasteQuote(_ entry: ClipboardEntry) {
-    if let comment = entry.comment {
+  /// Pastes a clip quoted under a link to its page, as a code block when `asCode` or when its HTML is monospaced (see
+  /// `HTMLCode`), else as a Markdown quote; a pull request comment quoted with its author.
+  private static func pasteQuote(_ entry: ClipboardEntry, asCode: Bool = false) {
+    if let comment = entry.comment, !asCode {
       pasteText(ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text))
       return
     }
@@ -1147,9 +1160,14 @@ final class Daemon {
     let text = entry.text
     DispatchQueue.global(qos: .userInitiated).async {
       let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-      let quoted = html.flatMap(HTMLMarkdown.markdown(html:)) ?? text
+      let quote: String
+      if asCode || html.map(HTMLCode.isMonospaced(html:)) == true {
+        quote = ClipMarkdown.codeQuote(text, source: source)
+      } else {
+        quote = ClipMarkdown.quote(html.flatMap(HTMLMarkdown.markdown(html:)) ?? text, source: source)
+      }
       DispatchQueue.main.async {
-        pasteText(ClipMarkdown.quote(quoted, source: source))
+        pasteText(quote)
       }
     }
   }

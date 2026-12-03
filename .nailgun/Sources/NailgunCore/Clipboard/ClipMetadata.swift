@@ -332,6 +332,12 @@ public enum ClipMarkdown {
   public static func quote(_ text: String, source: ClipSource) -> String {
     return Markdown.link(title: source.title, url: source.url) + "\n\n" + Markdown.quote(text)
   }
+
+  /// Returns `text` as a code block under a link to the page it was copied from: `[Title](url)`, a blank line, then
+  /// the fenced code.
+  public static func codeQuote(_ text: String, source: ClipSource) -> String {
+    return Markdown.link(title: source.title, url: source.url) + "\n\n" + Markdown.codeBlock(text)
+  }
 }
 
 /// The pull requests looked up lately, by API path, so a copied URL or an opened picker does not ask GitHub again
@@ -409,7 +415,7 @@ public enum ClipOptions {
   /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
   /// for a pull request, a Jira issue or a page URL, as a ``` code block for a terminal's text, else as Markdown for a rich text or
   /// a table, ⌘U with the lines a terminal wrapped joined, ⌘T as CSV for a table, and ⌘L
-  /// quoted under the link to its page. Parses HTML: not on the main thread for large ones.
+  /// quoted under the link to its page, as a code block when its HTML is monospaced (see `HTMLCode`). Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
     guard entry.isText, !entry.redacted else {
       return []
@@ -435,8 +441,14 @@ public enum ClipOptions {
           title: "⌘L quotes the comment",
           text: ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text)))
     } else if entry.canQuote, let source = entry.source {
-      options.append(
-        ClipOption(title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
+      let codeQuote = ClipMarkdown.codeQuote(entry.text, source: source)
+      if html.map(HTMLCode.isMonospaced(html:)) == true {
+        options.append(ClipOption(title: "⌘L quotes as code with its page, it looks like code", text: codeQuote))
+      } else {
+        options.append(
+          ClipOption(
+            title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
+      }
     }
     return options
   }

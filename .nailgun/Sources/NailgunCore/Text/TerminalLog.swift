@@ -37,10 +37,7 @@ public enum TerminalLog {
     guard !lines.isEmpty else {
       return nil
     }
-    let body = lines.joined(separator: "\n")
-    let longest = body.matches(of: #/`+/#).map { $0.output.count }.max() ?? 0
-    let fence = String(repeating: "`", count: max(3, longest + 1))
-    return fence + "\n" + body + "\n" + fence
+    return Markdown.codeBlock(lines.joined(separator: "\n"))
   }
 
   /// Returns `line` with its prompt as `$ `, unchanged without one.
