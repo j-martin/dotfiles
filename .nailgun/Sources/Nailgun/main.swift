@@ -27,7 +27,7 @@ let usage = """
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     secure-input                             Print the app holding Secure Input, which stops snippets from expanding
-    clipboard scan                           Scan the clipboard history for secrets with gitleaks, in the daemon
+    clipboard scan                           Flag the secrets gitleaks finds in the clipboard history (Secrets tab)
     clipboard to-markdown                    Replace the clipboard rich text, e.g. Google Docs or Sheets, with
                                              Markdown
     jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon

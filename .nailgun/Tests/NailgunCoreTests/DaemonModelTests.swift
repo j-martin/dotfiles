@@ -86,13 +86,13 @@ import Testing
   @Test func tabsStartWithAllThenEachKind() {
     #expect(
       ClipboardKind.tabs == [
-        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Emails", "Images", "Files",
+        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Emails", "Images", "Files", "Secrets",
       ])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
     #expect(ClipboardKind.ofTab(3) == .url)
     #expect(ClipboardKind.ofTab(7) == .email)
-    #expect(ClipboardKind.ofTab(10) == nil)
+    #expect(ClipboardKind.ofTab(11) == nil)
   }
 }
 
@@ -312,6 +312,7 @@ import Testing
     #expect(
       ClipboardKind.allCases.map(\.label) == [
         "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Email", "Image", "Files",
+        "Possible Secret",
       ])
   }
 

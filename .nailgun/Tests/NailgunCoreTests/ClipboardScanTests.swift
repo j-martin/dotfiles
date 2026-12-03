@@ -21,31 +21,11 @@ import Testing
     #expect(ClipboardScan.findings(report: Data("not json".utf8)).isEmpty)
   }
 
-  @Test func splitsTheRecentClipsFromTheOlderOnes() {
-    let entries = [
-      ClipboardEntry(text: "a", date: now.addingTimeInterval(-60)),
-      ClipboardEntry(text: "b", date: now.addingTimeInterval(-3 * 86_400)),
-    ]
-    let findings = [
-      ClipboardFinding(index: 0, rules: ["x"]), ClipboardFinding(index: 1, rules: ["y"]),
-      ClipboardFinding(index: 9, rules: ["z"]),
-    ]
-    let (recent, older) = ClipboardScan.split(findings, entries: entries, now: now)
-    #expect(recent.map(\.index) == [0])
-    #expect(older.map(\.index) == [1])
-  }
-
-  @Test func leavesEmailAddressesOutOfTheFindings() {
-    let entries = [
-      ClipboardEntry(text: "group@googlegroups.com", date: now),
-      ClipboardEntry(text: "ghp_secret", date: now),
-    ]
-    let findings = [ClipboardFinding(index: 0, rules: ["x"]), ClipboardFinding(index: 1, rules: ["y"])]
-    #expect(ClipboardScan.split(findings, entries: entries, now: now).recent.map(\.index) == [1])
-  }
-
-  @Test func masksThePreview() {
-    #expect(ClipboardScan.maskedPreview("ghp_aB3dE6fG9hJ\nmore") == "ghp_aB… (20 characters)")
+  @Test func flaggedClipsAreSecrets() {
+    var entry = ClipboardEntry(text: "https://github.com/o/r/pull/1", date: now)
+    entry.secret = ["github-pat"]
+    #expect(entry.kind == .secret)
+    #expect(ClipboardKind.secret.title == "Secrets")
   }
 
   @Test func scansTheDirectoryWithARedactedJSONReport() {

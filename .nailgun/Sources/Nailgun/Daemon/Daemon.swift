@@ -10,6 +10,10 @@ final class Daemon {
   private let clipboard = ClipboardMonitor()
   private let selectionCopier = SelectionCopier()
   private var clipboardEnricher: ClipboardEnricher?
+  /// Runs the periodic secrets scan of the clipboard history.
+  private var clipboardScanTimer: Timer?
+  /// Seconds between the scans of the clipboard history for secrets, the first one a minute after the start.
+  private static let clipboardScanInterval: TimeInterval = 60 * 60
   /// Shown while `nailgun reload` rebuilds the app, until it restarts this daemon or fails.
   private var rebuildAlert: Alert?
   private var buffer = TypingBuffer()
@@ -108,7 +112,17 @@ final class Daemon {
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
       settings.value("jiraClipboard", as: JiraClipConfig.self)
     }
-    clipboard.onRecordText = { enricher.enrich($0) }
+    clipboard.onRecordText = { [weak self] entry in
+      self?.flagSecret(entry)
+      enricher.enrich(entry)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+      self?.scanClipboard(quiet: true)
+    }
+    clipboardScanTimer = Timer.scheduledTimer(withTimeInterval: Self.clipboardScanInterval, repeats: true) {
+      [weak self] _ in
+      self?.scanClipboard(quiet: true)
+    }
     clipboardEnricher = enricher
     modules = Modules.all.map { $0.init(context: context) }
     for module in modules {
@@ -718,13 +732,19 @@ final class Daemon {
         },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet),
+        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet) + [
+          PickerKeyAction(
+            key: "d", modifiers: [.command, .shift], applies: { _ in kind == .secret },
+            run: { [weak self] _ in self?.deleteSecrets() })
+        ],
         shortcuts: { row in
           let clipped = row.flatMap(clip)
           let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
           let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
           let count = row.flatMap { copies[$0.id]?.count } ?? 1
-          let picking = count > 1 ? ["⌘⏎ picks one of its \(count) copies"] : []
+          let picking =
+            (count > 1 ? ["⌘⏎ picks one of its \(count) copies"] : [])
+            + (kind == .secret ? ["⇧⌘D deletes all the secrets"] : [])
           return PickerShortcuts.text(
             row: picking + (clipped.map(Self.clipShortcuts) ?? snippetShortcuts ?? []) + saving,
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
@@ -800,6 +820,11 @@ final class Daemon {
     let hasSource = { (row: PickerRow) in clip(row)?.canQuote ?? false }
     let hasTableRow = { (row: PickerRow) in clip(row)?.hasTable ?? false }
     let hasPullRequest = { (row: PickerRow) in clip(row)?.pullRequest != nil }
+    let unwrapped = { (row: PickerRow) -> String? in
+      clip(row).flatMap {
+        $0.isText && !$0.redacted && TerminalLog.isTerminal($0) ? TerminalLog.unwrapped($0.text) : nil
+      }
+    }
     let canOpen = { (row: PickerRow) in hasPaths(row) || clip(row)?.webURL != nil }
     return [
       PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
@@ -814,6 +839,13 @@ final class Daemon {
           pasteAsMarkdown(entry)
         }
       },
+      PickerKeyAction(
+        key: "u", modifiers: .command, applies: { unwrapped($0) != nil },
+        run: { row in
+          if let text = unwrapped(row) {
+            pasteText(text)
+          }
+        }),
       PickerKeyAction(key: "t", modifiers: .command, applies: hasTableRow) { row in
         if let entry = clip(row) {
           pasteCSV(entry)
@@ -977,7 +1009,7 @@ final class Daemon {
     case .url where entry.isPageURL, .text where entry.commit?.url != nil:
       hints.append("⌘M pastes as Markdown link")
     case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
-    case .text, .url, .email, .confluence: break
+    case .text, .url, .email, .confluence, .secret: break
     }
     if entry.webURL != nil {
       hints.append("⌘O opens in the browser")
@@ -1168,30 +1200,53 @@ final class Daemon {
 
   // MARK: Clipboard scan
 
-  /// Scans the text clips of the clipboard history for secrets with `gitleaks`, in the background, then asks about
-  /// each suspicious clip of the last 48 hours, one at a time, and about the older ones all at once.
-  private func scanClipboard() {
-    let entries = clipboard.history.entries
-    let texts = entries.enumerated().filter { $0.element.isText && !$0.element.redacted }
-    guard let gitleaks = Shell.which("gitleaks") else {
-      Alert.show("Clipboard scan: gitleaks is not installed, mise install gitleaks", seconds: 4)
+  /// Flags the text clip `entry`, just copied, as a possible secret when `ClipSecrets` recognizes one, moving it to the
+  /// Secrets tab.
+  private func flagSecret(_ entry: ClipboardEntry) {
+    let rules = ClipSecrets.rules(in: entry.text)
+    guard !rules.isEmpty, !entry.redacted else {
       return
     }
-    Alert.show("Scanning \(texts.count) clips for secrets…")
-    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+    clipboard.annotate(text: entry.text) { $0.secret = rules }
+    Alert.show("Clipboard - Possible secret (\(rules.joined(separator: ", "))), in the Secrets tab", seconds: 3)
+  }
+
+  /// Scans the text clips of the clipboard history not flagged yet for secrets with `gitleaks`, in the background, and
+  /// flags the suspicious ones, listed in the Secrets tab of the clipboard picker where ⇧⌘D deletes them all. `quiet`,
+  /// for the periodic scan, only says when it flagged clips or failed.
+  private func scanClipboard(quiet: Bool = false) {
+    let entries = clipboard.history.entries
+    let texts = entries.enumerated().filter {
+      $0.element.isText && !$0.element.redacted && $0.element.secret == nil && !$0.element.isEmailAddress
+    }
+    guard let gitleaks = Shell.which("gitleaks") else {
+      if !quiet {
+        Alert.show("Clipboard scan: gitleaks is not installed, mise install gitleaks", seconds: 4)
+      }
+      return
+    }
+    if !quiet {
+      Alert.show("Scanning \(texts.count) clips for secrets…")
+    }
+    DispatchQueue.global(qos: .utility).async { [weak self] in
       let result = Self.runGitleaks(gitleaks, texts: texts)
       DispatchQueue.main.async {
         switch result {
         case .failure(let error):
-          Output.log("Clipboard scan failed: \(error)", level: "error")
+          Output.log("Clipboard scan failed: \(error)", level: "error", logger: "clipboard")
           Alert.show("Clipboard scan failed, see logs", seconds: 4)
         case .success(let findings):
-          let (recent, older) = ClipboardScan.split(findings, entries: entries, now: Date())
-          if recent.isEmpty && older.isEmpty {
-            Alert.show("No secrets found in \(texts.count) clips")
-            return
+          let flagged = findings.filter { $0.index < entries.count }
+          for finding in flagged {
+            self?.clipboard.annotate(text: entries[finding.index].text) { $0.secret = finding.rules }
           }
-          self?.reviewRecent(recent, older: older, entries: entries, position: 0)
+          Output.log("Clipboard scan: \(flagged.count) of \(texts.count) clips flagged", logger: "clipboard")
+          if !flagged.isEmpty {
+            Alert.show(
+              "Clipboard - \(flagged.count) possible secrets, in the Secrets tab (⇧⌘D deletes them)", seconds: 4)
+          } else if !quiet {
+            Alert.show("No secrets found in \(texts.count) clips")
+          }
         }
       }
     }
@@ -1225,64 +1280,13 @@ final class Daemon {
     return .success(ClipboardScan.findings(report: Data(result.stdout.utf8)))
   }
 
-  /// Asks whether to delete the recent suspicious clip at `position`, then the next ones, then the older ones.
-  private func reviewRecent(
-    _ recent: [ClipboardFinding], older: [ClipboardFinding], entries: [ClipboardEntry], position: Int
-  ) {
-    guard position < recent.count else {
-      reviewOlder(older, entries: entries)
-      return
+  /// Deletes every clip flagged as a possible secret, saying how many.
+  private func deleteSecrets() {
+    let secrets = clipboard.history.entries.filter { $0.secret != nil }
+    for entry in secrets {
+      clipboard.remove(entry)
     }
-    let finding = recent[position]
-    let entry = entries[finding.index]
-    let formatter = Self.clipDateFormatter()
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "Suspicious clip \(position + 1) of \(recent.count), copied "
-          + formatter.localizedString(for: entry.date, relativeTo: Date()),
-        rows: { _ in
-          [
-            PickerRow(text: "Delete it", subText: finding.rules.joined(separator: ", "), id: 0),
-            PickerRow(text: "Keep it", id: 1),
-          ]
-        },
-        onChoose: { [weak self] row, _ in
-          guard let self, let row else {
-            return
-          }
-          if row.id == 0 {
-            self.clipboard.remove(entry)
-          }
-          self.reviewRecent(recent, older: older, entries: entries, position: position + 1)
-        },
-        message: ClipboardScan.maskedPreview(entry.text)))
-  }
-
-  /// Asks whether to delete all the suspicious clips older than 48 hours at once.
-  private func reviewOlder(_ older: [ClipboardFinding], entries: [ClipboardEntry]) {
-    guard !older.isEmpty else {
-      Alert.show("Clipboard scan done")
-      return
-    }
-    let rules = Set(older.flatMap(\.rules)).sorted().joined(separator: ", ")
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "\(older.count) suspicious clips are older than 48 hours",
-        rows: { _ in
-          [
-            PickerRow(text: "Delete all \(older.count)", subText: rules, id: 0),
-            PickerRow(text: "Keep them", id: 1),
-          ]
-        },
-        onChoose: { [weak self] row, _ in
-          guard let self, row?.id == 0 else {
-            return
-          }
-          for finding in older {
-            self.clipboard.remove(entries[finding.index])
-          }
-          Alert.show("Deleted \(older.count) suspicious clips")
-        }))
+    Alert.show("Clipboard - Deleted \(secrets.count) possible secrets")
   }
 
   /// Returns whether `entry` is redacted, saying so since its text was never recorded.
