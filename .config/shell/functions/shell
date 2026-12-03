@@ -209,11 +209,6 @@ __fzf_command_widget() {
   zle reset-prompt
 }
 
-if [[ -n "${ZSH_VERSION:-}" && $- == *i* ]]; then
-  zle -N __fzf_command_widget
-  bindkey '^[t' __fzf_command_widget
-fi
-
 # The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
 __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 # The log of the shell config reloads, one line per reload: when, which shell and which files.
@@ -253,6 +248,7 @@ __shell_reload_changed_files() {
   # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
   eval 'reply=(
     "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.config/shell/keybindings(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
   )'

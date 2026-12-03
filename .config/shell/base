@@ -58,6 +58,7 @@ for shell_file in "$HOME"/.config/shell/aliases/* "$HOME"/.config/shell/aliases/
   source "${shell_file}"
 done
 unset shell_file
+__source "$HOME/.config/shell/keybindings"
 
 if [[ $- == *i* ]]; then
   _home_sync_status

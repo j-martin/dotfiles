@@ -537,8 +537,3 @@ __git_uncommitted_files_widget() {
   fi
   zle reset-prompt
 }
-
-if [[ -n "${ZSH_VERSION:-}" && $- == *i* ]]; then
-  zle -N __git_uncommitted_files_widget
-  bindkey '^[g' __git_uncommitted_files_widget
-fi
