@@ -220,19 +220,25 @@ final class BraveModule: Module {
   // MARK: Clipboard links
 
   /// Adds the URL of the active tab to the clipboard history, below its latest entry so ⌘V still pastes what was
-  /// copied, when it starts with one of `braveClipboardUrlPrefixes` and was not the active tab's URL last time.
+  /// copied, when it starts with one of `braveClipboardUrlPrefixes` and was not the active tab's URL last time; for a
+  /// Google Groups page, the address of its group instead, an email clip (see `GoogleGroups`).
   func recordActiveTabLink() {
-    tabLinks.prefixes = list("braveClipboardUrlPrefixes", default: ["https://github.com/"])
+    tabLinks.prefixes = list("braveClipboardUrlPrefixes", default: ["https://github.com/"]) + [GoogleGroups.urlPrefix]
     BrowserSupport.queue.async {
       let tab = BrowserSupport.activeTab(appName: Self.appName, bundleID: Self.bundleID)
       DispatchQueue.main.async {
         guard let tab, self.tabLinks.accept(tab.url) else {
           return
         }
+        let email = GoogleGroups.email(fromURL: tab.url)
+        if email == nil, tab.url.hasPrefix(GoogleGroups.urlPrefix) {
+          return
+        }
         Output.log("Adding the visited page to the clipboard history: " + tab.url, level: "debug", logger: Self.name)
         self.context.clipboard.recordBelowLatest(
           ClipboardEntry(
-            text: tab.url, date: Date(), app: Self.bundleID, source: ClipSource(title: tab.title, url: tab.url)))
+            text: email ?? tab.url, date: Date(), app: Self.bundleID,
+            source: ClipSource(title: tab.title, url: tab.url)))
       }
     }
   }
