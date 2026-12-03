@@ -53,7 +53,7 @@ import Testing
   private let preview = CGRect(x: 708, y: 500, width: 300, height: 200)
 
   private func stacked(_ preview: CGRect?, _ details: [CGSize], picker: CGRect? = nil) -> (
-    preview: CGRect?, details: [CGRect]
+    header: CGRect?, preview: CGRect?, details: [CGRect]
   ) {
     return PreviewPlacement.stacked(
       preview: preview, details: details, picker: picker ?? stackPicker, screen: stackScreen, padding: 10, gap: 8)
@@ -79,5 +79,18 @@ import Testing
 
   @Test func alignsTheDetailsWithThePickerWithoutPreview() {
     #expect(stacked(nil, [CGSize(width: 180, height: 40)]).details == [CGRect(x: 708, y: 740, width: 200, height: 60)])
+  }
+
+  @Test func stacksTheHeaderAboveThePreview() {
+    let placed = PreviewPlacement.stacked(
+      header: CGSize(width: 180, height: 40), preview: preview, details: [CGSize(width: 100, height: 20)],
+      picker: stackPicker, screen: stackScreen, padding: 10, gap: 8)
+    #expect(placed.header == CGRect(x: 708, y: 740, width: 200, height: 60))
+    #expect(placed.preview == CGRect(x: 708, y: 532, width: 300, height: 200))
+    #expect(placed.details == [CGRect(x: 708, y: 484, width: 120, height: 40)])
+  }
+
+  @Test func hidesAnOverlayRepeatingAnAboveOne() {
+    #expect(PreviewPlacement.shown(["a\nb", "a\nb\n", nil, "c", "c"]) == [true, false, true, true, false])
   }
 }

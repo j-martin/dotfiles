@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Where the picker shows the preview of its highlighted row, an overlay beside it.
 public enum PreviewPlacement {
@@ -31,30 +32,50 @@ public enum PreviewPlacement {
     return CGRect(x: x, y: y, width: width, height: height)
   }
 
-  /// Returns the frames of the `preview` overlay, when shown, and of the details overlays of content `details` plus
-  /// `padding`, stacked under it `gap` apart: the block's top aligned with the `picker`'s, moved up when its bottom
-  /// would leave the `screen`. The overlays keep the preview's left edge, else start `gap` right of the picker.
+  /// Returns the frames of the `header` overlay of content `header` plus `padding`, of the `preview` overlay, and of
+  /// the details overlays of content `details` plus `padding`, stacked in that order `gap` apart beside the picker:
+  /// the block's top aligned with the `picker`'s, moved up when its bottom would leave the `screen`. The overlays keep
+  /// the preview's left edge, else start `gap` right of the picker.
   public static func stacked(
-    preview: CGRect?, details: [CGSize], picker: CGRect, screen: CGRect, padding: CGFloat, gap: CGFloat
-  ) -> (preview: CGRect?, details: [CGRect]) {
+    header: CGSize? = nil, preview: CGRect?, details: [CGSize], picker: CGRect, screen: CGRect, padding: CGFloat,
+    gap: CGFloat
+  ) -> (header: CGRect?, preview: CGRect?, details: [CGRect]) {
+    let headerHeight = header.map { $0.height + 2 * padding }
     let heights = details.map { $0.height + 2 * padding }
-    let overlays = (preview.map { [$0.height] } ?? []) + heights
+    let overlays = (headerHeight.map { [$0] } ?? []) + (preview.map { [$0.height] } ?? []) + heights
     let total = overlays.reduce(0, +) + gap * CGFloat(max(0, overlays.count - 1))
     var top = min(picker.maxY, screen.maxY)
     if top - total < screen.minY {
       top = min(screen.maxY, screen.minY + total)
+    }
+    let x = preview?.minX ?? picker.maxX + gap
+    var placedHeader: CGRect?
+    if let header, let headerHeight {
+      placedHeader = CGRect(x: x, y: top - headerHeight, width: header.width + 2 * padding, height: headerHeight)
+      top -= headerHeight + gap
     }
     var placed = preview
     if let shown = preview {
       placed = CGRect(x: shown.minX, y: top - shown.height, width: shown.width, height: shown.height)
       top -= shown.height + gap
     }
-    let x = preview?.minX ?? picker.maxX + gap
     var frames: [CGRect] = []
     for (size, height) in zip(details, heights) {
       frames.append(CGRect(x: x, y: top - height, width: size.width + 2 * padding, height: height))
       top -= height + gap
     }
-    return (placed, frames)
+    return (placedHeader, placed, frames)
+  }
+
+  /// Returns whether each overlay of `texts`, in stacking order, is shown: not when its text, trimmed, is the one of an
+  /// overlay above it. A nil text, e.g. an image, is always shown.
+  public static func shown(_ texts: [String?]) -> [Bool] {
+    var seen: Set<String> = []
+    return texts.map { text in
+      guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines) else {
+        return true
+      }
+      return seen.insert(text).inserted
+    }
   }
 }
