@@ -2,7 +2,8 @@ import AppKit
 import NailgunCore
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied
-/// pull request URL, the Jira issue of a copied Jira URL or issue key (see `JiraClipConfig`), the commit of a SHA
+/// pull request URL, the Jira issue of a copied Jira URL or issue key and the Confluence page of a Confluence URL (see
+/// `JiraClipConfig`), the commit of a SHA
 /// copied in Herdr, from the repository of its focused pane, and the page the text was copied from, e.g. the active
 /// browser tab.
 final class ClipboardEnricher {
@@ -26,6 +27,19 @@ final class ClipboardEnricher {
     self.jiraConfig = jiraConfig
   }
 
+  /// Adds its Confluence page to each text clip of the history that is a Confluence URL without it, e.g. copied before
+  /// Confluence pages were recognized.
+  func annotateConfluencePages() {
+    guard let config = jiraConfig() else {
+      return
+    }
+    for entry in monitor.history.entries where entry.confluence == nil && entry.jiraIssue == nil && entry.isURL {
+      if let page = ClipConfluencePage.parse(entry.text, config: config) {
+        monitor.annotate(text: entry.text) { $0.confluence = page }
+      }
+    }
+  }
+
   /// Looks up what the text clip `entry`, just copied, refers to, and adds it to its history entry: the page it was
   /// copied from, unless already known, its URL included when copied from the address bar, and the pull request of a
   /// pull request URL, and the Jira issue of a Jira URL or issue key.
@@ -36,6 +50,8 @@ final class ClipboardEnricher {
     } else if let config = jiraConfig(), let issue = ClipJiraIssue.parse(entry.text, config: config) {
       monitor.annotate(text: entry.text) { $0.jiraIssue = issue }
       resolve(issue, text: entry.text)
+    } else if let config = jiraConfig(), let page = ClipConfluencePage.parse(entry.text, config: config) {
+      monitor.annotate(text: entry.text) { $0.confluence = page }
     }
     if entry.source != nil {
       return

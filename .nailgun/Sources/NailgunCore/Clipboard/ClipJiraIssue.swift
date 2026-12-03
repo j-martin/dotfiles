@@ -1,15 +1,32 @@
 import Foundation
 
 /// The Jira settings of the clipboard history, the `jiraClipboard` key of `~/.private/nailgun.yaml`: the `url` of the
-/// Jira site, e.g. `https://example.atlassian.net`, and the `projects` whose bare issue keys, e.g. `ABC-123`, are
-/// Jira clips. The issues are looked up with the `jira` keyring service, like `nailgun sync jira`.
+/// Jira site, e.g. `https://example.atlassian.net`, the `projects` whose bare issue keys, e.g. `ABC-123`, are Jira
+/// clips, and the `confluencePath` of the Confluence pages on the same site, `/wiki` by default. The issues are looked
+/// up with the `jira` keyring service, like `nailgun sync jira`.
 public struct JiraClipConfig: Equatable, Sendable, Decodable {
   public var url: String
   public var projects: [String]
+  public var confluencePath: String
 
-  public init(url: String, projects: [String]) {
+  public static let defaultConfluencePath = "/wiki"
+
+  public init(url: String, projects: [String], confluencePath: String = defaultConfluencePath) {
     self.url = url
     self.projects = projects
+    self.confluencePath = confluencePath
+  }
+
+  private enum CodingKeys: String, CodingKey {
+    case url, projects, confluencePath
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    url = try container.decode(String.self, forKey: .url)
+    projects = try container.decode([String].self, forKey: .projects)
+    confluencePath =
+      try container.decodeIfPresent(String.self, forKey: .confluencePath) ?? Self.defaultConfluencePath
   }
 }
 

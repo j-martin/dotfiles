@@ -45,8 +45,9 @@ final class Settings {
     # - {ssid: Office, cidrs: [192.168.1.0/24], tailscale: false}
     networks: []
     # Jira site whose copied issue URLs, and issue keys of `projects`, are Jira clips, looked up with the `jira` keyring
-    # service, e.g. {url: https://example.atlassian.net, projects: [ABC]}.
-    # jiraClipboard: {url: "", projects: []}
+    # service, e.g. {url: https://example.atlassian.net, projects: [ABC]}, and its URLs under `confluencePath`
+    # (`/wiki` by default) Confluence clips.
+    # jiraClipboard: {url: "", projects: [], confluencePath: /wiki}
 
     """
 

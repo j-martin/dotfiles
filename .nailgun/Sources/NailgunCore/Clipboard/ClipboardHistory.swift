@@ -4,9 +4,9 @@ import Yams
 /// What a clipboard entry holds, a tab of the clipboard picker.
 public enum ClipboardKind: CaseIterable, Sendable {
   /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. A URL is a text made only of a web URL
-  /// that is neither a pull request nor a Jira issue, its tab listing those too (see `ClipboardEntry.isListed`). An
-  /// email is a text made only of email addresses, each kept once and forever.
-  case text, richText, url, pullRequest, jira, email, image, files
+  /// that is neither a pull request, a Jira issue nor a Confluence page, its tab listing those too (see
+  /// `ClipboardEntry.isListed`). An email is a text made only of email addresses, each kept once and forever.
+  case text, richText, url, pullRequest, jira, confluence, email, image, files
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -19,8 +19,9 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .text: return "Text"
     case .richText: return "Rich Text"
     case .url: return "URLs"
-    case .pullRequest: return "Pull Requests"
+    case .pullRequest: return "GitHub"
     case .jira: return "Jira"
+    case .confluence: return "Confluence"
     case .email: return "Emails"
     case .image: return "Images"
     case .files: return "Files"
@@ -34,9 +35,35 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .url: return "URL"
     case .pullRequest: return "Pull Request"
     case .jira: return "Jira Issue"
+    case .confluence: return "Confluence Page"
     case .email: return "Email"
     default: return title
     }
+  }
+
+  /// Whether its tab lists the copies of the same item once, see `ClipboardEntry.groupKey`.
+  public var isGrouped: Bool {
+    return self == .pullRequest || self == .jira || self == .confluence
+  }
+
+  /// Returns the positions of `entries` grouped by `ClipboardEntry.groupKey`, each group in the order of its entries,
+  /// the groups in the order of their first entry, e.g. the latest copy first; an entry without a key is alone.
+  public static func groups(_ entries: [ClipboardEntry]) -> [[Int]] {
+    var groups: [[Int]] = []
+    var positions: [String: Int] = [:]
+    for (index, entry) in entries.enumerated() {
+      guard let key = entry.groupKey else {
+        groups.append([index])
+        continue
+      }
+      if let position = positions[key] {
+        groups[position].append(index)
+      } else {
+        positions[key] = groups.count
+        groups.append([index])
+      }
+    }
+    return groups
   }
 
   /// Returns the kind listed by the tab at `index` of `tabs`, nil for `allTab`.
@@ -73,13 +100,16 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var commit: ClipCommit?
   /// The Jira issue the copied URL or issue key refers to.
   public var jiraIssue: ClipJiraIssue?
+  /// The Confluence page the copied URL refers to.
+  public var confluence: ClipConfluencePage?
   /// Whether it was copied by selecting it, see `AutoCopySelection`.
   public var selected = false
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
     html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil,
-    commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil, selected: Bool = false
+    commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil, confluence: ClipConfluencePage? = nil,
+    selected: Bool = false
   ) {
     self.text = text
     self.date = date
@@ -93,6 +123,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.comment = comment
     self.commit = commit
     self.jiraIssue = jiraIssue
+    self.confluence = confluence
     self.selected = selected
   }
 
@@ -101,7 +132,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     let parts = [
       text, pullRequest.map { $0.title + " " + $0.reference }, source?.title,
       comment.map { "@" + $0.author + " " + $0.body.prefix(200) }, commit.map { $0.subject + " " + $0.reference },
-      jiraIssue.map { $0.title + " " + $0.reference },
+      jiraIssue.map { $0.title + " " + $0.reference }, confluence.map { ($0.title ?? "") + " " + ($0.space ?? "") },
     ]
     return parts.compactMap { $0 }.joined(separator: " ")
   }
@@ -135,6 +166,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     }
     if jiraIssue != nil {
       return .jira
+    }
+    if confluence != nil {
+      return .confluence
     }
     if isEmailAddress {
       return .email
@@ -186,6 +220,18 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   nonisolated(unsafe) private static let urlPattern = /https?:\/\/\S+/
 
+  /// What its copies listed once by a grouped tab share (see `ClipboardKind.isGrouped`): its pull request, whichever
+  /// of its pages, e.g. `/changes`, its Jira issue or its Confluence page; nil for another clip.
+  public var groupKey: String? {
+    if let pullRequest {
+      return "github:" + pullRequest.reference
+    }
+    if let jiraIssue {
+      return "jira:" + jiraIssue.key
+    }
+    return confluence?.groupKey
+  }
+
   /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, and the URLs tab for a
   /// pull request, a Jira issue or another URL.
   public func isListed(in kind: ClipboardKind?) -> Bool {
@@ -225,7 +271,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public func hasSameMetadata(as other: ClipboardEntry) -> Bool {
     return hasSameContent(as: other) && source == other.source
       && pullRequest?.reference == other.pullRequest?.reference && commit?.reference == other.commit?.reference
-      && jiraIssue?.key == other.jiraIssue?.key
+      && jiraIssue?.key == other.jiraIssue?.key && confluence == other.confluence
   }
 
   /// Whether it is an older copy of `entry` that recording `entry` replaces: the same copy without a page or pull
@@ -251,7 +297,8 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   }
 
   private enum CodingKeys: String, CodingKey {
-    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, selected
+    case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, confluence
+    case selected
   }
 
   public init(from decoder: Decoder) throws {
@@ -268,6 +315,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     comment = try container.decodeIfPresent(ClipComment.self, forKey: .comment)
     commit = try container.decodeIfPresent(ClipCommit.self, forKey: .commit)
     jiraIssue = try container.decodeIfPresent(ClipJiraIssue.self, forKey: .jiraIssue)
+    confluence = try container.decodeIfPresent(ClipConfluencePage.self, forKey: .confluence)
     selected = try container.decodeIfPresent(Bool.self, forKey: .selected) ?? false
   }
 
@@ -287,6 +335,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(comment, forKey: .comment)
     try container.encodeIfPresent(commit, forKey: .commit)
     try container.encodeIfPresent(jiraIssue, forKey: .jiraIssue)
+    try container.encodeIfPresent(confluence, forKey: .confluence)
     if selected {
       try container.encode(selected, forKey: .selected)
     }

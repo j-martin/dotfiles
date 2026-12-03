@@ -630,6 +630,7 @@ final class Daemon {
   /// Shows the clipboard history, with a tab per kind; in `All`, the snippets matching a typed query follow the clips.
   /// Snippet rows have negative ids, `-1` being the first snippet.
   private func pickClipboard() {
+    clipboardEnricher?.annotateConfluencePages()
     var entries = clipboard.history.entries
     var kind: ClipboardKind?
     let snippets = store.library.snippets
@@ -641,14 +642,32 @@ final class Daemon {
     func snippet(_ row: PickerRow) -> Snippet? {
       return row.id < 0 ? snippets[-row.id - 1] : nil
     }
+    // The copies of the item of each row of a grouped tab, by the position of its latest copy.
+    var copies: [Int: [ClipboardEntry]] = [:]
+    func choose(_ row: PickerRow) {
+      if let entry = clip(row) {
+        pasteClip(entry)
+      } else if let snippet = snippet(row) {
+        paste(snippet)
+      }
+    }
     let request =
       PickerRequest(
         placeholder: "Clipboard, then snippets",
         rows: { [weak self] query in
           entries = (self?.clipboard.history.entries ?? entries).filter { $0.isListed(in: kind) }
-          var rows: [PickerRow] = entries.enumerated().compactMap { index, entry in
-            SnippetMatcher.matchesWords(entry.searchText, query: query)
-              ? self?.clipRow(entry, id: index, formatter: formatter) : nil
+          copies = [:]
+          var listed = Array(entries.indices)
+          if kind?.isGrouped == true {
+            listed = ClipboardKind.groups(entries).map { group in
+              copies[group[0]] = group.map { entries[$0] }
+              return group[0]
+            }
+          }
+          var rows: [PickerRow] = listed.compactMap { index in
+            let entry = entries[index]
+            return SnippetMatcher.matchesWords(entry.searchText, query: query)
+              ? self?.clipRow(entry, id: index, formatter: formatter, copies: copies[index]?.count ?? 1) : nil
           }
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             rows += snippets.enumerated().compactMap { index, snippet in
@@ -658,14 +677,9 @@ final class Daemon {
           }
           return rows
         },
-        onChoose: { [weak self] row, _ in
-          guard let row else {
-            return
-          }
-          if let entry = clip(row) {
-            self?.pasteClip(entry)
-          } else if let snippet = snippet(row) {
-            self?.paste(snippet)
+        onChoose: { row, _ in
+          if let row {
+            choose(row)
           }
         },
         onCopy: { [weak self] row in
@@ -673,6 +687,13 @@ final class Daemon {
             self?.copyClip(entry)
           } else if let snippet = snippet(row) {
             self?.copy(snippet)
+          }
+        },
+        onModifiedChoose: { [weak self] row, modifiers in
+          if modifiers.contains(.command), let group = copies[row.id], group.count > 1 {
+            DispatchQueue.main.async { self?.pickCopies(group, formatter: formatter) }
+          } else {
+            choose(row)
           }
         },
         onDelete: { [weak self] row in
@@ -702,13 +723,51 @@ final class Daemon {
           let clipped = row.flatMap(clip)
           let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
           let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
+          let count = row.flatMap { copies[$0.id]?.count } ?? 1
+          let picking = count > 1 ? ["⌘⏎ picks one of its \(count) copies"] : []
           return PickerShortcuts.text(
-            row: (clipped.map(Self.clipShortcuts) ?? snippetShortcuts ?? []) + saving,
+            row: picking + (clipped.map(Self.clipShortcuts) ?? snippetShortcuts ?? []) + saving,
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
     Picker.shared.show(request)
     refreshPullRequests(of: request)
+  }
+
+  /// Shows the `copies` of the same item, e.g. a pull request's pages, latest first, ⏎ pasting the one picked.
+  private func pickCopies(_ copies: [ClipboardEntry], formatter: RelativeDateTimeFormatter) {
+    func clip(_ row: PickerRow) -> ClipboardEntry? {
+      return copies.indices.contains(row.id) ? copies[row.id] : nil
+    }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Copies of " + (copies.first.map { clipRow($0, id: 0, formatter: formatter).text } ?? ""),
+        rows: { [weak self] query in
+          copies.enumerated().compactMap { index, entry in
+            SnippetMatcher.matchesWords(entry.text, query: query)
+              ? self.map {
+                PickerRow(
+                  text: entry.text, subText: $0.clipRow(entry, id: index, formatter: formatter).subText, id: index)
+              }
+              : nil
+          }
+        },
+        onChoose: { [weak self] row, _ in
+          if let entry = row.flatMap(clip) {
+            self?.pasteClip(entry)
+          }
+        },
+        onCopy: { [weak self] row in
+          if let entry = clip(row) {
+            self?.copyClip(entry)
+          }
+        },
+        preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
+        details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
+        keyActions: Self.clipKeyActions(clip),
+        shortcuts: { row in
+          PickerShortcuts.text(row: row.flatMap(clip).map(Self.clipShortcuts) ?? [], picker: Self.pickerShortcuts)
+        }))
   }
 
   /// Refreshes the pull request clips not looked up lately while the clipboard picker of `request` shows their cached
@@ -868,22 +927,23 @@ final class Daemon {
   /// then its kind, its pull request, commit or Jira issue, when it was copied, from which app and its line count, its
   /// shortcuts being in the picker's shortcuts overlay.
   private func clipRow(
-    _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil
+    _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil, copies: Int = 1
   ) -> PickerRow {
     let app = Self.appName(of: entry)
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let reference =
       entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
       ?? entry.commit.map { "\($0.reference) · \($0.author)" } ?? entry.jiraIssue?.reference
+      ?? entry.confluence?.reference
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
     let details = [
       entry.kind.label, entry.selected ? "selected" : nil, reference,
       formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
-      lines > 1 ? "\(lines) lines" : nil,
+      lines > 1 ? "\(lines) lines" : nil, copies > 1 ? "\(copies) copies" : nil,
     ].compactMap { $0 }
     let shown =
       entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.commit?.subject
-      ?? entry.jiraIssue?.title ?? entry.text
+      ?? entry.jiraIssue?.title ?? entry.confluence?.title ?? entry.text
     let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
   }
@@ -911,12 +971,13 @@ final class Daemon {
     switch entry.kind {
     case .richText: hints.append("⌘M pastes as Markdown")
     case .pullRequest, .jira: hints.append("⌘M pastes as Markdown link")
+    case .confluence where ClipMarkdown.link(entry) != nil: hints.append("⌘M pastes as Markdown link")
     case .image: hints.append("⌘O opens in Preview")
     case .files: hints.append("⌘O opens")
     case .url where entry.isPageURL, .text where entry.commit?.url != nil:
       hints.append("⌘M pastes as Markdown link")
     case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
-    case .text, .url, .email: break
+    case .text, .url, .email, .confluence: break
     }
     if entry.webURL != nil {
       hints.append("⌘O opens in the browser")
@@ -962,6 +1023,9 @@ final class Daemon {
     }
     if let issue = entry.jiraIssue {
       return .text(issue.preview, title: entry.kind.label)
+    }
+    if let page = entry.confluence {
+      return .text(page.preview, title: entry.kind.label)
     }
     guard entry.isText, !entry.redacted, entry.text.contains("\n") || !options(of: entry).isEmpty else {
       return nil
