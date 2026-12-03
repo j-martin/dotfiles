@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
 alias m='mise'
+# Any mise command with `locked = true` disabled, e.g. `mu install`.
+alias mu='_mise_unlocked mise'
 alias mug='mise use --global'
 alias mup='_mise_unlocked mise upgrade'
 alias mupg='_mise_unlocked mise upgrade --global'
