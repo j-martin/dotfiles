@@ -133,8 +133,9 @@ __home_commit_file() {
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
-# (synchronous, `synchronous: true`), then asks to save, save and start the dotfiles agent (`_agent_home`) on it, in
-# a new Herdr tab when in Herdr, edit the file with `$EDITOR` (asking again after) or cancel. It is not committed:
+# (synchronous, `synchronous: true`), writes it, then asks whether it is done, to start the dotfiles agent
+# (`_agent_home`) on it, in a new Herdr tab when in Herdr, to edit the file with `$EDITOR` (asking again after) or to
+# delete it. It is not committed:
 # `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`.
 _home_todo_add() {
   local task="$*"
@@ -178,23 +179,23 @@ _home_todo_add() {
     printf -- '---\n\n- [ ] %s\n' "${task}"
   } > "$HOME/${file}" || return 1
   while true; do
-    action="$(printf '%s\n' 'Save' 'Save and start the agent' 'Edit' 'Cancel' \
+    action="$(printf '%s\n' 'Done' 'Start the agent on it' 'Edit' 'Delete' \
       | __fzf --no-sort --prompt "${file##*/}> ")"
     case "${action}" in
-      Save*) break ;;
+      Done | Start*) break ;;
       Edit)
         "${EDITOR:-vi}" "$HOME/${file}" || return 1
         task="$(sed -n 's/^- \[ \] //p' "$HOME/${file}" | head -n 1)"
         ;;
       *)
         command rm -f -- "$HOME/${file}"
-        _warn 'Cancelled, the task is not added'
+        _warn 'Deleted, the task is not added'
         return 1
         ;;
     esac
   done
   _info "Added ${file}: ${task}, committed by the next \`home sync\` / \`h sync\`"
-  if [[ "${action}" == 'Save and start the agent' ]]; then
+  if [[ "${action}" == 'Start the agent on it' ]]; then
     _agent_home "do: ~/${file}"
   fi
 }
