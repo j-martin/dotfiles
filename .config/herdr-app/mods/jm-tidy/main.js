@@ -14,14 +14,15 @@
 // "Sort out spaces" (also props { sort: true }) moves every terminal not in its space (see
 // `sortPlan`) there: a whole tab together when none of it stays, else as a new tab; new spaces
 // are made for folders no space holds, and emptied spaces are closed.
-// "Close idle shells" shows each zsh or bash pane at its prompt in turn (see `idleShells`) and asks
-// to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A
-// shell alone in a tab with one agent is left alone.
+// "Close idle shells" first picks how long a shell must have been idle (no key typed nor output on its
+// terminal, see `IDLE_SCRIPT`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
+// pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
+// rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
-import { baseName, duplicateGroups, folderSpace, freshId, idleShells, matches, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
+import { IDLE_HOURS, IDLE_SCRIPT, baseName, duplicateGroups, folderSpace, freshId, idleShells, matches, offersNewTab, parseIdle, shellsIdleFor, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
 
 const TITLE = "Tidy";
 const MAX_ROWS = 12;
@@ -31,7 +32,7 @@ const WAIT_MS = 5000;
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string }} Target
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "shells" } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
+ * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
 /**
@@ -66,6 +67,38 @@ const rootOf = async (cwd, machine) => {
   } catch {
     return cwd;
   }
+};
+
+/**
+ * The seconds each shell's terminal has been idle, by terminal, read on its machine; shells it cannot read are left out.
+ * @param {any[]} shells panes
+ * @returns {Promise<Map<string, number>>}
+ */
+const idleTimes = async (shells) => {
+  const machineOf = (/** @type {any} */ p) => spaces().find((s) => s.tabs.some((t) => t.id === p.tab))?.machine ?? null;
+  /** @type {Map<string | null, Map<string, string>>} terminal by pid, by machine */
+  const byMachine = new Map();
+  for (const p of shells) {
+    const r = await hc(["get", p.terminal, "--json"]);
+    const pid = r.code === 0 ? JSON.parse(r.stdout).pid : null;
+    if (pid) {
+      const machine = machineOf(p);
+      byMachine.set(machine, (byMachine.get(machine) ?? new Map()).set(String(pid), p.terminal));
+    }
+  }
+  /** @type {Map<string, number>} */
+  const idle = new Map();
+  for (const [machine, terminals] of byMachine) {
+    try {
+      const r = await exec("sh", ["-c", IDLE_SCRIPT, "sh", ...terminals.keys()], { on: machine });
+      for (const [pid, seconds] of parseIdle(r.stdout)) {
+        idle.set(/** @type {string} */ (terminals.get(pid)), seconds);
+      }
+    } catch {
+      // Unknown idle times: those shells are only offered for any time.
+    }
+  }
+  return idle;
 };
 
 /**
@@ -294,6 +327,13 @@ const sortSpaces = async (cx) => {
   return { moves: plan.length, made: made.size };
 };
 
+/**
+ * The name of an idle time choice.
+ * @param {number} hours
+ * @returns {string}
+ */
+const ageName = (hours) => (hours === 0 ? "Any idle shell" : `Idle for ${hours}h or more`);
+
 export default class Move extends View {
   init(_props, cx) {
     const f = focused();
@@ -311,6 +351,10 @@ export default class Move extends View {
     this.action = "move";
     /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
     this.review = null;
+    /** Whether it asks how long the shells to close must have been idle. */
+    this.picksAge = false;
+    /** @type {Map<string, number> | null} the seconds each idle shell has been idle, by terminal, null until read */
+    this.ages = null;
     this.space = null;
     this.moving = false;
     this.filter = "";
@@ -405,6 +449,9 @@ export default class Move extends View {
         matches(r.kind === "all" ? "close all" : r.kind, this.filter),
       );
     }
+    if (this.picksAge) {
+      return IDLE_HOURS.map((hours) => /** @type {Row} */ ({ kind: "age", hours })).filter((r) => matches(ageName(r.hours), this.filter));
+    }
     if (!this.source) {
       return [];
     }
@@ -467,7 +514,22 @@ export default class Move extends View {
       return;
     }
     if (row.kind === "shells") {
-      const queue = idleShells(spaces(), panes()).map((p) => /** @type {string} */ (p.terminal));
+      this.picksAge = true;
+      this.ages = null;
+      this.step(null);
+      cx.spawn(async (cx) => {
+        this.ages = await idleTimes(idleShells(spaces(), panes()));
+        cx.notify();
+      });
+      cx.notify();
+      return;
+    }
+    if (row.kind === "age") {
+      if (row.hours > 0 && !this.ages) {
+        return;
+      }
+      this.picksAge = false;
+      const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map((p) => /** @type {string} */ (p.terminal));
       this.review = { queue, total: queue.length, closed: 0, current: null, was: focused() };
       this.nextShell(cx);
       return;
@@ -564,6 +626,10 @@ export default class Move extends View {
           return ["Sort out spaces", "every tab and pane to its folder's space"];
         case "shells":
           return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
+        case "age": {
+          const shells = idleShells(spaces(), panes());
+          return [ageName(r.hours), this.ages || r.hours === 0 ? `${shellsIdleFor(shells, this.ages ?? new Map(), r.hours).length} shell(s)` : "reading…"];
+        }
         case "close":
           return ["Close it", ""];
         case "all":
@@ -625,7 +691,10 @@ export default class Move extends View {
         const k = e.key;
         const n = list.length || 1;
         if (k === "escape") {
-          if (this.review) {
+          if (this.picksAge) {
+            this.picksAge = false;
+            this.step(null);
+          } else if (this.review) {
             this.choose({ kind: "stop" }, cx);
           } else if (this.space) {
             this.step(null);
