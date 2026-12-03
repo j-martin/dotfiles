@@ -72,6 +72,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - Always use the `#!/usr/bin/env bash`
 - Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be ran and `mise run lint` (`shellcheck`) must pass. Vendor code as git submodules: they are excluded from `fmt` and `lint`.
 - Avoid inlining data in shellscript unless it needs to be compact (a single file) or having other files would be impractical.
+- When doing a change that may affect the start up, benchmark the before and after the change.
 
 # Nailgun
 
