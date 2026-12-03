@@ -324,8 +324,8 @@ _agent_tool() {
 # Starts an agent in `$SCRATCHPAD_DIR`, else a new temporary folder, holding a new `todo-<date-time>.md`, which `mdlive`
 # shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Uses `$AGENT` (`local`,
 # `claude` or `copilot`) when set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`), Claude
-# or Copilot. Arguments go to the agent; with
-# `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
+# or Copilot; the folder is pre-trusted for Claude. Arguments go to the agent; with `--edit` first, the prompt that
+# follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
 _agent_scratch() {
   local tool dir file edit=''
   if [[ "${1:-}" == '--edit' ]]; then
@@ -347,6 +347,10 @@ _agent_scratch() {
     mkdir -p "${dir}" || return 1
   else
     dir="$(mktemp --directory -t agent-scratch)" || return 1
+  fi
+  dir="$(cd "${dir}" && pwd -P)" || return 1
+  if [[ "${tool}" == 'claude' ]]; then
+    __agent_claude_trust_dirs "${dir}"
   fi
   file="${dir}/todo-$(date '+%Y%m%d-%H%M%S').md"
   printf '# Notes\n\n' > "${file}"
