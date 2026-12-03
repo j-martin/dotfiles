@@ -168,7 +168,7 @@ _agent_run() {
 }
 
 # Starts the command from the current dir in a new tab of the Herdr space of its repo (or of the dir outside a
-# repo), or in a new space without one.
+# repo), named `__AGENT_TAB_NAME` when set, or in a new space without one.
 __agent_herdr_new_tab() {
   local root space
   root=$(command git rev-parse --show-toplevel 2> /dev/null) || root="$PWD"
@@ -177,7 +177,9 @@ __agent_herdr_new_tab() {
   if [[ -n "$space" ]]; then
     _info "Starting in a new tab of Herdr space ${space}"
     herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "$space" --arg folder "$PWD" \
-      '{space: $space, folder: $folder, argv: $ARGS.positional}' --args -- "$@")" > /dev/null
+      --arg name "${__AGENT_TAB_NAME:-}" \
+      '{space: $space, folder: $folder, argv: $ARGS.positional} + (if $name == "" then {} else {name: $name} end)' \
+      --args -- "$@")" > /dev/null
   else
     _info "Starting in a new Herdr space for ${PWD}"
     herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "$PWD" \
