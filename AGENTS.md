@@ -14,7 +14,7 @@
   - Jira ticket when known
   - Current task
 - Always look the file structure of the project to understand where the new code should live.
-- As you work store your conclusion to markdown files in `~/.local/share/claude/conclusions`.
+- As you work store your conclusion to markdown files in `~/.local/share/claude/conclusions/<date-time>-<short-summary>`.
  - Add the sesions id in the title.
  - Add details in the frontmatter like PWD, branch, and jira ticket as they are being known
  - Add the timestamp when you append more conclusions.
