@@ -360,10 +360,12 @@ final class Daemon {
         },
         onCopy: { [weak self] row in self?.copy(snippets[row.id]) },
         onDelete: { [weak self] row in self?.confirmDelete(snippets[row.id]) },
+        preview: { row in Self.snippetPreview(snippets[row.id]) },
+        details: { row in Self.snippetDetails(snippets[row.id], config: config) },
         keyActions: snippetKeyActions { snippets[$0.id] },
         shortcuts: { row in
           PickerShortcuts.text(
-            row: row.flatMap { Self.snippetShortcut(snippets[$0.id], config: config) }.map { [$0] } ?? [],
+            row: row.map { Self.snippetShortcuts(snippets[$0.id], config: config) } ?? [],
             picker: Self.snippetPickerShortcuts)
         }))
   }
@@ -387,21 +389,64 @@ final class Daemon {
     return SnippetMover.visibility(of: snippet, config: config).label.map { $0 + " · " } ?? ""
   }
 
-  /// Returns the hint of the shortcut moving `snippet` between the public and private snippets, e.g.
-  /// `⌘P makes public`, nil when it cannot move, e.g. a generated snippet.
-  private static func snippetShortcut(_ snippet: Snippet, config: SnippetsConfig) -> String? {
-    guard SnippetMover.destination(of: snippet, config: config) != nil else {
-      return nil
+  /// Returns the hints of the shortcuts of `snippet`: ⌘O opening its file, ⌘P moving it between the public and
+  /// private snippets, e.g. `⌘P makes public`, unless it cannot move, e.g. a generated snippet.
+  private static func snippetShortcuts(_ snippet: Snippet, config: SnippetsConfig) -> [String] {
+    var hints = snippet.source == nil ? [] : ["⌘O opens its file"]
+    if SnippetMover.destination(of: snippet, config: config) != nil {
+      hints.append(
+        "⌘P makes " + (SnippetMover.visibility(of: snippet, config: config) == .private ? "public" : "private"))
     }
-    return "⌘P makes " + (SnippetMover.visibility(of: snippet, config: config) == .private ? "public" : "private")
+    return hints
   }
 
-  /// The picker shortcut of snippets, `snippet` returning the snippet of a row, nil for another row: ⌘P moves it
-  /// between the public and private snippets.
+  /// Returns the preview of `snippet`: its text.
+  private static func snippetPreview(_ snippet: Snippet) -> PickerPreview? {
+    return snippet.text.isEmpty ? nil : .text(snippet.text)
+  }
+
+  /// Returns the details of `snippet`: whether it is public or private, and its file.
+  private static func snippetDetails(_ snippet: Snippet, config: SnippetsConfig) -> [PickerPreview] {
+    guard let source = snippet.source else {
+      return []
+    }
+    let visibility = SnippetMover.visibility(of: snippet, config: config).label ?? "Generated"
+    return [.text(visibility + " snippet\n" + (source as NSString).abbreviatingWithTildeInPath, title: "Snippet")]
+  }
+
+  /// Opens the file of `snippet` with `nailgun open`, at its line in a group file.
+  private static func openSnippetFile(_ snippet: Snippet) {
+    guard let source = snippet.source, let binary = Bundle.main.executablePath else {
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      var arguments = ["open", source]
+      if let index = snippet.sourceIndex, let contents = try? String(contentsOfFile: source, encoding: .utf8),
+        let line = SnippetLocator.line(ofSnippetAt: index, in: contents)
+      {
+        arguments.append(String(line))
+      }
+      ProcessRunner.start(binary, arguments) { result in
+        if !result.succeeded {
+          Output.log("Could not open \(source): \(result.stdout) \(result.stderr)", level: "warning")
+        }
+      }
+    }
+  }
+
+  /// The picker shortcuts of snippets, `snippet` returning the snippet of a row, nil for another row: ⌘O opens its
+  /// file, ⌘P moves it between the public and private snippets.
   private func snippetKeyActions(_ snippet: @escaping (PickerRow) -> Snippet?) -> [PickerKeyAction] {
     let config = store.config
     let destination = { (row: PickerRow) in snippet(row).flatMap { SnippetMover.destination(of: $0, config: config) } }
     return [
+      PickerKeyAction(
+        key: "o", modifiers: .command, applies: { snippet($0)?.source != nil },
+        run: { row in
+          if let snippet = snippet(row) {
+            Self.openSnippetFile(snippet)
+          }
+        }),
       PickerKeyAction(
         key: "p", modifiers: .command, applies: { destination($0) != nil },
         run: { [weak self] row in
@@ -409,7 +454,7 @@ final class Daemon {
             return
           }
           self?.move(snippet, to: file)
-        })
+        }),
     ]
   }
 
@@ -540,8 +585,13 @@ final class Daemon {
             self?.confirmDelete(snippets[row.id])
           }
         },
-        preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
-        details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
+        preview: { [weak self] row in
+          clip(row).flatMap { self?.clipPreview($0) } ?? (row.id >= 0 ? Self.snippetPreview(snippets[row.id]) : nil)
+        },
+        details: { [weak self] row in
+          clip(row).map { self?.clipDetails($0) ?? [] }
+            ?? (row.id >= 0 ? Self.snippetDetails(snippets[row.id], config: config) : [])
+        },
         tabs: tabs,
         onTab: { index in
           tab = tabs[index]
@@ -552,8 +602,7 @@ final class Daemon {
           let entry = row.flatMap(clip)
           let snippet = row.flatMap { $0.id >= 0 ? snippets[$0.id] : nil }
           return PickerShortcuts.text(
-            row: entry.map(Self.clipShortcuts) ?? snippet.flatMap { Self.snippetShortcut($0, config: config) }
-              .map { [$0] } ?? [],
+            row: entry.map(Self.clipShortcuts) ?? snippet.map { Self.snippetShortcuts($0, config: config) } ?? [],
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) }))
@@ -639,17 +688,22 @@ final class Daemon {
           }
           self.add(text: entry.text, source: "clipboard")
         },
-        preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
-        details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
+        preview: { [weak self] row in
+          clip(row).flatMap { self?.clipPreview($0) } ?? snippet(row).flatMap(Self.snippetPreview)
+        },
+        details: { [weak self] row in
+          clip(row).map { self?.clipDetails($0) ?? [] }
+            ?? snippet(row).map { Self.snippetDetails($0, config: config) } ?? []
+        },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
         keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet),
         shortcuts: { row in
           let clipped = row.flatMap(clip)
-          let snippetShortcut = row.flatMap(snippet).flatMap { Self.snippetShortcut($0, config: config) }
+          let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
           let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
           return PickerShortcuts.text(
-            row: (clipped.map(Self.clipShortcuts) ?? snippetShortcut.map { [$0] } ?? []) + saving,
+            row: (clipped.map(Self.clipShortcuts) ?? snippetShortcuts ?? []) + saving,
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
