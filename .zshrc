@@ -112,11 +112,5 @@ export HISTCONTROL=ignoreboth
 export HISTIGNORE='ls:bg:fg:history'
 export DISABLE_UPDATE_PROMPT=true
 
-# User configuration
-bindkey -e
-export KEYTIMEOUT=1
-
-bindkey '^[[1;9C' forward-word
-bindkey '^[[1;9D' backward-word
-
+# User configuration, the key bindings in ~/.config/shell/keybindings.
 source "$HOME/.config/shell/base"

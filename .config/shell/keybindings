@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# The zsh key bindings, sourced by `base` after the functions, which define the widgets bound here.
+
+if [[ -z "${ZSH_VERSION:-}" ]] || [[ $- != *i* ]]; then
+  return 0
+fi
+
+bindkey -e
+export KEYTIMEOUT=1
+
+# ⌥⌘← and ⌥⌘→.
+bindkey '^[[1;9C' forward-word
+bindkey '^[[1;9D' backward-word
+
+# ⌥T: inserts a command, alias or function picked with fzf, see `functions/shell`.
+zle -N __fzf_command_widget
+bindkey '^[t' __fzf_command_widget
+
+# ⌥G: inserts uncommitted files picked with fzf, see `functions/git`.
+zle -N __git_uncommitted_files_widget
+bindkey '^[g' __git_uncommitted_files_widget
+
+# Herdr's ⌘K sends ^L: also clears the scrollback, see `functions/herdr`.
+if [[ -n "${HC_TERMINAL_ID:-}" ]]; then
+  zle -N __herdr_clear_screen_and_scrollback
+  bindkey '^L' __herdr_clear_screen_and_scrollback
+fi

@@ -21,11 +21,6 @@ __herdr_clear_screen_and_scrollback() {
   printf '\e[3J' > /dev/tty
 }
 
-if [[ -n "${ZSH_VERSION:-}" && -n "${HC_TERMINAL_ID:-}" ]]; then
-  zle -N __herdr_clear_screen_and_scrollback
-  bindkey '^L' __herdr_clear_screen_and_scrollback
-fi
-
 # Succeeds when running in a terminal of the Herdr app.
 _herdr_in_app() {
   [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app > /dev/null 2>&1
