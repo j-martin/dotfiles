@@ -129,25 +129,34 @@ __ssh_reverse_free_port() {
   fi
 }
 
-# Keeps this Mac from idle sleep until the tunnel of the ssh master at `socket` to `host` closes, in the background.
+# Keeps this Mac, and the host when it has `caffeinate` (macOS), from idle sleep until the tunnel of the ssh master at
+# `socket` to `host` closes, in the background.
 __ssh_reverse_caffeinate() {
   local socket="$1" host="$2" pid
   pid="$(ssh -S "${socket}" -O check "${host}" 2>&1 | sed -n 's/.*(pid=\([0-9]*\)).*/\1/p')"
   if [[ -z "${pid}" ]]; then
     _warn "Could not find the tunnel's process: this Mac may sleep while it is open"
-    return 0
+  else
+    # A subshell, so the background caffeinate is not one of this shell's jobs.
+    (caffeinate -i -w "${pid}" > /dev/null 2>&1 &)
+    _info "This Mac stays awake until the tunnel closes (caffeinate -w ${pid})"
   fi
-  # A subshell, so the background caffeinate is not one of this shell's jobs.
-  (caffeinate -i -w "${pid}" > /dev/null 2>&1 &)
-  _info "This Mac stays awake until the tunnel closes (caffeinate -w ${pid})"
+  # On the host, through the master, it waits on the sshd of the connection, which ends with the tunnel.
+  # shellcheck disable=SC2016 # $PPID expands on the host.
+  if ssh -S "${socket}" "${host}" 'command -v caffeinate > /dev/null' 2> /dev/null \
+    && ssh -S "${socket}" -f "${host}" 'exec caffeinate -i -w "$PPID"' 2> /dev/null; then
+    _info "${host} stays awake until the tunnel closes"
+  else
+    _warn "${host} has no caffeinate: it may sleep while the tunnel is open"
+  fi
 }
 
 # Opens a reverse tunnel to the host in the background, so that from there `sshr`, or `ssh -p <port> <user>@localhost`,
 # opens a shell back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the
 # way back with keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). A tunnel
 # already open to the host is kept unless restarting it is confirmed, and what else holds the port there is killed.
-# `caffeinate` keeps this Mac awake until the tunnel closes. This Mac needs Remote Login (System Settings > General >
-# Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
+# `caffeinate` keeps this Mac and the host awake until the tunnel closes. This Mac needs Remote Login (System Settings >
+# General > Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
   local host="$1"
