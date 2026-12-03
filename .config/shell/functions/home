@@ -193,7 +193,7 @@ _home_todo_add() {
         ;;
     esac
   done
-  _info "Added ${file}: ${task}, committed by the next \`hsync\`"
+  _info "Added ${file}: ${task}, committed by the next \`home sync\` / \`h sync\`"
   if [[ "${action}" == 'Save and start the agent' ]]; then
     _agent_home "do: ~/${file}"
   fi
