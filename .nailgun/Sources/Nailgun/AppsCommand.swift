@@ -118,8 +118,9 @@ enum AppsCommand {
   }
 
   /// Runs `source` in every tab, returning the sum of the numbers it returned, and the last error. Stops at the first
-  /// error saying JavaScript from Apple Events is turned off.
-  static func runJavaScript(app: String, source: String) throws -> [String: Any] {
+  /// error saying JavaScript from Apple Events is turned off. With a `timeout`, a tab not answering within that many
+  /// seconds is skipped with an error.
+  static func runJavaScript(app: String, source: String, timeout: Int? = nil) throws -> [String: Any] {
     var count = 0
     var lastError: String? = nil
     for tab in try tabs(app: app) {
@@ -129,7 +130,9 @@ enum AppsCommand {
           isSafari(app)
           ? "do JavaScript \(AppleScript.literal(source)) in \(location)"
           : "execute \(location) javascript \(AppleScript.literal(source))"
-        let result = try AppleScript.run("tell \(target(app)) to \(script)")
+        let command = "tell \(target(app)) to \(script)"
+        let result = try AppleScript.run(
+          timeout.map { "with timeout of \($0) seconds\n\(command)\nend timeout" } ?? command)
         count += (result as? Int) ?? Int((result as? Double) ?? 0)
       } catch {
         lastError = "\(error)"
