@@ -350,8 +350,8 @@ _agent_scratch() {
   if [[ "${tool}" == 'claude' ]]; then
     __agent_claude_trust_dirs "${dir}"
   fi
-  note="$(printf '%s\n' 'No note' 'Create note.md' | __fzf --height 4 --reverse --prompt 'Note> ')" || return 1
-  if [[ "${note}" == 'Create note.md' ]]; then
+  note="$(printf '%s\n' 'No note' 'Create note.md in mdlive' | __fzf --height 4 --reverse --prompt 'Note> ')" || return 1
+  if [[ "${note}" == 'Create note.md in mdlive' ]]; then
     file="${dir}/note.md"
     printf '# Notes\n\n' > "${file}"
     # A subshell, so the background server is not one of this shell's jobs.
