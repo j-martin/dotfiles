@@ -74,7 +74,7 @@ import Testing
   }
 }
 
-@Suite struct ClipboardYAMLTests {
+@Suite struct ClipboardStorageTests {
   @Test func readsTheHistorySavedAsJSONBefore() throws {
     let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".yaml").path
     try #"[{"text":"a","date":"2026-11-28T19:00:00Z","app":"com.example"}]"#.write(
@@ -111,9 +111,37 @@ import Testing
     let date = Date(timeIntervalSince1970: 1_795_892_400)
     let entries = [ClipboardEntry.redacted(date: date, app: "x"), ClipboardEntry(text: "a", date: date)]
     try ClipboardHistory(entries: entries, size: 5).write(path: path)
-    let saved = try String(contentsOfFile: path, encoding: .utf8)
-    #expect(saved.components(separatedBy: "redacted:").count == 2)
+    let saved = try entries.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
+    #expect(saved.joined().components(separatedBy: "\"redacted\"").count == 2)
     #expect(ClipboardHistory.read(path: path, size: 5).entries == entries)
+  }
+
+  @Test func migratesTheYAMLFileOnce() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    try "- text: a\n  date: 2026-11-28T19:00:00Z\n".write(
+      toFile: folder + "/clipboard.yaml", atomically: true, encoding: .utf8)
+    #expect(ClipboardHistory.read(path: folder + "/clipboard.sqlite", size: 5).entries.map(\.text) == ["a"])
+    #expect(FileManager.default.fileExists(atPath: folder + "/clipboard.yaml.migrated"))
+    #expect(!FileManager.default.fileExists(atPath: folder + "/clipboard.yaml"))
+  }
+
+  @Test func failsOnAFileThatIsNotADatabase() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    try "- text: a\n".write(toFile: path, atomically: true, encoding: .utf8)
+    #expect(throws: (any Error).self) { try ClipboardHistory.load(path: path, size: 5) }
+  }
+
+  @Test func keepsTheOrderOfTheEntries() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let date = Date(timeIntervalSince1970: 1_795_892_400)
+    let entries = ["c", "a", "b"].map { ClipboardEntry(text: $0, date: date) }
+    try ClipboardHistory(entries: entries, size: 5).write(path: path)
+    try ClipboardHistory(entries: Array(entries.dropFirst()), size: 5).write(path: path)
+    #expect(ClipboardHistory.read(path: path, size: 5).entries.map(\.text) == ["a", "b"])
   }
 }
 

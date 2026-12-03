@@ -349,7 +349,8 @@ import Testing
     history.record(ClipboardEntry(text: "secret", date: date, app: "x"))
     try history.write(path: path)
     #expect(ClipboardHistory.read(path: path, size: 5) == history)
-    let permissions = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+    let permissions =
+      try FileManager.default.attributesOfItem(atPath: ClipboardDatabase.path(for: path))[.posixPermissions] as? Int
     #expect(permissions == 0o600)
   }
 }
