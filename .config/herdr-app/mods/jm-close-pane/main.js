@@ -1,8 +1,10 @@
 // cmd-w (mod.open:jm-close-pane): closes the focused pane, or its space when it is the
-// space's last pane, without Herdr's own confirmation. Asks first unless zsh is in the foreground.
+// space's last pane, without Herdr's own confirmation, then focuses the pane above it (see `close.js`).
+// Asks first unless zsh is in the foreground or its props say { now: true }, as ../jm-close-pane-now opens it.
 
-import { run, panes, spaces, focused } from "herdr";
+import { panes, spaces, focused, props } from "herdr";
 import { Ask } from "./ask.js";
+import { closePane } from "./close.js";
 
 export default class ClosePane extends Ask {
   setup() {
@@ -14,8 +16,8 @@ export default class ClosePane extends Ask {
     }
     const space = spaces().find((s) => s.tabs.some((t) => t.id === pane.tab));
     const last = space?.tabs.length === 1 && space.tabs[0].panes === 1;
-    const close = last ? () => run("space.close", { id: space.id, confirmed: true }) : () => run("pane.close", { pane: pane.pane });
-    if (!pane.terminal || pane.program?.name === "zsh") {
+    const close = () => closePane(pane);
+    if (!pane.terminal || pane.program?.name === "zsh" || props()?.now) {
       this.close();
       close();
       return;
