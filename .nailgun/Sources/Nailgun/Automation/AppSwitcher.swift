@@ -1,8 +1,8 @@
 import AppKit
 import NailgunCore
 
-/// Launches or focuses apps by name: a frontmost app cycles
-/// to its next window, an app not answering is left alone, and the pointer goes back where it was in the window.
+/// Launches or focuses apps by name: a running app without windows is reopened, as from the Dock, e.g. the Finder opens
+/// a new window, a frontmost app cycles to its next window, an app not answering is left alone, and the pointer goes back where it was in the window.
 /// The Accessibility, Spotlight and window work runs on a background queue, so a slow app never blocks the main
 /// thread; activating, launching and the completions happen on the main thread, where follow-up work continues.
 enum AppSwitcher {
@@ -26,7 +26,7 @@ enum AppSwitcher {
         pointerPositions[window.title] = currentPointer()
       }
       let frontmost = NSWorkspace.shared.frontmostApplication
-      if let frontmost, displayName(frontmost) == name {
+      if let frontmost, displayName(frontmost) == name, !Window.all(pid: frontmost.processIdentifier).isEmpty {
         cycleWindows(of: frontmost)
         DispatchQueue.main.async { completion?(true) }
         return
@@ -54,6 +54,7 @@ enum AppSwitcher {
     queue.async {
       if let app = running(name) {
         let responsive = Accessibility.isResponsive(pid: app.processIdentifier)
+        let windowless = responsive && Window.all(pid: app.processIdentifier).isEmpty
         DispatchQueue.main.async {
           guard responsive else {
             waiting.finish()
@@ -62,7 +63,12 @@ enum AppSwitcher {
             return
           }
           app.unhide()
-          app.activate()
+          if windowless, let url = app.bundleURL {
+            // Opening a running app reopens it, like clicking its Dock icon: e.g. the Finder opens a new window.
+            NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+          } else {
+            app.activate()
+          }
           waitUntilFrontmost(name, deadline: Date().addingTimeInterval(switchTimeout), completion: done)
         }
         return
