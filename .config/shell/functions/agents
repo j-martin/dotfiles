@@ -321,21 +321,49 @@ _agent_tool() {
   # echo copilot
 }
 
-# Starts an agent in a new temporary folder holding a `notes.md`, which `mdlive` shows live and `nailgun open` opens in
-# the editor, e.g. to draft a document with the agent. Prompts for the agent to use: Local (OpenCode on Ollama with
-# `$LOCAL_AGENT_MODEL`), Claude or Copilot. Arguments go to the agent.
+# Starts an agent in `$SCRATCHPAD_DIR`, else a new temporary folder, holding a new `todo-<date-time>.md`, which `mdlive`
+# shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Prompts for the agent to
+# use: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`), Claude or Copilot. Arguments go to the agent; with
+# `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
 _agent_scratch() {
-  local tool dir file
+  local tool dir file edit=''
+  if [[ "${1:-}" == '--edit' ]]; then
+    edit=1
+    shift
+  fi
   tool="$(printf '%s\n' Local Claude Copilot | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
   tool="$(printf '%s' "${tool}" | tr '[:upper:]' '[:lower:]')"
-  dir="$(mktemp --directory -t agent-scratch)" || return 1
-  file="${dir}/notes.md"
+  if [[ -n "${edit}" ]] && [[ $# -gt 0 ]]; then
+    __agent_edit_prompt "$1" || return 1
+    set -- "${REPLY}" "${@:2}"
+  fi
+  if [[ -n "${SCRATCHPAD_DIR:-}" ]]; then
+    dir="${SCRATCHPAD_DIR}"
+    mkdir -p "${dir}" || return 1
+  else
+    dir="$(mktemp --directory -t agent-scratch)" || return 1
+  fi
+  file="${dir}/todo-$(date '+%Y%m%d-%H%M%S').md"
   printf '# Notes\n\n' > "${file}"
-  _info "Scratch folder: ${dir}"
+  _info "Scratch notes: ${file}"
   # A subshell, so the background server is not one of this shell's jobs.
   (mdlive "${file}" > /dev/null 2>&1 &)
   nailgun open "${file}"
   (cd "${dir}" && _agent_run "${tool}" "$@")
+}
+
+# Lets the prompt be edited with zsh's line editor, ⏎ accepting it, in `$REPLY`. Fails on an empty prompt. Outside zsh,
+# the prompt is kept as is.
+__agent_edit_prompt() {
+  REPLY="$1"
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    _info 'Edit the prompt, ⏎ starts the agent, ctrl+c cancels'
+    vared -p '> ' REPLY || return 1
+  fi
+  if [[ -z "${REPLY//[[:space:]]/}" ]]; then
+    _error 'Empty prompt'
+    return 1
+  fi
 }
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
