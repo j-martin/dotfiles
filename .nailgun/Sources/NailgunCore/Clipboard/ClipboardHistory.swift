@@ -488,25 +488,33 @@ public struct ClipboardHistory: Equatable, Sendable {
     entries.removeAll { $0.text == text && !$0.redacted }
   }
 
-  /// Returns the history saved at `path`, empty when missing or unreadable.
+  /// Returns the history saved in the SQLite database for `path`, see `ClipboardDatabase.path(for:)`, empty when
+  /// missing or unreadable, first migrating the YAML file it replaces.
   public static func read(path: String, size: Int, maxAge: TimeInterval = .infinity) -> ClipboardHistory {
-    guard let content = try? String(contentsOfFile: path, encoding: .utf8),
-      let entries = try? YAMLDecoder().decode([ClipboardEntry].self, from: content)
-    else {
-      return ClipboardHistory(size: size, maxAge: maxAge)
-    }
-    return ClipboardHistory(entries: entries, size: size, maxAge: maxAge)
+    return (try? load(path: path, size: size, maxAge: maxAge)) ?? ClipboardHistory(size: size, maxAge: maxAge)
   }
 
-  /// Saves the history to `path`, only readable by the user since it may hold private texts.
+  /// Returns the history saved in the SQLite database for `path`, empty when missing, first migrating the YAML file it
+  /// replaces. Throws when the database or the migration fails, e.g. a file that is not a database, so it is not
+  /// overwritten with an empty history.
+  public static func load(path: String, size: Int, maxAge: TimeInterval = .infinity) throws -> ClipboardHistory {
+    let database = ClipboardDatabase.path(for: path)
+    try ClipboardDatabase.migrate(legacyPath: ClipboardDatabase.legacyPath(for: database), to: database)
+    let entries = try ClipboardDatabase.read(path: database)
+    return ClipboardHistory(entries: entries ?? [], size: size, maxAge: maxAge)
+  }
+
+  /// Returns the entries of the YAML history file at `path`, used before the SQLite database, nil when missing or
+  /// unreadable.
+  static func readYAML(path: String) -> [ClipboardEntry]? {
+    guard let content = try? String(contentsOfFile: path, encoding: .utf8) else {
+      return nil
+    }
+    return try? YAMLDecoder().decode([ClipboardEntry].self, from: content)
+  }
+
+  /// Saves the history to the SQLite database for `path`.
   public func write(path: String) throws {
-    let encoder = YAMLEncoder()
-    encoder.options.allowUnicode = true
-    let data = Data(try encoder.encode(entries).utf8)
-    let directory = (path as NSString).deletingLastPathComponent
-    try FileManager.default.createDirectory(
-      atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-    try data.write(to: URL(fileURLWithPath: path), options: .atomic)
-    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+    try ClipboardDatabase.write(entries, path: ClipboardDatabase.path(for: path))
   }
 }

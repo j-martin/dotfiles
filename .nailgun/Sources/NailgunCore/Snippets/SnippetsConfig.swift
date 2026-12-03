@@ -52,8 +52,8 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     public var size: Int = 1000
     /// Days an entry is kept.
     public var retentionDays: Double = 7
-    /// File the history is saved to.
-    public var path: String = "~/.local/share/nailgun/clipboard.yaml"
+    /// SQLite database the history is saved to, the `.yaml` file used before being migrated into it once.
+    public var path: String = "~/.local/share/nailgun/clipboard.sqlite"
     /// Seconds between checks of the clipboard.
     public var interval: Double = 0.5
     /// Copies never recorded, e.g. from password managers.

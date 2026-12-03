@@ -9,6 +9,8 @@ final class ClipboardMonitor {
   private var timer: Timer?
   private var changeCount = NSPasteboard.general.changeCount
   private var pendingWrite: DispatchWorkItem?
+  /// Whether the saved history could not be read, so saving would lose it, and the files it refers to.
+  private var unreadable = false
   /// Copies are not recorded while true.
   var paused = false
   /// Called with each text copy recorded, unless nailgun made it, e.g. to look up what it refers to.
@@ -42,7 +44,15 @@ final class ClipboardMonitor {
     let previous = self.config
     self.config = config
     if history.size == 0 || previous.path != config.path || previous.size != config.size {
-      history = ClipboardHistory.read(path: config.path, size: config.size, maxAge: config.maxAge)
+      do {
+        history = try ClipboardHistory.load(path: config.path, size: config.size, maxAge: config.maxAge)
+        unreadable = false
+      } catch {
+        history = ClipboardHistory(size: config.size, maxAge: config.maxAge)
+        unreadable = true
+        Output.log("Could not read the clipboard history at \(config.path), not saving it: \(error)", level: "error")
+        Alert.show("Nailgun: could not read the clipboard history, not saving it, see logs")
+      }
     }
     history.maxAge = config.maxAge
     let pruned = history.prune(now: Date())
@@ -264,6 +274,9 @@ final class ClipboardMonitor {
   // Coalesces the writes of several copies in a row.
   private func scheduleWrite() {
     pendingWrite?.cancel()
+    if unreadable {
+      return
+    }
     let history = self.history
     let path = config.path
     let directories = [imagesDirectory, htmlDirectory]
