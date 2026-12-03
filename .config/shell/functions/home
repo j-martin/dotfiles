@@ -130,7 +130,13 @@ __home_commit_file() {
   (cd "$HOME" && _home_git commit --message "${component}, ${message}" -- "${file}")
 }
 
-# Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type and `- [ ] <task>`:
+# Prints the task of the TODO file: its first line after the frontmatter, an older file's `- [ ] ` prefix dropped.
+__home_todo_task() {
+  awk 'NR == 1 && $0 == "---" { front = 1; next } front && $0 == "---" { front = 0; next }
+    !front && NF { sub(/^- \[ \] /, ""); print; exit }' "$1"
+}
+
+# Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type then the task:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
 # (synchronous, `synchronous: true`), writes it, then asks whether it is done, to start the dotfiles agent
@@ -176,7 +182,7 @@ _home_todo_add() {
     if [[ "${synchronous}" == true ]]; then
       printf 'synchronous: true\n'
     fi
-    printf -- '---\n\n- [ ] %s\n' "${task}"
+    printf -- '---\n\n%s\n' "${task}"
   } > "$HOME/${file}" || return 1
   while true; do
     action="$(printf '%s\n' 'Done' 'Start the agent on it' 'Edit' 'Delete' \
@@ -185,7 +191,7 @@ _home_todo_add() {
       Done | Start*) break ;;
       Edit)
         "${EDITOR:-vi}" "$HOME/${file}" || return 1
-        task="$(sed -n 's/^- \[ \] //p' "$HOME/${file}" | head -n 1)"
+        task="$(__home_todo_task "$HOME/${file}")"
         ;;
       *)
         command rm -f -- "$HOME/${file}"
@@ -200,7 +206,7 @@ _home_todo_add() {
   fi
 }
 
-# Prints the open tasks of the TODO folder, one per line, as their file, type and first unchecked task, tab separated,
+# Prints the open tasks of the TODO folder, one per line, as their file, type and task, tab separated,
 # `(sync)` after the type of a synchronous one.
 __home_todo_rows() {
   local file type task
@@ -212,7 +218,7 @@ __home_todo_rows() {
     if command grep --quiet '^synchronous: true' "${file}"; then
       type+=' (sync)'
     fi
-    task="$(sed -n 's/^- \[ \] //p' "${file}" | head -n 1)"
+    task="$(__home_todo_task "${file}")"
     printf '%s\t%s\t%s\n' "${file##*/}" "${type}" "${task}"
   done
 }
