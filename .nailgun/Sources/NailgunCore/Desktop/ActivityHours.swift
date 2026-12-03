@@ -1,13 +1,15 @@
 import Foundation
 
-/// Unlocked time per day, from the lock, unlock, sleep and shutdown events that `ActivityModule` logs.
+/// Unlocked time per day, from the login, unlock, lock, logout, sleep and shutdown events that `ActivityModule` logs.
 public enum ActivityHours {
   /// Logger of the activity events in the JSON Lines log.
   public static let logger = "activity"
 
   /// Event types that end an unlocked session. Sleep and shutdown are included because macOS does not always emit a
   /// lock event before the system goes to sleep.
-  static let sessionEndTypes: Set<String> = ["lock", "sleep", "shutdown"]
+  static let sessionEndTypes: Set<String> = ["lock", "logout", "sleep", "shutdown"]
+  /// Event types that start an unlocked session: logging in, e.g. after a restart, emits no unlock.
+  static let sessionStartTypes: Set<String> = ["unlock", "login"]
 
   /// A lock, unlock, sleep or shutdown event.
   public struct Event: Equatable, Sendable {
@@ -45,7 +47,7 @@ public enum ActivityHours {
         throw ParseError(line: index + 1)
       }
       guard object["logger"] as? String == logger, let type = object["type"] as? String,
-        type == "unlock" || sessionEndTypes.contains(type)
+        sessionStartTypes.contains(type) || sessionEndTypes.contains(type)
       else {
         continue
       }
@@ -58,7 +60,7 @@ public enum ActivityHours {
   }
 
   /// Returns the unlocked time of each of the last `days` days of `calendar` ending on `now`, oldest first. An unlock
-  /// without a following session end counts as unlocked until `now`. `events` must be sorted by date.
+  /// or login without a following session end counts as unlocked until `now`. `events` must be sorted by date.
   public static func sumUnlocked(_ events: [Event], now: Date, days: Int, calendar: Calendar = .current) -> [Day] {
     let today = calendar.startOfDay(for: now)
     var totals = (0..<days).map { offset in
@@ -66,7 +68,7 @@ public enum ActivityHours {
     }
     var unlockedAt: Date?
     for event in events {
-      if event.type == "unlock" {
+      if sessionStartTypes.contains(event.type) {
         unlockedAt = unlockedAt ?? event.date
       } else if sessionEndTypes.contains(event.type), let start = unlockedAt {
         add(start..<max(start, event.date), to: &totals, calendar: calendar)
@@ -77,6 +79,12 @@ public enum ActivityHours {
       add(start..<max(start, now), to: &totals, calendar: calendar)
     }
     return totals
+  }
+
+  /// Returns the latest login of `user` on the console among the `utmpx` login records, as `(user, line, date)`,
+  /// nil without one.
+  public static func consoleLogin(user: String, records: [(user: String, line: String, date: Date)]) -> Date? {
+    return records.filter { $0.user == user && $0.line == "console" }.map(\.date).max()
   }
 
   /// Returns `seconds` rounded to the minute as hours and minutes, e.g. ` 2h05m`.
