@@ -219,8 +219,8 @@ __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 # The log of the shell config reloads, one line per reload: when, which shell and which files.
 __SHELL_RELOAD_LOG="$HOME/Library/Logs/shell/reload.log"
 
-# Before each prompt, re-sources the files of ~/.config/shell changed since this shell loaded them, so open terminals
-# pick up config edits: only the changed functions and aliases files, as all of ~/.config/shell/base takes ~0.5s,
+# Before each prompt, re-sources the files of ~/.config/shell and ~/.private/profile changed since this shell loaded
+# them, so open terminals pick up config edits: only the changed profile, functions and aliases files, as all of ~/.config/shell/base takes ~0.5s,
 # else all of it when base itself changed, logged to `__SHELL_RELOAD_LOG`. Functions and aliases removed from the files
 # stay defined until a new shell.
 __shell_reload_if_changed() {
@@ -228,6 +228,7 @@ __shell_reload_if_changed() {
   # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
   eval 'changed=(
     "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
   )'
   if [[ ${#changed[@]} -eq 0 ]]; then
