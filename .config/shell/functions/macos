@@ -209,3 +209,50 @@ EOF
     duti -s "${__MACOS_NAILGUN_APP_ID}" "${target}" all 2> /dev/null || true
   done
 }
+
+# Prints the bundle ID of the app at `path`, a `.app` folder.
+__macos_bundle_id() {
+  /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$1/Contents/Info.plist" 2> /dev/null
+}
+
+# Resets the Accessibility permission of an app, then opens its settings to grant it again, e.g. after a rebuild with
+# another signature left it granted but not working. The app is a name (`Nailgun`), a bundle ID (`dev.nailgun`) or,
+# without one, picked with fzf among the apps of /Applications, ~/Applications and /System/Applications. `--all`
+# resets the permission of every app, after a confirmation.
+# Usage: _macos_accessibility_reset [--all | app]
+_macos_accessibility_reset() {
+  local app="${1:-}" bundle_id app_path answer
+  if [[ "${app}" == '--all' ]]; then
+    printf 'Reset the Accessibility permission of every app? [y/N] '
+    read -r answer
+    if [[ "${answer}" != [yY]* ]]; then
+      _info 'Kept the permissions'
+      return 1
+    fi
+    tccutil reset Accessibility || return 1
+  else
+    if [[ -z "${app}" ]]; then
+      app_path="$(find /Applications "$HOME/Applications" /System/Applications -maxdepth 2 -name '*.app' -prune 2> /dev/null \
+        | sort | __fzf --prompt 'Reset Accessibility of> ' --delimiter / --with-nth -1)" || return 1
+    elif [[ "${app}" == *.* ]] && [[ "${app}" != *.app ]]; then
+      bundle_id="${app}"
+    else
+      app_path="$(find /Applications "$HOME/Applications" /System/Applications -maxdepth 2 \
+        -iname "${app%.app}.app" -prune 2> /dev/null | head -n 1)"
+      if [[ -z "${app_path}" ]]; then
+        _error "No app ${app}"
+        return 1
+      fi
+    fi
+    if [[ -z "${bundle_id}" ]]; then
+      bundle_id="$(__macos_bundle_id "${app_path}")"
+    fi
+    if [[ -z "${bundle_id}" ]]; then
+      _error "No bundle ID for ${app_path:-${app}}"
+      return 1
+    fi
+    tccutil reset Accessibility "${bundle_id}" || return 1
+  fi
+  _info 'Grant it again in the Accessibility settings, opening. Restart the app after.'
+  open 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'
+}

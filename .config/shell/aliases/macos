@@ -6,6 +6,7 @@ alias lo='/System/Library/CoreServices/Menu\ Extras/User.menu/Contents/Resources
 alias noisy='pkill -f Noisy && open -a /Applications/NoisyTyper.app'
 alias updatedb='sudo /usr/libexec/locate.updatedb'
 alias fixsound='sudo killall coreaudiod'
+alias axreset=_macos_accessibility_reset
 
 if [[ "$(uname)" == 'Darwin' ]]; then
   alias which='where'
