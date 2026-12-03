@@ -15,6 +15,14 @@ enum PickerPreview {
   case image(NSImage)
   /// A text, e.g. a multiline clip, wrapped and cut to fit, under its `title` when set, e.g. `Markdown preview`.
   case text(String, title: String? = nil)
+
+  /// Its text, nil for an image.
+  var text: String? {
+    if case .text(let text, _) = self {
+      return text
+    }
+    return nil
+  }
 }
 
 /// A shortcut acting on the highlighted row, run once the picker is closed, e.g. ⇧⌘C copying a clip's path.
@@ -65,8 +73,8 @@ struct PickerRequest {
   /// Returns the keyboard shortcuts of the highlighted row, nil when none, shown in an overlay under the picker, see
   /// `PickerShortcuts.text`.
   var shortcuts: ((PickerRow?) -> String?)? = nil
-  /// Returns a text of the highlighted row shown in an overlay above the picker, as wide as it, e.g. the copied text of
-  /// a clip whose preview shows what is known about it, nil for none.
+  /// Returns a text of the highlighted row shown in the top overlay beside the picker, above the preview, e.g. the
+  /// copied text of a clip whose preview shows what is known about it, nil for none.
   var header: ((PickerRow) -> PickerPreview?)? = nil
 }
 
@@ -138,7 +146,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private let previewOverlay = PickerOverlay()
   /// Overlay under the picker listing the keyboard shortcuts.
   private let shortcutsOverlay = PickerOverlay()
-  /// Overlay above the picker, see `PickerRequest.header`.
+  /// Overlay on top of the ones beside the picker, see `PickerRequest.header`.
   private let headerOverlay = PickerOverlay()
   /// Overlays of the details, made as needed.
   private var detailsOverlays: [PickerOverlay] = []
@@ -420,22 +428,36 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     updatePreview()
   }
 
-  /// Shows the overlays of the highlighted row: its preview beside the picker, and its details stacked under it, the
-  /// preview made shorter so they fit the screen.
+  /// Shows the overlays of the highlighted row beside the picker, stacked: its header, its preview, then its details,
+  /// the preview made shorter so they fit the screen, an overlay repeating the text of one above it left out.
   private func updatePreview() {
     let searching = queryBeforeTabSearch != nil
-    let preview = searching ? nil : request?.preview.flatMap { preview in highlighted.flatMap(preview) }
-    let details = searching ? [] : request?.details.flatMap { details in highlighted.map(details) } ?? []
+    var header = searching ? nil : request?.header.flatMap { header in highlighted.flatMap(header) }
+    var preview = searching ? nil : request?.preview.flatMap { preview in highlighted.flatMap(preview) }
+    var details = searching ? [] : request?.details.flatMap { details in highlighted.map(details) } ?? []
+    let shown = PreviewPlacement.shown([header?.text, preview?.text] + details.map(\.text))
+    if !shown[1] {
+      preview = nil
+    }
+    details = zip(details, shown.dropFirst(2)).filter(\.1).map(\.0)
+    if !shown[0] {
+      header = nil
+    }
     let screen = (panel.screen ?? NSScreen.main)?.visibleFrame ?? .zero
     let maxWidth = PreviewPlacement.maxContentWidth(
       picker: panel.frame, screen: screen, maxWidth: previewMaxSize.width, padding: previewPadding, gap: previewGap)
     while detailsOverlays.count < details.count {
       detailsOverlays.append(PickerOverlay())
     }
+    let headerSize = header.flatMap {
+      headerOverlay.content($0, maxWidth: maxWidth, maxHeight: detailsMaxHeight, limit: previewMaxCharacters)
+    }
     let sizes = zip(details, detailsOverlays).compactMap { detail, overlay in
       overlay.content(detail, maxWidth: maxWidth, maxHeight: detailsMaxHeight, limit: previewMaxCharacters)
     }
-    let detailsHeight = sizes.reduce(0) { $0 + $1.height + 2 * previewPadding + previewGap }
+    let detailsHeight = (sizes + (headerSize.map { [$0] } ?? [])).reduce(0) {
+      $0 + $1.height + 2 * previewPadding + previewGap
+    }
     let previewMaxHeight = max(
       previewMinHeight, min(previewMaxSize.height, screen.height - detailsHeight - 2 * previewPadding))
     var previewFrame = preview.flatMap { preview in
@@ -447,27 +469,28 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
             gap: previewGap)
         }
     }
+    var headerFrame: CGRect?
     var detailsFrames: [CGRect] = []
-    if previewFrame != nil || !sizes.isEmpty {
+    if previewFrame != nil || headerSize != nil || !sizes.isEmpty {
       let stacked = PreviewPlacement.stacked(
-        preview: previewFrame, details: sizes, picker: panel.frame, screen: screen, padding: previewPadding,
-        gap: previewGap)
+        header: headerSize, preview: previewFrame, details: sizes, picker: panel.frame, screen: screen,
+        padding: previewPadding, gap: previewGap)
+      headerFrame = stacked.header
       previewFrame = stacked.preview
       detailsFrames = stacked.details
     }
+    headerOverlay.show(frame: headerFrame, padding: previewPadding, parent: panel)
     previewOverlay.show(frame: previewFrame, padding: previewPadding, parent: panel)
     for (index, overlay) in detailsOverlays.enumerated() {
       overlay.show(
         frame: index < detailsFrames.count ? detailsFrames[index] : nil, padding: previewPadding, parent: panel)
     }
-    let shortcuts = updateShortcuts(screen: screen)
-    updateHeader(above: shortcuts.map { max($0.maxY, panel.frame.maxY) } ?? panel.frame.maxY)
+    updateShortcuts(screen: screen)
   }
 
   /// Shows the keyboard shortcuts of the highlighted row in the overlay under the picker, as wide as it, above it
-  /// when there is no room under it, and returns its frame; hides it without any or while searching the tabs.
-  @discardableResult
-  private func updateShortcuts(screen: CGRect) -> CGRect? {
+  /// when there is no room under it; hides it without any or while searching the tabs.
+  private func updateShortcuts(screen: CGRect) {
     let text = queryBeforeTabSearch != nil ? nil : request?.shortcuts?(highlighted)
     guard let text,
       let size = shortcutsOverlay.content(
@@ -475,7 +498,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
         limit: previewMaxCharacters, monospaced: false)
     else {
       shortcutsOverlay.show(frame: nil, padding: previewPadding, parent: panel)
-      return nil
+      return
     }
     let height = size.height + 2 * previewPadding
     var y = panel.frame.minY - previewGap - height
@@ -484,25 +507,6 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     let frame = CGRect(x: panel.frame.minX, y: y, width: panel.frame.width, height: height)
     shortcutsOverlay.show(frame: frame, padding: previewPadding, parent: panel)
-    return frame
-  }
-
-  /// Shows the header of the highlighted row in the overlay above `top`, the picker or the shortcuts above it, as
-  /// wide as the picker; hides it without one or while searching the tabs.
-  private func updateHeader(above top: CGFloat) {
-    let header = queryBeforeTabSearch != nil ? nil : request?.header.flatMap { header in highlighted.flatMap(header) }
-    guard let header,
-      let size = headerOverlay.content(
-        header, maxWidth: panel.frame.width - 2 * previewPadding, maxHeight: detailsMaxHeight,
-        limit: previewMaxCharacters)
-    else {
-      headerOverlay.show(frame: nil, padding: previewPadding, parent: panel)
-      return
-    }
-    let height = size.height + 2 * previewPadding
-    headerOverlay.show(
-      frame: CGRect(x: panel.frame.minX, y: top + previewGap, width: panel.frame.width, height: height),
-      padding: previewPadding, parent: panel)
   }
 
   private func hidePreview() {
