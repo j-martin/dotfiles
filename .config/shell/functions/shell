@@ -218,19 +218,17 @@ fi
 __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 # The log of the shell config reloads, one line per reload: when, which shell and which files.
 __SHELL_RELOAD_LOG="$HOME/Library/Logs/shell/reload.log"
+# Seconds without a keypress at an empty prompt after which an idle zsh reloads its changed config.
+__SHELL_RELOAD_IDLE_SECONDS="${__SHELL_RELOAD_IDLE_SECONDS:-30}"
 
-# Before each prompt, re-sources the files of ~/.config/shell and ~/.private/profile changed since this shell loaded
+# Before each prompt, and when idle at an empty prompt (see `__shell_reload_when_idle`), re-sources the files of ~/.config/shell and ~/.private/profile changed since this shell loaded
 # them, so open terminals pick up config edits: only the changed profile, functions and aliases files, as all of ~/.config/shell/base takes ~0.5s,
 # else all of it when base itself changed, logged to `__SHELL_RELOAD_LOG`. Functions and aliases removed from the files
 # stay defined until a new shell.
 __shell_reload_if_changed() {
   local changed=() names=() shell_file
-  # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
-  eval 'changed=(
-    "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
-    "$HOME"/.private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
-    "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
-  )'
+  __shell_reload_changed_files
+  changed=("${reply[@]}")
   if [[ ${#changed[@]} -eq 0 ]]; then
     return
   fi
@@ -247,6 +245,41 @@ __shell_reload_if_changed() {
     # shellcheck source=/dev/null
     source "${shell_file}"
   done
+}
+
+# Sets `reply` to the shell config files changed since this shell loaded them, base first.
+__shell_reload_changed_files() {
+  reply=()
+  # zsh glob qualifiers: regular files newer than the marker, without a subprocess. Hidden from bash in eval.
+  eval 'reply=(
+    "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+  )'
+}
+
+# A zle widget, run by `TRAPALRM` when the shell waited `TMOUT` seconds at its prompt: reloads the changed config like
+# before a prompt, then redraws the prompt, but only when the command line is empty and no key was typed for
+# `__SHELL_RELOAD_IDLE_SECONDS`, the time of the last keypress being the one of the terminal device. `TMOUT` counts
+# from the prompt, not from the last key, so it fires while typing too.
+__shell_reload_when_idle() {
+  local typed
+  if [[ -n "${BUFFER}" ]] || [[ -z "${TTY}" ]]; then
+    return 0
+  fi
+  zmodload -F zsh/stat b:zstat 2> /dev/null || return 0
+  typed="$(zstat +atime "${TTY}" 2> /dev/null)" || return 0
+  if ((EPOCHSECONDS - typed < __SHELL_RELOAD_IDLE_SECONDS)); then
+    return 0
+  fi
+  __shell_reload_changed_files
+  if [[ ${#reply[@]} -eq 0 ]]; then
+    return 0
+  fi
+  # Prints above the prompt, then draws it again.
+  zle -I
+  __shell_reload_if_changed
+  zle reset-prompt
 }
 
 # Appends a line to `__SHELL_RELOAD_LOG` for the files this shell reloads: the time, the shell's pid, its tty or Herdr
@@ -266,4 +299,13 @@ if [[ -n "${ZSH_VERSION:-}" ]] && [[ $- == *i* ]]; then
   autoload -Uz add-zsh-hook
   add-zsh-hook precmd __shell_reload_if_changed
   add-zsh-hook zshexit __shell_reload_cleanup
+  # An idle shell reloads too. Without a TRAPALRM, a TMOUT would end the shell: only set it with one.
+  if [[ -z "${TMOUT:-}" ]] && ! typeset -f TRAPALRM > /dev/null; then
+    zmodload zsh/datetime
+    zle -N __shell_reload_when_idle
+    TRAPALRM() {
+      zle __shell_reload_when_idle 2> /dev/null
+    }
+    TMOUT="${__SHELL_RELOAD_IDLE_SECONDS}"
+  fi
 fi
