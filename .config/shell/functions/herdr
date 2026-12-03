@@ -377,10 +377,36 @@ __herdr_machine_rows() {
   fi
 }
 
+# Removes the Herdr machines that are unreachable, as `_herdr_machine_toggle` does, so they can be added back, printing
+# their names.
+__herdr_machine_forget_unreachable() {
+  local name
+  while IFS= read -r name; do
+    if [[ -n "${name}" ]]; then
+      _warn "The machine ${name} is unreachable."
+      if __herdr_machine_toggle_one "${name}" >&2; then
+        printf '%s\n' "${name}"
+      fi
+    fi
+  done < <(hc machine ls --json | jq --raw-output \
+    '.machines[] | select((.temporary | not) and .state == "unreachable") | .name')
+}
+
 # Hides Herdr machines by removing them (their terminals keep running there), saving how to reach them, or adds
 # machines it removed back, e.g. `hdm work home`. Without names, picks some (tab to mark) among the added and the removed.
+# It first removes the unreachable machines the same way.
 _herdr_machine_toggle() {
-  local names=("$@")
+  local names=() forgotten name
+  forgotten="$(__herdr_machine_forget_unreachable)"
+  # An unreachable machine given by name was just removed, as asked.
+  for name in "$@"; do
+    if ! command grep --quiet --line-regexp --fixed-strings -- "${name}" <<< "${forgotten}"; then
+      names+=("${name}")
+    fi
+  done
+  if [[ $# -gt 0 ]] && [[ ${#names[@]} -eq 0 ]]; then
+    return 0
+  fi
   if [[ ${#names[@]} -eq 0 ]]; then
     local picked
     picked="$({
@@ -397,7 +423,7 @@ _herdr_machine_toggle() {
   if [[ ${#names[@]} -eq 0 ]]; then
     return 1
   fi
-  local name failed=0
+  local failed=0
   for name in "${names[@]}"; do
     if ! __herdr_machine_toggle_one "${name}"; then
       failed=1
