@@ -139,7 +139,8 @@ _agent_in_regular_repo() {
   ! _agent_home_submodules | grep --quiet --line-regexp --fixed-strings "${top#"$HOME"/}"
 }
 
-# Runs the agent tool with the args, in a new Herdr tab when inside Herdr.
+# Runs the agent tool with the args, in a new Herdr tab when inside Herdr, unless `__AGENT_RUN_HERE` is set, e.g. by
+# nailgun's clipboard picker already running it in a new Herdr space.
 _agent_run() {
   local tool="$1"
   shift
@@ -159,7 +160,7 @@ _agent_run() {
     cmd=(copilot "$@" --model "$_AGENT_MODEL")
   fi
   _info "$(printf '%q ' "${cmd[@]}")"
-  if _herdr_in_app; then
+  if [[ -z "${__AGENT_RUN_HERE:-}" ]] && _herdr_in_app; then
     __agent_herdr_new_tab "${cmd[@]}"
     return
   fi

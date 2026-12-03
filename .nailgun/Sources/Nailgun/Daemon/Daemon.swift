@@ -675,7 +675,8 @@ final class Daemon {
   /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes
   /// a table as CSV, ⌘L pastes a text quoted under a link to the page it was copied from, ⇧⌘C copies the paths of
   /// images and files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira
-  /// issue or a commit in the browser, ⌘G checks out a pull request in a new Herdr tab.
+  /// issue or a commit in the browser, ⌘G checks out a pull request in a new Herdr tab, ⌘N starts a scratch agent on a
+  /// text in a new Herdr space.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
     let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
@@ -729,6 +730,11 @@ final class Daemon {
           checkOut(pullRequest)
         }
       },
+      PickerKeyAction(key: "n", modifiers: .command, applies: isText) { row in
+        if let entry = clip(row) {
+          startScratchAgent(entry.text)
+        }
+      },
     ]
   }
 
@@ -754,6 +760,23 @@ final class Daemon {
         }
         NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
         Alert.show("Checking out \(pullRequest.reference) in Herdr")
+      }
+    }
+  }
+
+  /// Runs `atmp` with the text as the prompt in a new Herdr space, then brings Herdr forward.
+  private static func startScratchAgent(_ text: String) {
+    let argv = ScratchAgent.argv(prompt: text)
+    let folder = Paths.expand("~")
+    herdrQueue.async {
+      let output = herdr.doCommand("space.new", arguments: ["folder": folder, "argv": argv])
+      DispatchQueue.main.async {
+        guard output != nil else {
+          Alert.show("Herdr: could not start the scratch agent, see logs")
+          return
+        }
+        NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
+        Alert.show("Starting a scratch agent in Herdr")
       }
     }
   }
@@ -824,7 +847,7 @@ final class Daemon {
     return details
   }
 
-  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`, empty for a plain text without a page.
+  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`.
   private static func clipShortcuts(_ entry: ClipboardEntry) -> [String] {
     var hints: [String] = []
     switch entry.kind {
@@ -848,6 +871,9 @@ final class Daemon {
     }
     if entry.canQuote {
       hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
+    }
+    if entry.isText, !entry.redacted {
+      hints.append("⌘N starts a scratch agent")
     }
     return hints
   }
