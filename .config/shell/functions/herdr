@@ -62,7 +62,7 @@ _herdr_space_containing() {
 # on its closest parent, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
 # interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
 # command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
-# under ~/src, then an agent or zsh, with fzf; a single argument neither a folder nor a command, without `/`, is the
+# under ~/src, then an agent or zsh, with fzf, unless `$AGENT` names the agent; a single argument neither a folder nor a command, without `/`, is the
 # query of that repo picker, e.g. `hrun catalog`. When this terminal is already in that space, it asks whether to run in
 # this pane instead, after a `cd` to the folder.
 _herdr_run() {
@@ -74,7 +74,11 @@ _herdr_run() {
   if [[ $# -eq 0 ]] || __herdr_run_is_query "$@"; then
     local repo tool
     repo="$(__herdr_pick_repo "${1:-}")" || return 1
-    tool="$(printf '%s\n' claude copilot zsh | __fzf --height 6 --reverse --prompt "Run in ${repo##*/}> ")" || return 1
+    if [[ -n "${AGENT:-}" ]]; then
+      tool="${AGENT}"
+    else
+      tool="$(printf '%s\n' claude copilot zsh | __fzf --height 6 --reverse --prompt "Run in ${repo##*/}> ")" || return 1
+    fi
     set -- "${repo}"
     if [[ "${tool}" != 'zsh' ]]; then
       set -- "${repo}" "${tool}"
