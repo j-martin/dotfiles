@@ -35,6 +35,16 @@ run = [
 description = "Check formatting, lint and nailgun tests"
 run = ["mise run fmt:check", "mise run lint", "mise --cd .nailgun run test"]
 
+[tasks."packages:prune"]
+description = "List the brew formulae and casks no config declares, then uninstall them after confirming each prune"
+raw = true
+run = [
+  "mise bootstrap packages prune --dry-run",
+  "mise bootstrap packages prune --manager brew-cask --dry-run",
+  "mise bootstrap packages prune",
+  "mise bootstrap packages prune --manager brew-cask",
+]
+
 [tasks."nailgun:install"]
 description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
 alias = "nailgun"
