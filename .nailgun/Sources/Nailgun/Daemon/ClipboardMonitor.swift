@@ -16,6 +16,9 @@ final class ClipboardMonitor {
   /// Change count of the pasteboard when a double ⌘C asked to merge the next copy, nil when none is pending.
   private var mergeAfterChange: Int?
   private var mergeDeadline = Date.distantPast
+  /// Change count of the pasteboard when ⌘C was pressed to copy a selection, nil when none is pending.
+  private var selectionAfterChange: Int?
+  private var selectionDeadline = Date.distantPast
   /// Seconds the copy of a double ⌘C is waited for.
   private static let mergeWindow: TimeInterval = 1.5
   /// Largest copied image recorded, in bytes.
@@ -74,7 +77,11 @@ final class ClipboardMonitor {
     if merging || Date() >= mergeDeadline {
       mergeAfterChange = nil
     }
-    let entry: ClipboardEntry
+    let selected =
+      types.contains(AutoCopySelection.pasteboardType)
+      || (selectionAfterChange.map { changeCount > $0 } == true && Date() < selectionDeadline)
+    selectionAfterChange = nil
+    var entry: ClipboardEntry
     switch ClipboardHistory.decision(types: types, app: app, exceptions: config.exceptions) {
     case .skip:
       return
@@ -99,6 +106,7 @@ final class ClipboardMonitor {
         return
       }
     }
+    entry.selected = selected
     if merging && !entry.redacted {
       merge(entry)
       return
@@ -181,6 +189,12 @@ final class ClipboardMonitor {
       }
     }
     return path
+  }
+
+  /// Flags the next copy as a selection, after ⌘C copied one.
+  func flagNextCopyAsSelection() {
+    selectionAfterChange = NSPasteboard.general.changeCount
+    selectionDeadline = Date().addingTimeInterval(Self.mergeWindow)
   }
 
   /// Merges the next copy into the previous one, after a double ⌘C.

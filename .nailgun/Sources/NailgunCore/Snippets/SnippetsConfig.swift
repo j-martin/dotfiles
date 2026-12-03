@@ -58,6 +58,8 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     public var interval: Double = 0.5
     /// Copies never recorded, e.g. from password managers.
     public var exceptions = ClipboardExceptions()
+    /// Whether and how selecting text copies it.
+    public var autoCopySelection = AutoCopySelectionConfig()
 
     /// Seconds an entry is kept.
     public var maxAge: TimeInterval { retentionDays * 24 * 60 * 60 }
@@ -72,6 +74,9 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
       interval = try container.decodeIfPresent(Double.self, forKey: .interval) ?? defaults.interval
       retentionDays = try container.decodeIfPresent(Double.self, forKey: .retentionDays) ?? defaults.retentionDays
       exceptions = try container.decodeIfPresent(ClipboardExceptions.self, forKey: .exceptions) ?? defaults.exceptions
+      autoCopySelection =
+        try container.decodeIfPresent(AutoCopySelectionConfig.self, forKey: .autoCopySelection)
+        ?? defaults.autoCopySelection
     }
   }
 

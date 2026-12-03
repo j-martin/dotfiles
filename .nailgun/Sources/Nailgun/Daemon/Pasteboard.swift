@@ -76,6 +76,15 @@ enum Pasteboard {
     }
   }
 
+  /// Replaces the content of the pasteboard with the selected `text`, marked so the history flags it.
+  static func writeSelection(_ text: String) {
+    general.clearContents()
+    let item = NSPasteboardItem()
+    item.setString(text, forType: .string)
+    item.setData(Data(), forType: NSPasteboard.PasteboardType(AutoCopySelection.pasteboardType))
+    general.writeObjects([item])
+  }
+
   /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds.
   /// Typed after the paste, `trailing` spaces are kept by apps trimming pasted text, and `cursorBack` left presses put
   /// the cursor back where `{cursor}` was.
