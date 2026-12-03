@@ -8,6 +8,10 @@ import Testing
     #expect(argv.last == "fix `this`; rm -rf $HOME")
   }
 
+  @Test func editsThePromptFirst() {
+    #expect(ScratchAgent.argv(prompt: "x").contains { $0.hasPrefix("atmp --edit ") })
+  }
+
   @Test func runsTheAgentInThisSpace() {
     #expect(ScratchAgent.argv(prompt: "x").contains("__AGENT_RUN_HERE=1"))
   }
