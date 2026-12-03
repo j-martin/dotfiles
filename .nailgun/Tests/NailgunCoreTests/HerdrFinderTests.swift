@@ -53,6 +53,13 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(HerdrFinder.findAgent(layout, focusedAt: [:], patterns: patterns)?.terminal == "t1")
   }
 
+  @Test func findAgentKnowsAnAgentNamedAfterItsProcess() {
+    let layout = HerdrLayout(spaces: [
+      HerdrSpace(active: true, tabs: [HerdrTab(active: true, terminals: [term("t1", "zsh"), term("t2", "2.1.332")])])
+    ])
+    #expect(HerdrFinder.findAgent(layout, focusedAt: [:], patterns: patterns, agents: ["t2"])?.terminal == "t2")
+  }
+
   @Test func findAgentIsNilWithoutAnAgentInTheShownTab() {
     let layout = HerdrLayout(spaces: [
       HerdrSpace(active: true, tabs: [HerdrTab(active: true, terminals: [term("t1", "zsh")])])
@@ -240,7 +247,7 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(!HerdrFinder.isCmdClick(cmd: true, alt: true, shift: false, ctrl: false, fn: false))
   }
 
-  @Test func orderAgentsPutsTheLastPickedFirstThenThePreferred() {
+  @Test func orderAgentsPutsThePreferredFirstThenTheLastPicked() {
     let terminals = [
       HcTerminal(address: "t1", agent: "copilot"), HcTerminal(address: "t2", agent: "zsh"),
       HcTerminal(address: "t3", agent: "claude"), HcTerminal(address: "t4", agent: "copilot"),
@@ -249,7 +256,8 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     func order(_ last: String?, _ preferred: String?) -> [String] {
       return HerdrFinder.orderAgents(terminals, last: last, preferred: preferred, patterns: patterns).map(\.address)
     }
-    #expect(order("t4", "t3") == ["t4", "t3", "t1"])
+    #expect(order("t4", "t3") == ["t3", "t4", "t1"])
+    #expect(order("t4", nil) == ["t4", "t1", "t3"])
     #expect(order("t9", "t3") == ["t3", "t1", "t4"])
     #expect(order(nil, nil) == ["t1", "t3", "t4"])
   }
