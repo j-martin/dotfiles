@@ -84,7 +84,7 @@ import Yams
 
   @Test func pullRequestClipsHaveTheirOwnKind() {
     #expect(ClipboardEntry(text: "u", date: date, pullRequest: pullRequest).kind == .pullRequest)
-    #expect(ClipboardKind.pullRequest.title == "Pull Requests")
+    #expect(ClipboardKind.pullRequest.title == "GitHub")
     #expect(ClipboardKind.pullRequest.label == "Pull Request")
   }
 

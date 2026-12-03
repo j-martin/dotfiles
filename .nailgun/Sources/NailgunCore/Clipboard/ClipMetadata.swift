@@ -288,6 +288,9 @@ public enum ClipMarkdown {
     if let issue = entry.jiraIssue {
       return jiraLink(issue)
     }
+    if let page = entry.confluence, let title = page.title ?? (entry.isPageURL ? entry.source?.title : nil) {
+      return Markdown.link(title: title, url: page.url)
+    }
     if entry.isPageURL, let source = entry.source {
       return pageLink(source)
     }
