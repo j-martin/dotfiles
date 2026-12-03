@@ -40,8 +40,9 @@ export GPG_TTY
 export DO_NOT_TRACK=true
 
 # Use '/usr/bin/ssh-add --apple-use-keychain ~/.ssh/*' to add existing keys
-test -e "$TMPDIR/ssh-loaded" \
-  || /usr/bin/ssh-add --apple-load-keychain && touch "$TMPDIR/ssh-loaded"
+if [[ ! -e "$TMPDIR/ssh-loaded" ]]; then
+  /usr/bin/ssh-add --apple-load-keychain && touch "$TMPDIR/ssh-loaded"
+fi
 
 __source "$HOME/.private/profile"
 
@@ -80,5 +81,3 @@ export FZF_DEFAULT_COMMAND="rg --files --hidden --glob='!{.git,node_modules,out}
 if [[ -z "$DISPLAY" ]] && [[ -n "$XDG_VTNR" ]] && [[ "$XDG_VTNR" -eq 1 ]]; then
   exec startx
 fi
-
-gpgconf --launch gpg-agent 2> /dev/null

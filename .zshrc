@@ -9,6 +9,7 @@ ZSH=$HOME/.oh-my-zsh
 # time that oh-my-zsh is loaded.
 ZSH_THEME="robbyrussell"
 ZSH_CUSTOM="$HOME/.oh-my-zsh-custom"
+ZSH_DISABLE_COMPFIX=true
 
 # Example aliases
 # alias zshconfig="mate ~/.zshrc"
@@ -57,7 +58,17 @@ if [[ -z $MISE_ENV ]]; then
   esac
 fi
 
-[[ -x /opt/homebrew/bin/brew ]] && eval $(/opt/homebrew/bin/brew shellenv)
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  export HOMEBREW_PREFIX=/opt/homebrew
+  export HOMEBREW_CELLAR=/opt/homebrew/Cellar
+  export HOMEBREW_REPOSITORY=/opt/homebrew
+  path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
+  fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
+  if [[ -n ${MANPATH-} ]]; then
+    export MANPATH=":${MANPATH#:}"
+  fi
+  export INFOPATH="/opt/homebrew/share/info:${INFOPATH:-}"
+fi
 source <("$HOME/.local/bin/mise" activate zsh)
 
 plugins=(
@@ -109,6 +120,3 @@ bindkey '^[[1;9C' forward-word
 bindkey '^[[1;9D' backward-word
 
 source "$HOME/.config/shell/base"
-source <(fzf --zsh)
-
-test -e "${HOME}/.iterm2_shell_integration.zsh" && source "${HOME}/.iterm2_shell_integration.zsh"
