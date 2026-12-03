@@ -2,8 +2,8 @@
 # `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
 # apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
 # pull, abort if unpushed commit titles contain `wip`, show unpushed changes, check them for secrets/machine specific paths
-# with gitleaks, a local ollama model, then with the $AGENT (claude or copilot) if they found nothing,
-# then confirm before pushing.
+# with gitleaks, then the LLM checks picked: a local ollama model and/or the $AGENT (claude or copilot), then confirm
+# before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
 # so this also works for the dotfiles repo via `_git_or_home`/`home`.
 
@@ -198,16 +198,27 @@ _leak_check_gitleaks() {
   echo 'No leaks found (gitleaks).'
 }
 
-# gitleaks first, fast and deterministic, then Gemma; when they find nothing, double check with the $AGENT using the
-# same prompt.
+# gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the $AGENT, both (the $AGENT
+# double checks when the local model found nothing, with the same prompt) or none.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
-  local diff
+  local diff choice
+  local local_model="$_LEAK_OLLAMA_MODEL"
+  local remote="$agent ($_LEAK_AGENT_MODEL)"
   diff="$(_leak_diff)"
 
-  if ! _leak_check_gitleaks "$diff" \
-    || ! _leak_check_with ollama "$_LEAK_OLLAMA_MODEL" "$diff" \
-    || ! _leak_check_with "$agent" "$agent ($_LEAK_AGENT_MODEL)" "$diff"; then
+  if ! _leak_check_gitleaks "$diff"; then
+    exit 1
+  fi
+  choice="$(gum choose --header 'LLM leak checks to run:' \
+    "$local_model + $remote" "$remote" "$local_model" 'Skip')" || _fail 'No LLM leak check picked.'
+  if [[ "$choice" == 'Skip' ]]; then
+    echo 'Skipped the LLM leak checks.'
+  fi
+  if [[ "$choice" == "$local_model"* ]] && ! _leak_check_with ollama "$local_model" "$diff"; then
+    exit 1
+  fi
+  if [[ "$choice" == *"$remote" ]] && ! _leak_check_with "$agent" "$remote" "$diff"; then
     exit 1
   fi
   echo
