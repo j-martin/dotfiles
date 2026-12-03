@@ -4,7 +4,6 @@
 kubeseal = "latest"
 argocd = "latest"
 "github:launchdarkly/ldcli" = "latest"
-allure = "latest"
 snyk = "latest"
 act = "latest"
 poppler = "latest"
