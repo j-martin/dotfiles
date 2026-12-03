@@ -199,6 +199,47 @@ _home_todo_add() {
   fi
 }
 
+# Prints the open tasks of the TODO folder, one per line, as their file, type and first unchecked task, tab separated,
+# `(sync)` after the type of a synchronous one.
+__home_todo_rows() {
+  local file type task
+  for file in "$HOME/${__HOME_TODO_DIR}"/*.md; do
+    if [[ ! -f "${file}" ]]; then
+      continue
+    fi
+    type="$(sed -n 's/^type: //p' "${file}" | head -n 1)"
+    if command grep --quiet '^synchronous: true' "${file}"; then
+      type+=' (sync)'
+    fi
+    task="$(sed -n 's/^- \[ \] //p' "${file}" | head -n 1)"
+    printf '%s\t%s\t%s\n' "${file##*/}" "${type}" "${task}"
+  done
+}
+
+# Lists the open tasks of the TODO folder: their file, type and task.
+_home_todo_list() {
+  local rows
+  rows="$(__home_todo_rows)"
+  if [[ -z "${rows}" ]]; then
+    _info 'No open task'
+    return 0
+  fi
+  column -t -s $'\t' <<< "${rows}"
+}
+
+# Picks open tasks of the TODO folder with fzf (tab to mark several), the arguments being the query, and opens them
+# with `$EDITOR`.
+_home_todo_edit() {
+  local picked files=() file
+  picked="$(__home_todo_rows | __fzf --multi --delimiter $'\t' --with-nth 2.. --query "$*" \
+    --preview "bat --color always --style plain '$HOME/${__HOME_TODO_DIR}/'{1}" --preview-window 'down:60%')" \
+    || return 1
+  while IFS=$'\t' read -r file _; do
+    files+=("$HOME/${__HOME_TODO_DIR}/${file}")
+  done <<< "${picked}"
+  "${EDITOR:-vi}" "${files[@]}"
+}
+
 _home_submodule_update() {
   (
     cd "$HOME" || return 1
