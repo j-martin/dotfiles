@@ -37,3 +37,23 @@ import Testing
     #expect(!TerminalLog.isTerminal(entry))
   }
 }
+
+@Suite struct TerminalUnwrapTests {
+  private let wrapped = """
+    The quick brown fox jumps over the lazy dog and keeps on running far
+      away from the farm, until night.
+
+    - a short item
+    """
+
+  @Test func joinsTheWrappedLines() {
+    #expect(
+      TerminalLog.unwrapped(wrapped)
+        == "The quick brown fox jumps over the lazy dog and keeps on running far away from the farm, until night.\n\n- a short item"
+    )
+  }
+
+  @Test func keepsShortLines() {
+    #expect(TerminalLog.unwrapped("short\nlines") == nil)
+  }
+}

@@ -5,8 +5,9 @@ import Yams
 public enum ClipboardKind: CaseIterable, Sendable {
   /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. A URL is a text made only of a web URL
   /// that is neither a pull request, a Jira issue nor a Confluence page, its tab listing those too (see
-  /// `ClipboardEntry.isListed`). An email is a text made only of email addresses, each kept once and forever.
-  case text, richText, url, pullRequest, jira, confluence, email, image, files
+  /// `ClipboardEntry.isListed`). An email is a text made only of email addresses, each kept once and forever. A secret
+  /// is a text flagged as a possible secret, see `ClipboardEntry.secret`.
+  case text, richText, url, pullRequest, jira, confluence, email, image, files, secret
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -25,6 +26,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .email: return "Emails"
     case .image: return "Images"
     case .files: return "Files"
+    case .secret: return "Secrets"
     }
   }
 
@@ -37,6 +39,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .jira: return "Jira Issue"
     case .confluence: return "Confluence Page"
     case .email: return "Email"
+    case .secret: return "Possible Secret"
     default: return title
     }
   }
@@ -104,6 +107,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var confluence: ClipConfluencePage?
   /// Whether it was copied by selecting it, see `AutoCopySelection`.
   public var selected = false
+  /// The rules its text matched as a possible secret, e.g. `private-key`, by `ClipSecrets` when copied or by the
+  /// periodic `gitleaks` scan, nil when not flagged.
+  public var secret: [String]?
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
@@ -160,6 +166,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     }
     if files != nil {
       return .files
+    }
+    if secret != nil {
+      return .secret
     }
     if pullRequest != nil {
       return .pullRequest
@@ -298,7 +307,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   private enum CodingKeys: String, CodingKey {
     case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, confluence
-    case selected
+    case selected, secret
   }
 
   public init(from decoder: Decoder) throws {
@@ -317,6 +326,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     jiraIssue = try container.decodeIfPresent(ClipJiraIssue.self, forKey: .jiraIssue)
     confluence = try container.decodeIfPresent(ClipConfluencePage.self, forKey: .confluence)
     selected = try container.decodeIfPresent(Bool.self, forKey: .selected) ?? false
+    secret = try container.decodeIfPresent([String].self, forKey: .secret)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -339,6 +349,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     if selected {
       try container.encode(selected, forKey: .selected)
     }
+    try container.encodeIfPresent(secret, forKey: .secret)
   }
 }
 

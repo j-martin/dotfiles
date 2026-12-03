@@ -52,4 +52,37 @@ public enum TerminalLog {
     }
     return line
   }
+
+  /// Characters a line can fall short of the widest one and still be taken as wrapped: terminals and agents wrap at
+  /// word boundaries.
+  private static let wrapSlack = 12
+  /// Narrowest width taken as a terminal's.
+  private static let minWrapWidth = 40
+
+  /// Returns `text` with the lines the terminal hard-wrapped joined back, nil when none was: a line about as wide as
+  /// the widest, followed by a line that is neither empty nor a list item, is joined to it with a space, the indent of
+  /// the next line dropped.
+  public static func unwrapped(_ text: String) -> String? {
+    var lines = text.components(separatedBy: "\n").map { line in
+      String(line.reversed().drop { $0 == " " }.reversed())
+    }
+    let width = lines.map(\.count).max() ?? 0
+    guard lines.count > 1, width >= minWrapWidth else {
+      return nil
+    }
+    var joined = false
+    var index = 0
+    while index + 1 < lines.count {
+      let next = lines[index + 1].trimmingCharacters(in: .whitespaces)
+      let startsItem = next.wholeMatch(of: /([-*•>$]|\d+[.)])\s.*/) != nil
+      if lines[index].count >= width - wrapSlack, !next.isEmpty, !startsItem {
+        lines[index] += " " + next
+        lines.remove(at: index + 1)
+        joined = true
+      } else {
+        index += 1
+      }
+    }
+    return joined ? lines.joined(separator: "\n") : nil
+  }
 }

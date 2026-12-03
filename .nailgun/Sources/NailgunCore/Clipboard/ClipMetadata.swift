@@ -408,7 +408,7 @@ public struct ClipOption: Equatable, Sendable {
 public enum ClipOptions {
   /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
   /// for a pull request, a Jira issue or a page URL, as a ``` code block for a terminal's text, else as Markdown for a rich text or
-  /// a table, ⌘T as CSV for a table, and ⌘L
+  /// a table, ⌘U with the lines a terminal wrapped joined, ⌘T as CSV for a table, and ⌘L
   /// quoted under the link to its page. Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
     guard entry.isText, !entry.redacted else {
@@ -422,6 +422,9 @@ public enum ClipOptions {
       options.append(ClipOption(title: "⌘M pastes as a code block", text: block))
     } else if let converted = markdown ?? MarkdownTable.markdown(tsv: entry.text) {
       options.append(ClipOption(title: "⌘M pastes as Markdown", text: converted))
+    }
+    if TerminalLog.isTerminal(entry), let unwrapped = TerminalLog.unwrapped(entry.text) {
+      options.append(ClipOption(title: "⌘U pastes with its wrapped lines joined", text: unwrapped))
     }
     if entry.hasTable, let csv = CSVTable.csv(html: html, text: entry.text) {
       options.append(ClipOption(title: "⌘T pastes as CSV", text: csv))
