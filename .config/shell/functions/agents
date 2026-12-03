@@ -321,13 +321,14 @@ _agent_tool() {
   # echo copilot
 }
 
-# Starts an agent in `$SCRATCHPAD_DIR`, else a new temporary folder, holding a new `todo-<date-time>.md`, which `mdlive`
-# shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Uses `$AGENT` (`local`,
-# `claude` or `copilot`) when set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`), Claude
-# or Copilot; the folder is pre-trusted for Claude. Arguments go to the agent; with `--edit` first, the prompt that
-# follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
+# Starts an agent in a new `<date-time>` folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT`
+# (`local`, `claude` or `copilot`) when set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`),
+# Claude or Copilot; the folder is pre-trusted for Claude. Then asks whether to create a `note.md`, which `mdlive`
+# shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to the
+# agent; with `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's
+# clipboard ⌘N.
 _agent_scratch() {
-  local tool dir file edit=''
+  local tool dir file note edit=''
   if [[ "${1:-}" == '--edit' ]]; then
     edit=1
     shift
@@ -342,22 +343,21 @@ _agent_scratch() {
     __agent_edit_prompt "$1" || return 1
     set -- "${REPLY}" "${@:2}"
   fi
-  if [[ -n "${SCRATCHPAD_DIR:-}" ]]; then
-    dir="${SCRATCHPAD_DIR}"
-    mkdir -p "${dir}" || return 1
-  else
-    dir="$(mktemp --directory -t agent-scratch)" || return 1
-  fi
+  dir="${SCRATCHPAD_DIR:-${TMPDIR:-/tmp}/agent-scratch}/$(date '+%Y%m%d-%H%M%S')"
+  mkdir -p "${dir}" || return 1
   dir="$(cd "${dir}" && pwd -P)" || return 1
+  _info "Scratch folder: ${dir}"
   if [[ "${tool}" == 'claude' ]]; then
     __agent_claude_trust_dirs "${dir}"
   fi
-  file="${dir}/todo-$(date '+%Y%m%d-%H%M%S').md"
-  printf '# Notes\n\n' > "${file}"
-  _info "Scratch notes: ${file}"
-  # A subshell, so the background server is not one of this shell's jobs.
-  (mdlive "${file}" > /dev/null 2>&1 &)
-  nailgun open "${file}"
+  note="$(printf '%s\n' 'No note' 'Create note.md' | __fzf --height 4 --reverse --prompt 'Note> ')" || return 1
+  if [[ "${note}" == 'Create note.md' ]]; then
+    file="${dir}/note.md"
+    printf '# Notes\n\n' > "${file}"
+    # A subshell, so the background server is not one of this shell's jobs.
+    (mdlive "${file}" > /dev/null 2>&1 &)
+    nailgun open "${file}"
+  fi
   (cd "${dir}" && _agent_run "${tool}" "$@")
 }
 
