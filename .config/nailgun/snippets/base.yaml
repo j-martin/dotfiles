@@ -40,7 +40,5 @@ snippets:
     text: 'nit: please no screenshot of logs. It makes it harder to help (you can''t copy and paste text without OCR) and forces people to click on the screenshot to read it, then deal with the various text sizes and colors. Sometimes, it''s very "bad" and unreadable. :upside_down_face: '
   - description: Reschedule
     text: 'If the time doesn''t work, feel free to reschedule this event. 🙂'
-  - description: Mark this as done
-    text: 'I''ll mark this as done for now. :slightly_smiling_face: '
   - description: Support - Closing Ticket
     text: "\nI'll mark this as resolved, but please feel free to continue the discussion here. 🙂"
