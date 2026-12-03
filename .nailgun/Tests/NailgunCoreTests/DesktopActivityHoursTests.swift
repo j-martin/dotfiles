@@ -107,3 +107,41 @@ import Testing
     #expect(ActivityHours.format(12 * 3600 + 9 * 60) == "12h09m")
   }
 }
+
+@Suite struct DesktopActivityLoginTests {
+  private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+  @Test func countsFromALogin() {
+    let events = [
+      ActivityHours.Event(type: "login", date: start),
+      ActivityHours.Event(type: "lock", date: start.addingTimeInterval(3600)),
+    ]
+    let total = ActivityHours.sumUnlocked(events, now: start.addingTimeInterval(7200), days: 2).map(\.seconds)
+      .reduce(0, +)
+    #expect(total == 3600)
+  }
+
+  @Test func endsAtALogout() {
+    let events = [
+      ActivityHours.Event(type: "unlock", date: start),
+      ActivityHours.Event(type: "logout", date: start.addingTimeInterval(60)),
+    ]
+    let total = ActivityHours.sumUnlocked(events, now: start.addingTimeInterval(7200), days: 2).map(\.seconds)
+      .reduce(0, +)
+    #expect(total == 60)
+  }
+
+  @Test func parsesLogins() throws {
+    let line = #"{"logger":"activity","type":"login","timestamp":"2026-12-02T08:00:00-07:00"}"#
+    #expect(try ActivityHours.parse(line).map(\.type) == ["login"])
+  }
+
+  @Test func picksTheLatestConsoleLogin() {
+    let records = [
+      (user: "me", line: "console", date: start), (user: "me", line: "ttys001", date: start.addingTimeInterval(9)),
+      (user: "me", line: "console", date: start.addingTimeInterval(5)),
+      (user: "other", line: "console", date: start.addingTimeInterval(20)),
+    ]
+    #expect(ActivityHours.consoleLogin(user: "me", records: records) == start.addingTimeInterval(5))
+  }
+}

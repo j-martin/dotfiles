@@ -11,9 +11,9 @@ enum StructuredLog {
     return formatter
   }()
 
-  /// Records an `eventType` event of `logger`, with `fields` as top level keys.
-  static func event(logger: String, type eventType: String, fields: [String: Any] = [:]) {
-    let timestamp = formatter.string(from: Date())
+  /// Records an `eventType` event of `logger` that happened at `date`, with `fields` as top level keys.
+  static func event(logger: String, type eventType: String, date: Date = Date(), fields: [String: Any] = [:]) {
+    let timestamp = formatter.string(from: date)
     queue.async {
       guard let line = LogEvent.line(logger: logger, type: eventType, timestamp: timestamp, fields: fields) else {
         return
