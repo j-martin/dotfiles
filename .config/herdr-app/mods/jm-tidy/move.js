@@ -147,7 +147,8 @@ export const duplicateGroups = (all) => {
 /**
  * The moves that put every terminal in its space. A space's folder is its place's repo root (else
  * the place); a terminal belongs to the deepest space on its machine whose folder holds its cwd,
- * its own on a tie, else to a new space at its repo root. A tab's wrong terminals going to one
+ * its own on a tie, else to a new space at its repo root. A terminal in a repo only goes to a space
+ * in that repo, not one around it like the home one, which gets only what no repo holds. A tab's wrong terminals going to one
  * place move together: as the whole tab when none stays, else as a new tab.
  * @param {Space[]} all
  * @param {Pane[]} panes
@@ -169,7 +170,14 @@ export const sortPlan = (all, panes, roots) => {
    * @returns {SortTarget}
    */
   const targetOf = (cwd, source) => {
-    const fits = all.filter((s) => (s.machine ?? null) === (source.machine ?? null) && folders.has(s.id) && within(folders.get(s.id), cwd));
+    const root = roots[cwd];
+    const fits = all.filter(
+      (s) =>
+        (s.machine ?? null) === (source.machine ?? null) &&
+        folders.has(s.id) &&
+        within(folders.get(s.id), cwd) &&
+        (!root || within(root, folders.get(s.id))),
+    );
     if (!fits.length) {
       return { kind: "new-space", folder: roots[cwd] ?? cwd };
     }

@@ -134,6 +134,27 @@ test("sortPlan: no matching space means a new one at the repo root", () => {
   assert.deepEqual(plan([api], ps, { "/src/web/pkg": "/src/web" }), [[["y"], "new /src/web", true]]);
 });
 
+test("sortPlan: a repo gets its own space rather than the home one holding it", () => {
+  const home = space("h", "~", [tab("t1")]);
+  const ps = [pane("x", "t1", "/u"), pane("y", "t1", "/u/src/mdlive/cmd")];
+  assert.deepEqual(plan([home], ps, { "/u/src/mdlive/cmd": "/u/src/mdlive" }), [[["y"], "new /u/src/mdlive", false]]);
+});
+
+test("sortPlan: a folder outside any repo may still go to the home space", () => {
+  const home = space("h", "~", [tab("t1")]);
+  const api = space("a", "api", [tab("t2")]);
+  const ps = [pane("x", "t1", "/u"), pane("w", "t2", "/u/src/api"), pane("y", "t2", "/u/Downloads")];
+  assert.deepEqual(plan([home, api], ps, { "/u/src/api": "/u/src/api" }), [[["y"], "h", false]]);
+});
+
+test("sortPlan: a space in the repo, even below its root, holds the repo's panes", () => {
+  const home = space("h", "~", [tab("t1")]);
+  const pkg = space("p", "pkg", [tab("t2")]);
+  const ps = [pane("v", "t1", "/u"), pane("x", "t1", "/u/src/api/cmd"), pane("w", "t2", "/u/src/api/pkg")];
+  const roots = { "/u/src/api/cmd": "/u/src/api", "/u/src/api/pkg": "/u/src/api" };
+  assert.deepEqual(plan([home, pkg], ps, roots), [[["x"], "p", false]]);
+});
+
 test("sortPlan: spaces sharing a folder keep their panes", () => {
   const a = space("a", "api", [tab("t1")]);
   const b = space("b", "api", [tab("t2")]);
