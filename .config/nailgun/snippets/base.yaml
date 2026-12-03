@@ -5,6 +5,8 @@ prefix: ""
 suffix: "  "
 snippets:
   - trigger: now
+    aliases:
+      - nwo
     description: Current date
     text: '{date:short}'
   - trigger: dt
