@@ -646,23 +646,24 @@ __meetings_redacted() {
   awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^redacted:/ { found = 1; exit } END { exit !found }' "$1"
 }
 
-# Redacts the meeting file, see `_meetings_redact`; with `dry_run`, only prints the passages it would redact.
+# Redacts the meeting file, see `_meetings_redact`, showing the diff; with `dry_run`, only shows it.
 __meetings_redact_file() {
   local file="$1" dry_run="$2"
-  local model="${LOCAL_MODEL:-gemma3:12b}" passages chunk found count
-  passages="$(mktemp)"
+  local model="${LOCAL_MODEL:-gemma3:12b}" work chunk found count
+  work="$(mktemp -d)"
   _info "Checking $(basename "${file}") with ${model}..."
   while IFS= read -r -d '' chunk; do
     if ! found="$(__meetings_redact_chunk "${model}" "${chunk}")"; then
-      command rm -f "${passages}"
+      command rm -rf "${work}"
       return 1
     fi
-    printf '%s\n' "${found}" >> "${passages}"
+    printf '%s\n' "${found}" >> "${work}/passages"
   done < <(awk -v size="${__MEETINGS_REDACT_CHUNK}" \
     'BEGIN { RS = ""; ORS = "" } { if (length(chunk) + length($0) > size && chunk != "") { printf "%s%c", chunk, 0; chunk = "" } chunk = chunk $0 "\n\n" } END { if (chunk != "") printf "%s%c", chunk, 0 }' \
     "${file}")
   # Only the passages found word for word, a whole sentence long, so a short one does not redact every match.
-  count="$(FILE="${file}" PASSAGES="${passages}" DRY_RUN="${dry_run}" MODEL="${model}" perl -CSD -MJSON::PP -MEncode -e '
+  if ! count="$(FILE="${file}" PASSAGES="${work}/passages" OUT="${work}/redacted" MODEL="${model}" \
+    perl -CSD -MJSON::PP -MEncode -e '
     local $/;
     open my $in, "<:encoding(UTF-8)", $ENV{FILE} or die "$ENV{FILE}: $!";
     my $text = <$in>;
@@ -672,31 +673,28 @@ __meetings_redact_file() {
     my @passages = grep { length($_) >= 20 && index($text, $_) >= 0 && !$seen{$_}++ }
       map { s/^\s+|\s+$//gr } map { @{ decode_json(Encode::encode("UTF-8", $_))->{passages} // [] } }
       grep { /\S/ } split /\n/, <$list>;
-    for my $passage (@passages) {
-      if ($ENV{DRY_RUN}) {
-        print STDERR "  - $passage\n";
-      } else {
-        $text =~ s/\Q$passage\E/[REDACTED]/g;
-      }
-    }
-    unless ($ENV{DRY_RUN}) {
-      my $mark = sprintf "redacted: %s %s", scalar(localtime), $ENV{MODEL};
-      $text = $text =~ /\A---\n/ ? $text =~ s/\A---\n/---\n$mark\n/r : "---\n$mark\n---\n\n$text";
-      open my $out, ">:encoding(UTF-8)", $ENV{FILE} or die "$ENV{FILE}: $!";
-      print $out $text;
-      close $out;
-    }
+    $text =~ s/\Q$_\E/[REDACTED]/g for @passages;
+    my $mark = sprintf "redacted: %s %s", scalar(localtime), $ENV{MODEL};
+    $text = $text =~ /\A---\n/ ? $text =~ s/\A---\n/---\n$mark\n/r : "---\n$mark\n---\n\n$text";
+    open my $out, ">:encoding(UTF-8)", $ENV{OUT} or die "$ENV{OUT}: $!";
+    print $out $text;
+    close $out;
     print scalar @passages;
-  ')" || {
-    command rm -f "${passages}"
+  ')"; then
+    command rm -rf "${work}"
     return 1
-  }
-  command rm -f "${passages}"
+  fi
+  if [[ "${count}" -gt 0 ]]; then
+    git --no-pager diff --no-index --color --unified=0 -- "${file}" "${work}/redacted" | tail -n +5 || true
+  fi
   if [[ -n "${dry_run}" ]]; then
     _info "Would redact ${count} passage(s) of $(basename "${file}")."
   else
+    # `cat >` keeps the file's mode and links.
+    cat "${work}/redacted" > "${file}"
     _info "Redacted ${count} passage(s) of $(basename "${file}")."
   fi
+  command rm -rf "${work}"
 }
 
 # Prints the JSON `{"passages": [...]}` of the personal disclosures the local `model` finds in `chunk`, on one line.
