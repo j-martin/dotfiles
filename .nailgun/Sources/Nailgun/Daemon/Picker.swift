@@ -40,6 +40,8 @@ struct PickerRequest {
   /// Identifies it, e.g. to `refresh` it only while it is still shown.
   let id = UUID()
   var placeholder: String
+  /// Text the query starts with, editable, e.g. the clipboard to remind about.
+  var query: String = ""
   /// Returns the rows matching the typed query.
   var rows: (String) -> [PickerRow]
   /// Called once the picker is closed, with the picked row and the query, or nil when cancelled.
@@ -298,7 +300,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     self.request = request
     closing = false
-    field.stringValue = ""
+    field.stringValue = request.query
     field.placeholderString = request.placeholder
     messageLabel.stringValue = request.message ?? ""
     messageLabel.isHidden = request.message == nil
@@ -307,6 +309,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     position()
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(field)
+    field.currentEditor()?.selectedRange = NSRange(location: (request.query as NSString).length, length: 0)
     update()
   }
 
