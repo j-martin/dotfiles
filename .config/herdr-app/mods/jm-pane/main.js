@@ -255,33 +255,40 @@ export default class Pane extends View {
   }
 
   /**
-   * The pane's folder; a click copies its full path and says so for a moment.
+   * The pill naming the pane's folder, kept whole before the summary; a click copies its full path and says so for a
+   * moment.
    * @param {any} t theme
    * @param {string} pane
    * @param {string} cwd
    */
   folderLabel(t, pane, cwd) {
     const copied = this.copied === "cwd";
-    return div()
+    return h_flex()
       .id(`ph-cwd-${pane}`)
-      .flex_shrink(1)
-      .min_w(0)
-      .px(4)
+      .flex_none()
+      .max_w(320)
+      .gap(4)
+      .px(6)
+      .h(18)
+      .items_center()
       .rounded(5)
-      .truncate()
-      .text_color(copied ? t.done : t.dim)
+      .bg(t.foreground + "14")
+      .font_medium()
+      .text_color(copied ? t.done : t.foreground)
       .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .hover((s) => s.bg(t.hover))
       .tooltip("Click to copy the folder path")
       .on_click((_e, cx) => {
         cx.stop_propagation();
         this.copyFor(cx, "cwd", cwd);
       })
-      .child(copied ? "Copied" : folder(cwd));
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(11).flex_none())
+      .child(div().truncate().child(copied ? "Copied" : folder(cwd)));
   }
 
   /**
-   * The pill naming the pane's git branch; a click copies it and says so for a moment.
+   * The pill naming the pane's git branch, in the accent color and kept whole before the summary; a click copies it and
+   * says so for a moment.
    * @param {any} t theme
    * @param {string} pane
    * @param {string} branch
@@ -290,17 +297,18 @@ export default class Pane extends View {
     const copied = this.copied === "branch";
     return h_flex()
       .id(`ph-branch-${pane}`)
-      .flex_shrink(1)
-      .min_w(0)
+      .flex_none()
+      .max_w(280)
       .gap(4)
       .px(6)
       .h(18)
       .items_center()
       .rounded(5)
-      .text_size(11)
-      .text_color(copied ? t.done : t.muted)
+      .bg(t.accent + "26")
+      .font_medium()
+      .text_color(copied ? t.done : t.accent)
       .cursor_pointer()
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .hover((s) => s.bg(t.accent + "40"))
       .tooltip("Click to copy the branch name")
       .on_click((_e, cx) => {
         cx.stop_propagation();
