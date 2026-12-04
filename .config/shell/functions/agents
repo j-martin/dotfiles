@@ -599,3 +599,116 @@ _agent_claude_resume() {
   id="$(cut -f 6 <<< "${session}")"
   (cd "${cwd}" && \claude --resume "${id}")
 }
+
+# Folder of the meeting notes and transcripts redacted by `_meetings_redact`.
+__MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
+# Characters of a meeting file sent to the local model at once, cut at blank lines.
+__MEETINGS_REDACT_CHUNK=6000
+__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work. List the passages where someone discloses something
+personal: health (physical or mental), family or relationships, pregnancy, personal finances or compensation,
+religion, politics, sexuality, immigration status, home address or personal contact details, or private struggles.
+Work topics, opinions on work, and names alone are not personal disclosures.
+Copy each passage exactly as written in the text, character for character: a whole sentence or line, never a single
+word. Reply with JSON: {"passages": ["<exact passage>", ...]}, an empty list when there is none.'
+
+# Replaces the personal disclosures of the meeting notes and transcripts, found by the local Ollama model
+# `$LOCAL_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`. A redacted file gets
+# `redacted: <date> <model>` in its frontmatter and is skipped next time, unless `--force`. `--dry-run` prints the
+# passages without changing the files.
+_meetings_redact() {
+  local dry_run='' force='' file
+  local files=()
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run) dry_run=1 ;;
+      --force) force=1 ;;
+      *) files+=("$1") ;;
+    esac
+    shift
+  done
+  if [[ ${#files[@]} -eq 0 ]]; then
+    files=("${__MEETINGS_DIR}"/*.md)
+  fi
+  if ! ollama list > /dev/null 2>&1; then
+    _error 'Ollama is not running.'
+    return 1
+  fi
+  for file in "${files[@]}"; do
+    if [[ -z "${force}" ]] && __meetings_redacted "${file}"; then
+      continue
+    fi
+    __meetings_redact_file "${file}" "${dry_run}" || return 1
+  done
+}
+
+# Succeeds when the meeting file's frontmatter has `redacted:`.
+__meetings_redacted() {
+  awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^redacted:/ { found = 1; exit } END { exit !found }' "$1"
+}
+
+# Redacts the meeting file, see `_meetings_redact`; with `dry_run`, only prints the passages it would redact.
+__meetings_redact_file() {
+  local file="$1" dry_run="$2"
+  local model="${LOCAL_MODEL:-gemma3:12b}" passages chunk found count
+  passages="$(mktemp)"
+  _info "Checking $(basename "${file}") with ${model}..."
+  while IFS= read -r -d '' chunk; do
+    if ! found="$(__meetings_redact_chunk "${model}" "${chunk}")"; then
+      command rm -f "${passages}"
+      return 1
+    fi
+    printf '%s\n' "${found}" >> "${passages}"
+  done < <(awk -v size="${__MEETINGS_REDACT_CHUNK}" \
+    'BEGIN { RS = ""; ORS = "" } { if (length(chunk) + length($0) > size && chunk != "") { printf "%s%c", chunk, 0; chunk = "" } chunk = chunk $0 "\n\n" } END { if (chunk != "") printf "%s%c", chunk, 0 }' \
+    "${file}")
+  # Only the passages found word for word, a whole sentence long, so a short one does not redact every match.
+  count="$(FILE="${file}" PASSAGES="${passages}" DRY_RUN="${dry_run}" MODEL="${model}" perl -CSD -MJSON::PP -MEncode -e '
+    local $/;
+    open my $in, "<:encoding(UTF-8)", $ENV{FILE} or die "$ENV{FILE}: $!";
+    my $text = <$in>;
+    close $in;
+    open my $list, "<:encoding(UTF-8)", $ENV{PASSAGES} or die $!;
+    my %seen;
+    my @passages = grep { length($_) >= 20 && index($text, $_) >= 0 && !$seen{$_}++ }
+      map { s/^\s+|\s+$//gr } map { @{ decode_json(Encode::encode("UTF-8", $_))->{passages} // [] } }
+      grep { /\S/ } split /\n/, <$list>;
+    for my $passage (@passages) {
+      if ($ENV{DRY_RUN}) {
+        print STDERR "  - $passage\n";
+      } else {
+        $text =~ s/\Q$passage\E/[REDACTED]/g;
+      }
+    }
+    unless ($ENV{DRY_RUN}) {
+      my $mark = sprintf "redacted: %s %s", scalar(localtime), $ENV{MODEL};
+      $text = $text =~ /\A---\n/ ? $text =~ s/\A---\n/---\n$mark\n/r : "---\n$mark\n---\n\n$text";
+      open my $out, ">:encoding(UTF-8)", $ENV{FILE} or die "$ENV{FILE}: $!";
+      print $out $text;
+      close $out;
+    }
+    print scalar @passages;
+  ')" || {
+    command rm -f "${passages}"
+    return 1
+  }
+  command rm -f "${passages}"
+  if [[ -n "${dry_run}" ]]; then
+    _info "Would redact ${count} passage(s) of $(basename "${file}")."
+  else
+    _info "Redacted ${count} passage(s) of $(basename "${file}")."
+  fi
+}
+
+# Prints the JSON `{"passages": [...]}` of the personal disclosures the local `model` finds in `chunk`, on one line.
+__meetings_redact_chunk() {
+  local model="$1" chunk="$2" reply
+  if ! reply="$(jq --null-input --compact-output --arg model "${model}" --arg system "${__MEETINGS_REDACT_PROMPT}" \
+    --arg chunk "${chunk}" '{model: $model, stream: false, messages: [{role: "system", content: $system},
+      {role: "user", content: $chunk}], options: {temperature: 0, num_ctx: 8192},
+      format: {type: "object", properties: {passages: {type: "array", items: {type: "string"}}}, required: ["passages"]}}' \
+    | curl --silent --show-error --fail --max-time 600 --data @- http://localhost:11434/api/chat)"; then
+    _error "Ollama failed with ${model}."
+    return 1
+  fi
+  jq --compact-output '.message.content | fromjson' <<< "${reply}"
+}
