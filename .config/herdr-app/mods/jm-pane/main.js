@@ -4,8 +4,8 @@
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
 // A click on the program's name shows the process tree of its terminal (../jm-process-tree).
 // It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either. A warning
-// follows the branch while its repo has uncommitted changes, and the exit code of the shell's last command when it
-// failed, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label.
+// follows the branch while its repo has uncommitted changes, then the exit code of the shell's last command, green when
+// 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -457,7 +457,9 @@ export default class Pane extends View {
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
       .when(Boolean(p.branch) && this.dirty > 0, (el) =>
         el.child(this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`)))
-      .when(Boolean(exit) && exit !== "0", (el) => el.child(this.warning(t.ansi1 ?? "#ef4444", `✗ ${exit}`, "Exit code of the last command")))
+      .when(Boolean(exit), (el) => el.child(exit === "0"
+        ? this.warning(t.done, "✓ 0", "Exit code of the last command")
+        : this.warning(t.ansi1 ?? "#ef4444", `✗ ${exit}`, "Exit code of the last command")))
       .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
