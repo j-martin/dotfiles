@@ -602,20 +602,20 @@ _agent_claude_resume() {
 
 # Folder of the meeting notes and transcripts redacted by `_meetings_redact`.
 __MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
-# Characters of a meeting file sent to the local model at once, cut at blank lines.
-__MEETINGS_REDACT_CHUNK=6000
-__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work. List the passages where someone discloses something
-personal: health (physical or mental), family or relationships, pregnancy, personal finances or compensation,
-religion, politics, sexuality, immigration status, home address or personal contact details, or private struggles.
-Work topics, opinions on work, and names alone are not personal disclosures.
-Copy each passage exactly as written in the text, character for character: a whole sentence or line, never a single
-word. List each passage once. Reply with JSON: {"passages": ["<exact passage>", ...]}, an empty list when there is
-none.'
+# Ollama model of `_meetings_redact`: a mixture of experts, about as fast as `gemma3:12b` but loops less.
+__MEETINGS_REDACT_MODEL="${MEETINGS_REDACT_MODEL:-${LOCAL_AGENT_MODEL:-qwen3-coder:30b}}"
+# Characters of a meeting file sent to the model at once, cut between lines.
+__MEETINGS_REDACT_CHUNK=3000
+__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, each line prefixed with its number. List the lines
+where someone discloses something personal: health (physical or mental), family or relationships, pregnancy,
+personal finances or compensation, religion, politics, sexuality, immigration status, home address or personal
+contact details, or private struggles. Work topics, opinions on work, and names alone are not personal disclosures.
+Reply with JSON: {"lines": [<line number>, ...]}, each number once, an empty list when there is none.'
 
-# Replaces the personal disclosures of the meeting notes and transcripts, found by the local Ollama model
-# `$LOCAL_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest first, showing each diff. A redacted file
-# gets `redacted: <date> <model>` in its frontmatter and is skipped next time, unless `--force`. `--dry-run` only
-# shows the diffs.
+# Replaces the lines of the meeting notes and transcripts disclosing something personal, found by the Ollama model
+# `__MEETINGS_REDACT_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest
+# first, showing each diff. A redacted file gets `redacted: <date> <model>` in its frontmatter and is skipped next
+# time, unless `--force`. `--dry-run` only shows the diffs.
 _meetings_redact() {
   local dry_run='' force='' file
   local files=()
@@ -650,40 +650,50 @@ __meetings_redacted() {
   awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^redacted:/ { found = 1; exit } END { exit !found }' "$1"
 }
 
+# Prints the meeting file's lines with their number, `<number>: <line>`, in chunks of about `__MEETINGS_REDACT_CHUNK`
+# characters ending with a NUL, without the frontmatter and the blank lines.
+__meetings_redact_chunks() {
+  SIZE="${__MEETINGS_REDACT_CHUNK}" perl -CSD -ne '
+    BEGIN { our ($chunk, $front) = ("", 0) }
+    $front = 1 if $. == 1 && /^---$/;
+    if ($front) { $front = 0 if $. > 1 && /^---$/; next }
+    next unless /\S/;
+    my $line = "$.: $_";
+    if ($chunk ne "" && length($chunk) + length($line) > $ENV{SIZE}) { print "$chunk\0"; $chunk = "" }
+    $chunk .= $line;
+    END { print "$chunk\0" if $chunk ne "" }
+  ' "$1"
+}
+
 # Redacts the meeting file, see `_meetings_redact`, showing the diff; with `dry_run`, only shows it.
 __meetings_redact_file() {
   local file="$1" dry_run="$2"
-  local model="${LOCAL_MODEL:-gemma3:12b}" work chunk found count
+  local model="${__MEETINGS_REDACT_MODEL}" work chunk count
   work="$(mktemp -d)"
   _info "Checking $(basename "${file}") with ${model}..."
   while IFS= read -r -d '' chunk; do
-    if ! found="$(__meetings_redact_chunk "${model}" "${chunk}")"; then
+    if ! __meetings_redact_chunk "${model}" "${chunk}" >> "${work}/lines"; then
       command rm -rf "${work}"
       return 1
     fi
-    printf '%s\n' "${found}" >> "${work}/passages"
-  done < <(awk -v size="${__MEETINGS_REDACT_CHUNK}" \
-    'BEGIN { RS = ""; ORS = "" } { if (length(chunk) + length($0) > size && chunk != "") { printf "%s%c", chunk, 0; chunk = "" } chunk = chunk $0 "\n\n" } END { if (chunk != "") printf "%s%c", chunk, 0 }' \
-    "${file}")
-  # Only the passages found word for word, a whole sentence long, so a short one does not redact every match.
-  if ! count="$(FILE="${file}" PASSAGES="${work}/passages" OUT="${work}/redacted" MODEL="${model}" \
-    perl -CSD -MJSON::PP -MEncode -e '
-    local $/;
+  done < <(__meetings_redact_chunks "${file}")
+  # A redacted line keeps its markdown prefix, e.g. `- `, so the notes keep their shape.
+  if ! count="$(FILE="${file}" LINES="${work}/lines" OUT="${work}/redacted" MODEL="${model}" perl -CSD -e '
     open my $in, "<:encoding(UTF-8)", $ENV{FILE} or die "$ENV{FILE}: $!";
-    my $text = <$in>;
+    my @text = <$in>;
     close $in;
-    open my $list, "<:encoding(UTF-8)", $ENV{PASSAGES} or die $!;
-    my %seen;
-    my @passages = grep { length($_) >= 20 && index($text, $_) >= 0 && !$seen{$_}++ }
-      map { s/^\s+|\s+$//gr } map { @{ decode_json(Encode::encode("UTF-8", $_))->{passages} // [] } }
-      grep { /\S/ } split /\n/, <$list>;
-    $text =~ s/\Q$_\E/[REDACTED]/g for @passages;
-    my $mark = sprintf "redacted: %s %s", scalar(localtime), $ENV{MODEL};
-    $text = $text =~ /\A---\n/ ? $text =~ s/\A---\n/---\n$mark\n/r : "---\n$mark\n---\n\n$text";
+    open my $list, "<", $ENV{LINES} or die $!;
+    my %redact = map { $_ => 1 } grep { $_ >= 1 && $_ <= @text && $text[$_ - 1] =~ /\S/ && $text[$_ - 1] ne "---\n" }
+      map { /(\d+)/g } <$list>;
+    for my $number (keys %redact) {
+      $text[$number - 1] =~ s/^(\s*(?:[-*>#]+\s+)*).*?(\r?\n?)$/$1\[REDACTED\]$2/s;
+    }
+    my $mark = sprintf "redacted: %s %s\n", scalar(localtime), $ENV{MODEL};
+    if (@text && $text[0] eq "---\n") { splice @text, 1, 0, $mark } else { unshift @text, "---\n", $mark, "---\n", "\n" }
     open my $out, ">:encoding(UTF-8)", $ENV{OUT} or die "$ENV{OUT}: $!";
-    print $out $text;
+    print $out @text;
     close $out;
-    print scalar @passages;
+    print scalar keys %redact;
   ')"; then
     command rm -rf "${work}"
     return 1
@@ -692,30 +702,26 @@ __meetings_redact_file() {
     git --no-pager diff --no-index --color --unified=0 -- "${file}" "${work}/redacted" | tail -n +5 || true
   fi
   if [[ -n "${dry_run}" ]]; then
-    _info "Would redact ${count} passage(s) of $(basename "${file}")."
+    _info "Would redact ${count} line(s) of $(basename "${file}")."
   else
     # `cat >` keeps the file's mode and links.
     cat "${work}/redacted" > "${file}"
-    _info "Redacted ${count} passage(s) of $(basename "${file}")."
+    _info "Redacted ${count} line(s) of $(basename "${file}")."
   fi
   command rm -rf "${work}"
 }
 
-# Prints the JSON `{"passages": [...]}` of the personal disclosures the local `model` finds in `chunk`, on one line,
-# each once.
+# Prints the numbers of the lines of `chunk` disclosing something personal according to `model`, one per line. A
+# little randomness and a repeat penalty keep it from looping on a number; a reply cut anyway keeps its whole numbers.
 __meetings_redact_chunk() {
   local model="$1" chunk="$2" reply
   if ! reply="$(jq --null-input --compact-output --arg model "${model}" --arg system "${__MEETINGS_REDACT_PROMPT}" \
     --arg chunk "${chunk}" '{model: $model, stream: false, messages: [{role: "system", content: $system},
-      {role: "user", content: $chunk}], options: {temperature: 0, num_ctx: 8192, num_predict: 2048},
-      format: {type: "object", properties: {passages: {type: "array", items: {type: "string"}}}, required: ["passages"]}}' \
+      {role: "user", content: $chunk}], options: {temperature: 0.2, repeat_penalty: 1.1, num_ctx: 8192, num_predict: 512},
+      format: {type: "object", properties: {lines: {type: "array", items: {type: "integer"}}}, required: ["lines"]}}' \
     | curl --silent --show-error --fail --max-time 600 --data @- http://localhost:11434/api/chat)"; then
     _error "Ollama failed with ${model}."
     return 1
   fi
-  # The model may repeat a passage until its reply is cut: keep the passages complete before the cut, once each.
-  jq --compact-output '.message.content as $content
-    | {passages: (($content | try (fromjson | .passages) catch null)
-      // [$content | scan("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*[,\\]]") | .[0] | "\"\(.)\"" | fromjson]
-      | unique)}' <<< "${reply}"
+  jq --raw-output '.message.content | [scan("[0-9]+(?=\\s*[,\\]])")] | unique | .[]' <<< "${reply}"
 }
