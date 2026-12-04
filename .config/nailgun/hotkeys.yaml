@@ -273,27 +273,9 @@ modes:
         action: display.brightness
         args: [0.8]
         description: Set brightness to 80%
-      - key: c
-        action: usb.officeAutomation
-        args: [coffee, "on"]
-        description: Turn coffee machine on
-      - key: d
-        action: usb.officeAutomation
-        args: [desk, "on"]
-        description: Turn desk on
-      - key: f
-        action: usb.officeAutomation
-        args: [desk, "off"]
-        description: Turn desk off
       - key: w
-        action: usb.officeAutomation
-        args: [office_call, "on"]
-        description: Office call on
-      - key: w
-        shift: true
-        action: usb.officeAutomation
-        args: [office_call, "off"]
-        description: Office call off
+        action: home.pick
+        description: Home automation - Pick a scene
       - key: h
         action: audio.current
         description: Current song
@@ -301,14 +283,6 @@ modes:
         action: audio.changeVolume
         args: [-5]
         description: Decrease the volume by 5%
-      - key: l
-        action: usb.officeAutomation
-        args: [office_light, "on"]
-        description: Turn office light on
-      - key: n
-        action: usb.officeAutomation
-        args: [office_light, "off"]
-        description: Turn office light off
       - key: j
         action: audio.next
         description: Next song
