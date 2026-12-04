@@ -2,13 +2,14 @@
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "jm-pane" } } } }
 // Each header shows its pane's number in the tab; keys.json binds
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
+// A click on the program's name shows the process tree of its terminal (../jm-process-tree).
 // It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either. A warning
 // follows the branch while its repo has uncommitted changes, and the exit code of the shell's last command when it
 // failed, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, exec, hc, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
+import { agents, exec, hc, openOverlay, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -235,6 +236,33 @@ export default class Pane extends View {
   }
 
   /**
+   * The program's name; a click shows the process tree of the pane's terminal (`jm-process-tree`).
+   * @param {any} t theme
+   * @param {any} p the pane
+   * @param {string} name
+   */
+  programName(t, p, name) {
+    return div()
+      .id(`ph-name-${p.pane}`)
+      .flex_none()
+      .truncate()
+      .max_w(260)
+      .px(4)
+      .rounded(5)
+      .font_medium()
+      .text_color(t.foreground)
+      .when(Boolean(p.terminal), (el) => el
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .tooltip("Click to show the process tree")
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openOverlay({ mod: "jm-process-tree", kind: "dialog", width: 760, height: 420, props: { terminal: p.terminal, name } });
+        }))
+      .child(name);
+  }
+
+  /**
    * A small warning pill, e.g. the uncommitted changes or a failed exit code.
    * @param {string} color
    * @param {string} text
@@ -423,7 +451,7 @@ export default class Pane extends View {
       .child(div().flex_none().text_color(p.focused ? t.accent : t.dim).font_semibold().child(`⌥${this.number(pane)}`))
       .when(Boolean(badge), (el) => el.child(badge))
       .when(Boolean(pic), (el) => el.child(pic))
-      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(name))
+      .child(this.programName(t, p, name))
       .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
       .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
