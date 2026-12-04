@@ -284,7 +284,8 @@ export default class Pane extends View {
       .id(`ph-exit-${props()?.pane}`)
       .flex_none()
       .px(6)
-      .h(24)
+      .h(18)
+      .text_size(11)
       .flex()
       .items_center()
       .rounded(5)
@@ -310,7 +311,7 @@ export default class Pane extends View {
    * @param {string} tooltip
    */
   warning(color, text, tooltip) {
-    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(24).flex().items_center().rounded(5)
+    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(18).text_size(11).flex().items_center().rounded(5)
       .bg(color + "26").font_semibold().text_color(color).tooltip(tooltip).child(text);
   }
 
@@ -411,7 +412,8 @@ export default class Pane extends View {
       .max_w(320)
       .gap(4)
       .px(6)
-      .h(24)
+      .h(18)
+      .text_size(12)
       .items_center()
       .rounded(5)
       .bg(t.foreground + "14")
@@ -424,7 +426,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "cwd", cwd);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(13).flex_none())
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(11).flex_none())
       .child(div().truncate().child(copied ? "Copied" : folder(cwd)));
   }
 
@@ -443,7 +445,8 @@ export default class Pane extends View {
       .max_w(280)
       .gap(4)
       .px(6)
-      .h(24)
+      .h(18)
+      .text_size(12)
       .items_center()
       .rounded(5)
       .bg(t.accent + "26")
@@ -456,7 +459,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "branch", branch);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(13).flex_none())
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
       .child(div().truncate().child(copied ? "Copied" : branch));
   }
 
