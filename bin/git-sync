@@ -12,6 +12,8 @@ set -o pipefail
 
 _LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-gemma3:12b}"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
+# A local model stuck loading or generating would otherwise hang the sync.
+_LEAK_OLLAMA_TIMEOUT='3m'
 
 # Why the sync failed, repeated in a red banner as the last thing on screen, below the long diffs.
 _FAILURE=''
@@ -149,7 +151,7 @@ _leak_run() {
   local prompt
   prompt="$(_leak_prompt)"
   case "$reviewer" in
-    ollama) ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff" ;;
+    ollama) timeout "$_LEAK_OLLAMA_TIMEOUT" ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff" ;;
     claude) command claude -p "$prompt" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text <<< "$diff" ;;
     *) command copilot -p "$prompt" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions <<< "$diff" ;;
   esac
@@ -163,11 +165,19 @@ _leak_diff() {
 # Returns 1 and prints the findings when leaks are found, exits when the check cannot run.
 _leak_check_with() {
   local reviewer="$1" name="$2" diff="$3"
-  local result findings
+  local result findings status
 
   echo "Checking diff for secrets and machine specific paths with $name..."
-  if ! result="$(_leak_run "$reviewer" "$diff")"; then
-    _fail "Leak check failed to run ($name)."
+  if result="$(_leak_run "$reviewer" "$diff")"; then
+    status=0
+  else
+    status=$?
+  fi
+  if [[ "$status" -eq 124 ]]; then
+    _fail "Leak check timed out after ${_LEAK_OLLAMA_TIMEOUT} ($name)."
+  fi
+  if [[ "$status" -ne 0 ]]; then
+    _fail "Leak check failed to run ($name), exit status ${status}."
   fi
   if ! findings="$(_leak_findings "$result")"; then
     _fail "Leak check returned invalid output ($name): $result"
@@ -198,9 +208,19 @@ _leak_check_gitleaks() {
   echo 'No leaks found (gitleaks).'
 }
 
-# gitleaks first, fast and deterministic, its findings bypassed only when confirmed, then the LLM checks picked: the
-# local model, the $AGENT, both (the $AGENT double checks when the local model found nothing, with the same prompt) or
-# none.
+# Asks whether to bypass the findings of the leak check `name`, shown above, exiting unless confirmed. Test fixtures of
+# secret scanners are fake secrets the checks cannot tell apart.
+_bypass_or_exit() {
+  local name="$1"
+  if ! gum confirm --default=false "Bypass the findings of ${name}, e.g. fake secrets of tests, and continue?"; then
+    exit 1
+  fi
+  _FAILURE=''
+  echo "Bypassed the findings of ${name}."
+}
+
+# gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the $AGENT, both (the $AGENT
+# double checks the local model, with the same prompt) or none. Findings are bypassed only when confirmed.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
   local diff choice
@@ -209,12 +229,7 @@ _check_leaks() {
   diff="$(_leak_diff)"
 
   if ! _leak_check_gitleaks "$diff"; then
-    # Test fixtures of secret scanners are fake secrets gitleaks cannot tell apart.
-    if ! gum confirm --default=false 'Bypass the gitleaks findings, e.g. fake secrets of tests, and continue?'; then
-      exit 1
-    fi
-    _FAILURE=''
-    echo 'Bypassed the gitleaks findings.'
+    _bypass_or_exit gitleaks
   fi
   choice="$(gum choose --header 'LLM leak checks to run:' \
     "$local_model + $remote" "$remote" "$local_model" 'Skip')" || _fail 'No LLM leak check picked.'
@@ -222,10 +237,10 @@ _check_leaks() {
     echo 'Skipped the LLM leak checks.'
   fi
   if [[ "$choice" == "$local_model"* ]] && ! _leak_check_with ollama "$local_model" "$diff"; then
-    exit 1
+    _bypass_or_exit "$local_model"
   fi
   if [[ "$choice" == *"$remote" ]] && ! _leak_check_with "$agent" "$remote" "$diff"; then
-    exit 1
+    _bypass_or_exit "$remote"
   fi
   echo
 }
