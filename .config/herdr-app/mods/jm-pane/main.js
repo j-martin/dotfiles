@@ -5,7 +5,8 @@
 // A click on the program's name shows the process tree of its terminal (../jm-process-tree).
 // It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either. A warning
 // follows the branch while its repo has uncommitted changes, then the exit code of the shell's last command, green when
-// 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label.
+// 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label; a click on it copies
+// that command, from its `jm.last-command` label.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -163,6 +164,7 @@ export default class Pane extends View {
     this.dirty = 0;
     this.checking = false;
     this.exit = null;
+    this.lastCommand = "";
     this.reading = false;
     this.refreshDirty(cx);
     this.refreshExit(cx);
@@ -211,8 +213,8 @@ export default class Pane extends View {
   }
 
   /**
-   * Reads the exit code of the shell's last command from the terminal's `jm.exit` label, which `terminals()` lacks,
-   * redrawing when it changes.
+   * Reads the shell's last command and its exit code from the terminal's `jm.last-command` and `jm.exit` labels, which
+   * `terminals()` lacks, redrawing when they change.
    * @param {any} cx
    */
   refreshExit(cx) {
@@ -221,15 +223,21 @@ export default class Pane extends View {
     this.reading = true;
     cx.spawn(async (cx) => {
       let exit = null;
+      let command = "";
       try {
         const r = await hc(["get", terminal, "--json"]);
-        if (r.code === 0) exit = JSON.parse(r.stdout).labels?.["jm.exit"] || null;
+        if (r.code === 0) {
+          const labels = JSON.parse(r.stdout).labels ?? {};
+          exit = labels["jm.exit"] || null;
+          command = labels["jm.last-command"] ?? "";
+        }
       } catch {
         // No exit code shown then.
       }
       this.reading = false;
-      if (exit !== this.exit) {
+      if (exit !== this.exit || command !== this.lastCommand) {
         this.exit = exit;
+        this.lastCommand = command;
         cx.notify();
       }
     });
@@ -260,6 +268,39 @@ export default class Pane extends View {
           openOverlay({ mod: "jm-process-tree", kind: "popup", at: "pointer", width: 600, height: 320, props: { terminal: p.terminal, name } });
         }))
       .child(name);
+  }
+
+  /**
+   * The pill of the exit code of the shell's last command, green when 0, else red; a click copies that command and says
+   * so for a moment.
+   * @param {any} t theme
+   * @param {string} exit
+   */
+  exitBadge(t, exit) {
+    const copied = this.copied === "command";
+    const color = exit === "0" ? t.done : t.ansi1 ?? "#ef4444";
+    const command = this.lastCommand;
+    return div()
+      .id(`ph-exit-${props()?.pane}`)
+      .flex_none()
+      .px(6)
+      .h(24)
+      .flex()
+      .items_center()
+      .rounded(5)
+      .bg(color + "26")
+      .font_semibold()
+      .text_color(color)
+      .when(Boolean(command), (el) => el
+        .cursor_pointer()
+        .hover((s) => s.bg(color + "40"))
+        .tooltip(`Exit code of: ${command}\nClick to copy the command`)
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.copyFor(cx, "command", command);
+        }))
+      .when(!command, (el) => el.tooltip("Exit code of the last command"))
+      .child(copied ? "Copied" : exit === "0" ? "✓ 0" : `✗ ${exit}`);
   }
 
   /**
@@ -457,9 +498,7 @@ export default class Pane extends View {
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
       .when(Boolean(p.branch) && this.dirty > 0, (el) =>
         el.child(this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`)))
-      .when(Boolean(exit), (el) => el.child(exit === "0"
-        ? this.warning(t.done, "✓ 0", "Exit code of the last command")
-        : this.warning(t.ansi1 ?? "#ef4444", `✗ ${exit}`, "Exit code of the last command")))
+      .when(Boolean(exit), (el) => el.child(this.exitBadge(t, exit)))
       .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
