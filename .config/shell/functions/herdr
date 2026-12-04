@@ -34,11 +34,16 @@ _herdr_in_app() {
   [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app > /dev/null 2>&1
 }
 
-# Drops the git branch from the prompt inside Herdr, whose pane header shows it and copies it on click.
+# Drops the folder and the git branch from the prompt inside Herdr, whose pane header shows them and copies them on
+# click.
 _herdr_prompt() {
   if _herdr_in_app; then
     # shellcheck disable=SC2016 # the literal text of the prompt, not a command to run
     PROMPT="${PROMPT//'$(git_prompt_info)'/}"
+    PROMPT="${PROMPT//'%c'/}"
+    # The spaces that kept the folder apart from the arrow and the branch.
+    PROMPT="${PROMPT/') '/)}"
+    PROMPT="${PROMPT% }"
   fi
 }
 
