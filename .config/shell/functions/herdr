@@ -44,17 +44,20 @@ _herdr_space_for_folder() {
 }
 
 # Prints the id and name, tab separated, of the Herdr space opened on the folder or else on its closest parent,
-# nothing without one.
+# nothing without one. In a git repo, the parent must be in the repo, so the space of `~` does not take every repo.
 _herdr_space_containing() {
   local folder="$1"
-  herdr-app ls | jq --raw-output --arg folder "${folder}" '
-    [.spaces[] | select(.folder as $space | $space != null and ($space == $folder or ($folder | startswith($space + "/"))))]
+  local root
+  root="$(git -C "${folder}" rev-parse --show-toplevel 2> /dev/null)" || root='/'
+  herdr-app ls | jq --raw-output --arg folder "${folder}" --arg root "${root%/}" '
+    def within($parent): . == $parent or startswith($parent + "/");
+    [.spaces[] | select(.folder as $space | $space != null and ($folder | within($space)) and ($space | within($root)))]
     | max_by(.folder | length) // empty
     | [.id, .name] | @tsv'
 }
 
 # Runs the command in the folder, the current one by default, in a new tab of the Herdr space opened on the folder or
-# on its closest parent, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
+# on its closest parent within its repo, else in a new space, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
 # interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
 # command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
 # under ~/src, then an agent or zsh, with fzf, unless `$AGENT` names the agent; a single argument neither a folder nor a command, without `/`, is the
