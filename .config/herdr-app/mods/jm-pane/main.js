@@ -257,7 +257,7 @@ export default class Pane extends View {
         .tooltip("Click to show the process tree")
         .on_click((_e, cx) => {
           cx.stop_propagation();
-          openOverlay({ mod: "jm-process-tree", kind: "dialog", width: 760, height: 420, props: { terminal: p.terminal, name } });
+          openOverlay({ mod: "jm-process-tree", kind: "popup", at: "pointer", width: 600, height: 320, props: { terminal: p.terminal, name } });
         }))
       .child(name);
   }

@@ -1,1 +1,1 @@
-{ "place": "none", "title": "Process tree of a pane", "overlay": { "kind": "dialog", "width": 760, "height": 420 } }
+{ "place": "none", "title": "Process tree of a pane", "overlay": { "kind": "popup", "width": 600, "height": 320 } }
