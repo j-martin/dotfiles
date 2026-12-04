@@ -166,13 +166,25 @@ __home_todo_task() {
 
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type then the task:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
-# installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
-# (synchronous, `synchronous: true`), writes it, then prints it and its path, to open it from the terminal. It is not
-# committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `dat`
-# (`_home_todo_agent`) starts the dotfiles agent on the tasks.
+# installed) unless given as arguments, writes it, then prints it and its path, to open it from the terminal. The task
+# is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the user. It is not committed:
+# `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `dat` (`_home_todo_agent`) starts
+# the dotfiles agent on the tasks.
 _home_todo_add() {
+  __home_todo_add false "$@"
+}
+
+# Like `_home_todo_add`, for a synchronous task, `synchronous: true`, which involves the user: testing on the machine,
+# decisions, hardware, ...
+_home_todo_add_sync() {
+  __home_todo_add true "$@"
+}
+
+__home_todo_add() {
+  local synchronous="$1"
+  shift
   local task="$*"
-  local type file slug mode synchronous=false
+  local type file slug
   type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
@@ -192,15 +204,6 @@ _home_todo_add() {
   if [[ -z "${task}" ]]; then
     _error 'No task given'
     return 1
-  fi
-  mode="$(printf '%s\n' 'async: an agent can do it alone' 'synchronous: involves me' \
-    | __fzf --no-sort --prompt 'Mode> ')"
-  if [[ -z "${mode}" ]]; then
-    _error 'No mode picked'
-    return 1
-  fi
-  if [[ "${mode}" == synchronous* ]]; then
-    synchronous=true
   fi
   slug="$(__home_todo_slug "${task}")"
   file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
