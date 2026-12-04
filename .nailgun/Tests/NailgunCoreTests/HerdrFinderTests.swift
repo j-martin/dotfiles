@@ -272,6 +272,13 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(agents.map(\.address) == ["t1", "t3"])
   }
 
+  @Test func aPromptIsBlankWhenOnlyItsReferenceWasTyped() {
+    #expect(HerdrFinder.isBlank(prompt: "  ", reference: ""))
+    #expect(HerdrFinder.isBlank(prompt: "@a.go#L2 ", reference: "@a.go#L2 "))
+    #expect(!HerdrFinder.isBlank(prompt: "@a.go#L2 fix it", reference: "@a.go#L2 "))
+    #expect(!HerdrFinder.isBlank(prompt: "fix it", reference: ""))
+  }
+
   @Test func rebaseSwapsTheLeadingReferenceAndKeepsTheTypedPrompt() {
     #expect(
       HerdrFinder.rebase(prompt: "@a.go#L2 fix it", reference: "@a.go#L2", replacement: "@/src/a.go#L2")
