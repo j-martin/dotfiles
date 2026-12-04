@@ -134,15 +134,3 @@ jobs: []
 #    at: "07:00"
 #    days: [mon, tue, wed, thu, fri]
 #    command: mise run --cd ~ sync
-
-# Home Assistant scenes of the home automation picker (hyper mode + w, `home.pick`), `<name>_<command>` being the
-# scene id, e.g. `scene.desk_off`. Turning `desk` off also sleeps the Mac, `office_call` pauses the music or restores
-# the volume.
-homeAutomationScenes:
-  - {name: coffee, command: "on"}
-  - {name: desk, command: "on"}
-  - {name: desk, command: "off"}
-  - {name: office_call, command: "on"}
-  - {name: office_call, command: "off"}
-  - {name: office_light, command: "on"}
-  - {name: office_light, command: "off"}

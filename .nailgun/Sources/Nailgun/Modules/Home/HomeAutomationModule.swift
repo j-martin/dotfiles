@@ -3,11 +3,14 @@ import IOKit.pwr_mgt
 import NailgunCore
 
 /// Home automation: turns on Home Assistant scenes, e.g. the desk or the office light, with their side effects, one
-/// at a time (`home.automation`) or picked from `homeAutomationScenes` in `nailgun.yaml` (`home.pick`).
+/// at a time (`home.automation`) or picked from the scenes Home Assistant has (`home.pick`).
 final class HomeAutomationModule: Module {
   static let name = "home"
 
   private let context: ModuleContext
+  private let queue = DispatchQueue(label: "nailgun.home")
+  /// The scenes Home Assistant answered last, shown when it cannot be reached and naming the scenes' alerts.
+  private var known: [HomeAutomation.Scene] = []
 
   required init(context: ModuleContext) {
     self.context = context
@@ -15,24 +18,42 @@ final class HomeAutomationModule: Module {
 
   func start() {
     context.automation.register("home.automation") { [weak self] arguments in
-      guard arguments.count >= 2 else {
+      guard !arguments.isEmpty else {
         return
       }
-      self?.run(HomeAutomation.Scene(name: arguments[0].string, command: arguments[1].string))
+      self?.run(id: arguments.map(\.string).joined(separator: "_"))
     }
     context.automation.register("home.pick") { [weak self] _ in self?.pick() }
   }
 
-  private var scenes: [HomeAutomation.Scene] {
-    return context.settings.value("homeAutomationScenes", as: [HomeAutomation.Scene].self)
-      ?? HomeAutomation.defaultScenes
+  /// Fetches the scenes of Home Assistant, then shows a picker of them, turning on the chosen one. Shows the scenes
+  /// fetched last when it cannot be reached.
+  private func pick() {
+    queue.async { [weak self] in
+      let result = Result { try HomeAssistant.scenes() }
+      DispatchQueue.main.async {
+        guard let self else {
+          return
+        }
+        switch result {
+        case .success(let scenes):
+          self.known = scenes
+          self.show(scenes, message: nil)
+        case .failure(let error):
+          self.context.log("Could not list the Home Assistant scenes: \(error)", level: "error", logger: Self.name)
+          if self.known.isEmpty {
+            Alert.show("🏠 Could not list the Home Assistant scenes, see logs", seconds: 4)
+          } else {
+            self.show(self.known, message: "Home Assistant did not answer, showing the scenes it had")
+          }
+        }
+      }
+    }
   }
 
-  /// Shows a picker of the scenes, turning on the chosen one.
-  private func pick() {
-    let scenes = scenes
+  private func show(_ scenes: [HomeAutomation.Scene], message: String?) {
     let rows = scenes.enumerated().map { index, scene in
-      PickerRow(text: "🏠 " + scene.title, subText: "scene.\(scene.name)_\(scene.command)", id: index)
+      PickerRow(text: "🏠 " + scene.name, subText: "scene." + scene.id, id: index)
     }
     Picker.shared.show(
       PickerRequest(
@@ -41,37 +62,37 @@ final class HomeAutomationModule: Module {
         },
         onChoose: { [weak self] row, _ in
           if let row {
-            self?.run(scenes[row.id])
+            self?.run(id: scenes[row.id].id)
           }
-        }))
+        },
+        message: message))
   }
 
-  /// Turns on the Home Assistant `scene`, e.g. `desk off`, doing its side effects: pausing music, the default volume
-  /// for a call that ends, and sleeping the Mac when the desk goes off.
-  private func run(_ scene: HomeAutomation.Scene) {
-    for effect in HomeAutomation.before(scene: scene.name, command: scene.command) {
+  /// Turns on the Home Assistant scene `id`, e.g. `desk_off`, doing its side effects: pausing music, the default
+  /// volume for a call that ends, and sleeping the Mac when the desk goes off.
+  private func run(id: String) {
+    for effect in HomeAutomation.before(id: id) {
       perform(effect)
     }
-    let after = HomeAutomation.after(scene: scene.name, command: scene.command)
+    let after = HomeAutomation.after(id: id)
     let log = context.log
-    let title = scene.title
-    let label = "\(scene.name) \(scene.command)"
+    let title = known.first { $0.id == id }?.name ?? HomeAutomation.title(id: id)
     DispatchQueue.global().async {
       var delays = HomeAutomation.retryDelays[...]
       while true {
         do {
-          try HomeAssistantScene.turnOn([scene.name, scene.command])
-          log("Scene \(label) turned on", "info", Self.name)
+          try HomeAssistant.turnOn(scene: id)
+          log("Scene \(id) turned on", "info", Self.name)
           DispatchQueue.main.async { Alert.show("🏠 " + title) }
           break
         } catch {
           let code = (error as NSError).domain == NSURLErrorDomain ? (error as NSError).code : 0
           if HomeAutomation.isTransient(urlErrorCode: code), let delay = delays.popFirst() {
-            log("Scene \(label) failed, retrying in \(Int(delay))s: \(error)", "info", Self.name)
+            log("Scene \(id) failed, retrying in \(Int(delay))s: \(error)", "info", Self.name)
             Thread.sleep(forTimeInterval: delay)
             continue
           }
-          log("Scene \(label) failed: \(error)", "error", Self.name)
+          log("Scene \(id) failed: \(error)", "error", Self.name)
           DispatchQueue.main.async { Alert.show("🏠 \(title) failed, see logs", seconds: 4) }
           break
         }
