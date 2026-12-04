@@ -89,7 +89,12 @@ final class MediaController {
   }
 
   /// Shows an alert, then pauses everything playing, or resumes what the last pause paused when nothing was playing.
+  /// Resumes Music at once when it was the only one paused and nothing plays, as pausing first takes seconds.
   func toggle() {
+    if MediaPlayback.resumesMusicAtOnce(lastPaused: lastPaused, state: playersState) {
+      resume(.music, current: nil)
+      return
+    }
     showStatus("Pausing...")
     pauseAll { [weak self] paused, current in
       guard let self, paused.isEmpty else {
