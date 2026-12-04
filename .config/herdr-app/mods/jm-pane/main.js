@@ -104,7 +104,8 @@ function syncFrame() {
 const SPLITS = { "split-right": "right", "split-down": "down" };
 
 /**
- * Splits the pane, or only unzooms it when zoomed so the split doesn't land in hidden panes.
+ * Splits the pane then gives every pane of its tab the same size (jm-pane-balance), or only unzooms it when zoomed so
+ * the split doesn't land in hidden panes.
  * @param {string} pane
  * @param {"right" | "down"} direction
  */
@@ -112,6 +113,7 @@ function split(pane, direction) {
   const p = panes().find((x) => x.pane === pane);
   if (!p?.zoomed) {
     run("pane.split", { direction, pane });
+    run("mod.open", { name: "jm-pane-balance" });
     return;
   }
   run("pane.zoom", { pane });
@@ -322,7 +324,7 @@ export default class Pane extends View {
     return all.filter((p) => p.tab === tab).findIndex((p) => p.pane === pane) + 1;
   }
 
-  button(t, id, icon, command, args) {
+  button(t, id, icon, onClick) {
     return div()
       .id(id)
       .p(3)
@@ -331,7 +333,7 @@ export default class Pane extends View {
       .hover((s) => s.bg(t.hover).text_color(t.foreground))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        run(command, args);
+        onClick();
       })
       .child(svg(`mods/pane/${icon}.svg`).size(14));
   }
@@ -508,9 +510,9 @@ export default class Pane extends View {
       .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(this.hovered, el => el
-        .child(this.button(t, `ph-r-${pane}`, "split-right", "pane.split", { direction: "right", pane }))
-        .child(this.button(t, `ph-d-${pane}`, "split-down", "pane.split", { direction: "down", pane }))
-        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", "pane.close", { pane })));
+        .child(this.button(t, `ph-r-${pane}`, "split-right", () => split(pane, "right")))
+        .child(this.button(t, `ph-d-${pane}`, "split-down", () => split(pane, "down")))
+        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", () => run("pane.zoom", { pane })))
+        .child(this.button(t, `ph-x-${pane}`, "close", () => run("pane.close", { pane }))));
   }
 }
