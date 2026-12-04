@@ -102,15 +102,3 @@ final class UsbModule: Module {
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.kinesisRefreshDelay, execute: work)
   }
 }
-
-/// Turns on a Home Assistant scene, like `nailgun scene`, without exiting the process on failure.
-enum HomeAssistantScene {
-  /// Turns on the scene named by `parts` joined by `_`, blocking: call on a background queue.
-  static func turnOn(_ parts: [String]) throws {
-    let token = try Keyring.get(service: "system", account: "homeassistant")
-    try HTTP.request(
-      "POST", HomeAssistantCommand.url.appendingPathComponent("api/services/scene/turn_on"),
-      headers: ["Authorization": "Bearer \(token)"], json: ["entity_id": "scene." + parts.joined(separator: "_")],
-      timeout: 10)
-  }
-}

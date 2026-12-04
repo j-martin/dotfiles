@@ -5,9 +5,9 @@ import Testing
 
 @Suite struct HomeAutomationTests {
   @Test func callsTurnPausingMusicOnAndRestoreTheVolumeOff() {
-    #expect(HomeAutomation.before(scene: "office_call", command: "on") == [.pauseMusic])
-    #expect(HomeAutomation.before(scene: "office_call", command: "off") == [.setDefaultVolume])
-    #expect(HomeAutomation.before(scene: "desk", command: "on") == [])
+    #expect(HomeAutomation.before(id: "office_call_on") == [.pauseMusic])
+    #expect(HomeAutomation.before(id: "office_call_off") == [.setDefaultVolume])
+    #expect(HomeAutomation.before(id: "desk_on") == [])
   }
 
   @Test func retriesASceneWhileTheNetworkIsNotUpYet() {
@@ -17,23 +17,33 @@ import Testing
     #expect(HomeAutomation.retryDelays.reduce(0, +) <= 60)
   }
 
-  @Test func namesTheSceneForItsAlert() {
-    #expect(HomeAutomation.title(scene: "office_call", command: "on") == "Office call on")
+  @Test func namesASceneFromItsIdWhenItsNameIsUnknown() {
+    #expect(HomeAutomation.title(id: "office_call_on") == "Office call on")
   }
 
   @Test func turningTheDeskOffSleepsTheMac() {
-    #expect(HomeAutomation.after(scene: "desk", command: "off") == [.pauseMusic, .sleepMac])
-    #expect(HomeAutomation.after(scene: "desk", command: "on") == [])
+    #expect(HomeAutomation.after(id: "desk_off") == [.pauseMusic, .sleepMac])
+    #expect(HomeAutomation.after(id: "desk_on") == [])
   }
 
-  @Test func scenesDecodeFromTheSettings() throws {
-    let json = #"[{"name":"desk","command":"off"}]"#
+  @Test func scenesAreTheSceneStatesSortedByName() throws {
+    let states = """
+      [
+        {"entity_id": "scene.office_call_on", "attributes": {"friendly_name": "Office - Call - On"}},
+        {"entity_id": "light.office", "attributes": {"friendly_name": "Office"}},
+        {"entity_id": "scene.coffee_on", "attributes": {"friendly_name": "Kitchen - Coffee Time"}},
+        {"entity_id": "scene.desk_off", "attributes": {}}
+      ]
+      """
     #expect(
-      try JSONDecoder().decode([HomeAutomation.Scene].self, from: Data(json.utf8))
-        == [HomeAutomation.Scene(name: "desk", command: "off")])
+      try HomeAutomation.scenes(states: Data(states.utf8)) == [
+        HomeAutomation.Scene(id: "desk_off", name: "Desk off"),
+        HomeAutomation.Scene(id: "coffee_on", name: "Kitchen - Coffee Time"),
+        HomeAutomation.Scene(id: "office_call_on", name: "Office - Call - On"),
+      ])
   }
 
-  @Test func sceneTitleIsItsAlertTitle() {
-    #expect(HomeAutomation.Scene(name: "office_light", command: "off").title == "Office light off")
+  @Test func scenesFailOnAnAnswerThatIsNotStates() {
+    #expect(throws: (any Error).self) { try HomeAutomation.scenes(states: Data(#"{"message":"x"}"#.utf8)) }
   }
 }

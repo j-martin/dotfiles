@@ -2,32 +2,16 @@ import Foundation
 
 /// The Home Assistant scenes of `home.automation`, and what they do besides the Home Assistant call.
 public enum HomeAutomation {
-  /// A scene and its command, e.g. `desk`, `off` for `scene.desk_off`.
-  public struct Scene: Codable, Equatable, Sendable {
+  /// A Home Assistant scene: its id without the `scene.` prefix, e.g. `desk_off`, and its name.
+  public struct Scene: Equatable, Sendable {
+    public var id: String
     public var name: String
-    public var command: String
 
-    public init(name: String, command: String) {
+    public init(id: String, name: String) {
+      self.id = id
       self.name = name
-      self.command = command
-    }
-
-    /// As shown in its alert and the picker, e.g. `Office call on`.
-    public var title: String {
-      return HomeAutomation.title(scene: name, command: command)
     }
   }
-
-  /// The scenes of the `home.pick` picker without `homeAutomationScenes` in `nailgun.yaml`.
-  public static let defaultScenes: [Scene] = [
-    Scene(name: "coffee", command: "on"),
-    Scene(name: "desk", command: "on"),
-    Scene(name: "desk", command: "off"),
-    Scene(name: "office_call", command: "on"),
-    Scene(name: "office_call", command: "off"),
-    Scene(name: "office_light", command: "on"),
-    Scene(name: "office_light", command: "off"),
-  ]
 
   /// Side effects around the Home Assistant scene.
   public enum Effect: Equatable, Sendable {
@@ -36,12 +20,51 @@ public enum HomeAutomation {
     case sleepMac
   }
 
-  /// Effects done before the scene is turned on.
-  public static func before(scene: String, command: String) -> [Effect] {
-    guard scene == "office_call" else {
-      return []
+  private struct State: Decodable {
+    struct Attributes: Decodable {
+      var friendlyName: String?
+
+      enum CodingKeys: String, CodingKey {
+        case friendlyName = "friendly_name"
+      }
     }
-    return [command == "on" ? .pauseMusic : .setDefaultVolume]
+
+    var entityId: String
+    var attributes: Attributes?
+
+    enum CodingKeys: String, CodingKey {
+      case entityId = "entity_id"
+      case attributes
+    }
+  }
+
+  private static let scenePrefix = "scene."
+
+  /// Returns the scenes of the Home Assistant `/api/states` answer, sorted by name, the name being the friendly name,
+  /// else the `title` of the id.
+  public static func scenes(states: Data) throws -> [Scene] {
+    return try JSONDecoder().decode([State].self, from: states)
+      .filter { $0.entityId.hasPrefix(scenePrefix) }
+      .map { state in
+        let id = String(state.entityId.dropFirst(scenePrefix.count))
+        let name = state.attributes?.friendlyName ?? ""
+        return Scene(id: id, name: name.isEmpty ? title(id: id) : name)
+      }
+      .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+  }
+
+  /// Effects done before the scene is turned on.
+  public static func before(id: String) -> [Effect] {
+    switch id {
+    case "office_call_on": return [.pauseMusic]
+    case "office_call_off": return [.setDefaultVolume]
+    default: return []
+    }
+  }
+
+  /// Effects done after the scene is requested.
+  public static func after(id: String) -> [Effect] {
+    return id == "desk_off" ? [.pauseMusic, .sleepMac] : []
   }
 
   /// Seconds waited before each new try of a scene failing because the network is not up yet, e.g. after waking.
@@ -53,14 +76,9 @@ public enum HomeAutomation {
     return [-1001, -1003, -1004, -1005, -1009].contains(code)
   }
 
-  /// Returns the scene as shown in its alert: `office_call`, `on` -> `Office call on`.
-  public static func title(scene: String, command: String) -> String {
-    let words = scene.replacingOccurrences(of: "_", with: " ")
-    return words.prefix(1).uppercased() + words.dropFirst() + " " + command
-  }
-
-  /// Effects done after the scene is requested.
-  public static func after(scene: String, command: String) -> [Effect] {
-    return scene == "desk" && command == "off" ? [.pauseMusic, .sleepMac] : []
+  /// Returns the scene id as shown in its alert when its name is not known: `office_call_on` -> `Office call on`.
+  public static func title(id: String) -> String {
+    let words = id.replacingOccurrences(of: "_", with: " ")
+    return words.prefix(1).uppercased() + words.dropFirst()
   }
 }
