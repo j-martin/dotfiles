@@ -190,7 +190,7 @@ __git_push() {
       return 1
     fi
   fi
-  git push --no-verify "$@"
+  git push --set-upstream origin "$(git symbolic-ref --short -q HEAD)" --no-verify "$@"
 }
 
 __git_get_default_branch_name() {

@@ -66,7 +66,6 @@ unalias gcp 2> /dev/null
 alias gcp='git add -p && git commit' # Commiting part of a file.
 alias gp=__git_push
 alias gpfl='__git_push --force-with-lease --no-verify'
-alias gpp='__git_push --set-upstream origin $(git symbolic-ref --short -q HEAD)'
 alias gpick='git cherry-pick'
 alias gcv='git commit -v' # Commit all with a Diff view.
 alias gds='git diff --stat'
