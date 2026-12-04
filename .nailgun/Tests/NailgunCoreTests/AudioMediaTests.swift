@@ -16,6 +16,22 @@ import Testing
     #expect(MediaPlayback.resumeChoice([.music, .brave]) == .brave)
   }
 
+  @Test func resumesMusicAtOnceWhenItWasTheOnlyPausedPlayerAndNothingPlays() {
+    #expect(MediaPlayback.resumesMusicAtOnce(lastPaused: [.music], state: PlayersState(music: false)))
+  }
+
+  @Test func pausesFirstWhenSomethingPlays() {
+    #expect(!MediaPlayback.resumesMusicAtOnce(lastPaused: [.music], state: PlayersState(music: true)))
+    #expect(
+      !MediaPlayback.resumesMusicAtOnce(
+        lastPaused: [.music], state: PlayersState(music: false, nowPlaying: "com.brave.Browser")))
+  }
+
+  @Test func pausesFirstWhenMoreThanMusicWasPaused() {
+    #expect(!MediaPlayback.resumesMusicAtOnce(lastPaused: [.music, .brave], state: PlayersState(music: false)))
+    #expect(!MediaPlayback.resumesMusicAtOnce(lastPaused: [], state: PlayersState(music: false)))
+  }
+
   @Test func prefersTheNowPlayingSessionOverOtherPlayers() {
     #expect(MediaPlayback.resumeChoice([.brave, .music, .nowPlaying]) == .nowPlaying)
   }
