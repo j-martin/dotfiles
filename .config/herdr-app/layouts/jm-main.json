@@ -117,7 +117,17 @@
                   "gap": 8,
                   "lone": true
                 }
-              }
+              },
+              "floating": [
+                {
+                  "id": "badge",
+                  "content": {
+                    "mod": "jm-badge"
+                  },
+                  "edge": "top",
+                  "align": "end"
+                }
+              ]
             },
             {
               "id": "panel",
