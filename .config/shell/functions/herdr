@@ -38,7 +38,8 @@ _herdr_in_app() {
 # (from `~` or `/`) and the exit code of the last command. Once the command runs that line is erased (see
 # `__herdr_prompt_finish`), so the scrollback keeps one line per command.
 _herdr_prompt() {
-  if ! _herdr_in_app || [[ -z "${ZSH_VERSION:-}" ]]; then
+  # Re-sourcing the config, e.g. `ali`, must not split the already split prompt again.
+  if ! _herdr_in_app || [[ -z "${ZSH_VERSION:-}" ]] || [[ -n "${__HERDR_PROMPT_ARROW:-}" ]]; then
     return
   fi
   local dollar='$'
