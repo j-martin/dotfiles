@@ -274,6 +274,12 @@ public enum HerdrFinder {
     }.map(\.element)
   }
 
+  /// Whether nothing was typed besides the `reference` the prompt is about, e.g. `@file.swift#12`.
+  public static func isBlank(prompt: String, reference: String) -> Bool {
+    let typed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+    return typed.isEmpty || typed == reference.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
   /// Replaces the leading `reference` of the prompt with `replacement`, e.g. relative to the folder of another agent.
   public static func rebase(prompt: String, reference: String, replacement: String) -> String {
     if prompt.hasPrefix(reference) {

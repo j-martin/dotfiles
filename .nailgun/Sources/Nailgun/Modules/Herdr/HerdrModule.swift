@@ -594,15 +594,47 @@ final class HerdrModule: Module {
                 return
               }
               let choice = choices[row.id]
-              if choice.isNew {
-                startAgent(newAgent, space: space?.id, folder: newFolder, prompt: finish(query, newReference))
-              } else if let address = choice.address {
-                UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
-                paste(into: address, prompt: finish(query, references[address] ?? ""))
+              let send = { [self] (query: String) in
+                if choice.isNew {
+                  startAgent(newAgent, space: space?.id, folder: newFolder, prompt: finish(query, newReference))
+                } else if let address = choice.address {
+                  UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
+                  paste(into: address, prompt: finish(query, references[address] ?? ""))
+                }
+              }
+              if HerdrFinder.isBlank(prompt: query, reference: subject) {
+                DispatchQueue.main.async {
+                  self.askPrompt(for: choice, subject: subject, send: send) {
+                    previousApp?.activate()
+                    window?.focus()
+                  }
+                }
+              } else {
+                send(query)
               }
             }))
       }
     }
+  }
+
+  /// Asks again what to prompt `choice` with, when nothing was typed before picking it, then calls `send` with it,
+  /// even when still empty, or `cancel` on escape.
+  private func askPrompt(
+    for choice: HerdrChoice, subject: String, send: @escaping (String) -> Void, cancel: @escaping () -> Void
+  ) {
+    let row = PickerRow(text: "Send to \(choice.text)", subText: choice.subText, id: 0)
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Prompt\(subject.isEmpty ? "" : " after " + subject)",
+        rows: { _ in [row] },
+        onChoose: { picked, query in
+          if picked == nil {
+            cancel()
+          } else {
+            send(query)
+          }
+        },
+        message: "Nothing was typed: add to the prompt, or ⏎ to send it as it is"))
   }
 
   /// Starts the agent with the prompt as its first message in a new tab of the space, or in a new space without one.
