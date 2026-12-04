@@ -509,6 +509,50 @@ Upstream (fdad5552a006) renamed the keymap to =evil-visualstar/mode-map= but
        (setq-local evil-escape-key-sequence nil))
      (add-hook 'git-commit-mode-hook 'jm/git-commit-mode-config)
      (add-hook 'magit-status-mode-hook 'jm/git-status-mode-config)
+
+     (defun jm/magit-github-repository ()
+       "Returns the `owner/repo' of the GitHub origin of the magit repository, like `_git_repo'."
+       (let ((url (or (magit-get "remote" "origin" "url") (user-error "No origin remote"))))
+         (replace-regexp-in-string "\\`.*github\\.com[:/]\\|\\.git\\'" "" url)))
+
+     (defun jm/magit-commit-hash-at-point ()
+       "Returns the full hash of the commit at point, in a commit or log buffer."
+       (magit-rev-parse (or (magit-commit-at-point) (user-error "No commit at point"))))
+
+     (defun jm/magit-open-commit-in-github ()
+       "Opens the commit at point on GitHub, like `ghco'."
+       (interactive)
+       (browse-url (format "https://github.com/%s/commit/%s"
+                           (jm/magit-github-repository) (jm/magit-commit-hash-at-point))))
+
+     (defun jm/magit-open-pr-in-github ()
+       "Opens the GitHub pull request the commit at point came from, like `ghp', asking `gh' in the background."
+       (interactive)
+       (let* ((repository (jm/magit-github-repository))
+              (commit (jm/magit-commit-hash-at-point))
+              (process (make-process
+                        :name "jm-github-pr-for-commit"
+                        :connection-type 'pipe
+                        :buffer (generate-new-buffer " *jm-github-pr-for-commit*")
+                        :command (list "gh" "api" (format "repos/%s/commits/%s/pulls" repository commit)
+                                       "--jq" ".[0].html_url")
+                        :sentinel #'jm/magit-open-pr-in-github-sentinel)))
+         (process-put process 'commit (substring commit 0 8))
+         (message "Looking for the pull request of %s..." (substring commit 0 8))))
+
+     (defun jm/magit-open-pr-in-github-sentinel (process _event)
+       "Opens the pull request URL printed by the `gh' PROCESS of `jm/magit-open-pr-in-github' once it exits."
+       (unless (process-live-p process)
+         (let ((url (string-trim (with-current-buffer (process-buffer process) (buffer-string)))))
+           (kill-buffer (process-buffer process))
+           (if (string-prefix-p "https://" url)
+               (browse-url url)
+             (message "No pull request found for %s %s" (process-get process 'commit) url)))))
+
+     (dolist (mode '(magit-revision-mode magit-log-mode))
+       (spacemacs/set-leader-keys-for-major-mode mode
+         "oc" 'jm/magit-open-commit-in-github
+         "op" 'jm/magit-open-pr-in-github))
    #+end_src
 *** Prevent magit from exiting with esc
 #+begin_src emacs-lisp :results none
