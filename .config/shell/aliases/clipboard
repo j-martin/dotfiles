@@ -15,3 +15,4 @@ cdp() {
   cd "${file_path}" 2> /dev/null || cd "$(dirname "${file_path}")" || return
 }
 alias cpb='cd $(dirname "$(pbpaste)")'
+alias pcr='_clipboard_copy_run'
