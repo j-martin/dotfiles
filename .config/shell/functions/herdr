@@ -34,21 +34,32 @@ _herdr_in_app() {
   [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app > /dev/null 2>&1
 }
 
-# Drops the folder and the git branch from the prompt inside Herdr, whose pane header shows them and copies them on
-# click, and shows the current folder at the right of the line being typed instead, erased once it runs.
+# Inside Herdr, the oh-my-zsh prompt's folder and git branch go on the line above its arrow while typing, in its
+# style. Once the command runs that line is erased (see `__herdr_prompt_finish`), so the scrollback keeps one line per
+# command.
 _herdr_prompt() {
-  if _herdr_in_app; then
-    RPROMPT='%F{cyan}%~%f'
-    if [[ -n "${ZSH_VERSION:-}" ]]; then
-      setopt transient_rprompt
-    fi
-    # shellcheck disable=SC2016 # the literal text of the prompt, not a command to run
-    PROMPT="${PROMPT//'$(git_prompt_info)'/}"
-    PROMPT="${PROMPT//'%c'/}"
-    # The spaces that kept the folder apart from the arrow and the branch.
-    PROMPT="${PROMPT/') '/)}"
-    PROMPT="${PROMPT% }"
+  if ! _herdr_in_app || [[ -z "${ZSH_VERSION:-}" ]]; then
+    return
   fi
+  # The theme's prompt is `<arrow>) <folder and branch>`, the arrow being `%(?:<ok>:<failed>)`.
+  __HERDR_PROMPT_ARROW="${PROMPT%%') '*}) "
+  __HERDR_PROMPT_ABOVE="${PROMPT#*') '}"
+  __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE% }"
+  PROMPT="${__HERDR_PROMPT_ARROW}"
+  autoload -Uz add-zsh-hook add-zle-hook-widget
+  add-zsh-hook precmd __herdr_prompt_full
+  add-zle-hook-widget line-finish __herdr_prompt_finish
+}
+
+# Puts the folder and git branch on the line above the arrow, before each prompt.
+__herdr_prompt_full() {
+  PROMPT="${__HERDR_PROMPT_ABOVE}"$'\n'"${__HERDR_PROMPT_ARROW}"
+}
+
+# Redraws the prompt of the line just entered with its arrow only.
+__herdr_prompt_finish() {
+  PROMPT="${__HERDR_PROMPT_ARROW}"
+  zle reset-prompt
 }
 
 # Prints the id and name, tab separated, of the Herdr space opened on the folder, or else on one of its subdirs.
