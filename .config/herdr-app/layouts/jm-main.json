@@ -101,7 +101,7 @@
                       "mod": "jm-pane"
                     },
                     "reveal": "always",
-                    "height": 30,
+                    "height": 36,
                     "position": "top"
                   },
                   "background": "background",
@@ -117,17 +117,7 @@
                   "gap": 8,
                   "lone": true
                 }
-              },
-              "floating": [
-                {
-                  "id": "badge",
-                  "content": {
-                    "mod": "jm-badge"
-                  },
-                  "edge": "top",
-                  "align": "end"
-                }
-              ]
+              }
             },
             {
               "id": "panel",
