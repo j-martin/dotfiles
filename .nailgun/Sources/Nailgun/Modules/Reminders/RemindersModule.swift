@@ -53,12 +53,13 @@ final class RemindersModule: Module {
     var waiter: (() -> Void)?
   }
 
-  /// Prompts for a reminder, prefilled with the selected text, and with what the focused window shows in its notes,
-  /// then for the list to add it to.
+  /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, then for more context,
+  /// put in its notes with what the focused window shows, then for the list to add it to.
   private func add() {
+    let clipboard = Pasteboard.text()
     guard let window = Window.focused() else {
       Selection.text { [weak self] selected in
-        self?.prompt(window: nil, appContext: nil, selected: selected)
+        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected)
       }
       return
     }
@@ -68,7 +69,7 @@ final class RemindersModule: Module {
         return
       }
       Selection.text { [weak self] selected in
-        self?.prompt(window: window, appContext: appContext, selected: selected)
+        self?.prompt(window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected)
       }
     }
   }
@@ -84,40 +85,64 @@ final class RemindersModule: Module {
       lists.waiter?()
     }
     promptReminder(draft) { [weak self] text, noNote in
-      let proceed: () -> Void = { self?.promptList(lists, draft: draft, text: text, noNote: noNote) }
-      if lists.result != nil {
-        proceed()
+      let proceed: (String) -> Void = { extra in
+        let waiting: () -> Void = {
+          self?.promptList(lists, draft: draft, text: text, extra: extra, noNote: noNote)
+        }
+        if lists.result != nil {
+          waiting()
+        } else {
+          lists.waiter = waiting
+        }
+      }
+      if noNote {
+        proceed("")
       } else {
-        lists.waiter = proceed
+        self?.promptContext(draft, title: NlpDate.parse(text).title, onText: proceed)
       }
     }
   }
 
-  /// Prompts for the reminder, then calls `onText` with the typed text. The picker cannot be prefilled, so an empty
-  /// query stands for the default text, the typed one replacing it.
+  /// Prompts for the reminder, prefilled with the selection or the clipboard on one line, else the window's title,
+  /// then calls `onText` with the typed text and whether it goes without notes.
   private func promptReminder(_ draft: Draft, onText: @escaping (String, Bool) -> Void) {
-    let defaultText = draft.oneLine.isEmpty ? (draft.context?.title ?? "") : draft.oneLine
     let hasNotes = draft.context != nil || !draft.raw.isEmpty
-    let effective = { (query: String) in query.isEmpty ? defaultText : query }
     Picker.shared.show(
       PickerRequest(
         placeholder: "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
+        query: draft.oneLine.isEmpty ? (draft.context?.title ?? "") : draft.oneLine,
         rows: { query in
-          ReminderPrompt.preview(query: effective(query), contextTitle: draft.context?.title, hasNotes: hasNotes)
+          ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
             .enumerated().map { index, row in PickerRow(text: row.text, subText: row.subText, id: index) }
         },
         onChoose: { row, query in
-          let text = effective(query)
-          guard let row, !text.trimmingCharacters(in: .whitespaces).isEmpty else {
+          guard let row, !query.trimmingCharacters(in: .whitespaces).isEmpty else {
             draft.window?.focus()
             return
           }
-          onText(text, row.id == 1)
-        },
-        message: defaultText.isEmpty ? nil : "Enter adds: \(defaultText)"))
+          onText(query, row.id == 1)
+        }))
   }
 
-  private func promptList(_ lists: Lists, draft: Draft, text: String, noNote: Bool) {
+  /// Prompts for more context, put at the top of the notes, then calls `onText` with it, empty when skipped.
+  private func promptContext(_ draft: Draft, title: String, onText: @escaping (String) -> Void) {
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "More context for the notes… ⏎ to skip",
+        rows: { query in
+          let added = query.trimmingCharacters(in: .whitespaces)
+          return [PickerRow(text: title, subText: added.isEmpty ? "No more context" : "📝 " + added, id: 0)]
+        },
+        onChoose: { row, query in
+          guard row != nil else {
+            draft.window?.focus()
+            return
+          }
+          onText(query.trimmingCharacters(in: .whitespaces))
+        }))
+  }
+
+  private func promptList(_ lists: Lists, draft: Draft, text: String, extra: String, noNote: Bool) {
     let names: [String]
     switch lists.result {
     case .success(let found) where !found.isEmpty:
@@ -134,7 +159,7 @@ final class RemindersModule: Module {
     }
     if names.count == 1 {
       draft.window?.focus()
-      submit(text: text, noNote: noNote, draft: draft, list: names[0])
+      submit(text: text, extra: extra, noNote: noNote, draft: draft, list: names[0])
       return
     }
     Picker.shared.show(
@@ -147,19 +172,19 @@ final class RemindersModule: Module {
         onChoose: { [weak self] row, _ in
           draft.window?.focus()
           if let row {
-            self?.submit(text: text, noNote: noNote, draft: draft, list: names[row.id])
+            self?.submit(text: text, extra: extra, noNote: noNote, draft: draft, list: names[row.id])
           }
         }))
   }
 
-  /// Creates the reminder from the typed text, keeping the selection and context in its notes.
-  private func submit(text: String, noNote: Bool, draft: Draft, list: String) {
+  /// Creates the reminder from the typed text, keeping the extra context, the selection and the window in its notes.
+  private func submit(text: String, extra: String, noNote: Bool, draft: Draft, list: String) {
     let parsed = NlpDate.parse(text)
     let notes =
       noNote
       ? nil
       : ReminderPrompt.notes(
-        raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
+        extra: extra, raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
         context: draft.context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) })
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
