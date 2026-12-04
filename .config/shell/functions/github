@@ -380,6 +380,10 @@ _github_pr() {
   local output
   output="$(mktemp)"
 
+  git fetch origin
+  git pull --rebase origin HEAD
+  __git_push
+
   {
     gh pr create \
       --title "$(head -n1 <<< "${message}")" \
