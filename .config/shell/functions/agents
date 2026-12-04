@@ -609,7 +609,8 @@ personal: health (physical or mental), family or relationships, pregnancy, perso
 religion, politics, sexuality, immigration status, home address or personal contact details, or private struggles.
 Work topics, opinions on work, and names alone are not personal disclosures.
 Copy each passage exactly as written in the text, character for character: a whole sentence or line, never a single
-word. Reply with JSON: {"passages": ["<exact passage>", ...]}, an empty list when there is none.'
+word. List each passage once. Reply with JSON: {"passages": ["<exact passage>", ...]}, an empty list when there is
+none.'
 
 # Replaces the personal disclosures of the meeting notes and transcripts, found by the local Ollama model
 # `$LOCAL_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest first, showing each diff. A redacted file
@@ -700,16 +701,21 @@ __meetings_redact_file() {
   command rm -rf "${work}"
 }
 
-# Prints the JSON `{"passages": [...]}` of the personal disclosures the local `model` finds in `chunk`, on one line.
+# Prints the JSON `{"passages": [...]}` of the personal disclosures the local `model` finds in `chunk`, on one line,
+# each once.
 __meetings_redact_chunk() {
   local model="$1" chunk="$2" reply
   if ! reply="$(jq --null-input --compact-output --arg model "${model}" --arg system "${__MEETINGS_REDACT_PROMPT}" \
     --arg chunk "${chunk}" '{model: $model, stream: false, messages: [{role: "system", content: $system},
-      {role: "user", content: $chunk}], options: {temperature: 0, num_ctx: 8192},
+      {role: "user", content: $chunk}], options: {temperature: 0, num_ctx: 8192, num_predict: 2048},
       format: {type: "object", properties: {passages: {type: "array", items: {type: "string"}}}, required: ["passages"]}}' \
     | curl --silent --show-error --fail --max-time 600 --data @- http://localhost:11434/api/chat)"; then
     _error "Ollama failed with ${model}."
     return 1
   fi
-  jq --compact-output '.message.content | fromjson' <<< "${reply}"
+  # The model may repeat a passage until its reply is cut: keep the passages complete before the cut, once each.
+  jq --compact-output '.message.content as $content
+    | {passages: (($content | try (fromjson | .passages) catch null)
+      // [$content | scan("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*[,\\]]") | .[0] | "\"\(.)\"" | fromjson]
+      | unique)}' <<< "${reply}"
 }
