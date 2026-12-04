@@ -49,7 +49,7 @@ __home_command_exists() {
   local name="$1"
   if [[ -n "${ZSH_VERSION:-}" ]]; then
     # shellcheck disable=SC2154 # zsh's tables of the commands, functions and builtins.
-    ((${+commands[${name}]} || ${+functions[${name}]} || ${+builtins[${name}]}))
+    [[ -n "${commands[${name}]-}${functions[${name}]-}${builtins[${name}]-}" ]]
   else
     command -v "${name}" > /dev/null 2>&1
   fi
@@ -167,13 +167,12 @@ __home_todo_task() {
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type then the task:
 # picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
 # installed) unless given as arguments, then picks whether an agent can do it alone (async) or needs the user
-# (synchronous, `synchronous: true`), writes it, then prints it and asks whether it is done, to start the dotfiles
-# agent on it (`__home_todo_agent`: the one of the Herdr tab named `todo` when live), to edit the file with `$EDITOR`
-# (asking again after) or to delete it. It is not committed: `git sync` (`hsync`) commits the TODO folder first, see
-# `.git-sync-autocommit`.
+# (synchronous, `synchronous: true`), writes it, then prints it and its path, to open it from the terminal. It is not
+# committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `dat`
+# (`_home_todo_agent`) starts the dotfiles agent on the tasks.
 _home_todo_add() {
   local task="$*"
-  local type file slug mode action synchronous=false
+  local type file slug mode synchronous=false
   type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
@@ -212,33 +211,19 @@ _home_todo_add() {
     fi
     printf -- '---\n\n%s\n' "${task}"
   } > "$HOME/${file}" || return 1
-  while true; do
-    # Inline, under the task printed above.
-    printf '\n'
-    if command -v bat > /dev/null 2>&1; then
-      bat --style plain --color always --language markdown "$HOME/${file}"
-    else
-      cat "$HOME/${file}"
-    fi
-    action="$(printf '%s\n' 'Done' 'Start the agent on it' 'Edit' 'Delete' \
-      | __fzf --no-sort --height '~6' --prompt "${file##*/}> ")"
-    case "${action}" in
-      Done | Start*) break ;;
-      Edit)
-        "${EDITOR:-vi}" "$HOME/${file}" || return 1
-        task="$(__home_todo_task "$HOME/${file}")"
-        ;;
-      *)
-        command rm -f -- "$HOME/${file}"
-        _warn 'Deleted, the task is not added'
-        return 1
-        ;;
-    esac
-  done
-  _info "Added ${file}: ${task}, committed by the next \`home sync\` / \`h sync\`"
-  if [[ "${action}" == 'Start the agent on it' ]]; then
-    __home_todo_agent "do: ~/${file}"
+  printf '\n'
+  if command -v bat > /dev/null 2>&1; then
+    bat --style plain --color always --language markdown "$HOME/${file}"
+  else
+    cat "$HOME/${file}"
   fi
+  _info "Added $HOME/${file}, committed by the next \`home sync\` / \`h sync\`"
+}
+
+# Tells the dotfiles agent to work on the TODO tasks: the agent of the Herdr tab named `todo` when live, else a new
+# one in a tab of that name, its Claude session named the same (`__home_todo_agent`).
+_home_todo_agent() {
+  __home_todo_agent 'todo'
 }
 
 # Prints the open tasks of the TODO folder, one per line, as their file, type and task, tab separated,
