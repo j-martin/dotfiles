@@ -129,8 +129,19 @@ private final class PickerPanel: NSPanel {
     {
       return true
     }
+    if flags == .command, let key = event.charactersIgnoringModifiers, let action = Self.editActions[key],
+      NSApp.sendAction(action, to: nil, from: self)
+    {
+      return true
+    }
     return super.performKeyEquivalent(with: event)
   }
+
+  /// The ⌘ editing keys of the query, which the app has no Edit menu to give it.
+  private static let editActions: [String: Selector] = [
+    "v": #selector(NSText.paste(_:)), "x": #selector(NSText.cut(_:)), "c": #selector(NSText.copy(_:)),
+    "a": #selector(NSText.selectAll(_:)),
+  ]
 }
 
 /// A searchable list in a floating panel.
