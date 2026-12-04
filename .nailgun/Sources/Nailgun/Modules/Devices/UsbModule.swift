@@ -1,9 +1,8 @@
 import AppKit
-import IOKit.pwr_mgt
 import NailgunCore
 
-/// USB automation: an alert for each device connected, the office
-/// automation of the Sony ZV-1 webcam, and the missing Kinesis keyboard alert on an ultra wide screen.
+/// USB automation: an alert for each device connected, the office call scene (`home.automation`) of the Sony ZV-1
+/// webcam, and the missing Kinesis keyboard alert on an ultra wide screen.
 final class UsbModule: Module {
   static let name = "usb"
 
@@ -36,12 +35,6 @@ final class UsbModule: Module {
   }
 
   func start() {
-    context.automation.register("usb.officeAutomation") { [weak self] arguments in
-      guard arguments.count >= 2 else {
-        return
-      }
-      self?.officeAutomation(scene: arguments[0].string, command: arguments[1].string)
-    }
     watcher = UsbWatcher { [weak self] event in self?.handle(event) }
     watcher?.start()
     NotificationCenter.default.addObserver(
@@ -59,76 +52,17 @@ final class UsbModule: Module {
     }
     for rule in matcher.matches(event, now: ProcessInfo.processInfo.systemUptime) {
       switch rule {
-      case .callOn: officeAutomation(scene: "office_call", command: "on")
-      case .callOff: officeAutomation(scene: "office_call", command: "off")
+      case .callOn: officeCall("on")
+      case .callOff: officeCall("off")
       case .kinesisConnected: kinesisConnected()
       case .kinesisRemoved: refreshKinesisLater()
       }
     }
   }
 
-  // MARK: Office automation
-
-  /// Turns on the Home Assistant `scene`, e.g. `desk off`, doing its side effects: pausing music, the default volume
-  /// for a call that ends, and sleeping the Mac when the desk goes off.
-  private func officeAutomation(scene: String, command: String) {
-    for effect in OfficeAutomation.before(scene: scene, command: command) {
-      perform(effect)
-    }
-    let after = OfficeAutomation.after(scene: scene, command: command)
-    let log = context.log
-    let title = OfficeAutomation.title(scene: scene, command: command)
-    DispatchQueue.global().async {
-      var delays = OfficeAutomation.retryDelays[...]
-      while true {
-        do {
-          try HomeAssistantScene.turnOn([scene, command])
-          log("Scene \(scene) \(command) turned on", "info", Self.name)
-          DispatchQueue.main.async { Alert.show("🏠 " + title) }
-          break
-        } catch {
-          let code = (error as NSError).domain == NSURLErrorDomain ? (error as NSError).code : 0
-          if OfficeAutomation.isTransient(urlErrorCode: code), let delay = delays.popFirst() {
-            log("Scene \(scene) \(command) failed, retrying in \(Int(delay))s: \(error)", "info", Self.name)
-            Thread.sleep(forTimeInterval: delay)
-            continue
-          }
-          log("Scene \(scene) \(command) failed: \(error)", "error", Self.name)
-          DispatchQueue.main.async { Alert.show("🏠 \(title) failed, see logs", seconds: 4) }
-          break
-        }
-      }
-      DispatchQueue.main.async {
-        for effect in after {
-          self.perform(effect)
-        }
-      }
-    }
-  }
-
-  private func perform(_ effect: OfficeAutomation.Effect) {
-    switch effect {
-    case .pauseMusic:
-      PlayerApp.music.send("pause")
-    case .setDefaultVolume:
-      context.automation.run(action: "audio.setVolume", arguments: [.string("default")])
-    case .sleepMac:
-      Self.sleepNow()
-    }
-  }
-
-  /// Puts the Mac to sleep, like `pmset sleepnow`.
-  private static func sleepNow() {
-    let connection = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))
-    guard connection != 0 else {
-      Output.log("Could not connect to the power management to sleep", level: "error", logger: name)
-      return
-    }
-    let result = IOPMSleepSystem(connection)
-    IOServiceClose(connection)
-    if result != kIOReturnSuccess {
-      Output.log("Could not sleep: IOPMSleepSystem returned \(result)", level: "error", logger: name)
-    }
+  /// Turns the `office_call` Home Assistant scene `command`, `on` or `off`.
+  private func officeCall(_ command: String) {
+    context.automation.run(action: "home.automation", arguments: [.string("office_call"), .string(command)])
   }
 
   // MARK: Kinesis

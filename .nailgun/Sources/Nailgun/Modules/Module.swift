@@ -227,7 +227,7 @@ final class AppContexts {
 /// The ported modules, started by the daemon. Add a module here once ported.
 enum Modules {
   static let all: [Module.Type] = [
-    AudioModule.self, UsbModule.self, WifiModule.self,
+    AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
     BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
     LinksModule.self,
     EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,

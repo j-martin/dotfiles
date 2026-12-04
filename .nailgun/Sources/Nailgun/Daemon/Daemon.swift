@@ -1524,6 +1524,8 @@ final class Daemon {
     items.append(ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() })
     items.append(
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
+    items.append(
+      ActionItem("Home Automation…") { [weak self] in self?.later { $0.automation.run(action: "home.pick") } })
     let open = NSMenuItem(title: "Open", action: nil, keyEquivalent: "")
     let files = NSMenu()
     for (index, group) in openMenuGroups().enumerated() {
