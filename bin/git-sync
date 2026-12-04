@@ -2,8 +2,8 @@
 # `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
 # apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
 # pull, abort if unpushed commit titles contain `wip`, show unpushed changes, check them for secrets/machine specific paths
-# with gitleaks, then the LLM checks picked: a local ollama model and/or the $AGENT (claude or copilot), then confirm
-# before pushing.
+# with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
+# and/or the $AGENT (claude or copilot), then confirm before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
 # so this also works for the dotfiles repo via `_git_or_home`/`home`.
 
@@ -198,8 +198,9 @@ _leak_check_gitleaks() {
   echo 'No leaks found (gitleaks).'
 }
 
-# gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the $AGENT, both (the $AGENT
-# double checks when the local model found nothing, with the same prompt) or none.
+# gitleaks first, fast and deterministic, its findings bypassed only when confirmed, then the LLM checks picked: the
+# local model, the $AGENT, both (the $AGENT double checks when the local model found nothing, with the same prompt) or
+# none.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
   local diff choice
@@ -208,7 +209,12 @@ _check_leaks() {
   diff="$(_leak_diff)"
 
   if ! _leak_check_gitleaks "$diff"; then
-    exit 1
+    # Test fixtures of secret scanners are fake secrets gitleaks cannot tell apart.
+    if ! gum confirm --default=false 'Bypass the gitleaks findings, e.g. fake secrets of tests, and continue?'; then
+      exit 1
+    fi
+    _FAILURE=''
+    echo 'Bypassed the gitleaks findings.'
   fi
   choice="$(gum choose --header 'LLM leak checks to run:' \
     "$local_model + $remote" "$remote" "$local_model" 'Skip')" || _fail 'No LLM leak check picked.'
