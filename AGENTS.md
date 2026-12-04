@@ -195,6 +195,11 @@ When multiple valid approaches exist, choose based on:
   - Open it as a draft unless told otherwise.
 - If I say "create stack PRs", or stack this PR on top PR XYZ, that means link them with `gh stack add` in the appropriate order.
 - After opening the PR rename the agent or claude session to `<jira-ticket-if-known> - <repo>/<pr-number> - short description`
+- When opening a PR, the description should always respect the github template in `.github/pull_request_template.md`. Wrap all the non-human/non-template text you want to add in an HTML block as shown below:
+  <details>
+    <summary>$AGENT_NAME</summary>
+    $AI_SLOP
+  </details>
 
 # Shell (bash, zsh, etc.)
 
