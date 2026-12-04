@@ -269,7 +269,7 @@ export default class Pane extends View {
       .max_w(320)
       .gap(4)
       .px(6)
-      .h(18)
+      .h(24)
       .items_center()
       .rounded(5)
       .bg(t.foreground + "14")
@@ -282,7 +282,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "cwd", cwd);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(11).flex_none())
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(13).flex_none())
       .child(div().truncate().child(copied ? "Copied" : folder(cwd)));
   }
 
@@ -301,7 +301,7 @@ export default class Pane extends View {
       .max_w(280)
       .gap(4)
       .px(6)
-      .h(18)
+      .h(24)
       .items_center()
       .rounded(5)
       .bg(t.accent + "26")
@@ -314,7 +314,7 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "branch", branch);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
+      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(13).flex_none())
       .child(div().truncate().child(copied ? "Copied" : branch));
   }
 
@@ -327,7 +327,7 @@ export default class Pane extends View {
     const about = summary(p, name);
     publishSummaries();
     syncFrame();
-    const pic = icon(p.program, 14, t.dim);
+    const pic = icon(p.program, 16, t.dim);
     const st = p.status;
     const pane = p.pane;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
@@ -343,7 +343,7 @@ export default class Pane extends View {
       .when(bottom, el => el.border_t(1))
       .when(!bottom, el => el.border_b(1))
       .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
-      .text_size(12)
+      .text_size(14)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .child(div().flex_none().text_color(p.focused ? t.accent : t.dim).font_semibold().child(`⌥${this.number(pane)}`))
