@@ -173,6 +173,28 @@ _clipboard_copy() {
   printf '%s' "${content}" | perl -pe 'chomp if eof' | pbcopy
 }
 
+# Runs the command, showing its output, then copies `$ <command>` and its output as a markdown code block; returns the
+# command's exit code. A single argument runs as shell code, e.g. `_clipboard_copy_run 'ls | head'`.
+_clipboard_copy_run() {
+  local output code
+  if [[ $# -eq 1 ]]; then
+    output="$(
+      set -o pipefail
+      eval "$1" 2>&1 | tee /dev/stderr
+    )"
+  else
+    output="$(
+      set -o pipefail
+      "$@" 2>&1 | tee /dev/stderr
+    )"
+  fi
+  code=$?
+  local fence='```'
+  printf '%s\n$ %s\n%s\n%s' "${fence}" "$*" "${output}" "${fence}" | perl -pe 's/\e\[[0-9;?]*[A-Za-z]//g' | pbcopy
+  _info 'The command and its output in your clipboard, as markdown'
+  return "${code}"
+}
+
 _unfill() {
   # Unfill/unwrap (reflow) text to be full length.
   sed 's/^-/\n-/g' | perl -00 -lpe 's/^-/\n-/g, s/\n/ /g, s/ +/ /g'
