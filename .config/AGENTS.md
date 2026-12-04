@@ -18,7 +18,7 @@ Living in this dir since that is `dot-agent` working dir.
 
 # TODO/DONE Instructions
 
-`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
+`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict. `hto` adds them (`htos` a synchronous one) without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
 
 - A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then the task, sometimes with more notes. Older files have it as a `- [ ] <task>` item.
 - A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs. Without it, the task is async: an agent can do it alone, still asking when something is unclear.
