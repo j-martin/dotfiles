@@ -34,29 +34,34 @@ _herdr_in_app() {
   [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app > /dev/null 2>&1
 }
 
-# Inside Herdr, the oh-my-zsh prompt's folder and git branch go on the line above its arrow while typing, in its
-# style. Once the command runs that line is erased (see `__herdr_prompt_finish`), so the scrollback keeps one line per
-# command.
+# Inside Herdr, the oh-my-zsh prompt's line goes above a classic `$` while typing, in its style, with the full folder
+# (from `~` or `/`) and the exit code of the last command. Once the command runs that line is erased (see
+# `__herdr_prompt_finish`), so the scrollback keeps one line per command.
 _herdr_prompt() {
   if ! _herdr_in_app || [[ -z "${ZSH_VERSION:-}" ]]; then
     return
   fi
-  # The theme's prompt is `<arrow>) <folder and branch>`, the arrow being `%(?:<ok>:<failed>)`.
-  __HERDR_PROMPT_ARROW="${PROMPT%%') '*}) "
+  local dollar='$'
+  # The theme's prompt is `<arrow>) <folder and branch>`, the arrow being `%(?:<ok ➜ >:<failed ➜ >)`.
+  __HERDR_PROMPT_ARROW="${PROMPT%%') '*})"
+  __HERDR_PROMPT_ARROW="${__HERDR_PROMPT_ARROW//➜/${dollar}}"
   __HERDR_PROMPT_ABOVE="${PROMPT#*') '}"
+  __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//'%c'/%~}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE% }"
+  # The theme's branch ends with a space, like the folder before it.
+  __HERDR_PROMPT_ABOVE+='%(?.%F{green}.%F{red})%?%f'
   PROMPT="${__HERDR_PROMPT_ARROW}"
   autoload -Uz add-zsh-hook add-zle-hook-widget
   add-zsh-hook precmd __herdr_prompt_full
   add-zle-hook-widget line-finish __herdr_prompt_finish
 }
 
-# Puts the folder and git branch on the line above the arrow, before each prompt.
+# Puts the folder, git branch and exit code on the line above the `$`, before each prompt.
 __herdr_prompt_full() {
   PROMPT="${__HERDR_PROMPT_ABOVE}"$'\n'"${__HERDR_PROMPT_ARROW}"
 }
 
-# Redraws the prompt of the line just entered with its arrow only.
+# Redraws the prompt of the line just entered with its `$` only.
 __herdr_prompt_finish() {
   PROMPT="${__HERDR_PROMPT_ARROW}"
   zle reset-prompt
