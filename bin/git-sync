@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
 # apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
-# pull, abort if unpushed commit titles contain `wip`, show unpushed changes, check them for secrets/machine specific paths
+# pull, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
+# with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude or copilot), then confirm before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
@@ -144,17 +145,26 @@ _leak_findings() {
   ' <<< "$result" 2> /dev/null
 }
 
-# Reviewer is `ollama` or an $AGENT value as in ~/.config/shell/functions/agents (`claude`, else copilot).
-# The diff goes through stdin since it can exceed the max argument size.
+# Runs the $AGENT value `agent`, as in ~/.config/shell/functions/agents (`claude`, else copilot), with `prompt` on
+# `input`, given through stdin since it can exceed the max argument size.
+_agent_run() {
+  local agent="$1" prompt="$2" input="$3"
+  case "$agent" in
+    claude) command claude -p "$prompt" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text <<< "$input" ;;
+    *) command copilot -p "$prompt" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions <<< "$input" ;;
+  esac
+}
+
+# Reviewer is `ollama` or an $AGENT value.
 _leak_run() {
   local reviewer="$1" diff="$2"
   local prompt
   prompt="$(_leak_prompt)"
-  case "$reviewer" in
-    ollama) timeout "$_LEAK_OLLAMA_TIMEOUT" ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff" ;;
-    claude) command claude -p "$prompt" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text <<< "$diff" ;;
-    *) command copilot -p "$prompt" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions <<< "$diff" ;;
-  esac
+  if [[ "$reviewer" == 'ollama' ]]; then
+    timeout "$_LEAK_OLLAMA_TIMEOUT" ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff"
+  else
+    _agent_run "$reviewer" "$prompt" "$diff"
+  fi
 }
 
 # Only file headers and added lines, removed lines cannot leak anything.
@@ -245,6 +255,163 @@ _check_leaks() {
   echo
 }
 
+_typos_prompt() {
+  cat << 'EOF'
+You are a proofreader. The input lists the commits about to be pushed, oldest first: each has its hash, its full
+message, then the file headers and the lines it adds.
+Fix only typos, spelling and grammar errors, in the commit messages and in the added lines' comments, strings and
+documentation. Never change code identifiers, code behavior, paths, URLs, backticked text, the `<component>, ` prefix
+of a message, its trailers (e.g. Co-Authored-By) or its formatting. Never rephrase what is correct.
+Reply ONLY with JSON:
+{"messages": [{"commit": "<hash>", "message": "<the full fixed message>"}],
+ "lines": [{"file": "<path as in the diff header, without a/ or b/>", "old": "<exact added line, without the +>",
+            "new": "<the fixed line>"}]}
+Only list the messages and lines that change. Use empty arrays when there is nothing to fix.
+EOF
+}
+
+# The unpushed commits, oldest first, each with its message, file headers and added lines.
+_typos_input() {
+  local commit
+  for commit in $(git rev-list --reverse '@{upstream}..HEAD'); do
+    echo "=== commit ${commit}"
+    git --no-pager log --format='%B' --max-count=1 "$commit"
+    echo '--- added lines'
+    git --no-pager show --format='' --unified=0 "$commit" | grep --extended-regexp '^(diff --git|\+)' || true
+  done
+}
+
+# Replaces the line `old`, added by the unpushed commits to `file`, with `new` in the work tree; returns 1 when no
+# unpushed commit added it.
+_typos_fix_line() {
+  local file="$1" old="$2" new="$3"
+  local path
+  path="$(git rev-parse --show-toplevel)/${file}"
+  if [[ ! -f "$path" ]]; then
+    return 1
+  fi
+  if ! git --no-pager diff --unified=0 '@{upstream}' -- "$path" | grep --quiet --fixed-strings --line-regexp -- "+${old}"; then
+    return 1
+  fi
+  # `cat >` keeps the file's mode and links.
+  OLD="$old" NEW="$new" awk 'BEGIN { old = ENVIRON["OLD"]; new = ENVIRON["NEW"] } $0 == old { print new; next } { print }' \
+    "$path" > "${path}.git-sync"
+  cat "${path}.git-sync" > "$path"
+  command rm -f "${path}.git-sync"
+}
+
+# `GIT_SEQUENCE_EDITOR` of `_typos_rewrite`: adds to the rebase `todo` an `exec` amending the message of each commit
+# with a fixed message in the `messages` directory, after the commit and its fixups.
+_typos_todo() {
+  local messages="$1" todo="$2"
+  local line pending='' commit
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^(fixup|f)\  ]]; then
+      echo "$line"
+      continue
+    fi
+    if [[ -n "$pending" ]]; then
+      echo "exec git commit --amend --quiet --allow-empty --file='${pending}'"
+      pending=''
+    fi
+    echo "$line"
+    if [[ "$line" =~ ^(pick|p)\ ([0-9a-f]+) ]]; then
+      commit="$(git rev-parse "${BASH_REMATCH[2]}")"
+      if [[ -f "${messages}/${commit}" ]]; then
+        pending="${messages}/${commit}"
+      fi
+    fi
+  done < "$todo" > "${todo}.git-sync"
+  if [[ -n "$pending" ]]; then
+    echo "exec git commit --amend --quiet --allow-empty --file='${pending}'" >> "${todo}.git-sync"
+  fi
+  mv "${todo}.git-sync" "$todo"
+}
+
+# Rewrites the unpushed commits with the fixed `files` of the work tree, each fixing up the last commit that changed it,
+# and with the fixed messages of the `messages` directory, one file per commit hash.
+_typos_rewrite() {
+  local messages="$1"
+  shift
+  local head file target
+  head="$(git rev-parse HEAD)"
+  for file in "$@"; do
+    target="$(git rev-list --max-count=1 '@{upstream}..HEAD' -- "$file")"
+    git commit --quiet --fixup="$target" -- "$file"
+  done
+  if ! GIT_SEQUENCE_EDITOR="$(printf '%q' "${BASH_SOURCE[0]}") --typos-todo $(printf '%q' "$messages")" \
+    git rebase --quiet --interactive --autosquash '@{upstream}'; then
+    git rebase --abort || true
+    git reset --quiet "$head"
+    _fail 'Could not rewrite the unpushed commits with the typo fixes, they are left uncommitted.'
+  fi
+  echo 'Rewrote the unpushed commits with the typo fixes.'
+}
+
+# Asks the $AGENT to fix the typos of the unpushed commit messages and added lines, shows the fixes, then rewrites the
+# unpushed commits with them once confirmed. Skipped with merge commits, which a rebase would drop.
+_fix_typos() {
+  local agent="${AGENT:-copilot}"
+  local name="$agent ($_LEAK_AGENT_MODEL)"
+  local result messages commit message file old new index found=0
+  local fixed=()
+  if [[ -n "$(git rev-list --merges '@{upstream}..HEAD')" ]]; then
+    echo 'Unpushed merge commits, skipping the typo fixes.'
+    return 0
+  fi
+  echo "Checking the unpushed commits for typos with ${name}..."
+  if ! result="$(_agent_run "$agent" "$(_typos_prompt)" "$(_typos_input)")"; then
+    _fail "Typo check failed to run (${name})."
+  fi
+  result="${result#*\{}"
+  result="{${result%\}*}}"
+  if ! jq --exit-status '(.messages | type == "array") and (.lines | type == "array")' <<< "$result" > /dev/null 2>&1; then
+    _fail "Typo check returned invalid output (${name}): ${result}"
+  fi
+  messages="$(mktemp -d)"
+  for ((index = 0; index < $(jq '.messages | length' <<< "$result"); index++)); do
+    commit="$(jq --raw-output ".messages[${index}].commit" <<< "$result")"
+    if ! commit="$(git rev-parse --verify --quiet "${commit}^{commit}")"; then
+      continue
+    fi
+    message="$(jq --raw-output ".messages[${index}].message" <<< "$result")"
+    if [[ "$message" == "$(git --no-pager log --format='%B' --max-count=1 "$commit")" ]]; then
+      continue
+    fi
+    printf '%s\n' "$message" > "${messages}/${commit}"
+    echo "Message of $(git rev-parse --short "$commit"):"
+    git --no-pager log --format='%B' --max-count=1 "$commit" > "${messages}/old"
+    git --no-pager diff --no-index --word-diff=color "${messages}/old" "${messages}/${commit}" | tail -n +6 || true
+    command rm -f "${messages}/old"
+    found=1
+  done
+  for ((index = 0; index < $(jq '.lines | length' <<< "$result"); index++)); do
+    file="$(jq --raw-output ".lines[${index}].file" <<< "$result")"
+    old="$(jq --raw-output ".lines[${index}].old" <<< "$result")"
+    new="$(jq --raw-output ".lines[${index}].new" <<< "$result")"
+    if [[ "$old" != "$new" ]] && _typos_fix_line "$file" "$old" "$new"; then
+      fixed+=(":(top)${file}")
+      found=1
+    fi
+  done
+  if [[ "$found" -eq 0 ]]; then
+    echo "No typos found (${name})."
+  else
+    if [[ ${#fixed[@]} -gt 0 ]]; then
+      mapfile -t fixed < <(printf '%s\n' "${fixed[@]}" | sort --unique)
+      git --no-pager diff --word-diff=color -- "${fixed[@]}"
+    fi
+    if gum confirm 'Rewrite the unpushed commits with these typo fixes?'; then
+      _typos_rewrite "$messages" "${fixed[@]}"
+    elif [[ ${#fixed[@]} -gt 0 ]]; then
+      git checkout --quiet -- "${fixed[@]}"
+      echo 'Kept the commits as they are.'
+    fi
+  fi
+  command rm -rf "$messages"
+  echo
+}
+
 _main() {
   trap _failure_banner EXIT
   _clear
@@ -260,6 +427,7 @@ _main() {
   fi
 
   _abort_if_wip
+  _fix_typos
   _show_unpushed
   _check_leaks
   if gum confirm "Push to $(git rev-parse --abbrev-ref '@{upstream}')?"; then
@@ -267,4 +435,8 @@ _main() {
   fi
 }
 
-_main "$@"
+if [[ "${1-}" == '--typos-todo' ]]; then
+  _typos_todo "$2" "$3"
+else
+  _main "$@"
+fi
