@@ -2,11 +2,13 @@
 //   { "tab": "active", "pane": { "header": { "content": { "mod": "jm-pane" } } } }
 // Each header shows its pane's number in the tab; keys.json binds
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
-// It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either.
+// It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either. A warning
+// follows the branch while its repo has uncommitted changes, and the exit code of the shell's last command when it
+// failed, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, exec, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
+import { agents, exec, hc, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -157,6 +159,14 @@ export default class Pane extends View {
         cx.notify();
       });
     }
+    this.dirty = 0;
+    this.checking = false;
+    this.exit = null;
+    this.reading = false;
+    this.refreshDirty(cx);
+    this.refreshExit(cx);
+    cx.timer.every(4000, (cx) => this.refreshDirty(cx));
+    cx.timer.every(1500, (cx) => this.refreshExit(cx));
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
@@ -170,6 +180,69 @@ export default class Pane extends View {
 
   me() {
     return panes().find((p) => p.pane === props()?.pane);
+  }
+
+  /**
+   * Counts the uncommitted changes of the pane's repo, submodules ignored, redrawing when the count changes.
+   * @param {any} cx
+   */
+  refreshDirty(cx) {
+    const p = this.me();
+    if (this.checking || !p?.cwd || !p.branch) return;
+    this.checking = true;
+    cx.spawn(async (cx) => {
+      let dirty = 0;
+      try {
+        const r = await exec("git", ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=all"], {
+          cwd: p.cwd,
+          timeout: 3000,
+        });
+        if (r.code === 0) dirty = r.stdout.split("\n").filter(Boolean).length;
+      } catch {
+        // Not a repo plain git can read, e.g. the dotfiles' bare repo: no warning.
+      }
+      this.checking = false;
+      if (dirty !== this.dirty) {
+        this.dirty = dirty;
+        cx.notify();
+      }
+    });
+  }
+
+  /**
+   * Reads the exit code of the shell's last command from the terminal's `jm.exit` label, which `terminals()` lacks,
+   * redrawing when it changes.
+   * @param {any} cx
+   */
+  refreshExit(cx) {
+    const terminal = this.me()?.terminal;
+    if (this.reading || !terminal) return;
+    this.reading = true;
+    cx.spawn(async (cx) => {
+      let exit = null;
+      try {
+        const r = await hc(["get", terminal, "--json"]);
+        if (r.code === 0) exit = JSON.parse(r.stdout).labels?.["jm.exit"] || null;
+      } catch {
+        // No exit code shown then.
+      }
+      this.reading = false;
+      if (exit !== this.exit) {
+        this.exit = exit;
+        cx.notify();
+      }
+    });
+  }
+
+  /**
+   * A small warning pill, e.g. the uncommitted changes or a failed exit code.
+   * @param {string} color
+   * @param {string} text
+   * @param {string} tooltip
+   */
+  warning(color, text, tooltip) {
+    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(24).flex().items_center().rounded(5)
+      .bg(color + "26").font_semibold().text_color(color).tooltip(tooltip).child(text);
   }
 
   // 1-based position of the pane among its tab's panes.
@@ -330,6 +403,7 @@ export default class Pane extends View {
     const pic = icon(p.program, 16, t.dim);
     const st = p.status;
     const pane = p.pane;
+    const exit = this.exit;
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     const hidden = p.zoomed ? panes().filter((o) => o.tab === p.tab && o.pane !== pane) : [];
     const zoomed = hidden.length > 0;
@@ -353,6 +427,9 @@ export default class Pane extends View {
       .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
       .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
+      .when(Boolean(p.branch) && this.dirty > 0, (el) =>
+        el.child(this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`)))
+      .when(Boolean(exit) && exit !== "0", (el) => el.child(this.warning(t.ansi1 ?? "#ef4444", `✗ ${exit}`, "Exit code of the last command")))
       .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
