@@ -612,9 +612,9 @@ Copy each passage exactly as written in the text, character for character: a who
 word. Reply with JSON: {"passages": ["<exact passage>", ...]}, an empty list when there is none.'
 
 # Replaces the personal disclosures of the meeting notes and transcripts, found by the local Ollama model
-# `$LOCAL_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`. A redacted file gets
-# `redacted: <date> <model>` in its frontmatter and is skipped next time, unless `--force`. `--dry-run` prints the
-# passages without changing the files.
+# `$LOCAL_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest first, showing each diff. A redacted file
+# gets `redacted: <date> <model>` in its frontmatter and is skipped next time, unless `--force`. `--dry-run` only
+# shows the diffs.
 _meetings_redact() {
   local dry_run='' force='' file
   local files=()
@@ -627,7 +627,10 @@ _meetings_redact() {
     shift
   done
   if [[ ${#files[@]} -eq 0 ]]; then
-    files=("${__MEETINGS_DIR}"/*.md)
+    # Newest first: the names start with the meeting's timestamp.
+    while IFS= read -r file; do
+      files+=("${file}")
+    done < <(printf '%s\n' "${__MEETINGS_DIR}"/*.md | sort --reverse)
   fi
   if ! ollama list > /dev/null 2>&1; then
     _error 'Ollama is not running.'
