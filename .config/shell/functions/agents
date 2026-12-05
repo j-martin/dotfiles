@@ -417,9 +417,13 @@ _agent_home() {
   )
 }
 
-# Same logic as _git_or_home: start in the current repo, or fall back to
-# _agent_home. Set AGENT=claude to use Claude Code instead of Copilot.
+# In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
+# repo, or fall back to _agent_home. Set AGENT=claude to use Claude Code instead of Copilot.
 _agent() {
+  if _space_available && _space which . > /dev/null 2>&1; then
+    __space_agent_start "$(_agent_tool)" 'default' "$@"
+    return
+  fi
   if _agent_in_regular_repo; then
     _agent_run "$(_agent_tool)" "$@"
     return
