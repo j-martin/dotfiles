@@ -815,7 +815,7 @@ final class Daemon {
   /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes
   /// a table as CSV, ⌘L pastes a text quoted under a link to the page it was copied from, ⇧⌘C copies the paths of
   /// images and files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira
-  /// issue or a commit in the browser, ⌘G checks out a pull request in a new Herdr tab, ⌘N starts a scratch agent on a
+  /// issue or a commit in the browser, ⌘G checks a pull request out as a worktree of a space, ⌘N starts a scratch agent on a
   /// text in a new Herdr space. For spaces: ⌘N creates a space from a Jira issue and ⌘A adds it to a space's tasks, ⌘A
   /// adds another URL to a space's contexts, ⌘R makes a pull request's review space and ⇧⌘N adds it to a space's prs.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
@@ -935,26 +935,11 @@ final class Daemon {
   private static let herdrQueue = DispatchQueue(label: "nailgun.clipboard.herdr")
   private static let herdr = HerdrClient { message, level in Output.log(message, level: level, logger: "clipboard") }
 
-  /// Runs `gco` on the pull request in the space of `~/src/spaces` holding its clone, else in `catchall`, in a new tab
-  /// of its Herdr space, then brings Herdr forward.
+  /// Checks the pull request out as a worktree of a space (`space pr checkout`, asking which), then shows that space
+  /// in Herdr.
   private static func checkOut(_ pullRequest: ClipPullRequest) {
-    let home = Paths.expand("~")
-    let folder = PullRequestCheckout.startFolder(pullRequest, home: home) { FileManager.default.fileExists(atPath: $0) }
-    let argv = PullRequestCheckout.argv(pullRequest)
-    herdrQueue.async {
-      let store = SpaceStore(root: SpacesSettings.load().root)
-      let layout = herdr.layout()
-      let space = HerdrSpaceFinder.find(folder, store: store, layout: layout)?.space ?? (try? store.ensureCatchall())
-      let output = space.flatMap { herdr.open(in: $0, folder: folder, argv: argv, layout: layout) }
-      DispatchQueue.main.async {
-        guard output != nil else {
-          Alert.show("Herdr: could not check out \(pullRequest.reference), see logs")
-          return
-        }
-        NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
-        Alert.show("Checking out \(pullRequest.reference) in Herdr")
-      }
-    }
+    let url = "https://github.com/\(pullRequest.repository)/pull/\(pullRequest.number)"
+    Daemon.postAction("spaces.run", arguments: ["pr", "checkout", url])
   }
 
   /// Runs `atmp` with the text as the prompt in a new Herdr space, then brings Herdr forward.
@@ -1062,7 +1047,7 @@ final class Daemon {
       hints.append("⌘T pastes as CSV")
     }
     if entry.pullRequest != nil {
-      hints.append("⌘G checks out in Herdr")
+      hints.append("⌘G checks out in a space")
       hints.append("⌘R makes its review space")
       hints.append("⇧⌘N adds it to a space")
     }

@@ -115,9 +115,10 @@ final class SpacesModule: Module {
   /// Runs `space <arguments>`, e.g. `context add <url>` from the clipboard picker, its prompts (the space when not
   /// given) answered with the picker.
   private func run(arguments: [String]) {
-    guard let id = arguments.first else {
+    guard let first = arguments.first else {
       return
     }
+    let id = ["pr", "context", "task"].contains(first) ? arguments.prefix(2).joined(separator: " ") : first
     let command = SpaceCommand(id: id, title: id, kind: .cli(arguments), needsSpace: false)
     runCLI(arguments + ["--prompts", "json"]) { [self] result in finish(command, space: nil, result: result) }
   }
@@ -171,7 +172,7 @@ final class SpacesModule: Module {
       return
     }
     switch command.id {
-    case "create", "review", "restore", "move":
+    case "create", "review", "restore", "move", "pr checkout":
       if let path = result.path {
         showInHerdr(path)
       }

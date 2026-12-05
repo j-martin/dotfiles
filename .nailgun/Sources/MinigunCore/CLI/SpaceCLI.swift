@@ -33,6 +33,8 @@ public enum SpaceCLI {
                                                  listed in its AGENTS.md (alias msx)
         pr add <url> [--draft] [--space <space>] Append a pull request to the space's prs (what the gh pr create
                                                  wrapper uses)
+        pr checkout <url> [--space <space>]      Check a GitHub PR out as a worktree of the space, on its head
+                                                 branch, and add it to its prs
         task add <ticket>... [--space <space>]   Add tickets to the space's tasks
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
@@ -410,13 +412,35 @@ public enum SpaceCLI {
   private static func pullRequest(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Int32
   {
+    if arguments.positionals.first == "checkout", arguments.positionals.count == 2 {
+      return try checkOut(arguments.positionals[1], arguments, settings: settings, prompter: prompter)
+    }
     guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
-      throw SpaceStore.Failure(description: "usage: pr add <url> [--draft]")
+      throw SpaceStore.Failure(description: "usage: pr add <url> [--draft] | pr checkout <url>")
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     try actions.addPullRequest(
       arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
+    return 0
+  }
+
+  /// Checks a PR out as a worktree of the current space, else the one picked, printing the space's path.
+  private static func checkOut(
+    _ url: String, _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let api = try? GitHubClient.api() else {
+      throw SpaceStore.Failure(description: "Checking a PR out needs a GitHub token")
+    }
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    guard
+      try SpaceReview(actions: actions, pullRequests: GitHubPullRequests(api: api)).checkOut(url: url, into: space)
+        != nil
+    else {
+      return 1
+    }
+    print(space.path)
     return 0
   }
 
