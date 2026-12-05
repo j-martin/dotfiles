@@ -168,7 +168,7 @@ public struct SpaceActions {
         failures.append("\(request.repo.name): \(error)")
       }
     }
-    let synced = try SpaceSync(settings: settings).syncLocal(space, store: store)
+    let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
     let branchTickets = worktrees.compactMap { choices[$0.repo.name]?.ticket }
     startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
     guard failures.isEmpty else {
@@ -220,7 +220,7 @@ public struct SpaceActions {
       try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
     }
     report("Added \(reference) to \(space.folder)")
-    return try SpaceSync(settings: settings).syncLocal(space, store: store)
+    return try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
   }
 
   /// Appends the pull request at `url` to `space`'s `prs` with `state` (its state replaced when it is listed), under
@@ -242,7 +242,7 @@ public struct SpaceActions {
       let edited = SpaceYAML.replace(key: "prs", with: SpaceYAML.value(of: prs), in: text)
       try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
     }
-    return try SpaceSync(settings: settings).syncLocal(space, store: store)
+    return try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
   }
 
   /// Adds `groups` to the space's `groups` in `space.yaml`, under its lock, so `space add` offers their remaining repos

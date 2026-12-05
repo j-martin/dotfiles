@@ -155,12 +155,13 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.prs = prs
   }
 
-  /// Decodes a `space.yaml`, missing and null keys being empty.
+  /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
+    let homeRoot = try container.contains(.root) && container.decodeNil(forKey: .root)
     self.init(
       name: try container.decodeIfPresent(String.self, forKey: .name),
-      root: try container.decodeIfPresent(String.self, forKey: .root),
+      root: homeRoot ? "~" : try container.decodeIfPresent(String.self, forKey: .root),
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
       groups: try container.decodeIfPresent([String].self, forKey: .groups) ?? [],
       tasks: try container.decodeIfPresent([SpaceTask].self, forKey: .tasks) ?? [],

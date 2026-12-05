@@ -85,7 +85,7 @@ public struct SpaceBranch {
       repo: location.repo.name, ticket: template.ticket(in: branch), branch: branch, orgPrefix: orgPrefix, taken: taken)
     try SpaceGit.addWorktree(repo: location.repo.path, path: space.path + "/" + folder, branch: branch)
     actions.report("Added \(folder) on \(branch)")
-    _ = try SpaceSync(settings: actions.settings).syncLocal(space, store: actions.store)
+    _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(space, store: actions.store)
     return space.path + "/" + folder
   }
 }

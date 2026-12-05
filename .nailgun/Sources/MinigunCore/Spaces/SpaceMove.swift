@@ -66,7 +66,7 @@ public struct SpaceMove {
     for terminal in inside {
       actions.report("Restart \(terminal.label(in: source)): its folder moved")
     }
-    let sync = SpaceSync(settings: actions.settings)
+    let sync = SpaceSync(settings: actions.settings, report: actions.report)
     try sync.syncLocal(source, store: actions.store)
     let tickets = repos.compactMap(\.ticket)
     try actions.record(tasks: tickets, in: target)
