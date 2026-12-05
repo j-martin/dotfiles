@@ -64,14 +64,15 @@ public enum Shell {
       stdin.fileHandleForWriting.write(input)
       try? stdin.fileHandleForWriting.close()
     }
-    // Read both pipes while it runs, so a full pipe never blocks it.
+    // Read both pipes while it runs, so a full pipe never blocks it. The stderr reader gets its own thread: queued on
+    // GCD, it never started once enough callers blocked their workers here, e.g. tests running git in parallel.
     let errorsBox = DataBox()
     let group = DispatchGroup()
     group.enter()
-    DispatchQueue.global().async {
+    Thread {
       errorsBox.data = stderr.fileHandleForReading.readDataToEndOfFile()
       group.leave()
-    }
+    }.start()
     let output = stdout.fileHandleForReading.readDataToEndOfFile()
     group.wait()
     let errors = errorsBox.data
