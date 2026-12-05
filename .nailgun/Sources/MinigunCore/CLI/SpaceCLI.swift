@@ -40,7 +40,12 @@ public enum SpaceCLI {
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
-        sync [--space <space>]                   Sync space.yaml's repos and the contexts/ links (alias msy)
+        sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
+                                                 PRs of its branches and their states, and its tasks from their
+                                                 trackers (alias msy)
+        transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
+                                                 asking for the fields its screen requires (alias mst)
+        browse [--space <space>]                 Open the ticket or one of the space's PRs (alias msb)
         pick [--multi] [--title <title>] [--select <line>]...
                                                  Pick lines of stdin with the terminal picker (fzf's matching, typos
                                                  tolerated), printing the picked ones; --select marks lines first
@@ -73,13 +78,21 @@ public enum SpaceCLI {
         return which(parsed, settings: settings)
       case "sync":
         let space = try currentSpace(parsed, settings: settings, prompter: prompter)
-        let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
+        let store = SpaceStore(root: settings.root)
+        let synced =
+          parsed.flag("local")
+          ? try SpaceSync(settings: settings).syncLocal(space, store: store)
+          : try networkSync(settings: settings).sync(space, store: store)
         print(synced.path)
         return 0
       case "context":
         return try context(parsed, settings: settings, prompter: prompter)
       case "pr":
         return try pullRequest(parsed, settings: settings, prompter: prompter)
+      case "transition":
+        return try transition(parsed, settings: settings, prompter: prompter)
+      case "browse":
+        return try browse(parsed, settings: settings, prompter: prompter)
       case "agent":
         return try agent(parsed, settings: settings, prompter: prompter)
       case "branch":
@@ -113,7 +126,7 @@ public enum SpaceCLI {
     if typed.isEmpty {
       typed = try prompter.text("Space name or ticket", initial: "")
     }
-    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    let actions = trackedActions(settings: settings, prompter: prompter)
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
@@ -130,7 +143,7 @@ public enum SpaceCLI {
       printError("No repo to add")
       return 1
     }
-    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    let actions = trackedActions(settings: settings, prompter: prompter)
     let added = try actions.add(to: space, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: added)
     print(added.path)
@@ -270,6 +283,76 @@ public enum SpaceCLI {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     try actions.addPullRequest(
       arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
+    return 0
+  }
+
+  /// Returns the actions of `create` and `add`, with the live trackers.
+  private static func trackedActions(settings: SpacesSettings, prompter: Prompter) -> SpaceActions {
+    let tracking = SpaceTransitions(
+      trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
+    return SpaceActions(settings: settings, prompter: prompter, report: printError, tracking: tracking)
+  }
+
+  /// Returns the network sync of this machine: the trackers, and the PRs through GitHub when a token is found.
+  private static func networkSync(settings: SpacesSettings) -> SpaceNetworkSync {
+    let pullRequests = (try? GitHubClient.api()).map { GitHubPullRequests(api: $0) }
+    if pullRequests == nil {
+      printError("No GitHub token: the PRs are left as they are")
+    }
+    return SpaceNetworkSync(
+      settings: settings, trackers: Trackers.live(defaultName: settings.defaultTracker), pullRequests: pullRequests,
+      report: printError)
+  }
+
+  /// Returns the ticket of a command and its tracker: in a space worktree, its branch's; else the one picked among
+  /// the space's tickets, the folder's preselected, the only one picking itself.
+  private static func chosenTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) throws -> SpaceTask {
+    let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
+    if let location = helper.locate(FileManager.default.currentDirectoryPath), location.kind == .worktree,
+      let branch = SpaceGit.branch(at: location.folder),
+      let key = settings.branchTemplate(space: space.config, repo: location.repo.name).ticket(in: branch)
+    {
+      return space.config.tasks.first { $0.key == key } ?? SpaceTask(key: key)
+    }
+    let tickets = space.tickets
+    guard !tickets.isEmpty else {
+      throw SpaceStore.Failure(description: "\(space.folder) has no ticket")
+    }
+    let key = tickets[try tickets.count == 1 ? 0 : prompter.pickOne("Ticket", items: tickets, preselected: 0)]
+    return space.config.tasks.first { $0.key == key } ?? SpaceTask(key: key)
+  }
+
+  private static func transition(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let task = try chosenTicket(in: space, settings: settings, prompter: prompter)
+    let transitions = SpaceTransitions(
+      trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
+    let done = try transitions.transition(
+      task.key, tracker: task.tracker, filter: arguments.positionals.joined(separator: " "))
+    return done == nil ? 1 : 0
+  }
+
+  private static func browse(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let trackers = Trackers.live(defaultName: settings.defaultTracker)
+    var items: [(label: String, url: String)] = []
+    for key in space.tickets {
+      let task = space.config.tasks.first { $0.key == key }
+      let url = try task?.url ?? trackers.tracker(task?.tracker).url(of: key)
+      items.append(("\(key)" + (task?.title.map { ": \($0)" } ?? ""), url))
+    }
+    for pr in space.config.prs {
+      items.append((pr.url + (pr.state.map { " (\($0))" } ?? ""), pr.url))
+    }
+    guard !items.isEmpty else {
+      throw SpaceStore.Failure(description: "\(space.folder) has no ticket or PR")
+    }
+    let picked = try items.count == 1 ? 0 : prompter.pickOne("Open", items: items.map(\.label))
+    #if os(macOS)
+      try Shell.run("open", [items[picked].url])
+    #else
+      try Shell.run("xdg-open", [items[picked].url])
+    #endif
     return 0
   }
 

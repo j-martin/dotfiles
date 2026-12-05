@@ -1,0 +1,264 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+/// A tracker answering from memory, recording what it was asked to do.
+class FakeTracker: Tracker {
+  let name = "jira"
+  var tasks: [String: TrackerTask] = [:]
+  var offered: [TrackerTransition] = []
+  var refuseOnce: TrackerMissingFields?
+  var applied: [(key: String, id: String, values: [String: TrackerFieldValue])] = []
+  var assigned: [String] = []
+
+  func task(_ key: String) throws -> TrackerTask {
+    guard let task = tasks[key] else {
+      throw JiraError("no \(key)")
+    }
+    return task
+  }
+
+  func children(of key: String) throws -> [TrackerTask] {
+    return []
+  }
+
+  func transitions(_ key: String) throws -> [TrackerTransition] {
+    return offered
+  }
+
+  func transition(_ key: String, _ transition: TrackerTransition, values: [String: TrackerFieldValue]) throws {
+    if let refusal = refuseOnce {
+      refuseOnce = nil
+      throw refusal
+    }
+    applied.append((key, transition.id, values))
+  }
+
+  func assignToMe(_ key: String) throws {
+    assigned.append(key)
+  }
+
+  func url(of key: String) -> String {
+    return "https://x.atlassian.net/browse/" + key
+  }
+
+  var trackers: Trackers {
+    return Trackers(defaultName: "jira") { _ in self }
+  }
+}
+
+@Suite struct SpaceTransitionsTests {
+  let resolution = TrackerField(
+    id: "resolution", name: "Resolution", options: [.init(id: "1", label: "Fixed"), .init(id: "2", label: "Won't do")])
+
+  @Test func asksTheRequiredFieldsThenApplies() throws {
+    let tracker = FakeTracker()
+    tracker.offered = [
+      TrackerTransition(id: "11", name: "Start", to: "In Progress", stage: .inProgress),
+      TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done, requiredFields: [resolution]),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1], [0]]
+    let done = try SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+      .transition("AB-1", tracker: nil, filter: nil)
+    #expect(done?.id == "31")
+    #expect(tracker.applied.first?.values == ["resolution": .option("1")])
+  }
+
+  @Test func theOnlyMatchOfTheFilterPicksItself() throws {
+    let tracker = FakeTracker()
+    tracker.offered = [
+      TrackerTransition(id: "11", name: "Start", to: "In Progress", stage: .inProgress),
+      TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done),
+    ]
+    let done = try SpaceTransitions(trackers: tracker.trackers, prompter: ScriptedPrompter(), report: { _ in })
+      .transition("AB-1", tracker: nil, filter: "progress")
+    #expect(done?.id == "11")
+  }
+
+  @Test func asksOnceMoreForTheFieldsTheTrackerStillWants() throws {
+    let tracker = FakeTracker()
+    tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
+    tracker.refuseOnce = TrackerMissingFields(fields: [(id: "customfield_1", message: "Root cause is required")])
+    let prompter = ScriptedPrompter()
+    prompter.texts = ["A typo"]
+    try SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+      .transition("AB-1", tracker: nil, filter: nil)
+    #expect(tracker.applied.first?.values == ["customfield_1": .text("A typo")])
+  }
+
+  @Test func movesAToDoTaskToInProgressOnly() throws {
+    let tracker = FakeTracker()
+    tracker.tasks = [
+      "AB-1": TrackerTask(key: "AB-1", title: "x", stage: .toDo),
+      "AB-2": TrackerTask(key: "AB-2", title: "y", stage: .done),
+    ]
+    tracker.offered = [
+      TrackerTransition(id: "5", name: "Review", to: "In Review", stage: .inProgress),
+      TrackerTransition(id: "11", name: "Start", to: "In Progress", stage: .inProgress),
+    ]
+    let transitions = SpaceTransitions(trackers: tracker.trackers, prompter: ScriptedPrompter(), report: { _ in })
+    #expect(try transitions.move("AB-1", tracker: nil, from: .toDo, to: .inProgress, preferred: "In Progress"))
+    #expect(try !transitions.move("AB-2", tracker: nil, from: .toDo, to: .inProgress, preferred: "In Progress"))
+    #expect(tracker.applied.map(\.id) == ["11"])
+  }
+
+  @Test func claimsAnUnassignedTaskAndAsksForSomeoneElses() throws {
+    let tracker = FakeTracker()
+    tracker.tasks = [
+      "AB-1": TrackerTask(key: "AB-1", title: "x"), "AB-2": TrackerTask(key: "AB-2", title: "y", assignee: "Sam"),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [false]
+    let transitions = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    try transitions.claim("AB-1", tracker: nil)
+    try transitions.claim("AB-2", tracker: nil)
+    #expect(tracker.assigned == ["AB-1"])
+  }
+}
+
+@Suite struct JiraTrackerTests {
+  @Test func readsTheMissingFieldsOfARefusal() {
+    let message =
+      #"POST /x: https://x answered 400: {"errorMessages":[],"errors":{"customfield_1":"Root cause is required"}}"#
+    #expect(JiraTracker.missingFields(in: message)?.fields.map(\.id) == ["customfield_1"])
+    #expect(JiraTracker.missingFields(in: "timeout") == nil)
+  }
+
+  @Test(arguments: [("new", TrackerTask.Stage.toDo), ("indeterminate", .inProgress), ("done", .done), ("", .unknown)])
+  func mapsTheStatusCategory(_ category: String, _ stage: TrackerTask.Stage) {
+    #expect(JiraTracker.stage(category) == stage)
+  }
+}
+
+/// Pull requests answered from memory.
+struct FakePullRequests: PullRequestSource {
+  var byBranch: [String: [PullRequestInfo]] = [:]
+  var byURL: [String: PullRequestInfo] = [:]
+
+  func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo] {
+    return byBranch[repo + " " + branch] ?? []
+  }
+
+  func pullRequest(url: String) throws -> PullRequestInfo {
+    guard let pr = byURL[url] else {
+      throw GitHubAPI.Failure("no \(url)")
+    }
+    return pr
+  }
+}
+
+@Suite struct SpaceNetworkSyncTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  @Test func findsTheBranchPRsAndRefreshesTheTasks() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
+    try Shell.run("git", ["-C", repo.path, "remote", "add", "origin", "git@github.com:org/api.git"])
+    let url = "https://github.com/org/api/pull/7"
+    let tracker = FakeTracker()
+    tracker.tasks = [
+      "PLT-1": TrackerTask(key: "PLT-1", title: "Fix login", status: "To Do", url: "u1"),
+      "PLT-2": TrackerTask(key: "PLT-2", title: "Logout", status: "Done", url: "u2"),
+    ]
+    let source = FakePullRequests(byBranch: [
+      "org/api feat/PLT-1/fix-login": [PullRequestInfo(url: url, state: "open", title: "PLT-2 Add the logout")]
+    ])
+    let synced = try SpaceNetworkSync(
+      settings: workspace.settings, trackers: tracker.trackers, pullRequests: source, report: { _ in }
+    ).sync(space, store: actions.store)
+    #expect(synced.config.prs == [SpacePullRequest(url: url, state: "open")])
+    #expect(
+      synced.config.tasks == [
+        SpaceTask(tracker: "jira", key: "PLT-1", title: "Fix login", status: "To Do", url: "u1"),
+        SpaceTask(tracker: "jira", key: "PLT-2", title: "Logout", status: "Done", url: "u2"),
+      ])
+    #expect(try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8).contains("PLT-2: Logout (Done)"))
+  }
+
+  @Test func keepsWhatItCannotFetch() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    try actions.addPullRequest("https://github.com/org/api/pull/7", state: "draft", to: space)
+    let synced = try SpaceNetworkSync(
+      settings: workspace.settings, trackers: FakeTracker().trackers, pullRequests: FakePullRequests(), report: { _ in }
+    ).sync(space, store: actions.store)
+    #expect(synced.config.prs == [SpacePullRequest(url: "https://github.com/org/api/pull/7", state: "draft")])
+    #expect(synced.config.tasks == [SpaceTask(key: "PLT-1")])
+  }
+
+  @Test func putsTheFolderTicketFirst() {
+    let merged = SpaceNetworkSync.merge(
+      tasks: [SpaceTask(key: "PLT-2"), SpaceTask(key: "PLT-1")], with: [], first: "PLT-1")
+    #expect(merged.map(\.key) == ["PLT-1", "PLT-2"])
+  }
+
+  @Test func readsThePullRequestPath() {
+    #expect(GitHubPullRequests.apiPath(of: "https://github.com/org/api/pull/12/files") == "repos/org/api/pulls/12")
+  }
+
+  @Test func readsTheState() {
+    let merged = GitHubPullRequests.Pull(htmlURL: "u", title: nil, state: "closed", draft: false, mergedAt: "2026")
+    let draft = GitHubPullRequests.Pull(htmlURL: "u", title: nil, state: "open", draft: true, mergedAt: nil)
+    #expect(merged.info.state == "merged" && draft.info.state == "draft")
+  }
+}
+
+@Suite struct TrackedActionsTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  private func actions(_ workspace: Workspace, _ tracker: FakeTracker, _ prompter: ScriptedPrompter) -> SpaceActions {
+    let tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    return SpaceActions(settings: workspace.settings, prompter: prompter, report: { _ in }, tracking: tracking)
+  }
+
+  @Test func namesASpaceAfterTheEditedTicketTitle() throws {
+    let workspace = try Workspace()
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix the login redirect")]
+    let prompter = ScriptedPrompter()
+    prompter.texts = ["Fix the login"]
+    let space = try actions(workspace, tracker, prompter).create(typed: "PLT-1", date: date, repos: [])
+    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-the-login")
+  }
+
+  @Test func startsTheTicketOfANewBranch() throws {
+    let workspace = try Workspace()
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .toDo)]
+    tracker.offered = [TrackerTransition(id: "11", name: "Start", to: "In Progress", stage: .inProgress)]
+    let space = try actions(workspace, tracker, ScriptedPrompter()).create(
+      typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
+    #expect(space.config.repos.map(\.branch) == ["feat/PLT-1/fix"])
+    #expect(tracker.applied.map(\.id) == ["11"])
+    #expect(tracker.assigned == ["PLT-1"])
+  }
+
+  @Test func branchesOnThePickedChildOfAnEpic() throws {
+    let workspace = try Workspace()
+    let tracker = EpicTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Login", stage: .inProgress, type: "Epic")]
+    tracker.kids = [
+      TrackerTask(key: "PLT-2", title: "Done one", stage: .done), TrackerTask(key: "PLT-3", title: "Add the logout"),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let space = try actions(workspace, tracker, prompter).create(
+      typed: "PLT-1 login", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
+    #expect(space.config.repos.map(\.branch) == ["feat/PLT-3/add-the-logout"])
+    #expect(space.config.tasks.map(\.key) == ["PLT-1", "PLT-3"])
+  }
+}
+
+/// A tracker whose epics have `kids`.
+final class EpicTracker: FakeTracker {
+  var kids: [TrackerTask] = []
+
+  override func children(of key: String) throws -> [TrackerTask] {
+    return kids
+  }
+}
