@@ -18,6 +18,7 @@
  - Add the sesions id in the title.
  - Add details in the frontmatter like PWD, branch, and jira ticket as they are being known
  - Add the timestamp when you append more conclusions.
+ - You must link pages with markdown links
 
 # Development Guidelines
 
