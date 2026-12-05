@@ -1,7 +1,7 @@
 // node --test mods/jm-goto/goto.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { activeRows, buildRows, describePane, filterRows } from "./goto.js";
+import { buildRows, describePane, filterRows, groupRows, shellBusy } from "./goto.js";
 
 const HOME = "/Users/me";
 const claude = { name: "Claude Code", agent: true };
@@ -62,11 +62,27 @@ test("filterRows: a matching space shows everything in it", () => {
   assert.deepEqual(filterRows(rows, "web").map((r) => r.id), ["s2", "t2", "p3"]);
 });
 
-test("activeRows: keeps the panes that are not shells, with their space and tab", () => {
-  const rows = activeRows(buildRows(spaces, [...panes, pane("p4", "t2", zsh)], HOME));
-  assert.deepEqual(rows.map((r) => r.id), ["s1", "t1", "p1", "s2", "t2", "p3"]);
+test("shellBusy: a shell runs a command between its preexec and precmd labels", () => {
+  assert.equal(shellBusy({ "jm.last-command": "meetings-redact" }), true);
+  assert.equal(shellBusy({ "jm.last-command": "ls", "jm.exit": "0" }), false);
+  assert.equal(shellBusy({ "jm.exit": "0" }), false);
+  assert.equal(shellBusy(undefined), false);
 });
 
-test("activeRows: a space with only shells is left out", () => {
-  assert.deepEqual(activeRows(buildRows(spaces, [panes[1]], HOME)), []);
+const groupPanes = [...panes, pane("p4", "t2", zsh)];
+const groupLabels = [{ address: "t-p4", labels: { "jm.last-command": "make deploy" } }, { address: "t-p2", labels: { "jm.last-command": "ls", "jm.exit": "0" } }];
+
+test("groupRows: Active keeps the agents, editors and busy shells, with their space and tab", () => {
+  const rows = groupRows(buildRows(spaces, groupPanes, HOME, groupLabels), "Active");
+  assert.deepEqual(rows.map((r) => r.id), ["s1", "t1", "p1", "s2", "t2", "p3", "p4"]);
+});
+
+test("groupRows: Idle keeps the shells at their prompt", () => {
+  const rows = groupRows(buildRows(spaces, groupPanes, HOME, groupLabels), "Idle");
+  assert.deepEqual(rows.map((r) => r.id), ["s1", "t1", "p2"]);
+});
+
+test("groupRows: All keeps every row", () => {
+  const rows = buildRows(spaces, groupPanes, HOME, groupLabels);
+  assert.deepEqual(groupRows(rows, "All"), rows);
 });

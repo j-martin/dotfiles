@@ -4,7 +4,7 @@
 /**
  * @typedef {{ kind: "space", id: string, depth: 0, label: string, detail: string, status: string | null, active: boolean, text: string }} SpaceRow
  * @typedef {{ kind: "tab", id: string, space: string, depth: 1, label: string, detail: string, status: string | null, active: boolean, text: string }} TabRow
- * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, text: string }} PaneRow
+ * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, busy: boolean, text: string }} PaneRow
  * @typedef {SpaceRow | TabRow | PaneRow} Row
  */
 
@@ -37,6 +37,18 @@ export const shortPath = (cwd, home) => {
 
 /** The label the zsh `preexec` hook (`~/.config/shell/functions/herdr`) sets on its terminal. */
 export const LAST_COMMAND = "jm.last-command";
+/** The label the zsh `precmd` hook sets to the last exit code, and `preexec` clears while a command runs. */
+export const EXIT = "jm.exit";
+
+/** The groups Tab cycles through: every pane, the busy ones, the shells waiting at their prompt. */
+export const GROUPS = ["All", "Active", "Idle"];
+
+/**
+ * Whether a shell runs a command, e.g. a function, from its labels: a last command without its exit code yet.
+ * @param {Record<string, string> | undefined} labels
+ * @returns {boolean}
+ */
+export const shellBusy = (labels) => Boolean(labels?.[LAST_COMMAND]) && !labels?.[EXIT];
 
 /**
  * What a pane shows: its agent (or executable, or mod), its session title (or a shell's last
@@ -69,7 +81,7 @@ export const describePane = (p, home, lastCommand = "") => {
  * @returns {Row[]}
  */
 export const buildRows = (spaces, panes, home, terminals = []) => {
-  const last = new Map(terminals.map((t) => [t.address, t.labels?.[LAST_COMMAND] ?? ""]));
+  const labels = new Map(terminals.map((t) => [t.address, t.labels ?? {}]));
   /** @type {Row[]} */
   const rows = [];
   for (const s of spaces) {
@@ -91,7 +103,8 @@ export const buildRows = (spaces, panes, home, terminals = []) => {
         text: [spaceText, t.name, ...agents].join(" "),
       });
       for (const p of own) {
-        const d = describePane(p, home, last.get(p.terminal));
+        const own = labels.get(p.terminal);
+        const d = describePane(p, home, own?.[LAST_COMMAND] ?? "");
         rows.push({
           kind: "pane",
           id: p.pane,
@@ -102,6 +115,7 @@ export const buildRows = (spaces, panes, home, terminals = []) => {
           status: p.status,
           active: s.active && t.active && p.focused,
           program: p.program,
+          busy: Boolean(p.terminal) && (p.program?.shell ? shellBusy(own) : Boolean(p.program)),
           text: [spaceText, t.name, d.label, d.title, d.detail].join(" "),
         });
       }
@@ -140,15 +154,19 @@ export const filterRows = (rows, query) => {
 };
 
 /**
- * The rows of the panes running something else than a shell, e.g. an agent or an editor, each with the space and tab
- * it's in.
+ * The rows of the `group`'s panes, each with the space and tab it's in: `Active`, the panes running something, an
+ * agent, an editor, or a shell running a command; `Idle`, the shells waiting at their prompt; `All`, every row.
  * @param {Row[]} rows
+ * @param {string} group one of `GROUPS`
  * @returns {Row[]}
  */
-export const activeRows = (rows) => {
+export const groupRows = (rows, group) => {
+  if (group !== "Active" && group !== "Idle") {
+    return rows;
+  }
   const keep = new Set();
   for (const r of rows) {
-    if (r.kind === "pane" && r.program && !r.program.shell) {
+    if (r.kind === "pane" && r.program && r.busy === (group === "Active")) {
       keep.add(r.id).add(r.space).add(r.tab);
     }
   }
