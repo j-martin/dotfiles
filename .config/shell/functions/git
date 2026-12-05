@@ -253,7 +253,20 @@ _git_new_branch_and_commit_from_new_issue() {
   local title="$1"
   local desc="$2"
   _git_new_branch_from_new_issue "${title}" "${desc}"
-  git commit -n -m "$(_git_format_commit_message "$(_jira_current_issue_key_or_assigned) ${title}\n\n${desc}")" "${@:3}"
+  git commit -n -m "$(_git_format_commit_message "$(__git_space_ticket_or_assigned) ${title}\n\n${desc}")" "${@:3}"
+}
+
+# Prints the ticket of the space holding the current folder, else the current or assigned Jira issue.
+__git_space_ticket_or_assigned() {
+  local ticket=''
+  if _space_available; then
+    ticket="$(_space which --json --no-home-root . 2> /dev/null | jq --raw-output '.[0].space.ticket // empty')"
+  fi
+  if [[ -n "${ticket}" ]]; then
+    printf '%s\n' "${ticket}"
+    return
+  fi
+  _jira_current_issue_key_or_assigned
 }
 
 # Commits the staged changes on a new branch (`gnc`). In a space, the branch is named from its template and the
@@ -304,27 +317,24 @@ _git_root_dir() {
   git rev-parse --show-toplevel
 }
 
+# Adds a worktree of this repo, on a new branch, to a space (`space add --repo`): the one given, else the current one,
+# else the one picked, then goes to it.
 _git_new_worktree() {
-  local name="$1"
+  local space="${1:-}"
   local main_repo
-  main_repo="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')"
-  local repo_name
-  repo_name="$(basename "${main_repo}")"
-  local worktrees_dir="${HOME}/src/worktrees"
-  if [[ -z "${name}" ]]; then
-    local i=1
-    while [[ -e "${worktrees_dir}/${repo_name}-${i}" ]]; do
-      i=$((i + 1))
-    done
-    name="${i}"
+  main_repo="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')" || return 1
+  if [[ -z "${space}" ]]; then
+    space="$(__space_holding "${PWD}")"
+    space="${space%%$'\t'*}"
   fi
-  local new_dir="${worktrees_dir}/${repo_name}-${name}"
-  if [[ ! -d "${new_dir}" ]]; then
-    mkdir -p "${worktrees_dir}"
-    git worktree prune
-    git worktree add --detach "${new_dir}" "origin/HEAD" || return 1
+  if [[ -z "${space}" ]]; then
+    space="$(_space list | cut -f 1 | __fzf --height 12 --reverse --prompt 'Add a worktree to> ')" || return 1
   fi
-  cd "${new_dir}" || _error "Failed to switch to '${new_dir}'"
+  space="$(_space add --space "${space}" --repo "${main_repo}")" || return 1
+  local folder
+  folder="$(_space which --json "${space}" | jq --raw-output --arg repo "${main_repo/#${HOME}/\~}" \
+    'first(.[].space) | [.config.repos[] | select(.repo == $repo and .kind == "worktree")] | last | .path // empty')"
+  cd "${space}/${folder}" || _error "Failed to switch to '${space}/${folder}'"
 }
 
 _git_switch_worktree() {
@@ -364,7 +374,8 @@ __git_branch_worktree() {
 }
 
 # Checks out a branch, or when it is already checked out in another worktree, prompts to switch to that worktree (or
-# its Herdr space, unless the second argument is `false`) or remove it and check out the branch here.
+# show its space in Herdr, unless the second argument is `false`) or remove it, and from its space, and check out the
+# branch here.
 _git_checkout_branch_or_worktree() {
   local branch="$1"
   local offer_space="${2:-true}"
@@ -378,26 +389,20 @@ _git_checkout_branch_or_worktree() {
     git checkout "${branch}"
     return
   fi
-  local in_herdr=false
-  local space=""
-  if _herdr_in_app; then
-    in_herdr=true
-    space="$(_herdr_space_for_folder "${worktree}")"
+  local space=''
+  if _space_available; then
+    space="$(__space_holding "${worktree}")"
   fi
-  local space_id="${space%%$'\t'*}"
+  local space_path="${space%%$'\t'*}"
   local space_name="${space#*$'\t'}"
-  local space_entry=""
-  if [[ "${offer_space}" == true && -n "${space_id}" ]]; then
-    space_entry="Switch to Herdr space '${space_name}'"
-  elif [[ "${offer_space}" == true && "${in_herdr}" == true ]]; then
-    space_entry="Open worktree '${worktree}' in a new Herdr space"
+  local space_entry=''
+  if [[ "${offer_space}" == true && -n "${space_path}" ]] && _herdr_in_app; then
+    space_entry="Show the space '${space_name}' in Herdr"
   fi
   local switch_entry="Switch to worktree '${worktree}'"
   local remove_entry="Remove worktree '${worktree}' and checkout here"
-  local close_space=false
-  if [[ -n "${space_id}" ]] && ! _herdr_space_has_terminal "${space_id}" "${HC_TERMINAL_ID}"; then
-    close_space=true
-    remove_entry="Close Herdr space '${space_name}', remove worktree '${worktree}' and checkout here"
+  if [[ -n "${space_path}" ]]; then
+    remove_entry="Remove worktree '${worktree}' from the space '${space_name}' and checkout here"
   fi
   local entries=()
   if [[ -n "${space_entry}" ]]; then
@@ -409,17 +414,15 @@ _git_checkout_branch_or_worktree() {
     | fzf --height 20% --reverse --header "'${branch}' is checked out in another worktree")"
   if [[ -z "${selected}" ]]; then
     return
-  elif [[ "${selected}" == "${space_entry}" && -n "${space_id}" ]]; then
-    herdr-app 'do' space.select "$(jq --null-input --compact-output --arg id "${space_id}" '{id: $id}')" > /dev/null
   elif [[ "${selected}" == "${space_entry}" ]]; then
-    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "${worktree}" '{folder: $folder}')" > /dev/null
+    __space_show_in_herdr "${space_path}"
   elif [[ "${selected}" == "${switch_entry}" ]]; then
     cd "${worktree}" || _error "Failed to switch to '${worktree}'"
   elif [[ "${selected}" == "${remove_entry}" ]]; then
-    if [[ "${close_space}" == true ]]; then
-      herdr-app 'do' space.close "$(jq --null-input --compact-output --arg id "${space_id}" '{id: $id, confirmed: true}')" > /dev/null || return 1
-    fi
     git worktree remove "${worktree}" || return 1
+    if [[ -n "${space_path}" ]]; then
+      _space sync --local --space "${space_path}" > /dev/null || _warn "Could not update the repos of ${space_name}"
+    fi
     git checkout "${branch}"
   fi
 }

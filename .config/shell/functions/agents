@@ -9,6 +9,10 @@ __AGENT_CLAUDE_ALLOWED_TOOLS=(
   'Bash(hc read:*)'
   'Bash(hc ls:*)'
   'Bash(hc get:*)'
+  'Bash(minigun space which:*)'
+  'Bash(minigun space list:*)'
+  'Bash(nailgun space which:*)'
+  'Bash(nailgun space list:*)'
 )
 # Ollama models kept pulled by `_agent_local_models`, besides `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and
 # `$MEETINGS_REDACT_MODEL`.
@@ -613,9 +617,8 @@ _agent_claude_permissions() {
   printf '%s\n' "${updated}" > "${settings}"
 }
 
-# Prints the directories whose Claude Code sessions belong to the current git repository: its worktrees and `~/src/worktrees/<repo>-*`.
 # Prints the folders whose Claude sessions `ars` lists: in a space, its root (its worktrees are under it); else the
-# current repo, its worktrees and its `~/src/worktrees` folders.
+# current repo and its worktrees, those in spaces included.
 _agent_claude_repo_dirs() {
   local space=''
   if _space_available; then
@@ -627,12 +630,9 @@ _agent_claude_repo_dirs() {
   fi
   local root
   root="$(git rev-parse --show-toplevel 2> /dev/null || pwd)"
-  local main
-  main="$(git worktree list --porcelain 2> /dev/null | awk '/^worktree /{print substr($0, 10); exit}')"
   {
     echo "${root}"
     git worktree list --porcelain 2> /dev/null | awk '/^worktree /{print substr($0, 10)}'
-    find "${HOME}/src/worktrees" -mindepth 1 -maxdepth 1 -type d -name "$(basename "${main:-${root}}")-*" 2> /dev/null
   } | sort --unique
 }
 

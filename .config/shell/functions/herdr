@@ -69,15 +69,6 @@ __herdr_prompt_finish() {
   zle reset-prompt
 }
 
-# Prints the id and name, tab separated, of the Herdr space opened on the folder, or else on one of its subdirs.
-_herdr_space_for_folder() {
-  local folder="$1"
-  herdr-app ls | jq --raw-output --arg folder "${folder}" '
-    (first(.spaces[] | select(.folder == $folder))
-      // first(.spaces[] | select(.folder // "" | startswith($folder + "/"))))
-    | [.id, .name] | @tsv'
-}
-
 # Runs the command in the folder, the current one by default, in a new tab of the Herdr space of the space holding the
 # folder (labelled with it, see `__space_target`: a folder in no space asks for `catchall` or a space to add its repo
 # to), else in a new Herdr space for it, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
@@ -283,8 +274,8 @@ __herdr_agent_resume_command() {
   printf ' %q' "${args[@]}"
 }
 
-# Prints the address, dir and resume command, tab separated, of each terminal of the holders running a Claude,
-# Copilot or OpenCode session. Skips Herdr helper terminals, which belong to their parent's session.
+# Prints the address, dir, resume command and `jm.space` label, tab separated, of each terminal of the holders running
+# a Claude, Copilot or OpenCode session. Skips Herdr helper terminals, which belong to their parent's session.
 __herdr_agent_terminals() {
   local holders=" $* "
   local address terminal tool pid dir
@@ -310,19 +301,30 @@ __herdr_agent_terminals() {
     fi
     pid="$(jq --raw-output '.foreground.pid' <<< "${terminal}")"
     dir="$(jq --raw-output '.foreground.cwd' <<< "${terminal}")"
-    printf '%s\t%s\t%s\n' "${address}" "${dir}" \
-      "$(__herdr_agent_resume_command "${tool}" "$(__herdr_agent_session "${tool}" "${pid}" "${dir}")" "${agent_argv[@]}")"
+    printf '%s\t%s\t%s\t%s\n' "${address}" "${dir}" \
+      "$(__herdr_agent_resume_command "${tool}" "$(__herdr_agent_session "${tool}" "${pid}" "${dir}")" "${agent_argv[@]}")" \
+      "$(jq --raw-output '.labels["jm.space"] // empty' <<< "${terminal}")"
   done < <(hc ls --json | jq --raw-output '.terminals[] | select(.state == "live") | .address')
 }
 
-# Resumes the agent session in its terminal, once Herdr restarted it as a shell, else in a new terminal.
+# Resumes the agent session in its terminal, once Herdr restarted it as a shell, keeping its `jm.space` label, else
+# in a new terminal of that space (in a new Herdr tab of it), else anywhere.
 __herdr_agent_resume() {
   local address="$1"
   local dir="$2"
   local command="$3"
+  local space="${4:-}"
   hc wait "${address}" --timeout 30 > /dev/null 2>&1
   if hc send "${address}" "cd $(printf '%q' "${dir}") && ${command}" > /dev/null 2>&1; then
+    if [[ -n "${space}" ]]; then
+      hc label "${address}" "jm.space=${space}" > /dev/null 2>&1 || true
+    fi
     _info "Resumed in ${address}: ${command}"
+    return 0
+  fi
+  if [[ -n "${space}" ]] && [[ -d "${space}" ]] \
+    && __space_herdr_open "${space}" "${dir}" /bin/zsh -lic "${command}; exec zsh -i" > /dev/null; then
+    _warn "${address} is gone, resumed in a new tab of its space: ${command}"
     return 0
   fi
   if hc run --bg --no-parent --keep --cwd "${dir}" -- /bin/zsh -lic "${command}" > /dev/null; then
@@ -379,9 +381,9 @@ _herdr_reap_stale() {
   if [[ -z "${agents}" ]]; then
     return 0
   fi
-  local address dir command
-  while IFS=$'\t' read -r address dir command; do
-    __herdr_agent_resume "${address}" "${dir}" "${command}"
+  local address dir command space
+  while IFS=$'\t' read -r address dir command space; do
+    __herdr_agent_resume "${address}" "${dir}" "${command}" "${space}"
   done <<< "${agents}"
 }
 
