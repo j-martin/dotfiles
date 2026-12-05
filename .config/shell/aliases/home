@@ -16,6 +16,7 @@ alias htos=_home_todo_add_sync
 alias htls=_home_todo_list
 alias hte=_home_todo_edit
 alias dat=_home_todo_agent
+alias datp=_home_todo_agent_pick
 # The task can be typed as plain words, `?` or `*` included, e.g. `hto is this ok?`.
 if [ -n "$ZSH_VERSION" ]; then
   alias hto='noglob _home_todo_add'
