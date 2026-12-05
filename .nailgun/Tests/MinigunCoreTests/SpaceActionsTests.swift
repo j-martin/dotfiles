@@ -185,20 +185,6 @@ struct Workspace {
   }
 }
 
-@Suite struct TerminalPrompterTests {
-  @Test func readsNumbersAndRanges() {
-    #expect(TerminalPrompter.numbers("1 3-4,6", count: 6) == [1, 3, 4, 6])
-  }
-
-  @Test func rejectsOutOfRange() {
-    #expect(TerminalPrompter.numbers("7", count: 6) == nil)
-  }
-
-  @Test func rejectsText() {
-    #expect(TerminalPrompter.numbers("infra", count: 6) == nil)
-  }
-}
-
 @Suite struct SpacesSettingsTests {
   @Test func privateSubKeysWin() throws {
     let temp = try TemporaryFolder()

@@ -21,6 +21,9 @@ public enum SpaceCLI {
         which [path] [--json]                    Print the space holding a path, the current folder by default; every
                                                  space linking it when several do
         sync [--space <space>]                   Sync space.yaml's repos and the contexts/ links (alias msy)
+        pick [--multi] [--title <title>] [--select <line>]...
+                                                 Pick lines of stdin with the terminal picker (fzf's matching, typos
+                                                 tolerated), printing the picked ones; --select marks lines first
         version                                  Print the version
         help                                     Show this help
 
@@ -37,7 +40,8 @@ public enum SpaceCLI {
     }
     let command = arguments.first
     do {
-      let parsed = try Arguments(Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space"])
+      let parsed = try Arguments(
+        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select"])
       switch command {
       case "create":
         return try create(parsed, settings: settings, prompter: prompter)
@@ -52,6 +56,8 @@ public enum SpaceCLI {
         let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
         print(synced.path)
         return 0
+      case "pick":
+        return try pick(parsed, prompter: prompter)
       case "version", "--version":
         print(version)
         return 0
@@ -142,6 +148,24 @@ public enum SpaceCLI {
       throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
     }
     return spaces[try prompter.pickOne("Space", items: spaces.map(\.folder))]
+  }
+
+  private static func pick(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
+    var lines: [String] = []
+    while let line = readLine() {
+      lines.append(line)
+    }
+    guard !lines.isEmpty else {
+      return 1
+    }
+    let selected = Set(arguments.values("select"))
+    let preselected = Set(lines.indices.filter { selected.contains(lines[$0]) })
+    let picked = try prompter.pick(
+      arguments.value("title") ?? "Pick", items: lines, multiple: arguments.flag("multi"), preselected: preselected)
+    for index in picked {
+      print(lines[index])
+    }
+    return 0
   }
 
   private static func list(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
