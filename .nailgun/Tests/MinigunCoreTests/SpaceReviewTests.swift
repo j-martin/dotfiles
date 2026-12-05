@@ -67,6 +67,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
     #expect(SpaceName.undated(space.folder) == "review-api-7-fix-the-login")
+    #expect(space.displayName == "review api#7")
     #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
@@ -87,6 +88,24 @@ private struct ReviewRepo {
         url: review.url, date: date))
     #expect(SpaceGit.branch(at: space.path + "/api") == nil)
     #expect(prompter.asked.first?.contains("checked out") == true)
+  }
+
+  @Test func fillsTheSpaceLaterWhenAskedTo() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info(body: "")])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let contexts = SpaceContextFinder(
+      actions: actions, interactive: false, ignoredHostsPath: review.workspace.temp.path + "/hosts")
+    let reviews = SpaceReview(actions: actions, pullRequests: source, contexts: contexts)
+    let space = try #require(try reviews.create(url: review.url, date: date, populate: false))
+    #expect(space.config.tasks.isEmpty)
+    #expect(reviews.existing(url: review.url)?.path == space.path)
+    #expect(try reviews.populate(url: review.url).config.tasks.map(\.key) == ["PLT-5"])
+  }
+
+  @Test func namesItsTerminalWithinWhatHcAllows() throws {
+    let reference = SpaceReview.Reference(owner: "org", repo: String(repeating: "a", count: 40), number: 123)
+    #expect(SpaceReview.terminalName(reference) == "review-" + String(repeating: "a", count: 21) + "-123")
   }
 
   @Test func returnsTheExistingReviewSpace() throws {

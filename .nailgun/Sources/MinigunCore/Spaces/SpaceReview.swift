@@ -47,8 +47,21 @@ public struct SpaceReview {
     return SpaceName.folder(name: name, date: date)
   }
 
-  /// Creates the review space of the PR at `url`, or returns the one it already has. Returns nil when aborted.
-  public func create(url: String, date: Date = Date()) throws -> Space? {
+  /// Returns the name of the background terminal filling the review space of the PR, e.g. `review-api-7`: at most
+  /// 32 characters, as `hc` allows.
+  public static func terminalName(_ reference: Reference) -> String {
+    let number = "-\(reference.number)"
+    return String(("review-" + Slug.make(reference.repo)).prefix(32 - number.count)) + number
+  }
+
+  /// Returns the review space the PR at `url` already has, nil when none or not a PR URL.
+  public func existing(url: String) -> Space? {
+    return Self.reference(url).flatMap(existing)
+  }
+
+  /// Creates the review space of the PR at `url`, filled from the PR unless `populate` is false (see `populate(url:)`),
+  /// or returns the one it already has. Returns nil when aborted.
+  public func create(url: String, date: Date = Date(), populate: Bool = true) throws -> Space? {
     guard let reference = Self.reference(url) else {
       throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
     }
@@ -74,14 +87,25 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
     }
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-    try SpaceActions.template(ticket: nil).write(
-      toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+    let config = SpaceYAML.replace(
+      key: "name", with: .scalar("review \(reference.repo)#\(reference.number)"), in: SpaceActions.template(ticket: nil)
+    )
+    try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     let worktree = path + "/" + Slug.make(reference.repo)
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     actions.report("Created \(Paths.abbreviate(path))")
     let space = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
       actions.store.load(path), store: actions.store)
-    return try populate(space, pr: pr, reference: reference, worktree: worktree)
+    return populate ? try self.populate(space, pr: pr, reference: reference, worktree: worktree) : space
+  }
+
+  /// Fills the review space of the PR at `url` from the PR, see `create`. Returns the space.
+  public func populate(url: String) throws -> Space {
+    guard let reference = Self.reference(url), let space = existing(reference) else {
+      throw SpaceStore.Failure(description: "\(url) has no review space")
+    }
+    let pr = try pullRequests.pullRequest(url: url)
+    return try populate(space, pr: pr, reference: reference, worktree: space.path + "/" + Slug.make(reference.repo))
   }
 
   private func existing(_ reference: Reference) -> Space? {
