@@ -337,8 +337,10 @@ _git_new_worktree() {
   cd "${space}/${folder}" || _error "Failed to switch to '${space}/${folder}'"
 }
 
+# Goes to another worktree of this repo, picked, or adds one to a space (`gw [space]`, see `_git_new_worktree`): inside
+# a space, it always adds one there.
 _git_switch_worktree() {
-  if [[ -n "$1" ]]; then
+  if [[ -n "$1" ]] || { _space_available && [[ -n "$(__space_holding "${PWD}")" ]]; }; then
     _git_new_worktree "$1"
     return
   fi
