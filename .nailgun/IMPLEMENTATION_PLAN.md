@@ -145,7 +145,7 @@ Spec: `~/.config/todo/20261204-141033-change-herdr-space-handling-to-b.md` (`## 
 **Goal**: `Tracker` protocol with Jira (moved to `MinigunCore`), `mst` with required fields, `msb`, network sync (tasks, PRs through `GitHubAPI`, ticket links as contexts), automatic In Progress/Done, review spaces, `swap`/`move`/`rm`/`restore`, JetBrains project, locking.
 **Success Criteria**: a review space populated in the background; a ticket transitioned with prompted fields; swap/move keep terminals and sessions working.
 **Tests**: transitions and fields, PR/ticket extraction, swap/move with temporary repos, `.idea` generation.
-**Status**: Not Started
+**Status**: In Progress (done, 238 `MinigunCore` tests, also on Linux: the Jira client in `MinigunCore` and the `Tracker` protocol, `mst` with prompted required fields, `msb`, the network `msy` (PRs, tasks, ticket links as contexts with `contextSources`/`contexts_ignored`), In Progress on branching and Done on `msr`, `msr`/`msrestore`, `mss`, `msm` (worktrees, symlinks, Claude sessions, tickets and PRs), review spaces (`space review`, `msc --review`, kept on the PR head by sync, a Reviews group in `msl`), the JetBrains project; left for stage 4: the review population as a background `hc` terminal, moving Herdr tabs and restarting agents on `msm`/`mss`, the `review repo#N` Herdr name; for stage 5: review-request notifications and reminders, box spaces' remote IDE; the manual checks of the success criteria)
 
 ## Spaces stage 4: Herdr
 **Goal**: `jm.space`/`jm.session` labels, `space plan --json`, jm-tidy as `jm-move`, `jm-changes`/`jm-files`/`jm-pane`/`jm-spaces`/`jm-menu` across repos, nailgun's `HerdrFinder` and the shell's per-repo functions ported, `catchall`.
