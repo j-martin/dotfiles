@@ -1,7 +1,7 @@
 // node --test mods/jm-open-file/paths.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidates, open, resolve } from "./paths.js";
+import { candidates, open, openRemote, resolve, sshTarget, trampPath } from "./paths.js";
 
 test("candidates: a clicked path keeps its line and column", () => {
   assert.deepEqual(candidates("src/a.lua:12:3")[0], { path: "src/a.lua", line: "12", col: "3" });
@@ -47,4 +47,34 @@ test("open: a binary file without a line opens with the default app", async () =
   };
   await open({ path: "/h/a.png" }, "/h", exec);
   assert.equal(calls.at(-1), "open");
+});
+
+test("sshTarget: a machine reached with ssh gives its target", () => {
+  assert.equal(sshTarget([{ name: "vps", target: "can@10.0.0.7:2222" }], "vps"), "can@10.0.0.7:2222");
+});
+
+test("sshTarget: a machine reached with a command has no ssh target", () => {
+  assert.equal(sshTarget([{ name: "app", target: "fly ssh console -a app", via: true }], "app"), null);
+});
+
+test("trampPath: a Host of ~/.ssh/config is used as is", () => {
+  assert.equal(trampPath("vps", "/home/can/a.lua"), "/ssh:vps:/home/can/a.lua");
+});
+
+test("trampPath: a user and port become user@host#port", () => {
+  assert.equal(trampPath("can@10.0.0.7:2222", "/srv/a.lua"), "/ssh:can@10.0.0.7#2222:/srv/a.lua");
+});
+
+test("trampPath: an IPv6 host keeps its brackets", () => {
+  assert.equal(trampPath("can@[fe80::1]:22", "/a"), "/ssh:can@[fe80::1]#22:/a");
+});
+
+test("openRemote: opens the Tramp path in Emacs at its line, whatever its type", async () => {
+  const calls = [];
+  const exec = async (cmd, args) => {
+    calls.push([cmd, ...args]);
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  await openRemote({ path: "/srv/a.png", line: "12", col: "3" }, "vps", "/h", exec);
+  assert.deepEqual(calls, [["/h/bin/nailgun", "open", "--editor", "emacs", "/ssh:vps:/srv/a.png", "12", "3"]]);
 });

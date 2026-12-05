@@ -141,3 +141,42 @@ export async function open(hit, home, exec) {
   if (encoding !== "binary" || empty) return exec(nailgun, ["open", hit.path]);
   return exec("open", [hit.path]);
 }
+
+/**
+ * How ssh reaches the machine named `name` in `hc machine ls --json`'s machines (`vps`, `user@host`,
+ * `user@host:2222`, a Host of ~/.ssh/config), or null when it is unknown or reached with a command (`via`).
+ * @param {{ name: string, target: string, via?: boolean }[]} machines
+ * @param {string} name
+ * @returns {string | null}
+ */
+export function sshTarget(machines, name) {
+  const machine = machines.find((m) => m.name === name);
+  return machine && !machine.via ? machine.target : null;
+}
+
+/**
+ * The Tramp path of `path` on the machine ssh reaches with `target`: `/ssh:user@host#2222:/path`.
+ * @param {string} target
+ * @param {string} path
+ * @returns {string}
+ */
+export function trampPath(target, path) {
+  const m = target.replace(/^ssh:\/\//, "").match(/^(?:([^@]+)@)?(\[[^\]]+\]|[^:]+)(?::(\d+))?$/);
+  if (!m) throw new Error(`Not an ssh target: ${target}`);
+  const [, user, host, port] = m;
+  return `/ssh:${user ? `${user}@` : ""}${host}${port ? `#${port}` : ""}:${path}`;
+}
+
+/**
+ * Opens hit, a path on the machine ssh reaches with `target`, in the local Emacs through Tramp, at its line,
+ * whatever its file type.
+ * @param {Candidate} hit
+ * @param {string} target
+ * @param {string} home
+ * @param {Exec} exec
+ * @returns {Promise<{ code: number, stdout: string, stderr: string }>}
+ */
+export function openRemote(hit, target, home, exec) {
+  const position = hit.line ? [hit.line, ...(hit.col ? [hit.col] : [])] : [];
+  return exec(`${home}/bin/nailgun`, ["open", "--editor", "emacs", trampPath(target, hit.path), ...position]);
+}
