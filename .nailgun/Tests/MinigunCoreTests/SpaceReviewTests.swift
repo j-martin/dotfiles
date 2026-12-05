@@ -1,0 +1,129 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+/// A clone of `org/api` whose origin is a bare repository holding the PR 7 at `refs/pull/7/head`.
+private struct ReviewRepo {
+  let workspace: Workspace
+  let checkout: LocalRepo
+  let remote: String
+  let url = "https://github.com/org/api/pull/7"
+
+  init() throws {
+    workspace = try Workspace()
+    checkout = try workspace.repo("org/api")
+    remote = workspace.temp.path + "/remote.git"
+    try Shell.run("git", ["clone", "--quiet", "--bare", checkout.path, remote])
+    try Shell.run("git", ["-C", checkout.path, "remote", "add", "origin", remote])
+    try push(commit: "PLT-5 first")
+  }
+
+  /// Adds a commit on the PR's head, from a scratch clone.
+  func push(commit message: String) throws {
+    let scratch = workspace.temp.path + "/scratch-" + UUID().uuidString
+    try Shell.run("git", ["clone", "--quiet", remote, scratch])
+    if (try? Shell.run("git", ["-C", scratch, "fetch", "--quiet", "origin", "refs/pull/7/head"])) != nil {
+      try Shell.run("git", ["-C", scratch, "checkout", "--quiet", "FETCH_HEAD"])
+    }
+    try Shell.run(
+      "git",
+      ["-C", scratch, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", message])
+    try Shell.run("git", ["-C", scratch, "push", "--quiet", "origin", "HEAD:refs/pull/7/head"])
+  }
+
+  func info(state: String = "open", body: String = "") -> PullRequestInfo {
+    return PullRequestInfo(
+      url: url, state: state, title: "Fix the login", number: 7, head: "feat/PLT-5/fix", base: "main", author: "dev",
+      body: body, reviewers: ["me"])
+  }
+}
+
+@Suite struct SpaceReviewTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  @Test func namesTheFolderAfterTheRepoNumberAndTitle() throws {
+    let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123/files"))
+    let folder = SpaceReview.folder(reference, title: "Fix login redirect", date: date)
+    #expect(SpaceName.undated(folder) == "review-infra-123-fix-login-redirect")
+    #expect(SpaceName.kind(of: folder) == .review)
+  }
+
+  @Test func findsRelatedPullRequests() throws {
+    let reference = try #require(SpaceReview.reference("https://github.com/org/api/pull/7"))
+    let body = "Depends on #5. See https://github.com/org/web/pull/3 and https://github.com/org/api/pull/7"
+    #expect(
+      SpaceReview.relatedPullRequests(in: body, of: reference) == [
+        "https://github.com/org/web/pull/3", "https://github.com/org/api/pull/5",
+      ])
+  }
+
+  @Test func createsAWorktreeOnThePRHeadFilledFromThePR() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info(body: "Thread: https://t.slack.com/archives/C1/p2")])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let contexts = SpaceContextFinder(
+      actions: actions, interactive: false, ignoredHostsPath: review.workspace.temp.path + "/hosts")
+    let space = try #require(
+      try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
+    #expect(SpaceName.undated(space.folder) == "review-api-7-fix-the-login")
+    #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
+    #expect(space.config.tasks.map(\.key) == ["PLT-5"])
+    #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
+    #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
+    let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
+    #expect(notes.contains("Author: dev"))
+  }
+
+  @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
+    let review = try ReviewRepo()
+    try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
+    try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(SpaceGit.branch(at: space.path + "/api") == nil)
+    #expect(prompter.asked.first?.contains("checked out") == true)
+  }
+
+  @Test func returnsTheExistingReviewSpace() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let reviewer = SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source)
+    let first = try #require(try reviewer.create(url: review.url, date: date))
+    #expect(try reviewer.create(url: review.url, date: date)?.path == first.path)
+  }
+
+  @Test func refreshMovesToTheNewHeadAndListsTheCommits() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    var actions = review.workspace.actions(ScriptedPrompter())
+    var reports: [String] = []
+    actions.report = { reports.append($0) }
+    let reviewer = SpaceReview(actions: actions, pullRequests: source)
+    let space = try #require(try reviewer.create(url: review.url, date: date))
+    try review.push(commit: "Address the review")
+    reviewer.refresh(space)
+    #expect(reports.last?.contains("new head") == true)
+    let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
+    #expect(notes.contains("Address the review"))
+    let head = try SpaceGit.git(["log", "-1", "--format=%s"], in: space.path + "/api")
+    #expect(head.contains("Address the review"))
+  }
+
+  @Test func refreshTellsWhenThePRIsMerged() throws {
+    let review = try ReviewRepo()
+    var reports: [String] = []
+    var actions = review.workspace.actions(ScriptedPrompter())
+    let space = try #require(
+      try SpaceReview(actions: actions, pullRequests: FakePullRequests(byURL: [review.url: review.info()])).create(
+        url: review.url, date: date))
+    actions.report = { reports.append($0) }
+    SpaceReview(actions: actions, pullRequests: FakePullRequests(byURL: [review.url: review.info(state: "merged")]))
+      .refresh(space)
+    #expect(reports.contains { $0.contains("merged") && $0.contains("msr") })
+  }
+}

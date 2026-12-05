@@ -131,16 +131,19 @@ public struct SpaceNetworkSync {
   public var report: (String) -> Void
   /// Adds the links of the space's tickets to its contexts; without it, they are not looked for.
   public var contexts: SpaceContextFinder?
+  /// Keeps review spaces on their PR's head; without it, they are left as they are.
+  public var reviews: SpaceReview?
 
   /// Returns the sync; without `pullRequests`, PRs are left as they are.
   public init(
     settings: SpacesSettings, trackers: Trackers, pullRequests: PullRequestSource?,
-    contexts: SpaceContextFinder? = nil, report: @escaping (String) -> Void
+    contexts: SpaceContextFinder? = nil, reviews: SpaceReview? = nil, report: @escaping (String) -> Void
   ) {
     self.settings = settings
     self.trackers = trackers
     self.pullRequests = pullRequests
     self.contexts = contexts
+    self.reviews = reviews
     self.report = report
   }
 
@@ -159,6 +162,7 @@ public struct SpaceNetworkSync {
   @discardableResult
   public func sync(_ space: Space, store: SpaceStore) throws -> Space {
     let local = try SpaceSync(settings: settings).syncLocal(space, store: store)
+    reviews?.refresh(local)
     let prs = fetchPullRequests(of: local)
     let tasks = fetchTasks(of: local, titles: prs.map(\.title))
     let written = try SpaceLock.with(space: space.path) {

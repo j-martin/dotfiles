@@ -103,6 +103,11 @@ import Yams
         == GitClone.Target(path: "github.com/org/infra", url: "git@github.com:org/infra"))
   }
 
+  @Test(arguments: ["/tmp/org/infra", "./org/infra", "~/org/infra", "file:///tmp/org/infra"])
+  func ignoresLocalPaths(_ path: String) {
+    #expect(GitClone.target(path, defaultOrg: nil) == nil)
+  }
+
   @Test func needsAnOrgForABareName() {
     #expect(GitClone.target("infra", defaultOrg: nil) == nil)
   }
