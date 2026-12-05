@@ -1,0 +1,124 @@
+import Foundation
+
+/// The spaces of `~/src/spaces`, read from disk.
+public struct SpaceStore: Sendable {
+  /// The default folder of the spaces.
+  public static let defaultRoot = "~/src/spaces"
+  /// The folder archived spaces are moved to, skipped by `list` and `which`.
+  public static let archiveFolder = ".archive"
+
+  /// The folder holding the spaces, expanded.
+  public var root: String
+
+  /// Returns the store of the spaces in `root`.
+  public init(root: String = SpaceStore.defaultRoot) {
+    self.root = Paths.expand(root)
+  }
+
+  /// Errors reading or writing spaces.
+  public struct Failure: Error, CustomStringConvertible {
+    public let description: String
+  }
+
+  /// Returns the spaces, most recent folder first, undated ones last by name; `archived` lists the archive instead.
+  public func list(archived: Bool = false) -> [Space] {
+    let folder = archived ? root + "/" + SpaceStore.archiveFolder : root
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    let spaces = names.filter { !$0.hasPrefix(".") && isDirectory(folder + "/" + $0) }.map { load(folder + "/" + $0) }
+    return spaces.sorted { lhs, rhs in
+      switch (SpaceName.date(of: lhs.folder), SpaceName.date(of: rhs.folder)) {
+      case (nil, nil): return lhs.folder < rhs.folder
+      case (nil, _): return false
+      case (_, nil): return true
+      default: return lhs.folder > rhs.folder
+      }
+    }
+  }
+
+  /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing or invalid.
+  public func load(_ path: String) -> Space {
+    let space = Space(path: path)
+    guard let text = try? String(contentsOfFile: space.configPath, encoding: .utf8),
+      let config = try? SpaceConfig.parse(text)
+    else {
+      return space
+    }
+    return Space(path: path, config: config)
+  }
+
+  /// Returns the space named `name`: a folder name, a folder name without its date, or a path.
+  public func find(_ name: String) -> Space? {
+    if name.contains("/") {
+      let path = Paths.expand(name)
+      return isDirectory(path) ? load(path) : nil
+    }
+    let spaces = list()
+    return spaces.first { $0.folder == name } ?? spaces.first { SpaceName.undated($0.folder) == name }
+  }
+
+  /// A space holding a path, and where the path is in it.
+  public struct Match: Equatable, Sendable {
+    public var space: Space
+    /// The path through the space folder, e.g. `<space>/infra/x.go` for a file of a symlinked repo.
+    public var path: String
+  }
+
+  /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
+  /// symlinks (repos and `contexts/`) that hold it. Paths are compared as given, not resolved, so a path through a
+  /// symlinked repo still matches its space. Several spaces sharing the deepest match (a repo symlinked into each) are
+  /// all returned.
+  public func which(_ path: String) -> [Match] {
+    let target = Self.normalize(Paths.expand(path))
+    var best: [Match] = []
+    var bestDepth = -1
+    func consider(_ space: Space, holder: String, through: String) {
+      guard target == holder || target.hasPrefix(holder == "/" ? "/" : holder + "/") else {
+        return
+      }
+      let depth = holder.split(separator: "/").count
+      let rest = String(target.dropFirst(holder.count))
+      let match = Match(space: space, path: through + rest)
+      if depth > bestDepth {
+        best = [match]
+        bestDepth = depth
+      } else if depth == bestDepth, !best.contains(where: { $0.space.path == space.path }) {
+        best.append(match)
+      }
+    }
+    for space in list() {
+      consider(space, holder: space.path, through: space.path)
+      if space.root != space.path {
+        consider(space, holder: Self.normalize(space.root), through: space.path)
+      }
+      for (link, destination) in symlinks(of: space) {
+        consider(space, holder: destination, through: link)
+      }
+    }
+    return best
+  }
+
+  /// Returns the symlinks of `space` (its top-level entries and those of `contexts/`) with their resolved targets.
+  func symlinks(of space: Space) -> [(link: String, destination: String)] {
+    var links: [(String, String)] = []
+    for folder in [space.path, space.path + "/contexts"] {
+      for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+        let link = folder + "/" + name
+        guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else {
+          continue
+        }
+        links.append((link, Self.normalize(Paths.resolve(destination, base: folder))))
+      }
+    }
+    return links
+  }
+
+  static func normalize(_ path: String) -> String {
+    let standardized = (path as NSString).standardizingPath
+    return standardized.isEmpty ? "/" : standardized
+  }
+
+  func isDirectory(_ path: String) -> Bool {
+    var directory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+  }
+}

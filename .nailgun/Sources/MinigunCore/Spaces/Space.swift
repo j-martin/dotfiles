@@ -1,0 +1,51 @@
+import Foundation
+
+/// A space: a folder of `~/src/spaces` with its `space.yaml`.
+public struct Space: Equatable, Sendable {
+  /// The file holding the space's configuration.
+  public static let configFile = "space.yaml"
+
+  /// The space folder, e.g. `~/src/spaces/20261205-PLT-1234-fix-login`, expanded.
+  public var path: String
+  public var config: SpaceConfig
+
+  /// Returns a space.
+  public init(path: String, config: SpaceConfig = SpaceConfig()) {
+    self.path = path
+    self.config = config
+  }
+
+  /// The folder name, e.g. `20261205-PLT-1234-fix-login`.
+  public var folder: String {
+    return (path as NSString).lastPathComponent
+  }
+
+  /// The name shown in Herdr: `name`, else the folder name without its date.
+  public var displayName: String {
+    if let name = config.name, !name.isEmpty {
+      return name
+    }
+    return SpaceName.undated(folder)
+  }
+
+  public var kind: SpaceKind {
+    return SpaceName.kind(of: folder)
+  }
+
+  /// The folder the space stands for: `root:` expanded, else the space folder.
+  public var root: String {
+    guard let root = config.root, !root.isEmpty else {
+      return path
+    }
+    return Paths.resolve(root, base: path)
+  }
+
+  /// The space's first ticket: the one in its folder name, else its first task's.
+  public var ticket: String? {
+    return SpaceName.ticket(in: SpaceName.undated(folder)) ?? config.tasks.first?.key
+  }
+
+  public var configPath: String {
+    return path + "/" + Space.configFile
+  }
+}
