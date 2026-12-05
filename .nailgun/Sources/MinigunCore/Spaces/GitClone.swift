@@ -16,11 +16,14 @@ public enum GitClone {
   }
 
   /// Returns the target of `reference`: `<repo>` (in `defaultOrg`, `GITHUB_WORK_ORG` by default), `<org>/<repo>`,
-  /// `github.com/<org>/<repo>` or an `https://` URL, nil when it names no repo.
+  /// `github.com/<org>/<repo>` or an `https://` URL, nil when it names no repo, e.g. a local path.
   public static func target(
     _ reference: String, defaultOrg: String? = ProcessInfo.processInfo.environment["GITHUB_WORK_ORG"]
   ) -> Target? {
     var path = reference.trimmingCharacters(in: .whitespaces)
+    if ["/", ".", "~", "file:"].contains(where: { path.hasPrefix($0) }) {
+      return nil
+    }
     if path.hasPrefix("https://") {
       path.removeFirst("https://".count)
     } else if path.hasPrefix("git@"), let colon = path.firstIndex(of: ":") {

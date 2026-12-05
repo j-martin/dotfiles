@@ -1,0 +1,262 @@
+import Foundation
+
+/// Review spaces: `<date>-review-<repo>-<number>-<title>`, holding a worktree of a GitHub PR's head, filled with its
+/// tickets, links, related PRs and a summary in `NOTES.md`, and kept on the PR's head by sync.
+public struct SpaceReview {
+  public var actions: SpaceActions
+  public var pullRequests: PullRequestSource
+  public var contexts: SpaceContextFinder?
+
+  /// Returns the review helper.
+  public init(actions: SpaceActions, pullRequests: PullRequestSource, contexts: SpaceContextFinder? = nil) {
+    self.actions = actions
+    self.pullRequests = pullRequests
+    self.contexts = contexts
+  }
+
+  /// The parts of a PR URL.
+  public struct Reference: Equatable, Sendable {
+    public var owner: String
+    public var repo: String
+    public var number: Int
+
+    /// `<owner>/<repo>`.
+    public var name: String {
+      return owner + "/" + repo
+    }
+
+    /// The local ref the PR's head is fetched to.
+    public var ref: String {
+      return "refs/remotes/origin/pr/\(number)"
+    }
+  }
+
+  /// Returns the parts of a GitHub PR URL, nil for another URL.
+  public static func reference(_ url: String) -> Reference? {
+    guard let match = url.firstMatch(of: /github\.com\/([^\/]+)\/([^\/]+)\/pull\/([0-9]+)/), let number = Int(match.3)
+    else {
+      return nil
+    }
+    return Reference(owner: String(match.1), repo: String(match.2), number: number)
+  }
+
+  /// Returns the folder name of a review space: `<date>-review-<repo>-<number>-<title slug>`.
+  public static func folder(_ reference: Reference, title: String, date: Date) -> String {
+    let slug = Slug.make(title, maxLength: 40)
+    let name = "review-" + Slug.make(reference.repo) + "-\(reference.number)" + (slug.isEmpty ? "" : "-" + slug)
+    return SpaceName.folder(name: name, date: date)
+  }
+
+  /// Creates the review space of the PR at `url`, or returns the one it already has. Returns nil when aborted.
+  public func create(url: String, date: Date = Date()) throws -> Space? {
+    guard let reference = Self.reference(url) else {
+      throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
+    }
+    let pr = try pullRequests.pullRequest(url: url)
+    if let existing = existing(reference) {
+      actions.report("\(reference.name)#\(reference.number) already has \(Paths.abbreviate(existing.path))")
+      return existing
+    }
+    guard let target = GitClone.target(reference.name, defaultOrg: nil) else {
+      throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
+    }
+    let cloned = GitClone.clone([target], checkouts: actions.settings.checkouts)
+    guard let checkout = cloned.folders[target.path] else {
+      throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
+    }
+    try fetch(reference, base: pr.base, in: checkout)
+    let mode = try worktreeMode(head: pr.head, in: checkout)
+    guard let mode else {
+      return nil
+    }
+    let path = actions.store.root + "/" + Self.folder(reference, title: pr.title, date: date)
+    guard !FileManager.default.fileExists(atPath: path) else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
+    }
+    try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+    try SpaceActions.template(ticket: nil).write(
+      toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+    let worktree = path + "/" + Slug.make(reference.repo)
+    try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
+    actions.report("Created \(Paths.abbreviate(path))")
+    let space = try SpaceSync(settings: actions.settings).syncLocal(actions.store.load(path), store: actions.store)
+    return try populate(space, pr: pr, reference: reference, worktree: worktree)
+  }
+
+  private func existing(_ reference: Reference) -> Space? {
+    let prefix = "review-" + Slug.make(reference.repo) + "-\(reference.number)"
+    return actions.store.list().first { space in
+      let name = SpaceName.undated(space.folder)
+      return name == prefix || name.hasPrefix(prefix + "-")
+    }
+  }
+
+  private func fetch(_ reference: Reference, base: String?, in checkout: String) throws {
+    var refspecs = ["+refs/pull/\(reference.number)/head:\(reference.ref)"]
+    if let base {
+      refspecs.append("+refs/heads/\(base):refs/remotes/origin/\(base)")
+    }
+    try SpaceGit.git(["fetch", "--quiet", "origin"] + refspecs, in: checkout)
+  }
+
+  enum WorktreeMode {
+    case newBranch, existingBranch, detached
+  }
+
+  /// Returns how to check the PR's head out: on its branch, or detached when the branch is checked out elsewhere and
+  /// that is what was picked; nil when aborted.
+  func worktreeMode(head: String?, in checkout: String) throws -> WorktreeMode? {
+    guard let head else {
+      return .detached
+    }
+    guard SpaceGit.hasBranch(head, in: checkout) else {
+      return .newBranch
+    }
+    let worktrees = (try? SpaceGit.git(["worktree", "list", "--porcelain"], in: checkout)) ?? ""
+    let holder = worktrees.components(separatedBy: "\n\n").first { block in
+      block.split(separator: "\n").contains { $0 == "branch refs/heads/\(head)" }
+    }
+    guard let holder else {
+      return .existingBranch
+    }
+    let folder = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
+    let picked = try actions.prompter.pickOne(
+      "\(head) is checked out in \(Paths.abbreviate(folder))",
+      items: ["Detach the review worktree at the PR's head", "Abort"], preselected: 0)
+    return picked == 0 ? .detached : nil
+  }
+
+  private func addWorktree(
+    at path: String, reference: Reference, head: String?, mode: WorktreeMode, in checkout: String
+  ) throws {
+    switch mode {
+    case .detached:
+      try SpaceGit.git(["worktree", "add", "--quiet", "--detach", path, reference.ref], in: checkout)
+    case .existingBranch:
+      try SpaceGit.git(["worktree", "add", "--quiet", path, head ?? ""], in: checkout)
+      if (try? SpaceGit.git(["merge", "--ff-only", "--quiet", reference.ref], in: path)) == nil {
+        actions.report("\(head ?? "") has local commits the PR lacks: it is left as it was")
+      }
+    case .newBranch:
+      try SpaceGit.git(["worktree", "add", "--quiet", "-b", head ?? "", path, reference.ref], in: checkout)
+    }
+  }
+
+  /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, and `NOTES.md`.
+  func populate(_ space: Space, pr: PullRequestInfo, reference: Reference, worktree: String) throws -> Space {
+    var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
+    if let base = pr.base {
+      text += "\n" + ((try? SpaceGit.git(["log", "--format=%B", "origin/\(base)..HEAD"], in: worktree)) ?? "")
+    }
+    try actions.record(tasks: SpaceName.tickets(in: text), in: space)
+    try actions.addPullRequest(pr.url, state: pr.state, to: space)
+    for url in Self.relatedPullRequests(in: pr.body ?? "", of: reference) {
+      let state = (try? pullRequests.pullRequest(url: url).state) ?? "open"
+      try actions.addPullRequest(url, state: state, to: space)
+    }
+    try writeNotes(of: pr, reference: reference, in: space)
+    var populated = actions.store.load(space.path)
+    if let contexts {
+      let note = "from \(reference.repo)#\(reference.number)"
+      populated = try contexts.record(
+        ContextLinks.urls(in: pr.body ?? "").map { FoundLink(url: $0, note: note) }, in: populated)
+    }
+    return try SpaceSync(settings: actions.settings).syncLocal(populated, store: actions.store)
+  }
+
+  /// Returns the PRs named in `body`: their URLs, and `#<number>` after "depends on", "stacked on" or "based on".
+  static func relatedPullRequests(in body: String, of reference: Reference) -> [String] {
+    var urls: [String] = []
+    for url in ContextLinks.urls(in: body) {
+      if let other = Self.reference(url), other != reference {
+        urls.append("https://github.com/\(other.name)/pull/\(other.number)")
+      }
+    }
+    let lowered = body.lowercased()
+    for match in lowered.matches(of: /(?:depends on|stacked on|based on)\s+#([0-9]+)/) {
+      if let number = Int(match.1), number != reference.number {
+        urls.append("https://github.com/\(reference.name)/pull/\(number)")
+      }
+    }
+    var seen: Set<String> = []
+    return urls.filter { seen.insert($0).inserted }
+  }
+
+  private func writeNotes(of pr: PullRequestInfo, reference: Reference, in space: Space) throws {
+    let path = space.path + "/" + SpaceAgentsFile.notesName
+    guard !FileManager.default.fileExists(atPath: path) else {
+      return
+    }
+    var lines = ["# Review \(reference.repo)#\(reference.number): \(pr.title)", "", "- <\(pr.url)>"]
+    if let author = pr.author {
+      lines.append("- Author: \(author)")
+    }
+    if let base = pr.base {
+      lines.append("- Base: `\(base)`" + (pr.head.map { " ← `\($0)`" } ?? ""))
+    }
+    lines.append("- State: \(pr.state)")
+    if !pr.reviewers.isEmpty {
+      lines.append("- Review requested from: " + pr.reviewers.joined(separator: ", "))
+    }
+    lines.append("")
+    try lines.joined(separator: "\n").write(toFile: path, atomically: true, encoding: .utf8)
+  }
+
+  /// Moves the review worktrees of `space` to their PR's new head when clean, listing the new commits in `NOTES.md`,
+  /// and tells when the PR is merged or closed. Failures are reported, never thrown.
+  public func refresh(_ space: Space) {
+    guard space.kind == .review,
+      let url = space.config.prs.first?.url, let reference = Self.reference(url)
+    else {
+      return
+    }
+    do {
+      let pr = try pullRequests.pullRequest(url: url)
+      if pr.state == "merged" || pr.state == "closed" {
+        actions.report("\(reference.repo)#\(reference.number) is \(pr.state): `msr` archives \(space.folder)")
+        return
+      }
+      for repo in space.config.repos where repo.kind == .worktree {
+        try fastForward(space.path + "/" + repo.path, to: reference, base: pr.base, in: space)
+      }
+    } catch {
+      actions.report("Could not refresh the review of \(url): \(error)")
+    }
+  }
+
+  private func fastForward(_ worktree: String, to reference: Reference, base: String?, in space: Space) throws {
+    guard let checkout = SpaceGit.mainCheckout(ofWorktree: worktree) else {
+      return
+    }
+    if let name = SpaceNetworkSync.gitHubRepo(at: checkout), name.lowercased() != reference.name.lowercased() {
+      return
+    }
+    try fetch(reference, base: base, in: checkout)
+    let old = try SpaceGit.git(["rev-parse", "HEAD"], in: worktree).trimmingCharacters(in: .whitespacesAndNewlines)
+    let new = try SpaceGit.git(["rev-parse", reference.ref], in: worktree)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard old != new else {
+      return
+    }
+    let dirty = !(try SpaceGit.git(["status", "--porcelain"], in: worktree)).isEmpty
+    let isAncestor = (try? SpaceGit.git(["merge-base", "--is-ancestor", old, new], in: worktree)) != nil
+    guard !dirty, isAncestor else {
+      actions.report(
+        "\(Paths.abbreviate(worktree)) is not on the PR's new head: "
+          + (dirty ? "it has changes" : "the PR was rewritten") + "; update it by hand")
+      return
+    }
+    if SpaceGit.branch(at: worktree) == nil {
+      try SpaceGit.git(["checkout", "--quiet", "--detach", new], in: worktree)
+    } else {
+      try SpaceGit.git(["merge", "--ff-only", "--quiet", new], in: worktree)
+    }
+    let log = try SpaceGit.git(["log", "--format=- %h %s", "\(old)..\(new)"], in: worktree)
+    let notes = space.path + "/" + SpaceAgentsFile.notesName
+    var text = (try? String(contentsOfFile: notes, encoding: .utf8)) ?? ""
+    let stamp = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
+    text += (text.hasSuffix("\n") || text.isEmpty ? "" : "\n") + "\n## New commits (\(stamp))\n\n" + log
+    try text.write(toFile: notes, atomically: true, encoding: .utf8)
+    actions.report("\(Paths.abbreviate(worktree)) moved to the PR's new head")
+  }
+}

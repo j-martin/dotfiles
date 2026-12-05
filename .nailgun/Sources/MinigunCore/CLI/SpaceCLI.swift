@@ -16,7 +16,10 @@ public enum SpaceCLI {
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
-                                                 path (alias msc)
+                                                 path (alias msc); --review <url> makes a review space instead
+        review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
+                                                 its tickets, links, related PRs and NOTES.md), or return the one
+                                                 it has, printing its path; sync keeps it on the PR's head
         add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first (alias msa)
@@ -77,10 +80,18 @@ public enum SpaceCLI {
     do {
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
-        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to"])
+        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review"])
       switch command {
       case "create":
+        if let url = parsed.value("review") {
+          return try review(url, settings: settings, prompter: prompter)
+        }
         return try create(parsed, settings: settings, prompter: prompter)
+      case "review":
+        guard let url = parsed.positionals.first else {
+          throw SpaceStore.Failure(description: "space review needs a PR URL")
+        }
+        return try review(url, settings: settings, prompter: prompter)
       case "add":
         return try add(parsed, settings: settings, prompter: prompter)
       case "list":
@@ -138,6 +149,21 @@ public enum SpaceCLI {
       printError("\(error)")
       return 1
     }
+  }
+
+  private static func review(_ url: String, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard let api = try? GitHubClient.api() else {
+      throw SpaceStore.Failure(description: "A review space needs a GitHub token")
+    }
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    let review = SpaceReview(
+      actions: actions, pullRequests: GitHubPullRequests(api: api),
+      contexts: SpaceContextFinder(actions: actions, interactive: true))
+    guard let space = try review.create(url: url) else {
+      return 1
+    }
+    print(space.path)
+    return 0
   }
 
   private static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -396,15 +422,15 @@ public enum SpaceCLI {
 
   /// Returns the network sync of this machine: the trackers, and the PRs through GitHub when a token is found.
   private static func networkSync(settings: SpacesSettings, prompter: Prompter) -> SpaceNetworkSync {
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     let pullRequests = (try? GitHubClient.api()).map { GitHubPullRequests(api: $0) }
     if pullRequests == nil {
       printError("No GitHub token: the PRs are left as they are")
     }
     return SpaceNetworkSync(
       settings: settings, trackers: Trackers.live(defaultName: settings.defaultTracker), pullRequests: pullRequests,
-      contexts: SpaceContextFinder(
-        actions: SpaceActions(settings: settings, prompter: prompter, report: printError), interactive: true),
-      report: printError)
+      contexts: SpaceContextFinder(actions: actions, interactive: true),
+      reviews: pullRequests.map { SpaceReview(actions: actions, pullRequests: $0) }, report: printError)
   }
 
   /// Returns the ticket of a command and its tracker: in a space worktree, its branch's; else the one picked among
@@ -539,10 +565,20 @@ public enum SpaceCLI {
       printJSON(spaces.map(SpaceSummary.init))
       return 0
     }
-    for space in spaces {
+    let reviews = spaces.filter { $0.kind == .review }
+    for space in spaces where space.kind != .review {
       let repos = space.config.repos.count
       let ticket = space.ticket.map { " · \($0)" } ?? ""
       print("\(space.folder)\t\(space.displayName)\(ticket) · \(repos) repo\(repos == 1 ? "" : "s")")
+    }
+    if !reviews.isEmpty {
+      print("\nReviews")
+    }
+    for space in reviews {
+      let pr = space.config.prs.first
+      let reference = pr.flatMap { SpaceReview.reference($0.url) }
+      let label = reference.map { "\($0.repo)#\($0.number)" } ?? space.displayName
+      print("\(space.folder)\t\(label) · \(pr?.state ?? "unknown")")
     }
     return 0
   }
