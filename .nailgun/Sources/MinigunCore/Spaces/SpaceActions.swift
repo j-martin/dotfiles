@@ -187,6 +187,28 @@ public struct SpaceActions {
     return try SpaceSync(settings: settings).syncLocal(space, store: store)
   }
 
+  /// Appends the pull request at `url` to `space`'s `prs` with `state` (its state replaced when it is listed), under
+  /// its lock, then regenerates `AGENTS.md`. Returns the space.
+  @discardableResult
+  public func addPullRequest(_ url: String, state: String, to space: Space) throws -> Space {
+    try SpaceLock.with(space: space.path) {
+      let current = store.load(space.path)
+      var prs = current.config.prs
+      if let index = prs.firstIndex(where: { $0.url == url }) {
+        prs[index].state = state
+      } else {
+        prs.append(SpacePullRequest(url: url, state: state))
+      }
+      guard prs != current.config.prs else {
+        return
+      }
+      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      let edited = SpaceYAML.replace(key: "prs", with: SpaceYAML.value(of: prs), in: text)
+      try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
+    }
+    return try SpaceSync(settings: settings).syncLocal(space, store: store)
+  }
+
   /// Adds `groups` to the space's `groups` in `space.yaml`, under its lock, so `space add` offers their remaining repos
   /// first.
   public func record(groups: [String], in space: Space) throws {

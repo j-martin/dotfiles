@@ -23,6 +23,8 @@ public enum SpaceCLI {
         context add <url|folder> [--note <why>] [--space <space>]
                                                  Add a context to the space: a folder linked in contexts/, or a URL
                                                  listed in its AGENTS.md (alias msx)
+        pr add <url> [--draft] [--space <space>] Append a pull request to the space's prs (what the gh pr create
+                                                 wrapper uses)
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
         branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
@@ -75,6 +77,8 @@ public enum SpaceCLI {
         return 0
       case "context":
         return try context(parsed, settings: settings, prompter: prompter)
+      case "pr":
+        return try pullRequest(parsed, settings: settings, prompter: prompter)
       case "agent":
         return try agent(parsed, settings: settings, prompter: prompter)
       case "branch":
@@ -252,6 +256,19 @@ public enum SpaceCLI {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     try actions.addContext(arguments.positionals[1], note: arguments.value("note"), to: space)
+    return 0
+  }
+
+  private static func pullRequest(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
+    -> Int32
+  {
+    guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
+      throw SpaceStore.Failure(description: "usage: pr add <url> [--draft]")
+    }
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    try actions.addPullRequest(
+      arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
     return 0
   }
 
