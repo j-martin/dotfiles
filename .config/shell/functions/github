@@ -396,9 +396,28 @@ _github_pr() {
   if [[ -n "${url}" ]]; then
     _clipboard_copy <<< "${url}"
     _notify 'PR created. The URL is in the clipboard.'
+    __github_pr_add_to_space "${url}" "$@"
   else
     _info 'No pull request URL found in the output.'
   fi
+}
+
+# Appends the PR at the URL to the `prs` of the space holding the current folder, if any, as a draft when the other
+# arguments (those of `gh pr create`) hold `--draft`.
+__github_pr_add_to_space() {
+  local url="$1"
+  shift
+  if ! _space_available || ! _space which . > /dev/null 2>&1; then
+    return 0
+  fi
+  local draft=()
+  local argument
+  for argument in "$@"; do
+    if [[ "${argument}" == '--draft' ]] || [[ "${argument}" == '-d' ]]; then
+      draft=(--draft)
+    fi
+  done
+  _space pr add "${url}" "${draft[@]}" || _warn 'Could not add the PR to the space.'
 }
 
 _github_pr_with_reviewer() {

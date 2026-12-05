@@ -154,6 +154,16 @@ struct Workspace {
     #expect(throws: SpaceStore.Failure.self) { try actions.addContext("nope", note: nil, to: space) }
   }
 
+  @Test func appendsAPullRequestOnce() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    try actions.addPullRequest("https://github.com/org/api/pull/1", state: "draft", to: space)
+    let added = try actions.addPullRequest("https://github.com/org/api/pull/1", state: "open", to: space)
+    #expect(added.config.prs == [SpacePullRequest(url: "https://github.com/org/api/pull/1", state: "open")])
+    #expect(try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8).contains("pull/1> (open)"))
+  }
+
   @Test func linksASymlinkedRepo() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
