@@ -77,10 +77,12 @@ function selection(terminal) {
 async function beforeCursor(terminal, cx) {
   run("terminal.clear_selection", { terminal });
   run("terminal.select", { terminal, at: "cursor" });
-  const cursor = (await waitFor(cx, () => {
-    const s = selection(terminal);
-    return s && s.start.row === s.end.row && s.start.col === s.end.col ? s : null;
-  }))?.start;
+  const cursor = (
+    await waitFor(cx, () => {
+      const s = selection(terminal);
+      return s && s.start.row === s.end.row && s.start.col === s.end.col ? s : null;
+    })
+  )?.start;
   if (!cursor || cursor.col === 0) {
     run("terminal.clear_selection", { terminal });
     return "";
@@ -194,10 +196,19 @@ export default class Complete extends View {
       const before = await beforeCursor(f.terminal, cx);
       await setClipboard(this.saved);
       this.prefix = prefixOf(before);
-      const [onScreen, files] = await Promise.all([screens(f.terminal, f.tab), entries(this.prefix, f.terminal, f.cwd)]);
+      const [onScreen, files] = await Promise.all([
+        screens(f.terminal, f.tab),
+        entries(this.prefix, f.terminal, f.cwd),
+      ]);
       this.list = candidates(words(onScreen), files, this.prefix);
       if (!this.list.length) {
-        notify({ title: TITLE, body: this.prefix ? `Nothing on screen or in its folder starts with “${this.prefix}”.` : "No words on screen.", level: "info" });
+        notify({
+          title: TITLE,
+          body: this.prefix
+            ? `Nothing on screen or in its folder starts with “${this.prefix}”.`
+            : "No words on screen.",
+          level: "info",
+        });
         return this.close();
       }
       cx.notify();
@@ -303,7 +314,11 @@ export default class Complete extends View {
           .border_1()
           .border_color(t.accent)
           .bg(t.background)
-          .child(div().text_color(t.dim).child(this.prefix || "…"))
+          .child(
+            div()
+              .text_color(t.dim)
+              .child(this.prefix || "…"),
+          )
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)),
       )
       .child(
@@ -311,7 +326,9 @@ export default class Complete extends View {
           ? div().px(10).text_color(t.dim).child("Reading panes…")
           : list.length === 0
             ? div().px(10).text_color(t.dim).child("No match")
-            : v_flex().flex_none().children(shown.map((w, i) => row(w, first + i))),
+            : v_flex()
+                .flex_none()
+                .children(shown.map((w, i) => row(w, first + i))),
       );
   }
 }

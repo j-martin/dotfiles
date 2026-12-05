@@ -35,7 +35,9 @@ const icon = (program, color) => {
   if (!program?.icon) {
     return div().w(14).flex_none();
   }
-  return program.tint ? svg(program.icon).size(14).flex_none().text_color(color) : image(program.icon).w(14).h(14).flex_none();
+  return program.tint
+    ? svg(program.icon).size(14).flex_none().text_color(color)
+    : image(program.icon).w(14).h(14).flex_none();
 };
 
 export default class Goto extends View {
@@ -82,7 +84,9 @@ export default class Goto extends View {
    * @param {any} cx
    */
   loadLabels(cx) {
-    const addresses = panes().map((p) => p.terminal).filter(Boolean);
+    const addresses = panes()
+      .map((p) => p.terminal)
+      .filter(Boolean);
     cx.spawn(async (cx) => {
       const read = await Promise.all(
         addresses.map(async (address) => {
@@ -199,17 +203,38 @@ export default class Goto extends View {
         .child(this.mark(t, r.status));
       if (r.kind === "space") {
         return base
-          .child(div().flex_none().font_bold().text_color(t.foreground).when(r.active, (d) => d.text_color(t.accent)).child(r.label))
+          .child(
+            div()
+              .flex_none()
+              .font_bold()
+              .text_color(t.foreground)
+              .when(r.active, (d) => d.text_color(t.accent))
+              .child(r.label),
+          )
           .child(div().flex_1().truncate().text_size(11).text_color(t.dim).child(r.detail));
       }
       if (r.kind === "tab") {
         return base
-          .child(div().flex_none().font_semibold().text_color(r.active ? t.accent : t.foreground).child(`Tab ${r.label}`))
+          .child(
+            div()
+              .flex_none()
+              .font_semibold()
+              .text_color(r.active ? t.accent : t.foreground)
+              .child(`Tab ${r.label}`),
+          )
           .child(div().flex_1().truncate().text_size(11).text_color(t.dim).child(r.detail));
       }
       return base
         .child(icon(r.program, t.dim))
-        .child(div().flex_none().max_w(200).truncate().font_medium().text_color(r.active ? t.accent : t.foreground).child(r.label))
+        .child(
+          div()
+            .flex_none()
+            .max_w(200)
+            .truncate()
+            .font_medium()
+            .text_color(r.active ? t.accent : t.foreground)
+            .child(r.label),
+        )
         .child(div().flex_shrink(1).min_w(0).truncate().text_color(t.muted).child(r.title))
         .child(div().flex_1().min_w(40).truncate().text_size(11).text_color(t.dim).child(r.detail));
     };
@@ -295,8 +320,16 @@ export default class Goto extends View {
         shown.length
           ? v_flex()
               .id("jmg-list")
-              .h(Math.min(LIST_HEIGHT, shown.reduce((sum, r) => sum + rowHeight(r), 0)))
-              .min_h(0).overflow_y_scrollbar().track_scroll(this.scroll).children(shown.map(row))
+              .h(
+                Math.min(
+                  LIST_HEIGHT,
+                  shown.reduce((sum, r) => sum + rowHeight(r), 0),
+                ),
+              )
+              .min_h(0)
+              .overflow_y_scrollbar()
+              .track_scroll(this.scroll)
+              .children(shown.map(row))
           : div().px(10).py(6).text_color(t.dim).child("Nothing matches."),
       );
   }

@@ -69,7 +69,14 @@ export function candidates(text) {
   const found = [...located(line)];
   for (const re of named) {
     const m = line.match(re);
-    if (m) found.push(...m.slice(1).reverse().filter(Boolean).map((path) => ({ path })));
+    if (m)
+      found.push(
+        ...m
+          .slice(1)
+          .reverse()
+          .filter(Boolean)
+          .map((path) => ({ path })),
+      );
   }
   const tokens = line.split(/\s+/).map(trimmed);
   found.push(...tokens.flatMap(located), ...tokens.map((path) => ({ path })));

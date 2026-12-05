@@ -119,9 +119,7 @@ export function folderOf(head, cwd, home) {
  */
 export function pathCompletions(entries, prefix) {
   const { head, tail } = splitPath(prefix);
-  return entries
-    .filter((e) => e.startsWith(tail) && (tail.startsWith(".") || !e.startsWith(".")))
-    .map((e) => head + e);
+  return entries.filter((e) => e.startsWith(tail) && (tail.startsWith(".") || !e.startsWith("."))).map((e) => head + e);
 }
 
 /**

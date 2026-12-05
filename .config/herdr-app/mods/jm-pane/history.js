@@ -66,5 +66,8 @@ export const recordCommand = (history, pane, command) => {
   if (!c || entry.commands[0] === c) {
     return base;
   }
-  return trim({ ...base, [pane]: { at: entry.at, commands: [c, ...entry.commands.filter((x) => x !== c)].slice(0, MAX_COMMANDS) } });
+  return trim({
+    ...base,
+    [pane]: { at: entry.at, commands: [c, ...entry.commands.filter((x) => x !== c)].slice(0, MAX_COMMANDS) },
+  });
 };

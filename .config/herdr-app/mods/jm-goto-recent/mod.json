@@ -1,1 +1,5 @@
-{ "place": "none", "title": "Go to a recent pane", "overlay": { "kind": "popup", "frame": "none", "width": 1, "height": 1 } }
+{
+  "place": "none",
+  "title": "Go to a recent pane",
+  "overlay": { "kind": "popup", "frame": "none", "width": 1, "height": 1 }
+}

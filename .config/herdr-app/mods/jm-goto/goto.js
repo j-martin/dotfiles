@@ -89,7 +89,10 @@ export const describePane = (p, home, lastCommand = "") => {
   const label = p.name ? `${p.name} · ${program}` : program;
   const raw = p.program?.agent ? cleanTitle(p.title) : (p.title || "").trim();
   const where = shortPath(p.cwd, home);
-  const repeats = raw === program || raw === p.name || (where && !p.program?.agent && (raw.endsWith(where) || raw.endsWith(p.cwd ?? "")));
+  const repeats =
+    raw === program ||
+    raw === p.name ||
+    (where && !p.program?.agent && (raw.endsWith(where) || raw.endsWith(p.cwd ?? "")));
   const title = p.program?.shell && lastCommand ? `$ ${lastCommand}` : repeats ? "" : raw;
   const detail = p.branch ? `${where} (${p.branch})` : where;
   return { label, title, detail };
@@ -111,7 +114,16 @@ export const buildRows = (spaces, panes, home, terminals = [], history = {}) => 
   for (const s of spaces) {
     const where = [s.machine, s.branch].filter(Boolean).join(" · ");
     const spaceText = [s.name, where].join(" ");
-    rows.push({ kind: "space", id: s.id, depth: 0, label: s.name, detail: where, status: s.status, active: s.active, text: spaceText });
+    rows.push({
+      kind: "space",
+      id: s.id,
+      depth: 0,
+      label: s.name,
+      detail: where,
+      status: s.status,
+      active: s.active,
+      text: spaceText,
+    });
     for (const t of s.tabs) {
       const own = panes.filter((p) => p.tab === t.id);
       const agents = [...new Set(own.filter((p) => p.program?.agent).map((p) => p.program.name))];
@@ -191,7 +203,11 @@ export const recentRows = (rows, now) =>
   rows
     .filter((r) => r.kind === "pane")
     .sort((a, b) => b.at - a.at)
-    .map((r) => ({ ...r, depth: 0, detail: [r.at ? ago(r.at, now) : "", r.where, r.detail].filter(Boolean).join(" · ") }));
+    .map((r) => ({
+      ...r,
+      depth: 0,
+      detail: [r.at ? ago(r.at, now) : "", r.where, r.detail].filter(Boolean).join(" · "),
+    }));
 
 /**
  * The rows of the `group`'s panes, each with the space and tab it's in: `Active`, the panes running something, an

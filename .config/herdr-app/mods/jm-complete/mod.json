@@ -1,1 +1,5 @@
-{ "place": "none", "title": "Complete", "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 460, "height": 0.6 } }
+{
+  "place": "none",
+  "title": "Complete",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 460, "height": 0.6 }
+}

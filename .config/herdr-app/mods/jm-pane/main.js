@@ -12,7 +12,25 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, exec, hc, openOverlay, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
+import {
+  agents,
+  exec,
+  hc,
+  openOverlay,
+  focused,
+  machines,
+  panes,
+  props,
+  run,
+  spaces,
+  theme,
+  home,
+  layout,
+  nextCommand,
+  notify,
+  shared,
+  setShared,
+} from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -21,8 +39,8 @@ function paneFrame(node) {
   if (node.content?.tab && node.content.pane) return node.content.pane;
   let children = node.children ?? [];
   if (node.type === "stack") {
-    const visible = children.filter(child => !child.hidden);
-    children = [visible.find(child => child.id === node.active) ?? visible[0]];
+    const visible = children.filter((child) => !child.hidden);
+    children = [visible.find((child) => child.id === node.active) ?? visible[0]];
   }
   for (const child of children) {
     const frame = paneFrame(child);
@@ -38,7 +56,10 @@ function icon(p, size, color) {
 
 // The session summary agents put in the terminal title, without the agent name or status symbol.
 function clean(title) {
-  return (title || "").replace(/\s+-\s+GitHub Copilot$/, "").replace(/^[^\p{L}\p{N}\p{P}\s]+\s*/u, "").trim();
+  return (title || "")
+    .replace(/\s+-\s+GitHub Copilot$/, "")
+    .replace(/^[^\p{L}\p{N}\p{P}\s]+\s*/u, "")
+    .trim();
 }
 
 function summary(p, name) {
@@ -291,14 +312,23 @@ export default class Pane extends View {
       .rounded(5)
       .font_medium()
       .text_color(t.foreground)
-      .when(Boolean(p.terminal), (el) => el
-        .cursor_pointer()
-        .hover((s) => s.bg(t.hover))
-        .tooltip("Click to show the process tree")
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          openOverlay({ mod: "jm-process-tree", kind: "popup", at: "pointer", width: 600, height: 320, props: { terminal: p.terminal, name } });
-        }))
+      .when(Boolean(p.terminal), (el) =>
+        el
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .tooltip("Click to show the process tree")
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            openOverlay({
+              mod: "jm-process-tree",
+              kind: "popup",
+              at: "pointer",
+              width: 600,
+              height: 320,
+              props: { terminal: p.terminal, name },
+            });
+          }),
+      )
       .child(name);
   }
 
@@ -310,7 +340,7 @@ export default class Pane extends View {
    */
   exitBadge(t, exit) {
     const copied = this.copied === "command";
-    const color = exit === "0" ? t.done : t.ansi1 ?? "#ef4444";
+    const color = exit === "0" ? t.done : (t.ansi1 ?? "#ef4444");
     const command = this.lastCommand;
     return div()
       .id(`ph-exit-${props()?.pane}`)
@@ -324,14 +354,16 @@ export default class Pane extends View {
       .bg(color + "26")
       .font_semibold()
       .text_color(color)
-      .when(Boolean(command), (el) => el
-        .cursor_pointer()
-        .hover((s) => s.bg(color + "40"))
-        .tooltip(`Exit code of: ${command}\nClick to copy the command`)
-        .on_click((_e, cx) => {
-          cx.stop_propagation();
-          this.copyFor(cx, "command", command);
-        }))
+      .when(Boolean(command), (el) =>
+        el
+          .cursor_pointer()
+          .hover((s) => s.bg(color + "40"))
+          .tooltip(`Exit code of: ${command}\nClick to copy the command`)
+          .on_click((_e, cx) => {
+            cx.stop_propagation();
+            this.copyFor(cx, "command", command);
+          }),
+      )
       .when(!command, (el) => el.tooltip("Exit code of the last command"))
       .child(copied ? "Copied" : exit === "0" ? "✓ 0" : `✗ ${exit}`);
   }
@@ -343,8 +375,20 @@ export default class Pane extends View {
    * @param {string} tooltip
    */
   warning(color, text, tooltip) {
-    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(18).text_size(TEXT_SIZE).flex().items_center().rounded(5)
-      .bg(color + "26").font_semibold().text_color(color).tooltip(tooltip).child(text);
+    return div()
+      .id(`ph-warn-${props()?.pane}-${tooltip}`)
+      .flex_none()
+      .px(6)
+      .h(18)
+      .text_size(TEXT_SIZE)
+      .flex()
+      .items_center()
+      .rounded(5)
+      .bg(color + "26")
+      .font_semibold()
+      .text_color(color)
+      .tooltip(tooltip)
+      .child(text);
   }
 
   // 1-based position of the pane among its tab's panes.
@@ -406,8 +450,18 @@ export default class Pane extends View {
     const name = remote ?? (machines().length > 1 ? localMachine : "");
     if (!name) return null;
     const color = remote ? t.accent : t.dim;
-    return div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(color + "1f")
-      .text_size(TEXT_SIZE).font_semibold().text_color(color).child(name);
+    return div()
+      .flex_none()
+      .px(6)
+      .h(18)
+      .flex()
+      .items_center()
+      .rounded(5)
+      .bg(color + "1f")
+      .text_size(TEXT_SIZE)
+      .font_semibold()
+      .text_color(color)
+      .child(name);
   }
 
   /**
@@ -458,8 +512,16 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "cwd", cwd);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`).size(11).flex_none())
-      .child(div().truncate().child(copied ? "Copied" : folder(cwd)));
+      .child(
+        svg(`mods/workspace-chrome/${copied ? "check" : "folder"}.svg`)
+          .size(11)
+          .flex_none(),
+      )
+      .child(
+        div()
+          .truncate()
+          .child(copied ? "Copied" : folder(cwd)),
+      );
   }
 
   /**
@@ -491,8 +553,16 @@ export default class Pane extends View {
         cx.stop_propagation();
         this.copyFor(cx, "branch", branch);
       })
-      .child(svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`).size(11).flex_none())
-      .child(div().truncate().child(copied ? "Copied" : branch));
+      .child(
+        svg(`mods/workspace-chrome/${copied ? "check" : "git-branch"}.svg`)
+          .size(11)
+          .flex_none(),
+      )
+      .child(
+        div()
+          .truncate()
+          .child(copied ? "Copied" : branch),
+      );
   }
 
   render(cx) {
@@ -519,31 +589,64 @@ export default class Pane extends View {
       .gap(8)
       .items_center()
       .bg(zoomed ? zoomColor(t) + "0d" : t.background)
-      .when(bottom, el => el.border_t(1))
-      .when(!bottom, el => el.border_b(1))
+      .when(bottom, (el) => el.border_t(1))
+      .when(!bottom, (el) => el.border_b(1))
       .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
       .text_size(TEXT_SIZE)
-      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
+      .on_hover((hovered, cx) => {
+        this.hovered = hovered;
+        cx.notify();
+      })
       .on_click(() => run("pane.focus", { pane }))
-      .child(div().flex_none().text_color(p.focused ? t.accent : t.dim).font_semibold().child(`⌥${this.number(pane)}`))
+      .child(
+        div()
+          .flex_none()
+          .text_color(p.focused ? t.accent : t.dim)
+          .font_semibold()
+          .child(`⌥${this.number(pane)}`),
+      )
       .when(Boolean(badge), (el) => el.child(badge))
       .when(Boolean(pic), (el) => el.child(pic))
       .child(this.programName(t, p, name))
-      .when(Boolean(about), el => el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)))
+      .when(Boolean(about), (el) =>
+        el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)),
+      )
       .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
       .when(Boolean(p.branch) && this.dirty > 0, (el) =>
-        el.child(this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`)))
+        el.child(
+          this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`),
+        ),
+      )
       .when(Boolean(exit), (el) => el.child(this.exitBadge(t, exit)))
       .child(div().flex_1())
-      .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
-      .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(TEXT_SIZE).font_semibold().text_color(t.blocked).child("Needs you")))
-      .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
-      .when(this.hovered, el => el
-        .child(this.button(t, `ph-r-${pane}`, "split-right", () => split(pane, "right")))
-        .child(this.button(t, `ph-d-${pane}`, "split-down", () => split(pane, "down")))
-        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", () => run("pane.zoom", { pane })))
-        .child(this.button(t, `ph-x-${pane}`, "close", () => run("pane.close", { pane }))));
+      .when(zoomed, (el) => el.child(this.zoomedBadge(t, pane, hidden)))
+      .when(st === "working", (el) =>
+        el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)),
+      )
+      .when(st === "blocked", (el) =>
+        el.child(
+          div()
+            .flex_none()
+            .px(6)
+            .h(18)
+            .flex()
+            .items_center()
+            .rounded(5)
+            .bg(t.blocked + "26")
+            .text_size(TEXT_SIZE)
+            .font_semibold()
+            .text_color(t.blocked)
+            .child("Needs you"),
+        ),
+      )
+      .when(st === "done", (el) => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
+      .when(this.hovered, (el) =>
+        el
+          .child(this.button(t, `ph-r-${pane}`, "split-right", () => split(pane, "right")))
+          .child(this.button(t, `ph-d-${pane}`, "split-down", () => split(pane, "down")))
+          .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", () => run("pane.zoom", { pane })))
+          .child(this.button(t, `ph-x-${pane}`, "close", () => run("pane.close", { pane }))),
+      );
   }
 }

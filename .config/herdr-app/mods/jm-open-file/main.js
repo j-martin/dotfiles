@@ -24,7 +24,16 @@ export default class OpenFile extends View {
         const warn = (body) => clicked || notify({ title: "Open file", body, level: "warning" });
         const sel = f?.terminal ? f.selection : null;
         if (!f?.terminal || !sel) {
-          if (!clicked) openOverlay({ mod: "jm-goto", kind: "popup", at: "top", offset: 40, width: 760, height: 0.8, props: { group: "Active" } });
+          if (!clicked)
+            openOverlay({
+              mod: "jm-goto",
+              kind: "popup",
+              at: "top",
+              offset: 40,
+              width: 760,
+              height: 0.8,
+              props: { group: "Active" },
+            });
           return;
         }
         const word = await copied();
@@ -43,7 +52,8 @@ export default class OpenFile extends View {
         const hit = await resolve(list, f.cwd, home(), exec);
         if (!hit) return warn(`No file found for: ${word.trim().slice(0, 120)}`);
         const r = await open(hit, home(), exec);
-        if (r.code !== 0) notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
+        if (r.code !== 0)
+          notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
       } finally {
         closeOverlay(props().overlay);
       }

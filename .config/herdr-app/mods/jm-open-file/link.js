@@ -36,7 +36,8 @@ async function openOnMachine(link, machine, cwd) {
   const line = hit.line ?? link.line?.toString();
   const col = hit.line ? hit.col : link.column?.toString();
   const r = await openRemote({ ...hit, line, col }, target, home(), exec);
-  if (r.code !== 0) notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
+  if (r.code !== 0)
+    notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
   return "handled";
 }
 
@@ -49,6 +50,7 @@ export async function handleLink({ link, source }) {
   const hit = await resolve(list, source.cwd, home(), exec);
   if (!hit) return "pass";
   const r = await open(hit, home(), exec);
-  if (r.code !== 0) notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
+  if (r.code !== 0)
+    notify({ title: "Open file", body: r.stderr.trim() || `Could not open ${hit.path}`, level: "error" });
   return "handled";
 }

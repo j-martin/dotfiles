@@ -52,7 +52,9 @@ function items(p, git) {
                 : ["Send right-clicks to pane", "terminal.right_click", { terminal: term.address, to: "program" }],
             ]
           : []),
-        ...(parent ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]] : []),
+        ...(parent
+          ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]]
+          : []),
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
@@ -65,7 +67,12 @@ function items(p, git) {
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
-        ...(git ? [["New worktree", "worktree", { space: tg.id, action: "new" }], ["Open worktree", "worktree", { space: tg.id, action: "open" }]] : []),
+        ...(git
+          ? [
+              ["New worktree", "worktree", { space: tg.id, action: "new" }],
+              ["Open worktree", "worktree", { space: tg.id, action: "open" }],
+            ]
+          : []),
         ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Close", "space.close", { id: tg.id }],
       ];
@@ -82,7 +89,25 @@ function items(p, git) {
 }
 
 function menuIcon(command) {
-  const name = command.endsWith(".close") ? "x" : command.endsWith(".rename") ? "square-pen" : command.endsWith(".new") ? "plus" : command === "worktree" ? "git-branch" : command === "jm-open-file" ? "file-text" : command === "app.help" ? "terminal" : command === "app.theme" ? "settings" : command === "pane.split" ? "panel-right" : command === "pane.zoom" ? "square" : "terminal";
+  const name = command.endsWith(".close")
+    ? "x"
+    : command.endsWith(".rename")
+      ? "square-pen"
+      : command.endsWith(".new")
+        ? "plus"
+        : command === "worktree"
+          ? "git-branch"
+          : command === "jm-open-file"
+            ? "file-text"
+            : command === "app.help"
+              ? "terminal"
+              : command === "app.theme"
+                ? "settings"
+                : command === "pane.split"
+                  ? "panel-right"
+                  : command === "pane.zoom"
+                    ? "square"
+                    : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -117,7 +142,13 @@ export default class Menu extends View {
     if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
-    } else if (it[1] === "worktree") openOverlay({ mod: "worktree", kind: "dialog", ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }), props: it[2] });
+    } else if (it[1] === "worktree")
+      openOverlay({
+        mod: "worktree",
+        kind: "dialog",
+        ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }),
+        props: it[2],
+      });
     else run(it[1], it[2]);
   }
 
@@ -143,22 +174,30 @@ export default class Menu extends View {
       .children(
         list.map((it, i) =>
           v_flex()
-            .when(i > 0 && (it[1].endsWith(".close") || it[1] === "app.help" || (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")), el => el.child(div().mx(7).my(4).h(1).bg(t.border)))
-            .child(h_flex()
-            .id(`mi-${i}`)
-            .h(31)
-            .px(8)
-            .gap(9)
-            .rounded(7)
-            .items_center()
-            .justify_between()
-            .text_color(t.foreground)
-            .when(i === this.at, (el) => el.bg(t.selected))
-            .hover((s) => s.bg(t.hover))
-            .on_click((_e, cx) => this.choose(i, cx))
-            .child(svg(menuIcon(it[1])).size(14).flex_none().text_color(t.muted))
-            .child(div().flex_1().child(it[0]))
-            .child(div().text_size(11).text_color(t.dim).child(shortcut(it[1], it[2])))),
+            .when(
+              i > 0 &&
+                (it[1].endsWith(".close") ||
+                  it[1] === "app.help" ||
+                  (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")),
+              (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)),
+            )
+            .child(
+              h_flex()
+                .id(`mi-${i}`)
+                .h(31)
+                .px(8)
+                .gap(9)
+                .rounded(7)
+                .items_center()
+                .justify_between()
+                .text_color(t.foreground)
+                .when(i === this.at, (el) => el.bg(t.selected))
+                .hover((s) => s.bg(t.hover))
+                .on_click((_e, cx) => this.choose(i, cx))
+                .child(svg(menuIcon(it[1])).size(14).flex_none().text_color(t.muted))
+                .child(div().flex_1().child(it[0]))
+                .child(div().text_size(11).text_color(t.dim).child(shortcut(it[1], it[2]))),
+            ),
         ),
       );
   }

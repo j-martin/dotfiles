@@ -8,7 +8,10 @@ test("candidates: a clicked path keeps its line and column", () => {
 });
 
 test("candidates: a clicked git diff path drops its a/ prefix first", () => {
-  assert.deepEqual(candidates("a/src/a.lua").map((c) => c.path), ["src/a.lua", "a/src/a.lua"]);
+  assert.deepEqual(
+    candidates("a/src/a.lua").map((c) => c.path),
+    ["src/a.lua", "a/src/a.lua"],
+  );
 });
 
 test("candidates: an agent mention keeps its line", () => {

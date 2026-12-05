@@ -54,14 +54,38 @@ export default class AgentPick extends View {
         .when(i === this.at, (el) => el.bg(t.hover))
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => this.choose(a, cx))
-        .child(div().w(14).flex_none().text_size(11).text_color(t.dim).child(i < 9 ? String(i + 1) : ""))
-        .child(div().size(8).flex_none().rounded(4).bg(dot[a.status] ?? t.dim))
+        .child(
+          div()
+            .w(14)
+            .flex_none()
+            .text_size(11)
+            .text_color(t.dim)
+            .child(i < 9 ? String(i + 1) : ""),
+        )
+        .child(
+          div()
+            .size(8)
+            .flex_none()
+            .rounded(4)
+            .bg(dot[a.status] ?? t.dim),
+        )
         .child(
           v_flex()
             .flex_1()
             .min_w(0)
-            .child(div().truncate().text_color(t.foreground).child(a.pane_name || a.title || a.address))
-            .child(div().truncate().text_size(11).text_color(t.dim).child([a.tab_name, a.app ?? a.program?.name, a.status].filter(Boolean).join(" · "))),
+            .child(
+              div()
+                .truncate()
+                .text_color(t.foreground)
+                .child(a.pane_name || a.title || a.address),
+            )
+            .child(
+              div()
+                .truncate()
+                .text_size(11)
+                .text_color(t.dim)
+                .child([a.tab_name, a.app ?? a.program?.name, a.status].filter(Boolean).join(" · ")),
+            ),
         );
 
     return v_flex()
@@ -94,6 +118,10 @@ export default class AgentPick extends View {
         cx.notify();
       })
       .child(div().px(10).py(4).text_size(11).text_color(t.dim).child("Send to agent"))
-      .child(list.length ? v_flex().children(list.map(row)) : div().px(10).text_color(t.dim).child("No agent in this tab or space"));
+      .child(
+        list.length
+          ? v_flex().children(list.map(row))
+          : div().px(10).text_color(t.dim).child("No agent in this tab or space"),
+      );
   }
 }

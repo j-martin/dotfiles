@@ -1,16 +1,42 @@
 // node --test mods/jm-complete/words.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidates, completions, folderOf, fuzzy, insertion, pathCompletions, prefixOf, splitPath, words } from "./words.js";
+import {
+  candidates,
+  completions,
+  folderOf,
+  fuzzy,
+  insertion,
+  pathCompletions,
+  prefixOf,
+  splitPath,
+  words,
+} from "./words.js";
 
 test("words: newest first (bottom line up, right to left), focused screen before others, unique", () => {
   const focused = "git status\n  modified:   shell/aliases/docker";
   const other = "docker compose up\ngit";
-  assert.deepEqual(words([focused, other]), ["shell/aliases/docker", "shell", "aliases", "docker", "modified", "status", "git", "up", "compose"]);
+  assert.deepEqual(words([focused, other]), [
+    "shell/aliases/docker",
+    "shell",
+    "aliases",
+    "docker",
+    "modified",
+    "status",
+    "git",
+    "up",
+    "compose",
+  ]);
 });
 
 test("words: trims quotes, brackets and trailing punctuation, drops symbols and escapes", () => {
-  assert.deepEqual(words(['\x1b[32m"hello"\x1b[0m (world). ➜ -- https://x.io/a']), ["https://x.io/a", "https", "x.io", "world", "hello"]);
+  assert.deepEqual(words(['\x1b[32m"hello"\x1b[0m (world). ➜ -- https://x.io/a']), [
+    "https://x.io/a",
+    "https",
+    "x.io",
+    "world",
+    "hello",
+  ]);
 });
 
 test("words: drops words without letters", () => {
