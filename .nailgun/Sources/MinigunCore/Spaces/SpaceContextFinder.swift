@@ -13,7 +13,7 @@ public struct FoundLink: Equatable, Sendable {
 }
 
 /// Adds the links found in a space's tickets and PRs to its `contexts`: those of known sources (`contextSources`)
-/// directly, the others when asked. A found link removed from `space.yaml` goes to `contexts_ignored`, so it is never
+/// directly, the others when asked (add, skip, always add the host's links, or never ask about the host). A found link removed from `space.yaml` goes to `contexts_ignored`, so it is never
 /// added back.
 public struct SpaceContextFinder {
   /// The file, in the space, listing the links already found.
@@ -24,15 +24,19 @@ public struct SpaceContextFinder {
   public var interactive: Bool
   /// The file of the hosts never to ask about, one per line.
   public var ignoredHostsPath: String
+  /// Makes a host a context source for good, e.g. in the private settings' `spaces.contextSources`.
+  public var trustHost: (String) throws -> Void
 
   /// Returns the finder.
   public init(
     actions: SpaceActions, interactive: Bool,
-    ignoredHostsPath: String = Paths.expand("~/.local/share/nailgun/spaces/ignored-hosts")
+    ignoredHostsPath: String = Paths.expand("~/.local/share/nailgun/spaces/ignored-hosts"),
+    trustHost: @escaping (String) throws -> Void = { _ in }
   ) {
     self.actions = actions
     self.interactive = interactive
     self.ignoredHostsPath = ignoredHostsPath
+    self.trustHost = trustHost
   }
 
   /// Returns whether `url` is a ticket or a PR, already a task or a PR of the space rather than a context.
@@ -48,6 +52,7 @@ public struct SpaceContextFinder {
     let found = Set(readLines(space.path + "/" + Self.foundFile))
     let listed = Set(current.config.contexts.compactMap(\.url) + current.config.contextsIgnored)
     var ignoredHosts = Set(readLines(ignoredHostsPath))
+    var sources = actions.settings.contextSources
     var candidates: [FoundLink] = []
     var pending = 0
     for link in links where !candidates.contains(where: { $0.url == link.url }) {
@@ -56,7 +61,7 @@ public struct SpaceContextFinder {
         continue
       }
       if listed.contains(link.url) || found.contains(link.url)
-        || ContextLinks.isKnown(link.url, sources: actions.settings.contextSources)
+        || ContextLinks.isKnown(link.url, sources: sources)
       {
         candidates.append(link)
         continue
@@ -67,10 +72,16 @@ public struct SpaceContextFinder {
       }
       let choice = try actions.prompter.pickOne(
         "Add \(link.url) (\(link.note)) to the contexts of \(space.folder)?",
-        items: ["Add", "Ignore it this time", "Always ignore \(host)"], preselected: 0)
+        items: ["Add", "Ignore it this time", "Always add the links of \(host)", "Always ignore \(host)"],
+        preselected: 0)
       if choice == 0 {
         candidates.append(link)
       } else if choice == 2 {
+        try trustHost(host)
+        sources.append(host)
+        candidates.append(link)
+        actions.report("\(host) is now a context source")
+      } else if choice == 3 {
         ignoredHosts.insert(host)
         try appendLine(host, to: ignoredHostsPath)
       }

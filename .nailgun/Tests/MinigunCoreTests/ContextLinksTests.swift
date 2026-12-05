@@ -72,7 +72,7 @@ import Testing
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[2]]
+    prompter.picks = [[3]]
     let found = [
       FoundLink(url: "https://tool.example/a", note: "from PLT-1"),
       FoundLink(url: "https://tool.example/b", note: "from PLT-1"),
@@ -82,6 +82,31 @@ import Testing
     #expect(recorded.config.contexts.isEmpty)
     #expect(prompter.asked.count == 1)
     #expect(try String(contentsOfFile: workspace.temp.path + "/ignored-hosts", encoding: .utf8) == "tool.example\n")
+  }
+
+  @Test func trustsAHostAddingItsOtherLinksWithoutAsking() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[2]]
+    var trusted: [String] = []
+    let finder = SpaceContextFinder(
+      actions: workspace.actions(prompter), interactive: true, ignoredHostsPath: workspace.temp.path + "/hosts",
+      trustHost: { trusted.append($0) })
+    let recorded = try finder.record(
+      [
+        FoundLink(url: "https://wiki.internal/a", note: "from PLT-1"),
+        FoundLink(url: "https://wiki.internal/b", note: "from PLT-2"),
+      ], in: space)
+    #expect(trusted == ["wiki.internal"])
+    #expect(recorded.config.contexts.map(\.url) == ["https://wiki.internal/a", "https://wiki.internal/b"])
+    #expect(prompter.asked.count == 1)
+  }
+
+  @Test func addsATrustedHostToTheSettingsOnce() throws {
+    let text = SpacesSettingsFile.appendContextSource("wiki.internal", to: "spaces:\n  branchTitleLength: 40\n")
+    #expect(text == "spaces:\n  branchTitleLength: 40\n  contextSources:\n    - wiki.internal\n")
+    #expect(SpacesSettingsFile.appendContextSource("wiki.internal", to: text) == text)
   }
 
   @Test func leavesUnknownLinksWhenItCannotAsk() throws {
