@@ -145,7 +145,7 @@ final class AudioModule: Module {
       PickerRequest(
         placeholder: input ? "Audio input device" : "Audio output device",
         rows: { query in
-          rows.filter { SnippetMatcher.matchesWords($0.text + " " + ($0.subText ?? ""), query: query) }
+          rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) }
         },
         onChoose: { [weak self] row, _ in
           guard let row else {

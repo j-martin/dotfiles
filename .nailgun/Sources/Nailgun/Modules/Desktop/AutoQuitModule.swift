@@ -97,7 +97,7 @@ final class AutoQuitModule: Module {
     Picker.shared.show(
       PickerRequest(
         placeholder: "\(name) unused, quitting it in \(Int(warnSeconds) / 60) minutes",
-        rows: { query in options.filter { SnippetMatcher.matchesWords($0.text, query: query) } },
+        rows: { query in options.filter { FuzzyMatcher.matches($0.text, query: query) } },
         onChoose: { [weak self] row, _ in
           guard let self, let row, self.warnedAt[bundleId] != nil else {
             return

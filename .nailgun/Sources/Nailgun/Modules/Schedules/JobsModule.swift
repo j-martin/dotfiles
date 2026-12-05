@@ -142,7 +142,7 @@ final class JobsModule: Module {
         placeholder: "Run a job now",
         rows: { query in
           jobs.enumerated()
-            .filter { query.isEmpty || $0.element.name.localizedCaseInsensitiveContains(query) }
+            .filter { FuzzyMatcher.matches($0.element.name, query: query) }
             .map { PickerRow(text: $0.element.name, subText: Self.describe($0.element.work), id: $0.offset) }
         },
         onChoose: { [weak self] row, _ in

@@ -219,13 +219,8 @@ public enum SnippetMatcher {
     return snippets.filter { ($0.group ?? ungrouped) == name }
   }
 
-  /// Returns whether every word of `query` is in `haystack`, ignoring case.
-  public static func matchesWords(_ haystack: String, query: String) -> Bool {
-    let lowered = haystack.lowercased()
-    return query.lowercased().split(whereSeparator: isSpace).allSatisfy { lowered.contains($0) }
-  }
-
-  /// Returns whether every word of `query` is in the label, triggers, group aliases or text of `snippet`, ignoring case.
+  /// Returns whether `query` matches the label, triggers, group aliases and text of `snippet` with the shared picker
+  /// matcher.
   public static func matchesQuery(_ snippet: Snippet, query: String) -> Bool {
     let haystack = [
       label(snippet),
@@ -233,7 +228,7 @@ public enum SnippetMatcher {
       (snippet.keywords ?? []).joined(separator: " "),
       preview(snippet),
     ].joined(separator: " ")
-    return matchesWords(haystack, query: query)
+    return FuzzyMatcher.matches(haystack, query: query)
   }
 
   /// Returns the length, in characters, of the longest trigger or alias.

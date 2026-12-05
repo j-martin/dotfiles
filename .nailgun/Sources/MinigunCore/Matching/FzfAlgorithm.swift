@@ -122,8 +122,11 @@ enum FzfAlgorithm {
     return result
   }
 
+  /// The size of fzf's default score matrix (`slab16Size`): `fuzzyMatchV2` falls back to `fuzzyMatchV1` beyond it.
+  static let matrixLimit = 100 * 1024
+
   /// fzf's `FuzzyMatchV2`: the best scoring alignment of `pattern` (lowercase unless `caseSensitive`) as a subsequence
-  /// of `text`.
+  /// of `text`, or `FuzzyMatchV1`'s for a long text or pattern, as fzf does.
   static func fuzzyMatchV2(caseSensitive: Bool, normalize: Bool, text: [Unicode.Scalar], pattern: [Unicode.Scalar])
     -> Result
   {
@@ -134,6 +137,9 @@ enum FzfAlgorithm {
     let n = text.count
     if m > n {
       return .none
+    }
+    if n * m > matrixLimit || m > 1000 {
+      return fuzzyMatchV1(caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: pattern)
     }
     var h0 = [Int](repeating: 0, count: n)
     var c0 = [Int](repeating: 0, count: n)
@@ -288,6 +294,67 @@ enum FzfAlgorithm {
       j -= 1
     }
     return Result(start: j, end: maxScorePosition + 1, score: maxScore, positions: positions.reversed())
+  }
+
+  /// fzf's `FuzzyMatchV1`: the first occurrence of `pattern` as a subsequence, shortened from its end, in linear time.
+  static func fuzzyMatchV1(caseSensitive: Bool, normalize: Bool, text: [Unicode.Scalar], pattern: [Unicode.Scalar])
+    -> Result
+  {
+    guard !pattern.isEmpty else {
+      return Result(start: 0, end: 0, score: 0, positions: nil)
+    }
+    var patternIndex = 0
+    var start = -1
+    var end = -1
+    for index in text.indices {
+      let char = prepare(text[index], caseSensitive: caseSensitive, normalize: normalize)
+      if char == pattern[patternIndex] {
+        if start < 0 {
+          start = index
+        }
+        patternIndex += 1
+        if patternIndex == pattern.count {
+          end = index + 1
+          break
+        }
+      }
+    }
+    guard start >= 0, end >= 0 else {
+      return .none
+    }
+    patternIndex -= 1
+    var index = end - 1
+    while index >= start {
+      let char = prepare(text[index], caseSensitive: caseSensitive, normalize: normalize)
+      if char == pattern[patternIndex] {
+        patternIndex -= 1
+        if patternIndex < 0 {
+          start = index
+          break
+        }
+      }
+      index -= 1
+    }
+    let (score, positions) = scoreAndPositions(
+      caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: pattern, start: start, end: end)
+    return Result(start: start, end: end, score: score, positions: positions)
+  }
+
+  /// fzf's `calculateScore` with its positions.
+  static func scoreAndPositions(
+    caseSensitive: Bool, normalize: Bool, text: [Unicode.Scalar], pattern: [Unicode.Scalar], start: Int, end: Int
+  ) -> (Int, [Int]) {
+    var positions: [Int] = []
+    var patternIndex = 0
+    for index in start..<end where patternIndex < pattern.count {
+      if prepare(text[index], caseSensitive: caseSensitive, normalize: normalize) == pattern[patternIndex] {
+        positions.append(index)
+        patternIndex += 1
+      }
+    }
+    let score = calculateScore(
+      caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: pattern, start: start, end: end)
+    return (score, positions)
   }
 
   /// fzf's `calculateScore`: the score of `pattern` matched in order within `text[start..<end]`.

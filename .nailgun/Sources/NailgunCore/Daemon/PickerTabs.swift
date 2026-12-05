@@ -8,14 +8,10 @@ public enum PickerTabs {
     return ((index + offset) % count + count) % count
   }
 
-  /// Returns the indices of the `titles` matching `query`, best first, like the launcher's ranking: the exact title, a
-  /// prefix, a word prefix, a substring, then letters in order; ties keep the tabs' order. Every tab for no query.
+  /// Returns the indices of the `titles` matching `query`, best first, with the shared picker matcher; ties keep the
+  /// tabs' order. Every tab for no query.
   public static func matching(_ titles: [String], query: String) -> [Int] {
-    let query = query.trimmingCharacters(in: .whitespaces).lowercased()
-    let scored = titles.enumerated().compactMap { index, title -> (index: Int, match: Int)? in
-      Launcher.match(title.lowercased(), query: query).map { (index, $0) }
-    }
-    return scored.sorted { $0.match != $1.match ? $0.match > $1.match : $0.index < $1.index }.map(\.index)
+    return FuzzyMatcher.rank(Array(titles.indices), query: FuzzyQuery(query), text: { titles[$0] }).map(\.item)
   }
 
   /// Letters ⌃ keeps for the picker's rows, ⌃N and ⌃P moving down and up, never jumping to a tab.

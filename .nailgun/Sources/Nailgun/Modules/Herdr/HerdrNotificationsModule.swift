@@ -109,7 +109,7 @@ final class HerdrNotificationsModule: Module {
           notifications.enumerated().compactMap { index, notification in
             let text = notification.label + " - " + notification.title
             let folder = (notification.folder as NSString).abbreviatingWithTildeInPath
-            guard SnippetMatcher.matchesWords(text + " " + folder, query: query) else {
+            guard FuzzyMatcher.matches(text + " " + folder, query: query) else {
               return nil
             }
             let when = formatter.localizedString(for: notification.date, relativeTo: Date())
