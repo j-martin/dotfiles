@@ -7,6 +7,9 @@
 // follows the branch while its repo has uncommitted changes, then the exit code of the shell's last command, green when
 // 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label; a click on it copies
 // that command, from its `jm.last-command` label.
+// At a space root (~/src/spaces, `space which`), the branch gives way to the space's summary: its ticket, repo count and
+// uncommitted changes across its repos. A terminal labelled with a space (`jm.space`) whose folder is outside it (its
+// folder and the repos it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
 // The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
 // in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
 
@@ -149,6 +152,36 @@ function split(pane, direction) {
 /** This Mac's short host name, read once by the first header, shown on its panes once other machines are added. */
 let localMachine = null;
 
+/** The header's background for a terminal outside the space it is labelled with: a dark, orange-ish black. */
+const STRAY_BACKGROUND = "#2a1d14";
+
+/**
+ * Runs `space <args>` through nailgun (macOS), else minigun, returning its output, null when it fails.
+ * @param {string[]} args
+ * @returns {Promise<string | null>}
+ */
+async function spaceCommand(args) {
+  for (const program of ["nailgun", "minigun"]) {
+    try {
+      const r = await exec(program, ["space", ...args], { timeout: 5000 });
+      if (r.code === 0) return r.stdout;
+      if (r.code !== 127) return null;
+    } catch {
+      // the next program
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether a path is a folder or inside it.
+ * @param {string} folder
+ * @param {string} path
+ */
+function within(folder, path) {
+  return path === folder || path.startsWith(`${folder}/`);
+}
+
 /**
  * The machine a pane runs on, from its tab's space: its name, or null for this Mac.
  * @param {{ tab: string }} p
@@ -216,6 +249,14 @@ export default class Pane extends View {
     this.exit = null;
     this.lastCommand = "";
     this.reading = false;
+    /** @type {string | null} the space the terminal is labelled with */
+    this.label = null;
+    /** @type {string[]} the real folders of the labelled space: itself and the repos it links */
+    this.labelRoots = [];
+    /** @type {string | null} the folder the space summary was read for */
+    this.summaryFor = null;
+    /** @type {{ ticket: string | null, repos: string[] } | null} the space whose root the pane is at */
+    this.space = null;
     this.refreshDirty(cx);
     this.refreshExit(cx);
     cx.timer.every(4000, (cx) => this.refreshDirty(cx));
@@ -241,7 +282,15 @@ export default class Pane extends View {
    */
   refreshDirty(cx) {
     const p = this.me();
-    if (this.checking || !p?.cwd || !p.branch) return;
+    if (this.checking || !p?.cwd) return;
+    if (!p.branch) {
+      this.refreshSpace(cx, p.cwd);
+      return;
+    }
+    if (this.space) {
+      this.space = null;
+      this.summaryFor = null;
+    }
     this.checking = true;
     cx.spawn(async (cx) => {
       let dirty = 0;
@@ -263,6 +312,87 @@ export default class Pane extends View {
   }
 
   /**
+   * At a space root, reads the space (once per folder) and counts the uncommitted changes across its repos, redrawing
+   * when they change.
+   * @param {any} cx
+   * @param {string} cwd
+   */
+  refreshSpace(cx, cwd) {
+    this.checking = true;
+    cx.spawn(async (cx) => {
+      if (this.summaryFor !== cwd) {
+        this.summaryFor = cwd;
+        const out = await spaceCommand(["which", "--json", "--no-home-root", cwd]);
+        let space = null;
+        try {
+          const match = out && JSON.parse(out).find((m) => m.space.path === cwd);
+          if (match) {
+            space = {
+              ticket: match.space.ticket ?? null,
+              repos: (match.space.config.repos ?? []).map((r) => `${cwd}/${r.path}`),
+            };
+          }
+        } catch {
+          // Not a space then.
+        }
+        this.space = space;
+        cx.notify();
+      }
+      let dirty = 0;
+      for (const repo of this.space?.repos ?? []) {
+        try {
+          const r = await exec("git", ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=all"], {
+            cwd: repo,
+            timeout: 3000,
+          });
+          if (r.code === 0) dirty += r.stdout.split("\n").filter(Boolean).length;
+        } catch {
+          // A repo it cannot read counts for nothing.
+        }
+      }
+      this.checking = false;
+      if (dirty !== this.dirty) {
+        this.dirty = dirty;
+        cx.notify();
+      }
+    });
+  }
+
+  /**
+   * Reads the real folders of the space the terminal is labelled with: the space and the repos it links.
+   * @param {any} cx
+   * @param {string} label
+   */
+  readLabelRoots(cx, label) {
+    cx.spawn(async (cx) => {
+      try {
+        const r = await exec(
+          "sh",
+          [
+            "-c",
+            'cd "$1" && pwd -P && for f in ./*; do [ -L "$f" ] && (cd "$f" 2>/dev/null && pwd -P); done; true',
+            "sh",
+            label,
+          ],
+          { timeout: 3000 },
+        );
+        this.labelRoots = [label, ...r.stdout.split("\n").filter(Boolean)];
+      } catch {
+        this.labelRoots = [label];
+      }
+      cx.notify();
+    });
+  }
+
+  /**
+   * Whether the terminal is outside the space it is labelled with.
+   * @param {any} p the pane
+   */
+  stray(p) {
+    return Boolean(this.label && p.cwd && this.labelRoots.length && !this.labelRoots.some((r) => within(r, p.cwd)));
+  }
+
+  /**
    * Reads the shell's last command and its exit code from the terminal's `jm.last-command` and `jm.exit` labels, which
    * `terminals()` lacks, redrawing when they change.
    * @param {any} cx
@@ -280,6 +410,13 @@ export default class Pane extends View {
           const labels = JSON.parse(r.stdout).labels ?? {};
           exit = labels["jm.exit"] || null;
           command = labels["jm.last-command"] ?? "";
+          const label = labels["jm.space"] || null;
+          if (label !== this.label) {
+            this.label = label;
+            this.labelRoots = [];
+            if (label) this.readLabelRoots(cx, label);
+            cx.notify();
+          }
         }
       } catch {
         // No exit code shown then.
@@ -389,6 +526,17 @@ export default class Pane extends View {
       .text_color(color)
       .tooltip(tooltip)
       .child(text);
+  }
+
+  /**
+   * The space summary at its root, e.g. `PLT-1234 · 3 repos · 5 changed`.
+   * @param {any} t
+   */
+  spaceSummary(t) {
+    const space = /** @type {{ ticket: string | null, repos: string[] }} */ (this.space);
+    const repos = `${space.repos.length} repo${space.repos.length === 1 ? "" : "s"}`;
+    const text = [space.ticket, repos, ...(this.dirty ? [`${this.dirty} changed`] : [])].filter(Boolean).join(" · ");
+    return this.warning(this.dirty ? t.blocked : t.accent, text, "The space at this folder");
   }
 
   // 1-based position of the pane among its tab's panes.
@@ -588,7 +736,7 @@ export default class Pane extends View {
       .px(10)
       .gap(8)
       .items_center()
-      .bg(zoomed ? zoomColor(t) + "0d" : t.background)
+      .bg(zoomed ? zoomColor(t) + "0d" : this.stray(p) ? STRAY_BACKGROUND : t.background)
       .when(bottom, (el) => el.border_t(1))
       .when(!bottom, (el) => el.border_b(1))
       .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
@@ -613,6 +761,7 @@ export default class Pane extends View {
       )
       .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
+      .when(!p.branch && Boolean(this.space), (el) => el.child(this.spaceSummary(t)))
       .when(Boolean(p.branch) && this.dirty > 0, (el) =>
         el.child(
           this.warning(t.blocked, `± ${this.dirty}`, `${this.dirty} uncommitted change${this.dirty === 1 ? "" : "s"}`),
