@@ -226,7 +226,7 @@ __home_todo_add() {
 # Tells the dotfiles agent to work on the TODO tasks: the agent of the Herdr tab named `todo` when live, else a new
 # one in a tab of that name, its Claude session named the same (`__home_todo_agent`).
 _home_todo_agent() {
-  __home_todo_agent 'todo'
+  __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
 # Prints the open tasks of the TODO folder, one per line, as their file, type and task, tab separated,
