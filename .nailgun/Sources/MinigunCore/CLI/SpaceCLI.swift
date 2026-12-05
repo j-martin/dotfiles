@@ -43,6 +43,8 @@ public enum SpaceCLI {
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy)
+        swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
+                                                 checkout, the folder keeping its name (alias mss)
         rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and
                                                  symlinks, offer Done for its tickets, then archive it to
                                                  .archive/, printing where (alias msr)
@@ -94,6 +96,8 @@ public enum SpaceCLI {
         return try context(parsed, settings: settings, prompter: prompter)
       case "pr":
         return try pullRequest(parsed, settings: settings, prompter: prompter)
+      case "swap":
+        return try swap(parsed, settings: settings, prompter: prompter)
       case "rm":
         return try remove(parsed, settings: settings, prompter: prompter)
       case "restore":
@@ -300,6 +304,19 @@ public enum SpaceCLI {
     let tracking = SpaceTransitions(
       trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
     return SpaceActions(settings: settings, prompter: prompter, report: printError, tracking: tracking)
+  }
+
+  private static func swap(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let repos = space.config.repos
+    guard !repos.isEmpty else {
+      throw SpaceStore.Failure(description: "\(space.folder) has no repo")
+    }
+    let path =
+      try arguments.positionals.first
+      ?? repos[prompter.pickOne("Swap", items: repos.map { "\($0.path) (\($0.kind.rawValue))" })].path
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    return try SpaceSwap(actions: actions).swap(space, path: path) == nil ? 1 : 0
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
