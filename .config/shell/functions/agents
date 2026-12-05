@@ -173,23 +173,36 @@ _agent_run() {
 }
 
 # Starts the command from the current dir in a new tab of the Herdr space of its repo (or of the dir outside a
-# repo), named `__AGENT_TAB_NAME` when set, or in a new space without one.
+# repo), named `__AGENT_TAB_NAME` when set, or in a new space without one, then focuses its pane.
 __agent_herdr_new_tab() {
-  local root space
+  local root space reply
   root=$(command git rev-parse --show-toplevel 2> /dev/null) || root="$PWD"
   space=$(_herdr_space_for_folder "$root") || return 1
   space="${space%%$'\t'*}"
   if [[ -n "$space" ]]; then
     _info "Starting in a new tab of Herdr space ${space}"
-    herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "$space" --arg folder "$PWD" \
+    reply="$(herdr-app 'do' tab.new "$(jq --null-input --compact-output --arg space "$space" --arg folder "$PWD" \
       --arg name "${__AGENT_TAB_NAME:-}" \
       '{space: $space, folder: $folder, argv: $ARGS.positional} + (if $name == "" then {} else {name: $name} end)' \
-      --args -- "$@")" > /dev/null
+      --args -- "$@")")" || return 1
   else
     _info "Starting in a new Herdr space for ${PWD}"
-    herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "$PWD" \
-      '{folder: $folder, argv: $ARGS.positional}' --args -- "$@")" > /dev/null
+    reply="$(herdr-app 'do' space.new "$(jq --null-input --compact-output --arg folder "$PWD" \
+      '{folder: $folder, argv: $ARGS.positional}' --args -- "$@")")" || return 1
   fi
+  __agent_herdr_focus "${reply}"
+}
+
+# Focuses the pane showing the terminal of a `herdr-app do` reply (`{"space": ..., "tab": ..., "terminal": ...}`).
+__agent_herdr_focus() {
+  local terminal
+  terminal="$(jq --raw-output '.terminal // empty' <<< "$1" 2> /dev/null)"
+  if [[ -z "${terminal}" ]]; then
+    _warn "No terminal to focus in Herdr's reply: $1"
+    return 0
+  fi
+  herdr-app 'do' pane.focus "$(jq --null-input --compact-output --arg terminal "${terminal}" \
+    '{terminal: $terminal}')" > /dev/null
 }
 
 # Prints the message Claude proposes for the commit, from its diff, failing when Claude fails or returns nothing.
