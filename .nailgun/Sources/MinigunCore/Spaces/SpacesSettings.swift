@@ -15,15 +15,18 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var branchTitleLength: Int?
   /// The tracker of tasks that name none.
   public var defaultTracker: String
+  /// Repo groups, merged by title across the settings files.
+  public var repoGroups: [RepoGroup]
 
   enum CodingKeys: String, CodingKey {
-    case root, checkouts, branch, branches, branchTitleLength, defaultTracker
+    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups
   }
 
   /// Returns the settings, defaults filling what is not set.
   public init(
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
-    branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira"
+    branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
+    repoGroups: [RepoGroup] = []
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -31,6 +34,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.branches = branches
     self.branchTitleLength = branchTitleLength
     self.defaultTracker = defaultTracker
+    self.repoGroups = repoGroups
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -42,26 +46,39 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
       branches: try container.decodeIfPresent([String: String].self, forKey: .branches) ?? [:],
       branchTitleLength: try container.decodeIfPresent(Int.self, forKey: .branchTitleLength),
-      defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira")
+      defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
+      repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [])
   }
 
-  /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning.
+  /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
+  /// `repoGroups`, merged by title.
   public static func load(
     paths: [String] = [YAMLSettings.publicPath, YAMLSettings.privatePath],
     onError: (String, Error) -> Void = { _, _ in }
   ) -> SpacesSettings {
     var pairs: [(Node, Node)] = []
-    for (_, mapping) in YAMLSettings.mappings(paths: paths, onError: onError) {
+    var groupLists: [[RepoGroup]] = []
+    for (path, mapping) in YAMLSettings.mappings(paths: paths, onError: onError) {
       guard let spaces = mapping["spaces"]?.mapping else {
         continue
       }
       for (key, value) in spaces {
+        if key == "repoGroups" {
+          do {
+            groupLists.append(try YAMLDecoder().decode([RepoGroup].self, from: value))
+          } catch {
+            onError(path, error)
+          }
+          continue
+        }
         pairs.removeAll { $0.0 == key }
         pairs.append((key, value))
       }
     }
     do {
-      return try YAMLDecoder().decode(SpacesSettings.self, from: Node.mapping(Node.Mapping(pairs)))
+      var settings = try YAMLDecoder().decode(SpacesSettings.self, from: Node.mapping(Node.Mapping(pairs)))
+      settings.repoGroups = RepoGroups.merge(groupLists)
+      return settings
     } catch {
       onError("spaces", error)
       return SpacesSettings()

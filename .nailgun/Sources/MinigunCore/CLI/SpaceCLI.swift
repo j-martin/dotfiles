@@ -11,12 +11,19 @@ public enum SpaceCLI {
       Usage: \(program) <command> [options]
 
       Commands:
-        create <name|ticket> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--type <type>] [--no-repos]
+        create <name|ticket> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
+               [--type <type>] [--no-repos]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
-                                                 repos as worktrees on new branches (or symlinks), picking them when
-                                                 none is given; prints its path (alias msc)
-        add [--space <space>] [--repo …]... [--symlink …]... [--type <type>]
-                                                 Add repos to the current space (alias msa)
+                                                 repos as worktrees on new branches (or symlinks), cloning missing
+                                                 ones; without repos or groups, picks groups then repos; prints its
+                                                 path (alias msc)
+        add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
+                                                 Add repos to the current space, its groups' remaining repos listed
+                                                 first (alias msa)
+        repos [--refresh] [--json]               List the GitHub repos of the picker (cached, refreshed daily in the
+                                                 background), fetching them again with --refresh
+        clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
+                                                 folders (what gco uses)
         list [--archived] [--json]               List the spaces, most recent first (alias msl)
         which [path] [--json]                    Print the space holding a path, the current folder by default; every
                                                  space linking it when several do
@@ -41,7 +48,7 @@ public enum SpaceCLI {
     let command = arguments.first
     do {
       let parsed = try Arguments(
-        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select"])
+        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select", "group"])
       switch command {
       case "create":
         return try create(parsed, settings: settings, prompter: prompter)
@@ -56,6 +63,10 @@ public enum SpaceCLI {
         let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
         print(synced.path)
         return 0
+      case "repos":
+        return try repos(parsed)
+      case "clone":
+        return try clone(parsed, settings: settings)
       case "pick":
         return try pick(parsed, prompter: prompter)
       case "version", "--version":
@@ -80,52 +91,140 @@ public enum SpaceCLI {
       typed = try prompter.text("Space name or ticket", initial: "")
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter, exclude: [])
-    let space = try actions.create(typed: typed, repos: repos, type: arguments.value("type"))
+    let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
+    let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
+    try actions.record(groups: selection.groups, in: space)
     print(space.path)
     return 0
   }
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let present = Set(space.config.repos.map { Paths.expand($0.repo) })
-    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter, exclude: present)
-    guard !repos.isEmpty else {
+    let present = Set(space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") })
+    let selection = try requestedRepos(
+      arguments, settings: settings, prompter: prompter, offerGroups: space.config.groups, exclude: present)
+    guard !selection.requests.isEmpty else {
       printError("No repo to add")
       return 1
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    print(try actions.add(to: space, repos: repos, type: arguments.value("type")).path)
+    let added = try actions.add(to: space, repos: selection.requests, type: arguments.value("type"))
+    try actions.record(groups: selection.groups, in: added)
+    print(added.path)
     return 0
   }
 
-  /// Returns the repos of `--repo` and `--symlink`, else those picked among the clones, none with `--no-repos`.
+  /// Returns the repos of `--repo`, `--symlink` and `--group`, cloned when missing, else those picked; none with
+  /// `--no-repos`.
   private static func requestedRepos(
-    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, exclude: Set<String>
-  ) throws -> [RepoRequest] {
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offerGroups: [String] = [],
+    exclude: Set<String> = []
+  ) throws -> RepoPicker.Selection {
     let clones = LocalRepos.list(checkouts: settings.checkouts)
-    var requests: [RepoRequest] = []
+    var rows: [RepoPicker.Row] = []
     for (references, kind) in [
       (arguments.values("repo"), SpaceRepoKind.worktree), (arguments.values("symlink"), .symlink),
     ] {
       for reference in references {
-        guard let repo = LocalRepos.resolve(reference, in: clones) else {
-          throw SpaceStore.Failure(
-            description: "\(reference) is not a clone in \(settings.checkouts): clone it first, e.g. with gco")
+        if let clone = LocalRepos.resolve(reference, in: clones) {
+          rows.append(RepoPicker.Row(repo: clone.name, kind: kind, source: "cloned"))
+        } else if let target = GitClone.target(reference) {
+          rows.append(RepoPicker.Row(repo: target.name, kind: kind, source: nil))
+        } else {
+          throw SpaceStore.Failure(description: "\(reference) names no repo")
         }
-        requests.append(RepoRequest(repo: repo, kind: kind))
       }
     }
-    if !requests.isEmpty || arguments.flag("no-repos") {
-      return requests
+    let groups = arguments.values("group")
+    for group in groups where !settings.repoGroups.contains(where: { $0.title == group }) {
+      throw SpaceStore.Failure(description: "No repo group \(group)")
     }
-    let candidates = clones.filter { !exclude.contains($0.path) }
-    guard !candidates.isEmpty else {
+    for expanded in RepoGroups.expand(groups, in: settings.repoGroups)
+    where !rows.contains(where: { $0.repo == expanded.repo }) {
+      rows.append(RepoPicker.Row(repo: expanded.repo, kind: expanded.kind, source: expanded.group))
+    }
+    let explicit = !rows.isEmpty || arguments.flag("no-repos")
+    let picker = RepoPicker(
+      settings: settings, prompter: prompter, report: printError, gitHubRepos: explicit ? [] : gitHubRepos(),
+      saveGroup: savePrivateGroup)
+    if explicit {
+      let wanted = rows.filter { !exclude.contains($0.repo) }
+      return RepoPicker.Selection(requests: try picker.resolve(wanted, clones: clones), groups: groups)
+    }
+    return try picker.pick(offerGroups: offerGroups, exclude: exclude)
+  }
+
+  /// Returns the cached GitHub repos: fetched now when there is no cache yet, and refreshed in the background when it
+  /// is older than a day.
+  private static func gitHubRepos() -> [String] {
+    if let cache = GitHubRepoList.load() {
+      if Date().timeIntervalSince(cache.updated) > 24 * 3600 {
+        refreshInBackground()
+      }
+      return cache.repos
+    }
+    guard GitHubClient.hasToken else {
       return []
     }
-    let picked = try prompter.pick(
-      "Repos to add as worktrees (none to skip)", items: candidates.map(\.name), multiple: true, preselected: [])
-    return picked.map { RepoRequest(repo: candidates[$0]) }
+    printError("Fetching your GitHub repos once, `space repos --refresh` fetches them again…")
+    do {
+      return try GitHubRepoList.refresh(try GitHubClient.api()).repos
+    } catch {
+      printError("Could not list your GitHub repos, showing the clones only: \(error)")
+      return []
+    }
+  }
+
+  /// Starts `<this program> space repos --refresh` without waiting for it.
+  private static func refreshInBackground() {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    process.arguments = ["space", "repos", "--refresh"]
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = FileHandle.nullDevice
+    process.standardError = FileHandle.nullDevice
+    try? process.run()
+  }
+
+  /// Appends `group` to `spaces.repoGroups` of the private settings.
+  private static func savePrivateGroup(_ group: RepoGroup) throws {
+    let path = YAMLSettings.privatePath
+    let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
+    try FileManager.default.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try RepoGroups.append(group, to: text).write(toFile: path, atomically: true, encoding: .utf8)
+  }
+
+  private static func repos(_ arguments: Arguments) throws -> Int32 {
+    let repos = arguments.flag("refresh") ? try GitHubRepoList.refresh(try GitHubClient.api()).repos : gitHubRepos()
+    if arguments.flag("json") {
+      printJSON(repos)
+    } else {
+      for repo in repos {
+        print(repo)
+      }
+    }
+    return 0
+  }
+
+  private static func clone(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    let targets = try arguments.positionals.map { reference -> GitClone.Target in
+      guard let target = GitClone.target(reference) else {
+        throw SpaceStore.Failure(description: "\(reference) names no repo; a bare name needs GITHUB_WORK_ORG")
+      }
+      return target
+    }
+    guard !targets.isEmpty else {
+      throw SpaceStore.Failure(description: "clone needs a repo, e.g. `clone org/repo`")
+    }
+    let result = GitClone.clone(targets, checkouts: settings.checkouts)
+    for target in targets {
+      if let folder = result.folders[target.path] {
+        print(folder)
+      }
+    }
+    result.failures.forEach(printError)
+    return result.failures.isEmpty ? 0 : 1
   }
 
   /// Returns the space of `--space`, else the one holding the current folder, else the one picked.
