@@ -2,10 +2,11 @@
 // cmd-o (mod.open:jm-open-file), the jm-menu right-click item "Open file", and cmd-click on what
 // Herdr doesn't detect as a link, like bare filenames: nailgun's Herdr module touches
 // ~/.cache/herdr-cmd-click, double-clicks the word, then presses cmd-o; that run stays quiet.
+// Without a selection, cmd-o opens jm-goto with only the panes that aren't shells instead.
 // Other cmd-clicks go through link.js. The selected word is tried first, then its whole line.
 
 import { View, div } from "gpui-kit";
-import { props, run, exec, focused, closeOverlay, home, notify, terminals } from "herdr";
+import { props, run, exec, focused, closeOverlay, home, notify, openOverlay, terminals } from "herdr";
 import { candidates, open, resolve, tokenAt } from "./paths.js";
 
 async function copied() {
@@ -21,9 +22,11 @@ export default class OpenFile extends View {
         const marker = `${home()}/.cache/herdr-cmd-click`;
         const clicked = (await exec("rm", [marker])).code === 0;
         const warn = (body) => clicked || notify({ title: "Open file", body, level: "warning" });
-        if (!f?.terminal) return notify({ title: "Open file", body: "No terminal is focused.", level: "warning" });
-        const sel = f.selection;
-        if (!sel) return warn("Select a path first (triple-click its line).");
+        const sel = f?.terminal ? f.selection : null;
+        if (!f?.terminal || !sel) {
+          if (!clicked) openOverlay({ mod: "jm-goto", kind: "popup", at: "top", offset: 40, width: 760, height: 0.8, props: { active: true } });
+          return;
+        }
         const word = await copied();
         // A word on one row (a double-click): read its whole line too, for line numbers,
         // git prefixes and what's around it.

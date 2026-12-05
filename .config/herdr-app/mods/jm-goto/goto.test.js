@@ -1,7 +1,7 @@
 // node --test mods/jm-goto/goto.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRows, describePane, filterRows } from "./goto.js";
+import { activeRows, buildRows, describePane, filterRows } from "./goto.js";
 
 const HOME = "/Users/me";
 const claude = { name: "Claude Code", agent: true };
@@ -60,4 +60,13 @@ test("filterRows: keeps the matches with their space and tab", () => {
 test("filterRows: a matching space shows everything in it", () => {
   const rows = buildRows(spaces, panes, HOME);
   assert.deepEqual(filterRows(rows, "web").map((r) => r.id), ["s2", "t2", "p3"]);
+});
+
+test("activeRows: keeps the panes that are not shells, with their space and tab", () => {
+  const rows = activeRows(buildRows(spaces, [...panes, pane("p4", "t2", zsh)], HOME));
+  assert.deepEqual(rows.map((r) => r.id), ["s1", "t1", "p1", "s2", "t2", "p3"]);
+});
+
+test("activeRows: a space with only shells is left out", () => {
+  assert.deepEqual(activeRows(buildRows(spaces, [panes[1]], HOME)), []);
 });

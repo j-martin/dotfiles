@@ -138,3 +138,19 @@ export const filterRows = (rows, query) => {
   }
   return rows.filter((r) => keep.has(r.id));
 };
+
+/**
+ * The rows of the panes running something else than a shell, e.g. an agent or an editor, each with the space and tab
+ * it's in.
+ * @param {Row[]} rows
+ * @returns {Row[]}
+ */
+export const activeRows = (rows) => {
+  const keep = new Set();
+  for (const r of rows) {
+    if (r.kind === "pane" && r.program && !r.program.shell) {
+      keep.add(r.id).add(r.space).add(r.tab);
+    }
+  }
+  return rows.filter((r) => keep.has(r.id));
+};
