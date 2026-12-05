@@ -17,6 +17,16 @@ public struct RepoPicker {
     public var kind: SpaceRepoKind
     /// Why it is listed: its group, `cloned`, or nil for a GitHub repo.
     public var source: String?
+    /// The checkout, when given as a path, e.g. a repo outside the checkouts folder.
+    public var path: String?
+
+    /// Returns a row.
+    public init(repo: String, kind: SpaceRepoKind, source: String?, path: String? = nil) {
+      self.repo = repo
+      self.kind = kind
+      self.source = source
+      self.path = path
+    }
 
     /// The text shown and matched.
     public var label: String {
@@ -107,7 +117,7 @@ public struct RepoPicker {
 
   /// Returns the requests for `rows`, cloning the repos that have no clone yet.
   func resolve(_ rows: [Row], clones: [LocalRepo]) throws -> [RepoRequest] {
-    let missing = rows.filter { row in !clones.contains { $0.name == row.repo } }.compactMap {
+    let missing = rows.filter { row in row.path == nil && !clones.contains { $0.name == row.repo } }.compactMap {
       GitClone.target($0.repo)
     }
     var cloned: [String: String] = [:]
@@ -122,7 +132,7 @@ public struct RepoPicker {
       }
     }
     return rows.compactMap { row in
-      let path = clones.first { $0.name == row.repo }?.path ?? cloned[row.repo]
+      let path = row.path ?? clones.first { $0.name == row.repo }?.path ?? cloned[row.repo]
       return path.map { RepoRequest(repo: LocalRepo(path: $0, name: row.repo), kind: row.kind) }
     }
   }

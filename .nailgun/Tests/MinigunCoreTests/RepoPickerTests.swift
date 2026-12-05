@@ -169,6 +169,14 @@ import Yams
     #expect(prompter.asked.count == 2)
   }
 
+  @Test func keepsTheCheckoutOfARepoGivenAsAPath() throws {
+    let workspace = try Workspace()
+    let path = try workspace.temp.folder("elsewhere/tool")
+    let row = RepoPicker.Row(repo: "elsewhere/tool", kind: .worktree, source: "cloned", path: path)
+    let requests = try picker(workspace, ScriptedPrompter(), saved: { _ in }).resolve([row], clones: [])
+    #expect(requests == [RepoRequest(repo: LocalRepo(path: path, name: "elsewhere/tool"))])
+  }
+
   @Test func offersToSaveANewSelection() throws {
     let workspace = try Workspace()
     _ = try workspace.repo("org/infra")

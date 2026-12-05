@@ -20,6 +20,11 @@ public enum SpaceCLI {
         add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first (alias msa)
+        branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
+                                                 from the branch template and the space's ticket (what gnc uses);
+                                                 prints nothing outside a space with a ticket
+        worktree <branch>                        Add a worktree of the current space worktree's repo on the new
+                                                 branch, from origin/HEAD, printing its folder (what gnc uses)
         repos [--refresh] [--json]               List the GitHub repos of the picker (cached, refreshed daily in the
                                                  background), fetching them again with --refresh
         clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
@@ -63,6 +68,10 @@ public enum SpaceCLI {
         let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
         print(synced.path)
         return 0
+      case "branch":
+        return try branch(parsed, settings: settings, prompter: prompter)
+      case "worktree":
+        return try worktree(parsed, settings: settings, prompter: prompter)
       case "repos":
         return try repos(parsed)
       case "clone":
@@ -127,7 +136,7 @@ public enum SpaceCLI {
     ] {
       for reference in references {
         if let clone = LocalRepos.resolve(reference, in: clones) {
-          rows.append(RepoPicker.Row(repo: clone.name, kind: kind, source: "cloned"))
+          rows.append(RepoPicker.Row(repo: clone.name, kind: kind, source: "cloned", path: clone.path))
         } else if let target = GitClone.target(reference) {
           rows.append(RepoPicker.Row(repo: target.name, kind: kind, source: nil))
         } else {
@@ -225,6 +234,29 @@ public enum SpaceCLI {
     }
     result.failures.forEach(printError)
     return result.failures.isEmpty ? 0 : 1
+  }
+
+  private static func branch(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let title = arguments.positionals.joined(separator: " ")
+    guard !title.isEmpty else {
+      throw SpaceStore.Failure(description: "branch needs the commit title")
+    }
+    let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
+    if let name = try helper.name(
+      title: title, at: FileManager.default.currentDirectoryPath, givenType: arguments.value("type"))
+    {
+      print(name)
+    }
+    return 0
+  }
+
+  private static func worktree(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard let branch = arguments.positionals.first else {
+      throw SpaceStore.Failure(description: "worktree needs the branch")
+    }
+    let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
+    print(try helper.addWorktree(branch: branch, at: FileManager.default.currentDirectoryPath))
+    return 0
   }
 
   /// Returns the space of `--space`, else the one holding the current folder, else the one picked.
