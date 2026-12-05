@@ -16,11 +16,14 @@ public struct RepoRequest: Equatable, Sendable {
 public struct BranchChoice: Equatable, Sendable {
   public var type: String
   public var ticket: String?
+  /// The ticket's title when known from its tracker, e.g. an epic's child picked for the branch.
+  public var title: String?
 
   /// Returns a choice.
-  public init(type: String, ticket: String?) {
+  public init(type: String, ticket: String?, title: String? = nil) {
     self.type = type
     self.ticket = ticket
+    self.title = title
   }
 }
 
@@ -31,13 +34,19 @@ public struct SpaceActions {
   public var prompter: Prompter
   /// Reports progress to the user.
   public var report: (String) -> Void
+  /// The trackers' part: the ticket's title for a new space, epics' children, In Progress and assignment; nil leaves
+  /// the trackers alone.
+  public var tracking: SpaceTransitions?
 
   /// Returns the actions.
-  public init(settings: SpacesSettings, prompter: Prompter, report: @escaping (String) -> Void) {
+  public init(
+    settings: SpacesSettings, prompter: Prompter, report: @escaping (String) -> Void, tracking: SpaceTransitions? = nil
+  ) {
     self.settings = settings
     self.store = SpaceStore(root: settings.root)
     self.prompter = prompter
     self.report = report
+    self.tracking = tracking
   }
 
   /// The `space.yaml` of a new space, its ticket as its first task.
@@ -61,14 +70,14 @@ public struct SpaceActions {
   /// Creates the space for `typed` (a name or a ticket, e.g. `PLT-1234 fix login`) made on `date`, with `repos`. When
   /// a space already has the ticket, asks whether to use it instead. Returns the space.
   public func create(typed: String, date: Date = Date(), repos: [RepoRequest], type: String? = nil) throws -> Space {
-    let name = SpaceName.name(typed: typed)
-    guard !name.isEmpty else {
+    guard !SpaceName.name(typed: typed).isEmpty else {
       throw SpaceStore.Failure(description: "A space needs a name or a ticket")
     }
-    let ticket = SpaceName.ticket(in: name)
+    let ticket = SpaceName.ticket(in: SpaceName.name(typed: typed))
     if let ticket, let existing = try existingSpace(for: ticket) {
       return existing
     }
+    let name = SpaceName.name(typed: typed, title: try ticketTitle(typed: typed, ticket: ticket))
     let path = store.root + "/" + SpaceName.folder(name: name, date: date)
     guard !FileManager.default.fileExists(atPath: path) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
@@ -77,6 +86,26 @@ public struct SpaceActions {
     try Self.template(ticket: ticket).write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     report("Created \(Paths.abbreviate(path))")
     return try add(to: store.load(path), repos: repos, type: type)
+  }
+
+  /// Returns the title of a space typed as a bare ticket, fetched from its tracker and editable; nil when more was
+  /// typed, without trackers, or when the tracker cannot tell.
+  private func ticketTitle(typed: String, ticket: String?) throws -> String? {
+    let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let tracking, let ticket, trimmed.hasPrefix(ticket),
+      Slug.make(String(trimmed.dropFirst(ticket.count))).isEmpty
+    else {
+      return nil
+    }
+    do {
+      let task = try tracking.trackers.tracker(nil).task(ticket)
+      return try prompter.text("Title of \(ticket)", initial: task.title)
+    } catch let cancelled as PromptCancelled {
+      throw cancelled
+    } catch {
+      report("Could not fetch \(ticket): \(error)")
+      return nil
+    }
   }
 
   private func existingSpace(for ticket: String) throws -> Space? {
@@ -101,7 +130,7 @@ public struct SpaceActions {
     for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
       report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
     }
-    let choices = try branchChoices(for: worktrees, in: space, givenType: type)
+    let choices = try pickChildren(of: try branchChoices(for: worktrees, in: space, givenType: type), in: space)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
     let basenames =
       space.config.repos.map { ($0.repo as NSString).lastPathComponent }
@@ -135,6 +164,8 @@ public struct SpaceActions {
       }
     }
     let synced = try SpaceSync(settings: settings).syncLocal(space, store: store)
+    let branchTickets = worktrees.compactMap { choices[$0.repo.name]?.ticket }
+    startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
     guard failures.isEmpty else {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
     }
@@ -227,8 +258,85 @@ public struct SpaceActions {
     }
   }
 
+  /// Replaces each epic ticket of `choices` with the child picked for the branch, recorded in the space's `tasks`.
+  /// Without trackers, or when the tracker cannot tell, the choices are kept.
+  func pickChildren(of choices: [String: BranchChoice], in space: Space) throws -> [String: BranchChoice] {
+    guard let tracking else {
+      return choices
+    }
+    var replaced: [String: BranchChoice] = [:]
+    var picked: [String: TrackerTask] = [:]
+    for ticket in Set(choices.values.compactMap(\.ticket)).sorted() {
+      let tracker: Tracker
+      let task: TrackerTask
+      do {
+        let name = space.config.tasks.first { $0.key == ticket }?.tracker
+        tracker = try tracking.trackers.tracker(name)
+        task = try tracker.task(ticket)
+      } catch {
+        report("Could not fetch \(ticket): \(error)")
+        continue
+      }
+      guard task.isEpic else {
+        continue
+      }
+      let children = try tracker.children(of: ticket).filter { $0.stage != .done }
+      guard !children.isEmpty else {
+        report("\(ticket) is an epic without open issues: branching on it")
+        continue
+      }
+      let index = try prompter.pickOne(
+        "Issue of the epic \(ticket)", items: children.map { "\($0.key): \($0.title) (\($0.status))" })
+      picked[ticket] = children[index]
+    }
+    for (repo, choice) in choices {
+      var updated = choice
+      if let ticket = choice.ticket, let child = picked[ticket] {
+        updated.ticket = child.key
+        updated.title = child.title
+      }
+      replaced[repo] = updated
+    }
+    try record(tasks: picked.values.map(\.key).sorted(), in: space)
+    return replaced
+  }
+
+  /// Appends the tickets missing from the space's `tasks`, under its lock.
+  public func record(tasks keys: [String], in space: Space) throws {
+    guard !keys.isEmpty else {
+      return
+    }
+    try SpaceLock.with(space: space.path) {
+      let current = store.load(space.path)
+      let missing = keys.filter { key in !current.config.tasks.contains { $0.key == key } }
+      guard !missing.isEmpty else {
+        return
+      }
+      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      let tasks = current.config.tasks + missing.map { SpaceTask(key: $0) }
+      try SpaceYAML.replace(key: "tasks", with: SpaceYAML.value(of: tasks), in: text)
+        .write(toFile: current.configPath, atomically: true, encoding: .utf8)
+    }
+  }
+
+  /// Moves each ticket that got a branch from To Do to In Progress, and claims it; failures are reported, never thrown.
+  func startProgress(on tickets: [String], in space: Space) {
+    guard let tracking else {
+      return
+    }
+    for ticket in tickets {
+      let name = space.config.tasks.first { $0.key == ticket }?.tracker
+      do {
+        try tracking.move(ticket, tracker: name, from: .toDo, to: .inProgress, preferred: "In Progress")
+        try tracking.claim(ticket, tracker: name)
+      } catch {
+        report("Could not start \(ticket): \(error)")
+      }
+    }
+  }
+
   /// Returns the branch name of a new worktree of `repo` in `space`: the ticket chosen, and as the title the space
-  /// name's words for the folder's ticket, else the task's title.
+  /// name's words for the folder's ticket, else the choice's or the task's title.
   public func branchName(in space: Space, repo: String, choice: BranchChoice) -> String {
     let template = settings.branchTemplate(space: space.config, repo: repo)
     let folderTicket = SpaceName.ticket(in: SpaceName.undated(space.folder))
@@ -237,7 +345,7 @@ public struct SpaceActions {
     if let folderTicket, title.hasPrefix(folderTicket) {
       title = String(title.dropFirst(folderTicket.count))
     }
-    if choice.ticket != nil, choice.ticket != folderTicket, let taskTitle = task?.title {
+    if choice.ticket != nil, choice.ticket != folderTicket, let taskTitle = choice.title ?? task?.title {
       title = taskTitle
     } else if Slug.make(title).isEmpty {
       title = task?.title ?? space.config.tasks.first?.title ?? SpaceName.undated(space.folder)

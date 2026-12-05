@@ -1,0 +1,104 @@
+import Foundation
+
+/// Transitions a space's tasks through their tracker, prompting for the fields their screens require: `space
+/// transition`, the automatic In Progress of `space create`/`add` and the Done offered by `space rm`.
+public struct SpaceTransitions {
+  public var trackers: Trackers
+  public var prompter: Prompter
+  public var report: (String) -> Void
+
+  /// Returns the transitions helper.
+  public init(trackers: Trackers, prompter: Prompter, report: @escaping (String) -> Void) {
+    self.trackers = trackers
+    self.prompter = prompter
+    self.report = report
+  }
+
+  /// Picks one of the transitions the task offers now, those matching `filter` (case ignored) when given, the only
+  /// match picking itself, then applies it. Returns it, nil when none is offered.
+  @discardableResult
+  public func transition(_ key: String, tracker name: String?, filter: String?) throws -> TrackerTransition? {
+    let tracker = try trackers.tracker(name)
+    var offered = try tracker.transitions(key)
+    if let filter, !filter.isEmpty {
+      offered = offered.filter { $0.label.lowercased().contains(filter.lowercased()) }
+    }
+    guard !offered.isEmpty else {
+      report("\(key) offers no transition" + (filter.map { " matching \($0)" } ?? ""))
+      return nil
+    }
+    let picked = try offered.count == 1 ? 0 : prompter.pickOne("Transition \(key)", items: offered.map(\.label))
+    try apply(offered[picked], to: key, tracker: tracker)
+    return offered[picked]
+  }
+
+  /// Moves the task to `stage` when it is at `from` (e.g. To Do → In Progress), with the first transition leading to
+  /// that stage, its status named like `preferred` first. Returns whether it moved.
+  @discardableResult
+  public func move(
+    _ key: String, tracker name: String?, from: TrackerTask.Stage, to stage: TrackerTask.Stage, preferred: String
+  )
+    throws -> Bool
+  {
+    let tracker = try trackers.tracker(name)
+    let task = try tracker.task(key)
+    guard task.stage == from else {
+      return false
+    }
+    let offered = try tracker.transitions(key).filter { $0.stage == stage }
+    guard let transition = offered.first(where: { $0.to.lowercased() == preferred.lowercased() }) ?? offered.first
+    else {
+      report("\(key) offers no transition to \(preferred)")
+      return false
+    }
+    try apply(transition, to: key, tracker: tracker)
+    return true
+  }
+
+  /// Assigns the task to me when it is unassigned; asks first when someone else has it.
+  public func claim(_ key: String, tracker name: String?) throws {
+    let tracker = try trackers.tracker(name)
+    let task = try tracker.task(key)
+    if task.assignedToMe {
+      return
+    }
+    if !task.assignee.isEmpty, try !prompter.confirm("\(key) is assigned to \(task.assignee): take it?", default: false)
+    {
+      return
+    }
+    try tracker.assignToMe(key)
+    report("Assigned \(key) to you")
+  }
+
+  /// Applies `transition`, asking for its required fields, then once more for the fields the tracker still asks for.
+  func apply(_ transition: TrackerTransition, to key: String, tracker: Tracker) throws {
+    var values = try ask(transition.requiredFields, of: key)
+    do {
+      try tracker.transition(key, transition, values: values)
+    } catch let missing as TrackerMissingFields {
+      for field in missing.fields where values[field.id] == nil {
+        values[field.id] = .text(try prompter.text("\(field.id) (\(field.message))", initial: ""))
+      }
+      try tracker.transition(key, transition, values: values)
+    }
+    report("Moved \(key) to \(transition.to)")
+  }
+
+  /// Asks a value for each field: a pick among its options, several for a list, else a text.
+  func ask(_ fields: [TrackerField], of key: String) throws -> [String: TrackerFieldValue] {
+    var values: [String: TrackerFieldValue] = [:]
+    for field in fields {
+      if field.options.isEmpty {
+        values[field.id] = .text(try prompter.text("\(field.name) of \(key)", initial: ""))
+      } else if field.isArray {
+        let picked = try prompter.pick(
+          "\(field.name) of \(key)", items: field.options.map(\.label), multiple: true, preselected: [])
+        values[field.id] = .options(picked.map { field.options[$0].id })
+      } else {
+        let picked = try prompter.pickOne("\(field.name) of \(key)", items: field.options.map(\.label))
+        values[field.id] = .option(field.options[picked].id)
+      }
+    }
+    return values
+  }
+}
