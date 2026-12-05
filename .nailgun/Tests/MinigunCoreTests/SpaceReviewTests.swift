@@ -116,6 +116,16 @@ private struct ReviewRepo {
     #expect(try reviewer.create(url: review.url, date: date)?.path == first.path)
   }
 
+  @Test func findsTheReviewSpaceOfAPRInAStore() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let first = try #require(
+      try SpaceReview(actions: actions, pullRequests: source).create(url: review.url, date: date))
+    let reference = try #require(SpaceReview.reference(review.url))
+    #expect(SpaceReview.existing(reference, in: actions.store)?.path == first.path)
+  }
+
   @Test func refreshMovesToTheNewHeadAndListsTheCommits() throws {
     let review = try ReviewRepo()
     let source = FakePullRequests(byURL: [review.url: review.info()])

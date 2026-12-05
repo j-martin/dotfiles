@@ -34,6 +34,7 @@ final class SpacesModule: Module {
 
   func start() {
     context.automation.register("spaces.command") { [weak self] _ in self?.pickCommand() }
+    context.automation.register("spaces.reviews") { [weak self] _ in self?.pickReviewRequest() }
     context.automation.register("spaces.run") { [weak self] arguments in
       let strings = arguments.compactMap { argument -> String? in
         if case .string(let text) = argument {
@@ -314,6 +315,53 @@ final class SpacesModule: Module {
             onChoose: { row, _ in
               if let row {
                 completion(spaces[row.id])
+              }
+            }))
+      }
+    }
+  }
+
+  /// Picks one of the pull requests awaiting my review (`GitHubReviews.defaultQuery`), then shows its review space in
+  /// Herdr, created first when it has none.
+  private func pickReviewRequest() {
+    queue.async { [self] in
+      let ignored = context.settings.value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",") ?? ""
+      let requests: [PullRequest]
+      do {
+        requests = try GitHubReviews.search(
+          GitHubClient.api(), query: GitHubReviews.defaultQuery, ignoredRepositories: ignored)
+      } catch {
+        context.log("Could not search the review requests: \(error)", level: "error", logger: Self.name)
+        DispatchQueue.main.async { Alert.show("Could not search the review requests") }
+        return
+      }
+      let store = Self.store()
+      let spaces = requests.map { request in
+        SpaceReview.reference(request.url).flatMap { SpaceReview.existing($0, in: store) }
+      }
+      DispatchQueue.main.async { [self] in
+        guard !requests.isEmpty else {
+          Alert.show("No review requests")
+          return
+        }
+        let rows = requests.enumerated().map { index, request in
+          PickerRow(
+            text: "\(request.repository.nameWithOwner)#\(request.number) \(request.title)",
+            subText: "@\(request.author.login)" + (spaces[index].map { " · \($0.folder)" } ?? " · no review space"),
+            id: index)
+        }
+        Picker.shared.show(
+          PickerRequest(
+            placeholder: "Review requests",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+            onChoose: { [self] row, _ in
+              guard let row else {
+                return
+              }
+              if let space = spaces[row.id] {
+                showInHerdr(space.path)
+              } else {
+                run(arguments: ["review", requests[row.id].url])
               }
             }))
       }

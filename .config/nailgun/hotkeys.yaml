@@ -31,6 +31,10 @@ global:
   - key: x
     action: spaces.command
     description: Spaces - Commands for the space of the focused window
+  - key: x
+    shift: true
+    action: spaces.reviews
+    description: Spaces - Review requests, to open or create their review space
   - key: "8"
     app: Slack
   - key: "8"

@@ -109,8 +109,13 @@ public struct SpaceReview {
   }
 
   private func existing(_ reference: Reference) -> Space? {
+    return Self.existing(reference, in: actions.store)
+  }
+
+  /// Returns the review space of `store` the PR has, nil when none.
+  public static func existing(_ reference: Reference, in store: SpaceStore) -> Space? {
     let prefix = "review-" + Slug.make(reference.repo) + "-\(reference.number)"
-    return actions.store.list().first { space in
+    return store.list().first { space in
       let name = SpaceName.undated(space.folder)
       return name == prefix || name.hasPrefix(prefix + "-")
     }
