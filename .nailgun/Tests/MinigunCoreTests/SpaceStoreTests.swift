@@ -177,3 +177,21 @@ final class TemporaryFolder {
     #expect(WorktreeName.symlink(repo: "org/infra", orgPrefix: false, taken: ["infra"]) == "infra-2")
   }
 }
+
+@Suite struct EnsureUndatedTests {
+  @Test func createsADotfilesSpaceStandingForHomeOnce() throws {
+    let temp = try TemporaryFolder()
+    let store = SpaceStore(root: temp.path + "/spaces")
+    let space = try store.ensureUndated("dotfiles", root: "~")
+    #expect(space.root == Paths.expand("~"))
+    try "root: \"~\"\nname: mine\n".write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    #expect(try store.ensureUndated("dotfiles").config.name == "mine")
+  }
+
+  @Test func refusesADatedName() throws {
+    let temp = try TemporaryFolder()
+    #expect(throws: SpaceStore.Failure.self) {
+      try SpaceStore(root: temp.path).ensureUndated("20261205-x")
+    }
+  }
+}

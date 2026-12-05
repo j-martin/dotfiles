@@ -38,11 +38,22 @@ public struct SpaceStore: Sendable {
   /// Creates the `catchall` space, for terminals no space holds, unless it exists. Returns it.
   @discardableResult
   public func ensureCatchall() throws -> Space {
-    let path = root + "/" + SpaceName.catchall
+    return try ensureUndated(
+      SpaceName.catchall,
+      text: "# Terminals no space holds land here; `msc` makes a space for those that belong together.\n")
+  }
+
+  /// Creates the undated space `name`, e.g. `dotfiles`, standing for `root` when given, unless it exists. Returns it.
+  @discardableResult
+  public func ensureUndated(_ name: String, root folder: String? = nil, text: String? = nil) throws -> Space {
+    guard !name.isEmpty, !name.contains("/"), SpaceName.date(of: name) == nil else {
+      throw Failure(description: "\(name) is not an undated space name")
+    }
+    let path = root + "/" + name
     if !FileManager.default.fileExists(atPath: path + "/" + Space.configFile) {
       try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-      try "# Terminals no space holds land here; `msc` makes a space for those that belong together.\n".write(
-        toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+      let body = text ?? (folder.map { "root: \(SpaceYAML.quote($0))\n" } ?? "")
+      try body.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     }
     return load(path)
   }

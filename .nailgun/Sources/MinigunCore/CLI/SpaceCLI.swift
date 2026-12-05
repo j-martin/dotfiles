@@ -17,6 +17,8 @@ public enum SpaceCLI {
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
                                                  path (alias msc); --review <url> makes a review space instead
+        ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
+                                                 --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-tidy
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
@@ -82,13 +84,19 @@ public enum SpaceCLI {
     do {
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
-        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review"])
+        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root"])
       switch command {
       case "create":
         if let url = parsed.value("review") {
           return try review(url, settings: settings, prompter: prompter)
         }
         return try create(parsed, settings: settings, prompter: prompter)
+      case "ensure":
+        guard let name = parsed.positionals.first else {
+          throw SpaceStore.Failure(description: "space ensure needs a name")
+        }
+        print(try SpaceStore(root: settings.root).ensureUndated(name, root: parsed.value("root")).path)
+        return 0
       case "plan":
         return try plan(parsed, settings: settings)
       case "review":
