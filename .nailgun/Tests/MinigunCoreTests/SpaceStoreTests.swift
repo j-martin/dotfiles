@@ -82,6 +82,15 @@ final class TemporaryFolder {
     #expect(matches.map(\.path) == [temp.path + "/spaces/dotfiles/notes/x.md"])
   }
 
+  @Test func whichCanLeaveOutAHomeRoot() throws {
+    let temp = try TemporaryFolder()
+    try temp.file("spaces/dotfiles/space.yaml", "root: \"~\"\n")
+    let store = SpaceStore(root: temp.path + "/spaces")
+    let repo = Paths.expand("~/src/github.com/org/x")
+    #expect(store.which(repo).map(\.space.folder) == ["dotfiles"])
+    #expect(store.which(repo, homeRoot: false).isEmpty)
+  }
+
   @Test func whichMapsARealPathThroughASymlink() throws {
     let temp = try TemporaryFolder()
     let repo = try temp.folder("src/org/infra")

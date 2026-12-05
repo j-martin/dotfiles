@@ -239,7 +239,7 @@ _git_new_branch_and_commit() {
   local in_space_worktree='false'
   if _space_available; then
     branch="$(_space branch "${title}")" || return
-    if [[ -f "$(git rev-parse --show-toplevel)/.git" ]] && _space which . > /dev/null; then
+    if [[ -f "$(git rev-parse --show-toplevel)/.git" ]] && _space which --no-home-root . > /dev/null; then
       in_space_worktree='true'
     fi
   fi

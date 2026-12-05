@@ -66,8 +66,10 @@ public struct SpaceStore: Sendable {
   /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
   /// symlinks (repos and `contexts/`) that hold it. Paths are compared as given, not resolved, so a path through a
   /// symlinked repo still matches its space. Several spaces sharing the deepest match (a repo symlinked into each) are
-  /// all returned.
-  public func which(_ path: String) -> [Match] {
+  /// all returned. Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) holds nothing, so a repo of
+  /// the home folder is not taken as one of its repos.
+  public func which(_ path: String, homeRoot: Bool = true) -> [Match] {
+    let home = Self.normalize(Paths.expand("~"))
     let target = Self.normalize(Paths.expand(path))
     var best: [Match] = []
     var bestDepth = -1
@@ -87,7 +89,7 @@ public struct SpaceStore: Sendable {
     }
     for space in list() {
       consider(space, holder: space.path, through: space.path)
-      if space.root != space.path {
+      if space.root != space.path, homeRoot || Self.normalize(space.root) != home {
         consider(space, holder: Self.normalize(space.root), through: space.path)
       }
       for (link, destination) in symlinks(of: space) {

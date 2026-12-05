@@ -21,7 +21,7 @@ public struct SpaceBranch {
 
   /// Returns the repo of a space holding `path`, nil outside a space's repos.
   public func locate(_ path: String) -> SpaceLocation? {
-    guard let match = actions.store.which(path).first else {
+    guard let match = actions.store.which(path, homeRoot: false).first else {
       return nil
     }
     let space = match.space
