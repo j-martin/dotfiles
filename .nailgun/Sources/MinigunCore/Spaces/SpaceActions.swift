@@ -128,6 +128,24 @@ public struct SpaceActions {
     return synced
   }
 
+  /// Adds `groups` to the space's `groups` in `space.yaml`, under its lock, so `space add` offers their remaining repos
+  /// first.
+  public func record(groups: [String], in space: Space) throws {
+    guard !groups.isEmpty else {
+      return
+    }
+    try SpaceLock.with(space: space.path) {
+      let current = store.load(space.path)
+      let all = current.config.groups + groups.filter { !current.config.groups.contains($0) }
+      guard all != current.config.groups else {
+        return
+      }
+      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      let edited = SpaceYAML.replace(key: "groups", with: .list(all.map { .scalar($0) }), in: text)
+      try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
+    }
+  }
+
   /// Returns the branch name of a new worktree of `repo` in `space`: its ticket and its name's words as the title.
   public func branchName(in space: Space, repo: String, type: String) -> String {
     let template = settings.branchTemplate(space: space.config, repo: repo)
