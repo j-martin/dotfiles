@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceAgentsFileTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  @Test(arguments: [
+    ("https://team.slack.com/archives/C1/p2", "Slack"), ("https://notes.granola.ai/d/abc", "Granola"),
+    ("https://x.atlassian.net/wiki/spaces/P/pages/1", "Confluence"), ("https://x.atlassian.net/browse/PLT-1", "Jira"),
+    ("https://docs.google.com/document/d/1", "Google Docs"), ("https://github.com/org/repo/pull/1", "GitHub"),
+    ("https://example.com/a", "Links"),
+  ])
+  func detectsTheKindFromTheHost(_ url: String, _ title: String) {
+    #expect(SpaceAgentsFile.kind(of: url).title == title)
+  }
+
+  private func space(_ workspace: Workspace) throws -> Space {
+    let notes = try workspace.temp.folder("notes/projectx")
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(
+      typed: "PLT-1 fix login", date: date,
+      repos: [
+        RepoRequest(repo: try workspace.repo("org/api")),
+        RepoRequest(repo: try workspace.repo("org/docs"), kind: .symlink),
+      ],
+      type: "feat")
+    let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
+      .replacingOccurrences(
+        of: "contexts: []",
+        with: "contexts:\n  - \(notes)\n  - url: https://team.slack.com/archives/C1/p2\n    note: The thread")
+    try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    return try SpaceSync(settings: workspace.settings).syncLocal(space, store: actions.store)
+  }
+
+  @Test func listsTheReposTasksAndContexts() throws {
+    let workspace = try Workspace()
+    let text = SpaceAgentsFile.render(try space(workspace))
+    #expect(text.contains("- `api-PLT-1/`: worktree of"))
+    #expect(text.contains("on `feat/PLT-1/fix-login`"))
+    #expect(text.contains("- `docs/`: symlink to the main checkout"))
+    #expect(text.contains("- PLT-1\n"))
+    #expect(text.contains("- `contexts/projectx` -> "))
+    #expect(text.contains("Slack, read through the Slack MCP"))
+    #expect(text.contains("- <https://team.slack.com/archives/C1/p2>: The thread"))
+    #expect(text.contains("rg --follow"))
+  }
+
+  @Test func makesTheRootAgentACoordinator() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    #expect(SpaceAgentsFile.render(space).contains("--label jm.space=\(space.path)"))
+  }
+
+  @Test func syncWritesItWithClaudeLinkingToIt() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let written = try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8)
+    #expect(written == SpaceAgentsFile.render(space))
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/CLAUDE.md") == "AGENTS.md")
+  }
+
+  @Test func keepsAHandWrittenClaudeFile() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    try FileManager.default.removeItem(atPath: space.path + "/CLAUDE.md")
+    try "mine".write(toFile: space.path + "/CLAUDE.md", atomically: true, encoding: .utf8)
+    try SpaceAgentsFile.write(space)
+    #expect(try String(contentsOfFile: space.path + "/CLAUDE.md", encoding: .utf8) == "mine")
+  }
+
+  @Test func needsTheSymlinkTargetsAndContextFolders() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    #expect(
+      SpaceAgentsFile.extraFolders(space) == [
+        workspace.temp.path + "/src/github.com/org/docs", workspace.temp.path + "/notes/projectx",
+      ])
+  }
+}
