@@ -257,17 +257,40 @@ _home_todo_list() {
   column -t -s $'\t' <<< "${rows}"
 }
 
-# Picks open tasks of the TODO folder with fzf (tab to mark several), the arguments being the query, and opens them
-# with `$EDITOR`.
-_home_todo_edit() {
-  local picked files=() file
+# Picks open tasks of the TODO folder with fzf (tab to mark several), the arguments being the query, and prints their
+# paths, one per line.
+__home_todo_pick() {
+  local picked file
   picked="$(__home_todo_rows | __fzf --multi --delimiter $'\t' --with-nth 2.. --query "$*" \
     --preview "bat --color always --style plain '$HOME/${__HOME_TODO_DIR}/'{1}" --preview-window 'down:60%')" \
     || return 1
   while IFS=$'\t' read -r file _; do
-    files+=("$HOME/${__HOME_TODO_DIR}/${file}")
+    printf '%s\n' "$HOME/${__HOME_TODO_DIR}/${file}"
   done <<< "${picked}"
+}
+
+# Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and opens them
+# with `$EDITOR`.
+_home_todo_edit() {
+  local files=() file
+  while IFS= read -r file; do
+    files+=("${file}")
+  done < <(__home_todo_pick "$@")
+  if [[ "${#files[@]}" -eq 0 ]]; then
+    return 1
+  fi
   "${EDITOR:-vi}" "${files[@]}"
+}
+
+# Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and tells the
+# dotfiles agent to work on those only (`__home_todo_agent`).
+_home_todo_agent_pick() {
+  local files
+  files="$(__home_todo_pick "$@" | sed "s|^$HOME/|~/|" | paste -s -d ' ' -)"
+  if [[ -z "${files}" ]]; then
+    return 1
+  fi
+  __home_todo_agent "work on these todo tasks only: ${files}"
 }
 
 _home_submodule_update() {
