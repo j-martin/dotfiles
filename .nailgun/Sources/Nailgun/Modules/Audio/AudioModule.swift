@@ -37,6 +37,8 @@ final class AudioModule: Module {
   func start() {
     register()
     media.start()
+    media.pauseWhileHeld(
+      keyCodes: Set((context.settings.value("audioPauseWhileHeldKeys", as: [Int].self) ?? [99]).map(Int64.init)))
     AudioDevices.onDefaultOutputChange { [weak self] in
       self?.defaultOutputChanged()
     }
