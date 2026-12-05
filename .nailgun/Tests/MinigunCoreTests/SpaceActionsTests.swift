@@ -118,6 +118,42 @@ struct Workspace {
     #expect(prompter.asked.first == "Same ticket for every repo?")
   }
 
+  @Test func addsAFolderContextAndLinksIt() throws {
+    let workspace = try Workspace()
+    let notes = try workspace.temp.folder("notes/projectx")
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let added = try actions.addContext("notes/projectx", note: "Specs", to: space, base: workspace.temp.path)
+    #expect(added.config.contexts == [SpaceContext(path: Paths.abbreviate(notes), note: "Specs")])
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/contexts/projectx") == notes)
+  }
+
+  @Test func addsAURLOnceKeepingItsNote() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    try actions.addContext("https://team.slack.com/archives/C1", note: "Channel", to: space)
+    let added = try actions.addContext("https://team.slack.com/archives/C1", note: nil, to: space)
+    #expect(added.config.contexts == [SpaceContext(url: "https://team.slack.com/archives/C1", note: "Channel")])
+  }
+
+  @Test func unignoresAURLAddedAgain() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let text = try String(contentsOfFile: space.configPath, encoding: .utf8) + "contexts_ignored:\n  - https://x.io/a\n"
+    try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    let added = try actions.addContext("https://x.io/a", note: nil, to: space)
+    #expect(added.config.contextsIgnored.isEmpty)
+  }
+
+  @Test func refusesAMissingFolder() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    #expect(throws: SpaceStore.Failure.self) { try actions.addContext("nope", note: nil, to: space) }
+  }
+
   @Test func linksASymlinkedRepo() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")

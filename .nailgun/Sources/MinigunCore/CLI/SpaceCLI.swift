@@ -20,6 +20,9 @@ public enum SpaceCLI {
         add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first (alias msa)
+        context add <url|folder> [--note <why>] [--space <space>]
+                                                 Add a context to the space: a folder linked in contexts/, or a URL
+                                                 listed in its AGENTS.md (alias msx)
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
         branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
@@ -55,7 +58,7 @@ public enum SpaceCLI {
     let command = arguments.first
     do {
       let parsed = try Arguments(
-        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select", "group"])
+        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note"])
       switch command {
       case "create":
         return try create(parsed, settings: settings, prompter: prompter)
@@ -70,6 +73,8 @@ public enum SpaceCLI {
         let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
         print(synced.path)
         return 0
+      case "context":
+        return try context(parsed, settings: settings, prompter: prompter)
       case "agent":
         return try agent(parsed, settings: settings, prompter: prompter)
       case "branch":
@@ -238,6 +243,16 @@ public enum SpaceCLI {
     }
     result.failures.forEach(printError)
     return result.failures.isEmpty ? 0 : 1
+  }
+
+  private static func context(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
+      throw SpaceStore.Failure(description: "usage: context add <url|folder> [--note <why>]")
+    }
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    try actions.addContext(arguments.positionals[1], note: arguments.value("note"), to: space)
+    return 0
   }
 
   private static func agent(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

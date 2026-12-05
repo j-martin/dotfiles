@@ -141,6 +141,52 @@ public struct SpaceActions {
     return synced
   }
 
+  /// Adds the context `reference` (a URL, or a folder relative to `base`) to `space`'s `contexts`, with `note` when
+  /// given (replacing the note of one already listed), under its lock, then syncs the `contexts/` links and
+  /// `AGENTS.md`. A URL added again is no longer in `contexts_ignored`. Returns the space.
+  @discardableResult
+  public func addContext(
+    _ reference: String, note: String?, to space: Space, base: String = FileManager.default.currentDirectoryPath
+  ) throws -> Space {
+    var context: SpaceContext
+    if reference.contains("://") {
+      context = SpaceContext(url: reference, note: note)
+    } else {
+      let path = SpaceStore.normalize(Paths.resolve(reference, base: base))
+      var isFolder: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+        throw SpaceStore.Failure(description: "\(reference) is neither a URL nor a folder")
+      }
+      context = SpaceContext(path: Paths.abbreviate(path), note: note)
+    }
+    try SpaceLock.with(space: space.path) {
+      let current = store.load(space.path)
+      var contexts = current.config.contexts
+      func same(_ other: SpaceContext) -> Bool {
+        if let url = context.url {
+          return other.url == url
+        }
+        return other.path.map { SpaceStore.normalize(Paths.resolve($0, base: space.path)) }
+          == context.path.map { SpaceStore.normalize(Paths.expand($0)) }
+      }
+      if let index = contexts.firstIndex(where: same) {
+        context.note = note ?? contexts[index].note
+        contexts[index] = context
+      } else {
+        contexts.append(context)
+      }
+      var text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      text = SpaceYAML.replace(key: "contexts", with: SpaceYAML.value(of: contexts), in: text)
+      let ignored = current.config.contextsIgnored.filter { $0 != context.url }
+      if ignored != current.config.contextsIgnored {
+        text = SpaceYAML.replace(key: "contexts_ignored", with: .list(ignored.map { .scalar($0) }), in: text)
+      }
+      try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
+    }
+    report("Added \(reference) to \(space.folder)")
+    return try SpaceSync(settings: settings).syncLocal(space, store: store)
+  }
+
   /// Adds `groups` to the space's `groups` in `space.yaml`, under its lock, so `space add` offers their remaining repos
   /// first.
   public func record(groups: [String], in space: Space) throws {
