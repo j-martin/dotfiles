@@ -51,3 +51,9 @@ alias = "nailgun"
 dir = "{{env.HOME}}/.nailgun"
 run = ["mise trust --quiet .", "mise install", "mise run signing", "mise run setup", "mise run check"]
 
+[tasks."minigun:install"]
+description = "Install `minigun`, the space commands without the app, e.g. on a Linux box"
+alias = "minigun"
+dir = "{{env.HOME}}/.nailgun"
+run = ["mise trust --quiet .", "mise install", "mise run minigun:install"]
+
