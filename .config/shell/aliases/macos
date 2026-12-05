@@ -15,3 +15,4 @@ if [[ "$(uname)" == 'Darwin' ]]; then
   alias remove-attrs="find . -exec xattr -c '{}' \;"
   alias brwe=brew
 fi
+alias mos='mole status'
