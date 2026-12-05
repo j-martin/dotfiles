@@ -12,6 +12,18 @@ public struct RepoRequest: Equatable, Sendable {
   }
 }
 
+/// The branch of a new worktree: its type and ticket.
+public struct BranchChoice: Equatable, Sendable {
+  public var type: String
+  public var ticket: String?
+
+  /// Returns a choice.
+  public init(type: String, ticket: String?) {
+    self.type = type
+    self.ticket = ticket
+  }
+}
+
 /// `space create` and `space add`.
 public struct SpaceActions {
   public var settings: SpacesSettings
@@ -89,7 +101,7 @@ public struct SpaceActions {
     for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
       report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
     }
-    let types = try branchTypes(for: worktrees, given: type)
+    let choices = try branchChoices(for: worktrees, in: space, givenType: type)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
     let basenames =
       space.config.repos.map { ($0.repo as NSString).lastPathComponent }
@@ -110,9 +122,10 @@ public struct SpaceActions {
           taken.insert(folder)
           report("Linked \(folder) -> \(Paths.abbreviate(request.repo.path))")
         case .worktree:
-          let branch = branchName(in: space, repo: request.repo.name, type: types[request.repo.name] ?? "feat")
+          let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
+          let branch = branchName(in: space, repo: request.repo.name, choice: choice)
           let folder = WorktreeName.folder(
-            repo: request.repo.name, ticket: space.ticket, branch: branch, orgPrefix: orgPrefix, taken: taken)
+            repo: request.repo.name, ticket: choice.ticket, branch: branch, orgPrefix: orgPrefix, taken: taken)
           try SpaceGit.addWorktree(repo: request.repo.path, path: space.path + "/" + folder, branch: branch)
           taken.insert(folder)
           report("Added \(folder) on \(branch)")
@@ -146,37 +159,54 @@ public struct SpaceActions {
     }
   }
 
-  /// Returns the branch name of a new worktree of `repo` in `space`: its ticket and its name's words as the title.
-  public func branchName(in space: Space, repo: String, type: String) -> String {
+  /// Returns the branch name of a new worktree of `repo` in `space`: the ticket chosen, and as the title the space
+  /// name's words for the folder's ticket, else the task's title.
+  public func branchName(in space: Space, repo: String, choice: BranchChoice) -> String {
     let template = settings.branchTemplate(space: space.config, repo: repo)
-    let ticket = space.ticket
+    let folderTicket = SpaceName.ticket(in: SpaceName.undated(space.folder))
+    let task = space.config.tasks.first { $0.key == choice.ticket }
     var title = SpaceName.undated(space.folder)
-    if let ticket, title.hasPrefix(ticket) {
-      title = String(title.dropFirst(ticket.count))
+    if let folderTicket, title.hasPrefix(folderTicket) {
+      title = String(title.dropFirst(folderTicket.count))
     }
-    if Slug.make(title).isEmpty {
-      title = space.config.tasks.first?.title ?? SpaceName.undated(space.folder)
+    if choice.ticket != nil, choice.ticket != folderTicket, let taskTitle = task?.title {
+      title = taskTitle
+    } else if Slug.make(title).isEmpty {
+      title = task?.title ?? space.config.tasks.first?.title ?? SpaceName.undated(space.folder)
     }
-    return template.render(type: type, ticket: ticket, title: title)
+    return template.render(type: choice.type, ticket: choice.ticket, title: title)
   }
 
-  /// Returns the branch type of each worktree repo: `given`, else asked once for all of them or for each.
-  private func branchTypes(for worktrees: [RepoRequest], given: String?) throws -> [String: String] {
+  /// Returns the branch of each worktree repo: the type `givenType`, else asked, and the ticket picked among the
+  /// space's when it has several (the folder's preselected); asked once for every repo, or for each.
+  public func branchChoices(for worktrees: [RepoRequest], in space: Space, givenType: String?) throws -> [String:
+    BranchChoice]
+  {
     guard !worktrees.isEmpty else {
       return [:]
     }
-    if let given {
-      return Dictionary(worktrees.map { ($0.repo.name, given) }, uniquingKeysWith: { first, _ in first })
+    let tickets = space.tickets
+    let asksTicket = tickets.count > 1
+    if let givenType, !asksTicket {
+      let choice = BranchChoice(type: givenType, ticket: tickets.first)
+      return Dictionary(worktrees.map { ($0.repo.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
-    let types = BranchTemplate.types
-    let same = try worktrees.count == 1 || prompter.confirm("Same branch type for every repo?", default: true)
+    let question = givenType == nil ? (asksTicket ? "branch type and ticket" : "branch type") : "ticket"
+    let same = try worktrees.count == 1 || prompter.confirm("Same \(question) for every repo?", default: true)
+    func ask(_ suffix: String) throws -> BranchChoice {
+      let types = BranchTemplate.types
+      let type = try givenType ?? types[prompter.pickOne("Branch type" + suffix, items: types, preselected: 0)]
+      let ticket =
+        try asksTicket ? tickets[prompter.pickOne("Ticket" + suffix, items: tickets, preselected: 0)] : tickets.first
+      return BranchChoice(type: type, ticket: ticket)
+    }
     if same {
-      let type = types[try prompter.pickOne("Branch type", items: types, preselected: 0)]
-      return Dictionary(worktrees.map { ($0.repo.name, type) }, uniquingKeysWith: { first, _ in first })
+      let choice = try ask("")
+      return Dictionary(worktrees.map { ($0.repo.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
-    var result: [String: String] = [:]
+    var result: [String: BranchChoice] = [:]
     for request in worktrees {
-      result[request.repo.name] = types[try prompter.pickOne("Branch type of \(request.repo.name)", items: types)]
+      result[request.repo.name] = try ask(" of \(request.repo.name)")
     }
     return result
   }

@@ -92,6 +92,32 @@ struct Workspace {
     #expect(space.config.repos.map(\.branch) == ["fix/thing", "fix/thing"])
   }
 
+  @Test func picksTheTicketAmongTheSpaceTasks() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    var space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    space.config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2", title: "Add the logout")]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0], [1]]
+    let added = try workspace.actions(prompter).add(
+      to: space, repos: [RepoRequest(repo: try workspace.repo("org/api"))])
+    #expect(added.config.repos.map(\.branch) == ["feat/PLT-2/add-the-logout"])
+    #expect(added.config.repos.map(\.path) == ["api-PLT-2"])
+  }
+
+  @Test func asksTheTicketOfEachRepo() throws {
+    let workspace = try Workspace()
+    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    space.config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2", title: "Add the logout")]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [false]
+    prompter.picks = [[0], [1]]
+    let repos = [try workspace.repo("org/api"), try workspace.repo("org/web")].map { RepoRequest(repo: $0) }
+    let added = try workspace.actions(prompter).add(to: space, repos: repos, type: "fix")
+    #expect(Set(added.config.repos.compactMap(\.branch)) == ["fix/PLT-1/fix-login", "fix/PLT-2/add-the-logout"])
+    #expect(prompter.asked.first == "Same ticket for every repo?")
+  }
+
   @Test func linksASymlinkedRepo() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")

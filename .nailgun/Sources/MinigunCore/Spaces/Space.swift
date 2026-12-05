@@ -45,6 +45,16 @@ public struct Space: Equatable, Sendable {
     return SpaceName.ticket(in: SpaceName.undated(folder)) ?? config.tasks.first?.key
   }
 
+  /// The space's tickets: the one in its folder name, then its tasks', each once.
+  public var tickets: [String] {
+    var result: [String] = []
+    for key in [SpaceName.ticket(in: SpaceName.undated(folder))].compactMap({ $0 }) + config.tasks.map(\.key)
+    where !result.contains(key) {
+      result.append(key)
+    }
+    return result
+  }
+
   public var configPath: String {
     return path + "/" + Space.configFile
   }
