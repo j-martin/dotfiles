@@ -49,6 +49,24 @@ public enum SpaceGit {
   }
 
   /// Adds a worktree of `repo` at `path` on `branch`: the existing branch, else a new one from `base(of:)`.
+  /// Returns whether `branch` is checked out in one of the worktrees of `repo`, its main checkout included.
+  public static func isCheckedOut(_ branch: String, in repo: String) -> Bool {
+    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repo)) ?? ""
+    return worktrees.split(separator: "\n").contains { $0 == "branch refs/heads/\(branch)" }
+  }
+
+  /// Returns `branch`, else the first of `branch-2`, `branch-3`… not checked out in a worktree of `repo`, so a second
+  /// worktree of a repo gets its own branch; a branch only kept (e.g. by `msr`) is reused.
+  public static func freeBranch(_ branch: String, in repo: String) -> String {
+    var candidate = branch
+    var number = 2
+    while isCheckedOut(candidate, in: repo) {
+      candidate = "\(branch)-\(number)"
+      number += 1
+    }
+    return candidate
+  }
+
   public static func addWorktree(repo: String, path: String, branch: String) throws {
     if hasBranch(branch, in: repo) {
       try git(["worktree", "add", "--quiet", path, branch], in: repo)

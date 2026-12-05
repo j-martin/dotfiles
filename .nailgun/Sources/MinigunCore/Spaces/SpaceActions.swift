@@ -137,11 +137,10 @@ public struct SpaceActions {
     }
     let choices = try pickChildren(of: try branchChoices(for: worktrees, in: space, givenType: type), in: space)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
-    let basenames =
-      space.config.repos.map { ($0.repo as NSString).lastPathComponent }
-      + repos.map(\.repo.name).map {
-        ($0 as NSString).lastPathComponent
-      }
+    let names = Set(
+      space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") }
+        + repos.map(\.repo.name))
+    let basenames = names.map { ($0 as NSString).lastPathComponent }
     let clashing = Set(basenames.filter { name in basenames.filter { $0 == name }.count > 1 })
     var failures: [String] = []
     for request in repos {
@@ -157,7 +156,8 @@ public struct SpaceActions {
           report("Linked \(folder) -> \(Paths.abbreviate(request.repo.path))")
         case .worktree:
           let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-          let branch = branchName(in: space, repo: request.repo.name, choice: choice)
+          let branch = SpaceGit.freeBranch(
+            branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path)
           let folder = WorktreeName.folder(
             repo: request.repo.name, ticket: choice.ticket, branch: branch, orgPrefix: orgPrefix, taken: taken)
           try SpaceGit.addWorktree(repo: request.repo.path, path: space.path + "/" + folder, branch: branch)

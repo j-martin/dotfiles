@@ -261,7 +261,8 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the repos of `--repo`, `--symlink` and `--group`, cloned when missing, else those picked; none with
+  /// Returns the repos of `--repo`, `--symlink` (even one `exclude` names, e.g. a second worktree of a repo) and
+  /// `--group` (but those `exclude` names), cloned when missing, else those picked; none with
   /// `--no-repos`.
   private static func requestedRepos(
     _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offerGroups: [String] = [],
@@ -287,7 +288,7 @@ public enum SpaceCLI {
       throw SpaceStore.Failure(description: "No repo group \(group)")
     }
     for expanded in RepoGroups.expand(groups, in: settings.repoGroups)
-    where !rows.contains(where: { $0.repo == expanded.repo }) {
+    where !rows.contains(where: { $0.repo == expanded.repo }) && !exclude.contains(expanded.repo) {
       rows.append(RepoPicker.Row(repo: expanded.repo, kind: expanded.kind, source: expanded.group))
     }
     let explicit = !rows.isEmpty || arguments.flag("no-repos")
@@ -295,8 +296,7 @@ public enum SpaceCLI {
       settings: settings, prompter: prompter, report: printError, gitHubRepos: explicit ? [] : gitHubRepos(),
       saveGroup: savePrivateGroup)
     if explicit {
-      let wanted = rows.filter { !exclude.contains($0.repo) }
-      return RepoPicker.Selection(requests: try picker.resolve(wanted, clones: clones), groups: groups)
+      return RepoPicker.Selection(requests: try picker.resolve(rows, clones: clones), groups: groups)
     }
     return try picker.pick(offerGroups: offerGroups, exclude: exclude)
   }
