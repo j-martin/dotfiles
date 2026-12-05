@@ -3,7 +3,8 @@ import NailgunCore
 
 /// Logs the Herdr agents turning blocked (needs you) or done to `~/.local/share/nailgun/herdr-notifications.jsonl`,
 /// following `hc events`, since Herdr keeps no history of its notifications, and lists them with the
-/// `herdr.notifications` action, Enter focusing the agent.
+/// `herdr.notifications` action, Enter focusing the agent. Also shows a big overlay when an agent needs the user once
+/// the computer is left alone for `herdrWaitingAlertSeconds` (`HerdrWaitingOverlay`).
 final class HerdrNotificationsModule: Module {
   static let name = "herdrNotifications"
 
@@ -16,6 +17,7 @@ final class HerdrNotificationsModule: Module {
 
   private let context: ModuleContext
   private let client: HerdrClient
+  private var waitingOverlay: HerdrWaitingOverlay?
 
   init(context: ModuleContext) {
     self.context = context
@@ -24,6 +26,10 @@ final class HerdrNotificationsModule: Module {
 
   func start() {
     context.automation.register("herdr.notifications") { [weak self] _ in self?.showPicker() }
+    let overlay = HerdrWaitingOverlay(
+      client: client, threshold: context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 60)
+    overlay.start()
+    waitingOverlay = overlay
     guard let hc = Shell.which("hc") else {
       context.log("hc not found, Herdr notifications are not logged", level: "warning", logger: Self.name)
       return

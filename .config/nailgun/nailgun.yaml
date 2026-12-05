@@ -19,6 +19,10 @@ audioOutputMutedCheckSeconds: 60
 audioPauseWhileHeldKeys:
   - 99
 
+# Seconds without typing or clicking after which a Herdr agent that needs you (blocked) shows a screen-wide overlay,
+# closed when you are back; 0 turns it off. Read when the daemon starts.
+herdrWaitingAlertSeconds: 60
+
 # Editor of `nailgun open`, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
 # of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces
 # the built-in emacs, goland and sublime. In `command`, a missing column drops `:{column}`; a missing line drops
