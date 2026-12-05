@@ -8,5 +8,6 @@ alias sa=_agent_scratch
 alias atmp=_agent_scratch
 alias ars=_agent_claude_resume
 alias claude='\claude --model opus --permission-mode auto'
+alias atodo=_agent_todo_init
 alias ollama-rsync=_agent_local_models_rsync
 alias meetings-redact='_meetings_redact'

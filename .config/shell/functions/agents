@@ -473,6 +473,32 @@ _agent() {
   _agent_home "$@"
 }
 
+# Sets up agent TODOs in the current repo (its root, else the current directory): appends the instructions of
+# `~/.config/agents/todo-instructions.md` to its AGENTS.md (created when missing, left alone when they are already
+# there), and creates its TODO.md when missing.
+_agent_todo_init() {
+  local template="$HOME/.config/agents/todo-instructions.md"
+  local root agents todo
+  root=$(command git rev-parse --show-toplevel 2> /dev/null) || root="$PWD"
+  agents="${root}/AGENTS.md"
+  todo="${root}/TODO.md"
+  if [[ -f "${agents}" ]] && command grep --quiet --fixed-strings --line-regexp "$(head -n 1 "${template}")" "${agents}"; then
+    _info "${agents} already has the TODO instructions"
+  else
+    if [[ -s "${agents}" ]]; then
+      printf '\n' >> "${agents}"
+    fi
+    cat "${template}" >> "${agents}" || return 1
+    _info "Added the TODO instructions to ${agents}"
+  fi
+  if [[ -f "${todo}" ]]; then
+    _info "${todo} already exists"
+  else
+    printf '# TODO\n\n' > "${todo}" || return 1
+    _info "Created ${todo}"
+  fi
+}
+
 # Deletes the AI agent / LLM config (instructions, rules, MCP servers, hooks, settings) of a repository, so opening it
 # with an agent does not load untrusted config.
 # Usage: _agent_sanitize [--dry-run] [--yes] [DIR], DIR defaulting to the git root, else the current directory.
