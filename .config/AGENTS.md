@@ -56,6 +56,7 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 # Platform (OS)
 
 - Assume all machines are running macOS.
+- Except a Linux box running `minigun` (see Nailgun): the shell functions it uses (`functions/spaces`, `git`, `herdr`, `agents`) must also work on Linux, guarded with `uname` where they differ.
 
 # Shell
 
