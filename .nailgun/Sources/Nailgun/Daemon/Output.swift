@@ -30,11 +30,16 @@ enum Output {
   }
 }
 
-/// The JSON Lines log of nailgun, shown by the log viewer.
+/// The SQLite log of nailgun (`LogDatabase`), shown by the log viewer and `nailgun logs`. Its first use imports the
+/// JSON Lines log it replaced.
 enum Log {
-  static let path = Paths.expand("~/Library/Logs/nailgun/logs.jsonl")
+  static let path = Paths.expand("~/Library/Logs/nailgun/logs.sqlite")
+  /// The JSON Lines log of nailgun before the SQLite one, imported then renamed with a `.migrated` suffix.
+  static let legacyPath = Paths.expand("~/Library/Logs/nailgun/logs.jsonl")
 
   private static let queue = DispatchQueue(label: "nailgun.log")
+  /// Opened on `queue` by the first entry.
+  private static var database: LogDatabase?
   private static let formatter: ISO8601DateFormatter = {
     let formatter = ISO8601DateFormatter()
     formatter.formatOptions = [.withInternetDateTime]
@@ -50,20 +55,31 @@ enum Log {
     guard let data = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else {
       return
     }
+    append(String(decoding: data, as: UTF8.self))
     queue.async {
-      let manager = FileManager.default
-      try? manager.createDirectory(
-        atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      if !manager.fileExists(atPath: path) {
-        manager.createFile(atPath: path, contents: nil)
-      }
-      guard let handle = FileHandle(forWritingAtPath: path) else {
-        return
-      }
-      defer { try? handle.close() }
-      _ = try? handle.seekToEnd()
-      handle.write(data + Data("\n".utf8))
       FileHandle.standardError.write(Data("[\(logger)] \(level): \(message)\n".utf8))
     }
+  }
+
+  /// Appends the JSON object `line`, e.g. a structured event.
+  static func append(_ line: String) {
+    queue.async {
+      do {
+        try open().append(line)
+      } catch {
+        FileHandle.standardError.write(Data("[log] error: could not write \(path): \(error)\n".utf8))
+      }
+    }
+  }
+
+  /// Returns the database, opened once, after importing the JSON Lines log when it is new. Call on `queue`.
+  private static func open() throws -> LogDatabase {
+    if let database {
+      return database
+    }
+    try LogDatabase.migrate(legacyPath: legacyPath, to: path)
+    let opened = try LogDatabase(path: path)
+    database = opened
+    return opened
   }
 }

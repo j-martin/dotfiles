@@ -26,6 +26,7 @@ let usage = """
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
+    logs [--lines <n>] [--follow]            Print the last entries of the log as JSON lines, then follow it
     secure-input                             Print the app holding Secure Input, which stops snippets from expanding
     clipboard scan                           Flag the secrets gitleaks finds in the clipboard history (Secrets tab)
     clipboard to-markdown                    Replace the clipboard rich text, e.g. Google Docs or Sheets, with
@@ -123,6 +124,8 @@ case "jobs":
   JobsCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
   ActivityHoursCommand.run(Array(arguments.dropFirst()))
+case "logs":
+  LogsCommand.run(Array(arguments.dropFirst()))
 case "quit", "start":
   LaunchAgentCommand.run(arguments)
 case "secure-input":

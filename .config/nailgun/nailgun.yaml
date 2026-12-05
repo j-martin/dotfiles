@@ -93,9 +93,9 @@ snippets:
     source: snippets/emojis.yaml
     path: ~/.config/macparakeet/vocabulary.json
 
-# Shown together by Show Logs… in the menu bar.
+# Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun logs`) or JSON Lines files.
 logFiles:
-  - ~/Library/Logs/nailgun/logs.jsonl
+  - ~/Library/Logs/nailgun/logs.sqlite
 
 # Copied Jira issue URLs and keys become Jira clips with `jiraClipboard: {url: <site>, projects: [<key>, ...]}` in
 # ~/.private/nailgun.yaml, looked up with the `jira` keyring service like `nailgun sync jira`.
