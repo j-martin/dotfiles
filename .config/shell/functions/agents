@@ -328,12 +328,13 @@ _agent_tool() {
   # echo copilot
 }
 
-# Starts an agent in a new `<date-time>` folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT`
-# (`local`, `claude` or `copilot`) when set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`),
-# Claude or Copilot; the folder is pre-trusted for Claude. Then asks whether to create a `note.md`, which `mdlive`
-# shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to the
-# agent; with `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's
-# clipboard ⌘N.
+# Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
+# prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
+# folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude` or `copilot`) when
+# set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`), Claude or Copilot; the folder is
+# pre-trusted for Claude. Then offers to show the space's `NOTES.md` (a `note.md` in a folder), which `mdlive` shows live
+# and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to the agent; with
+# `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
 _agent_scratch() {
   local tool dir file note edit=''
   if [[ "${1:-}" == '--edit' ]]; then
@@ -350,22 +351,50 @@ _agent_scratch() {
     __agent_edit_prompt "$1" || return 1
     set -- "${REPLY}" "${@:2}"
   fi
-  dir="${SCRATCHPAD_DIR:-${TMPDIR:-/tmp}/agent-scratch}/$(date '+%Y%m%d-%H%M%S')"
-  mkdir -p "${dir}" || return 1
-  dir="$(cd "${dir}" && pwd -P)" || return 1
-  _info "Scratch folder: ${dir}"
-  if [[ "${tool}" == 'claude' ]]; then
-    __agent_claude_trust_dirs "${dir}"
-  fi
-  note="$(printf '%s\n' 'No note' 'Create note.md in mdlive' | __fzf --height 4 --reverse --prompt 'Note> ')" || return 1
-  if [[ "${note}" == 'Create note.md in mdlive' ]]; then
+  if _space_available; then
+    __agent_scratch_title "${1:-}" || return 1
+    dir="$(_space create "scratch ${REPLY}" --no-repos)" || return 1
+    file="${dir}/NOTES.md"
+  else
+    dir="${SCRATCHPAD_DIR:-${TMPDIR:-/tmp}/agent-scratch}/$(date '+%Y%m%d-%H%M%S')"
+    mkdir -p "${dir}" || return 1
+    dir="$(cd "${dir}" && pwd -P)" || return 1
     file="${dir}/note.md"
-    printf '# Notes\n\n' > "${file}"
+    if [[ "${tool}" == 'claude' ]]; then
+      __agent_claude_trust_dirs "${dir}"
+    fi
+  fi
+  _info "Scratch folder: ${dir}"
+  note="$(printf '%s\n' 'No note' "Show $(basename "${file}") in mdlive" | __fzf --height 4 --reverse --prompt 'Note> ')" \
+    || return 1
+  if [[ "${note}" != 'No note' ]]; then
+    if [[ ! -f "${file}" ]]; then
+      printf '# Notes\n\n' > "${file}"
+    fi
     # A subshell, so the background server is not one of this shell's jobs.
     (mdlive "${file}" > /dev/null 2>&1 &)
     nailgun open "${file}"
   fi
+  if [[ "${file}" == */NOTES.md ]]; then
+    (cd "${dir}" && __space_agent_start "${tool}" 'default' "$@")
+    return
+  fi
   (cd "${dir}" && _agent_run "${tool}" "$@")
+}
+
+# Asks the scratch space's title in `$REPLY`, prefilled with the first words of the prompt when it is one (not an
+# option), editable in zsh; empty, it is the time, e.g. `1432`.
+__agent_scratch_title() {
+  REPLY=''
+  if [[ -n "$1" ]] && [[ "$1" != -* ]]; then
+    REPLY="$(awk '{ for (i = 1; i <= NF && i <= 6; i++) printf "%s%s", (i > 1 ? " " : ""), $i }' <<< "$1")"
+  fi
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    vared -p 'Scratch title> ' REPLY || return 1
+  fi
+  if [[ -z "${REPLY//[[:space:]]/}" ]]; then
+    REPLY="$(date '+%H%M')"
+  fi
 }
 
 # Lets the prompt be edited with zsh's line editor, ⏎ accepting it, in `$REPLY`. Fails on an empty prompt. Outside zsh,
@@ -538,7 +567,17 @@ _agent_claude_permissions() {
 }
 
 # Prints the directories whose Claude Code sessions belong to the current git repository: its worktrees and `~/src/worktrees/<repo>-*`.
+# Prints the folders whose Claude sessions `ars` lists: in a space, its root (its worktrees are under it); else the
+# current repo, its worktrees and its `~/src/worktrees` folders.
 _agent_claude_repo_dirs() {
+  local space=''
+  if _space_available; then
+    space="$(_space which . 2> /dev/null | head -n 1)"
+  fi
+  if [[ -n "${space}" ]]; then
+    echo "${space}"
+    return
+  fi
   local root
   root="$(git rev-parse --show-toplevel 2> /dev/null || pwd)"
   local main
@@ -594,7 +633,8 @@ _agent_claude_sessions() {
     | sort --reverse
 }
 
-# Picks a Claude Code session of the current git repository (and its worktrees) with fzf and resumes it in its directory.
+# Picks a Claude Code session of the current space, else of the current git repository (and its worktrees), with fzf
+# and resumes it in its directory.
 _agent_claude_resume() {
   local dirs=()
   local dir
