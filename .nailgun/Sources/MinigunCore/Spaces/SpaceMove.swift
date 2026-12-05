@@ -1,0 +1,100 @@
+import Foundation
+
+/// `space move`: moves repos of a space to another space, worktrees with `git worktree move` and symlinks recreated,
+/// with their tickets and PRs, and their Claude Code sessions re-keyed to the new paths.
+public struct SpaceMove {
+  public var actions: SpaceActions
+  public var terminals: SpaceTerminals
+  /// Claude Code's sessions folder, one folder per working directory.
+  public var claudeProjects: String
+
+  /// Returns the move helper.
+  public init(
+    actions: SpaceActions, terminals: SpaceTerminals, claudeProjects: String = Paths.expand("~/.claude/projects")
+  ) {
+    self.actions = actions
+    self.terminals = terminals
+    self.claudeProjects = claudeProjects
+  }
+
+  /// Returns Claude Code's session folder name of `path`: every character but letters and digits as `-`.
+  public static func claudeProjectName(_ path: String) -> String {
+    return String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
+  }
+
+  /// Moves the repos of `source` in the folders `paths` to `target`. Returns the target once synced, nil when
+  /// aborted because an agent is busy in a moved folder.
+  @discardableResult
+  public func move(_ paths: [String], from source: Space, to target: Space) throws -> Space? {
+    guard source.path != target.path else {
+      throw SpaceStore.Failure(description: "\(source.folder) is already where they are")
+    }
+    let repos = source.config.repos.filter { paths.contains($0.path) }
+    let folders = repos.map { source.path + "/" + $0.path }
+    let inside = try terminals.terminals(of: source).filter { terminal in
+      folders.contains { terminal.cwd == $0 || terminal.cwd.hasPrefix($0 + "/") }
+    }
+    if let busy = inside.first(where: \.isBusy) {
+      actions.report("Not moving: \(busy.label(in: source)); wait for it, or stop it")
+      return nil
+    }
+    var taken = Set((try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? [])
+    var moved: [(from: String, to: String)] = []
+    for repo in repos {
+      let from = source.path + "/" + repo.path
+      var name = repo.path
+      var number = 2
+      while taken.contains(name) {
+        name = repo.path + "-\(number)"
+        number += 1
+      }
+      let to = target.path + "/" + name
+      switch repo.kind {
+      case .worktree:
+        let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
+        try SpaceGit.git(["worktree", "move", from, to], in: checkout)
+      case .symlink:
+        let destination = try FileManager.default.destinationOfSymbolicLink(atPath: from)
+        try FileManager.default.removeItem(atPath: from)
+        try FileManager.default.createSymbolicLink(atPath: to, withDestinationPath: destination)
+      }
+      taken.insert(name)
+      moved.append((from, to))
+      rekeySessions(from: from, to: to)
+      actions.report("Moved \(repo.path) to \(target.folder)" + (name == repo.path ? "" : " as \(name)"))
+    }
+    for terminal in inside {
+      actions.report("Restart \(terminal.label(in: source)): its folder moved")
+    }
+    let sync = SpaceSync(settings: actions.settings)
+    try sync.syncLocal(source, store: actions.store)
+    let tickets = repos.compactMap(\.ticket)
+    try actions.record(tasks: tickets, in: target)
+    let names = repos.compactMap { SpaceNetworkSync.gitHubRepo(at: Paths.expand($0.repo)) }
+    for pr in source.config.prs where names.contains(where: { pr.url.contains("github.com/\($0)/pull/") }) {
+      try actions.addPullRequest(pr.url, state: pr.state ?? "open", to: target)
+    }
+    return try sync.syncLocal(actions.store.load(target.path), store: actions.store)
+  }
+
+  /// Renames the Claude Code session folder of `from` to that of `to`, merging into one already there.
+  func rekeySessions(from: String, to: String) {
+    let manager = FileManager.default
+    let old = claudeProjects + "/" + Self.claudeProjectName(from)
+    let new = claudeProjects + "/" + Self.claudeProjectName(to)
+    guard manager.fileExists(atPath: old) else {
+      return
+    }
+    do {
+      if !manager.fileExists(atPath: new) {
+        try manager.moveItem(atPath: old, toPath: new)
+        return
+      }
+      for name in try manager.contentsOfDirectory(atPath: old) where !manager.fileExists(atPath: new + "/" + name) {
+        try manager.moveItem(atPath: old + "/" + name, toPath: new + "/" + name)
+      }
+    } catch {
+      actions.report("Could not move the Claude sessions of \(Paths.abbreviate(from)): \(error)")
+    }
+  }
+}

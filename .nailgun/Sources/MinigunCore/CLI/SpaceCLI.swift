@@ -43,6 +43,9 @@ public enum SpaceCLI {
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy)
+        move [folder]... [--to <space|new name>] [--space <space>]
+                                                 Move repos of the space to another space or a new one, with their
+                                                 tickets, PRs and Claude sessions, printing the target (alias msm)
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
         rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and
@@ -73,7 +76,8 @@ public enum SpaceCLI {
     let command = arguments.first
     do {
       let parsed = try Arguments(
-        Array(arguments.dropFirst()), valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note"])
+        Array(arguments.dropFirst()),
+        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to"])
       switch command {
       case "create":
         return try create(parsed, settings: settings, prompter: prompter)
@@ -96,6 +100,8 @@ public enum SpaceCLI {
         return try context(parsed, settings: settings, prompter: prompter)
       case "pr":
         return try pullRequest(parsed, settings: settings, prompter: prompter)
+      case "move":
+        return try move(parsed, settings: settings, prompter: prompter)
       case "swap":
         return try swap(parsed, settings: settings, prompter: prompter)
       case "rm":
@@ -304,6 +310,44 @@ public enum SpaceCLI {
     let tracking = SpaceTransitions(
       trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
     return SpaceActions(settings: settings, prompter: prompter, report: printError, tracking: tracking)
+  }
+
+  private static func move(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let source = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let repos = source.config.repos
+    guard !repos.isEmpty else {
+      throw SpaceStore.Failure(description: "\(source.folder) has no repo")
+    }
+    var paths = arguments.positionals
+    if paths.isEmpty {
+      let picked = try prompter.pick(
+        "Repos to move", items: repos.map { "\($0.path) (\($0.kind.rawValue))" }, multiple: true, preselected: [])
+      paths = picked.map { repos[$0].path }
+    }
+    guard !paths.isEmpty else {
+      return 1
+    }
+    let store = SpaceStore(root: settings.root)
+    let actions = trackedActions(settings: settings, prompter: prompter)
+    let target: Space
+    if let name = arguments.value("to") {
+      target = try store.find(name) ?? actions.create(typed: name, repos: [])
+    } else {
+      let others = store.list().filter { $0.path != source.path }
+      let items = ["A new space…"] + others.map(\.folder)
+      let picked = try prompter.pickOne("Move to", items: items, preselected: others.isEmpty ? 0 : 1)
+      if picked == 0 {
+        target = try actions.create(typed: try prompter.text("New space name or ticket", initial: ""), repos: [])
+      } else {
+        target = others[picked - 1]
+      }
+    }
+    guard let moved = try SpaceMove(actions: actions, terminals: HerdrTerminals()).move(paths, from: source, to: target)
+    else {
+      return 1
+    }
+    print(moved.path)
+    return 0
   }
 
   private static func swap(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

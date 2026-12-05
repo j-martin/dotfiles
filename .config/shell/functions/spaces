@@ -26,6 +26,15 @@ _space_create() {
   __space_show_in_herdr "${space}"
 }
 
+# Moves repos of the current space to another space (`msm`, see `space move`), then goes to the target and shows its
+# Herdr space, since the current folder may be gone.
+_space_move() {
+  local space
+  space="$(_space move "$@")" || return
+  cd "${space}" || return
+  __space_show_in_herdr "${space}"
+}
+
 # Removes the current space, else the one picked (`msr`, see `space rm`), leaving its folder first and closing its
 # Herdr space.
 _space_rm() {
