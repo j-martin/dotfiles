@@ -66,7 +66,8 @@ final class MediaController {
   }
 
   /// Pauses what plays while one of the keys of `keyCodes` (virtual key codes) is held, e.g. F3 held for a
-  /// dictation, and resumes it on release. The keys still go to the apps: the tap only listens.
+  /// dictation, and resumes it on release. The keys still go to the apps: the tap only listens. It sits first at the
+  /// HID level, since Granola's dictation helper swallows F3 there, before any session-level tap sees it.
   func pauseWhileHeld(keyCodes: Set<Int64>) {
     holdKeyCodes = keyCodes
     guard holdKeyTap == nil, !keyCodes.isEmpty else {
@@ -83,7 +84,7 @@ final class MediaController {
     let mask = CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
     guard
       let tap = CGEvent.tapCreate(
-        tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: mask,
+        tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask,
         callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
     else {
       log("Could not tap the keys that pause while held, Accessibility is not granted", "warning")
