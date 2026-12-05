@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Project/task spaces in ~/src/spaces, see `_space` and `nailgun space help`.
+alias msc='_space_create'
+alias msa='_space add'
+alias msl='_space list'
+alias msy='_space sync'
