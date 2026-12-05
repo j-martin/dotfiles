@@ -51,7 +51,10 @@ public enum SpaceCLI {
                                                  space (dotfiles) holds nothing
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
-                                                 trackers (alias msy)
+                                                 trackers (alias msy); --all syncs every space, unattended
+        prune [--archive]                        Delete the archives older than spaces.archiveDays, and print the
+                                                 scratch spaces idle for spaces.scratchIdleDays (--archive asks
+                                                 which to archive)
         move [folder]... [--to <space|new name>] [--space <space>]
                                                  Move repos of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
@@ -122,6 +125,10 @@ public enum SpaceCLI {
         return list(parsed, settings: settings)
       case "which":
         return which(parsed, settings: settings)
+      case "sync" where parsed.flag("all"):
+        return syncAll(settings: settings, prompter: prompter)
+      case "prune":
+        return try prune(parsed, settings: settings, prompter: prompter)
       case "sync":
         let space = try currentSpace(parsed, settings: settings, prompter: prompter)
         let store = SpaceStore(root: settings.root)
@@ -515,7 +522,56 @@ public enum SpaceCLI {
   }
 
   /// Returns the network sync of this machine: the trackers, and the PRs through GitHub when a token is found.
-  private static func networkSync(settings: SpacesSettings, prompter: Prompter) -> SpaceNetworkSync {
+  /// Syncs every space unattended, the links of unknown sources left for the next interactive sync; one failing does
+  /// not stop the others.
+  private static func syncAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let sync = networkSync(settings: settings, prompter: prompter, interactive: false)
+    var failed = 0
+    for space in store.list() {
+      do {
+        try sync.sync(space, store: store)
+      } catch {
+        failed += 1
+        printError("Could not sync \(space.folder): \(error)")
+      }
+    }
+    return failed == 0 ? 0 : 1
+  }
+
+  /// Deletes the archives older than `spaces.archiveDays`, then prints the scratch spaces idle for
+  /// `spaces.scratchIdleDays`, or with `--archive` asks which of them to archive.
+  private static func prune(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let maintenance = SpaceMaintenance(store: store, terminals: HerdrTerminals())
+    for space in try maintenance.prune(days: settings.archiveDays) {
+      printError("Deleted the archived \(space.folder)")
+    }
+    let idle = try maintenance.idleScratch(days: settings.scratchIdleDays)
+    guard arguments.flag("archive") else {
+      for space in idle {
+        print(space.path)
+      }
+      return 0
+    }
+    guard !idle.isEmpty else {
+      printError("No idle scratch space")
+      return 0
+    }
+    let picked = try prompter.pick(
+      "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.folder),
+      multiple: true, preselected: Set(idle.indices))
+    let removal = SpaceRemoval(
+      actions: SpaceActions(settings: settings, prompter: prompter, report: printError), terminals: HerdrTerminals())
+    for index in picked {
+      try removal.remove(idle[index])
+    }
+    return 0
+  }
+
+  private static func networkSync(
+    settings: SpacesSettings, prompter: Prompter, interactive: Bool = true
+  ) -> SpaceNetworkSync {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     let pullRequests = (try? GitHubClient.api()).map { GitHubPullRequests(api: $0) }
     if pullRequests == nil {
@@ -523,7 +579,7 @@ public enum SpaceCLI {
     }
     return SpaceNetworkSync(
       settings: settings, trackers: Trackers.live(defaultName: settings.defaultTracker), pullRequests: pullRequests,
-      contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource),
+      contexts: SpaceContextFinder(actions: actions, interactive: interactive, trustHost: trustPrivateSource),
       reviews: pullRequests.map { SpaceReview(actions: actions, pullRequests: $0) }, report: printError)
   }
 

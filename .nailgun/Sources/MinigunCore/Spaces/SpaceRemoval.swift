@@ -152,6 +152,8 @@ public struct SpaceRemoval {
       number += 1
     }
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
+    try ISO8601DateFormatter().string(from: Date()).write(
+      toFile: target + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
     actions.report("Archived \(space.folder) to \(Paths.abbreviate(target))")
     return target
   }
@@ -189,6 +191,7 @@ public struct SpaceRemoval {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(target)) already exists")
     }
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
+    try? FileManager.default.removeItem(atPath: target + "/" + SpaceMaintenance.archivedAtFile)
     var failures: [String] = []
     for repo in space.config.repos {
       let folder = target + "/" + repo.path

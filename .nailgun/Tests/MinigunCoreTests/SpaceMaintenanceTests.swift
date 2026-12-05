@@ -1,0 +1,46 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceMaintenanceTests {
+  let day = 86400.0
+
+  private func age(_ path: String, days: Double) throws {
+    let date = Date().addingTimeInterval(-days * day)
+    try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: path)
+  }
+
+  @Test func prunesTheArchivesOlderThanTheirDays() throws {
+    let temp = try TemporaryFolder()
+    let old = try temp.folder("spaces/.archive/20261001-old")
+    let marked = try temp.folder("spaces/.archive/20261101-marked")
+    let fresh = try temp.folder("spaces/.archive/20261201-fresh")
+    try age(old, days: 40)
+    try ISO8601DateFormatter().string(from: Date().addingTimeInterval(-31 * day)).write(
+      toFile: marked + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
+    let maintenance = SpaceMaintenance(store: SpaceStore(root: temp.path + "/spaces"), terminals: FakeTerminals())
+    #expect(try maintenance.prune(days: 30).map(\.folder).sorted() == ["20261001-old", "20261101-marked"])
+    #expect(!FileManager.default.fileExists(atPath: old))
+    #expect(FileManager.default.fileExists(atPath: fresh))
+  }
+
+  @Test func findsTheIdleScratchSpacesWithoutTerminals() throws {
+    let temp = try TemporaryFolder()
+    let idle = try temp.folder("spaces/20261101-scratch-idle")
+    let busy = try temp.folder("spaces/20261102-scratch-busy")
+    let task = try temp.folder("spaces/20261103-task")
+    for path in [idle, busy, task] {
+      try age(path, days: 10)
+    }
+    let terminals = FakeTerminals()
+    let maintenance = SpaceMaintenance(store: SpaceStore(root: temp.path + "/spaces"), terminals: terminals)
+    #expect(
+      try maintenance.idleScratch(days: 7).map(\.folder).sorted() == ["20261101-scratch-idle", "20261102-scratch-busy"])
+    terminals.running = [SpaceTerminal(address: "t1", cwd: busy)]
+    #expect(try maintenance.idleScratch(days: 7).isEmpty)
+    try age(idle, days: 1)
+    terminals.running = []
+    #expect(try maintenance.idleScratch(days: 7).map(\.folder) == ["20261102-scratch-busy"])
+  }
+}

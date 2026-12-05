@@ -19,9 +19,13 @@ private struct SpaceCommandResult {
 /// `nailgun space … --prompts json` with their prompts answered by nailgun's picker, then show the space in Herdr.
 final class SpacesModule: Module {
   static let name = "spaces"
+  static let syncInterval: TimeInterval = 30 * 60
+  static let pruneInterval: TimeInterval = 24 * 60 * 60
 
   private let context: ModuleContext
   private let queue = DispatchQueue(label: "nailgun.spaces")
+  private var upkeepTimer: Timer?
+  private var prunedAt = Date.distantPast
   private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
 
   init(context: ModuleContext) {
@@ -41,6 +45,26 @@ final class SpacesModule: Module {
     }
     for command in SpaceCommands.all {
       context.automation.register("spaces.\(command.id)") { [weak self] _ in self?.run(command) }
+    }
+    upkeepTimer = Timer.scheduledTimer(withTimeInterval: Self.syncInterval, repeats: true) { [weak self] _ in
+      self?.upkeep()
+    }
+  }
+
+  /// Syncs every space unattended, and once a day deletes the expired archives and tells about the idle scratch
+  /// spaces, which "Archive Idle Scratch Spaces…" archives.
+  private func upkeep() {
+    runCLI(["sync", "--all"], unattended: true) { _ in }
+    guard Date().timeIntervalSince(prunedAt) >= Self.pruneInterval else {
+      return
+    }
+    prunedAt = Date()
+    runCLI(["prune"], unattended: true) { result in
+      let idle = result.stdout.split(separator: "\n").count
+      if result.status == 0 && idle > 0 {
+        Alert.show(
+          "\(idle) idle scratch space\(idle == 1 ? "" : "s"): hyper + x, Archive Idle Scratch Spaces…", seconds: 5)
+      }
     }
   }
 
@@ -161,8 +185,10 @@ final class SpacesModule: Module {
   }
 
   /// Runs `nailgun space <arguments>` from the home folder in the background, answering its JSON prompts with the
-  /// picker, and calls `completion` on the main queue once it exits.
-  private func runCLI(_ arguments: [String], completion: @escaping (SpaceCommandResult) -> Void) {
+  /// picker (none when `unattended`: its input is closed), and calls `completion` on the main queue once it exits.
+  private func runCLI(
+    _ arguments: [String], unattended: Bool = false, completion: @escaping (SpaceCommandResult) -> Void
+  ) {
     guard let binary = Bundle.main.executablePath else {
       return
     }
@@ -184,6 +210,9 @@ final class SpacesModule: Module {
         context.log("Could not run space: \(error)", level: "error", logger: Self.name)
         DispatchQueue.main.async { completion(SpaceCommandResult(status: 1, stdout: "", reports: ["\(error)"])) }
         return
+      }
+      if unattended {
+        try? input.fileHandleForWriting.close()
       }
       var stdout = Data()
       let reading = DispatchGroup()
