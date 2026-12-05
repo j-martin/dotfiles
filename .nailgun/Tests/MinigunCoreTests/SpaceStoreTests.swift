@@ -100,6 +100,18 @@ final class TemporaryFolder {
     #expect(matches.map(\.path) == [temp.path + "/spaces/20261205-a/infra/x.go"])
   }
 
+  @Test func foldersOfASpaceAreItsFolderRootAndLinkTargets() throws {
+    let temp = try TemporaryFolder()
+    let repo = try temp.folder("src/org/infra")
+    let path = try temp.folder("spaces/20261205-a")
+    try temp.link("spaces/20261205-a/infra", to: repo)
+    try "root: \"~\"\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
+    let store = SpaceStore(root: temp.path + "/spaces")
+    let space = store.load(path)
+    #expect(store.folders(of: space, homeRoot: false) == [path, repo])
+    #expect(store.folders(of: space) == [path, Paths.expand("~"), repo])
+  }
+
   @Test func whichReturnsEverySpaceLinkingARepo() throws {
     let temp = try TemporaryFolder()
     let repo = try temp.folder("src/org/infra")

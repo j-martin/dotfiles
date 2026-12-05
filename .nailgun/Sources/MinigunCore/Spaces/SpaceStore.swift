@@ -84,6 +84,12 @@ public struct SpaceStore: Sendable {
     public var space: Space
     /// The path through the space folder, e.g. `<space>/infra/x.go` for a file of a symlinked repo.
     public var path: String
+
+    /// Returns a match.
+    public init(space: Space, path: String) {
+      self.space = space
+      self.path = path
+    }
   }
 
   /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
@@ -120,6 +126,17 @@ public struct SpaceStore: Sendable {
       }
     }
     return best
+  }
+
+  /// Returns the folders whose files belong to `space`: its folder, its `root:` (unless the home folder without
+  /// `homeRoot`) and the targets of its symlinks.
+  public func folders(of space: Space, homeRoot: Bool = true) -> [String] {
+    var folders = [space.path]
+    let root = Self.normalize(space.root)
+    if root != space.path, homeRoot || root != Self.normalize(Paths.expand("~")) {
+      folders.append(root)
+    }
+    return folders + symlinks(of: space).map(\.destination)
   }
 
   /// Returns the symlinks of `space` (its top-level entries and those of `contexts/`) with their resolved targets.
