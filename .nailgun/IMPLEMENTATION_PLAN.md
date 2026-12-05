@@ -133,7 +133,7 @@ Spec: `~/.config/todo/20261204-141033-change-herdr-space-handling-to-b.md` (`## 
 **Goal**: A Foundation-only `MinigunCore` target with the space model, a `minigun` executable and `nailgun space …` sharing one command table, and the `ms*` shell functions.
 **Success Criteria**: `msc <name>` creates `~/src/spaces/<YYYYMMDD>-<name>` with `space.yaml` and worktrees of picked repos on template-named branches; `msa`, `msl`, `space which <path>` and the local part of `msy` (`repos`, `contexts/` links) work; `minigun` builds and its tests pass in the Linux `swift` image.
 **Tests**: folder naming and display names, slugs, `space.yaml` flexible decoding (bare keys/objects), in-place edits keeping comments, branch template render/parse, worktree folder naming and clashes, `which` (deepest, `root:`, symlink real paths, `.archive` skipped), local sync from temporary git repos.
-**Status**: In Progress
+**Status**: Complete (75 `MinigunCore` tests, also passing in `mise run minigun:linux`; interim numbered terminal prompts until stage 2's TUI picker; repos picked from the local clones until the GitHub repo list; the Herdr space of a new space comes with stage 4)
 
 ## Spaces stage 2: Prompts, pickers and agents
 **Goal**: `Prompter` with a TUI-library terminal picker and the shared fzf-like matcher; repo groups and the two-step repo picker over the GitHub repo cache (`GitHubClient` moved to `MinigunCore`, `_git_clone` ported); branch type/ticket prompts; `gnc` and the PR hook; generated `AGENTS.md`/`CLAUDE.md`, contexts (folders and URLs); `msg`, `msx`, scratch spaces, space-aware `a`/`da`/`ars`/`atmp`.
