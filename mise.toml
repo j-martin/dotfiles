@@ -4,36 +4,48 @@ dir = "{{env.HOME}}"
 [vars]
 # Tracked shell scripts (by extension or shebang), submodules excluded. Zsh files are treated as bash.
 shell_files = "git --git-dir=\"$HOME/.files.git\" --work-tree=\"$HOME\" ls-files -z --format='%(objectmode) %(path)' :/ | tr '\\0' '\\n' | awk '$1 != \"160000\" { sub(/^[0-9]+ /, \"\"); print }' | tr '\\n' '\\0' | xargs -0 -r shfmt --find | tr '\\n' '\\0'"
+# Herdr's mods and keys, not its layouts: the app writes those in its own format.
+herdr_files = "git --git-dir=\"$HOME/.files.git\" --work-tree=\"$HOME\" ls-files -z ':/.config/herdr-app/mods/*.js' ':/.config/herdr-app/mods/*.json' ':/.config/herdr-app/keys.json' ':/.config/herdr-app/.prettierrc.json'"
+herdr_mods = "git --git-dir=\"$HOME/.files.git\" --work-tree=\"$HOME\" ls-files ':/.config/herdr-app/mods/*/mod.json' | xargs -n 1 dirname | tr '\\n' '\\0'"
+prettier = "mise x npm:prettier@3.10.2 -- prettier"
 shfmt_flags = "--language-dialect bash --indent 2 --binary-next-line --case-indent --space-redirects"
 
 # `mise fmt` is a mise built-in (formats `mise.toml`) that shadows this task: use `mise run fmt` or `mise f`.
 [tasks.fmt]
-description = "Format shell files, nailgun and snippets"
+description = "Format shell files, Herdr mods, nailgun and snippets"
 alias = "f"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --write",
+  "{{vars.herdr_files}} | xargs -0 -r {{vars.prettier}} --log-level warn --write",
   "mise --cd .nailgun run fmt",
   '"$HOME/bin/nailgun" snippets fmt',
 ]
 
 [tasks."fmt:check"]
-description = "Fail if shell files, nailgun or snippets are not formatted"
+description = "Fail if shell files, Herdr mods, nailgun or snippets are not formatted"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --diff",
+  "{{vars.herdr_files}} | xargs -0 -r {{vars.prettier}} --check --log-level warn",
   "mise --cd .nailgun run lint",
   '"$HOME/bin/nailgun" snippets fmt --check',
 ]
 
 [tasks.lint]
-description = "Lint shell files and nailgun"
+description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed) and nailgun"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
+  "if command -v herdr-app > /dev/null; then {{vars.herdr_mods}} | xargs -0 -r -n 1 -P 4 sh -c 'herdr-app check \"$0\" > /dev/null 2>&1 || herdr-app check \"$0\"'; fi",
   "mise --cd .nailgun run lint",
 ]
 
 [tasks.check]
-description = "Check formatting, lint and nailgun tests"
-run = ["mise run fmt:check", "mise run lint", "mise --cd .nailgun run test"]
+description = "Check formatting, lint, nailgun and Herdr mod tests"
+run = [
+  "mise run fmt:check",
+  "mise run lint",
+  "mise --cd .nailgun run test",
+  "node --test .config/herdr-app/mods/*/*.test.js",
+]
 
 [tasks."packages:prune"]
 description = "List the brew formulae and casks no config declares, then uninstall them after confirming each prune"
