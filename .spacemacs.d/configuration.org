@@ -382,6 +382,17 @@ From http://akrl.sdf.org/.
 ** Tramp
    #+begin_src emacs-lisp :results none
      (setq tramp-default-method "ssh")
+
+     ;; Remote files reload when they change on their host: polled every `auto-revert-interval' seconds, as file
+     ;; notifications rarely work over ssh. A buffer with unsaved changes is never reverted.
+     (setq auto-revert-remote-files t)
+     (setq auto-revert-interval 3)
+
+     (defun jm/auto-revert-remote-file ()
+       (when (and buffer-file-name (file-remote-p buffer-file-name))
+         (auto-revert-mode 1)))
+
+     (add-hook 'find-file-hook 'jm/auto-revert-remote-file)
    #+end_src
 ** Pretty symbols
    #+begin_src emacs-lisp :results none
