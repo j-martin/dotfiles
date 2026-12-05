@@ -2,9 +2,13 @@ import AppKit
 import NailgunCore
 
 /// Short messages in a rounded box at the top of the main screen, just under the menu bar and the notch, stacked
-/// downward when several are shown.
+/// downward when several are shown. Typing while they show moves them to the bottom of the screen, unless the text
+/// cursor is in its lower half; they go back to the top once they are all closed.
 final class Alert {
   private static var shown: [Alert] = []
+  private static var edge = AlertLayout.Edge.top
+  private static var keyMonitor: Any?
+  private static var locatingCaret = false
 
   private let panel: NSPanel
 
@@ -38,6 +42,7 @@ final class Alert {
   static func show(_ message: String, seconds: TimeInterval = 2) -> Alert {
     let alert = Alert(message)
     shown.append(alert)
+    watchTyping()
     layout()
     alert.panel.orderFrontRegardless()
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak alert] in
@@ -50,16 +55,60 @@ final class Alert {
   func close() {
     panel.orderOut(nil)
     Alert.shown.removeAll { $0 === self }
+    if Alert.shown.isEmpty {
+      Alert.stopWatchingTyping()
+    }
     Alert.layout()
+  }
+
+  private static func watchTyping() {
+    guard keyMonitor == nil else {
+      return
+    }
+    keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
+      if event.modifierFlags.intersection([.command, .control]).isEmpty {
+        moveAwayFromCaret()
+      }
+    }
+  }
+
+  private static func stopWatchingTyping() {
+    if let keyMonitor {
+      NSEvent.removeMonitor(keyMonitor)
+    }
+    keyMonitor = nil
+    edge = .top
+  }
+
+  private static func moveAwayFromCaret() {
+    guard edge == .top, !locatingCaret, !shown.isEmpty else {
+      return
+    }
+    locatingCaret = true
+    Caret.point { point in
+      locatingCaret = false
+      guard let screen = NSScreen.main, !shown.isEmpty else {
+        return
+      }
+      edge = AlertLayout.edge(awayFromCaretY: point?.y, frame: screen.frame)
+      layout()
+    }
   }
 
   private static func layout() {
     guard let screen = NSScreen.main else {
       return
     }
-    let origins = AlertLayout.origins(
-      sizes: shown.map(\.panel.frame.size), frame: screen.frame, visibleTop: screen.visibleFrame.maxY,
-      safeTop: screen.safeAreaInsets.top, gap: 8)
+    let sizes = shown.map(\.panel.frame.size)
+    let origins =
+      switch edge {
+      case .top:
+        AlertLayout.origins(
+          sizes: sizes, frame: screen.frame, visibleTop: screen.visibleFrame.maxY, safeTop: screen.safeAreaInsets.top,
+          gap: 8)
+      case .bottom:
+        AlertLayout.bottomOrigins(sizes: sizes, frame: screen.frame, visibleBottom: screen.visibleFrame.minY, gap: 8)
+      }
     for (alert, origin) in zip(shown, origins) {
       alert.panel.setFrameOrigin(origin)
     }
