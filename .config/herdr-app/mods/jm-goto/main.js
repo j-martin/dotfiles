@@ -1,15 +1,18 @@
 // @ts-check
 // cmd-p (mod.open:jm-goto): every space, tab and pane, to go to one. Tab / shift-Tab cycle its
-// groups: All, Active (agents, editors, shells running a command, from the zsh hooks' labels) and
-// Idle (shells at their prompt). cmd-o without a selection (jm-open-file) opens it on Active.
+// groups: All, Active (agents, editors, shells running a command, from the zsh hooks' labels),
+// Idle (shells at their prompt) and Recent (every pane alone, the last focused first, from the
+// history jm-pane records in shared("jm-pane.history"); it starts on the previous pane).
+// cmd-o without a selection (jm-open-file) opens it on Active, cmd-e (jm-goto-recent) on Recent.
+// The commands a shell ran (that history) match the filter too.
 // Panes show their agent and session title, or their executable, title (a shell: its last
 // command) and folder. Type to filter (every word, in the row or its space and tab), ↑/↓ (or
 // ctrl-n/p) and Enter to go, Esc to leave.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { closeOverlay, hc, home, panes, props, run, spaces, theme } from "herdr";
-import { GROUPS, buildRows, filterRows, groupRows } from "./goto.js";
+import { closeOverlay, hc, home, panes, props, run, shared, spaces, theme } from "herdr";
+import { GROUPS, HISTORY, buildRows, filterRows, groupRows } from "./goto.js";
 
 /** @typedef {import("./goto.js").Row} Row */
 
@@ -69,7 +72,8 @@ export default class Goto extends View {
    * @returns {Row[]}
    */
   rows() {
-    const all = buildRows(spaces(), panes(), home(), this.labels);
+    const history = /** @type {import("./goto.js").History | null} */ (shared(HISTORY));
+    const all = buildRows(spaces(), panes(), home(), this.labels, history);
     return filterRows(groupRows(all, GROUPS[this.group]), this.filter);
   }
 
@@ -97,14 +101,17 @@ export default class Goto extends View {
   }
 
   /**
-   * Selects the focused pane, else the first pane, else the first row, when the selected row isn't shown.
+   * Selects the focused pane (in Recent, the last focused other pane), else the first pane, else the first row, when
+   * the selected row isn't shown.
    * @param {Row[]} shown
    */
   selectFirst(shown) {
     if (shown.some((r) => r.id === this.selected)) {
       return;
     }
-    this.selected = (shown.find((r) => r.kind === "pane" && r.active) ?? shown.find((r) => r.kind === "pane") ?? shown[0])?.id ?? null;
+    const recent = GROUPS[this.group] === "Recent";
+    const preferred = shown.find((r) => r.kind === "pane" && r.active !== recent);
+    this.selected = (preferred ?? shown.find((r) => r.kind === "pane") ?? shown[0])?.id ?? null;
     this.reveal(shown);
   }
 

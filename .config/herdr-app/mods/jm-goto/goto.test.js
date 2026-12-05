@@ -1,7 +1,7 @@
 // node --test mods/jm-goto/goto.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildRows, describePane, filterRows, groupRows, shellBusy } from "./goto.js";
+import { ago, buildRows, describePane, filterRows, groupRows, shellBusy } from "./goto.js";
 
 const HOME = "/Users/me";
 const claude = { name: "Claude Code", agent: true };
@@ -85,4 +85,24 @@ test("groupRows: Idle keeps the shells at their prompt", () => {
 test("groupRows: All keeps every row", () => {
   const rows = buildRows(spaces, groupPanes, HOME, groupLabels);
   assert.deepEqual(groupRows(rows, "All"), rows);
+});
+
+const history = { p3: { at: 3_000_000, commands: ["vim README.md"] }, p2: { at: 3_540_000, commands: ["make deploy", "ls"] } };
+
+test("groupRows: Recent lists every pane alone, the last focused first, with where it is and how long ago", () => {
+  const rows = groupRows(buildRows(spaces, panes, HOME, [], history), "Recent", 3_600_000);
+  assert.deepEqual(rows.map((r) => r.id), ["p2", "p3", "p1"]);
+  assert.equal(rows[0].depth, 0);
+  assert.equal(rows[0].detail, "1m · api › 1 · ~");
+  assert.equal(rows[2].detail, "api › 1 · ~/src/api (main)");
+});
+
+test("buildRows: a pane's past commands match the filter, the last one shows on a shell", () => {
+  const rows = buildRows(spaces, panes, HOME, [], history);
+  assert.equal(rows.find((r) => r.id === "p2").title, "$ make deploy");
+  assert.deepEqual(filterRows(groupRows(rows, "Recent"), "ls").map((r) => r.id), ["p2"]);
+});
+
+test("ago: minutes, hours, then days", () => {
+  assert.deepEqual([ago(0, 30_000), ago(0, 300_000), ago(0, 7_200_000), ago(0, 172_800_000)], ["now", "5m", "2h", "2d"]);
 });

@@ -1,11 +1,13 @@
 // @ts-check
-// The rows of the jm-goto picker: every space, its tabs and their panes, and the filter over them.
+// The rows of the jm-goto picker: every space, its tabs and their panes, the filter over them, and its groups.
 
 /**
  * @typedef {{ kind: "space", id: string, depth: 0, label: string, detail: string, status: string | null, active: boolean, text: string }} SpaceRow
  * @typedef {{ kind: "tab", id: string, space: string, depth: 1, label: string, detail: string, status: string | null, active: boolean, text: string }} TabRow
- * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, busy: boolean, text: string }} PaneRow
+ * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 0 | 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, busy: boolean, text: string, where: string, at: number }} PaneRow
  * @typedef {SpaceRow | TabRow | PaneRow} Row
+ * @typedef {Record<string, { at: number, commands: string[] }>} History by pane, recorded by jm-pane (its history.js):
+ *   when it was last focused (epoch ms) and the commands its shell ran, most recent first
  */
 
 /**
@@ -40,8 +42,29 @@ export const LAST_COMMAND = "jm.last-command";
 /** The label the zsh `precmd` hook sets to the last exit code, and `preexec` clears while a command runs. */
 export const EXIT = "jm.exit";
 
-/** The groups Tab cycles through: every pane, the busy ones, the shells waiting at their prompt. */
-export const GROUPS = ["All", "Active", "Idle"];
+/** The `shared()` key of the panes' `History`, which jm-pane records (a mod can't import another mod's files). */
+export const HISTORY = "jm-pane.history";
+
+/** The groups Tab cycles through: every pane, the busy ones, the shells waiting at their prompt, the last focused. */
+export const GROUPS = ["All", "Active", "Idle", "Recent"];
+
+/**
+ * How long ago, short: `now`, `5m`, `3h`, `2d`.
+ * @param {number} at epoch ms
+ * @param {number} now epoch ms
+ * @returns {string}
+ */
+export const ago = (at, now) => {
+  const minutes = Math.floor((now - at) / 60000);
+  if (minutes < 1) {
+    return "now";
+  }
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+};
 
 /**
  * Whether a shell runs a command, e.g. a function, from its labels: a last command without its exit code yet.
@@ -78,9 +101,10 @@ export const describePane = (p, home, lastCommand = "") => {
  * @param {any[]} panes `panes()`
  * @param {string} home
  * @param {any[]} [terminals] `terminals()`, for the shells' last commands
+ * @param {History | null} [history] when the panes were focused and the commands they ran, which match the filter too
  * @returns {Row[]}
  */
-export const buildRows = (spaces, panes, home, terminals = []) => {
+export const buildRows = (spaces, panes, home, terminals = [], history = {}) => {
   const labels = new Map(terminals.map((t) => [t.address, t.labels ?? {}]));
   /** @type {Row[]} */
   const rows = [];
@@ -104,7 +128,8 @@ export const buildRows = (spaces, panes, home, terminals = []) => {
       });
       for (const p of own) {
         const own = labels.get(p.terminal);
-        const d = describePane(p, home, own?.[LAST_COMMAND] ?? "");
+        const past = history?.[p.pane];
+        const d = describePane(p, home, own?.[LAST_COMMAND] || past?.commands[0] || "");
         rows.push({
           kind: "pane",
           id: p.pane,
@@ -116,7 +141,9 @@ export const buildRows = (spaces, panes, home, terminals = []) => {
           active: s.active && t.active && p.focused,
           program: p.program,
           busy: Boolean(p.terminal) && (p.program?.shell ? shellBusy(own) : Boolean(p.program)),
-          text: [spaceText, t.name, d.label, d.title, d.detail].join(" "),
+          text: [spaceText, t.name, d.label, d.title, d.detail, ...(past?.commands ?? [])].join(" "),
+          where: `${s.name} › ${t.name}`,
+          at: past?.at ?? 0,
         });
       }
     }
@@ -154,13 +181,31 @@ export const filterRows = (rows, query) => {
 };
 
 /**
+ * Every pane, alone, the last focused first (the never seen focused last, in order), with its space and tab and how
+ * long ago in its detail.
+ * @param {Row[]} rows
+ * @param {number} now epoch ms
+ * @returns {PaneRow[]}
+ */
+export const recentRows = (rows, now) =>
+  rows
+    .filter((r) => r.kind === "pane")
+    .sort((a, b) => b.at - a.at)
+    .map((r) => ({ ...r, depth: 0, detail: [r.at ? ago(r.at, now) : "", r.where, r.detail].filter(Boolean).join(" · ") }));
+
+/**
  * The rows of the `group`'s panes, each with the space and tab it's in: `Active`, the panes running something, an
- * agent, an editor, or a shell running a command; `Idle`, the shells waiting at their prompt; `All`, every row.
+ * agent, an editor, or a shell running a command; `Idle`, the shells waiting at their prompt; `Recent`, see
+ * `recentRows`; `All`, every row.
  * @param {Row[]} rows
  * @param {string} group one of `GROUPS`
+ * @param {number} [now] epoch ms
  * @returns {Row[]}
  */
-export const groupRows = (rows, group) => {
+export const groupRows = (rows, group, now = Date.now()) => {
+  if (group === "Recent") {
+    return recentRows(rows, now);
+  }
   if (group !== "Active" && group !== "Idle") {
     return rows;
   }
