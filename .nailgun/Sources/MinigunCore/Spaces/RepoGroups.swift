@@ -105,12 +105,7 @@ public enum RepoGroups {
   /// Returns `text` (a settings file) with `group` added at the end of `spaces.repoGroups`, creating the keys as
   /// needed and leaving the rest as written.
   public static func append(_ group: RepoGroup, to text: String) -> String {
-    var lines = text.components(separatedBy: "\n")
-    if text.hasSuffix("\n") {
-      lines.removeLast()
-    }
-    func item(indent: Int) -> [String] {
-      let pad = String(repeating: " ", count: indent)
+    return SpacesSettingsFile.append(to: "repoGroups", in: text) { pad in
       var block = [pad + "- title: " + SpaceYAML.quote(group.title)]
       if !group.repos.isEmpty {
         block.append(pad + "  repos:")
@@ -127,64 +122,5 @@ public enum RepoGroups {
       }
       return block
     }
-    guard let spaces = SpaceYAML.blockRange(of: "spaces", in: lines) else {
-      while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
-        lines.removeLast()
-      }
-      lines += ["spaces:", "  repoGroups:"] + item(indent: 4)
-      return lines.joined(separator: "\n") + "\n"
-    }
-    let inline = lines[spaces.lowerBound].dropFirst("spaces:".count).trimmingCharacters(in: .whitespaces)
-    if inline.hasPrefix("{}") {
-      lines.replaceSubrange(
-        spaces.lowerBound..<(spaces.lowerBound + 1), with: ["spaces:", "  repoGroups:"] + item(indent: 4))
-      return lines.joined(separator: "\n") + "\n"
-    }
-    let children = spaces.dropFirst()
-    let childIndent =
-      children.lazy.map { lines[$0] }.first { !$0.trimmingCharacters(in: .whitespaces).isEmpty && !$0.hasPrefix("#") }
-      .map(indentation) ?? 2
-    let pad = String(repeating: " ", count: childIndent)
-    guard
-      let key = children.first(where: {
-        lines[$0].hasPrefix(pad + "repoGroups:") && indentation(lines[$0]) == childIndent
-      })
-    else {
-      lines.insert(contentsOf: [pad + "repoGroups:"] + item(indent: childIndent + 2), at: spaces.upperBound)
-      return lines.joined(separator: "\n") + "\n"
-    }
-    if lines[key].dropFirst(pad.count + "repoGroups:".count).trimmingCharacters(in: .whitespaces).hasPrefix("[]") {
-      lines.replaceSubrange(key..<(key + 1), with: [pad + "repoGroups:"] + item(indent: childIndent + 2))
-      return lines.joined(separator: "\n") + "\n"
-    }
-    var end = key + 1
-    var itemIndent = childIndent + 2
-    var sawItem = false
-    while end < spaces.upperBound {
-      let line = lines[end]
-      let trimmed = line.trimmingCharacters(in: .whitespaces)
-      if trimmed.isEmpty || trimmed.hasPrefix("#") {
-        end += 1
-        continue
-      }
-      let indent = indentation(line)
-      guard indent > childIndent || (indent == childIndent && trimmed.hasPrefix("- ")) else {
-        break
-      }
-      if !sawItem && trimmed.hasPrefix("- ") {
-        itemIndent = indent
-        sawItem = true
-      }
-      end += 1
-    }
-    while end > key + 1, lines[end - 1].trimmingCharacters(in: .whitespaces).isEmpty {
-      end -= 1
-    }
-    lines.insert(contentsOf: item(indent: itemIndent), at: end)
-    return lines.joined(separator: "\n") + "\n"
-  }
-
-  static func indentation(_ line: String) -> Int {
-    return line.prefix { $0 == " " }.count
   }
 }

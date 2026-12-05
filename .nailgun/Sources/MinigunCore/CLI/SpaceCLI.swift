@@ -158,7 +158,7 @@ public enum SpaceCLI {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
-      contexts: SpaceContextFinder(actions: actions, interactive: true))
+      contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
     guard let space = try review.create(url: url) else {
       return 1
     }
@@ -269,11 +269,11 @@ public enum SpaceCLI {
 
   /// Appends `group` to `spaces.repoGroups` of the private settings.
   private static func savePrivateGroup(_ group: RepoGroup) throws {
-    let path = YAMLSettings.privatePath
-    let text = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
-    try FileManager.default.createDirectory(
-      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try RepoGroups.append(group, to: text).write(toFile: path, atomically: true, encoding: .utf8)
+    try SpacesSettingsFile.editPrivate { RepoGroups.append(group, to: $0) }
+  }
+
+  private static func trustPrivateSource(_ host: String) throws {
+    try SpacesSettingsFile.editPrivate { SpacesSettingsFile.appendContextSource(host, to: $0) }
   }
 
   private static func repos(_ arguments: Arguments) throws -> Int32 {
@@ -429,7 +429,7 @@ public enum SpaceCLI {
     }
     return SpaceNetworkSync(
       settings: settings, trackers: Trackers.live(defaultName: settings.defaultTracker), pullRequests: pullRequests,
-      contexts: SpaceContextFinder(actions: actions, interactive: true),
+      contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource),
       reviews: pullRequests.map { SpaceReview(actions: actions, pullRequests: $0) }, report: printError)
   }
 
