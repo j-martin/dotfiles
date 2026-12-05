@@ -3,17 +3,18 @@
 // running, to a tab of a space on its machine, a new tab there, or a new space. First pick what
 // to move (skipped when there is nothing to pick between), then a space, then a tab; type to
 // filter, ↑/↓ and Enter to choose, Esc to go back, then leave. The first space offered is
-// the one for what moves' repo root (else its cwd), or a new one there.
+// the space holding what moves' folder (`space which`), its Herdr space or a new one for it.
 // Herdr has no command for it, so each terminal is parked (no pane, its herdr.space/herdr.tab
 // labels dropped), then given a pane where it goes: `terminal.keep` below the focused pane
 // (focus follows the new pane, so they stack at the bottom in their order), as a new tab of
 // the shown space, or, for a new space, labelled with ids Herdr adopts. A moved tab keeps its
-// name when it becomes a new tab; mod panes stay behind.
-// "Merge duplicate spaces" (also props { merge: true }, opened by jm-merge-spaces) moves every
-// tab of spaces sharing a name on one machine, as new tabs, into one of them, then closes the rest.
-// "Sort out spaces" (also props { sort: true }) moves every terminal not in its space (see
-// `sortPlan`) there: a whole tab together when none of it stays, else as a new tab; new spaces
-// are made for folders no space holds, and emptied spaces are closed.
+// name when it becomes a new tab; mod panes stay behind. A terminal moved to a space gets its
+// `jm.space` label, so it stays there whatever its folder; moved elsewhere, it loses it.
+// "Sort out spaces" (also props { sort: true }) carries out `space plan` (nailgun on macOS, else
+// minigun): every terminal to its space (its label, else its folder, else catchall), a whole tab
+// together when none of it stays, else as a new tab; a Herdr space is made for spaces without one,
+// and emptied ones are closed. Terminals several spaces hold stay, and catchall terminals sharing
+// a repo are pointed out.
 // "Close idle shells" first picks how long a shell must have been idle (no key typed nor output on its
 // terminal, see `IDLE_SCRIPT`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
@@ -26,18 +27,14 @@ import {
   IDLE_HOURS,
   IDLE_SCRIPT,
   baseName,
-  duplicateGroups,
-  folderSpace,
   freshId,
   idleShells,
   matches,
   offersNewTab,
   parseIdle,
   shellsIdleFor,
-  sortPlan,
   spaceChoices,
   tabChoices,
-  unreachableMachines,
 } from "./move.js";
 
 const TITLE = "Tidy";
@@ -46,9 +43,10 @@ const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
 
 /**
- * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string }} Target
+ * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
+ * @typedef {{ path: string, name: string }} Home the space holding a folder
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "merge" } | { kind: "sort" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
+ * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
 /**
@@ -71,17 +69,70 @@ const until = async (cx, check, what) => {
 };
 
 /**
- * A folder's repo root, else the folder itself.
- * @param {string} cwd
- * @param {string | null} machine
+ * Runs `space <args>` on a machine, through nailgun (macOS), else minigun. Returns its output.
+ * @param {string[]} args
+ * @param {string | null} [machine]
  * @returns {Promise<string>}
  */
-const rootOf = async (cwd, machine) => {
+const spaceCommand = async (args, machine = null) => {
+  let failure = "";
+  for (const program of ["nailgun", "minigun"]) {
+    let r;
+    try {
+      r = await exec(program, ["space", ...args], { on: machine });
+    } catch (e) {
+      failure = e instanceof Error ? e.message : String(e);
+      continue;
+    }
+    if (r.code === 0) {
+      return r.stdout;
+    }
+    failure = `${program} space ${args.join(" ")}: ${r.stderr.trim()}`;
+    if (r.code !== 127) {
+      break;
+    }
+  }
+  throw new Error(failure);
+};
+
+/**
+ * The one space holding a folder (`space which`, a `root: ~` space not counting), null when none or several do.
+ * @param {string} cwd
+ * @param {string | null} machine
+ * @returns {Promise<Home | null>}
+ */
+const homeOf = async (cwd, machine) => {
   try {
-    const r = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: machine });
-    return r.code === 0 ? r.stdout.replace(/\n$/, "") : cwd;
+    const matches = JSON.parse(await spaceCommand(["which", "--json", "--no-home-root", cwd], machine));
+    return matches.length === 1 ? { path: matches[0].space.path, name: matches[0].space.name } : null;
   } catch {
-    return cwd;
+    return null;
+  }
+};
+
+/**
+ * The Herdr space of a space: the one opened on its folder, else one named after it.
+ * @param {any[]} all
+ * @param {Home} home
+ * @param {string | null} machine
+ * @returns {any}
+ */
+const herdrSpaceOf = (all, home, machine) => {
+  const mine = all.filter((s) => (s.machine ?? null) === machine);
+  return mine.find((s) => s.folder === home.path) ?? mine.find((s) => s.name === home.name) ?? null;
+};
+
+/**
+ * Sets the `jm.space` label of terminals to a space's folder, or removes it (null).
+ * @param {string[]} terminals
+ * @param {string | null} path
+ */
+const labelSpace = async (terminals, path) => {
+  for (const terminal of terminals) {
+    const r = await hc(["label", terminal, `jm.space=${path ?? ""}`]);
+    if (r.code !== 0) {
+      throw new Error(`hc label ${terminal}: ${r.stderr.trim()}`);
+    }
   }
 };
 
@@ -187,39 +238,6 @@ const moveTerminals = async (cx, terminals, target) => {
 };
 
 /**
- * Moves every tab of each duplicate space, as new tabs keeping their names, into its group's
- * space, then closes the emptied spaces and shows the space that was shown (or its group's).
- * Returns the merged spaces' names.
- * @param {any} cx
- * @returns {Promise<string[]>}
- */
-const mergeDuplicates = async (cx) => {
-  const shown = spaces().find((s) => s.active);
-  const groups = duplicateGroups(spaces());
-  for (const { into, from } of groups) {
-    for (const space of from) {
-      for (const tab of space.tabs) {
-        const terminals = panes()
-          .filter((p) => p.tab === tab.id && p.terminal)
-          .map((p) => /** @type {string} */ (p.terminal));
-        if (terminals.length) {
-          const moved = await moveTerminals(cx, terminals, { kind: "new-tab", space: into });
-          run("tab.rename", { id: moved, name: tab.named ? tab.name : "" });
-        }
-      }
-      if (spaces().some((s) => s.id === space.id)) {
-        run("space.close", { id: space.id });
-      }
-    }
-  }
-  const back = groups.find((g) => g.from.some((s) => s.id === shown?.id))?.into ?? shown;
-  if (back) {
-    run("space.select", { id: back.id });
-  }
-  return groups.map((g) => g.into.name);
-};
-
-/**
  * Closes the spaces left with no terminal, then focuses the pane that was focused where it is now
  * (its tab and space shown), else the tab and space that were shown.
  * @param {any[]} sources the spaces terminals left
@@ -249,12 +267,6 @@ const tidyUp = (sources, shown, was) => {
   }
 };
 
-/**
- * Moves every terminal that isn't in its space there (see `sortPlan`), making a space once per
- * folder none holds, then closes the emptied spaces. Returns how many moves and new spaces it took.
- * @param {any} cx
- * @returns {Promise<{ moves: number, made: number }>}
- */
 /**
  * Closes a pane, or its space without asking when it is the space's last pane.
  * @param {any} pane
@@ -311,40 +323,36 @@ const showPane = (pane) => {
   run("pane.focus", { pane: pane.pane });
 };
 
+/**
+ * Carries out `space plan`: moves every terminal not in its space there, labelled with it, making a
+ * Herdr space once per space without one, then closes the emptied spaces. Returns what it did and left.
+ * @param {any} cx
+ * @returns {Promise<{ moves: number, made: number, ambiguous: number, suggestions: { repo: string, terminals: string[] }[] }>}
+ */
 const sortSpaces = async (cx) => {
-  // An unreachable machine's terminals cannot move, and asking it for their repo roots waits for ssh to time out.
-  const away = unreachableMachines((await hc(["machine", "ls", "--json"])).stdout ?? "");
-  const all = spaces().filter((s) => !away.has(s.machine));
-  const shown = all.find((s) => s.active);
+  const plan = JSON.parse(await spaceCommand(["plan", "--json"]));
+  const shown = spaces().find((s) => s.active);
   const was = focused();
-  const tabs = new Set(all.flatMap((s) => s.tabs.map((t) => t.id)));
-  const ps = panes().filter((p) => tabs.has(p.tab));
-  const machineOf = new Map(all.flatMap((s) => s.tabs.map((t) => [t.id, s.machine ?? null])));
-  /** @type {Record<string, string>} */
-  const roots = {};
-  await Promise.all(
-    [...new Set(ps.filter((p) => p.terminal && p.cwd).map((p) => p.cwd))].map(async (cwd) => {
-      const p = ps.find((q) => q.cwd === cwd);
-      roots[cwd] = await rootOf(cwd, machineOf.get(p.tab) ?? null);
-    }),
-  );
-  const plan = sortPlan(all, ps, roots);
-  /** @type {Map<string, any>} */
+  /** @type {Map<string, string>} Herdr spaces made, by space folder */
   const made = new Map();
-  for (const move of plan) {
-    const key = move.to.kind === "new-space" ? `${move.from.machine ?? ""}\n${move.to.folder}` : "";
-    const space = move.to.kind === "space" ? move.to.space : made.get(key);
+  for (const move of plan.moves) {
+    const id = move.to.herdrSpace ?? made.get(move.to.path);
+    const space = id ? spaces().find((s) => s.id === id) : null;
     const tab = await moveTerminals(cx, move.terminals, space ? { kind: "new-tab", space } : { kind: "new-space" });
-    run("tab.rename", { id: tab, name: move.whole && move.tab.named ? move.tab.name : "" });
+    const named = !/^\d+$/.test(move.from.tabName);
+    run("tab.rename", { id: tab, name: move.whole && named ? move.from.tabName : "" });
     if (!space) {
-      made.set(
-        key,
-        spaces().find((s) => s.tabs.some((t) => t.id === tab)),
-      );
+      const now = spaces().find((s) => s.tabs.some((t) => t.id === tab));
+      if (now) {
+        run("space.rename", { id: now.id, name: move.to.name });
+        made.set(move.to.path, now.id);
+      }
     }
+    await labelSpace(move.terminals, move.to.path);
   }
-  tidyUp([...new Set(plan.map((m) => m.from))], shown, was);
-  return { moves: plan.length, made: made.size };
+  const sources = [...new Set(plan.moves.map((m) => m.from.space))].map((id) => ({ id }));
+  tidyUp(sources, shown, was);
+  return { moves: plan.moves.length, made: made.size, ambiguous: plan.ambiguous.length, suggestions: plan.suggestions };
 };
 
 /**
@@ -363,11 +371,10 @@ export default class Move extends View {
     this.tabTerminals = own.filter((p) => p.terminal).map((p) => /** @type {string} */ (p.terminal));
     this.modPanes = own.length - this.tabTerminals.length;
     this.pane = own.find((p) => p.terminal && p.terminal === f?.terminal);
-    this.duplicates = duplicateGroups(spaces());
     this.picksWhat = true;
     /** @type {"tab" | "pane" | null} */
     this.what = null;
-    /** @type {"move" | "merge" | "sort"} */
+    /** @type {"move" | "sort"} */
     this.action = "move";
     /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
     this.review = null;
@@ -387,8 +394,8 @@ export default class Move extends View {
     });
     this.input.on("submit", (_e, cx) => this.choose(this.rows()[this.at], cx));
     this.input.focus();
-    /** @type {{ tab?: string, pane?: string }} what moves' repo root, else cwd */
-    this.roots = {};
+    /** @type {{ tab?: Home | null, pane?: Home | null }} the space holding what moves' folder */
+    this.homes = {};
     const cwdOf = (/** @type {string | undefined} */ t) => own.find((p) => p.terminal === t)?.cwd;
     for (const [what, cwd] of /** @type {const} */ ([
       ["tab", cwdOf(this.tabTerminals[0])],
@@ -396,15 +403,13 @@ export default class Move extends View {
     ])) {
       if (cwd) {
         cx.spawn(async (cx) => {
-          this.roots[what] = await rootOf(cwd, this.source?.machine ?? null);
+          this.homes[what] = await homeOf(cwd, this.source?.machine ?? null);
           cx.notify();
         });
       }
     }
     cx.timer.after(600, () => this.input.focus());
-    if (props()?.merge) {
-      cx.timer.after(0, () => this.choose({ kind: "merge" }, cx));
-    } else if (props()?.sort) {
+    if (props()?.sort) {
       cx.timer.after(0, () => this.choose({ kind: "sort" }, cx));
     }
   }
@@ -489,18 +494,11 @@ export default class Move extends View {
       return /** @type {Row[]} */ ([
         ...(this.pane ? [{ kind: "what", what: "pane" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "what", what: "tab" }] : []),
-        ...(this.duplicates.length ? [{ kind: "merge" }] : []),
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
       ]).filter((r) =>
         matches(
-          r.kind === "what"
-            ? r.what
-            : r.kind === "merge"
-              ? "merge duplicate spaces"
-              : r.kind === "shells"
-                ? "close idle shells"
-                : "sort out spaces",
+          r.kind === "what" ? r.what : r.kind === "shells" ? "close idle shells" : "sort out spaces",
           this.filter,
         ),
       );
@@ -508,28 +506,22 @@ export default class Move extends View {
     if (!this.space) {
       const all = spaces();
       const choices = spaceChoices(all, this.source, this.tab.id, this.what, this.filter);
-      const folder = this.roots[this.what];
-      if (!folder) {
+      const home = this.homes[this.what];
+      if (!home) {
         return [...choices.map((space) => /** @type {Row} */ ({ kind: "space", space })), { kind: "new-space" }];
       }
-      const moving = new Set(this.terminals());
-      const there = folderSpace(
-        all,
-        this.source,
-        panes().filter((p) => !moving.has(p.terminal)),
-        folder,
-      );
-      const shown = matches(baseName(folder), this.filter) || (there && matches(there.name, this.filter));
+      const there = herdrSpaceOf(all, home, this.source.machine ?? null);
+      const shown = matches(home.name, this.filter) || (there && matches(there.name, this.filter));
       if (there) {
         const allowed = spaceChoices(all, this.source, this.tab.id, this.what, "").some((s) => s.id === there.id);
         return [
-          ...(allowed && shown ? [/** @type {Row} */ ({ kind: "space", space: there, folder })] : []),
+          ...(allowed && shown ? [/** @type {Row} */ ({ kind: "space", space: there, folder: home.path })] : []),
           ...choices.filter((s) => s.id !== there.id).map((space) => /** @type {Row} */ ({ kind: "space", space })),
           { kind: "new-space" },
         ];
       }
       return [
-        ...(shown ? [/** @type {Row} */ ({ kind: "new-space", folder })] : []),
+        ...(shown ? [/** @type {Row} */ ({ kind: "new-space", folder: home.path, name: home.name })] : []),
         ...choices.map((space) => /** @type {Row} */ ({ kind: "space", space })),
         ...(shown ? [] : [/** @type {Row} */ ({ kind: "new-space" })]),
       ];
@@ -601,41 +593,25 @@ export default class Move extends View {
       return;
     }
     this.moving = true;
-    this.action = row.kind === "merge" || row.kind === "sort" ? row.kind : "move";
+    this.action = row.kind === "sort" ? "sort" : "move";
     cx.notify();
     if (row.kind === "sort") {
       cx.spawn(async (cx) => {
         try {
-          const { moves, made } = await sortSpaces(cx);
+          const { moves, made, ambiguous, suggestions } = await sortSpaces(cx);
+          const left = [
+            ...(ambiguous ? [`${ambiguous} terminal(s) in a repo several spaces link stayed.`] : []),
+            ...suggestions.map(
+              (s) => `${s.terminals.length} catchall terminals share ${baseName(s.repo)}: \`msc\` a space for them?`,
+            ),
+          ].join(" ");
           notify({
             title: TITLE,
-            body: moves
-              ? `Sorted out spaces: ${moves} move(s), ${made} new space(s).`
-              : "Every tab and pane is already in its space.",
+            body:
+              (moves
+                ? `Sorted out spaces: ${moves} move(s), ${made} new space(s).`
+                : "Every tab and pane is already in its space.") + (left ? ` ${left}` : ""),
             level: moves ? "success" : "info",
-          });
-        } catch (e) {
-          notify({
-            title: TITLE,
-            body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
-            level: "error",
-          });
-        } finally {
-          this.close();
-        }
-      });
-      return;
-    }
-    if (row.kind === "merge") {
-      cx.spawn(async (cx) => {
-        try {
-          const merged = await mergeDuplicates(cx);
-          notify({
-            title: TITLE,
-            body: merged.length
-              ? `Merged duplicate spaces into ${merged.map((n) => `"${n}"`).join(", ")}.`
-              : "No duplicate spaces to merge.",
-            level: merged.length ? "success" : "info",
           });
         } catch (e) {
           notify({
@@ -657,6 +633,16 @@ export default class Move extends View {
         if (name !== null) {
           run("tab.rename", { id: tab, name });
         }
+        const home = this.homes[this.what];
+        const now = spaces().find((s) => s.tabs.some((t) => t.id === tab));
+        if (row.kind === "new-space" && row.name && now) {
+          run("space.rename", { id: now.id, name: row.name });
+        }
+        const intoHome =
+          home &&
+          ((row.kind === "new-space" && row.folder === home.path) ||
+            now?.id === herdrSpaceOf(spaces(), home, this.source.machine ?? null)?.id);
+        await labelSpace(this.terminals(), intoHome ? home.path : null);
         if (this.what === "tab" && this.modPanes) {
           notify({
             title: TITLE,
@@ -694,13 +680,8 @@ export default class Move extends View {
           return r.what === "pane"
             ? ["Current pane", paneName]
             : ["Current tab", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
-        case "merge":
-          return [
-            "Merge duplicate spaces",
-            this.duplicates.map((g) => `${g.into.name} ×${g.from.length + 1}`).join(", "),
-          ];
         case "sort":
-          return ["Sort out spaces", "every tab and pane to its folder's space"];
+          return ["Sort out spaces", "every terminal to its space, by label, else folder"];
         case "shells":
           return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
         case "age": {
@@ -730,7 +711,7 @@ export default class Move extends View {
         case "new-tab":
           return ["New tab", ""];
         default:
-          return r.folder ? [`New space "${baseName(r.folder)}"`, shortPath(r.folder)] : ["New space", ""];
+          return r.folder ? [`New space "${r.name ?? baseName(r.folder)}"`, shortPath(r.folder)] : ["New space", ""];
       }
     };
 
@@ -840,7 +821,7 @@ export default class Move extends View {
       )
       .child(
         this.moving
-          ? div().px(10).text_color(t.dim).child({ move: "Moving…", merge: "Merging…", sort: "Sorting…" }[this.action])
+          ? div().px(10).text_color(t.dim).child({ move: "Moving…", sort: "Sorting…" }[this.action])
           : v_flex()
               .flex_none()
               .children(shown.map((r, i) => row(r, first + i))),
