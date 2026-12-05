@@ -11,6 +11,11 @@ class FakeTracker: Tracker {
   var refuseOnce: TrackerMissingFields?
   var applied: [(key: String, id: String, values: [String: TrackerFieldValue])] = []
   var assigned: [String] = []
+  var taskLinks: [String: [String]] = [:]
+
+  func links(of key: String) throws -> [String] {
+    return taskLinks[key] ?? []
+  }
 
   func task(_ key: String) throws -> TrackerTask {
     guard let task = tasks[key] else {

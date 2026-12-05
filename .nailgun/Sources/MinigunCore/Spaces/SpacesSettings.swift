@@ -17,16 +17,22 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var defaultTracker: String
   /// Repo groups, merged by title across the settings files.
   public var repoGroups: [RepoGroup]
+  /// The hosts, or `<host>/<path prefix>`, whose links in tickets and PRs become the space's contexts, merged across
+  /// the settings files.
+  public var contextSources: [String]
+
+  /// The context sources every space knows.
+  public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
-    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups
+    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources
   }
 
   /// Returns the settings, defaults filling what is not set.
   public init(
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
-    repoGroups: [RepoGroup] = []
+    repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -35,6 +41,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.branchTitleLength = branchTitleLength
     self.defaultTracker = defaultTracker
     self.repoGroups = repoGroups
+    self.contextSources = contextSources
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -47,17 +54,19 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       branches: try container.decodeIfPresent([String: String].self, forKey: .branches) ?? [:],
       branchTitleLength: try container.decodeIfPresent(Int.self, forKey: .branchTitleLength),
       defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
-      repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [])
+      repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [],
+      contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [])
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
-  /// `repoGroups`, merged by title.
+  /// `repoGroups`, merged by title, and `contextSources`, added to the default ones.
   public static func load(
     paths: [String] = [YAMLSettings.publicPath, YAMLSettings.privatePath],
     onError: (String, Error) -> Void = { _, _ in }
   ) -> SpacesSettings {
     var pairs: [(Node, Node)] = []
     var groupLists: [[RepoGroup]] = []
+    var sources = defaultContextSources
     for (path, mapping) in YAMLSettings.mappings(paths: paths, onError: onError) {
       guard let spaces = mapping["spaces"]?.mapping else {
         continue
@@ -71,6 +80,12 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
           }
           continue
         }
+        if key == "contextSources" {
+          for source in value.sequence?.compactMap(\.string) ?? [] where !sources.contains(source) {
+            sources.append(source)
+          }
+          continue
+        }
         pairs.removeAll { $0.0 == key }
         pairs.append((key, value))
       }
@@ -78,6 +93,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     do {
       var settings = try YAMLDecoder().decode(SpacesSettings.self, from: Node.mapping(Node.Mapping(pairs)))
       settings.repoGroups = RepoGroups.merge(groupLists)
+      settings.contextSources = sources
       return settings
     } catch {
       onError("spaces", error)

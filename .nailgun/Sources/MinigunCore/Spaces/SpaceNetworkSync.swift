@@ -6,11 +6,31 @@ public struct PullRequestInfo: Equatable, Sendable {
   /// `open`, `draft`, `merged` or `closed`.
   public var state: String
   public var title: String
+  public var number: Int?
+  /// The head branch, and its commit.
+  public var head: String?
+  public var headSHA: String?
+  /// The base branch.
+  public var base: String?
+  public var author: String?
+  public var body: String?
+  /// The logins of the requested reviewers.
+  public var reviewers: [String]
 
-  public init(url: String, state: String, title: String = "") {
+  public init(
+    url: String, state: String, title: String = "", number: Int? = nil, head: String? = nil, headSHA: String? = nil,
+    base: String? = nil, author: String? = nil, body: String? = nil, reviewers: [String] = []
+  ) {
     self.url = url
     self.state = state
     self.title = title
+    self.number = number
+    self.head = head
+    self.headSHA = headSHA
+    self.base = base
+    self.author = author
+    self.body = body
+    self.reviewers = reviewers
   }
 }
 
@@ -37,11 +57,27 @@ public struct GitHubPullRequests: PullRequestSource {
     var state: String?
     var draft: Bool?
     var mergedAt: String?
+    var number: Int?
+    var body: String?
+    var head: Ref?
+    var base: Ref?
+    var user: User?
+    var requestedReviewers: [User]?
+
+    struct Ref: Decodable {
+      var ref: String
+      var sha: String?
+    }
+
+    struct User: Decodable {
+      var login: String
+    }
 
     enum CodingKeys: String, CodingKey {
       case htmlURL = "html_url"
-      case title, state, draft
+      case title, state, draft, number, body, head, base, user
       case mergedAt = "merged_at"
+      case requestedReviewers = "requested_reviewers"
     }
 
     var info: PullRequestInfo {
@@ -55,7 +91,9 @@ public struct GitHubPullRequests: PullRequestSource {
       } else {
         state = "open"
       }
-      return PullRequestInfo(url: htmlURL, state: state, title: title ?? "")
+      return PullRequestInfo(
+        url: htmlURL, state: state, title: title ?? "", number: number, head: head?.ref, headSHA: head?.sha,
+        base: base?.ref, author: user?.login, body: body, reviewers: requestedReviewers?.map(\.login) ?? [])
     }
   }
 
@@ -91,14 +129,18 @@ public struct SpaceNetworkSync {
   public var trackers: Trackers
   public var pullRequests: PullRequestSource?
   public var report: (String) -> Void
+  /// Adds the links of the space's tickets to its contexts; without it, they are not looked for.
+  public var contexts: SpaceContextFinder?
 
   /// Returns the sync; without `pullRequests`, PRs are left as they are.
   public init(
-    settings: SpacesSettings, trackers: Trackers, pullRequests: PullRequestSource?, report: @escaping (String) -> Void
+    settings: SpacesSettings, trackers: Trackers, pullRequests: PullRequestSource?,
+    contexts: SpaceContextFinder? = nil, report: @escaping (String) -> Void
   ) {
     self.settings = settings
     self.trackers = trackers
     self.pullRequests = pullRequests
+    self.contexts = contexts
     self.report = report
   }
 
@@ -119,7 +161,7 @@ public struct SpaceNetworkSync {
     let local = try SpaceSync(settings: settings).syncLocal(space, store: store)
     let prs = fetchPullRequests(of: local)
     let tasks = fetchTasks(of: local, titles: prs.map(\.title))
-    return try SpaceLock.with(space: space.path) {
+    let written = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
       let mergedPRs = Self.merge(prs: current.config.prs, with: prs)
       let mergedTasks = Self.merge(tasks: current.config.tasks, with: tasks, first: local.tickets.first)
@@ -136,6 +178,24 @@ public struct SpaceNetworkSync {
       try SpaceAgentsFile.write(current)
       return current
     }
+    guard let contexts else {
+      return written
+    }
+    return try contexts.record(ticketLinks(of: written), in: written)
+  }
+
+  /// Returns the links of the space's tickets; a ticket its tracker cannot read is reported and skipped.
+  func ticketLinks(of space: Space) -> [FoundLink] {
+    var links: [FoundLink] = []
+    for task in space.config.tasks {
+      do {
+        let urls = try trackers.tracker(task.tracker).links(of: task.key)
+        links += urls.map { FoundLink(url: $0, note: "from \(task.key)") }
+      } catch {
+        report("Could not read the links of \(task.key): \(error)")
+      }
+    }
+    return links
   }
 
   /// Returns the space's PRs with their fresh state, then the PRs of its worktrees' branches not listed yet.
