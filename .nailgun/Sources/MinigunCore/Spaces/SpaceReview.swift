@@ -99,6 +99,38 @@ public struct SpaceReview {
     return populate ? try self.populate(space, pr: pr, reference: reference, worktree: worktree) : space
   }
 
+  /// Checks the PR at `url` out as a worktree of `space` on its head branch (detached when that branch is checked out
+  /// elsewhere and that is what was picked), and adds the PR to its `prs`. Returns the worktree, nil when aborted.
+  public func checkOut(url: String, into space: Space) throws -> String? {
+    guard let reference = Self.reference(url) else {
+      throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
+    }
+    let pr = try pullRequests.pullRequest(url: url)
+    guard let target = GitClone.target(reference.name, defaultOrg: nil) else {
+      throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
+    }
+    let cloned = GitClone.clone([target], checkouts: actions.settings.checkouts)
+    guard let checkout = cloned.folders[target.path] else {
+      throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
+    }
+    try fetch(reference, base: pr.base, in: checkout)
+    guard let mode = try worktreeMode(head: pr.head, in: checkout) else {
+      return nil
+    }
+    var worktree = space.path + "/" + Slug.make(reference.repo)
+    if FileManager.default.fileExists(atPath: worktree) {
+      worktree += "-pr-\(reference.number)"
+    }
+    guard !FileManager.default.fileExists(atPath: worktree) else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(worktree)) already exists")
+    }
+    try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
+    let updated = try actions.addPullRequest(url, state: pr.state, to: space)
+    _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(updated, store: actions.store)
+    actions.report("Checked \(reference.name)#\(reference.number) out in \(Paths.abbreviate(worktree))")
+    return worktree
+  }
+
   /// Fills the review space of the PR at `url` from the PR, see `create`. Returns the space.
   public func populate(url: String) throws -> Space {
     guard let reference = Self.reference(url), let space = existing(reference) else {

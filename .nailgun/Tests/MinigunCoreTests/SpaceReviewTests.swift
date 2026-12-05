@@ -116,6 +116,19 @@ private struct ReviewRepo {
     #expect(try reviewer.create(url: review.url, date: date)?.path == first.path)
   }
 
+  @Test func checksAPROutAsAWorktreeOfASpace() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "my thing", date: date, repos: [])
+    let worktree = try SpaceReview(actions: actions, pullRequests: source).checkOut(url: review.url, into: space)
+    #expect(worktree == space.path + "/api")
+    #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
+    let updated = actions.store.load(space.path)
+    #expect(updated.config.prs == [SpacePullRequest(url: review.url, state: "open")])
+    #expect(updated.config.repos.map(\.path) == ["api"])
+  }
+
   @Test func findsTheReviewSpaceOfAPRInAStore() throws {
     let review = try ReviewRepo()
     let source = FakePullRequests(byURL: [review.url: review.info()])
