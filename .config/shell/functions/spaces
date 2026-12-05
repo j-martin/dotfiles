@@ -24,3 +24,59 @@ _space_create() {
   space="$(_space create "$@")" || return
   cd "${space}" || return
 }
+
+# Starts an agent at the root of a space (`msg [claude|copilot|local] [prompt]`): the current space, else the one
+# picked. The space's AGENTS.md is regenerated first, and its symlinked repos and context folders are added with
+# --add-dir. The agent is the argument, else `$AGENT`, else picked; inside Herdr, it starts in this pane or a new tab.
+_space_agent() {
+  local tool=''
+  case "${1:-}" in
+    claude | copilot | local)
+      tool="$1"
+      shift
+      ;;
+  esac
+  if [[ -z "${tool}" ]] && [[ -n "${AGENT:-}" ]]; then
+    tool="${AGENT}"
+  fi
+  if [[ -z "${tool}" ]]; then
+    tool="$(printf '%s\n' Claude Copilot | __fzf --height 4 --reverse --prompt 'Agent> ')" || return 1
+    tool="$(printf '%s' "${tool}" | tr '[:upper:]' '[:lower:]')"
+  fi
+  local placement='here'
+  if _herdr_in_app; then
+    placement="$(printf '%s\n' 'This pane' 'New tab' | __fzf --height 4 --reverse --prompt 'Where> ')" || return 1
+  fi
+  __space_agent_start "${tool}" "${placement}" "$@"
+}
+
+# Starts `tool` at the current space's root with its context: `placement` is `This pane` (cd there), `New tab` or
+# `default` (`_agent_run`'s choice).
+__space_agent_start() {
+  local tool="$1"
+  local placement="$2"
+  shift 2
+  local lines=()
+  local line
+  while IFS= read -r line; do
+    lines+=("${line}")
+  done < <(_space agent)
+  if [[ "${#lines[@]}" -eq 0 ]]; then
+    return 1
+  fi
+  local root="${lines[0]}"
+  local args=()
+  local dir
+  for dir in "${lines[@]:1}"; do
+    args+=(--add-dir "${dir}")
+  done
+  if [[ "${tool}" == 'claude' ]]; then
+    __agent_claude_trust_dirs "${root}" "${lines[@]:1}"
+  fi
+  if [[ "${placement}" == 'This pane' ]] || [[ "${placement}" == 'here' ]]; then
+    cd "${root}" || return 1
+    __AGENT_RUN_HERE=1 _agent_run "${tool}" "$@" "${args[@]}"
+    return
+  fi
+  (cd "${root}" && _agent_run "${tool}" "$@" "${args[@]}")
+}
