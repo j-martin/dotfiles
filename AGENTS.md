@@ -186,9 +186,6 @@ When multiple valid approaches exist, choose based on:
 - When I tell you to commit, do not prompt me for any confirmation while you create the commit. Do not push automatically.
 - Before starting a new branch make sure to base it off origin/HEAD and `git fetch origin` first.
 
-## Git Worktree
-
-- Create git worktrees under `~/src/worktrees/<repo>-<branch-or-ticket>`
 
 ## GitHub
 
@@ -200,6 +197,30 @@ When multiple valid approaches exist, choose based on:
     <summary>$AGENT_NAME</summary>
     $AI_SLOP
   </details>
+
+# Spaces
+
+Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs. `nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands; below, `space` is either.
+
+- What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space holds, `dotfiles` standing for `~`), and review spaces `<date>-review-<repo>-<number>-<title>` for a PR to review. It holds:
+  - Worktrees, one branch each, and symlinks to the user's main checkouts.
+  - `space.yaml`: `name`, `root`, `branch` (template), `groups`, `tasks` (tickets), `repos`, `prs`, `contexts` and `contexts_ignored`.
+  - `NOTES.md`: the user's notes for the space, which you may read and edit.
+  - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md` instead.
+- Where you are: `space which .` (`--json` for the whole space), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
+- Worktrees:
+  - Create them in the space (`space add --repo <org/repo>`, or `gnc` from a space worktree), never anywhere else.
+  - Never check out another branch in a space worktree: a new branch gets its own worktree.
+  - Symlinked repos are the user's main checkout: never switch their branch.
+- Branches: named by the branch template (default `{type}/{ticket}/{title}`; the space's `branch`, else the `spaces.branches` setting for the repo or its org), based on `origin/HEAD` after `git fetch origin`. `space branch "<commit title>"` prints the name.
+- Tasks: Jira by default. Move a ticket with `space transition` (it asks for the fields the transition needs), and only when asked to.
+- PRs: create them with the usual `gh pr create` flow, which appends them to `space.yaml` `prs`. `space sync` refreshes the tasks, PRs and contexts.
+- Contexts:
+  - `contexts/` holds symlinks: search through them and the symlinked repos with `rg --follow`.
+  - URLs: read them through the matching MCP (Slack, Granola, Atlassian, ...), and ask for it when it is unavailable.
+- Sub-agents: at a space root, plan the work across the repos, then start a sub-agent per repo to change (or per independent part) from that repo's folder, as the Herdr section says. Each carries the space's `jm.space` label. Do a small change in a single repo yourself, then reconcile the results across repos (shared contracts, versions, PR order).
+- Commands: `space create` (`msc`), `add` (`msa`), `list` (`msl`), `which`, `sync` (`msy`), `agent` (`msg` starts an agent at the root), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `swap` (`mss`), `rm` (`msr`), `restore`, `review`, `plan`. See `space help`.
+- Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process updates it in the same commit.
 
 # Shell (bash, zsh, etc.)
 
