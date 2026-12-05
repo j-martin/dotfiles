@@ -7,10 +7,13 @@
 // follows the branch while its repo has uncommitted changes, then the exit code of the shell's last command, green when
 // 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label; a click on it copies
 // that command, from its `jm.last-command` label.
+// The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
+// in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { agents, exec, hc, openOverlay, focused, machines, panes, props, run, spaces, theme, home, layout, nextCommand, notify, shared, setShared } from "herdr";
+import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -149,6 +152,28 @@ function folder(cwd) {
   return cwd === h ? "~" : cwd.startsWith(h + "/") ? "~" + cwd.slice(h.length) : cwd;
 }
 
+/**
+ * Records in the history that the pane has the focus now, unless it's already the last focused.
+ * @param {string} pane
+ */
+function recordFocusOf(pane) {
+  const history = shared(HISTORY);
+  if (focused()?.pane !== pane || lastFocused(history) === pane) return;
+  setShared(HISTORY, recordFocus(history, pane, Date.now()));
+}
+
+/**
+ * Records in the history that the pane's shell ran the command, unless it's already its last one.
+ * @param {string | undefined} pane
+ * @param {string} command
+ */
+function recordCommandOf(pane, command) {
+  if (!pane) return;
+  const history = shared(HISTORY) ?? {};
+  const next = recordCommand(history, pane, command);
+  if (next !== history) setShared(HISTORY, next);
+}
+
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
@@ -239,6 +264,9 @@ export default class Pane extends View {
         // No exit code shown then.
       }
       this.reading = false;
+      if (command && command !== this.lastCommand) {
+        recordCommandOf(this.me()?.pane, command);
+      }
       if (exit !== this.exit || command !== this.lastCommand) {
         this.exit = exit;
         this.lastCommand = command;
@@ -476,6 +504,7 @@ export default class Pane extends View {
     const about = summary(p, name);
     publishSummaries();
     syncFrame();
+    recordFocusOf(p.pane);
     const pic = icon(p.program, 16, t.dim);
     const st = p.status;
     const pane = p.pane;
