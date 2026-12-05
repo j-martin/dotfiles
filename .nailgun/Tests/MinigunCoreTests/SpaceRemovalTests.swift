@@ -101,4 +101,16 @@ final class FakeTerminals: SpaceTerminals {
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/docs").hasSuffix("org/docs"))
     #expect(restored.config.repos.count == 2)
   }
+
+  @Test func createOffersToRestoreAnArchivedSpaceOfTheTicket() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let actions = workspace.actions(ScriptedPrompter())
+    try SpaceRemoval(actions: actions, terminals: FakeTerminals()).remove(space)
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let restored = try workspace.actions(prompter).create(typed: "PLT-1 again", date: date, repos: [])
+    #expect(restored.path == space.path)
+    #expect(prompter.asked == ["PLT-1 already has a space"])
+  }
 }
