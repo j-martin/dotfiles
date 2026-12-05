@@ -53,7 +53,7 @@ Decisions from the clarification session (2026-12-05).
 - A Herdr space belongs to a space by its `folder` (the space root, or `root:`), set when it is created. Renaming it in Herdr writes the new name back to `space.yaml` `name`. Two Herdr spaces on the same space folder are merged by `jm-move`.
 - The catch-all space is the undated `~/src/spaces/catchall`: `jm-move`'s stray terminals go there.
 - Scratch spaces are `<date>-scratch-<title>` (see Scratch spaces).
-- `space.yaml` keys: `name`, `root`, `branch`, `tasks`, `contexts`, `contexts_ignored`, `repos`, `prs`, all optional. The ticket in the folder name is the implicit first task.
+- `space.yaml` keys: `name`, `root`, `branch`, `groups`, `tasks`, `contexts`, `contexts_ignored`, `repos`, `prs`, all optional. The ticket in the folder name is the implicit first task.
 
 ### Worktree === branch
 
@@ -71,7 +71,7 @@ Decisions from the clarification session (2026-12-05).
 
 | Alias | Command | Does |
 |-------|---------|------|
-| `msc <name\|ticket>` | `space create` | When a space for the ticket already exists (on any machine, or archived), asks: open it, restore it, or create a new one anyway. Otherwise makes the folder and a templated `space.yaml`, then a multiselect of the repos under `~/src/<forge>/…` to add as worktrees. With a ticket, fetches its title from its tracker and kebab-cases it, editable before creating. On macOS it then creates the Herdr space at the space root with a shell and focuses it. |
+| `msc <name\|ticket>` | `space create` | When a space for the ticket already exists (on any machine, or archived), asks: open it, restore it, or create a new one anyway. Otherwise makes the folder and a templated `space.yaml`, then the repo picker (see Repo groups and picker) to add them as worktrees (or symlinks, per group default). With a ticket, fetches its title from its tracker and kebab-cases it, editable before creating. On macOS it then creates the Herdr space at the space root with a shell and focuses it. |
 | `msa` | `space add` | Adds repos (worktrees) to the current space. |
 | `msm` | `space move` | Moves repos of the space to another space or a new one (see Move). |
 | `mss` | `space swap` | Picks a repo of the space and swaps it between worktree and symlink. |
@@ -85,6 +85,31 @@ Decisions from the clarification session (2026-12-05).
 | `space restore` | `space restore` | Moves an archived space back, recreating its worktrees from the kept branches and its symlinks from `repos`. |
 | `mso` | `space open` | Opens/focuses the Herdr space of a space (macOS / `herdr-app` only). |
 | `msr` | `space rm` | Lists the terminals still running in the space (agents with their state), refuses while one is working or blocked unless confirmed, then kills and removes them (`hc kill`, `hc rm`). Removes clean worktrees (asks about dirty ones) and symlinks, always keeping their local branches, closes the Herdr space, offers Done for its tickets, then archives the folder (`space.yaml`, `AGENTS.md`, `NOTES.md`) to `~/src/spaces/.archive/`. `which`, `plan` and the pickers skip `.archive`; the scheduled job prunes archives older than `spaces.archiveDays` (setting). |
+
+### Repo groups and picker
+
+- Pre-defined repo groups for kinds of tasks, e.g. `Infrastructure` with the five repos that kind of task always needs:
+
+  ```yaml
+  spaces:
+    repoGroups:
+      - title: Infrastructure
+        repos:
+          - org/infra
+          - org/actions
+          - repo: org/shared-lib
+            kind: symlink # default kind for this repo in this group (else worktree)
+        groups: [Platform base] # groups can include other groups
+  ```
+
+  - In `~/.private/nailgun.yaml` (work groups, since work repo names are private) and `nailgun.yaml` (public ones, e.g. dotfiles), merged by title. `minigun` on the box reads the same keys.
+- Repo picker (`msc`, `msa`, review/`msm` when adding repos), two steps:
+  1. Pick groups (`Infrastructure (5)`), or none to go straight to individual repos.
+  2. One multiselect: the repos of the picked groups first, marked and deduplicated, showing their group, then the full list of repos (checked out first, then every GitHub repo you have access to), so you can unmark what the task doesn't need and mark others.
+- The full list comes from nailgun's existing GitHub repo sync (see GitHub), extended with the user's own and collaborator repos, cached in `~/.local/share/nailgun/github-repos.json` (and its equivalent on the box) and refreshed by the scheduled job. The shell's `_github_repos` (first 200 only) goes away in favor of it.
+- A picked repo that isn't cloned is cloned first, in parallel, into `~/src/<forge>/<org>/<repo>`: port `_git_clone` (what `gco` uses) to NailgunCore so `nailgun` and `minigun` share it, and have the shell function call it.
+- After picking, offer to save the final selection as a new group (written to the private config).
+- The picked group is recorded in `space.yaml` (`groups: [Infrastructure]`), so `msa` offers that group's remaining repos first.
 
 ### Move
 
@@ -104,7 +129,7 @@ Decisions from the clarification session (2026-12-05).
 ### `jm-move`
 
 - Hybrid: `minigun space` owns the rules, `jm-tidy` carries out the moves (only a Herdr mod can park and keep terminals).
-  - Membership: terminals started by space commands (`msc`, `msg`, `hrun`, nailgun, ...) get an `hc` label `space=<space path>`, which wins. Only unlabeled terminals fall back to their cwd, so a shell that `cd`s into another space's repo stays in its space.
+  - Membership: terminals started by space commands (`msc`, `msg`, `hrun`, nailgun, ...) get an `hc` label `jm.space=<space path>` (a key distinct from Herdr's own `herdr.space`/`herdr.tab` labels, which parking drops), which wins. Only unlabeled terminals fall back to their cwd, so a shell that `cd`s into another space's repo stays in its space.
   - When a labeled terminal's cwd is outside its space, `jm-pane` gives the pane a slightly off background (a dark, orange-ish black) to flag it.
   - `minigun space which <path>` prints the space holding a path, by logical path (not `realpath`, so symlinked repos still match). A repo symlinked into several spaces is ambiguous: it prints them all.
   - `minigun space plan --json` reads `herdr-app ls` (and the terminals' cwds) and prints the moves: terminal → space, stray terminals → the catch-all space, ambiguous ones flagged so jm-tidy asks or leaves them. On macOS jm-tidy runs it through `nailgun space plan` (same arguments).
@@ -149,7 +174,7 @@ prs:
 
 - Worktrees and branches: lists the space's folders into `repos` (kind, branch, ticket from the branch), adding new ones and dropping those gone.
 - Tasks: adds the tickets found in branches and PRs that are missing from `tasks`, and refreshes each task's `title` and `status` from its tracker. The folder's ticket stays first. An epic's children are added only when picked (see Worktree === branch).
-- PRs: appends the PRs of the space's branches, and refreshes every entry's `state`.
+- PRs: appends the PRs of the space's branches, and refreshes every entry's `state` (through `GitHubAPI`, see GitHub).
 - Contexts: syncs the `contexts/` symlinks.
 - Regenerates `<space>/AGENTS.md`.
 - Every writer of `space.yaml` (sync, the PR hook, `msm`, `mst`, ...) takes `<space>/.space.lock` (short timeout) and re-reads the file before writing.
@@ -172,6 +197,18 @@ prs:
 - `msb` lists the ticket and the space's PRs; the generated `AGENTS.md` lists the PRs with their state.
 - No Jira linking here: the existing Jira/GitHub integration links PRs from the ticket key, which the branches carry as long as the branch template has `{ticket}`.
 
+### GitHub
+
+Nailgun already syncs GitHub metadata; the spaces reuse that code instead of new `gh`/API calls:
+
+- `GitHubAPI` (NailgunCore): REST pagination (`pages`, `items`) and GraphQL (`graphql`) for every GitHub read (PR state and CI, PRs of a branch, linked/stacked PRs, review requests, repo lists).
+- `GitHubClient` (token from `GH_TOKEN`/`GITHUB_TOKEN`, else `gh`'s keychain entry, else its `hosts.yml`) moves to MinigunCore so `minigun` uses it on the box, where `hosts.yml` or the env var apply.
+- `GitHubSource` / `GitHubRepos` (the snippet generator's org repos, archived skipped, fetched concurrently): the source of the repo picker's full list, extended with `user/repos` (own and collaborator repos).
+- `ClipboardEnricher` / `ClipPullRequest` (PR title, state, author for clips): shared with sync's PR refresh, the review space's population and `msb`'s PR rows.
+- `GitHubReviews` / `GitHubReviewsSync` (review requests into Reminders): the review-request notifications, the hyper + shift + x picker and the reminders' space path line build on it.
+- `PullRequestCheckout` (clone folder, `gco` argv): reused for review spaces and the PR clip's ⌘G.
+- `gh` stays only where it does more than read: `gh pr create` (the PR hook) and `gh pr checkout`.
+
 ### Task trackers
 
 - Tasks are generic: only Jira is implemented now, but GitHub issues, Linear, etc. must fit without changing the space model.
@@ -190,7 +227,7 @@ prs:
 Jira is the first `Tracker`.
 
 - Ticket choice (transition and browse): in a worktree, the ticket in its branch; otherwise a picker over the space's `tasks`, with the folder's ticket preselected (it selects itself when there's only one).
-- `mst` (`space transition [state]`): picks from every transition Jira offers the ticket right now (the argument filters them). Before transitioning, reads the transition screen's required fields (`expand=transitions.fields`) and prompts for each: fzf for fields with allowed values (resolution, components, users, ...), a text prompt or `$EDITOR` for text. Then it sends them with the transition. When Jira still refuses because of a field its API didn't report (e.g. a workflow validator), it asks for the field named in the error and retries once, else shows the error.
+- `mst` (`space transition [state]`): picks from every transition Jira offers the ticket right now (the argument filters them). Before transitioning, reads the transition screen's required fields (`expand=transitions.fields`) and prompts for each (through `Prompter`): a picker for fields with allowed values (resolution, components, users, ...), a text prompt or `$EDITOR` for text. Then it sends them with the transition. When Jira still refuses because of a field its API didn't report (e.g. a workflow validator), it asks for the field named in the error and retries once, else shows the error.
 - `msb` (`space browse`): picks between the ticket and the space's PRs (the branch's first), then opens it (`open` on macOS, `xdg-open` on Linux).
 - Automatic transitions:
   - `msc`/`msa` move the ticket to In Progress when they create a worktree branch for it and it is still To Do (same required-field prompts). They assign it to you when it is unassigned, and ask when someone else has it.
@@ -220,10 +257,11 @@ Jira is the first `Tracker`.
 ### Agents
 
 - `msg` (`space agent`) starts an agent in a space:
-  - Space: the one containing the cwd, else an fzf picker over `~/src/spaces`, most recent first.
+  - Space: the one containing the cwd, else a picker over `~/src/spaces`, most recent first.
   - Agent: the argument, else `$AGENT`, else a claude/copilot picker (like `hrun`).
   - Placement: asks each time between this pane (`cd` to the space root) and a new tab in the space's Herdr space with a `$SHELL` pane below. On Linux (no `herdr-app`), the new-tab choice is `hc run --bg`.
   - Context: it regenerates `<space>/AGENTS.md` just before starting (repos with their branches or symlink targets, tasks, PRs, the `contexts/` links, and a pointer to the space's `NOTES.md`, where your own notes for the space go: not copied in, so the agent always reads, and can edit, the live file), with `CLAUDE.md` a symlink to it (Claude Code reads only `CLAUDE.md`). It also passes `--add-dir` for each symlink target and context folder, since agents' permissions follow real paths. `AGENTS.md` tells agents that `contexts/` and symlinked repos are symlinks, so searches must follow them (e.g. `rg --follow`).
+  - The generated `AGENTS.md` makes the agent at the space root a coordinator: it plans the work across the space's repos, then starts a sub-agent per repo it needs to change (more than one per repo when the work splits into independent parts), each started in that repo's folder so it reads the repo's own `AGENTS.md`/`CLAUDE.md`, with a brief naming the repo, the task and what it must not touch. Sub-agents are Herdr terminals as the Herdr section of `~/AGENTS.md` says (`hc run --bg --name <repo>-<part> …` from the repo folder, `hc wait --children`, `hc read`), carrying the space's `jm.space` label. The root agent does a small change in a single repo itself rather than spawning, and reviews and reconciles the sub-agents' results across repos (shared contracts, versions, PR order) before reporting.
   - `msg` is a shell function around `minigun space agent`: a binary can't `cd` its parent shell for the "this pane" choice.
 - Agents launched in a space through `hrun`/nailgun also start at the space root by default; picking a single repo stays possible.
 
@@ -268,14 +306,14 @@ Jira is the first `Tracker`.
 
 ### Code layout
 
-- Space logic in `NailgunCore` (Foundation only, no macOS frameworks today), with Swift Testing tests.
-- A new `minigun` SwiftPM executable on top of `NailgunCore`, buildable on Linux. `nailgun space …` and `minigun space …` share one command table, so arguments and flags are identical.
+- Space logic in `MinigunCore` (Foundation and Yams only; `NailgunCore` needs CoreGraphics and re-exports it), with Swift Testing tests.
+- A new `minigun` SwiftPM executable on top of `MinigunCore`, buildable on Linux (`Package.swift` declares only the `minigun` targets there). `nailgun space …` and `minigun space …` share one command table, so arguments and flags are identical.
 - Linux: the main use is a Linux box reached from the Mac, added as an `hc` machine (`hc machine add`) of the Mac's `herdr-app`, so its spaces, tabs and agents show in the Mac's window. Plain `ssh` into the box with `hc` only is the fallback, and works with the same `minigun`. No Herdr TUI support (`herdr workspace …`): the user runs `herdr-app` + `hc`, which have no `pane move`, hence jm-tidy's park/keep.
 
 ### Machines
 
 - Each machine has its own `~/src/spaces` and `catchall`. `space which` and `space plan` only match spaces on the terminal's machine (terminals can't move between machines).
-- Space commands for a space on the box run `minigun space …` on the box: the interactive ones in a new Herdr tab of that space (CLI picker in the terminal), the others with `hc exec --on <machine>`. This covers hyper + x, the menu bar and the clipboard actions on the Mac.
+- Space commands for a space on the box run `minigun space …` on the box with `hc exec --on <machine>`, their prompts answered by nailgun's picker (see Prompts and menu bar). This covers hyper + x, the menu bar and the clipboard actions on the Mac.
 - `msl` and hyper + x on the Mac list every machine's spaces, grouped by machine; `msc` from the Mac asks which machine when more than one is known.
 - The Herdr space of a box space is created with `space.new {machine, folder}`.
 - `msb` for a space on the box opens the URL on the Mac (through nailgun); in a plain ssh shell it prints the URL, which Herdr makes cmd-clickable.
@@ -292,7 +330,11 @@ Jira is the first `Tracker`.
 ### Prompts and menu bar
 
 - CLI prompts (pickers, multiselect, preselect, select-one) use a Swift TUI library for drawing and keys only, instead of `fzf`, fed by the shared matcher. It must build on Linux and accept a custom matcher; pick it at implementation and add it to `Package.swift`.
-- Nailgun's menu bar gets a Spaces menu with every `space` command; there the prompts use nailgun's native `Picker`.
+- Prompts follow where the command was triggered: from a terminal, the CLI picker; from the UI (hyper + x, the menu bar, the clipboard picker, notifications), nailgun's native `Picker` (and its text/confirm dialogs).
+  - Prompts go through one `Prompter` protocol in NailgunCore (pick, multiselect, text, confirm), with a terminal implementation and a nailgun UI one, so commands never know which.
+  - For a space on the box, `minigun space … --prompts json` sends each prompt as a JSON line and reads the answer from stdin; nailgun runs it through `hc exec -i --on <machine>` and answers with its native picker. Locally, nailgun calls the shared code directly.
+  - Add the rule to the Nailgun section of `~/.config/AGENTS.md` (also `~/.nailgun/AGENTS.md`, a symlink to it): a command's prompts use nailgun's picker when triggered from the UI and the terminal picker when run in a terminal, through `Prompter`; never `fzf` or a terminal prompt from the UI.
+- Nailgun's menu bar gets a Spaces menu with every `space` command.
 - A nailgun hotkey, hyper + x (`hotkeys.yaml`), opens a context-aware picker of space commands for the space of the focused window (Herdr pane, editor, Finder): add, move, swap, agent, transition, browse, sync, rm; plus create, list and open when the window is in no space.
 - Clipboard picker:
   - URL clip (Slack, Granola, Confluence, ...): ⌘A adds it to a space's `contexts`.
@@ -308,47 +350,67 @@ Jira is the first `Tracker`.
 
 ### Porting existing space handling
 
-Everything that picks a space by repo root today moves to `space which` / the space root.
+Everything that picks a space by repo root today moves to `space which` / the space root. Every existing `hc`/`herdr-app` function and mod assumes one repo per space and a git repo at the terminal's folder; at a space root (not a repo) they must work across the space's repos.
+
+- Real paths: editors show a symlinked repo's files under the real path (`~/src/github.com/org/infra/…`), outside the space root. `space which` and nailgun map a real path to `<space>/<link>/…` through the space's symlinks, so `@file` references stay relative (`@infra/x.go`) and the space's agents count as related (`HerdrFinder.relates`/`reference`, `sendFileReference`, `focusSource`, the new-agent prompt). When several spaces link the repo, the shown space wins, else ask.
+- A repo in no space (`hrun`, nailgun's new agent, `gco`, the PR checkout): ask whether to add it to a space (existing, or `msc`) or run in `catchall`; no more per-repo Herdr spaces.
 
 - Herdr mods:
   - `jm-menu`: replace the space menu's New/Open/Remove worktree (Herdr's built-in `worktree` dialog) with Add repo, Swap worktree/symlink, Start agent, Remove space, each running `nailgun space …`.
+  - `jm-changes` / `jm-files`: for a pane at a space root, a section per repo of the space (worktrees and symlinks) with its branch and changes; files show the space root's tree with repos as folders. Inside a repo, as today.
+  - `jm-pane` header: for a pane at a space root, a space summary (ticket, repo count, total uncommitted changes, e.g. `PLT-1234 · 3 repos · 5 changed`); inside a repo, its branch and changes as today.
   - `jm-spaces` (sidebar): drop grouping worktree spaces under their checkout and the repo/branch after the name; show the space's ticket/repos instead.
   - `keys.json`: `cmd-n` (`space.new`) → `space create`.
 - Nailgun:
-  - `HerdrFinder.findSpace` / `findRelated`: match a path to its space via the shared space logic. Users: `focusSource`, the new-agent prompt (`prepare`/`startAgent`, which makes a new space at the repo root when none matches → start at the space root, else catch-all), the clipboard PR checkout (`Daemon.checkOut`), Jobs (`openInHerdr`).
+  - `HerdrFinder.findSpace` / `findRelated`: match a path to its space via the shared space logic. Users: `focusSource`, the new-agent prompt (`prepare`/`startAgent`, which makes a new space at the repo root when none matches → start at the space root; a repo in no space asks: add it to a space or run in `catchall`), the clipboard PR checkout (`Daemon.checkOut`), Jobs (`openInHerdr`).
   - `startScratchAgent` / `ScratchAgent` (clipboard ⌘N, `atmp --edit` in a new space at `~`) → a new scratch space (see Scratch spaces).
 - Shell:
   - `_herdr_space_for_folder` / `_herdr_space_containing` (bounded by the repo root) → `minigun space which`.
-  - `hrun` / `__herdr_pick_repo` (one repo, `worktrees/` filtered in) and `__agent_herdr_new_tab` → space-aware, agents at the space root (see `msg`).
-  - Git worktree commands point at spaces: `gw` (`_git_new_worktree`, detached in `~/src/worktrees`) adds a worktree of this repo to the current space; `_git_checkout_branch_or_worktree` (`gcof`, PR `gco`) offers the space holding the branch; `gwf`/`gwrm` stay plain git.
+  - `hrun` / `__herdr_pick_repo` (one repo, `worktrees/` filtered in) and `__agent_herdr_new_tab` → space-aware, agents at the space root (see `msg`). Without arguments, `hrun` picks a space (the current one first), then where in it: the root (default) or one of its repos; a last "Other repo…" entry lists `~/src` repos and leads to the add-to-space-or-`catchall` question.
+  - Git worktree commands point at spaces: `gw` (`_git_new_worktree`, detached in `~/src/worktrees`) adds a worktree of this repo to the current space; `_git_checkout_branch_or_worktree` (`gcof`, PR `gco`) offers the space holding the branch, and its "remove worktree and check out here" removes the worktree from its space (updating `repos`) instead of closing a per-repo Herdr space; `gwf`/`gwrm` stay plain git.
   - `_agent_sessions` (Claude sessions of a repo, scans `~/src/worktrees/<repo>-*`) → scan the repo's worktrees in `~/src/spaces`.
   - `CDPATH` in `shell/base`: `~/src/worktrees` → `~/src/spaces`.
   - Commit messages (`_jira_current_issue_key_or_assigned`) use the space's ticket when there is one.
+  - `__home_todo_agent` (`hto`'s dotfiles agent, found by its tab name `todo` in `hc ls`): find it by its `dotfiles` space label instead, and start it in the `dotfiles` space (through `da`).
+  - `_herdr_reap_stale` / `__herdr_agent_resume` (resume agents after a macOS re-login): keep each terminal's `jm.space` label, and resume in a new terminal of the right space when the old one is gone.
+  - `__herdr_agent_session` (Copilot/OpenCode sessions found as the newest of their folder): `msm`'s session re-keying covers Copilot and OpenCode too, not only Claude.
+  - `__herdr_label_last_command` / `__herdr_label_exit_code` set `hc` labels on every command: they must leave the `jm.space` label alone.
+  - `_herdr_machine_toggle` (`hdm`): spaces of a removed (hidden) machine are listed as hidden in `msl`/hyper + x, not as unreachable, and skipped by the scheduled sync.
+  - `__AGENT_CLAUDE_ALLOWED_TOOLS` (`_agent_claude_permissions`): allow the read-only space commands (`minigun space which`, `list`, and `nailgun space …` likewise) next to `hc wait/read/ls/get`.
 
 ### `~/AGENTS.md`
 
 `~/AGENTS.md` (also Claude Code's global `~/.claude/CLAUDE.md`, a symlink to it) gets a "Spaces" section describing the whole process for agents, replacing the `## Git Worktree` rule (`~/src/worktrees/<repo>-<branch-or-ticket>`):
 
 - What a space is: `~/src/spaces/<YYYYMMDD>-<name>` (undated exceptions, `catchall`, scratch spaces `<date>-scratch-<title>`, review spaces `<date>-review-<repo>-<number>-…`), one per project/task, holding worktrees and symlinked repos; `space.yaml` and its keys; `NOTES.md` for the user's notes; the generated `AGENTS.md`/`CLAUDE.md` (never edit them by hand, edit `space.yaml`/`NOTES.md`).
-- How to find where you are: `minigun space which .` (`nailgun` on macOS), the `space` `hc` label, the tasks and contexts in the space's `AGENTS.md`.
+- How to find where you are: `minigun space which .` (`nailgun` on macOS), the `jm.space` `hc` label, the tasks and contexts in the space's `AGENTS.md`.
 - Worktrees: one branch per worktree, created in the space (`minigun space add`, or `gnc` from a space worktree), never in `~/src/worktrees`; folder naming; never check out another branch in a space worktree; symlinked repos are the user's main checkout, so don't switch their branch.
 - Branches: the branch template (default `{type}/{ticket}/{title}`, configurable per repo/org/space), based on `origin/HEAD` after `git fetch origin`.
 - Tasks and trackers: Jira by default; `minigun space transition` to move tickets (with required fields); never transition without being asked.
 - PRs: create them through the usual flow so they're appended to `space.yaml` `prs`; `minigun space sync` refreshes tasks, PRs and contexts.
 - Contexts: `contexts/` symlinks (search with `rg --follow`) and URLs to read through the matching MCP (Slack, Granola, Atlassian, ...), asking for it when unavailable.
-- Sub-agents: start them in the space (they inherit its `space` label) as the existing Herdr section says.
+- Sub-agents: at a space root, coordinate and start a sub-agent per repo (or per independent part) in that repo's folder, as the existing Herdr section says, carrying the space's `jm.space` label; do small single-repo changes directly.
 - The command list (`minigun space …` and the `ms*` aliases), and that commands are identical in `nailgun` and `minigun`.
 - Keep it in step with the implementation: every stage that changes the process updates this section in the same commit.
+
+### Many agents per folder
+
+Today one agent per repo folder is assumed; at a space root several agents share a folder.
+
+- Sessions: when an agent's session id is known (Claude through its pid, Copilot/OpenCode through the session file that appears right after it starts), it is stored as an `hc` label (`jm.session=<tool>:<id>`) on the terminal. `__herdr_agent_session`, `herdr-reap`/resume, `msm`'s re-keying and `ars` use the label, and "newest session of the folder" only as a fallback.
+- Names: agent tabs are named from their prompt/brief (sub-agents `<repo>-<part>`), shells from their repo when inside one; `jm-goto` and the nailgun agent pickers show the agent's summary (Herdr's agent description) before the folder.
+- Claude trust: `msc` (and scratch/review spaces) pre-trust the space root and its `--add-dir` folders for Claude (`__agent_claude_trust_dirs`), so a new space doesn't ask.
+- Labels must survive `hc server restart` and park/keep; if they don't, terminals are re-labeled from their cwd on the next `jm-move` plan (verify at implementation).
 
 ### Defaults and edge cases
 
 - Tracker unreachable (offline, auth): `msc <key>` asks for the name instead of the title, and `mst`/sync report the failure without touching `space.yaml`'s task fields.
 - Two `contexts` with the same basename: the second link gets its parent folder's name too (`contexts/projectx-notes`).
-- Terminals started by agents in a space (`hc run --bg` sub-agents) carry their parent's `space` label when `hc` passes labels on; otherwise they fall back to their cwd like any unlabeled terminal.
+- Terminals started by agents in a space (`hc run --bg` sub-agents) carry their parent's `jm.space` label when `hc` passes labels on; otherwise they fall back to their cwd like any unlabeled terminal.
 - `msc`'s check for an existing space covers this machine; from the Mac it also covers the machines' spaces (through `hc exec --on`). A box can't see the Mac's spaces.
 - Version skew: nailgun on the Mac runs `minigun` on the box, so `minigun --version` is checked first; when it's older than the Mac's, nailgun warns and offers to run `mise run minigun:install` there.
 - Unreachable machines are skipped (by the scheduled sync, `msl`, hyper + x), shown as unreachable rather than waiting for ssh to time out.
-- `jm-pane`'s off background compares the terminal's `space` label with its cwd in the mod itself (no `minigun` call per pane).
+- `jm-pane`'s off background compares the terminal's `jm.space` label with its cwd in the mod itself (no `minigun` call per pane).
 - `git fetch` runs in parallel across the repos picked by `msc`/`msa`.
 - Tests: Swift Testing for the space model, template parsing, `which`/`plan` and `space.yaml` text edits, with temporary git repos for worktree/swap/move; Herdr, `hc`, GitHub and trackers behind protocols with fakes.
 
