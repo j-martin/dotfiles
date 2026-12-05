@@ -313,6 +313,22 @@ public struct JiraClient {
     return try request("GET", "/rest/api/3/issue/\(key)?fields=summary,status,assignee,issuetype", as: JiraIssue.self)
   }
 
+  /// Returns the URLs in the issue's description (raw, without deduplication) and its remote links.
+  public func links(of key: String) throws -> [String] {
+    try Self.validate(key)
+    let description = String(
+      decoding: try send(method: "GET", path: "/rest/api/3/issue/\(key)?fields=description", body: nil), as: UTF8.self)
+    let remote = try request("GET", "/rest/api/3/issue/\(key)/remotelink", as: [RemoteLink].self)
+    return ContextLinks.urls(in: description) + remote.compactMap(\.object?.url)
+  }
+
+  private struct RemoteLink: Decodable {
+    struct Object: Decodable {
+      var url: String?
+    }
+    var object: Object?
+  }
+
   /// Returns the children of the issue `key`, e.g. an epic's issues.
   public func children(of key: String) throws -> [JiraIssue] {
     try Self.validate(key)

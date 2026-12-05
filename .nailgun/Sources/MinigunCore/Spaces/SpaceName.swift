@@ -66,6 +66,19 @@ public enum SpaceName {
     return String(text[range])
   }
 
+  /// Returns every issue key in `text`, each once, in order.
+  public static func tickets(in text: String) -> [String] {
+    var keys: [String] = []
+    var rest = Substring(text)
+    while let key = ticket(in: String(rest)), let range = rest.range(of: key) {
+      if !keys.contains(key) {
+        keys.append(key)
+      }
+      rest = rest[range.upperBound...]
+    }
+    return keys
+  }
+
   /// Returns the name of a new space from what was typed and the ticket's title when known: an issue key at the start
   /// is kept as is, followed by the slug of the rest, else of `title`, e.g. `PLT-1234` and `Fix the login` →
   /// `PLT-1234-fix-the-login`; anything else is slugged, e.g. `My thing` → `my-thing`.

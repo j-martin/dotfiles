@@ -93,7 +93,7 @@ public enum SpaceCLI {
         let synced =
           parsed.flag("local")
           ? try SpaceSync(settings: settings).syncLocal(space, store: store)
-          : try networkSync(settings: settings).sync(space, store: store)
+          : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
         print(synced.path)
         return 0
       case "context":
@@ -395,13 +395,15 @@ public enum SpaceCLI {
   }
 
   /// Returns the network sync of this machine: the trackers, and the PRs through GitHub when a token is found.
-  private static func networkSync(settings: SpacesSettings) -> SpaceNetworkSync {
+  private static func networkSync(settings: SpacesSettings, prompter: Prompter) -> SpaceNetworkSync {
     let pullRequests = (try? GitHubClient.api()).map { GitHubPullRequests(api: $0) }
     if pullRequests == nil {
       printError("No GitHub token: the PRs are left as they are")
     }
     return SpaceNetworkSync(
       settings: settings, trackers: Trackers.live(defaultName: settings.defaultTracker), pullRequests: pullRequests,
+      contexts: SpaceContextFinder(
+        actions: SpaceActions(settings: settings, prompter: prompter, report: printError), interactive: true),
       report: printError)
   }
 

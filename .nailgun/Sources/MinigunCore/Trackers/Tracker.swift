@@ -111,6 +111,15 @@ public protocol Tracker {
   func assignToMe(_ key: String) throws
   /// Returns the task's URL.
   func url(of key: String) -> String
+  /// Returns the links in the task (its description and attached links), for the space's contexts.
+  func links(of key: String) throws -> [String]
+}
+
+extension Tracker {
+  /// Returns no links, for a tracker that cannot tell.
+  public func links(of key: String) throws -> [String] {
+    return []
+  }
 }
 
 /// The trackers by name, made on first use.
@@ -190,6 +199,10 @@ public final class JiraTracker: Tracker {
     let issue = try client.issue(key)
     let me = issue.assigneeAccountId.isEmpty ? nil : try? myAccountId()
     return task(from: issue, me: me)
+  }
+
+  public func links(of key: String) throws -> [String] {
+    return try client.links(of: key)
   }
 
   public func children(of key: String) throws -> [TrackerTask] {
