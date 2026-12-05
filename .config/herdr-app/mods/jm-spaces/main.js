@@ -1,25 +1,11 @@
-// Workspace spaces: stable colored avatars, worktrees under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
-// its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
-// switch, right-click for its menu, drag to reorder. jm: shows each space's ctrl+N number after its name.
+// Workspace spaces: stable colored avatars, grouped by machine when more than one is known. After a space's name, for
+// one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repo count. Agent state lives
+// in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
+// reorder. jm: shows each space's ctrl+N number after its name.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import {
-  spaces,
-  machines,
-  panes,
-  run,
-  openOverlay,
-  exec,
-  hc,
-  theme,
-  shared,
-  setShared,
-  watchFolder,
-  window,
-  layout,
-} from "herdr";
+import { spaces, machines, run, openOverlay, exec, hc, theme, shared, setShared, window, layout } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -33,36 +19,14 @@ function find(node, id) {
 // The sidebar's rail goes by its width, not a flag: dragging its edge narrows it too.
 const narrow = () => (find(layout(), "sidebar")?.size?.px ?? Infinity) < 160;
 
-// Where a space is now: its first terminal's live folder, else where it was made.
-// `ps`: panes(), read once by the caller (each read copies every pane).
-function place(s, ps) {
-  const tabs = new Set((s.tabs ?? []).map((c) => c.id));
-  return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
-}
-const rowHeight = ({ tree }) => (tree ? 28 : 30);
+const ROW_HEIGHT = 30;
 const RAIL_CELL = 32;
-// A space's name and its git tail never shrink below this, so a short one ("api")
-// stays readable instead of turning into an ellipsis next to a long branch.
+// A space's name and its tail never shrink below this, so a short one ("api")
+// stays readable instead of turning into an ellipsis next to a long tail.
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
-const where = (s, ps) => JSON.stringify([s.machine ?? null, place(s, ps)]);
-const base = (path) => path.replace(/\/+$/, "").split("/").pop();
-// Changes made outside Herdr (an editor's save, a commit in another app): looked
-// for this often, in repos the list shows, while the window is in front.
+// How often a space's ticket and repos are read again.
 const FALLBACK = 60000;
-// Places looked at together (two git runs each). All at once, a few hundred spaces
-// run out of the app's open files (256 when started from the Dock on macOS) or
-// past a machine core's 16 running execs, and those spaces wait for FALLBACK.
-const AT_ONCE = 6;
-
-// Both runs, finished: a place isn't done while one of its runs still holds a slot.
-async function both(a, b) {
-  const done = await Promise.allSettled([a, b]);
-  const failed = done.find((d) => d.status === "rejected");
-  if (failed) throw failed.reason;
-  return done.map((d) => d.value);
-}
-
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
 const MARK = {
@@ -85,16 +49,9 @@ export function tone(t, status) {
 
 export default class Spaces extends View {
   init(_props, cx) {
-    this.git = {}; // where() -> { name, branch, ahead, behind, repo, linked }, null: not a repo
-    this.checked = {}; // where() -> when it was last looked at
-    this.unsure = new Set(); // where()s git couldn't answer for (a machine away)
-    this.pending = new Set(); // where()s to look at next
-    this.busy = {}; // pane -> an agent working or a program in front of its shell
-    this.ready = {}; // machine -> its layout was readable at the last look
-    this.at = {}; // space -> its where() at the last look
-    this.watching = new Map(); // local repos' pending folder watches
-    // Spaces made while this runs wait (at most a moment) for their git, so a
-    // worktree appears under its repo instead of jumping there.
+    this.homes = {}; // folder -> { ticket, repos } of the space it stands for, null: none
+    this.homesAt = {}; // folder -> when it was last read
+    // Spaces made while this runs wait (at most a moment) for their space, so their tail shows at once.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
@@ -117,7 +74,6 @@ export default class Spaces extends View {
     }
     this.refreshMachines(cx);
     cx.timer.every(15000, (cx) => this.refreshMachines(cx));
-    // Refresh only when the refs could have changed (see `due`).
     cx.timer.every(250, (cx) => this.checkNew(cx));
   }
 
@@ -125,65 +81,10 @@ export default class Spaces extends View {
     const now = Date.now();
     const sp = spaces();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
-    const due = this.due(now, sp, panes());
-    if (due.size) this.refreshGit(due, cx);
+    for (const s of sp) {
+      if (!s.machine && s.folder && now - (this.homesAt[s.folder] ?? 0) > FALLBACK) this.readHome(s.folder, cx);
+    }
     if (sp.some((s) => !this.shown.has(s.id)) || this.orderingDue(now)) cx.notify();
-  }
-
-  // Places whose git could have changed: new ones (a new space, a cd), where a
-  // command or an agent's turn just ended (a checkout, a commit, edits), those on
-  // a machine that is back, and repos in view whose fallback is due.
-  due(now, sp, ps) {
-    // Moved there: what it knew of that place may be old.
-    const at = {};
-    for (const s of sp) at[s.id] = where(s, ps);
-    const keys = new Set(Object.values(at).filter((k) => JSON.parse(k)[1]));
-    for (const k of Object.keys(this.git))
-      if (!keys.has(k)) {
-        delete this.git[k];
-        delete this.checked[k];
-        this.unsure.delete(k);
-      }
-    const repos = new Set(
-      Object.values(this.git)
-        .filter(Boolean)
-        .map((g) => g.repo),
-    );
-    for (const [repo, pending] of this.watching)
-      if (!repos.has(JSON.stringify([null, repo]))) {
-        this.watching.delete(repo);
-        pending.cancel();
-      }
-    const due = new Set([...keys].filter((k) => !(k in this.git)));
-    for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
-    this.at = at;
-    const spaceOf = {};
-    for (const s of sp) for (const t of s.tabs ?? []) spaceOf[t.id] = s;
-    const busy = {};
-    for (const p of ps) {
-      if (!p.terminal || !spaceOf[p.tab]) continue;
-      busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[spaceOf[p.tab].id], keys).forEach((k) => due.add(k));
-    }
-    this.busy = busy;
-    for (const m of machines()) {
-      const ready = m.layout === "ready";
-      if (ready && this.ready[m.name] === false) for (const k of keys) if (JSON.parse(k)[0] === m.name) due.add(k);
-      this.ready[m.name] = ready;
-    }
-    if (window().active) {
-      for (const k of keys) {
-        const asks = this.git[k] || this.unsure.has(k);
-        if (asks && !this.folded.has(JSON.parse(k)[0]) && now - (this.checked[k] ?? 0) > FALLBACK) due.add(k);
-      }
-    }
-    return due;
-  }
-
-  // `key` and the other places in its repo (a commit there moves their ahead/behind).
-  sameRepo(key, keys) {
-    const repo = this.git[key]?.repo;
-    return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
   }
 
   refreshMachines(cx) {
@@ -245,98 +146,41 @@ export default class Spaces extends View {
     });
   }
 
-  // One look at a time, each place once however often it was asked for meanwhile.
-  refreshGit(keys, cx) {
-    for (const k of keys) this.pending.add(k);
-    if (this.refreshing) return;
-    this.refreshing = true;
+  // The space of ~/src/spaces a folder stands for (nailgun on macOS, else minigun): its ticket and repo count.
+  readHome(folder, cx) {
+    this.homesAt[folder] = Date.now();
     cx.spawn(async (cx) => {
-      while (this.pending.size) {
-        const keys = [...this.pending];
-        this.pending.clear();
-        let next = 0;
-        await Promise.all(
-          Array.from({ length: Math.min(AT_ONCE, keys.length) }, async () => {
-            while (next < keys.length) await this.check(keys[next++], cx);
-          }),
-        );
-      }
-      this.refreshing = false;
-      cx.notify();
-    });
-  }
-
-  // One place's git: branch, ahead/behind, its repo.
-  async check(key, cx) {
-    const [on, cwd] = JSON.parse(key);
-    this.checked[key] = Date.now();
-    this.unsure.delete(key);
-    try {
-      // Ref-only reads avoid scanning the worktree or waking its index watch.
-      // Two reads: a folder name may itself contain a newline.
-      const [r, common] = await both(
-        exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
-      );
-      if (r.code !== 0 || common.code !== 0) {
-        // Only git's own "no" is remembered as no repo; anything else is asked again.
-        if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
-          this.unsure.add(key);
-          this.git[key] ??= null;
-        } else this.git[key] = null;
-        return;
-      }
-      // The repo's own .git folder names it; a worktree's top differs from it.
-      const top = r.stdout.replace(/\n$/, ""),
-        repo = common.stdout.replace(/\n$/, "");
-      const [branch, counts] = await both(
-        exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
-        exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
-      );
-      const name = repo.endsWith("/.git") ? base(repo.slice(0, -5)) : base(repo).replace(/\.git$/, "");
-      const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = {
-        name,
-        branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
-        ahead,
-        behind,
-        repo: JSON.stringify([on, repo]),
-        linked: repo !== `${top}/.git`,
-      };
-      this.git[key] = info;
-      if (!on) this.watch(repo, cx);
-    } catch {
-      // Couldn't ask (the machine is away): keep what it showed, look again later.
-      this.git[key] ??= null;
-      this.unsure.add(key);
-    }
-  }
-
-  watch(repo, cx) {
-    if (this.watching.has(repo)) return;
-    const pending = watchFolder(repo);
-    this.watching.set(repo, pending);
-    cx.spawn(async (cx) => {
-      let current = pending;
-      try {
-        for (;;) {
-          await current;
-          if (this.watching.get(repo) !== current) return;
-          const mine = JSON.stringify([null, repo]);
-          const keys = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
-          if (!keys.length) break;
-          this.refreshGit(keys, cx);
-          current = watchFolder(repo);
-          this.watching.set(repo, current);
+      let home = null;
+      for (const program of ["nailgun", "minigun"]) {
+        try {
+          const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { timeout: 5000 });
+          if (r.code === 0) {
+            const match = JSON.parse(r.stdout).find((m) => m.space.path === folder);
+            home = match
+              ? { ticket: match.space.ticket ?? null, repos: (match.space.config.repos ?? []).length }
+              : null;
+          }
+          if (r.code !== 127) break;
+        } catch {
+          // the next program
         }
-      } catch {}
-      if (this.watching.get(repo) === current) this.watching.delete(repo);
+      }
+      if (JSON.stringify(home) !== JSON.stringify(this.homes[folder])) {
+        this.homes[folder] = home;
+        cx.notify();
+      }
     });
   }
 
   menu(w) {
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "menu", kind: "popup", width: 200, height: 260, props: { tab: "space", target: { id: w.id } } });
+    openOverlay({
+      mod: "jm-menu",
+      kind: "popup",
+      width: 220,
+      height: 320,
+      props: { tab: "space", target: { id: w.id } },
+    });
   }
 
   orderingDue(now) {
@@ -347,26 +191,16 @@ export default class Spaces extends View {
     );
   }
 
-  // Spaces in order, each worktree space moved under its main checkout's.
+  // Spaces in order, each with the space it stands for.
   ordered() {
-    const sp = spaces(),
-      ps = panes();
+    const sp = spaces();
     const ready = (w) =>
-      this.shown.has(w.id) || where(w, ps) in this.git || Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
+      this.shown.has(w.id) ||
+      !w.folder ||
+      w.folder in this.homes ||
+      Date.now() - (this.born[w.id] ??= Date.now()) > 1500;
     for (const w of sp) if (!this.shown.has(w.id) && ready(w)) this.shown.add(w.id);
-    const list = sp.map((w, i) => ({ w, i, g: this.git[where(w, ps)] ?? null }));
-    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
-    const nested = (r) => r.g?.linked && mains.has(r.g.repo);
-    const out = [];
-    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
-    for (const r of list) {
-      if (nested(r)) continue;
-      out.push({ ...r, tree: null });
-      if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
-      placed.add(r.g.repo);
-      const kids = list.filter((k) => nested(k) && k.g.repo === r.g.repo);
-      kids.forEach((k, n) => out.push({ ...k, tree: n === kids.length - 1 ? "└─" : "├─" }));
-    }
+    const out = sp.map((w, i) => ({ w, i, home: (w.folder && this.homes[w.folder]) || null }));
     // Simulate the batch so later indexes include earlier moves. An attempted
     // write can lose a sync conflict: allow the echo to settle before retrying.
     const order = sp.map((w) => w.id);
@@ -664,30 +498,21 @@ export default class Spaces extends View {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
-  // branch goes when the name already says it (a worktree is named after its branch),
-  // and master/main go: nearly every space is on one. When the row is full, it
-  // and the name both start from their text's width and give way in proportion.
-  gitTail(g, tree, name, t) {
-    const raw = g.branch ?? "detached";
-    const same = (a) => a.toLowerCase() === name.toLowerCase();
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
+  // After the name, the space's ticket and repo count: "PLT-1234 \u00b7 3 repos".
+  spaceTail(home, t) {
+    const repos = `${home.repos} repo${home.repos === 1 ? "" : "s"}`;
+    const text = [home.ticket, repos].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
-      .min_w(where ? SIDE_MIN : 0)
-      .gap(5)
+      .min_w(SIDE_MIN)
       .justify_end()
       .items_center()
       .text_size(11.5)
       .text_color(t.dim)
-      .when(Boolean(where), (el) => el.child(div().min_w(0).truncate().child(where)))
-      .when(g.ahead > 0, (el) => el.child(div().flex_none().text_color(t.ansi2).child(`\u2191${g.ahead}`)))
-      .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
+      .child(div().min_w(0).truncate().child(text));
   }
 
-  row({ w, i, g, tree }, t) {
+  row({ w, i, home }, t) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex((s) => s.id === this.pressed);
     const colors = shared("space.colors") ?? {};
@@ -697,7 +522,7 @@ export default class Spaces extends View {
       .relative()
       .id(`space-${w.id}`)
       .px(8)
-      .h(rowHeight({ tree }))
+      .h(ROW_HEIGHT)
       .flex_none()
       .justify_center()
       .rounded(8)
@@ -744,23 +569,18 @@ export default class Spaces extends View {
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), (el) =>
-            el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)),
-          )
-          .when(!tree, (el) =>
-            el.child(
-              h_flex()
-                .size(18)
-                .flex_none()
-                .rounded(5)
-                .bg(fill)
-                .items_center()
-                .justify_center()
-                .text_size(10.5)
-                .font_bold()
-                .text_color("#ffffff")
-                .child([...w.name][0]?.toUpperCase() ?? "?"),
-            ),
+          .child(
+            h_flex()
+              .size(18)
+              .flex_none()
+              .rounded(5)
+              .bg(fill)
+              .items_center()
+              .justify_center()
+              .text_size(10.5)
+              .font_bold()
+              .text_color("#ffffff")
+              .child([...w.name][0]?.toUpperCase() ?? "?"),
           )
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           // Its ctrl+N shortcut (space.select:N goes by this order).
@@ -773,7 +593,7 @@ export default class Spaces extends View {
                 .child(String(i + 1)),
             ),
           )
-          .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+          .child(home ? this.spaceTail(home, t) : div().flex_1()),
       );
   }
 

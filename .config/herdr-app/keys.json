@@ -15,7 +15,7 @@
     "cmd-]": "agent.next",
     "cmd-[": "agent.prev",
     "cmd-shift-l": "layout.switch",
-    "cmd-n": "space.new",
+    "cmd-n": "mod.open:jm-space-create",
     "cmd-p": "mod.open:jm-goto",
     "cmd-e": "mod.open:jm-goto-recent",
     "cmd-shift-p": "app.palette",

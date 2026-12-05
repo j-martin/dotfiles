@@ -1,12 +1,13 @@
-// Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection.
+// Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, and, on a space standing for
+// a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, msr), each run in a new tab of it.
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
-// a command "worktree" opens the worktree dialog instead.
+// a command "space-command" runs a `ms*` alias in a new tab of the space.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
+import { run, props, closeOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -14,15 +15,30 @@ function place(s) {
   return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-// A space's checkout: "main" (a repo's own), "linked" (a worktree), or null.
-async function checkout(folder, on) {
-  const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder, on });
-  const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: folder, on });
-  if (top.code !== 0 || common.code !== 0) return null;
-  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+// The space of ~/src/spaces a folder is, through nailgun (macOS) else minigun, null when it is none.
+async function spaceAt(folder, on) {
+  for (const program of ["nailgun", "minigun"]) {
+    try {
+      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
+      if (r.code === 0) {
+        return JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space.path ?? null;
+      }
+      if (r.code !== 127) {
+        return null;
+      }
+    } catch {
+      // the next program
+    }
+  }
+  return null;
 }
 
-function items(p, git) {
+// A space command: the alias run in a new tab of the space, from its folder.
+function spaceCommand(label, alias, space, folder) {
+  return [label, "space-command", { space, folder, argv: ["/bin/zsh", "-ic", `${alias}; exec zsh -i`] }];
+}
+
+function items(p, home) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
@@ -67,18 +83,19 @@ function items(p, git) {
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
-        ...(git
+        ...(home
           ? [
-              ["New worktree", "worktree", { space: tg.id, action: "new" }],
-              ["Open worktree", "worktree", { space: tg.id, action: "open" }],
+              spaceCommand("Add repo", "msa", tg.id, home),
+              spaceCommand("Swap worktree/symlink", "mss", tg.id, home),
+              spaceCommand("Start agent", "msg", tg.id, home),
             ]
           : []),
-        ...(git === "linked" ? [["Remove worktree", "worktree", { space: tg.id, action: "remove" }]] : []),
         ["Close", "space.close", { id: tg.id }],
+        ...(home ? [spaceCommand("Remove space", "msr", tg.id, home)] : []),
       ];
     default:
       return [
-        ["New space", "space.new", {}],
+        ["New space", "jm-space-create", {}],
         ["Keybinds", "app.help", {}],
         ["Theme: graphite", "app.theme", { name: "graphite" }],
         ["Theme: ink", "app.theme", { name: "ink" }],
@@ -95,7 +112,7 @@ function menuIcon(command) {
       ? "square-pen"
       : command.endsWith(".new")
         ? "plus"
-        : command === "worktree"
+        : command === "space-command"
           ? "git-branch"
           : command === "jm-open-file"
             ? "file-text"
@@ -122,7 +139,7 @@ function shortcut(name, args) {
 export default class Menu extends View {
   init(_props, cx) {
     this.at = 0;
-    this.git = null;
+    this.home = null;
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
@@ -130,31 +147,26 @@ export default class Menu extends View {
     const folder = space && place(space);
     if (folder)
       cx.spawn(async (cx) => {
-        this.git = await checkout(folder, space.machine).catch(() => null);
+        this.home = await spaceAt(space.folder ?? folder, space.machine).catch(() => null);
         cx.notify();
       });
   }
 
   choose(i, cx) {
-    const it = items(props(), this.git)[i];
+    const it = items(props(), this.home)[i];
     if (!it) return;
     closeOverlay(props()?.overlay);
     if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
-    } else if (it[1] === "worktree")
-      openOverlay({
-        mod: "worktree",
-        kind: "dialog",
-        ...(it[2].action === "open" ? { width: 560, height: 480 } : { width: 440, height: 260 }),
-        props: it[2],
-      });
+    } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
+    else if (it[1] === "space-command") run("tab.new", it[2]);
     else run(it[1], it[2]);
   }
 
   render(cx) {
     const t = theme();
-    const list = items(props(), this.git);
+    const list = items(props(), this.home);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -177,6 +189,7 @@ export default class Menu extends View {
             .when(
               i > 0 &&
                 (it[1].endsWith(".close") ||
+                  (it[1] === "space-command" && it[0] === "Add repo") ||
                   it[1] === "app.help" ||
                   (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")),
               (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)),
