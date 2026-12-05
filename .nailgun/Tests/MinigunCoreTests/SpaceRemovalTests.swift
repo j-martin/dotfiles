@@ -1,0 +1,104 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+/// Terminals answered from memory, recording those ended.
+final class FakeTerminals: SpaceTerminals {
+  var running: [SpaceTerminal] = []
+  var ended: [String] = []
+
+  func terminals(of space: Space) throws -> [SpaceTerminal] {
+    return running
+  }
+
+  func end(_ terminal: SpaceTerminal) throws {
+    ended.append(terminal.address)
+  }
+}
+
+@Suite struct SpaceRemovalTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  private func space(_ workspace: Workspace) throws -> Space {
+    return try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-1 fix", date: date,
+      repos: [
+        RepoRequest(repo: try workspace.repo("org/api")),
+        RepoRequest(repo: try workspace.repo("org/docs"), kind: .symlink),
+      ], type: "feat")
+  }
+
+  @Test func archivesKeepingTheBranches() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let terminals = FakeTerminals()
+    terminals.running = [SpaceTerminal(address: "t1", cwd: space.path, status: "done")]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [true]
+    let archived = try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(space)
+    #expect(archived == workspace.settings.root + "/.archive/" + space.folder)
+    #expect(!FileManager.default.fileExists(atPath: space.path))
+    #expect(terminals.ended == ["t1"])
+    let api = workspace.temp.path + "/src/github.com/org/api"
+    #expect(SpaceGit.hasBranch("feat/PLT-1/fix", in: api))
+    #expect(try SpaceGit.git(["worktree", "list"], in: api).split(separator: "\n").count == 1)
+    #expect(FileManager.default.fileExists(atPath: workspace.temp.path + "/src/github.com/org/docs"))
+  }
+
+  @Test func keepsTheSpaceWhenABusyAgentIsKept() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(address: "t1", cwd: space.path + "/api-PLT-1", agent: "claude-code", status: "working")
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [false]
+    #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(space) == nil)
+    #expect(terminals.ended.isEmpty)
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-PLT-1"))
+    #expect(prompter.asked.first?.hasPrefix("1 agent(s) still busy") == true)
+  }
+
+  @Test func asksAboutADirtyWorktree() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    try "x".write(toFile: space.path + "/api-PLT-1/new.txt", atomically: true, encoding: .utf8)
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals()).remove(space) == nil)
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-PLT-1/new.txt"))
+  }
+
+  @Test func offersDoneSayingWhoElseHasTheTicket() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let anyway = ScriptedPrompter()
+    anyway.picks = [[1]]
+    _ = try workspace.actions(anyway).create(typed: "PLT-1 other", date: date.addingTimeInterval(86400), repos: [])
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .inProgress)]
+    tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [true]
+    var actions = workspace.actions(prompter)
+    actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    try SpaceRemoval(actions: actions, terminals: FakeTerminals()).remove(space)
+    #expect(prompter.asked.first?.contains("also in") == true)
+    #expect(tracker.applied.map(\.id) == ["31"])
+  }
+
+  @Test func restoresTheWorktreesAndSymlinks() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let actions = workspace.actions(ScriptedPrompter())
+    let removal = SpaceRemoval(actions: actions, terminals: FakeTerminals())
+    let archived = try #require(try removal.remove(space))
+    let restored = try removal.restore(actions.store.load(archived))
+    #expect(restored.path == space.path)
+    #expect(SpaceGit.branch(at: space.path + "/api-PLT-1") == "feat/PLT-1/fix")
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/docs").hasSuffix("org/docs"))
+    #expect(restored.config.repos.count == 2)
+  }
+}

@@ -43,6 +43,11 @@ public enum SpaceCLI {
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy)
+        rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and
+                                                 symlinks, offer Done for its tickets, then archive it to
+                                                 .archive/, printing where (alias msr)
+        restore [space]                          Move an archived space back with its worktrees and symlinks,
+                                                 printing its path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
                                                  asking for the fields its screen requires (alias mst)
         browse [--space <space>]                 Open the ticket or one of the space's PRs (alias msb)
@@ -89,6 +94,10 @@ public enum SpaceCLI {
         return try context(parsed, settings: settings, prompter: prompter)
       case "pr":
         return try pullRequest(parsed, settings: settings, prompter: prompter)
+      case "rm":
+        return try remove(parsed, settings: settings, prompter: prompter)
+      case "restore":
+        return try restore(parsed, settings: settings, prompter: prompter)
       case "transition":
         return try transition(parsed, settings: settings, prompter: prompter)
       case "browse":
@@ -291,6 +300,37 @@ public enum SpaceCLI {
     let tracking = SpaceTransitions(
       trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
     return SpaceActions(settings: settings, prompter: prompter, report: printError, tracking: tracking)
+  }
+
+  private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let removal = SpaceRemoval(
+      actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
+    guard let archived = try removal.remove(space) else {
+      printError("Aborted: \(space.folder) is untouched past that point")
+      return 1
+    }
+    print(archived)
+    return 0
+  }
+
+  private static func restore(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let archived = SpaceStore(root: settings.root).list(archived: true)
+    guard !archived.isEmpty else {
+      throw SpaceStore.Failure(description: "No archived space")
+    }
+    let space: Space
+    if let name = arguments.positionals.first {
+      guard let found = archived.first(where: { $0.folder == name || SpaceName.undated($0.folder) == name }) else {
+        throw SpaceStore.Failure(description: "No archived space \(name)")
+      }
+      space = found
+    } else {
+      space = archived[try prompter.pickOne("Restore", items: archived.map(\.folder))]
+    }
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    print(try SpaceRemoval(actions: actions, terminals: HerdrTerminals()).restore(space).path)
+    return 0
   }
 
   /// Returns the network sync of this machine: the trackers, and the PRs through GitHub when a token is found.
