@@ -111,15 +111,20 @@ public struct SpaceActions {
   private func existingSpace(for ticket: String) throws -> Space? {
     let matches = store.list().filter { $0.ticket == ticket }
     let archived = store.list(archived: true).filter { $0.ticket == ticket }
-    for space in archived {
-      report("\(ticket) also has the archived space \(space.folder)")
-    }
-    guard !matches.isEmpty else {
+    guard !matches.isEmpty || !archived.isEmpty else {
       return nil
     }
-    let items = matches.map { "Open \($0.folder)" } + ["Create a new space anyway"]
+    let items =
+      matches.map { "Open \($0.folder)" } + archived.map { "Restore the archived \($0.folder)" }
+      + ["Create a new space anyway"]
     let picked = try prompter.pickOne("\(ticket) already has a space", items: items, preselected: 0)
-    return picked < matches.count ? matches[picked] : nil
+    if picked < matches.count {
+      return matches[picked]
+    }
+    if picked < matches.count + archived.count {
+      return try SpaceRemoval(actions: self, terminals: HerdrTerminals()).restore(archived[picked - matches.count])
+    }
+    return nil
   }
 
   /// Adds `repos` to `space`: worktrees on new branches named from the branch template, or symlinks. Returns the space
