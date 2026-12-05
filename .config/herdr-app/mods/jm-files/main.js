@@ -74,6 +74,36 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on, space: space?.id };
 }
 const key = () => JSON.stringify(location());
+
+// The repo folders of the space of ~/src/spaces at a folder, through nailgun (macOS) else minigun, null when the
+// folder is no space root.
+async function spaceRepos(folder, on) {
+  for (const program of ["nailgun", "minigun"]) {
+    try {
+      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
+      if (r.code === 127) continue;
+      if (r.code !== 0) return null;
+      const space = JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space;
+      return space ? (space.config.repos ?? []).map((repo) => `${folder}/${repo.path}`) : null;
+    } catch {
+      // the next program
+    }
+  }
+  return null;
+}
+
+// Adds the marks of a `git status --porcelain -z` scan of the repo at `root` (as the tree reaches it) to `marks`,
+// and returns whether it has changes.
+function addMarks(marks, root, status) {
+  if (status?.code !== 0) return false;
+  const entries = status.stdout.split("\0").filter(Boolean).slice(0, TOTAL);
+  for (const entry of entries) {
+    const xy = entry.slice(0, 2);
+    marks[`${root}/${entry.slice(3)}`] =
+      xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
+  }
+  return entries.length > 0;
+}
 const LANG = {
   ts: "js",
   tsx: "js",
@@ -254,14 +284,15 @@ export default class Files extends View {
           context.watchAt = watchAt;
           covered = Math.min(dirtyAtListing, started);
           if (request.urgent && request.after > started) context.catchUp = true;
-          if (status?.code === 0)
-            for (const entry of status.stdout.split("\0").filter(Boolean).slice(0, TOTAL)) {
-              const xy = entry.slice(0, 2);
-              marks[`${root}/${entry.slice(3)}`] =
-                xy === "??" || xy.includes("A") ? "A" : xy.includes("U") ? "U" : xy.includes("D") ? "D" : "M";
-            }
+          addMarks(marks, root, status);
         } else {
           context.watchAt = Date.now();
+          // At a space root, each repo folder is marked when it has changes, and its files as in the repo.
+          for (const repo of (await spaceRepos(cwd, on)) ?? []) {
+            const scan = await repoStatus(repo, on, request, cx, () => this.context === context);
+            if (!scan || !this.current(context)) return;
+            if (addMarks(marks, repo, scan.status)) marks[repo] = "M";
+          }
         }
         if (!this.current(context)) return;
         if (context.dirtyAt <= covered) context.dirtyAt = 0;

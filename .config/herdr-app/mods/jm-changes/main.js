@@ -72,7 +72,47 @@ function location() {
     f?.pane === null ? (f.terminal?.includes("/") ? f.terminal.split("/")[0] : null) : (space?.machine ?? null);
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
-const key = () => JSON.stringify(location());
+const place = () => JSON.stringify(location());
+// The repo entered from a space root's overview, per place: the panel then shows it as if the pane were in it.
+const entered = new Map();
+const key = () => {
+  const p = place();
+  return JSON.stringify([p, entered.get(p) ?? null]);
+};
+
+// The repos of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else minigun, null when
+// the folder is no space root.
+async function spaceRepos(folder, on) {
+  for (const program of ["nailgun", "minigun"]) {
+    try {
+      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
+      if (r.code === 127) continue;
+      if (r.code !== 0) return null;
+      const space = JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space;
+      if (!space) return null;
+      return {
+        name: space.name,
+        repos: (space.config.repos ?? []).map((repo) => ({ name: repo.path, path: `${folder}/${repo.path}` })),
+      };
+    } catch {
+      // the next program
+    }
+  }
+  return null;
+}
+
+// A repo's branch and number of changed files, for the overview.
+async function repoSummary(repo, on) {
+  const [branch, status] = await Promise.all([
+    exec("git", ["branch", "--show-current"], { cwd: repo.path, on }),
+    exec("git", [...READ, "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: repo.path, on }),
+  ]);
+  return {
+    ...repo,
+    branch: branch.code === 0 ? branch.stdout.trim() || "detached" : "missing",
+    changes: status.code === 0 ? status.stdout.split("\0").filter(Boolean).length : null,
+  };
+}
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
@@ -186,14 +226,17 @@ export default class Changes extends View {
   }
 
   refresh(cx, force = false) {
-    const { cwd, on } = location(),
-      next = key();
+    const { cwd: here, on } = location(),
+      next = key(),
+      repo = entered.get(place())?.path;
+    const cwd = repo ?? here;
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
       this.context = { key: next, on, dirtyAt: 0 };
       this.root = null;
       this.files = [];
+      this.space = null;
       this.open = null;
       this.setLines([]);
       this.message = "";
@@ -233,7 +276,11 @@ export default class Changes extends View {
           this.files = [];
           this.setLines([]);
           this.open = null;
-          this.error = "Not a git repository";
+          const space = repo ? null : await spaceRepos(cwd, on);
+          const repos = space && (await Promise.all(space.repos.map((r) => repoSummary(r, on))));
+          if (!this.current(context)) return;
+          this.space = space && { name: space.name, repos };
+          this.error = space ? null : "Not a git repository";
           return;
         }
         const root = top.stdout.trim(),
@@ -366,6 +413,14 @@ export default class Changes extends View {
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map((row) => row.number ?? 0))).length);
   }
 
+  // Shows a repo of the space overview, or the overview again with null.
+  enter(repo, cx) {
+    if (repo) entered.set(place(), { path: repo.path, space: this.space?.name });
+    else entered.delete(place());
+    this.refresh(cx);
+    cx.notify();
+  }
+
   pick(path, cx) {
     this.open = this.open === path ? null : path;
     this.setLines([]);
@@ -478,6 +533,8 @@ export default class Changes extends View {
     if (key() !== this.context?.key) this.refresh(cx);
     else this.refreshIfDue(cx);
     const t = theme(),
+      inside = entered.get(place()),
+      overview = !this.root && this.space ? this.space.repos : null,
       size = settings().font_size,
       add = this.files.reduce((n, f) => n + f.add, 0),
       del = this.files.reduce((n, f) => n + f.del, 0);
@@ -522,7 +579,7 @@ export default class Changes extends View {
                 .border_color(t.border)
                 .text_size(10)
                 .text_color(t.muted)
-                .child(`${this.files.length} files`),
+                .child(overview ? `${overview.length} repos` : `${this.files.length} files`),
             )
             .child(div().flex_1())
             .child(div().text_size(11).text_color(t.ansi2).child(`+${add}`))
@@ -533,7 +590,7 @@ export default class Changes extends View {
           div()
             .flex_1()
             .min_h(44)
-            .max_h(this.files.length * 28 + 12)
+            .max_h(((overview ?? this.files).length + (inside ? 1 : 0)) * 28 + 12)
             .relative()
             .border_b(1)
             .border_color(t.border)
@@ -544,6 +601,46 @@ export default class Changes extends View {
                 .inset_0()
                 .overflow_y_scroll()
                 .p(6)
+                .when(Boolean(inside), (e) =>
+                  e.child(
+                    h_flex()
+                      .id("changes-leave")
+                      .h(28)
+                      .flex_none()
+                      .px(8)
+                      .gap(8)
+                      .items_center()
+                      .rounded(7)
+                      .cursor_pointer()
+                      .text_color(t.muted)
+                      .hover((s) => s.bg(t.hover))
+                      .on_click((_e, cx) => this.enter(null, cx))
+                      .child(`← ${inside.space ?? "space"}`),
+                  ),
+                )
+                .children(
+                  (overview ?? []).map((r) =>
+                    h_flex()
+                      .id(`repo-${r.name}`)
+                      .h(28)
+                      .flex_none()
+                      .px(8)
+                      .gap(8)
+                      .items_center()
+                      .rounded(7)
+                      .cursor_pointer()
+                      .hover((s) => s.bg(t.hover))
+                      .on_click((_e, cx) => this.enter(r, cx))
+                      .child(div().max_w(220).min_w(0).truncate().font_semibold().child(r.name))
+                      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(r.branch))
+                      .child(
+                        div()
+                          .text_size(11)
+                          .text_color(r.changes ? t.blocked : t.dim)
+                          .child(r.changes === null ? "?" : r.changes ? `${r.changes} changed` : "clean"),
+                      ),
+                  ),
+                )
                 .children(
                   this.files.map((f) => {
                     const parts = f.path.split("/"),
@@ -591,14 +688,20 @@ export default class Changes extends View {
                       .when(f.del > 0, (e) => e.child(div().text_size(11).text_color(t.ansi1).child(`−${f.del}`)));
                   }),
                 )
-                .when(!this.files.length, (e) =>
+                .when(!this.files.length && !overview?.length, (e) =>
                   e.child(
                     div()
                       .p(8)
                       .text_color(t.dim)
                       .child(
                         this.error ||
-                          (this.loading ? "Loading changes…" : this.root ? "No uncommitted changes" : "No folder"),
+                          (this.loading
+                            ? "Loading changes…"
+                            : this.root
+                              ? "No uncommitted changes"
+                              : this.space
+                                ? "No repos in this space"
+                                : "No folder"),
                       ),
                   ),
                 ),
