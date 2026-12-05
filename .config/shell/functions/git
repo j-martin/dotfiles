@@ -227,11 +227,48 @@ _git_new_branch_and_commit_from_new_issue() {
   git commit -n -m "$(_git_format_commit_message "$(_jira_current_issue_key_or_assigned) ${title}\n\n${desc}")" "${@:3}"
 }
 
+# Commits the staged changes on a new branch (`gnc`). In a space, the branch is named from its template and the
+# space's ticket (`space branch`), and in a space worktree it gets its own worktree, one branch per worktree, the
+# staged changes moved there and the unstaged ones left behind.
 _git_new_branch_and_commit() {
   local message="$1"
   message="$(_git_shorten_issue_url <<< "${message}")"
-  _git_new_branch "$(head -n1 <<< "${message}")"
+  local title
+  title="$(head -n1 <<< "${message}")"
+  local branch=''
+  local in_space_worktree='false'
+  if _space_available; then
+    branch="$(_space branch "${title}")" || return
+    if [[ -f "$(git rev-parse --show-toplevel)/.git" ]] && _space which . > /dev/null; then
+      in_space_worktree='true'
+    fi
+  fi
+  if [[ "${in_space_worktree}" == 'true' ]]; then
+    __git_move_staged_to_new_worktree "${branch:-$(_slugify <<< "${title}")}" || return
+  elif [[ -n "${branch}" ]]; then
+    git fetch 'origin'
+    git checkout -b "${branch}" 'origin/HEAD' || return
+  else
+    _git_new_branch "${title}" || return
+  fi
   git commit -n -m "$(_git_format_commit_message "${message}")" "${@:2}"
+}
+
+__git_move_staged_to_new_worktree() {
+  local branch="$1"
+  local folder
+  folder="$(_space worktree "${branch}")" || return
+  if ! git diff --cached --quiet; then
+    git stash push --staged --quiet --message "gnc ${branch}" || return
+    if ! git -C "${folder}" stash apply --index --quiet; then
+      _error "The staged changes do not apply on ${branch}: they stay in the stash (\`git stash list\`)"
+      cd "${folder}" || return
+      return 1
+    fi
+    git stash drop --quiet
+  fi
+  cd "${folder}" || return
+  _info "Moved to '${PWD}'..."
 }
 
 _git_root_dir() {
