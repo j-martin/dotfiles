@@ -287,6 +287,8 @@ final class Daemon {
         KeyPoster.press(KeyPoster.delete, count: trigger.count)
         self.insert(text + SnippetMatcher.appendFor(snippet, trigger: trigger))
         self.playSound()
+        Alert.show(SnippetMatcher.expandedAlert(snippet, trigger: trigger))
+        Output.log(SnippetMatcher.expandedLog(snippet, trigger: trigger), logger: "snippets")
       }
     }
   }

@@ -339,3 +339,16 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.inTab(list, tab: "GitHub").map(\.text) == ["a", "c"])
   }
 }
+
+@Suite struct SnippetMatcherExpandedTests {
+  private let snippet = Snippet(
+    trigger: ";sig", text: "Secret text", description: "Signature", group: "Mail", source: "/a/b/mail.yaml")
+
+  @Test func alertsTheTriggerAndTheLabel() {
+    #expect(SnippetMatcher.expandedAlert(snippet, trigger: ";sig ") == "Snippets - ;sig → Mail - Signature")
+  }
+
+  @Test func logsTheTriggerGroupAndFileWithoutTheText() {
+    #expect(SnippetMatcher.expandedLog(snippet, trigger: ";sig ") == "Expanded ;sig of Mail from mail.yaml")
+  }
+}

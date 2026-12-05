@@ -185,6 +185,24 @@ public enum SnippetMatcher {
     return name
   }
 
+  /// Returns the alert shown when the typed `trigger` expands `snippet`: the trigger, then its label.
+  public static func expandedAlert(_ snippet: Snippet, trigger: String) -> String {
+    "Snippets - " + trigger.trimmingCharacters(in: .whitespacesAndNewlines) + " → " + label(snippet)
+  }
+
+  /// Returns the log line of the typed `trigger` expanding `snippet`: the trigger, its group and its file, never its
+  /// text, which may be private.
+  public static func expandedLog(_ snippet: Snippet, trigger: String) -> String {
+    var line = "Expanded " + trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let group = snippet.group {
+      line += " of " + group
+    }
+    if let source = snippet.source {
+      line += " from " + (source as NSString).lastPathComponent
+    }
+    return line
+  }
+
   /// Returns the groups of `snippets`, in order of first appearance.
   public static func groups(_ snippets: [Snippet]) -> [SnippetGroupSummary] {
     var result: [SnippetGroupSummary] = []
