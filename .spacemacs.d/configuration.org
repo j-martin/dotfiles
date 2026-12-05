@@ -200,6 +200,15 @@ From http://akrl.sdf.org/.
      (setq save-abbrevs 'silently)
      (super-save-mode +1)
    #+end_src
+** Smartparens
+   #+begin_src emacs-lisp :results none
+     ;; A backtick inserts only itself: no closing one. Wrapping a region and skipping over a closing one still work.
+     (with-eval-after-load 'smartparens
+       (sp-pair "`" "`" :actions '(wrap autoskip navigate)))
+
+     (with-eval-after-load 'smartparens-markdown
+       (sp-local-pair 'gfm-mode "`" "`" :actions '(wrap autoskip navigate)))
+   #+end_src
 ** Company
    #+begin_src emacs-lisp :results none
      (setq company-idle-delay 0.5)
