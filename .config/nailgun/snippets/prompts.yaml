@@ -1,2 +1,2 @@
 - description: 'prompt, address review'
-  text: review all pr comments from coderabbit in all the prs. address them if they make sense. Rebase as children prs as needed.
+  text: review all pr comments from coderabbit in all the prs. address them if they make sense. Rebase children prs as needed.
