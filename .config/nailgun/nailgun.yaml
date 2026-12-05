@@ -13,6 +13,11 @@ audioInputPriority:
 # Seconds between checks of the default input device, and of a muted output while media plays.
 audioInputCheckSeconds: 30
 audioOutputMutedCheckSeconds: 60
+# Keys (virtual key codes) that pause what plays while held, and resume it on release, e.g. F3 held for Granola's
+# dictation: 99 is F3, 160 the Mission Control key (F3 without fn on Apple keyboards). The keys still reach the apps.
+# Read when the daemon starts.
+audioPauseWhileHeldKeys:
+  - 99
 
 # Editor of `nailgun open`, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
 # of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces

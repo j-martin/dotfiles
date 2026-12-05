@@ -27,6 +27,13 @@ final class MediaController {
   private var playersState = PlayersState(music: false)
   /// Jobs queued on `braveQueue` and not done, so a hung Brave does not pile them up.
   private var braveJobs = 0
+  private var holdKeyTap: CFMachPort?
+  private var holdKeyCodes: Set<Int64> = []
+  /// The key held down that paused the players, see `pauseWhileHeld`.
+  private var heldKey: Int64?
+  private var heldKeyReleased = false
+  /// What the held key paused, and the Now Playing session before, once the pause is done.
+  private var heldPause: (paused: [MediaSource], current: NowPlaying?)?
 
   /// - Parameter log: Logs a message at a level under the `media` logger.
   init(log: @escaping (String, String) -> Void) {
@@ -56,6 +63,95 @@ final class MediaController {
     mediaKeyTap = tap
     CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
     CGEvent.tapEnable(tap: tap, enable: true)
+  }
+
+  /// Pauses what plays while one of the keys of `keyCodes` (virtual key codes) is held, e.g. F3 held for a
+  /// dictation, and resumes it on release. The keys still go to the apps: the tap only listens.
+  func pauseWhileHeld(keyCodes: Set<Int64>) {
+    holdKeyCodes = keyCodes
+    guard holdKeyTap == nil, !keyCodes.isEmpty else {
+      return
+    }
+    let callback: CGEventTapCallBack = { _, type, event, info in
+      guard let info else {
+        return Unmanaged.passUnretained(event)
+      }
+      let controller = Unmanaged<MediaController>.fromOpaque(info).takeUnretainedValue()
+      controller.handleHoldKey(type: type, event: event)
+      return Unmanaged.passUnretained(event)
+    }
+    let mask = CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
+    guard
+      let tap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: mask,
+        callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
+    else {
+      log("Could not tap the keys that pause while held, Accessibility is not granted", "warning")
+      return
+    }
+    holdKeyTap = tap
+    CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
+    CGEvent.tapEnable(tap: tap, enable: true)
+  }
+
+  private func handleHoldKey(type: CGEventType, event: CGEvent) {
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      if let holdKeyTap {
+        CGEvent.tapEnable(tap: holdKeyTap, enable: true)
+      }
+      return
+    }
+    let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+    guard holdKeyCodes.contains(keyCode), event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+      return
+    }
+    let isDown = type == .keyDown
+    DispatchQueue.main.async { [weak self] in
+      if isDown {
+        self?.holdKeyDown(keyCode)
+      } else {
+        self?.holdKeyUp(keyCode)
+      }
+    }
+  }
+
+  private func holdKeyDown(_ keyCode: Int64) {
+    guard heldKey == nil else {
+      return
+    }
+    heldKey = keyCode
+    heldKeyReleased = false
+    heldPause = nil
+    log("Key \(keyCode) held, pausing", "debug")
+    pauseAll { [weak self] paused, current in
+      guard let self, self.heldKey == keyCode else {
+        return
+      }
+      self.heldPause = (paused, current)
+      if self.heldKeyReleased {
+        self.endHold()
+      }
+    }
+  }
+
+  private func holdKeyUp(_ keyCode: Int64) {
+    guard heldKey == keyCode else {
+      return
+    }
+    heldKeyReleased = true
+    if heldPause != nil {
+      endHold()
+    }
+  }
+
+  /// Resumes what the held key paused, once it is released and the pause is done.
+  private func endHold() {
+    if let heldPause, !heldPause.paused.isEmpty {
+      resume(MediaPlayback.resumeChoice(heldPause.paused), current: heldPause.current)
+    }
+    heldKey = nil
+    heldKeyReleased = false
+    heldPause = nil
   }
 
   /// Returns whether `event` is the play/pause key, to swallow it, running `toggle` on a key down.
