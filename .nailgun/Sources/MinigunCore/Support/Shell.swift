@@ -26,6 +26,11 @@ public enum Shell {
     "/usr/bin", "/bin", "/usr/sbin", "/sbin",
   ]
 
+  /// Returns `text` single-quoted for a POSIX shell, e.g. `'it'\''s'`.
+  public static func quote(_ text: String) -> String {
+    return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+  }
+
   /// Returns the path of `program` in `paths`, or nil when not found. A path is returned as is.
   public static func which(_ program: String) -> String? {
     if program.contains("/") {

@@ -35,6 +35,10 @@ public protocol SpaceTerminals {
   func terminals(of space: Space) throws -> [SpaceTerminal]
   /// Ends the terminal and removes it.
   func end(_ terminal: SpaceTerminal) throws
+  /// Labels the terminal `jm.space=<space>`, so jm-tidy keeps it in that space.
+  func label(_ terminal: SpaceTerminal, space: Space) throws
+  /// Types `text` then Enter in the terminal, e.g. a `cd` in a shell.
+  func send(_ terminal: SpaceTerminal, _ text: String) throws
 }
 
 /// The terminals through `hc`; none where `hc` is missing.
@@ -70,6 +74,14 @@ public struct HerdrTerminals: SpaceTerminals {
   public func end(_ terminal: SpaceTerminal) throws {
     try Shell.run("hc", ["kill", terminal.address])
     try Shell.run("hc", ["rm", terminal.address])
+  }
+
+  public func label(_ terminal: SpaceTerminal, space: Space) throws {
+    try Shell.run("hc", ["label", terminal.address, "jm.space=\(space.path)"])
+  }
+
+  public func send(_ terminal: SpaceTerminal, _ text: String) throws {
+    try Shell.run("hc", ["send", terminal.address, text])
   }
 }
 

@@ -46,6 +46,24 @@ import Testing
     #expect(Set(moved.config.repos.map(\.path)) == ["docs", "docs-2"])
   }
 
+  @Test func labelsItsTerminalsWithTheTargetAndSendsShellsAlong() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let actions = workspace.actions(ScriptedPrompter())
+    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repos: [])
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(address: "t1", cwd: source.path + "/api-PLT-1/src"),
+      SpaceTerminal(address: "t2", cwd: source.path + "/api-PLT-1", agent: "claude-code", status: "done"),
+      SpaceTerminal(address: "t3", cwd: source.path),
+    ]
+    try SpaceMove(actions: actions, terminals: terminals, claudeProjects: workspace.temp.path).move(
+      ["api-PLT-1"], from: source, to: target)
+    #expect(terminals.labels == ["t1": target.path, "t2": target.path])
+    #expect(terminals.sent == ["t1": ["cd \(Shell.quote(target.path + "/api-PLT-1/src"))"]])
+  }
+
   @Test func refusesWhileAnAgentWorksInAMovedFolder() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/api")
@@ -60,5 +78,11 @@ import Testing
       try SpaceMove(actions: actions, terminals: terminals, claudeProjects: workspace.temp.path).move(
         ["api-PLT-1"], from: source, to: target) == nil)
     #expect(FileManager.default.fileExists(atPath: source.path + "/api-PLT-1"))
+  }
+}
+
+@Suite struct ShellQuoteTests {
+  @Test func quotesForAPOSIXShell() {
+    #expect(Shell.quote("/a b/it's") == "'/a b/it'\\''s'")
   }
 }
