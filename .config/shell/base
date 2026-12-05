@@ -16,7 +16,7 @@ export WORK="$HOME/src/github.com/nestoca"
 export GOPATH="$HOME"
 export OP_BIOMETRIC_UNLOCK_ENABLED=true
 # Ollama model for local LLM tasks, e.g. `git sync`.
-export LOCAL_MODEL='gemma3:12b'
+export LOCAL_MODEL='qwen3-coder:30b'
 # Ollama model of the local OpenCode agent of `atmp`, which needs tool calling.
 export LOCAL_AGENT_MODEL='qwen3-coder:30b'
 
