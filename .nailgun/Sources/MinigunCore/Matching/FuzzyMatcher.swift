@@ -195,9 +195,15 @@ public struct FuzzyQuery: Sendable {
     }
   }
 
+  /// Texts longer than this are not searched for typos, keeping a search through long texts (e.g. clips) fast.
+  public static let typoTextLimit = 2000
+
   /// Returns the fewest typos with which a plain fuzzy term of `set` matches a word of `text` (or the start of one,
   /// for a word still being typed), and that word's positions.
   func typoMatch(_ set: [Term], in text: [Unicode.Scalar]) -> (Int, [Int])? {
+    guard text.count <= Self.typoTextLimit else {
+      return nil
+    }
     var best: (Int, [Int])?
     for term in set where term.kind == .fuzzy && !term.inverse {
       let allowed = tolerance.allowed(term.text.count)
@@ -314,6 +320,18 @@ public enum FuzzyMatcher {
     return matched.map { ($0.item, $0.match) }
   }
 
+  /// Returns whether `text` matches `query`, for the pickers that keep their own order (e.g. clipboard recency). The
+  /// last query is parsed once.
+  public static func matches(_ text: String, query: String) -> Bool {
+    return parsed(query).isEmpty || parsed(query).match(text) != nil
+  }
+
+  private static let cache = QueryCache()
+
+  private static func parsed(_ query: String) -> FuzzyQuery {
+    return cache.query(query)
+  }
+
   /// Returns `positions` (scalar offsets of `text`) as ranges of `text`, merging adjacent ones, for highlighting.
   public static func ranges(of positions: [Int], in text: String) -> [Range<String.Index>] {
     let scalars = text.unicodeScalars
@@ -342,5 +360,22 @@ public enum FuzzyMatcher {
       ranges.append(indices[first]..<indices[previous + 1])
     }
     return ranges
+  }
+}
+
+/// The last parsed query, shared across threads.
+private final class QueryCache: @unchecked Sendable {
+  private let lock = NSLock()
+  private var last: (String, FuzzyQuery)?
+
+  func query(_ text: String) -> FuzzyQuery {
+    lock.lock()
+    defer { lock.unlock() }
+    if let last, last.0 == text {
+      return last.1
+    }
+    let query = FuzzyQuery(text)
+    last = (text, query)
+    return query
   }
 }

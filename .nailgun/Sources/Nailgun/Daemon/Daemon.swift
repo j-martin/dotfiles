@@ -567,7 +567,7 @@ final class Daemon {
           }
           if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
             rows += clips.enumerated().compactMap { index, entry in
-              SnippetMatcher.matchesWords(entry.searchText, query: query)
+              FuzzyMatcher.matches(entry.searchText, query: query)
                 ? self.clipRow(
                   entry, id: -index - 1, formatter: formatter,
                   group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil) : nil
@@ -680,7 +680,7 @@ final class Daemon {
           }
           var rows: [PickerRow] = listed.compactMap { index in
             let entry = entries[index]
-            return SnippetMatcher.matchesWords(entry.searchText, query: query)
+            return FuzzyMatcher.matches(entry.searchText, query: query)
               ? self?.clipRow(entry, id: index, formatter: formatter, copies: copies[index]?.count ?? 1) : nil
           }
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -764,7 +764,7 @@ final class Daemon {
         placeholder: "Copies of " + (copies.first.map { clipRow($0, id: 0, formatter: formatter).text } ?? ""),
         rows: { [weak self] query in
           copies.enumerated().compactMap { index, entry in
-            SnippetMatcher.matchesWords(entry.text, query: query)
+            FuzzyMatcher.matches(entry.text, query: query)
               ? self.map {
                 PickerRow(
                   text: entry.text, subText: $0.clipRow(entry, id: index, formatter: formatter).subText, id: index)
@@ -1358,7 +1358,7 @@ final class Daemon {
         rows: { query in
           var rows: [PickerRow] = files.enumerated().compactMap { index, file in
             let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
-            return SnippetMatcher.matchesWords(name + " " + file, query: query)
+            return FuzzyMatcher.matches(name + " " + file, query: query)
               ? PickerRow(text: name, subText: (file as NSString).abbreviatingWithTildeInPath, id: index) : nil
           }
           newFile = SnippetWriter.newGroupFile(named: query, in: directory)

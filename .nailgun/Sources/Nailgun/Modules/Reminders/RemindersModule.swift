@@ -166,7 +166,7 @@ final class RemindersModule: Module {
       PickerRequest(
         placeholder: "Reminders list…",
         rows: { query in
-          names.enumerated().filter { query.isEmpty || $0.element.localizedCaseInsensitiveContains(query) }
+          names.enumerated().filter { FuzzyMatcher.matches($0.element, query: query) }
             .map { PickerRow(text: $0.element, subText: nil, id: $0.offset) }
         },
         onChoose: { [weak self] row, _ in

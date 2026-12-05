@@ -36,7 +36,7 @@ public enum SnippetPrompts {
     var rows: [SnippetChoice] = []
     var exact = false
     for choice in choices
-    where SnippetMatcher.matchesWords(choice.text + " " + (choice.subText ?? ""), query: query) {
+    where FuzzyMatcher.matches(choice.text + " " + (choice.subText ?? ""), query: query) {
       rows.append(choice)
       exact = exact || choice.text == query
     }

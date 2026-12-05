@@ -206,3 +206,23 @@ private func check(
     #expect(String(String.UnicodeScalarView(FuzzyQuery("a\\ b").sets[0][0].text)) == "a b")
   }
 }
+
+@Suite struct FzfFallbackTests {
+  @Test func backwardScanShortensTheMatch() {
+    let result = FzfAlgorithm.fuzzyMatchV1(
+      caseSensitive: false, normalize: false, text: Array("foobar fb".unicodeScalars),
+      pattern: Array("fb".unicodeScalars))
+    #expect((result.start, result.end) == (0, 4))
+    #expect(
+      result.score
+        == FzfAlgorithm.scoreMatch * 2 + FzfAlgorithm.bonusBoundaryWhite * FzfAlgorithm.bonusFirstCharMultiplier
+        + FzfAlgorithm.scoreGapStart + FzfAlgorithm.scoreGapExtension)
+  }
+
+  @Test func longTextsUseTheLinearMatch() {
+    let text = String(repeating: "x", count: 30000) + " Minímal example"
+    let result = FzfAlgorithm.fuzzyMatchV2(
+      caseSensitive: false, normalize: true, text: Array(text.unicodeScalars), pattern: Array("minim".unicodeScalars))
+    #expect((result.start, result.end, result.score) == (30001, 30006, 140))
+  }
+}

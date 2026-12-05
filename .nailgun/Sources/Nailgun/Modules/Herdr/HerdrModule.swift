@@ -451,7 +451,7 @@ final class HerdrModule: Module {
       Picker.shared.show(
         PickerRequest(
           placeholder: "Herdr pane about \(subject)",
-          rows: { query in rows.filter { SnippetMatcher.matchesWords($0.text + " " + ($0.subText ?? ""), query: query) }
+          rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) }
           },
           onChoose: { [self] row, _ in
             if let row, let pane = matches[row.id].terminal.pane {

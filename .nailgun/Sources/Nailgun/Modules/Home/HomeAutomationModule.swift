@@ -58,7 +58,7 @@ final class HomeAutomationModule: Module {
     Picker.shared.show(
       PickerRequest(
         placeholder: "Home automation",
-        rows: { query in rows.filter { SnippetMatcher.matchesWords($0.text + " " + ($0.subText ?? ""), query: query) }
+        rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) }
         },
         onChoose: { [weak self] row, _ in
           if let row {

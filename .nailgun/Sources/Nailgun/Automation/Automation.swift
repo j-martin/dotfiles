@@ -218,7 +218,7 @@ final class Automation {
             let text = binding.label
             let subText =
               section + " · " + (section.hasSuffix("then") ? binding.chord.key.uppercased() : binding.chord.label)
-            return SnippetMatcher.matchesWords(text + " " + subText, query: query)
+            return FuzzyMatcher.matches(text + " " + subText, query: query)
               ? PickerRow(text: text, subText: subText, id: index) : nil
           }
         },
