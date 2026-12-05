@@ -22,12 +22,17 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var contextSources: [String]
   /// Whether spaces get a JetBrains project (`.idea/`).
   public var ideProject: Bool
+  /// The days an archived space is kept before `space prune` deletes it.
+  public var archiveDays: Int
+  /// The days a scratch space without terminals stays untouched before `space prune` offers to archive it.
+  public var scratchIdleDays: Int
 
   /// The context sources every space knows.
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
     case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources, ideProject
+    case archiveDays, scratchIdleDays
   }
 
   /// Returns the settings, defaults filling what is not set.
@@ -35,7 +40,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
     repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
-    ideProject: Bool = true
+    ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -46,6 +51,8 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.repoGroups = repoGroups
     self.contextSources = contextSources
     self.ideProject = ideProject
+    self.archiveDays = archiveDays
+    self.scratchIdleDays = scratchIdleDays
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -60,7 +67,9 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
       repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [],
       contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [],
-      ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true)
+      ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true,
+      archiveDays: try container.decodeIfPresent(Int.self, forKey: .archiveDays) ?? 30,
+      scratchIdleDays: try container.decodeIfPresent(Int.self, forKey: .scratchIdleDays) ?? 7)
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
