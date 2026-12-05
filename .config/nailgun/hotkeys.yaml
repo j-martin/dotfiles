@@ -28,6 +28,9 @@ global:
   - key: "5"
     action: snippets.pick
     description: Snippets - Pick and paste
+  - key: x
+    action: spaces.command
+    description: Spaces - Commands for the space of the focused window
   - key: "8"
     app: Slack
   - key: "8"

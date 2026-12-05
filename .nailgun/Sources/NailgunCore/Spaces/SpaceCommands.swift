@@ -1,0 +1,79 @@
+import Foundation
+
+/// A `space` command nailgun's UI offers (hyper + x and the Spaces menu).
+public struct SpaceCommand: Equatable, Sendable {
+  /// How it runs.
+  public enum Kind: Equatable, Sendable {
+    /// `space <arguments>` with its prompts answered by nailgun's picker.
+    case cli([String])
+    /// A shell alias needing a terminal, e.g. `msg`, run in a new Herdr tab of the space.
+    case terminal(String)
+    /// Picks a space and shows it in Herdr.
+    case open
+  }
+
+  /// Its action name, `spaces.<id>`.
+  public var id: String
+  public var title: String
+  public var kind: Kind
+  /// Whether it acts on a space: the focused window's, else picked.
+  public var needsSpace: Bool
+  /// The title of the text to ask for its argument first, e.g. the PR URL of `review`.
+  public var asks: String?
+
+  /// Returns a command.
+  public init(id: String, title: String, kind: Kind, needsSpace: Bool, asks: String? = nil) {
+    self.id = id
+    self.title = title
+    self.kind = kind
+    self.needsSpace = needsSpace
+    self.asks = asks
+  }
+
+  /// Returns the `space` arguments: the command's, then the `answer` asked for, then `--space` when it acts on one
+  /// and `space` is known (else the command asks), and the JSON prompts.
+  public func arguments(space: String?, answer: String?) -> [String] {
+    guard case .cli(let base) = kind else {
+      return []
+    }
+    var arguments = base + (answer.map { [$0] } ?? [])
+    if needsSpace, let space {
+      arguments += ["--space", space]
+    }
+    return arguments + ["--prompts", "json"]
+  }
+}
+
+/// The space commands of nailgun's UI.
+public enum SpaceCommands {
+  /// Every command, in the Spaces menu's order.
+  public static let all: [SpaceCommand] = [
+    SpaceCommand(id: "create", title: "Create Space…", kind: .cli(["create"]), needsSpace: false),
+    SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
+    SpaceCommand(
+      id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
+    ),
+    SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
+    SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),
+    SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
+    SpaceCommand(
+      id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
+    SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),
+    SpaceCommand(id: "browse", title: "Browse the Ticket or a PR…", kind: .cli(["browse"]), needsSpace: true),
+    SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
+    SpaceCommand(id: "move", title: "Move Repos…", kind: .cli(["move"]), needsSpace: true),
+    SpaceCommand(id: "swap", title: "Swap a Worktree and Symlink…", kind: .cli(["swap"]), needsSpace: true),
+    SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
+  ]
+
+  /// Returns the commands hyper + x offers: those acting on the space of the focused window when it is in one, else
+  /// those making or opening one.
+  public static func offered(inSpace: Bool) -> [SpaceCommand] {
+    return all.filter { $0.needsSpace == inSpace }
+  }
+
+  /// Returns the command named `id`.
+  public static func command(_ id: String) -> SpaceCommand? {
+    return all.first { $0.id == id }
+  }
+}

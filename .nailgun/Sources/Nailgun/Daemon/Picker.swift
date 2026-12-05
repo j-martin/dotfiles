@@ -37,6 +37,11 @@ struct PickerKeyAction {
 
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
+  /// Makes it a multiselect: ⇥ marks the highlighted row, ⇧⇥ unmarks it, and ⏎ calls it with the marked rows, in
+  /// their order, else the highlighted one, instead of `onChoose`, which still gets a cancel.
+  var onChooseMany: (([PickerRow]) -> Void)? = nil
+  /// The ids of the rows a multiselect starts with marked.
+  var marked: Set<Int> = []
   /// Identifies it, e.g. to `refresh` it only while it is still shown.
   let id = UUID()
   var placeholder: String
@@ -187,6 +192,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private var tabScrollHeight: NSLayoutConstraint!
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
+  /// The ids of the rows marked in a multiselect.
+  private var marked: Set<Int> = []
   private var closing = false
 
   private override init() {
@@ -299,6 +306,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       previous.onChoose(nil, field.stringValue)
     }
     self.request = request
+    marked = request.marked
     closing = false
     field.stringValue = request.query
     field.placeholderString = request.placeholder
@@ -579,8 +587,33 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       endTabSearch(choosing: highlighted?.id)
       return
     }
+    if let request, let onChooseMany = request.onChooseMany {
+      let all = request.rows("")
+      let ids = PickerMarks.picked(all: all.map(\.id), marked: marked, highlighted: highlighted?.id)
+      let picked = ids.compactMap { id in all.first { $0.id == id } }
+      guard let first = picked.first else {
+        return
+      }
+      close(with: first) { _ in onChooseMany(picked) }
+      return
+    }
     let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option]) ?? []
     close(with: highlighted, modifiers: flags)
+  }
+
+  /// Marks, or unmarks, the highlighted row of a multiselect, then highlights the next one.
+  private func mark(_ on: Bool) -> Bool {
+    guard request?.onChooseMany != nil, queryBeforeTabSearch == nil, let row = highlighted else {
+      return false
+    }
+    if on {
+      marked.insert(row.id)
+    } else {
+      marked.remove(row.id)
+    }
+    table.reloadData(forRowIndexes: IndexSet(integer: table.selectedRow), columnIndexes: IndexSet(integer: 0))
+    move(by: 1)
+    return true
   }
 
   private func copyHighlighted() -> Bool {
@@ -672,6 +705,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
+    case #selector(NSResponder.insertTab(_:)) where request?.onChooseMany != nil: return mark(true)
+    case #selector(NSResponder.insertBacktab(_:)) where request?.onChooseMany != nil: return mark(false)
     case #selector(NSResponder.insertTab(_:)) where !tabButtons.isEmpty:
       if queryBeforeTabSearch == nil {
         searchTabs()
@@ -703,7 +738,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     let identifier = NSUserInterfaceItemIdentifier("cell")
     let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? PickerCell) ?? PickerCell()
     cell.identifier = identifier
-    cell.show(rows[row], shortcut: row < 9 ? "⌘\(row + 1)" : nil)
+    let multiple = request?.onChooseMany != nil
+    cell.show(
+      rows[row], shortcut: row < 9 ? "⌘\(row + 1)" : nil,
+      mark: multiple ? (marked.contains(rows[row].id) ? "✓ " : "   ") : "")
     return cell
   }
 }
@@ -760,9 +798,10 @@ private final class PickerCell: NSTableCellView {
     fatalError("not used")
   }
 
-  /// Shows `row`, its texts on a single line, after its icon when it has one, and its `shortcut`, e.g. `⌘1`.
-  func show(_ row: PickerRow, shortcut: String?) {
-    title.stringValue = Picker.singleLine(row.text, limit: 300)
+  /// Shows `row`, its texts on a single line, after its icon when it has one, and its `shortcut`, e.g. `⌘1`; `mark`
+  /// starts the text, e.g. `✓ ` for a marked row of a multiselect.
+  func show(_ row: PickerRow, shortcut: String?, mark: String = "") {
+    title.stringValue = mark + Picker.singleLine(row.text, limit: 300)
     subtitle.stringValue = Picker.singleLine(row.subText ?? "", limit: 300)
     self.shortcut.stringValue = shortcut ?? ""
     icon.image = row.icon

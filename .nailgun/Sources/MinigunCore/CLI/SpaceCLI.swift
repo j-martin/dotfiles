@@ -70,6 +70,8 @@ public enum SpaceCLI {
         version                                  Print the version
         help                                     Show this help
 
+      --prompts json sends each prompt as a JSON line on stderr and reads its answer on stdin (what nailgun's UI uses).
+
       A space is a folder name, a folder name without its date, or a path. Branch types: \
       \(BranchTemplate.types.joined(separator: " ")).
       """
@@ -78,6 +80,14 @@ public enum SpaceCLI {
   /// Runs the command in `arguments` with `prompter` and returns the exit code. Messages go to stderr; paths and
   /// listings to stdout.
   public static func run(_ arguments: [String], program: String, prompter: Prompter = TerminalPrompter()) -> Int32 {
+    var arguments = arguments
+    var prompter = prompter
+    if let index = arguments.firstIndex(of: "--prompts"), index + 1 < arguments.count {
+      if arguments[index + 1] == "json" {
+        prompter = JSONPrompter()
+      }
+      arguments.removeSubrange(index...(index + 1))
+    }
     let settings = SpacesSettings.load { path, error in
       printError("Could not read \(path): \(error)")
     }
@@ -158,6 +168,9 @@ public enum SpaceCLI {
         printError(usage(program: program))
         return 2
       }
+    } catch let cancelled as PromptCancelled {
+      printError("Cancelled: \(cancelled)")
+      return 1
     } catch {
       printError("\(error)")
       return 1

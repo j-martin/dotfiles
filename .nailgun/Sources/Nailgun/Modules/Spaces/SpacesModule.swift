@@ -1,0 +1,310 @@
+import AppKit
+import MinigunCore
+import NailgunCore
+
+/// What a `space` command run from the UI ended with.
+private struct SpaceCommandResult {
+  var status: Int32
+  var stdout: String
+  /// Its report lines, e.g. `Created ~/src/spaces/…`.
+  var reports: [String]
+
+  /// The path it printed last, e.g. the space created.
+  var path: String? {
+    return stdout.split(separator: "\n").last.map(String.init).flatMap { $0.hasPrefix("/") ? $0 : nil }
+  }
+}
+
+/// The spaces of `~/src/spaces` from nailgun's UI: hyper + x and the Spaces menu run the `space` commands, as
+/// `nailgun space … --prompts json` with their prompts answered by nailgun's picker, then show the space in Herdr.
+final class SpacesModule: Module {
+  static let name = "spaces"
+
+  private let context: ModuleContext
+  private let queue = DispatchQueue(label: "nailgun.spaces")
+  private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
+
+  init(context: ModuleContext) {
+    self.context = context
+  }
+
+  func start() {
+    context.automation.register("spaces.command") { [weak self] _ in self?.pickCommand() }
+    for command in SpaceCommands.all {
+      context.automation.register("spaces.\(command.id)") { [weak self] _ in self?.run(command) }
+    }
+  }
+
+  private static func store() -> SpaceStore {
+    return SpaceStore(root: SpacesSettings.load().root)
+  }
+
+  /// Shows a picker of the space commands for the space of the focused window, see `SpaceCommands.offered`.
+  private func pickCommand() {
+    focusedSpace { [self] space in
+      let commands = SpaceCommands.offered(inSpace: space != nil)
+      let rows = commands.enumerated().map { PickerRow(text: $1.title, id: $0) }
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: space.map { "Space \($0.displayName)" } ?? "Spaces (the focused window is in no space)",
+          rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+          onChoose: { [self] row, _ in
+            if let row {
+              run(commands[row.id], in: space)
+            }
+          }))
+    }
+  }
+
+  /// Calls `completion` on the main queue with the space of what the focused window shows, nil when in none.
+  private func focusedSpace(_ completion: @escaping (Space?) -> Void) {
+    guard let window = Window.focused() else {
+      completion(nil)
+      return
+    }
+    context.contexts.windowContext(of: window) { [self] shown in
+      guard let path = shown.path, path.hasPrefix("/") else {
+        completion(nil)
+        return
+      }
+      queue.async {
+        let space = Self.store().which(path, homeRoot: false).first?.space
+        DispatchQueue.main.async { completion(space) }
+      }
+    }
+  }
+
+  private func run(_ command: SpaceCommand) {
+    focusedSpace { [self] space in run(command, in: space) }
+  }
+
+  /// Runs `command` on `space`, asking for its argument first when it needs one.
+  private func run(_ command: SpaceCommand, in space: Space?) {
+    guard let asks = command.asks else {
+      perform(command, in: space, answer: nil)
+      return
+    }
+    answer(PromptRequest(kind: .text, title: asks)) { [self] answer in
+      if let text = answer.text, !text.isEmpty {
+        perform(command, in: space, answer: text)
+      }
+    }
+  }
+
+  private func perform(_ command: SpaceCommand, in space: Space?, answer: String?) {
+    switch command.kind {
+    case .open:
+      openSpace()
+    case .terminal(let alias):
+      guard let space else {
+        pickSpace { [self] picked in perform(command, in: picked, answer: answer) }
+        return
+      }
+      queue.async { [self] in
+        let terminal = herdr.open(in: space, folder: space.path, argv: ["/bin/zsh", "-ic", "\(alias); exec zsh -i"])
+        DispatchQueue.main.async { [self] in
+          if terminal == nil {
+            Alert.show("Spaces: could not open Herdr, see logs")
+          } else {
+            activateHerdr()
+          }
+        }
+      }
+    case .cli:
+      runCLI(command.arguments(space: space?.path, answer: answer)) { [self] result in
+        finish(command, space: space, result: result)
+      }
+    }
+  }
+
+  /// Tells how `command` went, then shows the space it made or moved to in Herdr, or closes the one it removed.
+  private func finish(_ command: SpaceCommand, space: Space?, result: SpaceCommandResult) {
+    let last = result.reports.last ?? ""
+    guard result.status == 0 else {
+      if !last.hasPrefix("Cancelled") && !last.isEmpty {
+        Alert.show("Space \(command.id): \(last)", seconds: 4)
+      }
+      return
+    }
+    switch command.id {
+    case "create", "review", "restore", "move":
+      if let path = result.path {
+        showInHerdr(path)
+      }
+    case "rm":
+      if let space {
+        closeInHerdr(space)
+      }
+      Alert.show("Archived \(space?.displayName ?? "the space")")
+    default:
+      Alert.show(last.isEmpty ? "Space \(command.id): done" : last)
+    }
+  }
+
+  /// Runs `nailgun space <arguments>` from the home folder in the background, answering its JSON prompts with the
+  /// picker, and calls `completion` on the main queue once it exits.
+  private func runCLI(_ arguments: [String], completion: @escaping (SpaceCommandResult) -> Void) {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    context.log("space \(arguments.joined(separator: " "))", logger: Self.name)
+    DispatchQueue.global().async { [self] in
+      let process = Process()
+      process.executableURL = URL(fileURLWithPath: binary)
+      process.arguments = ["space"] + arguments
+      process.currentDirectoryURL = URL(fileURLWithPath: Paths.expand("~"))
+      let input = Pipe()
+      let output = Pipe()
+      let errors = Pipe()
+      process.standardInput = input
+      process.standardOutput = output
+      process.standardError = errors
+      do {
+        try process.run()
+      } catch {
+        context.log("Could not run space: \(error)", level: "error", logger: Self.name)
+        DispatchQueue.main.async { completion(SpaceCommandResult(status: 1, stdout: "", reports: ["\(error)"])) }
+        return
+      }
+      var stdout = Data()
+      let reading = DispatchGroup()
+      reading.enter()
+      DispatchQueue.global().async {
+        stdout = output.fileHandleForReading.readDataToEndOfFile()
+        reading.leave()
+      }
+      var reports: [String] = []
+      var buffer = Data()
+      while true {
+        let chunk = errors.fileHandleForReading.availableData
+        if chunk.isEmpty {
+          break
+        }
+        buffer.append(chunk)
+        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+          let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+          buffer.removeSubrange(buffer.startIndex...newline)
+          if let request = PromptProtocol.request(in: line) {
+            let reply = waitForAnswer(request)
+            input.fileHandleForWriting.write(Data((PromptProtocol.line(reply) + "\n").utf8))
+          } else if !line.isEmpty {
+            reports.append(line)
+            context.log(line, logger: Self.name)
+          }
+        }
+      }
+      process.waitUntilExit()
+      reading.wait()
+      let result = SpaceCommandResult(
+        status: process.terminationStatus, stdout: String(decoding: stdout, as: UTF8.self), reports: reports)
+      DispatchQueue.main.async { completion(result) }
+    }
+  }
+
+  /// Asks `request` with the picker from a background thread, waiting for the answer.
+  private func waitForAnswer(_ request: PromptRequest) -> PromptAnswer {
+    let done = DispatchSemaphore(value: 0)
+    let box = AnswerBox()
+    DispatchQueue.main.async { [self] in
+      answer(request) { answer in
+        box.answer = answer
+        done.signal()
+      }
+    }
+    done.wait()
+    return box.answer
+  }
+
+  /// Asks `request` with the picker, calling `completion` with the answer, an empty one when cancelled.
+  private func answer(_ request: PromptRequest, completion: @escaping (PromptAnswer) -> Void) {
+    let lines = request.title.split(separator: "\n", maxSplits: 1).map(String.init)
+    let placeholder = lines.first ?? request.title
+    let message = lines.count > 1 ? lines[1] : nil
+    switch request.kind {
+    case .pick:
+      let items = request.items ?? []
+      let marked = Set(request.preselected ?? [])
+      let rows = PickerMarks.markedFirst(Array(items.indices), marked: marked).map {
+        PickerRow(text: items[$0], id: $0)
+      }
+      var picker = PickerRequest(
+        placeholder: placeholder, rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+        onChoose: { row, _ in completion(PromptAnswer(picked: row.map { [$0.id] })) }, message: message)
+      if request.multiple == true {
+        picker.onChooseMany = { picked in completion(PromptAnswer(picked: picked.map(\.id))) }
+        picker.marked = marked
+        picker.message = (message.map { $0 + "\n" } ?? "") + "⇥ marks, ⇧⇥ unmarks, ⏎ picks the marked ones"
+      }
+      Picker.shared.show(picker)
+    case .text:
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: placeholder, query: request.initial ?? "",
+          rows: { query in [PickerRow(text: query.isEmpty ? "(empty)" : query, subText: "⏎ uses this text", id: 0)] },
+          onChoose: { row, query in completion(row == nil ? PromptAnswer() : PromptAnswer(text: query)) },
+          message: message))
+    case .confirm:
+      let yesFirst = request.defaultAnswer ?? true
+      let rows = (yesFirst ? [1, 0] : [0, 1]).map { PickerRow(text: $0 == 1 ? "Yes" : "No", id: $0) }
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: placeholder, rows: { _ in rows },
+          onChoose: { row, _ in completion(PromptAnswer(confirmed: row.map { $0.id == 1 })) }, message: message))
+    }
+  }
+
+  /// Picks a space, most recent first, calling `completion` with it.
+  private func pickSpace(_ completion: @escaping (Space) -> Void) {
+    queue.async {
+      let spaces = Self.store().list()
+      DispatchQueue.main.async {
+        let rows = spaces.enumerated().map { PickerRow(text: $1.displayName, subText: $1.folder, id: $0) }
+        Picker.shared.show(
+          PickerRequest(
+            placeholder: "Space",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+            onChoose: { row, _ in
+              if let row {
+                completion(spaces[row.id])
+              }
+            }))
+      }
+    }
+  }
+
+  private func openSpace() {
+    pickSpace { [self] space in showInHerdr(space.path) }
+  }
+
+  /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it.
+  private func showInHerdr(_ path: String) {
+    queue.async { [self] in
+      let space = Self.store().load(path)
+      let layout = herdr.layout()
+      if let id = HerdrSpaceFinder.herdrSpace(of: space, in: layout)?.id {
+        herdr.doCommand("space.select", flags: ["--id", id])
+      } else {
+        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+        _ = herdr.open(in: space, folder: path, argv: [shell, "-il"], layout: layout)
+      }
+      DispatchQueue.main.async { [self] in activateHerdr() }
+    }
+  }
+
+  private func closeInHerdr(_ space: Space) {
+    queue.async { [self] in
+      if let id = HerdrSpaceFinder.herdrSpace(of: space, in: herdr.layout())?.id {
+        herdr.doCommand("space.close", arguments: ["id": id, "confirmed": true])
+      }
+    }
+  }
+
+  private func activateHerdr() {
+    NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
+  }
+}
+
+/// The answer a background thread waits for.
+private final class AnswerBox: @unchecked Sendable {
+  var answer = PromptAnswer()
+}

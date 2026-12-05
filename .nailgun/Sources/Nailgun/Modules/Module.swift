@@ -218,6 +218,6 @@ enum Modules {
     MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
     AutoQuitModule.self, SelectionModule.self, ActivityModule.self,
     SlackModule.self, SlackTodosModule.self, RemindersModule.self, SchedulesModule.self, JobsModule.self,
-    HerdrModule.self, HerdrNotificationsModule.self, LauncherModule.self,
+    HerdrModule.self, HerdrNotificationsModule.self, LauncherModule.self, SpacesModule.self,
   ]
 }
