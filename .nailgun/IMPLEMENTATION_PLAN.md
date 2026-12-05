@@ -124,3 +124,37 @@ they were.
 **Success Criteria**: copying an image or a file in Finder adds an entry that pastes the same content.
 **Tests**: `ClipboardEntry` encoding of the new kinds.
 **Status**: Complete
+
+# Project/task spaces (`minigun`) plan
+
+Spec: `~/.config/todo/20261204-141033-change-herdr-space-handling-to-b.md` (`## Spec`).
+
+## Spaces stage 1: Space model and `minigun`
+**Goal**: A Foundation-only `MinigunCore` target with the space model, a `minigun` executable and `nailgun space …` sharing one command table, and the `ms*` shell functions.
+**Success Criteria**: `msc <name>` creates `~/src/spaces/<YYYYMMDD>-<name>` with `space.yaml` and worktrees of picked repos on template-named branches; `msa`, `msl`, `space which <path>` and the local part of `msy` (`repos`, `contexts/` links) work; `minigun` builds and its tests pass in the Linux `swift` image.
+**Tests**: folder naming and display names, slugs, `space.yaml` flexible decoding (bare keys/objects), in-place edits keeping comments, branch template render/parse, worktree folder naming and clashes, `which` (deepest, `root:`, symlink real paths, `.archive` skipped), local sync from temporary git repos.
+**Status**: In Progress
+
+## Spaces stage 2: Prompts, pickers and agents
+**Goal**: `Prompter` with a TUI-library terminal picker and the shared fzf-like matcher; repo groups and the two-step repo picker over the GitHub repo cache (`GitHubClient` moved to `MinigunCore`, `_git_clone` ported); branch type/ticket prompts; `gnc` and the PR hook; generated `AGENTS.md`/`CLAUDE.md`, contexts (folders and URLs); `msg`, `msx`, scratch spaces, space-aware `a`/`da`/`ars`/`atmp`.
+**Success Criteria**: creating a space from a group, unmarking repos, starting a coordinator agent at the root with the right context.
+**Tests**: matcher scoring and extended syntax, group expansion, `AGENTS.md` rendering, `gnc` branch naming.
+**Status**: Not Started
+
+## Spaces stage 3: Trackers, sync and special spaces
+**Goal**: `Tracker` protocol with Jira (moved to `MinigunCore`), `mst` with required fields, `msb`, network sync (tasks, PRs through `GitHubAPI`, ticket links as contexts), automatic In Progress/Done, review spaces, `swap`/`move`/`rm`/`restore`, JetBrains project, locking.
+**Success Criteria**: a review space populated in the background; a ticket transitioned with prompted fields; swap/move keep terminals and sessions working.
+**Tests**: transitions and fields, PR/ticket extraction, swap/move with temporary repos, `.idea` generation.
+**Status**: Not Started
+
+## Spaces stage 4: Herdr
+**Goal**: `jm.space`/`jm.session` labels, `space plan --json`, jm-tidy as `jm-move`, `jm-changes`/`jm-files`/`jm-pane`/`jm-spaces`/`jm-menu` across repos, nailgun's `HerdrFinder` and the shell's per-repo functions ported, `catchall`.
+**Success Criteria**: sorting today's per-repo spaces into spaces; panes at a space root show every repo.
+**Tests**: plan cases ported from `move.test.js`, real-path mapping.
+**Status**: Not Started
+
+## Spaces stage 5: Nailgun UI and machines
+**Goal**: native `Prompter` and the JSON prompt protocol, hyper + x, hyper + shift + x, the Spaces menu, clipboard actions, scheduled sync and pruning, machines (`hc exec --on`), `~/AGENTS.md` Spaces section, removing `~/src/worktrees`.
+**Success Criteria**: every space command runs from the UI with native prompts, locally and on a box.
+**Tests**: prompt protocol round trips, machine routing.
+**Status**: Not Started

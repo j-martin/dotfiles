@@ -347,17 +347,7 @@ public enum HerdrFinder {
 
   /// Returns the closest folder holding the path with a `.git`, its repo or worktree root.
   public static func repoRoot(of path: String, exists: (String) -> Bool) -> String? {
-    var directory = trimTrailingSlashes(path)
-    while !directory.isEmpty {
-      if exists(directory + "/.git") {
-        return directory
-      }
-      guard let slash = directory.lastIndex(of: "/") else {
-        break
-      }
-      directory = String(directory[..<slash])
-    }
-    return nil
+    return GitRepository.root(of: path, exists: exists)
   }
 
   /// Returns whether an agent or space in the folder is about the path: inside its repo root, else holding the path.

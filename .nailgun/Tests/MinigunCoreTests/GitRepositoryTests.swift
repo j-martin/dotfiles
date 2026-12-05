@@ -1,6 +1,6 @@
 import Testing
 
-@testable import NailgunCore
+@testable import MinigunCore
 
 @Suite struct GitRepositoryTests {
   @Test func readsTheBranchOfHEAD() {

@@ -24,11 +24,29 @@ public enum GitRepository {
 
   /// Returns the branch checked out in the repository holding `path`, empty outside one or when detached.
   public static func branch(of path: String, exists: (String) -> Bool, read: (String) -> String?) -> String {
-    guard let root = HerdrFinder.repoRoot(of: path, exists: exists),
+    guard let root = root(of: path, exists: exists),
       let head = read(gitDirectory(root: root, read: read) + "/HEAD")
     else {
       return ""
     }
     return branch(head: head)
+  }
+
+  /// Returns the closest folder holding `path`, or `path` itself, that has a `.git` entry, nil outside a repository.
+  public static func root(of path: String, exists: (String) -> Bool) -> String? {
+    var directory = path
+    while directory.hasSuffix("/") {
+      directory.removeLast()
+    }
+    while !directory.isEmpty {
+      if exists(directory + "/.git") {
+        return directory
+      }
+      guard let slash = directory.lastIndex(of: "/") else {
+        break
+      }
+      directory = String(directory[..<slash])
+    }
+    return nil
   }
 }
