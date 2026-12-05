@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+# Succeeds when a space command can run: nailgun on macOS, else minigun.
+_space_available() {
+  if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then
+    return 0
+  fi
+  command -v minigun > /dev/null 2>&1
+}
+
 # Runs a space command (see ~/.nailgun): `nailgun space` on macOS, `minigun` elsewhere, e.g. on a Linux box.
 _space() {
   if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then

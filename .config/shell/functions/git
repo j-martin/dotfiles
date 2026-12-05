@@ -368,7 +368,20 @@ _git_get_pr_message() {
     | _unfill
 }
 
+# Clones a repo (`<repo>` in GITHUB_WORK_ORG, `<org>/<repo>` or a URL) into ~/src/<forge>/<org>/<repo> unless it is
+# there, then goes to it: through `space clone` when nailgun or minigun is installed.
 _git_clone() {
+  local repository="$1"
+  if _space_available; then
+    local folder
+    folder="$(_space clone "${repository}")" || return
+    __git_clone_cd "${folder}"
+    return
+  fi
+  __git_clone_plain "${repository}"
+}
+
+__git_clone_plain() {
   local repository="$1"
   local src_dir="${HOME}/src"
 
@@ -394,7 +407,11 @@ _git_clone() {
     ) || return
   fi
 
-  if cd "${repo_dir}"; then
+  __git_clone_cd "${repo_dir}"
+}
+
+__git_clone_cd() {
+  if cd "$1"; then
     _info "Moved to '$PWD'..."
   else
     _info 'Failed to change repo_dir...'
