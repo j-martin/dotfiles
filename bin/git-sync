@@ -11,7 +11,7 @@
 set -o errexit
 set -o pipefail
 
-_LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-gemma3:12b}"
+_LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-qwen3-coder:30b}"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
 # A local model stuck loading or generating would otherwise hang the sync.
 _LEAK_OLLAMA_TIMEOUT='3m'
