@@ -68,6 +68,10 @@ const until = async (cx, check, what) => {
   throw new Error(`Timed out waiting for ${what}.`);
 };
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 /**
  * Runs `space <args>` on a machine, through nailgun (macOS), else minigun. Returns its output.
  * @param {string[]} args
@@ -75,24 +79,11 @@ const until = async (cx, check, what) => {
  * @returns {Promise<string>}
  */
 const spaceCommand = async (args, machine = null) => {
-  let failure = "";
-  for (const program of ["nailgun", "minigun"]) {
-    let r;
-    try {
-      r = await exec(program, ["space", ...args], { on: machine });
-    } catch (e) {
-      failure = e instanceof Error ? e.message : String(e);
-      continue;
-    }
-    if (r.code === 0) {
-      return r.stdout;
-    }
-    failure = `${program} space ${args.join(" ")}: ${r.stderr.trim()}`;
-    if (r.code !== 127) {
-      break;
-    }
+  const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", ...args], { on: machine });
+  if (r.code !== 0) {
+    throw new Error(`space ${args.join(" ")}: ${r.stderr.trim()}`);
   }
-  throw new Error(failure);
+  return r.stdout;
 };
 
 /**

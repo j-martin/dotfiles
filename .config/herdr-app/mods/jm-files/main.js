@@ -75,21 +75,20 @@ function location() {
 }
 const key = () => JSON.stringify(location());
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 // The repo folders of the space of ~/src/spaces at a folder, through nailgun (macOS) else minigun, null when the
 // folder is no space root.
 async function spaceRepos(folder, on) {
-  for (const program of ["nailgun", "minigun"]) {
-    try {
-      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
-      if (r.code === 127) continue;
-      if (r.code !== 0) return null;
-      const space = JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space;
-      return space ? (space.config.repos ?? []).map((repo) => `${folder}/${repo.path}`) : null;
-    } catch {
-      // the next program
-    }
+  try {
+    const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
+    const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
+    return space ? (space.config.repos ?? []).map((repo) => `${folder}/${repo.path}`) : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 // Adds the marks of a `git status --porcelain -z` scan of the repo at `root` (as the tree reaches it) to `marks`,

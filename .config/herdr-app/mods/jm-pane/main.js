@@ -155,22 +155,22 @@ let localMachine = null;
 /** The header's background for a terminal outside the space it is labelled with: a dark, orange-ish black. */
 const STRAY_BACKGROUND = "#2a1d14";
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 /**
  * Runs `space <args>` through nailgun (macOS), else minigun, returning its output, null when it fails.
  * @param {string[]} args
  * @returns {Promise<string | null>}
  */
 async function spaceCommand(args) {
-  for (const program of ["nailgun", "minigun"]) {
-    try {
-      const r = await exec(program, ["space", ...args], { timeout: 5000 });
-      if (r.code === 0) return r.stdout;
-      if (r.code !== 127) return null;
-    } catch {
-      // the next program
-    }
+  try {
+    const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", ...args], { timeout: 5000 });
+    return r.code === 0 ? r.stdout : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 /**
