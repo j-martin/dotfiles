@@ -1,4 +1,5 @@
 import Foundation
+import MinigunCore
 import NailgunCore
 
 /// Talks to the Herdr app through its socket and runs `hc`, which block: only call it off the main thread.
@@ -80,6 +81,24 @@ final class HerdrClient {
   }
 
   /// Returns the spaces, tabs and terminals, like `herdr-app ls`.
+  /// Opens a terminal in `folder` running `argv`, in a new tab of the Herdr space showing `space`, else in a new Herdr
+  /// space named after it, and labels it `jm.space=<space>` so jm-tidy keeps it there. Returns its address, nil and
+  /// logged when Herdr fails.
+  func open(in space: Space, folder: String, argv: [String], layout: HerdrLayout? = nil) -> String? {
+    let herdr = HerdrSpaceFinder.herdrSpace(of: space, in: layout ?? self.layout())
+    let output =
+      herdr?.id != nil
+      ? doCommand("tab.new", arguments: ["space": herdr?.id, "folder": folder, "argv": argv])
+      : doCommand("space.new", arguments: ["name": space.displayName, "folder": folder, "argv": argv])
+    let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    guard let terminal = decoded?["terminal"] as? String else {
+      log("Herdr did not open a terminal in \(space.path): \(output ?? "")", "error")
+      return nil
+    }
+    _ = run("hc", ["label", terminal, "jm.space=\(space.path)"])
+    return terminal
+  }
+
   func layout() -> HerdrLayout? {
     return decode(HerdrLayout.self, HerdrRequest.layout)
   }

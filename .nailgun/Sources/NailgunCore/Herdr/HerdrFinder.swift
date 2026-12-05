@@ -334,47 +334,23 @@ public enum HerdrFinder {
     return deepest
   }
 
-  /// Returns the space a new agent about the path goes in, and its folder relating to the path. A space relates by
-  /// its folder or the live folder of one of its terminals, Herdr names it after where its first terminal is. The
-  /// shown space wins when it relates, else the one with the deepest related folder. Without a path, the shown space.
-  /// `cwds` holds the live and start folders of each terminal by address.
-  public static func findSpace(
-    _ layout: HerdrLayout?, path: String?, root: String?, cwds: [String: [String]]?
-  ) -> (space: HerdrSpace, folder: String?)? {
-    let spaces = layout?.spaces ?? []
-    guard let path else {
-      return spaces.first(where: \.active).map { ($0, $0.folder) }
-    }
-    var found: (space: HerdrSpace, folder: String?)?
-    for space in spaces {
-      var folders: [String] = space.folder.map { [$0] } ?? []
-      for terminal in space.tabs.flatMap(\.terminals) {
-        folders += cwds?[terminal.terminal] ?? []
-      }
-      guard let deepest = relatedFolder(folders, path: path, root: root) else {
-        continue
-      }
-      if space.active {
-        return (space, deepest)
-      }
-      if found == nil || deepest.count > (found?.folder?.count ?? 0) {
-        found = (space, deepest)
-      }
-    }
-    return found
-  }
-
   /// Returns the panes of all spaces and tabs about the path: the agents, then the other terminals, each in layout
-  /// order. A terminal relates by its live folder or the one it started in, from `cwds` by address.
+  /// order. A terminal relates by its live folder or the one it started in, from `cwds` by address, or by being in
+  /// the path's space `inSpace`, e.g. the agent at the space root about a file of one of its repos.
   public static func findRelated(
-    _ layout: HerdrLayout?, path: String, root: String?, cwds: [String: [String]], patterns: [String]
+    _ layout: HerdrLayout?, path: String, root: String?, cwds: [String: [String]], patterns: [String],
+    inSpace: HerdrSpaceMatch? = nil
   ) -> [HerdrMatch] {
     var agents: [HerdrMatch] = []
     var others: [HerdrMatch] = []
     for space in layout?.spaces ?? [] {
       for tab in space.tabs {
         for terminal in tab.terminals where terminal.pane != nil {
-          guard let folder = relatedFolder(cwds[terminal.terminal] ?? [], path: path, root: root) else {
+          let folders = cwds[terminal.terminal] ?? []
+          guard
+            let folder = relatedFolder(folders, path: path, root: root)
+              ?? folders.first(where: { inSpace?.holds($0) == true })
+          else {
             continue
           }
           let match = HerdrMatch(terminal: terminal, space: space, tab: tab, folder: folder)

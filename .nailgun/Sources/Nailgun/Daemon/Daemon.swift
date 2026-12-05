@@ -1,4 +1,5 @@
 import AppKit
+import MinigunCore
 import NailgunCore
 
 /// `nailgun daemon`: expands snippets as they are typed, records the clipboard, and runs the commands
@@ -900,18 +901,17 @@ final class Daemon {
   private static let herdrQueue = DispatchQueue(label: "nailgun.clipboard.herdr")
   private static let herdr = HerdrClient { message, level in Output.log(message, level: level, logger: "clipboard") }
 
-  /// Runs `gco` on the pull request in a new tab of the Herdr space holding its clone, else a new space, then brings
-  /// Herdr forward.
+  /// Runs `gco` on the pull request in the space of `~/src/spaces` holding its clone, else in `catchall`, in a new tab
+  /// of its Herdr space, then brings Herdr forward.
   private static func checkOut(_ pullRequest: ClipPullRequest) {
     let home = Paths.expand("~")
     let folder = PullRequestCheckout.startFolder(pullRequest, home: home) { FileManager.default.fileExists(atPath: $0) }
     let argv = PullRequestCheckout.argv(pullRequest)
     herdrQueue.async {
-      let space = HerdrFinder.findSpace(herdr.layout(), path: folder, root: nil, cwds: nil)?.space
-      let output =
-        space?.id != nil
-        ? herdr.doCommand("tab.new", arguments: ["space": space?.id, "folder": folder, "argv": argv])
-        : herdr.doCommand("space.new", arguments: ["folder": folder, "argv": argv])
+      let store = SpaceStore(root: SpacesSettings.load().root)
+      let layout = herdr.layout()
+      let space = HerdrSpaceFinder.find(folder, store: store, layout: layout)?.space ?? (try? store.ensureCatchall())
+      let output = space.flatMap { herdr.open(in: $0, folder: folder, argv: argv, layout: layout) }
       DispatchQueue.main.async {
         guard output != nil else {
           Alert.show("Herdr: could not check out \(pullRequest.reference), see logs")

@@ -1,4 +1,5 @@
 import AppKit
+import MinigunCore
 import NailgunCore
 
 /// What a window shows as a file or folder to prompt an agent about.
@@ -6,6 +7,16 @@ private struct HerdrSource {
   var path: String
   var line: Int? = nil
   var endLine: Int? = nil
+}
+
+/// Where `sendFileReference` starts a new agent.
+private enum HerdrNewTarget {
+  /// At the root of the space of the file.
+  case space(Space)
+  /// In the shown Herdr space, by id, else a new one: nothing to prompt about is a file.
+  case shown(String?)
+  /// The repo of the file, if any, is in no space: asked.
+  case stray(root: String?)
 }
 
 /// A row of the `sendFileReference` picker.
@@ -317,8 +328,8 @@ final class HerdrModule: Module {
   // MARK: focusSource
 
   /// Shows the Herdr pane about what the focused window shows, e.g. the GoLand file: in its repo, else holding it, by
-  /// the live or start folder of its terminal, in any space and tab. A picker lists them, agents first, when several
-  /// match. Without one, the space about it, else just Herdr.
+  /// the live or start folder of its terminal, or in its space of `~/src/spaces`, in any Herdr space and tab. A picker
+  /// lists them, agents first, when several match. Without one, the Herdr space of its space, else just Herdr.
   private func focusSource() {
     source(of: Window.focused()) { [self] file, _ in
       guard let path = file?.path, path.hasPrefix("/") else {
@@ -334,12 +345,14 @@ final class HerdrModule: Module {
         }
         let root = repoRoot(of: path)
         let cwds = client.terminalFolders(layout)
-        let matches = HerdrFinder.findRelated(layout, path: path, root: root, cwds: cwds, patterns: patterns)
+        let inSpace = HerdrSpaceFinder.find(path, store: Self.spaceStore(), layout: layout)
+        let matches = HerdrFinder.findRelated(
+          layout, path: path, root: root, cwds: cwds, patterns: patterns, inSpace: inSpace)
         switch matches.count {
         case 1:
           DispatchQueue.main.async { [self] in focusPane(matches[0].terminal.pane ?? "") }
         case 0:
-          let space = HerdrFinder.findSpace(layout, path: path, root: root, cwds: cwds)?.space
+          let space = inSpace?.herdr
           DispatchQueue.main.async { [self] in
             app?.activate()
             guard let id = space?.id else {
@@ -448,12 +461,14 @@ final class HerdrModule: Module {
       let path = file?.path
       let root = path.flatMap(repoRoot)
       let cwds = path != nil ? layout.map(client.terminalFolders) ?? [:] : [:]
-      let found = HerdrFinder.findSpace(layout, path: path, root: root, cwds: cwds)
-      let space = found?.space
+      let inSpace = path.flatMap { HerdrSpaceFinder.find($0, store: Self.spaceStore(), layout: layout) }
+      let shownSpace = path == nil ? layout?.spaces.first(where: \.active) : nil
       let newFolder =
-        root ?? found?.folder ?? path.flatMap { full in full.lastIndex(of: "/").map { String(full[..<$0]) } }
-      let newReference =
-        file.map { HerdrFinder.reference(path: $0.path, line: $0.line, endLine: $0.endLine, cwd: newFolder) } ?? ""
+        inSpace?.space.path ?? shownSpace?.folder ?? root
+        ?? path.flatMap { full in full.lastIndex(of: "/").map { String(full[..<$0]) } }
+      let target: HerdrNewTarget =
+        inSpace.map { .space($0.space) } ?? (path == nil ? .shown(shownSpace?.id) : .stray(root: root))
+      let newReference = Self.reference(to: file, cwd: newFolder, inSpace: inSpace)
 
       var references: [String: String] = [:]
       var related: [HerdrChoice] = []
@@ -465,8 +480,7 @@ final class HerdrModule: Module {
         let terminal = client.details(agent.address)
         let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
         let description = described[agent.address] ?? ""
-        references[agent.address] =
-          file.map { HerdrFinder.reference(path: $0.path, line: $0.line, endLine: $0.endLine, cwd: cwd) } ?? ""
+        references[agent.address] = Self.reference(to: file, cwd: cwd, inSpace: inSpace)
         let age = terminal?.createdMs.map { "  " + HerdrFinder.age(createdMs: $0, nowMs: nowMs) + " old" } ?? ""
         let details =
           "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")\(age)  \(agent.location ?? "")  \(cwd ?? "")"
@@ -474,14 +488,20 @@ final class HerdrModule: Module {
           text: description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description,
           subText: details + attached, address: agent.address, isNew: false)
         if agent.address == focusedHere?.terminal || path == nil
-          || HerdrFinder.relates(folder: cwd, path: path, root: root)
+          || HerdrFinder.relates(folder: cwd, path: path, root: root) || inSpace?.holds(cwd) == true
         {
           related.append(choice)
         } else {
           others.append(choice)
         }
       }
-      let destination = space.map { "a new tab of \($0.name ?? $0.folder ?? "")" } ?? "a new space"
+      let destination: String
+      switch target {
+      case .space(let space): destination = "the space \(space.displayName)"
+      case .shown(let id):
+        destination = id != nil ? "a new tab of \(shownSpace?.name ?? shownSpace?.folder ?? "")" : "a new space"
+      case .stray: destination = "catchall or a space, asked next"
+      }
       let newChoice = HerdrChoice(
         text: "New \(newAgent.name) agent", subText: "In \(destination)  ·  \(newFolder ?? "~")" + attached,
         address: nil,
@@ -518,7 +538,9 @@ final class HerdrModule: Module {
               let choice = choices[row.id]
               let send = { [self] (query: String) in
                 if choice.isNew {
-                  startAgent(newAgent, space: space?.id, folder: newFolder, prompt: finish(query, newReference))
+                  startAgent(newAgent, target: target, folder: newFolder) { folder, inSpace in
+                    finish(query, Self.reference(to: file, cwd: folder, inSpace: inSpace))
+                  }
                 } else if let address = choice.address {
                   UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
                   paste(into: address, prompt: finish(query, references[address] ?? ""))
@@ -559,22 +581,98 @@ final class HerdrModule: Module {
         message: "Nothing was typed: add to the prompt, or ⏎ to send it as it is"))
   }
 
-  /// Starts the agent with the prompt as its first message in a new tab of the space, or in a new space without one.
-  private func startAgent(_ agent: HerdrSettings.NewAgent, space: String?, folder: String?, prompt: String) {
-    let command = space != nil ? "tab.new" : "space.new"
-    queue.async { [self] in
-      let output = client.doCommand(
-        command, arguments: ["space": space, "folder": folder, "argv": HerdrFinder.agentArgv(agent, prompt: prompt)])
-      let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-      DispatchQueue.main.async { [self] in
-        guard let terminal = decoded?["terminal"] as? String else {
-          log("herdr-app do \(command) failed: \(output ?? "")", level: "error")
-          Alert.show("Herdr: could not start \(agent.name), see logs")
-          return
-        }
-        UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
-        Alert.show("Herdr \(terminal): \(prompt)")
+  /// Returns the spaces of `~/src/spaces`, as the settings place them.
+  private static func spaceStore() -> SpaceStore {
+    return SpaceStore(root: SpacesSettings.load().root)
+  }
+
+  /// Returns the `@` reference to the file for an agent in `cwd`, through the space folder when the agent is in it.
+  private static func reference(to file: HerdrSource?, cwd: String?, inSpace: HerdrSpaceMatch?) -> String {
+    guard let file else {
+      return ""
+    }
+    let path = inSpace?.referencePath(file.path, cwd: cwd) ?? file.path
+    return HerdrFinder.reference(path: path, line: file.line, endLine: file.endLine, cwd: cwd)
+  }
+
+  /// Starts the agent with the prompt `prompt(folder, space)` gives as its first message: at the root of the space,
+  /// in the shown Herdr space, or, for a repo in no space, in `catchall` or at the root of a space it is added to,
+  /// asked first.
+  private func startAgent(
+    _ agent: HerdrSettings.NewAgent, target: HerdrNewTarget, folder: String?,
+    prompt: @escaping (String?, HerdrSpaceMatch?) -> String
+  ) {
+    switch target {
+    case .space(let space):
+      queue.async { [self] in
+        let inSpace = HerdrSpaceFinder.find(space.path, store: Self.spaceStore(), layout: nil)
+        let text = prompt(space.path, inSpace)
+        report(
+          agent, client.open(in: space, folder: space.path, argv: HerdrFinder.agentArgv(agent, prompt: text)), text)
       }
+    case .shown(let id):
+      let text = prompt(folder, nil)
+      queue.async { [self] in
+        let output = client.doCommand(
+          id != nil ? "tab.new" : "space.new",
+          arguments: ["space": id, "folder": folder, "argv": HerdrFinder.agentArgv(agent, prompt: text)])
+        let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        report(agent, decoded?["terminal"] as? String, text)
+      }
+    case .stray(let root):
+      askSpace(for: root, folder: folder) { [self] space in
+        startAgent(agent, target: .space(space), folder: space.path, prompt: prompt)
+      }
+    }
+  }
+
+  /// Asks where a new agent for a repo in no space runs: in `catchall`, or in a space the repo is added to as a
+  /// symlink. Calls `completion` off the main thread with the space, not at all when cancelled or failing.
+  private func askSpace(for root: String?, folder: String?, completion: @escaping (Space) -> Void) {
+    let store = Self.spaceStore()
+    let spaces = root != nil ? store.list().filter { $0.folder != SpaceName.catchall } : []
+    let repo = root.map { ($0 as NSString).lastPathComponent } ?? ""
+    let rows =
+      [PickerRow(text: "Run in catchall", subText: folder ?? "", id: -1)]
+      + spaces.enumerated().map { PickerRow(text: "Add \(repo) to \($1.displayName)", subText: $1.path, id: $0) }
+    DispatchQueue.main.async {
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: "\(root ?? folder ?? "This folder") is in no space",
+          rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+          onChoose: { [self] row, _ in
+            guard let row else {
+              return
+            }
+            queue.async { [self] in
+              do {
+                if row.id < 0 {
+                  completion(try store.ensureCatchall())
+                  return
+                }
+                guard let root, let binary = Bundle.main.executablePath else {
+                  return
+                }
+                _ = try Shell.run(binary, ["space", "add", "--space", spaces[row.id].path, "--symlink", root])
+                completion(store.load(spaces[row.id].path))
+              } catch {
+                log("Could not place \(root ?? folder ?? "") in a space: \(error)", level: "error")
+                DispatchQueue.main.async { Alert.show("Herdr: could not place it in a space, see logs") }
+              }
+            }
+          }))
+    }
+  }
+
+  /// Remembers and shows the agent started in `terminal`, or tells it failed.
+  private func report(_ agent: HerdrSettings.NewAgent, _ terminal: String?, _ prompt: String) {
+    DispatchQueue.main.async {
+      guard let terminal else {
+        Alert.show("Herdr: could not start \(agent.name), see logs")
+        return
+      }
+      UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
+      Alert.show("Herdr \(terminal): \(prompt)")
     }
   }
 

@@ -1,4 +1,5 @@
 import AppKit
+import MinigunCore
 import NailgunCore
 
 /// Runs the jobs of the `jobs` setting on their schedule, in the local time zone: a shell command in the background,
@@ -188,19 +189,15 @@ final class JobsModule: Module {
     }
   }
 
-  /// Runs `command` in a new tab of the active Herdr space, or a new space without one.
+  /// Runs `command` from the home folder in a new tab of the Herdr space of `catchall`, where jm-tidy would move it.
   private func openInHerdr(_ job: Job, command: String) {
     herdrQueue.async { [weak self] in
       guard let self else {
         return
       }
-      let space = self.herdr.layout()?.spaces.first(where: \.active)
       let argv = ["/bin/zsh", "-ic", command]
-      let home = Paths.expand("~")
-      let output =
-        space?.id != nil
-        ? self.herdr.doCommand("tab.new", arguments: ["space": space?.id, "folder": home, "argv": argv])
-        : self.herdr.doCommand("space.new", arguments: ["folder": home, "argv": argv])
+      let catchall = try? SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
+      let output = catchall.flatMap { self.herdr.open(in: $0, folder: Paths.expand("~"), argv: argv) }
       DispatchQueue.main.async {
         if output == nil {
           Alert.show("Job \(job.name): could not open Herdr, see logs", seconds: 4)

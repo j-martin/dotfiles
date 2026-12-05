@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import MinigunCore
 import Testing
 
 @testable import NailgunCore
@@ -301,32 +302,6 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(!HerdrFinder.relates(folder: nil, path: "/home/a.txt", root: nil))
   }
 
-  @Test func findSpacePrefersTheShownRelatedSpaceElseTheDeepestOne() {
-    var layout = HerdrLayout(spaces: [
-      HerdrSpace(id: "s1", folder: "/src/app"), HerdrSpace(id: "s2", folder: "/src/app/pkg"),
-      HerdrSpace(id: "s3", folder: "/src/ops", active: true),
-    ])
-    #expect(HerdrFinder.findSpace(layout, path: "/src/app/a.go", root: "/src/app", cwds: nil)?.space.id == "s2")
-    #expect(HerdrFinder.findSpace(layout, path: "/src/web/a.go", root: "/src/web", cwds: nil) == nil)
-    #expect(HerdrFinder.findSpace(layout, path: nil, root: nil, cwds: nil)?.space.id == "s3")
-    layout.spaces[0].active = true
-    layout.spaces[2].active = false
-    #expect(HerdrFinder.findSpace(layout, path: "/src/app/a.go", root: "/src/app", cwds: nil)?.space.id == "s1")
-  }
-
-  @Test func findSpaceMatchesASpaceByTheLiveFolderOfItsTerminals() {
-    let layout = HerdrLayout(spaces: [
-      HerdrSpace(
-        id: "s1", folder: "/home/.dotfiles", tabs: [HerdrTab(active: true, terminals: [term("t1")])]),
-      HerdrSpace(id: "s2", folder: "/src/ops", active: true, tabs: [HerdrTab(active: true, terminals: [term("t2")])]),
-    ])
-    let found = HerdrFinder.findSpace(
-      layout, path: "/src/infra/main.ts", root: "/src/infra", cwds: ["t1": ["/src/infra/pulumi"]])
-    #expect(found?.space.id == "s1")
-    #expect(found?.folder == "/src/infra/pulumi")
-    #expect(HerdrFinder.findSpace(layout, path: "/src/infra/main.ts", root: "/src/infra", cwds: [:]) == nil)
-  }
-
   @Test func findRelatedListsTheRelatedAgentsThenTerminals() {
     let layout = HerdrLayout(spaces: [
       HerdrSpace(
@@ -344,6 +319,23 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(found == ["t2=/src/app/pkg", "t4=/src/app", "t1=/src/app"])
     #expect(
       HerdrFinder.findRelated(layout, path: "/src/x/a.go", root: "/src/x", cwds: cwds, patterns: patterns).isEmpty)
+  }
+
+  @Test func findRelatedCountsTheTerminalsOfThePathsSpace() {
+    let layout = HerdrLayout(spaces: [
+      HerdrSpace(tabs: [
+        HerdrTab(
+          active: true,
+          terminals: [term("t1", "claude", pane: "pt1"), term("t2", pane: "pt2"), term("t3", "claude", pane: "pt3")])
+      ])
+    ])
+    let cwds = ["t1": ["/spaces/a"], "t2": ["/src/infra/pkg"], "t3": ["/spaces/b"]]
+    let space = HerdrSpaceMatch(
+      space: Space(path: "/spaces/a"), path: "/spaces/a/infra/x.go", folders: ["/spaces/a", "/src/infra"], herdr: nil)
+    let found = HerdrFinder.findRelated(
+      layout, path: "/src/infra/x.go", root: "/src/infra", cwds: cwds, patterns: patterns, inSpace: space
+    ).map(\.terminal.terminal)
+    #expect(found == ["t1", "t2"])
   }
 
   @Test func paneLabelShowsTheSpaceBranchTabAndThePane() {
