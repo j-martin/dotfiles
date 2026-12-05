@@ -2,7 +2,7 @@
 type: shell
 ---
 
-the color of the returned status in the prompt gets propagated to the whole command after hiting enter. This is most likely due to the erasing the prompt line above.
+the color of the returned status in the prompt gets propagated to the whole command after hitting enter. This is most likely due to erasing the prompt line above.
 
 ## Done
 

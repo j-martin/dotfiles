@@ -2,7 +2,7 @@
 type: shell
 ---
 
-the alias gec should list all files relative to the root of the repo. The path return should be usable to launch any app so it may need to absoulte (preferably not) or relative to the cwd
+the alias gec should list all files relative to the root of the repo. The path returned should be usable to launch any app so it may need to be absolute (preferably not) or relative to the cwd
 
 ## Done
 

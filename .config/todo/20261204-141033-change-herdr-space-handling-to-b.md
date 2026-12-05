@@ -28,17 +28,17 @@ contexts: # optional, additional directories to feed to agents.
   - ~/notes/projectx
 ```
 
-In those spaces, we create worktrees from repos that live in `~/src/github.com/...` (or other forges). When creating a space, there should be multiselect prompt to pick which repos to include in the space. By default, we'll want to create git worktree, but I also want the option to swap from the worktree to symlink to the original repo with a picker. If that happens we delete the worktree, symlink, and restore the branch that was previously checked out in the worktree.
+In those spaces, we create worktrees from repos that live in `~/src/github.com/...` (or other forges). When creating a space, there should be a multiselect prompt to pick which repos to include in the space. By default, we'll want to create a git worktree, but I also want the option to swap from the worktree to a symlink to the original repo with a picker. If that happens, we delete the worktree, symlink, and restore the branch that was previously checked out in the worktree.
 
 `jm-move` will move tabs and panes so they live in the correct spaces.
 
-Aliases like `gnc` will check if the parent of the repo (so the space) as a jira ticket in it's title. If it does, then it can automatically inject it in the branch name. If that's the case prompt for the branch type (feat, fix, chore, etc.). 
+Aliases like `gnc` will check if the parent of the repo (so the space) has a jira ticket in its title. If it does, then it can automatically inject it in the branch name. If that's the case, prompt for the branch type (feat, fix, chore, etc.). 
 
-I want it to be usable to linux. I am thinking this logic should be written either in nailgun, but have a smaller compilable binary to manage herder in linux. We would sahre the same code base, but the smaller binary would only deal with the lower level herdr space management. Anything macOS specific would live in the main nailgun. Let's call it `minigun`. When on macOS, we can use nailgun directly. Any arg or flags defined in minigun should be the exact one in nailgun. For example: `minigun space create` => `nailgun space create` 
+I want it to be usable on linux. I am thinking this logic should be written either in nailgun, but have a smaller compilable binary to manage herdr on linux. We would share the same code base, but the smaller binary would only deal with the lower level herdr space management. Anything macOS specific would live in the main nailgun. Let's call it `minigun`. When on macOS, we can use nailgun directly. Any args or flags defined in minigun should be exactly the ones in nailgun. For example: `minigun space create` => `nailgun space create` 
 
 From this point `m s c` => `minigun space create`.
 
-`msc <name>`, creates an empty space with the a templated `space.yaml` file. Then prompts me to pick which repos I want to include.
+`msc <name>`, creates an empty space with a templated `space.yaml` file. Then prompts me to pick which repos I want to include.
 
 ## Spec
 

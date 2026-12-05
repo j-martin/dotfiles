@@ -2,7 +2,7 @@
 type: nailgun
 ---
 
-hyper+shift+i if there was no text added to the prompt, aks again to add to the prompt.
+hyper+shift+i if there was no text added to the prompt, asks again to add to the prompt.
 
 ## Done
 

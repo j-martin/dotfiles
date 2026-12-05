@@ -2,7 +2,7 @@
 type: herdr
 ---
 
-when splitting a pane, rebalance their size. we already have a mod for the rebalanacing
+when splitting a pane, rebalance their size. we already have a mod for the rebalancing
 
 ## Done
 

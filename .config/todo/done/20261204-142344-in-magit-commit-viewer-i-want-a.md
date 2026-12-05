@@ -2,7 +2,7 @@
 type: emacs
 ---
 
-in magit commit viewer I want a hotkey to open the current commit and/or pr (which the commit came from)  in github (based on knowing the repo). See my ghc ghp shell aliases for refrence
+in magit commit viewer I want a hotkey to open the current commit and/or pr (which the commit came from) in github (based on knowing the repo). See my ghc ghp shell aliases for reference
 
 ## Done
 

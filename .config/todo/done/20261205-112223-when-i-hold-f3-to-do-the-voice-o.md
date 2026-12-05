@@ -3,7 +3,7 @@ type: nailgun, hotkeys
 synchronous: true
 ---
 
-When I hold F3 to do the voice over or the voice the speech to text from granola, make sure that whatever is playing stops. I'm not sure if we can intercept the F3 and then send it back to whichever app that depends on it. let me know if that's possible. 
+When I hold F3 to do the voice-over or the speech to text from granola, make sure that whatever is playing stops. I'm not sure if we can intercept the F3 and then send it back to whichever app depends on it. Let me know if that's possible. 
 
 ## Done
 

@@ -2,7 +2,7 @@
 type: shell
 ---
 
-create an alias that takes a command and copy the command and output to the clipboard as markdown. The command should start with `$ ....`. The whole thing should be using triple back ticks
+create an alias that takes a command and copies the command and output to the clipboard as markdown. The command should start with `$ ....`. The whole thing should be using triple backticks
 
 ## Done
 

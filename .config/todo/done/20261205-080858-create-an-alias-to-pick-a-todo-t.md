@@ -2,7 +2,7 @@
 type: shell
 ---
 
-create an alias to pick a todo task and send that specific file as to the todo prompt
+create an alias to pick a todo task and send that specific file to the todo prompt
 
 ## Done
 

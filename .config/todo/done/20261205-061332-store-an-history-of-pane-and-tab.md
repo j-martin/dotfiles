@@ -2,7 +2,7 @@
 type: herdr
 ---
 
-store an history of pane and tabs and space so I can jump back in time. With a hot key Show a list based on recency.
+store a history of panes and tabs and spaces so I can jump back in time. With a hotkey, show a list based on recency.
 store with it information like, the command executed so we can search that as well
 
 ## Done

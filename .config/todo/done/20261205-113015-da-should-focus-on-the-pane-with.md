@@ -2,7 +2,7 @@
 type: shell
 ---
 
-da should focus on the pane with The launch agent
+da should focus on the pane with the launched agent
 
 ## Done
 

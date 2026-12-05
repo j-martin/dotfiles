@@ -2,7 +2,7 @@
 type: nailgun, snippets
 ---
 
-if I start typing while an alert is showing move the alert at the bottom. Or just away from the cursor. If we can't tell where the cursor is, move it to the bottom of the screen. 
+if I start typing while an alert is showing, move the alert to the bottom. Or just away from the cursor. If we can't tell where the cursor is, move it to the bottom of the screen. 
 
 ## Done
 

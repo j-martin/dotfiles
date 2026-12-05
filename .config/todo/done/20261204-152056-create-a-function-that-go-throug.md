@@ -2,7 +2,7 @@
 type: shell
 ---
 
-create a function that go through ~/Documents/Work/Meetings using LOCAL_MODEL in ollama to remove any personal disclosure in the transcripts and notes. Mark them the section of those files as REDACTED
+create a function that goes through ~/Documents/Work/Meetings using LOCAL_MODEL in ollama to remove any personal disclosure in the transcripts and notes. Mark those sections of the files as REDACTED
 
 ## Done
 

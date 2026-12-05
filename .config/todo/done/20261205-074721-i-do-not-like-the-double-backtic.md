@@ -2,7 +2,7 @@
 type: emacs
 ---
 
-I do not like the double backtick emacs current add. Only add one by default. I might change my mind later on.
+I do not like the double backtick emacs currently adds. Only add one by default. I might change my mind later on.
 
 ## Done
 

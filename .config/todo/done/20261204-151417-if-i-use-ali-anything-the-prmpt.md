@@ -2,7 +2,7 @@
 type: shell
 ---
 
-if I use `ali anything` the prmpt line gets messed up. The issue is not the the `ali` alias.
+if I use `ali anything` the prompt line gets messed up. The issue is not the `ali` alias.
 
 ## Done
 
