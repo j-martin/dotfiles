@@ -2,7 +2,7 @@
 // cmd-o (mod.open:jm-open-file), the jm-menu right-click item "Open file", and cmd-click on what
 // Herdr doesn't detect as a link, like bare filenames: nailgun's Herdr module touches
 // ~/.cache/herdr-cmd-click, double-clicks the word, then presses cmd-o; that run stays quiet.
-// Without a selection, cmd-o opens jm-goto with only the panes that aren't shells instead.
+// Without a selection, cmd-o opens jm-goto on its Active group instead.
 // Other cmd-clicks go through link.js. The selected word is tried first, then its whole line.
 
 import { View, div } from "gpui-kit";
@@ -24,7 +24,7 @@ export default class OpenFile extends View {
         const warn = (body) => clicked || notify({ title: "Open file", body, level: "warning" });
         const sel = f?.terminal ? f.selection : null;
         if (!f?.terminal || !sel) {
-          if (!clicked) openOverlay({ mod: "jm-goto", kind: "popup", at: "top", offset: 40, width: 760, height: 0.8, props: { active: true } });
+          if (!clicked) openOverlay({ mod: "jm-goto", kind: "popup", at: "top", offset: 40, width: 760, height: 0.8, props: { group: "Active" } });
           return;
         }
         const word = await copied();

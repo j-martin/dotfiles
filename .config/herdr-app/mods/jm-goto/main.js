@@ -1,14 +1,15 @@
 // @ts-check
-// cmd-p (mod.open:jm-goto): every space, tab and pane, to go to one. cmd-o without a selection
-// (jm-open-file) opens it with `active`: only the panes running something else than a shell.
+// cmd-p (mod.open:jm-goto): every space, tab and pane, to go to one. Tab / shift-Tab cycle its
+// groups: All, Active (agents, editors, shells running a command, from the zsh hooks' labels) and
+// Idle (shells at their prompt). cmd-o without a selection (jm-open-file) opens it on Active.
 // Panes show their agent and session title, or their executable, title (a shell: its last
 // command) and folder. Type to filter (every word, in the row or its space and tab), ↑/↓ (or
 // ctrl-n/p) and Enter to go, Esc to leave.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { closeOverlay, home, panes, props, run, spaces, terminals, theme } from "herdr";
-import { activeRows, buildRows, filterRows } from "./goto.js";
+import { closeOverlay, hc, home, panes, props, run, spaces, theme } from "herdr";
+import { GROUPS, buildRows, filterRows, groupRows } from "./goto.js";
 
 /** @typedef {import("./goto.js").Row} Row */
 
@@ -37,10 +38,14 @@ const icon = (program, color) => {
 export default class Goto extends View {
   init(_props, cx) {
     this.filter = "";
+    this.group = Math.max(0, GROUPS.indexOf(props()?.group ?? "All"));
+    /** @type {{ address: string, labels: Record<string, string> }[]} */
+    this.labels = [];
+    this.loadLabels(cx);
     /** @type {string | null} */
     this.selected = null;
     this.scroll = ScrollHandle.new();
-    this.input = InputState.new({ placeholder: props()?.active ? "Go to a pane running something else than a shell…" : "Go to a space, tab or pane…" });
+    this.input = InputState.new({ placeholder: "Go to a space, tab or pane…" });
     this.input.on("change", (_e, cx) => {
       this.filter = this.input.value();
       const shown = this.rows();
@@ -51,9 +56,8 @@ export default class Goto extends View {
     this.input.on("submit", () => this.go(this.rows().find((r) => r.id === this.selected)));
     this.input.focus();
     cx.timer.after(600, () => this.input.focus());
-    const all = this.rows();
-    this.selected = (all.find((r) => r.kind === "pane" && r.active) ?? all.find((r) => r.active) ?? all[0])?.id ?? null;
-    this.reveal(all);
+    this.selected = null;
+    this.selectFirst(this.rows());
   }
 
   close() {
@@ -65,8 +69,53 @@ export default class Goto extends View {
    * @returns {Row[]}
    */
   rows() {
-    const all = buildRows(spaces(), panes(), home(), terminals());
-    return filterRows(props()?.active ? activeRows(all) : all, this.filter);
+    const all = buildRows(spaces(), panes(), home(), this.labels);
+    return filterRows(groupRows(all, GROUPS[this.group]), this.filter);
+  }
+
+  /**
+   * Reads the terminals' labels, which `terminals()` lacks, for the shells' last commands and whether they run one.
+   * @param {any} cx
+   */
+  loadLabels(cx) {
+    const addresses = panes().map((p) => p.terminal).filter(Boolean);
+    cx.spawn(async (cx) => {
+      const read = await Promise.all(
+        addresses.map(async (address) => {
+          try {
+            const r = await hc(["get", address, "--json"]);
+            return { address, labels: r.code === 0 ? (JSON.parse(r.stdout).labels ?? {}) : {} };
+          } catch {
+            return { address, labels: {} };
+          }
+        }),
+      );
+      this.labels = read;
+      this.selectFirst(this.rows());
+      cx.notify();
+    });
+  }
+
+  /**
+   * Selects the focused pane, else the first pane, else the first row, when the selected row isn't shown.
+   * @param {Row[]} shown
+   */
+  selectFirst(shown) {
+    if (shown.some((r) => r.id === this.selected)) {
+      return;
+    }
+    this.selected = (shown.find((r) => r.kind === "pane" && r.active) ?? shown.find((r) => r.kind === "pane") ?? shown[0])?.id ?? null;
+    this.reveal(shown);
+  }
+
+  /**
+   * Shows the next group, or the previous one with `back`.
+   * @param {boolean} back
+   */
+  cycle(back) {
+    this.group = (this.group + (back ? GROUPS.length - 1 : 1)) % GROUPS.length;
+    this.selected = null;
+    this.selectFirst(this.rows());
   }
 
   /**
@@ -172,6 +221,12 @@ export default class Goto extends View {
         if (k === "escape") {
           return this.close();
         }
+        if (k === "tab") {
+          this.cycle(e.modifiers.shift);
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         if (k === "down" || (k === "n" && e.modifiers.control)) {
           this.selected = shown[(at + 1) % n]?.id ?? null;
         } else if (k === "up" || (k === "p" && e.modifiers.control)) {
@@ -196,6 +251,38 @@ export default class Goto extends View {
           .bg(t.background)
           .child(svg("mods/workspace-chrome/search.svg").size(14).text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)),
+      )
+      .child(
+        h_flex()
+          .flex_none()
+          .px(4)
+          .gap(6)
+          .items_center()
+          .children(
+            GROUPS.map((g, i) =>
+              div()
+                .id(`jmg-group-${g}`)
+                .px(8)
+                .h(20)
+                .flex()
+                .items_center()
+                .rounded(5)
+                .text_size(11.5)
+                .cursor_pointer()
+                .text_color(i === this.group ? t.foreground : t.dim)
+                .when(i === this.group, (d) => d.bg(t.hover).font_semibold())
+                .hover((d) => d.text_color(t.foreground))
+                .on_click((_e, cx) => {
+                  this.group = i;
+                  this.selected = null;
+                  this.selectFirst(this.rows());
+                  cx.notify();
+                })
+                .child(g),
+            ),
+          )
+          .child(div().flex_1())
+          .child(div().text_size(11).text_color(t.dim).child("⇥ next group")),
       )
       .child(
         shown.length
