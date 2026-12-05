@@ -6,14 +6,17 @@ enum ActivityHoursCommand {
   static let usage = """
     Usage: nailgun activity-hours [--days <n>] [--file <path,...>]
       --days  Number of days to show, including today, 7 by default
-      --file  Comma separated JSON Lines logs, missing ones skipped; nailgun's log and the old Hammerspoon one by default
+      --file  Comma separated logs, SQLite (.sqlite) or JSON Lines, missing ones skipped; nailgun's logs and the old
+              Hammerspoon one by default
     """
 
-  /// Default logs: nailgun's, and Hammerspoon's for the events recorded before nailgun replaced it.
+  /// Default logs: nailgun's SQLite one, its JSON Lines one before it, and Hammerspoon's for the events recorded
+  /// before nailgun replaced it.
   static var defaultFiles: [String] {
     let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
     return [
-      logs.appendingPathComponent("nailgun/logs.jsonl").path,
+      Log.path,
+      Log.legacyPath,
       logs.appendingPathComponent("hammerspoon/logs.jsonl").path,
     ]
   }
@@ -29,7 +32,7 @@ enum ActivityHoursCommand {
     var events: [ActivityHours.Event] = []
     for path in files where FileManager.default.fileExists(atPath: path) {
       do {
-        events += try ActivityHours.parse(String(contentsOfFile: path, encoding: .utf8))
+        events += try ActivityHours.parse(read(path))
       } catch {
         fail("Failed to read \(path): \(error)")
       }
@@ -44,5 +47,13 @@ enum ActivityHoursCommand {
       total += day.seconds
     }
     print("Total".padding(toLength: 14, withPad: " ", startingAt: 0) + "  " + ActivityHours.format(total))
+  }
+
+  /// Returns the JSON lines of the log at `path`: a `LogDatabase` when it ends with `.sqlite`, else a JSON Lines file.
+  private static func read(_ path: String) throws -> String {
+    guard path.hasSuffix(".sqlite") else {
+      return try String(contentsOfFile: path, encoding: .utf8)
+    }
+    return try LogDatabase(path: path).rows(after: 0).map(\.line).joined(separator: "\n")
   }
 }

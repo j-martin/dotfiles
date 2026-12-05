@@ -1,16 +1,17 @@
 import AppKit
 import NailgunCore
 
-/// Shows the JSON Lines logs of nailgun, following them while open, filtered by level, logger and words.
+/// Shows the logs of nailgun, SQLite (`LogDatabase`) or JSON Lines, following them while open, filtered by level,
+/// logger and words.
 final class LogWindow: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
   static let shared = LogWindow()
 
-  /// Bytes read from the end of the file when the window opens.
+  /// Bytes read from the end of a JSON Lines file when the window opens.
   private static let initialBytes: UInt64 = 2_000_000
   /// Entries kept in memory.
   private static let maxEntries = 20_000
 
-  private var files: [LogFile] = []
+  private var files: [LogSource] = []
   private var entries: [LogEntry] = []
   private var loggers: Set<String> = []
   private var filter = LogFilter(level: .info)
@@ -32,7 +33,7 @@ final class LogWindow: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
       self.filter = filter
     }
     if paths != files.map(\.path) || watcher == nil {
-      files = paths.map(LogFile.init)
+      files = paths.map(Self.source)
       load()
       let directories = Set(paths.map { ($0 as NSString).deletingLastPathComponent })
       watcher = FileWatcher(paths: Array(directories)) { [weak self] changed in
@@ -40,8 +41,10 @@ final class LogWindow: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
           return
         }
         let names = Set(changed.map { ($0 as NSString).lastPathComponent })
-        let added = self.files.filter { names.contains(($0.path as NSString).lastPathComponent) }
-          .flatMap { self.add($0.readNewLines()) }
+        let added = self.files.filter { file in
+          names.contains { $0.hasPrefix((file.path as NSString).lastPathComponent) }
+        }
+        .flatMap { self.add($0.readNewLines()) }
         self.append(added.filter(self.filter.matches))
       }
     }
@@ -67,7 +70,7 @@ final class LogWindow: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
   private func load() {
     entries = []
     loggers = []
-    let lines = files.flatMap { $0.readTail(bytes: Self.initialBytes) }
+    let lines = files.flatMap { $0.readTail(bytes: Self.initialBytes, entries: Self.maxEntries) }
     let parsed = lines.compactMap(LogEntry.parse).enumerated()
       .sorted { ($0.element.timestamp, $0.offset) < ($1.element.timestamp, $1.offset) }.map(\.element)
     entries = Array(parsed.suffix(Self.maxEntries))
@@ -211,8 +214,59 @@ final class LogWindow: NSObject, NSWindowDelegate, NSSearchFieldDelegate {
   }
 }
 
+/// A log read from its end, then as it grows, as JSON lines.
+private protocol LogSource {
+  var path: String { get }
+  /// Returns the last lines: of the last `bytes` of a file, or the last `entries` of a database.
+  func readTail(bytes: UInt64, entries: Int) -> [String]
+  /// Returns the lines added since the last read.
+  func readNewLines() -> [String]
+}
+
+extension LogWindow {
+  /// Returns the reader of the log at `path`: a `.sqlite` database, else a JSON Lines file.
+  fileprivate static func source(_ path: String) -> LogSource {
+    return path.hasSuffix(".sqlite") ? LogDatabaseSource(path: path) : LogFile(path: path)
+  }
+}
+
+/// A `LogDatabase` read from its last entries, then by the rows written after the last one read. Its WAL file
+/// changing (`logs.sqlite-wal`) is what the window's watcher sees.
+private final class LogDatabaseSource: LogSource {
+  let path: String
+  private var database: LogDatabase?
+  private var lastID: Int64 = 0
+
+  init(path: String) {
+    self.path = path
+  }
+
+  func readTail(bytes: UInt64, entries: Int) -> [String] {
+    guard let rows = try? open()?.tail(entries) else {
+      return []
+    }
+    lastID = rows.last?.id ?? lastID
+    return rows.map(\.line)
+  }
+
+  func readNewLines() -> [String] {
+    guard let rows = try? open()?.rows(after: lastID) else {
+      return []
+    }
+    lastID = rows.last?.id ?? lastID
+    return rows.map(\.line)
+  }
+
+  private func open() throws -> LogDatabase? {
+    if database == nil, FileManager.default.fileExists(atPath: path) {
+      database = try LogDatabase(path: path)
+    }
+    return database
+  }
+}
+
 /// A log file read from its end, then as it grows.
-private final class LogFile {
+private final class LogFile: LogSource {
   let path: String
   private var offset: UInt64 = 0
   private var splitter = LineSplitter()
@@ -222,7 +276,7 @@ private final class LogFile {
   }
 
   /// Returns the complete lines of the last `bytes` of the file.
-  func readTail(bytes: UInt64) -> [String] {
+  func readTail(bytes: UInt64, entries: Int) -> [String] {
     let size = fileSize()
     offset = size > bytes ? size - bytes : 0
     splitter = LineSplitter()

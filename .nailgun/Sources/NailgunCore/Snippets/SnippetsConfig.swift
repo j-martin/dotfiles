@@ -25,8 +25,8 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   public var emojiGroup: String = "Emoji"
   public var vocabulary: VocabularyConfig? = nil
   public var clipboard: ClipboardConfig = ClipboardConfig()
-  /// JSON Lines logs shown by the log viewer of the menu bar.
-  public var logFiles: [String] = ["~/Library/Logs/nailgun/logs.jsonl"]
+  /// Logs shown by the log viewer of the menu bar: SQLite (`LogDatabase`, `.sqlite`) or JSON Lines files.
+  public var logFiles: [String] = ["~/Library/Logs/nailgun/logs.sqlite"]
 
   /// Directory of the public snippets, the first of `directories`, nil when it holds the private ones.
   public var publicDirectory: String? {
