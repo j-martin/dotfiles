@@ -30,6 +30,15 @@ final class SpacesModule: Module {
 
   func start() {
     context.automation.register("spaces.command") { [weak self] _ in self?.pickCommand() }
+    context.automation.register("spaces.run") { [weak self] arguments in
+      let strings = arguments.compactMap { argument -> String? in
+        if case .string(let text) = argument {
+          return text
+        }
+        return nil
+      }
+      self?.run(arguments: strings)
+    }
     for command in SpaceCommands.all {
       context.automation.register("spaces.\(command.id)") { [weak self] _ in self?.run(command) }
     }
@@ -76,6 +85,16 @@ final class SpacesModule: Module {
 
   private func run(_ command: SpaceCommand) {
     focusedSpace { [self] space in run(command, in: space) }
+  }
+
+  /// Runs `space <arguments>`, e.g. `context add <url>` from the clipboard picker, its prompts (the space when not
+  /// given) answered with the picker.
+  private func run(arguments: [String]) {
+    guard let id = arguments.first else {
+      return
+    }
+    let command = SpaceCommand(id: id, title: id, kind: .cli(arguments), needsSpace: false)
+    runCLI(arguments + ["--prompts", "json"]) { [self] result in finish(command, space: nil, result: result) }
   }
 
   /// Runs `command` on `space`, asking for its argument first when it needs one.
