@@ -550,6 +550,21 @@ _agent_local_models() {
     "${MEETINGS_REDACT_MODEL:-}" | awk 'NF && !seen[$0]++')
 }
 
+# Copies the Ollama models of an ssh host (`~/.ollama/models` of its user: the blobs and the manifests naming them)
+# to this machine, skipping the blobs already here, then lists the local models.
+_agent_local_models_rsync() {
+  local host="${1:-}"
+  if [[ -z "${host}" ]]; then
+    _error 'Usage: _agent_local_models_rsync <[user@]host>'
+    return 1
+  fi
+  mkdir -p "$HOME/.ollama/models"
+  rsync --archive --partial --progress --ignore-existing "${host}:.ollama/models/blobs" "$HOME/.ollama/models/" \
+    || return 1
+  rsync --archive --progress --exclude blobs "${host}:.ollama/models/" "$HOME/.ollama/models/" || return 1
+  ollama list
+}
+
 # Adds `__AGENT_CLAUDE_ALLOWED_TOOLS` to the Claude Code permission allow list, keeping existing entries.
 _agent_claude_permissions() {
   local settings="${__AGENT_CLAUDE_SETTINGS}"
