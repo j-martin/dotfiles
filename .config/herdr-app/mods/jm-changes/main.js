@@ -80,25 +80,24 @@ const key = () => {
   return JSON.stringify([p, entered.get(p) ?? null]);
 };
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 // The repos of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else minigun, null when
 // the folder is no space root.
 async function spaceRepos(folder, on) {
-  for (const program of ["nailgun", "minigun"]) {
-    try {
-      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
-      if (r.code === 127) continue;
-      if (r.code !== 0) return null;
-      const space = JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space;
-      if (!space) return null;
-      return {
-        name: space.name,
-        repos: (space.config.repos ?? []).map((repo) => ({ name: repo.path, path: `${folder}/${repo.path}` })),
-      };
-    } catch {
-      // the next program
-    }
+  try {
+    const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
+    const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
+    if (!space) return null;
+    return {
+      name: space.name,
+      repos: (space.config.repos ?? []).map((repo) => ({ name: repo.path, path: `${folder}/${repo.path}` })),
+    };
+  } catch {
+    return null;
   }
-  return null;
 }
 
 // A repo's branch and number of changed files, for the overview.

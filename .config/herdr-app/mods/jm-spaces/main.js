@@ -47,6 +47,10 @@ export function tone(t, status) {
   return t[status] ?? t.unknown;
 }
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 export default class Spaces extends View {
   init(_props, cx) {
     this.homes = {}; // folder -> { ticket, repos } of the space it stands for, null: none
@@ -151,19 +155,16 @@ export default class Spaces extends View {
     this.homesAt[folder] = Date.now();
     cx.spawn(async (cx) => {
       let home = null;
-      for (const program of ["nailgun", "minigun"]) {
-        try {
-          const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { timeout: 5000 });
-          if (r.code === 0) {
-            const match = JSON.parse(r.stdout).find((m) => m.space.path === folder);
-            home = match
-              ? { ticket: match.space.ticket ?? null, repos: (match.space.config.repos ?? []).length }
-              : null;
-          }
-          if (r.code !== 127) break;
-        } catch {
-          // the next program
+      try {
+        const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], {
+          timeout: 5000,
+        });
+        if (r.code === 0) {
+          const match = JSON.parse(r.stdout).find((m) => m.space.path === folder);
+          home = match ? { ticket: match.space.ticket ?? null, repos: (match.space.config.repos ?? []).length } : null;
         }
+      } catch {
+        // no space command: no space shown
       }
       if (JSON.stringify(home) !== JSON.stringify(this.homes[folder])) {
         this.homes[folder] = home;

@@ -15,22 +15,18 @@ function place(s) {
   return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+const SPACE_SCRIPT =
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+
 // The space of ~/src/spaces a folder is, through nailgun (macOS) else minigun, null when it is none.
 async function spaceAt(folder, on) {
-  for (const program of ["nailgun", "minigun"]) {
-    try {
-      const r = await exec(program, ["space", "which", "--json", "--no-home-root", folder], { on });
-      if (r.code === 0) {
-        return JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space.path ?? null;
-      }
-      if (r.code !== 127) {
-        return null;
-      }
-    } catch {
-      // the next program
-    }
+  try {
+    const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
+    return r.code === 0 ? (JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space.path ?? null) : null;
+  } catch {
+    return null;
   }
-  return null;
 }
 
 // A space command: the alias run in a new tab of the space, from its folder.
