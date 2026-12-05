@@ -20,19 +20,22 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   /// The hosts, or `<host>/<path prefix>`, whose links in tickets and PRs become the space's contexts, merged across
   /// the settings files.
   public var contextSources: [String]
+  /// Whether spaces get a JetBrains project (`.idea/`).
+  public var ideProject: Bool
 
   /// The context sources every space knows.
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
-    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources
+    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources, ideProject
   }
 
   /// Returns the settings, defaults filling what is not set.
   public init(
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
-    repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources
+    repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
+    ideProject: Bool = true
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -42,6 +45,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.defaultTracker = defaultTracker
     self.repoGroups = repoGroups
     self.contextSources = contextSources
+    self.ideProject = ideProject
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -55,7 +59,8 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       branchTitleLength: try container.decodeIfPresent(Int.self, forKey: .branchTitleLength),
       defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
       repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [],
-      contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [])
+      contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [],
+      ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true)
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except

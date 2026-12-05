@@ -11,10 +11,15 @@ public struct SpaceSync {
   public static let contextsFolder = "contexts"
 
   public var settings: SpacesSettings
+  public var report: (String) -> Void
 
-  /// Returns the sync of spaces with `settings`.
-  public init(settings: SpacesSettings) {
+  /// Returns the sync of spaces with `settings`, telling what needs attention through `report` (stderr by default).
+  public init(
+    settings: SpacesSettings,
+    report: @escaping (String) -> Void = { FileHandle.standardError.write(Data(($0 + "\n").utf8)) }
+  ) {
     self.settings = settings
+    self.report = report
   }
 
   /// Returns the repos found in `space`'s folder: worktrees and symlinked repos, those already listed keeping their
@@ -112,7 +117,7 @@ public struct SpaceSync {
   /// they changed, and `AGENTS.md`. Returns the space as written.
   @discardableResult
   public func syncLocal(_ space: Space, store: SpaceStore) throws -> Space {
-    return try SpaceLock.with(space: space.path) {
+    let synced = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
       try syncContexts(of: current)
       let repos = repos(of: current)
@@ -125,5 +130,9 @@ public struct SpaceSync {
       try SpaceAgentsFile.write(current)
       return current
     }
+    if settings.ideProject {
+      try SpaceIDEProject(report: report).write(synced)
+    }
+    return synced
   }
 }

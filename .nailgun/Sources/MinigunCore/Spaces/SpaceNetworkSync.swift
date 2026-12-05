@@ -161,7 +161,7 @@ public struct SpaceNetworkSync {
   /// Returns the space as written.
   @discardableResult
   public func sync(_ space: Space, store: SpaceStore) throws -> Space {
-    let local = try SpaceSync(settings: settings).syncLocal(space, store: store)
+    let local = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
     reviews?.refresh(local)
     let prs = fetchPullRequests(of: local)
     let tasks = fetchTasks(of: local, titles: prs.map(\.title))

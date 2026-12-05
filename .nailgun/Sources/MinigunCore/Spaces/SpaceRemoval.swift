@@ -197,7 +197,8 @@ public struct SpaceRemoval {
         failures.append("\(repo.path): \(error)")
       }
     }
-    let restored = try SpaceSync(settings: actions.settings).syncLocal(actions.store.load(target), store: actions.store)
+    let restored = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
+      actions.store.load(target), store: actions.store)
     guard failures.isEmpty else {
       throw SpaceStore.Failure(description: "Restored with failures:\n" + failures.joined(separator: "\n"))
     }

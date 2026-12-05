@@ -96,7 +96,7 @@ public struct SpaceSwap {
     }
     try FileManager.default.createSymbolicLink(atPath: folder, withDestinationPath: checkout)
     actions.report("\(repo.path) now links \(Paths.abbreviate(checkout)) on \(branch)")
-    return try SpaceSync(settings: actions.settings).syncLocal(space, store: actions.store)
+    return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(space, store: actions.store)
   }
 
   /// Moves the main checkout's branch into a worktree in the folder, carrying its uncommitted changes, and puts the
@@ -126,6 +126,6 @@ public struct SpaceSwap {
       try SpaceGit.git(["stash", "pop", "--quiet"], in: folder)
     }
     actions.report("\(repo.path) is now a worktree on \(branch), \(Paths.abbreviate(checkout)) back on \(fallback)")
-    return try SpaceSync(settings: actions.settings).syncLocal(space, store: actions.store)
+    return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(space, store: actions.store)
   }
 }

@@ -1,9 +1,14 @@
 import Foundation
 import Testing
+import Yams
 
 @testable import MinigunCore
 
 @Suite struct SpaceConfigTests {
+  @Test func readsAnUnquotedTildeRootAsHome() throws {
+    #expect(try YAMLDecoder().decode(SpaceConfig.self, from: "root: ~\n").root == "~")
+  }
+
   @Test func emptyDocumentIsEmpty() throws {
     #expect(try SpaceConfig.parse("---\n") == SpaceConfig())
   }

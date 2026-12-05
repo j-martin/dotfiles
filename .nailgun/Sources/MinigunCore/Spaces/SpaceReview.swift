@@ -79,7 +79,8 @@ public struct SpaceReview {
     let worktree = path + "/" + Slug.make(reference.repo)
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     actions.report("Created \(Paths.abbreviate(path))")
-    let space = try SpaceSync(settings: actions.settings).syncLocal(actions.store.load(path), store: actions.store)
+    let space = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
+      actions.store.load(path), store: actions.store)
     return try populate(space, pr: pr, reference: reference, worktree: worktree)
   }
 
@@ -161,7 +162,7 @@ public struct SpaceReview {
       populated = try contexts.record(
         ContextLinks.urls(in: pr.body ?? "").map { FoundLink(url: $0, note: note) }, in: populated)
     }
-    return try SpaceSync(settings: actions.settings).syncLocal(populated, store: actions.store)
+    return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
   }
 
   /// Returns the PRs named in `body`: their URLs, and `#<number>` after "depends on", "stacked on" or "based on".
