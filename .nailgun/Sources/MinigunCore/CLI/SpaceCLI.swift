@@ -37,8 +37,9 @@ public enum SpaceCLI {
         clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
                                                  folders (what gco uses)
         list [--archived] [--json]               List the spaces, most recent first (alias msl)
-        which [path] [--json]                    Print the space holding a path, the current folder by default; every
-                                                 space linking it when several do
+        which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
+                                                 space linking it when several do; with --no-home-root, a `root: ~`
+                                                 space (dotfiles) holds nothing
         sync [--space <space>]                   Sync space.yaml's repos and the contexts/ links (alias msy)
         pick [--multi] [--title <title>] [--select <line>]...
                                                  Pick lines of stdin with the terminal picker (fzf's matching, typos
@@ -305,7 +306,8 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder, else the one picked, newest first.
+  /// Returns the space of `--space`, else the one holding the current folder (a `root: ~` space only through
+  /// `--space`), else the one picked, newest first.
   private static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
   {
@@ -316,7 +318,7 @@ public enum SpaceCLI {
       }
       return space
     }
-    let matches = store.which(FileManager.default.currentDirectoryPath)
+    let matches = store.which(FileManager.default.currentDirectoryPath, homeRoot: false)
     if matches.count == 1 {
       return matches[0].space
     }
@@ -362,7 +364,7 @@ public enum SpaceCLI {
   private static func which(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
     let path = arguments.positionals.first ?? FileManager.default.currentDirectoryPath
     let absolute = Paths.resolve(path, base: FileManager.default.currentDirectoryPath)
-    let matches = SpaceStore(root: settings.root).which(absolute)
+    let matches = SpaceStore(root: settings.root).which(absolute, homeRoot: !arguments.flag("no-home-root"))
     if arguments.flag("json") {
       printJSON(matches.map { WhichMatch(space: SpaceSummary($0.space), path: $0.path) })
     } else {

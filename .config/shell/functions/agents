@@ -449,7 +449,7 @@ _agent_home() {
 # In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
 # repo, or fall back to _agent_home. Set AGENT=claude to use Claude Code instead of Copilot.
 _agent() {
-  if _space_available && _space which . > /dev/null 2>&1; then
+  if _space_available && _space which --no-home-root . > /dev/null 2>&1; then
     __space_agent_start "$(_agent_tool)" 'default' "$@"
     return
   fi
@@ -572,7 +572,7 @@ _agent_claude_permissions() {
 _agent_claude_repo_dirs() {
   local space=''
   if _space_available; then
-    space="$(_space which . 2> /dev/null | head -n 1)"
+    space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
   fi
   if [[ -n "${space}" ]]; then
     echo "${space}"

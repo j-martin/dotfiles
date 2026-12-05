@@ -49,6 +49,7 @@ Decisions from the clarification session (2026-12-05).
 - A space is `~/src/spaces/<YYYYMMDD>-<name>`, e.g. `20261205-PLT-1234-fix-login-redirect`.
 - Exceptions (e.g. `dotfiles`) are undated, e.g. `~/src/spaces/dotfiles`, and may set `root:` in `space.yaml` when their real folder is elsewhere (e.g. `root: ~`).
 - Matching a path to a space takes the deepest space holding it, so `root: ~` (`dotfiles`) only gets what no deeper space holds. Since that is most of the home folder, `jm-move` asks to confirm before moving a terminal into a `root: ~` space; declined ones go to `catchall`.
+- Repo-level commands (`a`/`ha`, `gnc`, `ars`, the PR hook, `space branch`/`worktree`) and the "current space" of `msa`/`msg`/`msx`/... ignore a match that only comes from a `root: ~` space (`which --no-home-root`), so a home repo outside any space is not taken for a dotfiles one; `da` starts in the `dotfiles` space explicitly.
 - The Herdr space name is `space.yaml`'s `name`, else the folder name without the date.
 - A Herdr space belongs to a space by its `folder` (the space root, or `root:`), set when it is created. Renaming it in Herdr writes the new name back to `space.yaml` `name`. Two Herdr spaces on the same space folder are merged by `jm-move`.
 - The catch-all space is the undated `~/src/spaces/catchall`: `jm-move`'s stray terminals go there.
