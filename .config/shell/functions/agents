@@ -173,6 +173,9 @@ _agent_run() {
     __agent_herdr_new_tab "${cmd[@]}"
     return
   fi
+  if _herdr_in_app; then
+    (__herdr_label_session "${HC_TERMINAL_ID}" > /dev/null 2>&1 &)
+  fi
   command "${cmd[@]}"
 }
 
@@ -183,6 +186,11 @@ __agent_herdr_new_tab() {
   target="$(__space_target "$PWD")" || return 1
   _info "Starting in the space ${target%%$'\t'*}"
   reply="$(__space_herdr_open "${target%%$'\t'*}" "${target#*$'\t'}" "$@")" || return 1
+  local terminal
+  terminal="$(jq --raw-output '.terminal // empty' <<< "${reply}" 2> /dev/null)"
+  if [[ -n "${terminal}" ]]; then
+    (__herdr_label_session "${terminal}" > /dev/null 2>&1 &)
+  fi
   __agent_herdr_focus "${reply}"
 }
 
