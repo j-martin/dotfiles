@@ -112,9 +112,18 @@ public struct SpaceStore: Sendable {
     return links
   }
 
+  /// Returns `path` without empty, `.` and `..` components, lexically: `standardizingPath` would also drop
+  /// `/private` from `/private/var/…`, which git and symlinks keep.
   static func normalize(_ path: String) -> String {
-    let standardized = (path as NSString).standardizingPath
-    return standardized.isEmpty ? "/" : standardized
+    var parts: [Substring] = []
+    for part in path.split(separator: "/") where part != "." {
+      if part == ".." {
+        _ = parts.popLast()
+      } else {
+        parts.append(part)
+      }
+    }
+    return "/" + parts.joined(separator: "/")
   }
 
   func isDirectory(_ path: String) -> Bool {

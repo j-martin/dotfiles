@@ -33,6 +33,8 @@ let usage = """
     jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
                                              Open files in the editor of the `editor` setting of nailgun.yaml
+    space <command> [options]                Project/task spaces in ~/src/spaces, the same commands as `minigun`,
+                                             see `space help`
     help                                     Show this help
   """
 
@@ -59,6 +61,8 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 let configPath = SnippetsConfig.defaultPath
 
 switch arguments.first {
+case "space":
+  exit(SpaceCLI.run(Array(arguments.dropFirst()), program: "nailgun space"))
 case "daemon":
   Daemon.run(configPath: configPath, standalone: arguments.contains("--standalone"))
 case "clipboard":

@@ -1,0 +1,214 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+/// Answers prompts from a script, failing on an unexpected one.
+final class ScriptedPrompter: Prompter {
+  var picks: [[Int]] = []
+  var confirms: [Bool] = []
+  var texts: [String] = []
+  var asked: [String] = []
+
+  func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
+    asked.append(title)
+    guard !picks.isEmpty else {
+      throw PromptCancelled("unexpected pick: \(title)")
+    }
+    return picks.removeFirst()
+  }
+
+  func text(_ title: String, initial: String) throws -> String {
+    asked.append(title)
+    guard !texts.isEmpty else {
+      throw PromptCancelled("unexpected text: \(title)")
+    }
+    return texts.removeFirst()
+  }
+
+  func confirm(_ title: String, default: Bool) throws -> Bool {
+    asked.append(title)
+    guard !confirms.isEmpty else {
+      throw PromptCancelled("unexpected confirm: \(title)")
+    }
+    return confirms.removeFirst()
+  }
+}
+
+/// A temporary checkouts folder with git repositories and a spaces folder.
+struct Workspace {
+  let temp: TemporaryFolder
+  let settings: SpacesSettings
+
+  init() throws {
+    temp = try TemporaryFolder()
+    settings = SpacesSettings(root: temp.path + "/spaces", checkouts: temp.path + "/src")
+  }
+
+  /// Creates the repository `~/src/github.com/<name>` with one commit and returns it.
+  func repo(_ name: String) throws -> LocalRepo {
+    let path = try temp.folder("src/github.com/" + name)
+    try Shell.run("git", ["-C", path, "init", "--quiet", "--initial-branch=main"])
+    try Shell.run(
+      "git", ["-C", path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "i"])
+    return LocalRepo(path: path, name: name)
+  }
+
+  func actions(_ prompter: Prompter) -> SpaceActions {
+    return SpaceActions(settings: settings, prompter: prompter, report: { _ in })
+  }
+}
+
+@Suite struct SpaceActionsTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  @Test func createsTheFolderAndItsConfig() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    #expect(space.config.tasks == [SpaceTask(key: "PLT-1")])
+    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
+  }
+
+  @Test func addsAWorktreeOnATemplateBranch() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    #expect(
+      space.config.repos == [
+        SpaceRepo(
+          path: "infra-PLT-1", repo: Paths.abbreviate(infra.path), kind: .worktree, branch: "fix/PLT-1/fix-login",
+          ticket: "PLT-1")
+      ])
+  }
+
+  @Test func asksTheBranchTypeOnce() throws {
+    let workspace = try Workspace()
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [true]
+    prompter.picks = [[1]]
+    let repos = [try workspace.repo("org/api"), try workspace.repo("org/web")].map { RepoRequest(repo: $0) }
+    let space = try workspace.actions(prompter).create(typed: "thing", date: date, repos: repos)
+    #expect(space.config.repos.map(\.branch) == ["fix/thing", "fix/thing"])
+  }
+
+  @Test func linksASymlinkedRepo() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "thing", date: date, repos: [RepoRequest(repo: infra, kind: .symlink)])
+    #expect(space.config.repos.map(\.kind) == [.symlink])
+    #expect(space.config.repos.map(\.branch) == ["main"])
+  }
+
+  @Test func prefixesTheOrgOfReposSharingABasename() throws {
+    let workspace = try Workspace()
+    let repos = [try workspace.repo("a/infra"), try workspace.repo("b/infra")].map { RepoRequest(repo: $0) }
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-2", date: date, repos: repos, type: "feat")
+    #expect(space.config.repos.map(\.path) == ["a-infra-PLT-2", "b-infra-PLT-2"])
+  }
+
+  @Test func opensTheSpaceAlreadyHoldingTheTicket() throws {
+    let workspace = try Workspace()
+    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-3 one", date: date, repos: [])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let second = try workspace.actions(prompter).create(typed: "PLT-3 two", date: date, repos: [])
+    #expect(second.path == first.path)
+  }
+
+  @Test func syncKeepsCommentsAndOtherKeys() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let text = "# mine\nname: Mine # keep\nrepos: []\n"
+    try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    _ = try actions.add(to: space, repos: [RepoRequest(repo: infra)], type: "feat")
+    let written = try String(contentsOfFile: space.configPath, encoding: .utf8)
+    #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepos:\n  - path: infra-feat-thing\n"))
+  }
+
+  @Test func syncLinksFolderContexts() throws {
+    let workspace = try Workspace()
+    let notes = try workspace.temp.folder("notes/projectx")
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    try "contexts:\n  - \(notes)\n  - https://x.slack.com/archives/C1\n".write(
+      toFile: space.configPath, atomically: true, encoding: .utf8)
+    try SpaceSync(settings: workspace.settings).syncLocal(space, store: SpaceStore(root: workspace.settings.root))
+    let link = try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/contexts/projectx")
+    #expect(link == notes)
+  }
+
+  @Test func syncRemovesUnlistedContextLinks() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    try workspace.temp.folder("spaces/\(space.folder)/contexts")
+    try workspace.temp.link("spaces/\(space.folder)/contexts/old", to: "/tmp")
+    try SpaceSync(settings: workspace.settings).syncLocal(space, store: SpaceStore(root: workspace.settings.root))
+    #expect(!FileManager.default.fileExists(atPath: space.path + "/contexts"))
+  }
+
+  @Test func namesClashingContextLinksAfterTheirParent() {
+    let links = SpaceSync.contextLinks(
+      [SpaceContext(path: "/a/notes/x"), SpaceContext(path: "/b/docs/x")], base: "/")
+    #expect(links.map(\.name) == ["x", "x-docs"])
+  }
+
+  @Test func listsTheClones() throws {
+    let workspace = try Workspace()
+    _ = try workspace.repo("org/infra")
+    try workspace.temp.folder("src/spaces/20261205-a/infra-PLT-1/.git")
+    #expect(LocalRepos.list(checkouts: workspace.settings.checkouts).map(\.name) == ["org/infra"])
+  }
+}
+
+@Suite struct ArgumentsTests {
+  @Test func collectsRepeatedOptions() throws {
+    let arguments = try Arguments(["x", "--repo", "a", "--repo=b", "--json"], valued: ["repo"])
+    #expect(arguments.values("repo") == ["a", "b"])
+  }
+
+  @Test func keepsPositionals() throws {
+    #expect(try Arguments(["PLT-1", "--json", "fix"], valued: []).positionals == ["PLT-1", "fix"])
+  }
+
+  @Test func readsFlags() throws {
+    #expect(try Arguments(["--json"], valued: []).flag("json"))
+  }
+
+  @Test func failsWithoutAValue() {
+    #expect(throws: Arguments.Failure.self) {
+      try Arguments(["--repo"], valued: ["repo"])
+    }
+  }
+}
+
+@Suite struct TerminalPrompterTests {
+  @Test func readsNumbersAndRanges() {
+    #expect(TerminalPrompter.numbers("1 3-4,6", count: 6) == [1, 3, 4, 6])
+  }
+
+  @Test func rejectsOutOfRange() {
+    #expect(TerminalPrompter.numbers("7", count: 6) == nil)
+  }
+
+  @Test func rejectsText() {
+    #expect(TerminalPrompter.numbers("infra", count: 6) == nil)
+  }
+}
+
+@Suite struct SpacesSettingsTests {
+  @Test func privateSubKeysWin() throws {
+    let temp = try TemporaryFolder()
+    let shared = try temp.file("public.yaml", "spaces:\n  branch: \"{type}/{title}\"\n  branchTitleLength: 30\n")
+    let mine = try temp.file("private.yaml", "spaces:\n  branchTitleLength: 40\n")
+    let settings = SpacesSettings.load(paths: [shared, mine])
+    #expect(settings == SpacesSettings(branch: "{type}/{title}", branchTitleLength: 40))
+  }
+
+  @Test func defaultsToJira() {
+    #expect(SpacesSettings.load(paths: []).defaultTracker == "jira")
+  }
+}
