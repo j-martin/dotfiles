@@ -26,6 +26,44 @@ _space_create() {
   __space_show_in_herdr "${space}"
 }
 
+# Removes the current space, else the one picked (`msr`, see `space rm`), leaving its folder first and closing its
+# Herdr space.
+_space_rm() {
+  local space archived
+  space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
+  if [[ -n "${space}" ]]; then
+    cd "${HOME}" || return 1
+    archived="$(_space rm --space "${space}")" || return
+  else
+    archived="$(_space rm)" || return
+    space="${archived%/.archive/*}/${archived##*/}"
+  fi
+  __space_close_in_herdr "${space}"
+}
+
+# Restores an archived space (`space restore [space]`), then goes to it and shows its Herdr space.
+_space_restore() {
+  local space
+  space="$(_space restore "$@")" || return
+  cd "${space}" || return
+  __space_show_in_herdr "${space}"
+}
+
+# Closes the Herdr space opened on the folder, when the Herdr app is installed.
+__space_close_in_herdr() {
+  local folder="$1"
+  if ! command -v herdr-app > /dev/null 2>&1; then
+    return 0
+  fi
+  local existing
+  existing="$(herdr-app ls | jq --raw-output --arg folder "${folder}" \
+    'first(.spaces[] | select(.folder == $folder)) | .id // empty')" || return 1
+  if [[ -n "${existing}" ]]; then
+    herdr-app 'do' space.close "$(jq --null-input --compact-output --arg id "${existing}" '{id: $id, confirmed: true}')" \
+      > /dev/null
+  fi
+}
+
 # Shows the Herdr space opened on the space folder, else a new one on it named after the space (its folder without
 # the date), when the Herdr app is installed.
 __space_show_in_herdr() {

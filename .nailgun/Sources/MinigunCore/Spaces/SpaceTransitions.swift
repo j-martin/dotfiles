@@ -32,17 +32,17 @@ public struct SpaceTransitions {
     return offered[picked]
   }
 
-  /// Moves the task to `stage` when it is at `from` (e.g. To Do → In Progress), with the first transition leading to
-  /// that stage, its status named like `preferred` first. Returns whether it moved.
+  /// Moves the task to `stage` when it is at `from` (e.g. To Do → In Progress), any other stage when nil, with the
+  /// first transition leading to that stage, its status named like `preferred` first. Returns whether it moved.
   @discardableResult
   public func move(
-    _ key: String, tracker name: String?, from: TrackerTask.Stage, to stage: TrackerTask.Stage, preferred: String
+    _ key: String, tracker name: String?, from: TrackerTask.Stage?, to stage: TrackerTask.Stage, preferred: String
   )
     throws -> Bool
   {
     let tracker = try trackers.tracker(name)
     let task = try tracker.task(key)
-    guard task.stage == from else {
+    guard from.map({ task.stage == $0 }) ?? (task.stage != stage) else {
       return false
     }
     let offered = try tracker.transitions(key).filter { $0.stage == stage }
