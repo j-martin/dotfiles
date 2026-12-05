@@ -33,6 +33,7 @@ public enum SpaceCLI {
                                                  listed in its AGENTS.md (alias msx)
         pr add <url> [--draft] [--space <space>] Append a pull request to the space's prs (what the gh pr create
                                                  wrapper uses)
+        task add <ticket>... [--space <space>]   Add tickets to the space's tasks
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
         branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
@@ -134,6 +135,8 @@ public enum SpaceCLI {
         return try context(parsed, settings: settings, prompter: prompter)
       case "pr":
         return try pullRequest(parsed, settings: settings, prompter: prompter)
+      case "task":
+        return try task(parsed, settings: settings, prompter: prompter)
       case "move":
         return try move(parsed, settings: settings, prompter: prompter)
       case "swap":
@@ -407,6 +410,18 @@ public enum SpaceCLI {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     try actions.addPullRequest(
       arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
+    return 0
+  }
+
+  private static func task(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard arguments.positionals.first == "add", arguments.positionals.count >= 2 else {
+      throw SpaceStore.Failure(description: "usage: task add <ticket>... [--space <space>]")
+    }
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let keys = Array(arguments.positionals.dropFirst())
+    try SpaceActions(settings: settings, prompter: prompter, report: printError).record(tasks: keys, in: space)
+    printError("Added \(keys.joined(separator: ", ")) to \(space.folder)")
+    print(space.path)
     return 0
   }
 
