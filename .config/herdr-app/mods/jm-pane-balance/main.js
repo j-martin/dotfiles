@@ -19,7 +19,9 @@ const DOC = "herdr-app";
  */
 async function rpc(method, params) {
   const request = JSON.stringify({ jsonrpc: "2.0", id: 1, method, params });
-  const r = await exec("/bin/sh", ["-c", 'printf "%s\\n" "$1" | hc connect --json', "sh", request], { timeout: 10_000 });
+  const r = await exec("/bin/sh", ["-c", 'printf "%s\\n" "$1" | hc connect --json', "sh", request], {
+    timeout: 10_000,
+  });
   const line = r.stdout.split("\n").find((l) => l.trim());
   if (!line) throw new Error(`hc connect gave no reply: ${r.stderr.trim()}`);
   const reply = JSON.parse(line);

@@ -10,7 +10,15 @@ export default class GotoRecent extends View {
     if (checking()) {
       return;
     }
-    openOverlay({ mod: "jm-goto", kind: "popup", at: "top", offset: 40, width: 760, height: 0.8, props: { group: "Recent" } });
+    openOverlay({
+      mod: "jm-goto",
+      kind: "popup",
+      at: "top",
+      offset: 40,
+      width: 760,
+      height: 0.8,
+      props: { group: "Recent" },
+    });
     closeOverlay(props().overlay);
   }
 

@@ -35,7 +35,7 @@ export default class ProcessTree extends View {
       try {
         if (!this.pid) {
           const r = await hc(["get", terminal, "--json"]);
-          this.pid = r.code === 0 ? JSON.parse(r.stdout).pid ?? 0 : 0;
+          this.pid = r.code === 0 ? (JSON.parse(r.stdout).pid ?? 0) : 0;
         }
         const r = await exec("ps", ["-A", "-o", "pid=,ppid=,pcpu=,rss=,etime=,command="], { timeout: 3000 });
         this.rows = this.pid && r.code === 0 ? tree(parse(r.stdout), this.pid) : [];
@@ -87,64 +87,113 @@ export default class ProcessTree extends View {
     const cell = (/** @type {number} */ w, /** @type {string} */ text) =>
       div().flex_none().w(w).text_right().truncate().text_color(t.dim).child(text);
     const copyable = (/** @type {string} */ what, /** @type {string} */ text, /** @type {string} */ shown) =>
-      div().id(what).cursor_pointer().rounded(3).hover((s) => s.text_color(t.foreground).bg(t.hover))
+      div()
+        .id(what)
+        .cursor_pointer()
+        .rounded(3)
+        .hover((s) => s.text_color(t.foreground).bg(t.hover))
         .on_click((_e, cx) => {
           cx.stop_propagation();
           this.copy(cx, what, text);
         })
         .when(this.copied === what, (el) => el.text_color(t.done))
         .child(this.copied === what ? "Copied" : shown);
-    return v_flex()
-      .id("process-tree")
-      .track_focus(this.handle)
-      .on_key_down((e, cx) => {
-        if (e.key !== "escape") return;
-        closeOverlay(props().overlay);
-        cx.stop_propagation();
-      })
-      .w_full()
-      // The popup keeps the height it measured first, before the rows loaded: size it for them.
-      .h(Math.min(300, 20 + 6 + 32 + Math.max(1, this.rows.length + (this.error ? 1 : 0)) * 23))
-      .p(10)
-      .gap(6)
-      .bg(t.popover)
-      .text_size(11.5)
-      .child(
-        h_flex().gap(8).text_size(10.5).text_color(t.dim)
-          .child(div().flex_none().w(44).text_right().child("PID"))
-          .child(div().flex_1().child(`Processes of ${this.name}`))
-          .child(div().flex_none().w(40).text_right().child("CPU %"))
-          .child(div().flex_none().w(40).text_right().child("Mem"))
-          .child(div().flex_none().w(88).text_right().child("Age"))
-          .child(div().flex_none().w(36)))
-      .when(Boolean(this.error), (el) => el.child(div().text_color(t.muted).child(this.error)))
-      .child(
-        v_flex().id("process-rows").flex_1().min_h(0).overflow_y_scroll().gap(1)
-          .children(this.rows.map((r) => {
-            const again = this.terminated.has(r.pid);
-            return h_flex().id(`process-${r.pid}`).gap(8).h(22).items_center().rounded(4)
-              .hover((s) => s.bg(t.hover))
-              .tooltip(r.command)
-              .child(div().flex_none().w(44).flex().justify_end().text_color(t.dim)
-                .child(copyable(`pid-${r.pid}`, String(r.pid), String(r.pid))))
-              .child(h_flex().flex_1().min_w(0).pl(r.depth * 12)
-                .text_color(r.depth === 0 ? t.muted : t.foreground)
-                .when(r.depth > 0, (el) => el.child(div().flex_none().child("└ ")))
-                .child(copyable(`command-${r.pid}`, r.command, r.command).min_w(0).truncate()))
-              .child(cell(40, r.cpu))
-              .child(cell(40, memory(r.rss)))
-              .child(cell(88, r.elapsed))
-              .child(r.depth === 0
-                ? div().flex_none().w(36)
-                : div().id(`kill-${r.pid}`).flex_none().w(36).h(18).flex().items_center().justify_center().rounded(4)
-                  .text_size(10.5).font_semibold().text_color(t.blocked).bg(t.blocked + (again ? "40" : "1a"))
-                  .cursor_pointer().hover((s) => s.bg(t.blocked + "4d"))
-                  .tooltip(again ? "Still running: kill it with SIGKILL" : "Kill it (SIGTERM)")
-                  .on_click((_e, cx) => {
-                    cx.stop_propagation();
-                    this.kill(cx, r.pid);
-                  })
-                  .child(again ? "-9" : "Kill"));
-          })));
+    return (
+      v_flex()
+        .id("process-tree")
+        .track_focus(this.handle)
+        .on_key_down((e, cx) => {
+          if (e.key !== "escape") return;
+          closeOverlay(props().overlay);
+          cx.stop_propagation();
+        })
+        .w_full()
+        // The popup keeps the height it measured first, before the rows loaded: size it for them.
+        .h(Math.min(300, 20 + 6 + 32 + Math.max(1, this.rows.length + (this.error ? 1 : 0)) * 23))
+        .p(10)
+        .gap(6)
+        .bg(t.popover)
+        .text_size(11.5)
+        .child(
+          h_flex()
+            .gap(8)
+            .text_size(10.5)
+            .text_color(t.dim)
+            .child(div().flex_none().w(44).text_right().child("PID"))
+            .child(div().flex_1().child(`Processes of ${this.name}`))
+            .child(div().flex_none().w(40).text_right().child("CPU %"))
+            .child(div().flex_none().w(40).text_right().child("Mem"))
+            .child(div().flex_none().w(88).text_right().child("Age"))
+            .child(div().flex_none().w(36)),
+        )
+        .when(Boolean(this.error), (el) => el.child(div().text_color(t.muted).child(this.error)))
+        .child(
+          v_flex()
+            .id("process-rows")
+            .flex_1()
+            .min_h(0)
+            .overflow_y_scroll()
+            .gap(1)
+            .children(
+              this.rows.map((r) => {
+                const again = this.terminated.has(r.pid);
+                return h_flex()
+                  .id(`process-${r.pid}`)
+                  .gap(8)
+                  .h(22)
+                  .items_center()
+                  .rounded(4)
+                  .hover((s) => s.bg(t.hover))
+                  .tooltip(r.command)
+                  .child(
+                    div()
+                      .flex_none()
+                      .w(44)
+                      .flex()
+                      .justify_end()
+                      .text_color(t.dim)
+                      .child(copyable(`pid-${r.pid}`, String(r.pid), String(r.pid))),
+                  )
+                  .child(
+                    h_flex()
+                      .flex_1()
+                      .min_w(0)
+                      .pl(r.depth * 12)
+                      .text_color(r.depth === 0 ? t.muted : t.foreground)
+                      .when(r.depth > 0, (el) => el.child(div().flex_none().child("└ ")))
+                      .child(copyable(`command-${r.pid}`, r.command, r.command).min_w(0).truncate()),
+                  )
+                  .child(cell(40, r.cpu))
+                  .child(cell(40, memory(r.rss)))
+                  .child(cell(88, r.elapsed))
+                  .child(
+                    r.depth === 0
+                      ? div().flex_none().w(36)
+                      : div()
+                          .id(`kill-${r.pid}`)
+                          .flex_none()
+                          .w(36)
+                          .h(18)
+                          .flex()
+                          .items_center()
+                          .justify_center()
+                          .rounded(4)
+                          .text_size(10.5)
+                          .font_semibold()
+                          .text_color(t.blocked)
+                          .bg(t.blocked + (again ? "40" : "1a"))
+                          .cursor_pointer()
+                          .hover((s) => s.bg(t.blocked + "4d"))
+                          .tooltip(again ? "Still running: kill it with SIGKILL" : "Kill it (SIGTERM)")
+                          .on_click((_e, cx) => {
+                            cx.stop_propagation();
+                            this.kill(cx, r.pid);
+                          })
+                          .child(again ? "-9" : "Kill"),
+                  );
+              }),
+            ),
+        )
+    );
   }
 }

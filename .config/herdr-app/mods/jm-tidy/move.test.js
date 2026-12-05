@@ -1,13 +1,34 @@
 // node --test mods/jm-tidy/move.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { IDLE_HOURS, baseName, duplicateGroups, folderSpace, freshId, idleShells, localId, parseIdle, shellsIdleFor, offersNewTab, sortPlan, spaceChoices, tabChoices, unreachableMachines, within } from "./move.js";
+import {
+  IDLE_HOURS,
+  baseName,
+  duplicateGroups,
+  folderSpace,
+  freshId,
+  idleShells,
+  localId,
+  parseIdle,
+  shellsIdleFor,
+  offersNewTab,
+  sortPlan,
+  spaceChoices,
+  tabChoices,
+  unreachableMachines,
+  within,
+} from "./move.js";
 
 const tab = (id, name = id) => ({ id, name });
 const space = (id, name, tabs, machine = null) => ({ id, name, machine, active: false, tabs });
 
 test("unreachableMachines: names the machines hc cannot reach", () => {
-  const json = JSON.stringify({ machines: [{ name: "jmbp", state: "unreachable" }, { name: "vps", state: "connected" }] });
+  const json = JSON.stringify({
+    machines: [
+      { name: "jmbp", state: "unreachable" },
+      { name: "vps", state: "connected" },
+    ],
+  });
   assert.deepEqual([...unreachableMachines(json)], ["jmbp"]);
   assert.deepEqual([...unreachableMachines("not json")], []);
 });
@@ -26,20 +47,32 @@ test("freshId: a new id each time, shaped like Herdr's", () => {
 test("spaceChoices: a tab's spaces on its machine, its own while it has another tab", () => {
   const src = space("a", "api", [tab("t1"), tab("t2")]);
   const all = [src, space("b", "web", [tab("t3")]), space("mac/c", "remote", [tab("t4")], "mac")];
-  assert.deepEqual(spaceChoices(all, src, "t1", "tab", "").map((s) => s.id), ["a", "b"]);
+  assert.deepEqual(
+    spaceChoices(all, src, "t1", "tab", "").map((s) => s.id),
+    ["a", "b"],
+  );
   const alone = space("a", "api", [tab("t1")]);
-  assert.deepEqual(spaceChoices([alone, all[1]], alone, "t1", "tab", "").map((s) => s.id), ["b"]);
+  assert.deepEqual(
+    spaceChoices([alone, all[1]], alone, "t1", "tab", "").map((s) => s.id),
+    ["b"],
+  );
 });
 
 test("spaceChoices: a pane can always stay in its space (to a new tab)", () => {
   const alone = space("a", "api", [tab("t1")]);
-  assert.deepEqual(spaceChoices([alone, space("b", "web", [tab("t2")])], alone, "t1", "pane", "").map((s) => s.id), ["a", "b"]);
+  assert.deepEqual(
+    spaceChoices([alone, space("b", "web", [tab("t2")])], alone, "t1", "pane", "").map((s) => s.id),
+    ["a", "b"],
+  );
 });
 
 test("spaceChoices: filters by name, any case", () => {
   const src = space("a", "api", [tab("t1")]);
   const all = [src, space("b", "Web", [tab("t2")]), space("d", "docs", [tab("t3")])];
-  assert.deepEqual(spaceChoices(all, src, "t1", "tab", " WE ").map((s) => s.id), ["b"]);
+  assert.deepEqual(
+    spaceChoices(all, src, "t1", "tab", " WE ").map((s) => s.id),
+    ["b"],
+  );
 });
 
 test("offersNewTab: not for a whole tab in its own space", () => {
@@ -52,8 +85,14 @@ test("offersNewTab: not for a whole tab in its own space", () => {
 
 test("tabChoices: the space's other tabs, filtered by name", () => {
   const s = space("a", "api", [tab("t1", "build"), tab("t2", "Logs"), tab("t3", "shell")]);
-  assert.deepEqual(tabChoices(s, "t1", "").map((t) => t.id), ["t2", "t3"]);
-  assert.deepEqual(tabChoices(s, "t1", "log").map((t) => t.id), ["t2"]);
+  assert.deepEqual(
+    tabChoices(s, "t1", "").map((t) => t.id),
+    ["t2", "t3"],
+  );
+  assert.deepEqual(
+    tabChoices(s, "t1", "log").map((t) => t.id),
+    ["t2"],
+  );
 });
 
 test("baseName: the last part, trailing slash or not", () => {
@@ -64,7 +103,10 @@ test("baseName: the last part, trailing slash or not", () => {
 test("folderSpace: the space whose first terminal is in the folder", () => {
   const src = space("a", "api", [tab("t1")]);
   const web = space("b", "web", [tab("t2")]);
-  const ps = [{ tab: "t1", cwd: "/src/api" }, { tab: "t2", cwd: "/src/web/pkg" }];
+  const ps = [
+    { tab: "t1", cwd: "/src/api" },
+    { tab: "t2", cwd: "/src/web/pkg" },
+  ];
   assert.equal(folderSpace([src, web], src, ps, "/src/web")?.id, "b");
   assert.equal(folderSpace([src, web], src, ps, "/src/we"), null);
 });
@@ -85,14 +127,21 @@ test("duplicateGroups: same name any case, per machine, into the shown one else 
   const remote = space("mac/d", "infra", [tab("t4")], "mac");
   const lone = space("e", "web", [tab("t5")]);
   const groups = duplicateGroups([a, b, c, remote, lone]);
-  assert.deepEqual(groups.map((g) => [g.into.id, g.from.map((s) => s.id)]), [["c", ["a", "b"]]]);
+  assert.deepEqual(
+    groups.map((g) => [g.into.id, g.from.map((s) => s.id)]),
+    [["c", ["a", "b"]]],
+  );
   assert.deepEqual(duplicateGroups([a, lone]), []);
   assert.equal(duplicateGroups([a, b])[0].into.id, "a");
 });
 
 const pane = (terminal, tab, cwd) => ({ terminal, tab, cwd });
 const plan = (all, ps, roots = {}) =>
-  sortPlan(all, ps, roots).map((m) => [m.terminals, m.to.kind === "space" ? m.to.space.id : `new ${m.to.folder}`, m.whole]);
+  sortPlan(all, ps, roots).map((m) => [
+    m.terminals,
+    m.to.kind === "space" ? m.to.space.id : `new ${m.to.folder}`,
+    m.whole,
+  ]);
 
 test("within: same folder or below it, not a sibling prefix", () => {
   assert.equal(within("/src/api", "/src/api"), true);
@@ -104,13 +153,21 @@ test("within: same folder or below it, not a sibling prefix", () => {
 test("sortPlan: nothing moves when every pane is in its space", () => {
   const api = space("a", "api", [tab("t1")]);
   const web = space("b", "web", [tab("t2")]);
-  assert.deepEqual(plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", "/src/api/pkg"), pane("z", "t2", "/src/web")]), []);
+  assert.deepEqual(
+    plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", "/src/api/pkg"), pane("z", "t2", "/src/web")]),
+    [],
+  );
 });
 
 test("sortPlan: a tab whose panes all belong elsewhere moves whole", () => {
   const api = space("a", "api", [tab("t1"), tab("t2")]);
   const web = space("b", "web", [tab("t3")]);
-  const ps = [pane("x", "t1", "/src/api"), pane("y", "t2", "/src/web"), pane("z", "t2", "/src/web/pkg"), pane("w", "t3", "/src/web")];
+  const ps = [
+    pane("x", "t1", "/src/api"),
+    pane("y", "t2", "/src/web"),
+    pane("z", "t2", "/src/web/pkg"),
+    pane("w", "t3", "/src/web"),
+  ];
   assert.deepEqual(plan([api, web], ps), [[["y", "z"], "b", true]]);
 });
 
@@ -124,7 +181,12 @@ test("sortPlan: a lone wrong pane moves on its own", () => {
 test("sortPlan: the deepest space wins, a parent one is enough", () => {
   const home = space("h", "~", [tab("t1")]);
   const api = space("a", "api", [tab("t2")]);
-  const ps = [pane("x", "t1", "/u"), pane("y", "t1", "/u/notes"), pane("z", "t1", "/u/src/api/pkg"), pane("w", "t2", "/u/src/api")];
+  const ps = [
+    pane("x", "t1", "/u"),
+    pane("y", "t1", "/u/notes"),
+    pane("z", "t1", "/u/src/api/pkg"),
+    pane("w", "t2", "/u/src/api"),
+  ];
   assert.deepEqual(plan([home, api], ps), [[["z"], "a", false]]);
 });
 
@@ -171,7 +233,10 @@ test("sortPlan: only spaces on the pane's machine count", () => {
 test("sortPlan: panes without a folder stay", () => {
   const api = space("a", "api", [tab("t1")]);
   const web = space("b", "web", [tab("t2")]);
-  assert.deepEqual(plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", null), pane("w", "t2", "/src/web")]), []);
+  assert.deepEqual(
+    plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", null), pane("w", "t2", "/src/web")]),
+    [],
+  );
 });
 
 test("idleShells: zsh and bash panes at their prompt, in space then tab order", () => {
@@ -185,7 +250,10 @@ test("idleShells: zsh and bash panes at their prompt, in space then tab order", 
     { pane: "p4", tab: "t2", terminal: "x4", program: shell("fish") },
     { pane: "p5", tab: "t2", terminal: null, program: shell("zsh") },
   ];
-  assert.deepEqual(idleShells([a, b], ps).map((p) => p.pane), ["p1", "p3"]);
+  assert.deepEqual(
+    idleShells([a, b], ps).map((p) => p.pane),
+    ["p1", "p3"],
+  );
 });
 
 test("idleShells: leaves out the shell of a tab holding only it and one agent", () => {
@@ -201,7 +269,10 @@ test("idleShells: leaves out the shell of a tab holding only it and one agent", 
     { pane: "p6", tab: "t3", terminal: "x6", program: { name: "nvim", shell: false, agent: false } },
     { pane: "p7", tab: "t3", terminal: "x7", program: shell },
   ];
-  assert.deepEqual(idleShells([a], ps).map((p) => p.pane), ["p4", "p5", "p7"]);
+  assert.deepEqual(
+    idleShells([a], ps).map((p) => p.pane),
+    ["p4", "p5", "p7"],
+  );
 });
 
 test("IDLE_HOURS: any, then Fibonacci hours under a day", () => {
@@ -210,12 +281,27 @@ test("IDLE_HOURS: any, then Fibonacci hours under a day", () => {
 
 test("parseIdle: seconds since the last key or output, by process", () => {
   const idle = parseIdle("10 1000 400 900\n11 1000 990 100\nbad line\n");
-  assert.deepEqual([...idle], [["10", 100], ["11", 10]]);
+  assert.deepEqual(
+    [...idle],
+    [
+      ["10", 100],
+      ["11", 10],
+    ],
+  );
 });
 
 test("shellsIdleFor: the shells idle long enough, unknown ones only for any", () => {
   const shells = [{ terminal: "a" }, { terminal: "b" }, { terminal: "c" }];
-  const idle = new Map([["a", 7200], ["b", 600]]);
-  assert.deepEqual(shellsIdleFor(shells, idle, 1).map((p) => p.terminal), ["a"]);
-  assert.deepEqual(shellsIdleFor(shells, idle, 0).map((p) => p.terminal), ["a", "b", "c"]);
+  const idle = new Map([
+    ["a", 7200],
+    ["b", 600],
+  ]);
+  assert.deepEqual(
+    shellsIdleFor(shells, idle, 1).map((p) => p.terminal),
+    ["a"],
+  );
+  assert.deepEqual(
+    shellsIdleFor(shells, idle, 0).map((p) => p.terminal),
+    ["a", "b", "c"],
+  );
 });

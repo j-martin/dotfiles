@@ -14,7 +14,8 @@ const TITLE = "Send to agent";
  * @returns {import("herdr").AgentInfo[]}
  */
 export function candidates() {
-  const f = focused(), all = agents();
+  const f = focused(),
+    all = agents();
   const mine = [f?.agent, f?.shown, f?.terminal].filter(Boolean);
   const order = (/** @type {import("herdr").AgentInfo[]} */ list) =>
     list.sort((a, b) => Number(mine.includes(b.address)) - Number(mine.includes(a.address)) || b.seq - a.seq);
@@ -32,7 +33,9 @@ export function candidates() {
  * @returns {string}
  */
 export function agentPath(absolute, terminal) {
-  const cwd = panes().find((p) => p.terminal === terminal)?.cwd?.replace(/\/$/, "");
+  const cwd = panes()
+    .find((p) => p.terminal === terminal)
+    ?.cwd?.replace(/\/$/, "");
   if (cwd && absolute.startsWith(cwd + "/")) {
     return absolute.slice(cwd.length + 1);
   }
@@ -63,13 +66,20 @@ export async function pasteMention(terminal, { path, line = null, suffix = "" })
  */
 export async function mentionInAgent(path, line = null, suffix = "") {
   try {
-    const list = candidates(), mention = { path, line, suffix };
+    const list = candidates(),
+      mention = { path, line, suffix };
     if (!list.length) {
       notify({ title: TITLE, body: "No agent in this tab or space.", level: "warning" });
     } else if (list.length === 1) {
       await pasteMention(list[0].address, mention);
     } else {
-      openOverlay({ mod: "jm-agent-pick", kind: "popup", width: 380, height: Math.min(420, 52 + list.length * 40), props: { mention } });
+      openOverlay({
+        mod: "jm-agent-pick",
+        kind: "popup",
+        width: 380,
+        height: Math.min(420, 52 + list.length * 40),
+        props: { mention },
+      });
     }
   } catch (e) {
     notify({ title: TITLE, body: String(e), level: "error" });

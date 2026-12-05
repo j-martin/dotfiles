@@ -14,7 +14,10 @@ export default class CloseTab extends Ask {
       return;
     }
     this.title = `Close tab "${tab.name}"?`;
-    this.detail = space.tabs.length === 1 ? `It is the last tab: the space "${space.name}" closes too.` : `Its ${tab.panes} pane(s) and their programs end.`;
+    this.detail =
+      space.tabs.length === 1
+        ? `It is the last tab: the space "${space.name}" closes too.`
+        : `Its ${tab.panes} pane(s) and their programs end.`;
     this.ok = () => run("tab.close", { id: tab.id, confirmed: true });
   }
 }

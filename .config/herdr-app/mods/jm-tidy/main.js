@@ -22,7 +22,23 @@
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
-import { IDLE_HOURS, IDLE_SCRIPT, baseName, duplicateGroups, folderSpace, freshId, idleShells, matches, offersNewTab, parseIdle, shellsIdleFor, sortPlan, spaceChoices, tabChoices, unreachableMachines } from "./move.js";
+import {
+  IDLE_HOURS,
+  IDLE_SCRIPT,
+  baseName,
+  duplicateGroups,
+  folderSpace,
+  freshId,
+  idleShells,
+  matches,
+  offersNewTab,
+  parseIdle,
+  shellsIdleFor,
+  sortPlan,
+  spaceChoices,
+  tabChoices,
+  unreachableMachines,
+} from "./move.js";
 
 const TITLE = "Tidy";
 const MAX_ROWS = 12;
@@ -120,7 +136,8 @@ const labels = async (terminal) => {
  * @param {string} terminal
  * @returns {Promise<string>}
  */
-const shownTab = (cx, terminal) => until(cx, () => panes().find((p) => p.terminal === terminal)?.tab, `${terminal} to show`);
+const shownTab = (cx, terminal) =>
+  until(cx, () => panes().find((p) => p.terminal === terminal)?.tab, `${terminal} to show`);
 
 /**
  * Moves terminals to a target, stacked down in their order, and shows them there.
@@ -320,7 +337,10 @@ const sortSpaces = async (cx) => {
     const tab = await moveTerminals(cx, move.terminals, space ? { kind: "new-tab", space } : { kind: "new-space" });
     run("tab.rename", { id: tab, name: move.whole && move.tab.named ? move.tab.name : "" });
     if (!space) {
-      made.set(key, spaces().find((s) => s.tabs.some((t) => t.id === tab)));
+      made.set(
+        key,
+        spaces().find((s) => s.tabs.some((t) => t.id === tab)),
+      );
     }
   }
   tidyUp([...new Set(plan.map((m) => m.from))], shown, was);
@@ -412,7 +432,11 @@ export default class Move extends View {
         return;
       }
     }
-    notify({ title: TITLE, body: review.closed ? `Closed ${review.closed} of ${review.total} idle shell(s).` : "Kept every idle shell.", level: "info" });
+    notify({
+      title: TITLE,
+      body: review.closed ? `Closed ${review.closed} of ${review.total} idle shell(s).` : "Kept every idle shell.",
+      level: "info",
+    });
     const back = panes().find((p) => p.terminal && p.terminal === review.was?.terminal);
     if (back) {
       showPane(back);
@@ -445,12 +469,17 @@ export default class Move extends View {
    */
   rows() {
     if (this.review) {
-      return /** @type {Row[]} */ ([{ kind: "close" }, ...(this.review.queue.length ? [{ kind: "all" }] : []), { kind: "keep" }, { kind: "stop" }]).filter((r) =>
-        matches(r.kind === "all" ? "close all" : r.kind, this.filter),
-      );
+      return /** @type {Row[]} */ ([
+        { kind: "close" },
+        ...(this.review.queue.length ? [{ kind: "all" }] : []),
+        { kind: "keep" },
+        { kind: "stop" },
+      ]).filter((r) => matches(r.kind === "all" ? "close all" : r.kind, this.filter));
     }
     if (this.picksAge) {
-      return IDLE_HOURS.map((hours) => /** @type {Row} */ ({ kind: "age", hours })).filter((r) => matches(ageName(r.hours), this.filter));
+      return IDLE_HOURS.map((hours) => /** @type {Row} */ ({ kind: "age", hours })).filter((r) =>
+        matches(ageName(r.hours), this.filter),
+      );
     }
     if (!this.source) {
       return [];
@@ -463,7 +492,18 @@ export default class Move extends View {
         ...(this.duplicates.length ? [{ kind: "merge" }] : []),
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
-      ]).filter((r) => matches(r.kind === "what" ? r.what : r.kind === "merge" ? "merge duplicate spaces" : r.kind === "shells" ? "close idle shells" : "sort out spaces", this.filter));
+      ]).filter((r) =>
+        matches(
+          r.kind === "what"
+            ? r.what
+            : r.kind === "merge"
+              ? "merge duplicate spaces"
+              : r.kind === "shells"
+                ? "close idle shells"
+                : "sort out spaces",
+          this.filter,
+        ),
+      );
     }
     if (!this.space) {
       const all = spaces();
@@ -473,7 +513,12 @@ export default class Move extends View {
         return [...choices.map((space) => /** @type {Row} */ ({ kind: "space", space })), { kind: "new-space" }];
       }
       const moving = new Set(this.terminals());
-      const there = folderSpace(all, this.source, panes().filter((p) => !moving.has(p.terminal)), folder);
+      const there = folderSpace(
+        all,
+        this.source,
+        panes().filter((p) => !moving.has(p.terminal)),
+        folder,
+      );
       const shown = matches(baseName(folder), this.filter) || (there && matches(there.name, this.filter));
       if (there) {
         const allowed = spaceChoices(all, this.source, this.tab.id, this.what, "").some((s) => s.id === there.id);
@@ -483,7 +528,11 @@ export default class Move extends View {
           { kind: "new-space" },
         ];
       }
-      return [...(shown ? [/** @type {Row} */ ({ kind: "new-space", folder })] : []), ...choices.map((space) => /** @type {Row} */ ({ kind: "space", space })), ...(shown ? [] : [/** @type {Row} */ ({ kind: "new-space" })])];
+      return [
+        ...(shown ? [/** @type {Row} */ ({ kind: "new-space", folder })] : []),
+        ...choices.map((space) => /** @type {Row} */ ({ kind: "space", space })),
+        ...(shown ? [] : [/** @type {Row} */ ({ kind: "new-space" })]),
+      ];
     }
     const space = spaces().find((s) => s.id === this.space.id) ?? this.space;
     return [
@@ -529,7 +578,9 @@ export default class Move extends View {
         return;
       }
       this.picksAge = false;
-      const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map((p) => /** @type {string} */ (p.terminal));
+      const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map(
+        (p) => /** @type {string} */ (p.terminal),
+      );
       this.review = { queue, total: queue.length, closed: 0, current: null, was: focused() };
       this.nextShell(cx);
       return;
@@ -558,11 +609,17 @@ export default class Move extends View {
           const { moves, made } = await sortSpaces(cx);
           notify({
             title: TITLE,
-            body: moves ? `Sorted out spaces: ${moves} move(s), ${made} new space(s).` : "Every tab and pane is already in its space.",
+            body: moves
+              ? `Sorted out spaces: ${moves} move(s), ${made} new space(s).`
+              : "Every tab and pane is already in its space.",
             level: moves ? "success" : "info",
           });
         } catch (e) {
-          notify({ title: TITLE, body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`, level: "error" });
+          notify({
+            title: TITLE,
+            body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
+            level: "error",
+          });
         } finally {
           this.close();
         }
@@ -575,11 +632,17 @@ export default class Move extends View {
           const merged = await mergeDuplicates(cx);
           notify({
             title: TITLE,
-            body: merged.length ? `Merged duplicate spaces into ${merged.map((n) => `"${n}"`).join(", ")}.` : "No duplicate spaces to merge.",
+            body: merged.length
+              ? `Merged duplicate spaces into ${merged.map((n) => `"${n}"`).join(", ")}.`
+              : "No duplicate spaces to merge.",
             level: merged.length ? "success" : "info",
           });
         } catch (e) {
-          notify({ title: TITLE, body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`, level: "error" });
+          notify({
+            title: TITLE,
+            body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
+            level: "error",
+          });
         } finally {
           this.close();
         }
@@ -595,10 +658,18 @@ export default class Move extends View {
           run("tab.rename", { id: tab, name });
         }
         if (this.what === "tab" && this.modPanes) {
-          notify({ title: TITLE, body: `${this.modPanes} mod pane(s) stayed in "${this.source.name}".`, level: "info" });
+          notify({
+            title: TITLE,
+            body: `${this.modPanes} mod pane(s) stayed in "${this.source.name}".`,
+            level: "info",
+          });
         }
       } catch (e) {
-        notify({ title: TITLE, body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`, level: "error" });
+        notify({
+          title: TITLE,
+          body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
+          level: "error",
+        });
       } finally {
         this.close();
       }
@@ -613,22 +684,33 @@ export default class Move extends View {
     const shown = list.slice(first, first + MAX_ROWS);
     const paneName = this.pane ? this.pane.name || this.pane.title : "";
     const review = this.review;
-    const shortPath = (/** @type {string} */ f) => (!this.source?.machine && (f === home() || f.startsWith(`${home()}/`)) ? `~${f.slice(home().length)}` : f);
+    const shortPath = (/** @type {string} */ f) =>
+      !this.source?.machine && (f === home() || f.startsWith(`${home()}/`)) ? `~${f.slice(home().length)}` : f;
 
     /** @param {Row} r */
     const label = (r) => {
       switch (r.kind) {
         case "what":
-          return r.what === "pane" ? ["Current pane", paneName] : ["Current tab", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
+          return r.what === "pane"
+            ? ["Current pane", paneName]
+            : ["Current tab", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
         case "merge":
-          return ["Merge duplicate spaces", this.duplicates.map((g) => `${g.into.name} ×${g.from.length + 1}`).join(", ")];
+          return [
+            "Merge duplicate spaces",
+            this.duplicates.map((g) => `${g.into.name} ×${g.from.length + 1}`).join(", "),
+          ];
         case "sort":
           return ["Sort out spaces", "every tab and pane to its folder's space"];
         case "shells":
           return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
         case "age": {
           const shells = idleShells(spaces(), panes());
-          return [ageName(r.hours), this.ages || r.hours === 0 ? `${shellsIdleFor(shells, this.ages ?? new Map(), r.hours).length} shell(s)` : "reading…"];
+          return [
+            ageName(r.hours),
+            this.ages || r.hours === 0
+              ? `${shellsIdleFor(shells, this.ages ?? new Map(), r.hours).length} shell(s)`
+              : "reading…",
+          ];
         }
         case "close":
           return ["Close it", ""];
@@ -714,13 +796,35 @@ export default class Move extends View {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(div().px(4).truncate().font_semibold().child(review ? `Close this shell? ${review.total - review.queue.length} of ${review.total}` : this.what === "pane" ? `Pane "${paneName}"` : this.what === "tab" ? `Tab "${this.tab?.name ?? ""}"` : "Tidy…"))
+      .child(
+        div()
+          .px(4)
+          .truncate()
+          .font_semibold()
+          .child(
+            review
+              ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
+              : this.what === "pane"
+                ? `Pane "${paneName}"`
+                : this.what === "tab"
+                  ? `Tab "${this.tab?.name ?? ""}"`
+                  : "Tidy…",
+          ),
+      )
       .child(
         div()
           .px(4)
           .truncate()
           .text_color(t.dim)
-          .child(review ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}` : !this.what ? "What to tidy?" : this.space ? `To a tab in "${this.space.name}"…` : `From "${this.source?.name ?? ""}" to a space…`),
+          .child(
+            review
+              ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
+              : !this.what
+                ? "What to tidy?"
+                : this.space
+                  ? `To a tab in "${this.space.name}"…`
+                  : `From "${this.source?.name ?? ""}" to a space…`,
+          ),
       )
       .child(
         h_flex()
@@ -734,6 +838,12 @@ export default class Move extends View {
           .bg(t.background)
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)),
       )
-      .child(this.moving ? div().px(10).text_color(t.dim).child({ move: "Moving…", merge: "Merging…", sort: "Sorting…" }[this.action]) : v_flex().flex_none().children(shown.map((r, i) => row(r, first + i))));
+      .child(
+        this.moving
+          ? div().px(10).text_color(t.dim).child({ move: "Moving…", merge: "Merging…", sort: "Sorting…" }[this.action])
+          : v_flex()
+              .flex_none()
+              .children(shown.map((r, i) => row(r, first + i))),
+      );
   }
 }

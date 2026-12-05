@@ -59,7 +59,10 @@ export const matches = (text, filter) => text.toLowerCase().includes(filter.trim
  */
 export const spaceChoices = (all, source, tab, what, filter) =>
   all.filter(
-    (s) => (s.machine ?? null) === (source.machine ?? null) && (what === "pane" || s.id !== source.id || s.tabs.some((t) => t.id !== tab)) && matches(s.name, filter),
+    (s) =>
+      (s.machine ?? null) === (source.machine ?? null) &&
+      (what === "pane" || s.id !== source.id || s.tabs.some((t) => t.id !== tab)) &&
+      matches(s.name, filter),
   );
 
 /**
@@ -120,7 +123,11 @@ export const spacePlace = (space, panes) => {
  */
 export const folderSpace = (all, source, panes, folder) => {
   const mine = all.filter((s) => (s.machine ?? null) === (source.machine ?? null));
-  return mine.find((s) => within(folder, spacePlace(s, panes))) ?? mine.find((s) => s.name === baseName(folder.replace(/\/+$/, ""))) ?? null;
+  return (
+    mine.find((s) => within(folder, spacePlace(s, panes))) ??
+    mine.find((s) => s.name === baseName(folder.replace(/\/+$/, ""))) ??
+    null
+  );
 };
 
 /**

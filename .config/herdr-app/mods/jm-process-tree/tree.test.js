@@ -15,13 +15,25 @@ const ps = `
 test("parse: one process per line, the command with its spaces", () => {
   const p = parse(ps);
   assert.equal(p.length, 6);
-  assert.deepEqual(p[4], { pid: 301, ppid: 300, cpu: "3.0", rss: 9000, elapsed: "00:04", command: "node runner.js --watch" });
+  assert.deepEqual(p[4], {
+    pid: 301,
+    ppid: 300,
+    cpu: "3.0",
+    rss: 9000,
+    elapsed: "00:04",
+    command: "node runner.js --watch",
+  });
 });
 
 test("tree: the shell then its descendants, depth first, by pid", () => {
   assert.deepEqual(
     tree(parse(ps), 100).map((r) => [r.pid, r.depth]),
-    [[100, 0], [200, 1], [300, 1], [301, 2]],
+    [
+      [100, 0],
+      [200, 1],
+      [300, 1],
+      [301, 2],
+    ],
   );
 });
 
