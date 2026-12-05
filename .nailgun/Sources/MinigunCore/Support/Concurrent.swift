@@ -23,7 +23,7 @@ public enum Concurrent {
   }
 
   /// Runs `count` copies of `body`, each on its own thread with its index, and waits for all of them.
-  static func perform(_ count: Int, _ body: @escaping @Sendable (Int) -> Void) {
+  public static func perform(_ count: Int, _ body: @escaping @Sendable (Int) -> Void) {
     let group = DispatchGroup()
     for index in 0..<count {
       group.enter()

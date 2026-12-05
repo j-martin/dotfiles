@@ -1,13 +1,12 @@
 import Foundation
-import NailgunCore
 
 /// GitHub's API with the token of `gh`, without running it: `GH_TOKEN` or `GITHUB_TOKEN`, else the token `gh auth
 /// login` stored in the keychain, or in its `hosts.yml` when it had no keychain.
-enum GitHubClient {
+public enum GitHubClient {
   private static let host = "github.com"
 
   /// Returns the API, throwing without a token.
-  static func api() throws -> GitHubAPI {
+  public static func api() throws -> GitHubAPI {
     return GitHubAPI(token: try token()) { method, url, headers, body in
       let answer = try HTTP.send(method, url, headers: headers, body: body, timeout: 60)
       return (answer.data, answer.response.value(forHTTPHeaderField: "Link"))
@@ -15,7 +14,7 @@ enum GitHubClient {
   }
 
   /// Whether a token is found.
-  static var hasToken: Bool {
+  public static var hasToken: Bool {
     return (try? token()) != nil
   }
 

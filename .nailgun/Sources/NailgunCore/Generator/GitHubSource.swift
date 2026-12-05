@@ -25,20 +25,6 @@ public struct GitHubSource: Sendable {
     self.identities = identities
   }
 
-  private struct Org: Decodable {
-    var login: String
-  }
-
-  private struct Repo: Decodable {
-    var fullName: String
-    var archived: Bool?
-
-    private enum CodingKeys: String, CodingKey {
-      case fullName = "full_name"
-      case archived
-    }
-  }
-
   private struct Team: Decodable {
     var slug: String
     var name: String?
@@ -47,10 +33,8 @@ public struct GitHubSource: Sendable {
   /// Returns the source reading GitHub's API.
   public static func live(_ api: GitHubAPI) -> GitHubSource {
     return GitHubSource(
-      orgs: { try api.items(Org.self, "user/orgs?per_page=100").map(\.login) },
-      repos: { org in
-        try api.items(Repo.self, "orgs/\(org)/repos?per_page=100").filter { $0.archived != true }.map(\.fullName)
-      },
+      orgs: { try GitHubRepoList.orgs(api) },
+      repos: { org in try GitHubRepoList.repos(api, org: org) },
       teams: { org in
         try api.items(Team.self, "orgs/\(org)/teams?per_page=100").map { team in
           GitHubTeams.Team(slug: team.slug, name: team.name.flatMap { $0.isEmpty ? nil : $0 } ?? team.slug)
