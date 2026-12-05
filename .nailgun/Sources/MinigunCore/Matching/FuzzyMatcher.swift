@@ -1,0 +1,346 @@
+import Foundation
+
+/// How many typos a query term may have, by its length.
+public struct TypoTolerance: Equatable, Sendable {
+  /// Terms at least this long allow one typo.
+  public var oneTypoLength: Int
+  /// Terms at least this long allow two typos.
+  public var twoTyposLength: Int
+
+  /// The usual search-engine thresholds: one typo from 4 characters, two from 8.
+  public static let standard = TypoTolerance(oneTypoLength: 4, twoTyposLength: 8)
+  /// No typos allowed: fzf's results only.
+  public static let none = TypoTolerance(oneTypoLength: .max, twoTyposLength: .max)
+
+  /// Returns the tolerance.
+  public init(oneTypoLength: Int, twoTyposLength: Int) {
+    self.oneTypoLength = oneTypoLength
+    self.twoTyposLength = twoTyposLength
+  }
+
+  /// Returns how many typos a term of `length` characters may have.
+  public func allowed(_ length: Int) -> Int {
+    if length >= twoTyposLength {
+      return 2
+    }
+    return length >= oneTypoLength ? 1 : 0
+  }
+}
+
+/// How an item matched a query.
+public struct FuzzyMatch: Equatable, Sendable {
+  /// fzf's score, higher is better.
+  public var score: Int
+  /// The typos of the terms only the typo pass matched; 0 for an fzf match.
+  public var typos: Int
+  /// The matched Unicode scalar offsets of the item's text, ascending, for highlighting.
+  public var positions: [Int]
+
+  /// Returns whether `self` ranks before `other`: fzf matches first, then fewer typos, then a higher score.
+  public func ranks(before other: FuzzyMatch) -> Bool {
+    if typos != other.typos {
+      return typos < other.typos
+    }
+    return score > other.score
+  }
+}
+
+/// A query in fzf's extended syntax: space-separated terms all matching, `|` between alternatives, `'exact`,
+/// `'boundary'`, `^prefix`, `suffix$`, `^equal$`, `!negated`, smart case and accents ignored, with typos tolerated in
+/// fuzzy terms when fzf finds no match.
+public struct FuzzyQuery: Sendable {
+  enum Kind: Sendable {
+    case fuzzy, exact, exactBoundary, prefix, suffix, equal
+  }
+
+  struct Term: Sendable {
+    var kind: Kind
+    var inverse: Bool
+    var text: [Unicode.Scalar]
+    var caseSensitive: Bool
+    var normalize: Bool
+  }
+
+  let sets: [[Term]]
+  public let tolerance: TypoTolerance
+
+  /// Parses `text` like fzf's `parseTerms` with smart case and normalization.
+  public init(_ text: String, typos tolerance: TypoTolerance = .standard) {
+    self.tolerance = tolerance
+    var trimmed = Substring(text.drop { $0 == " " })
+    while trimmed.hasSuffix(" ") && !trimmed.hasSuffix("\\ ") {
+      trimmed.removeLast()
+    }
+    let tokens = trimmed.replacingOccurrences(of: "\\ ", with: "\t").split(separator: " ")
+    var sets: [[Term]] = []
+    var set: [Term] = []
+    var switchSet = false
+    var afterBar = false
+    for token in tokens {
+      var text = token.replacingOccurrences(of: "\t", with: " ")
+      let lowered = text.lowercased()
+      let caseSensitive = text != lowered
+      let normalize = lowered.unicodeScalars.map(FzfAlgorithm.normalize) == Array(lowered.unicodeScalars)
+      if !caseSensitive {
+        text = lowered
+      }
+      if !set.isEmpty && !afterBar && text == "|" {
+        switchSet = false
+        afterBar = true
+        continue
+      }
+      afterBar = false
+      var kind = Kind.fuzzy
+      var inverse = false
+      if text.hasPrefix("!") {
+        inverse = true
+        kind = .exact
+        text.removeFirst()
+      }
+      if text != "$" && text.hasSuffix("$") {
+        kind = .suffix
+        text.removeLast()
+      }
+      if text.count > 2 && text.hasPrefix("'") && text.hasSuffix("'") {
+        kind = .exactBoundary
+        text = String(text.dropFirst().dropLast())
+      } else if text.hasPrefix("'") {
+        kind = inverse ? .fuzzy : .exact
+        text.removeFirst()
+      } else if text.hasPrefix("^") {
+        kind = kind == .suffix ? .equal : .prefix
+        text.removeFirst()
+      }
+      guard !text.isEmpty else {
+        continue
+      }
+      if switchSet {
+        sets.append(set)
+        set = []
+      }
+      var scalars = Array(text.unicodeScalars)
+      if normalize {
+        scalars = scalars.map(FzfAlgorithm.normalize)
+      }
+      set.append(
+        Term(kind: kind, inverse: inverse, text: scalars, caseSensitive: caseSensitive, normalize: normalize))
+      switchSet = true
+    }
+    if !set.isEmpty {
+      sets.append(set)
+    }
+    self.sets = sets
+  }
+
+  /// Whether the query has no term, every item matching.
+  public var isEmpty: Bool {
+    return sets.isEmpty
+  }
+
+  /// Returns how `text` matches, nil when it does not.
+  public func match(_ text: String) -> FuzzyMatch? {
+    let scalars = Array(text.unicodeScalars)
+    var total = 0
+    var typos = 0
+    var positions: [Int] = []
+    for set in sets {
+      if let (score, matched) = Self.match(set, in: scalars) {
+        total += score
+        positions += matched
+      } else if let (count, matched) = typoMatch(set, in: scalars) {
+        typos += count
+        positions += matched
+      } else {
+        return nil
+      }
+    }
+    return FuzzyMatch(score: total, typos: typos, positions: Array(Set(positions)).sorted())
+  }
+
+  /// fzf's `extendedMatch` of one set: its first matching term, an inverse term matching when its text is absent.
+  static func match(_ set: [Term], in text: [Unicode.Scalar]) -> (Int, [Int])? {
+    for term in set {
+      let result = run(term, on: text)
+      if result.start >= 0 {
+        if term.inverse {
+          continue
+        }
+        return (result.score, result.positions ?? Array(result.start..<result.end))
+      } else if term.inverse {
+        return (0, [])
+      }
+    }
+    return nil
+  }
+
+  static func run(_ term: Term, on text: [Unicode.Scalar]) -> FzfAlgorithm.Result {
+    let caseSensitive = term.caseSensitive
+    let normalize = term.normalize
+    switch term.kind {
+    case .fuzzy:
+      return FzfAlgorithm.fuzzyMatchV2(
+        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+    case .exact, .exactBoundary:
+      return FzfAlgorithm.exactMatch(
+        caseSensitive: caseSensitive, normalize: normalize, boundary: term.kind == .exactBoundary, text: text,
+        pattern: term.text)
+    case .prefix:
+      return FzfAlgorithm.prefixMatch(
+        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+    case .suffix:
+      return FzfAlgorithm.suffixMatch(
+        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+    case .equal:
+      return FzfAlgorithm.equalMatch(caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+    }
+  }
+
+  /// Returns the fewest typos with which a plain fuzzy term of `set` matches a word of `text` (or the start of one,
+  /// for a word still being typed), and that word's positions.
+  func typoMatch(_ set: [Term], in text: [Unicode.Scalar]) -> (Int, [Int])? {
+    var best: (Int, [Int])?
+    for term in set where term.kind == .fuzzy && !term.inverse {
+      let allowed = tolerance.allowed(term.text.count)
+      guard allowed > 0 else {
+        continue
+      }
+      for word in Typos.words(in: text) {
+        let candidate = word.map {
+          let char = term.caseSensitive ? text[$0] : FzfAlgorithm.lower(text[$0])
+          return term.normalize ? FzfAlgorithm.normalize(char) : char
+        }
+        guard let (distance, length) = Typos.prefixDistance(term.text, candidate, limit: allowed) else {
+          continue
+        }
+        if best.map({ distance < $0.0 }) ?? true {
+          best = (distance, Array(word.prefix(length)))
+        }
+      }
+    }
+    return best
+  }
+}
+
+/// Edit distances for the typo pass.
+enum Typos {
+  /// Returns the scalar offsets of each word of `text`: runs of letters and digits.
+  static func words(in text: [Unicode.Scalar]) -> [[Int]] {
+    var words: [[Int]] = []
+    var current: [Int] = []
+    for (index, char) in text.enumerated() {
+      let charClass = FzfAlgorithm.charClass(char)
+      if [.lower, .upper, .letter, .number].contains(charClass) {
+        current.append(index)
+      } else if !current.isEmpty {
+        words.append(current)
+        current = []
+      }
+    }
+    if !current.isEmpty {
+      words.append(current)
+    }
+    return words
+  }
+
+  /// Returns the smallest optimal string alignment distance (Damerau-Levenshtein with adjacent transpositions) between
+  /// `term` and a prefix of `word` within `limit`, and that prefix's length; nil when every prefix is further.
+  static func prefixDistance(_ term: [Unicode.Scalar], _ word: [Unicode.Scalar], limit: Int) -> (Int, Int)? {
+    let n = term.count
+    let m = word.count
+    guard n > 0, m > 0, m >= n - limit else {
+      return nil
+    }
+    var previous2 = [Int](repeating: 0, count: m + 1)
+    var previous = Array(0...m)
+    var current = [Int](repeating: 0, count: m + 1)
+    for i in 1...n {
+      current[0] = i
+      for j in 1...m {
+        let cost = term[i - 1] == word[j - 1] ? 0 : 1
+        current[j] = min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+        if i > 1 && j > 1 && term[i - 1] == word[j - 2] && term[i - 2] == word[j - 1] {
+          current[j] = min(current[j], previous2[j - 2] + 1)
+        }
+      }
+      (previous2, previous, current) = (previous, current, previous2)
+    }
+    var best: (Int, Int)?
+    for length in max(1, n - limit)...min(m, n + limit) where previous[length] <= limit {
+      if best.map({ previous[length] < $0.0 }) ?? true {
+        best = (previous[length], length)
+      }
+    }
+    return best
+  }
+}
+
+/// Ranks items with a `FuzzyQuery`, shared by the terminal and nailgun pickers.
+public enum FuzzyMatcher {
+  /// Returns the items of `items` matching `query`, best first: fzf matches by score, then typo matches by typos and
+  /// score; ties go to `tiebreak` (a picker's own ranking, e.g. frecency), then the shorter text, then the items'
+  /// order. An empty query keeps every item, ordered by `tiebreak` then the items' order.
+  public static func rank<Item>(
+    _ items: [Item], query: FuzzyQuery, text: (Item) -> String, tiebreak: ((Item, Item) -> Bool)? = nil
+  ) -> [(item: Item, match: FuzzyMatch)] {
+    var matched: [(index: Int, item: Item, match: FuzzyMatch, length: Int)] = []
+    for (index, item) in items.enumerated() {
+      let string = text(item)
+      if query.isEmpty {
+        matched.append((index, item, FuzzyMatch(score: 0, typos: 0, positions: []), 0))
+      } else if let match = query.match(string) {
+        matched.append((index, item, match, string.unicodeScalars.count))
+      }
+    }
+    matched.sort { left, right in
+      if left.match.ranks(before: right.match) {
+        return true
+      }
+      if right.match.ranks(before: left.match) {
+        return false
+      }
+      if let tiebreak {
+        if tiebreak(left.item, right.item) {
+          return true
+        }
+        if tiebreak(right.item, left.item) {
+          return false
+        }
+      }
+      if left.length != right.length {
+        return left.length < right.length
+      }
+      return left.index < right.index
+    }
+    return matched.map { ($0.item, $0.match) }
+  }
+
+  /// Returns `positions` (scalar offsets of `text`) as ranges of `text`, merging adjacent ones, for highlighting.
+  public static func ranges(of positions: [Int], in text: String) -> [Range<String.Index>] {
+    let scalars = text.unicodeScalars
+    var indices: [String.Index] = []
+    indices.reserveCapacity(scalars.count + 1)
+    var index = scalars.startIndex
+    while index != scalars.endIndex {
+      indices.append(index)
+      index = scalars.index(after: index)
+    }
+    indices.append(scalars.endIndex)
+    var ranges: [Range<String.Index>] = []
+    var start: Int?
+    var previous = -2
+    for position in positions.sorted() where position < scalars.count {
+      if position != previous + 1, let first = start {
+        ranges.append(indices[first]..<indices[previous + 1])
+        start = nil
+      }
+      if start == nil {
+        start = position
+      }
+      previous = position
+    }
+    if let first = start {
+      ranges.append(indices[first]..<indices[previous + 1])
+    }
+    return ranges
+  }
+}
