@@ -39,3 +39,19 @@ run = "scripts/nailgun-agent"
 description = "Install Nailgun.app and its LaunchAgent, then open the privacy settings it needs"
 depends = ["build"]
 run = "scripts/nailgun-setup"
+
+[tasks."minigun:install"]
+description = "Build `minigun`, the space commands without the app (e.g. on a Linux box), and link it in ~/bin"
+sources = ["Package.swift", "Package.resolved", "Sources/MinigunCore/**/*.swift", "Sources/Minigun/**/*.swift"]
+outputs = ["{{env.HOME}}/bin/minigun"]
+run = [
+  "swift build --configuration release --product minigun",
+  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/minigun" "$HOME/bin/minigun"',
+]
+
+[tasks."minigun:linux"]
+description = "Build `minigun` and run its tests on Linux, in the Swift Docker image"
+run = '''
+docker run --rm --volume "$PWD:/src" --workdir /src "swift:$(mise current swift)" \
+  bash -c "swift build --scratch-path .build/linux --product minigun && swift test --scratch-path .build/linux"
+'''
