@@ -1,0 +1,180 @@
+import Foundation
+import Yams
+
+/// A task of a space: a bare key typed by hand, or an object filled by sync.
+public struct SpaceTask: Equatable, Sendable, Codable {
+  public var tracker: String?
+  public var key: String
+  public var title: String?
+  public var status: String?
+  public var url: String?
+
+  /// Returns a task.
+  public init(tracker: String? = nil, key: String, title: String? = nil, status: String? = nil, url: String? = nil) {
+    self.tracker = tracker
+    self.key = key
+    self.title = title
+    self.status = status
+    self.url = url
+  }
+
+  /// Decodes a bare key, e.g. `PLT-1240`, or an object with a `key`.
+  public init(from decoder: Decoder) throws {
+    if let key = try? decoder.singleValueContainer().decode(String.self) {
+      self.init(key: key)
+      return
+    }
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      tracker: try container.decodeIfPresent(String.self, forKey: .tracker),
+      key: try container.decode(String.self, forKey: .key),
+      title: try container.decodeIfPresent(String.self, forKey: .title),
+      status: try container.decodeIfPresent(String.self, forKey: .status),
+      url: try container.decodeIfPresent(String.self, forKey: .url))
+  }
+}
+
+/// A context of a space: a folder or a URL, with an optional note saying why it matters.
+public struct SpaceContext: Equatable, Sendable, Codable {
+  public var path: String?
+  public var url: String?
+  public var note: String?
+
+  /// Returns a context.
+  public init(path: String? = nil, url: String? = nil, note: String? = nil) {
+    self.path = path
+    self.url = url
+    self.note = note
+  }
+
+  /// Returns a context from a bare path or URL.
+  public init(bare value: String) {
+    if value.contains("://") {
+      self.init(url: value)
+    } else {
+      self.init(path: value)
+    }
+  }
+
+  /// Decodes a bare path or URL, or an object with a `path` or a `url` and an optional `note`.
+  public init(from decoder: Decoder) throws {
+    if let value = try? decoder.singleValueContainer().decode(String.self) {
+      self.init(bare: value)
+      return
+    }
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      path: try container.decodeIfPresent(String.self, forKey: .path),
+      url: try container.decodeIfPresent(String.self, forKey: .url),
+      note: try container.decodeIfPresent(String.self, forKey: .note))
+  }
+}
+
+/// How a repo is in a space.
+public enum SpaceRepoKind: String, Equatable, Sendable, Codable {
+  case worktree
+  case symlink
+}
+
+/// A repo of a space, as sync lists it.
+public struct SpaceRepo: Equatable, Sendable, Codable {
+  /// The folder in the space, e.g. `infra-PLT-1234`.
+  public var path: String
+  /// The main checkout, e.g. `~/src/github.com/org/infra`.
+  public var repo: String
+  public var kind: SpaceRepoKind
+  public var branch: String?
+  public var ticket: String?
+
+  /// Returns a repo.
+  public init(path: String, repo: String, kind: SpaceRepoKind, branch: String? = nil, ticket: String? = nil) {
+    self.path = path
+    self.repo = repo
+    self.kind = kind
+    self.branch = branch
+    self.ticket = ticket
+  }
+}
+
+/// A pull request of a space.
+public struct SpacePullRequest: Equatable, Sendable, Codable {
+  public var url: String
+  /// `open`, `draft`, `merged` or `closed`.
+  public var state: String?
+
+  /// Returns a pull request.
+  public init(url: String, state: String? = nil) {
+    self.url = url
+    self.state = state
+  }
+
+  /// Decodes a bare URL or an object with a `url`.
+  public init(from decoder: Decoder) throws {
+    if let url = try? decoder.singleValueContainer().decode(String.self) {
+      self.init(url: url)
+      return
+    }
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      url: try container.decode(String.self, forKey: .url),
+      state: try container.decodeIfPresent(String.self, forKey: .state))
+  }
+}
+
+/// The content of a `space.yaml`, every key optional.
+public struct SpaceConfig: Equatable, Sendable, Codable {
+  public var name: String?
+  public var root: String?
+  public var branch: String?
+  public var groups: [String]
+  public var tasks: [SpaceTask]
+  public var contexts: [SpaceContext]
+  public var contextsIgnored: [String]
+  public var repos: [SpaceRepo]
+  public var prs: [SpacePullRequest]
+
+  enum CodingKeys: String, CodingKey {
+    case name, root, branch, groups, tasks, contexts, repos, prs
+    case contextsIgnored = "contexts_ignored"
+  }
+
+  /// Returns a configuration.
+  public init(
+    name: String? = nil, root: String? = nil, branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [],
+    contexts: [SpaceContext] = [], contextsIgnored: [String] = [], repos: [SpaceRepo] = [],
+    prs: [SpacePullRequest] = []
+  ) {
+    self.name = name
+    self.root = root
+    self.branch = branch
+    self.groups = groups
+    self.tasks = tasks
+    self.contexts = contexts
+    self.contextsIgnored = contextsIgnored
+    self.repos = repos
+    self.prs = prs
+  }
+
+  /// Decodes a `space.yaml`, missing and null keys being empty.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      name: try container.decodeIfPresent(String.self, forKey: .name),
+      root: try container.decodeIfPresent(String.self, forKey: .root),
+      branch: try container.decodeIfPresent(String.self, forKey: .branch),
+      groups: try container.decodeIfPresent([String].self, forKey: .groups) ?? [],
+      tasks: try container.decodeIfPresent([SpaceTask].self, forKey: .tasks) ?? [],
+      contexts: try container.decodeIfPresent([SpaceContext].self, forKey: .contexts) ?? [],
+      contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
+      repos: try container.decodeIfPresent([SpaceRepo].self, forKey: .repos) ?? [],
+      prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [])
+  }
+
+  /// Returns the configuration in `text`, empty for an empty document.
+  public static func parse(_ text: String) throws -> SpaceConfig {
+    guard let node = try Yams.compose(yaml: text), node.mapping != nil else {
+      return SpaceConfig()
+    }
+    return try YAMLDecoder().decode(SpaceConfig.self, from: node)
+  }
+}

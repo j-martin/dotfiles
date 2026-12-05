@@ -1,0 +1,164 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+/// A temporary folder removed when the test ends.
+final class TemporaryFolder {
+  let path: String
+
+  init() throws {
+    let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("minigun-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
+    path = (base as NSString).resolvingSymlinksInPath
+  }
+
+  deinit {
+    try? FileManager.default.removeItem(atPath: path)
+  }
+
+  /// Creates the folder `relative` and returns its path.
+  @discardableResult
+  func folder(_ relative: String) throws -> String {
+    let full = path + "/" + relative
+    try FileManager.default.createDirectory(atPath: full, withIntermediateDirectories: true)
+    return full
+  }
+
+  /// Writes `content` to `relative` and returns its path.
+  @discardableResult
+  func file(_ relative: String, _ content: String) throws -> String {
+    let full = path + "/" + relative
+    try FileManager.default.createDirectory(
+      atPath: (full as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try content.write(toFile: full, atomically: true, encoding: .utf8)
+    return full
+  }
+
+  /// Links `relative` to `destination`.
+  func link(_ relative: String, to destination: String) throws {
+    try FileManager.default.createSymbolicLink(atPath: path + "/" + relative, withDestinationPath: destination)
+  }
+}
+
+@Suite struct SpaceStoreTests {
+  @Test func listsTheMostRecentFirstAndUndatedLast() throws {
+    let temp = try TemporaryFolder()
+    for name in ["catchall", "20261201-a", "20261205-b", "dotfiles", ".archive/20261101-old"] {
+      try temp.folder("spaces/" + name)
+    }
+    let folders = SpaceStore(root: temp.path + "/spaces").list().map(\.folder)
+    #expect(folders == ["20261205-b", "20261201-a", "catchall", "dotfiles"])
+  }
+
+  @Test func listsTheArchive() throws {
+    let temp = try TemporaryFolder()
+    try temp.folder("spaces/.archive/20261101-old")
+    #expect(SpaceStore(root: temp.path + "/spaces").list(archived: true).map(\.folder) == ["20261101-old"])
+  }
+
+  @Test func showsTheNameElseTheUndatedFolder() throws {
+    let temp = try TemporaryFolder()
+    try temp.folder("spaces/20261205-PLT-1-x")
+    try temp.file("spaces/20261201-y/space.yaml", "name: Why\n")
+    let names = SpaceStore(root: temp.path + "/spaces").list().map(\.displayName)
+    #expect(names == ["PLT-1-x", "Why"])
+  }
+
+  @Test func whichTakesTheDeepestSpace() throws {
+    let temp = try TemporaryFolder()
+    try temp.file("spaces/dotfiles/space.yaml", "root: \(temp.path)\n")
+    let space = try temp.folder("spaces/20261205-a/api-PLT-1")
+    let matches = SpaceStore(root: temp.path + "/spaces").which(space + "/main.go")
+    #expect(matches.map(\.space.folder) == ["20261205-a"])
+  }
+
+  @Test func whichFallsBackToARoot() throws {
+    let temp = try TemporaryFolder()
+    try temp.file("spaces/dotfiles/space.yaml", "root: \(temp.path)\n")
+    let matches = SpaceStore(root: temp.path + "/spaces").which(temp.path + "/notes/x.md")
+    #expect(matches.map(\.path) == [temp.path + "/spaces/dotfiles/notes/x.md"])
+  }
+
+  @Test func whichMapsARealPathThroughASymlink() throws {
+    let temp = try TemporaryFolder()
+    let repo = try temp.folder("src/org/infra")
+    try temp.folder("spaces/20261205-a")
+    try temp.link("spaces/20261205-a/infra", to: repo)
+    let matches = SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go")
+    #expect(matches.map(\.path) == [temp.path + "/spaces/20261205-a/infra/x.go"])
+  }
+
+  @Test func whichReturnsEverySpaceLinkingARepo() throws {
+    let temp = try TemporaryFolder()
+    let repo = try temp.folder("src/org/infra")
+    for space in ["20261205-a", "20261204-b"] {
+      try temp.folder("spaces/" + space)
+      try temp.link("spaces/\(space)/infra", to: repo)
+    }
+    let matches = SpaceStore(root: temp.path + "/spaces").which(repo)
+    #expect(Set(matches.map(\.space.folder)) == ["20261205-a", "20261204-b"])
+  }
+
+  @Test func whichSkipsTheArchive() throws {
+    let temp = try TemporaryFolder()
+    let archived = try temp.folder("spaces/.archive/20261101-old")
+    #expect(SpaceStore(root: temp.path + "/spaces").which(archived).isEmpty)
+  }
+
+  @Test func findsBySpaceNameWithoutTheDate() throws {
+    let temp = try TemporaryFolder()
+    try temp.folder("spaces/20261205-thing")
+    #expect(SpaceStore(root: temp.path + "/spaces").find("thing")?.folder == "20261205-thing")
+  }
+
+  @Test func lockIsReleasedAfterwards() throws {
+    let temp = try TemporaryFolder()
+    try SpaceLock.with(space: temp.path) {}
+    #expect(!FileManager.default.fileExists(atPath: temp.path + "/" + SpaceLock.file))
+  }
+
+  @Test func heldLockTimesOut() throws {
+    let temp = try TemporaryFolder()
+    try temp.file(SpaceLock.file, "")
+    #expect(throws: SpaceStore.Failure.self) {
+      try SpaceLock.with(space: temp.path, timeout: 0.1) {}
+    }
+  }
+}
+
+@Suite struct WorktreeNameTests {
+  @Test func namesAfterTheTicket() {
+    let name = WorktreeName.folder(
+      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix", orgPrefix: false, taken: [])
+    #expect(name == "infra-PLT-1")
+  }
+
+  @Test func namesAfterTheBranchWithoutATicket() {
+    let name = WorktreeName.folder(repo: "org/infra", ticket: nil, branch: "feat/fix-it", orgPrefix: false, taken: [])
+    #expect(name == "infra-feat-fix-it")
+  }
+
+  @Test func prefixesTheOrg() {
+    let name = WorktreeName.folder(
+      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix", orgPrefix: true, taken: [])
+    #expect(name == "org-infra-PLT-1")
+  }
+
+  @Test func addsTheBranchSlugWhenTaken() {
+    let name = WorktreeName.folder(
+      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix-redirect", orgPrefix: false, taken: ["infra-PLT-1"])
+    #expect(name == "infra-PLT-1-fix-redirect")
+  }
+
+  @Test func numbersWhenStillTaken() {
+    let name = WorktreeName.folder(
+      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/x", orgPrefix: false,
+      taken: ["infra-PLT-1", "infra-PLT-1-x"])
+    #expect(name == "infra-PLT-1-x-2")
+  }
+
+  @Test func numbersATakenSymlink() {
+    #expect(WorktreeName.symlink(repo: "org/infra", orgPrefix: false, taken: ["infra"]) == "infra-2")
+  }
+}
