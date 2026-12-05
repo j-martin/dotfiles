@@ -1,0 +1,89 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct FuzzyMatcherTests {
+  private func ranked(_ items: [String], _ query: String, tolerance: TypoTolerance = .standard) -> [String] {
+    return FuzzyMatcher.rank(items, query: FuzzyQuery(query, typos: tolerance), text: { $0 }).map(\.item)
+  }
+
+  @Test func ranksWordStartsFirst() {
+    #expect(ranked(["fuzzyfinder", "fuzzy-finder"], "ff") == ["fuzzy-finder", "fuzzyfinder"])
+  }
+
+  @Test func requiresEveryTerm() {
+    #expect(ranked(["org/infra", "org/api", "other/infra"], "org infra") == ["org/infra"])
+  }
+
+  @Test func readsAlternatives() {
+    #expect(ranked(["api", "web", "infra"], "api | web") == ["api", "web"])
+  }
+
+  @Test func excludesNegatedTerms() {
+    #expect(ranked(["org/infra", "org/api"], "org !infra") == ["org/api"])
+  }
+
+  @Test func readsPrefixAndSuffix() {
+    #expect(ranked(["infra-tools", "tools-infra"], "^infra") == ["infra-tools"])
+    #expect(ranked(["infra-tools", "tools-infra"], "infra$") == ["tools-infra"])
+  }
+
+  @Test func toleratesASwappedLetter() {
+    #expect(ranked(["Reminders", "Messages"], "remidners") == ["Reminders"])
+  }
+
+  @Test func toleratesAMissingLetter() {
+    #expect(ranked(["Reminders", "Messages"], "remnders") == ["Reminders"])
+  }
+
+  @Test func toleratesATypoInAWordBeingTyped() {
+    #expect(ranked(["Reminders", "Messages"], "remidn") == ["Reminders"])
+  }
+
+  @Test func allowsNoTypoInShortTerms() {
+    #expect(ranked(["api", "web"], "apo").isEmpty)
+  }
+
+  @Test func allowsTwoTyposInLongTerms() {
+    #expect(ranked(["infrastructure"], "infarstrcuture") == ["infrastructure"])
+  }
+
+  @Test func ranksTypoMatchesAfterFzfMatches() {
+    #expect(FuzzyQuery("intra").match("infra")?.typos == 1)
+    #expect(ranked(["intra-net", "infra"], "intra") == ["intra-net", "infra"])
+  }
+
+  @Test func noTypoToleranceIsFzf() {
+    #expect(ranked(["Reminders"], "remidners", tolerance: .none).isEmpty)
+  }
+
+  @Test func countsTypos() {
+    #expect(FuzzyQuery("remidners").match("Reminders")?.typos == 1)
+  }
+
+  @Test func tiebreakOrdersEqualMatches() {
+    let frecency = ["b": 2, "a": 1]
+    let items = FuzzyMatcher.rank(
+      ["a x", "b x"], query: FuzzyQuery("x"), text: { $0 },
+      tiebreak: { frecency[String($0.prefix(1))]! > frecency[String($1.prefix(1))]! })
+    #expect(items.map(\.item) == ["b x", "a x"])
+  }
+
+  @Test func emptyQueryKeepsTheOrder() {
+    #expect(ranked(["b", "a"], "") == ["b", "a"])
+  }
+
+  @Test func highlightsMatchedRanges() {
+    let text = "fuzzy-finder"
+    let match = FuzzyQuery("fufi").match(text)!
+    let ranges = FuzzyMatcher.ranges(of: match.positions, in: text).map { String(text[$0]) }
+    #expect(ranges == ["fu", "fi"])
+  }
+
+  @Test func typoMatchHighlightsTheWord() {
+    let text = "My Reminders"
+    let match = FuzzyQuery("remidners").match(text)!
+    #expect(FuzzyMatcher.ranges(of: match.positions, in: text).map { String(text[$0]) } == ["Reminders"])
+  }
+}

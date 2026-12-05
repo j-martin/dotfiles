@@ -136,10 +136,10 @@ Spec: `~/.config/todo/20261204-141033-change-herdr-space-handling-to-b.md` (`## 
 **Status**: Complete (75 `MinigunCore` tests, also passing in `mise run minigun:linux`; interim numbered terminal prompts until stage 2's TUI picker; repos picked from the local clones until the GitHub repo list; the Herdr space of a new space comes with stage 4)
 
 ## Spaces stage 2: Prompts, pickers and agents
-**Goal**: `Prompter` with a TUI-library terminal picker and the shared fzf-like matcher; repo groups and the two-step repo picker over the GitHub repo cache (`GitHubClient` moved to `MinigunCore`, `_git_clone` ported); branch type/ticket prompts; `gnc` and the PR hook; generated `AGENTS.md`/`CLAUDE.md`, contexts (folders and URLs); `msg`, `msx`, scratch spaces, space-aware `a`/`da`/`ars`/`atmp`.
+**Goal**: the shared matcher (fzf's `FuzzyMatchV2` and extended syntax ported, plus a typo pass ranked after fzf's matches) used by every nailgun picker, `Prompter` with our own raw-mode terminal picker (multiselect, preselect, no TUI library) and multiselect in nailgun's `Picker`; repo groups and the two-step repo picker over the GitHub repo cache (`GitHubClient` moved to `MinigunCore`, `_git_clone` ported); branch type/ticket prompts; `gnc` and the PR hook; generated `AGENTS.md`/`CLAUDE.md`, contexts (folders and URLs); `msg`, `msx`, scratch spaces, space-aware `a`/`da`/`ars`/`atmp`.
 **Success Criteria**: creating a space from a group, unmarking repos, starting a coordinator agent at the root with the right context.
-**Tests**: matcher scoring and extended syntax, group expansion, `AGENTS.md` rendering, `gnc` branch naming.
-**Status**: Not Started
+**Tests**: fzf's own algorithm and pattern tests ported, typo thresholds and ranking, picker key handling, group expansion, `AGENTS.md` rendering, `gnc` branch naming.
+**Status**: In Progress (matcher done)
 
 ## Spaces stage 3: Trackers, sync and special spaces
 **Goal**: `Tracker` protocol with Jira (moved to `MinigunCore`), `mst` with required fields, `msb`, network sync (tasks, PRs through `GitHubAPI`, ticket links as contexts), automatic In Progress/Done, review spaces, `swap`/`move`/`rm`/`restore`, JetBrains project, locking.

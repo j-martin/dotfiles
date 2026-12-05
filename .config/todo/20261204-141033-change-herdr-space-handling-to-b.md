@@ -323,13 +323,15 @@ Jira is the first `Tracker`.
 
 - One fzf-like matcher in NailgunCore, shared by every nailgun picker (launcher, clipboard, snippets, ...) and the CLI picker, replacing `Launcher.match` and each picker's own filtering (not `SnippetMatcher`, which is the expander's trigger matching and rendering):
   - fzf's v2 scoring: subsequence with bonuses for consecutive characters, word starts, camelCase and path separators; returns the matched positions for highlighting.
+  - It is a port of fzf's own code (`src/algo/algo.go`, `src/pattern.go`, MIT), checked with fzf's tests, so results match fzf.
+  - Typos are tolerated: a plain term that fzf doesn't match may match a word (or the start of one) within 1 edit from 4 characters, 2 from 8 (Damerau-Levenshtein, settable). Typo matches always rank after fzf's matches, by fewest typos.
   - Extended syntax: space-separated terms AND, `|` OR, `'exact`, `^prefix`, `suffix$`, `!negate`.
   - Smart case: case-insensitive unless the query has an uppercase letter.
   - Each picker still combines the score with its own ranking (launcher frecency, clipboard recency).
 
 ### Prompts and menu bar
 
-- CLI prompts (pickers, multiselect, preselect, select-one) use a Swift TUI library for drawing and keys only, instead of `fzf`, fed by the shared matcher. It must build on Linux and accept a custom matcher; pick it at implementation and add it to `Package.swift`.
+- CLI prompts (pickers, multiselect, preselect, select-one) use our own raw-mode terminal picker in `MinigunCore`, instead of `fzf`, fed by the shared matcher: no Swift TUI library has a pluggable matcher (surveyed 2026-12-05: SwiftTUI, TermKit, Noora, swift-tui, TauTUI, tui-fuzzy-finder, fltr). Its keys follow nailgun's picker: ↑/↓, ⌃N/⌃P, PgUp/PgDn, ⏎, esc; ⇥ marks in a multiselect (⇧⇥ unmarks), preselected items start marked and first.
 - Prompts follow where the command was triggered: from a terminal, the CLI picker; from the UI (hyper + x, the menu bar, the clipboard picker, notifications), nailgun's native `Picker` (and its text/confirm dialogs).
   - Prompts go through one `Prompter` protocol in NailgunCore (pick, multiselect, text, confirm), with a terminal implementation and a nailgun UI one, so commands never know which.
   - For a space on the box, `minigun space … --prompts json` sends each prompt as a JSON line and reads the answer from stdin; nailgun runs it through `hc exec -i --on <machine>` and answers with its native picker. Locally, nailgun calls the shared code directly.
