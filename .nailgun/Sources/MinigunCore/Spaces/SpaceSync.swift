@@ -1,10 +1,12 @@
 import Foundation
 
-/// The local part of `space sync`: `repos` from the space's folders, and the `contexts/` links.
+/// The local part of `space sync`: `repos` from the space's folders, the `contexts/` links and the generated
+/// `AGENTS.md`.
 public struct SpaceSync {
   /// Entries of a space folder that are not repos.
   public static let reserved: Set<String> = [
-    Space.configFile, "AGENTS.md", "CLAUDE.md", "NOTES.md", "contexts", SpaceLock.file,
+    Space.configFile, SpaceAgentsFile.name, SpaceAgentsFile.claudeName, SpaceAgentsFile.notesName, "contexts",
+    SpaceLock.file,
   ]
   public static let contextsFolder = "contexts"
 
@@ -106,23 +108,22 @@ public struct SpaceSync {
     }
   }
 
-  /// Syncs the local part of `space` under its lock: the `contexts/` links, and `repos` written back to `space.yaml`
-  /// when they changed. Returns the space as written.
+  /// Syncs the local part of `space` under its lock: the `contexts/` links, `repos` written back to `space.yaml` when
+  /// they changed, and `AGENTS.md`. Returns the space as written.
   @discardableResult
   public func syncLocal(_ space: Space, store: SpaceStore) throws -> Space {
     return try SpaceLock.with(space: space.path) {
-      let current = store.load(space.path)
+      var current = store.load(space.path)
       try syncContexts(of: current)
       let repos = repos(of: current)
-      guard repos != current.config.repos else {
-        return current
+      if repos != current.config.repos {
+        let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+        let edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: text)
+        try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
+        current.config.repos = repos
       }
-      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
-      let edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: text)
-      try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
-      var written = current
-      written.config.repos = repos
-      return written
+      try SpaceAgentsFile.write(current)
+      return current
     }
   }
 }

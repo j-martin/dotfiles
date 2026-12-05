@@ -20,6 +20,8 @@ public enum SpaceCLI {
         add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first (alias msa)
+        agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
+                                                 folders agents need (--add-dir), one per line (what msg uses)
         branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
                                                  from the branch template and the space's ticket (what gnc uses);
                                                  prints nothing outside a space with a ticket
@@ -68,6 +70,8 @@ public enum SpaceCLI {
         let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
         print(synced.path)
         return 0
+      case "agent":
+        return try agent(parsed, settings: settings, prompter: prompter)
       case "branch":
         return try branch(parsed, settings: settings, prompter: prompter)
       case "worktree":
@@ -236,6 +240,16 @@ public enum SpaceCLI {
     return result.failures.isEmpty ? 0 : 1
   }
 
+  private static func agent(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
+    print(synced.root)
+    for folder in SpaceAgentsFile.extraFolders(synced) {
+      print(folder)
+    }
+    return 0
+  }
+
   private static func branch(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let title = arguments.positionals.joined(separator: " ")
     guard !title.isEmpty else {
@@ -259,7 +273,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder, else the one picked.
+  /// Returns the space of `--space`, else the one holding the current folder, else the one picked, newest first.
   private static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
   {
@@ -274,7 +288,7 @@ public enum SpaceCLI {
     if matches.count == 1 {
       return matches[0].space
     }
-    let spaces = matches.isEmpty ? store.list() : matches.map(\.space)
+    let spaces = matches.isEmpty ? store.list().sorted { $0.folder > $1.folder } : matches.map(\.space)
     guard !spaces.isEmpty else {
       throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
     }
