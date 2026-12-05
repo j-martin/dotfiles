@@ -246,6 +246,50 @@ __herdr_agent_session() {
   fi
 }
 
+# Labels the Herdr terminal with the session of its agent, `jm.session=<tool>:<id>`, once it is known (Claude writes
+# its pid's session file, Copilot and OpenCode their session right after starting), so resuming finds it when several
+# agents share a folder. Gives up after a minute; run it in the background.
+__herdr_label_session() {
+  local address="$1"
+  local terminal tool pid dir session
+  for _ in {1..30}; do
+    sleep 2
+    terminal="$(hc get "${address}" --json 2> /dev/null)" || return 0
+    tool="$(jq --raw-output '.foreground.argv[0] // empty' <<< "${terminal}")"
+    tool="${tool##*/}"
+    if [[ "${tool}" != 'claude' && "${tool}" != 'copilot' && "${tool}" != 'opencode' ]]; then
+      continue
+    fi
+    pid="$(jq --raw-output '.foreground.pid' <<< "${terminal}")"
+    dir="$(jq --raw-output '.foreground.cwd' <<< "${terminal}")"
+    session="$(__herdr_agent_session "${tool}" "${pid}" "${dir}")"
+    if [[ -n "${session}" ]]; then
+      hc label "${address}" "jm.session=${tool}:${session}" > /dev/null
+      return
+    fi
+  done
+}
+
+# Prints the session of the agent to resume: Claude's from its pid (it follows `/clear`), else the terminal's
+# `jm.session` label for the tool, else the newest of its folder (see `__herdr_agent_session`).
+__herdr_agent_resume_session() {
+  local tool="$1"
+  local pid="$2"
+  local dir="$3"
+  local label="$4"
+  local session=''
+  if [[ "${tool}" == 'claude' ]]; then
+    session="$(__herdr_agent_session "${tool}" "${pid}" "${dir}")"
+  fi
+  if [[ -z "${session}" && "${label}" == "${tool}:"* ]]; then
+    session="${label#*:}"
+  fi
+  if [[ -z "${session}" ]]; then
+    session="$(__herdr_agent_session "${tool}" "${pid}" "${dir}")"
+  fi
+  printf '%s\n' "${session}"
+}
+
 # Prints the command resuming the agent session, from the argv of the agent (`tool` then its args): its kept flags,
 # then the flag of the session, or the one continuing the latest session of its dir.
 __herdr_agent_resume_command() {
@@ -302,7 +346,8 @@ __herdr_agent_terminals() {
     pid="$(jq --raw-output '.foreground.pid' <<< "${terminal}")"
     dir="$(jq --raw-output '.foreground.cwd' <<< "${terminal}")"
     printf '%s\t%s\t%s\t%s\n' "${address}" "${dir}" \
-      "$(__herdr_agent_resume_command "${tool}" "$(__herdr_agent_session "${tool}" "${pid}" "${dir}")" "${agent_argv[@]}")" \
+      "$(__herdr_agent_resume_command "${tool}" "$(__herdr_agent_resume_session "${tool}" "${pid}" "${dir}" \
+        "$(jq --raw-output '.labels["jm.session"] // empty' <<< "${terminal}")")" "${agent_argv[@]}")" \
       "$(jq --raw-output '.labels["jm.space"] // empty' <<< "${terminal}")"
   done < <(hc ls --json | jq --raw-output '.terminals[] | select(.state == "live") | .address')
 }
