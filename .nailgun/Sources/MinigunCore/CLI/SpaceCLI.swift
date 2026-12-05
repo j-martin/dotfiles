@@ -17,6 +17,8 @@ public enum SpaceCLI {
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
                                                  path (alias msc); --review <url> makes a review space instead
+        plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
+                                                 label, else its folder; catchall when none holds it), for jm-tidy
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs and NOTES.md), or return the one
                                                  it has, printing its path; sync keeps it on the PR's head
@@ -87,6 +89,8 @@ public enum SpaceCLI {
           return try review(url, settings: settings, prompter: prompter)
         }
         return try create(parsed, settings: settings, prompter: prompter)
+      case "plan":
+        return try plan(parsed, settings: settings)
       case "review":
         guard let url = parsed.positionals.first else {
           throw SpaceStore.Failure(description: "space review needs a PR URL")
@@ -149,6 +153,32 @@ public enum SpaceCLI {
       printError("\(error)")
       return 1
     }
+  }
+
+  private static func plan(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let herdr = LiveHerdr()
+    let plan = SpacePlan.make(
+      layout: try herdr.layout(), facts: try herdr.facts(spaces: store.list().map(\.path)), store: store)
+    let catchall = store.root + "/" + SpaceName.catchall
+    if plan.moves.contains(where: { $0.to.path == catchall }) {
+      try store.ensureCatchall()
+    }
+    if arguments.flag("json") {
+      printJSON(plan)
+      return 0
+    }
+    for move in plan.moves {
+      print("\(move.terminals.joined(separator: " ")) (\(move.from.tabName)) -> \(move.to.name)")
+    }
+    for item in plan.ambiguous {
+      print("\(item.terminal) (\(item.from.tabName)): several spaces, " + item.candidates.joined(separator: ", "))
+    }
+    for suggestion in plan.suggestions {
+      print(
+        "catchall terminals in \(Paths.abbreviate(suggestion.repo)): " + suggestion.terminals.joined(separator: " "))
+    }
+    return 0
   }
 
   private static func review(_ url: String, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

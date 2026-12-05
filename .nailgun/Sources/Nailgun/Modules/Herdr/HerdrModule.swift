@@ -24,8 +24,6 @@ final class HerdrModule: Module {
   private static let appName = "Herdr"
   private static let bundleID = "dev.herdr.app"
   private static let lastAgentKey = "herdr.lastAgent"
-  private static let parkPolls = 20
-  private static let parkPollSeconds = 0.1
 
   private let context: ModuleContext
   private let client: HerdrClient
@@ -140,80 +138,10 @@ final class HerdrModule: Module {
     }
   }
 
-  // MARK: Merging spaces
-
-  /// Waits until the terminal left its pane, else false.
-  private func waitParked(_ address: String) -> Bool {
-    for _ in 0..<Self.parkPolls {
-      if let layout = client.layout(), HerdrFinder.findTerminal(layout, address: address) == nil {
-        return true
-      }
-      Thread.sleep(forTimeInterval: Self.parkPollSeconds)
-    }
-    return false
-  }
-
-  /// Moves the panes of the tab as a new tab of the shown space, its first pane, then the others split right, keeping
-  /// its name. Herdr cannot move a tab between spaces, so each terminal leaves its pane and gets a new one, still
-  /// running.
-  private func moveTab(_ tab: HerdrTab) {
-    var place = "tab"
-    for terminal in tab.terminals where terminal.pane != nil {
-      guard client.doCommand("terminal.park", arguments: ["terminal": terminal.terminal]) != nil else {
-        continue
-      }
-      if !waitParked(terminal.terminal) {
-        log(
-          "\(terminal.terminal) did not leave its pane, it may be hidden: `herdr-app do terminal.keep`", level: "error")
-      }
-      let kept = client.doCommand("terminal.keep", arguments: ["terminal": terminal.terminal, "place": place])
-      if place == "tab", let kept,
-        let decoded = try? JSONSerialization.jsonObject(with: Data(kept.utf8)) as? [String: Any],
-        let newTab = decoded["tab"] as? String
-      {
-        // New tabs are named after the terminal, unnamed ones are listed by their number, which an empty name restores
-        let numbered = tab.name?.allSatisfy(\.isNumber) ?? true
-        client.doCommand("tab.rename", arguments: ["id": newTab, "name": numbered ? "" : tab.name])
-      }
-      place = "right"
-    }
-  }
-
-  /// Moves the tabs of the spaces sharing a name into one of them, see `HerdrFinder.duplicateSpaces`, then focuses the
-  /// terminal focused before again. A placeholder tab keeps each emptied space open while its tabs move, Herdr would
-  /// close it and end the terminals still on their way, then it is closed with the placeholder.
-  /// Merges the spaces of `layout` sharing a name, focusing `focusedPane` again after; returns whether any were.
-  private func mergeDuplicateSpaces(_ layout: HerdrLayout, focusedPane: String?) -> Bool {
-    let merges = HerdrFinder.duplicateSpaces(layout)
-    if merges.isEmpty {
-      return false
-    }
-    let focused = HerdrFinder.findPane(layout, pane: focusedPane)
-    for merge in merges {
-      log("Merging \(merge.from.count) space(s) named \(merge.into.name ?? "") into \(merge.into.id ?? "")")
-      client.doCommand("space.select", arguments: ["id": merge.into.id])
-      for space in merge.from {
-        guard
-          client.doCommand("tab.new", arguments: ["space": space.id, "folder": space.folder, "focus": false]) != nil
-        else {
-          continue
-        }
-        for tab in space.tabs {
-          moveTab(tab)
-        }
-        client.doCommand("space.close", arguments: ["id": space.id, "confirmed": true])
-      }
-    }
-    if let focused {
-      client.doCommand("pane.focus", arguments: ["terminal": focused.terminal])
-    }
-    return true
-  }
-
   // MARK: focusNext
 
   /// Activates Herdr, launching it when needed, without changing its focused pane when it is not frontmost. When it
-  /// is, merges the spaces sharing a name and focuses, in priority order, cycling within a level on each call and
+  /// is, focuses, in priority order, cycling within a level on each call and
   /// falling to the next one only when the current level has nothing else:
   /// 1. Needs you: agents of every space waiting for input (`blocked`), peeking at sub-agents without a pane that need
   ///    you (`blocked` or `error`) over their parent's.
@@ -248,16 +176,10 @@ final class HerdrModule: Module {
 
   private func nextTarget(peeked previous: HerdrTarget?, patterns: [String]) -> HerdrTarget? {
     let snapshot = client.snapshot()
-    guard var layout = snapshot.layout else {
+    guard let layout = snapshot.layout else {
       return nil
     }
     let focusedPane = snapshot.status?.focusedPane
-    if mergeDuplicateSpaces(layout, focusedPane: focusedPane) {
-      guard let merged = client.layout() else {
-        return nil
-      }
-      layout = merged
-    }
     let subAgents = snapshot.terminals
     let peekedTerminal = previous?.pane == focusedPane ? previous?.terminal : nil
 

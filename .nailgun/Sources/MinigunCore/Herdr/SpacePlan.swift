@@ -1,0 +1,237 @@
+import Foundation
+
+/// The Herdr window as `herdr-app ls` prints it: spaces, their tabs and the terminals shown in them.
+public struct HerdrWindow: Decodable, Equatable, Sendable {
+  public struct Terminal: Decodable, Equatable, Sendable {
+    public var terminal: String
+    public var app: String?
+
+    public init(terminal: String, app: String? = nil) {
+      self.terminal = terminal
+      self.app = app
+    }
+  }
+
+  public struct Tab: Decodable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var terminals: [Terminal]
+
+    public init(id: String, name: String, terminals: [Terminal]) {
+      self.id = id
+      self.name = name
+      self.terminals = terminals
+    }
+  }
+
+  public struct HerdrSpace: Decodable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var folder: String?
+    /// nil on this machine.
+    public var machine: String?
+    public var tabs: [Tab]
+
+    public init(id: String, name: String, folder: String? = nil, machine: String? = nil, tabs: [Tab]) {
+      self.id = id
+      self.name = name
+      self.folder = folder
+      self.machine = machine
+      self.tabs = tabs
+    }
+  }
+
+  public var spaces: [HerdrSpace]
+
+  public init(spaces: [HerdrSpace]) {
+    self.spaces = spaces
+  }
+}
+
+/// What the plan knows of the terminals besides the layout.
+public struct HerdrTerminalFacts: Equatable, Sendable {
+  /// Each terminal's folder now.
+  public var cwds: [String: String]
+  /// Each labeled terminal's `jm.space` path.
+  public var labels: [String: String]
+
+  public init(cwds: [String: String] = [:], labels: [String: String] = [:]) {
+    self.cwds = cwds
+    self.labels = labels
+  }
+}
+
+/// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
+/// `jm.space` label wins; an unlabeled one goes where its folder is (`space which`, a `root: ~` space not counting),
+/// to `catchall` when no space holds it, and is left alone when several do (ambiguous).
+public struct SpacePlan: Encodable, Equatable, Sendable {
+  /// A Herdr space and tab terminals leave.
+  public struct Source: Encodable, Equatable, Sendable {
+    public var space: String
+    public var tab: String
+    public var tabName: String
+  }
+
+  /// The space terminals go to, and its Herdr space when one is open.
+  public struct Target: Encodable, Equatable, Sendable {
+    public var path: String
+    public var name: String
+    public var herdrSpace: String?
+  }
+
+  /// Terminals of one tab going to one space: the whole tab when none of it stays.
+  public struct Move: Encodable, Equatable, Sendable {
+    public var from: Source
+    public var terminals: [String]
+    public var whole: Bool
+    public var to: Target
+  }
+
+  /// A terminal several spaces hold, left where it is.
+  public struct Ambiguous: Encodable, Equatable, Sendable {
+    public var terminal: String
+    public var from: Source
+    public var candidates: [String]
+  }
+
+  /// `catchall` terminals sharing a repo, worth a space of their own (`msc`, then moving them there).
+  public struct Suggestion: Encodable, Equatable, Sendable {
+    public var repo: String
+    public var terminals: [String]
+  }
+
+  public var moves: [Move]
+  public var ambiguous: [Ambiguous]
+  public var suggestions: [Suggestion]
+
+  /// Returns the plan for `layout`, its terminals' `facts` and the spaces of `store`.
+  public static func make(layout: HerdrWindow, facts: HerdrTerminalFacts, store: SpaceStore) -> SpacePlan {
+    let spaces = store.list()
+    let catchall = store.root + "/" + SpaceName.catchall
+    func name(of path: String) -> String {
+      return spaces.first { $0.path == path }?.displayName ?? SpaceName.undated((path as NSString).lastPathComponent)
+    }
+    let local = layout.spaces.filter { $0.machine == nil }
+    func path(ofHerdr space: HerdrWindow.HerdrSpace) -> String? {
+      if let folder = space.folder.map(SpaceStore.normalize) {
+        if folder == catchall || spaces.contains(where: { $0.path == folder }) {
+          return folder
+        }
+      }
+      return spaces.first { $0.displayName == space.name }?.path ?? (space.name == SpaceName.catchall ? catchall : nil)
+    }
+    var herdrOf: [String: String] = [:]
+    for space in local {
+      if let path = path(ofHerdr: space), herdrOf[path] == nil {
+        herdrOf[path] = space.id
+      }
+    }
+    var plan = SpacePlan(moves: [], ambiguous: [], suggestions: [])
+    var inCatchall: [(terminal: String, cwd: String)] = []
+    for space in local {
+      let current = path(ofHerdr: space)
+      for tab in space.tabs {
+        let source = Source(space: space.id, tab: tab.id, tabName: tab.name)
+        var groups: [String: [String]] = [:]
+        var order: [String] = []
+        for terminal in tab.terminals.map(\.terminal) {
+          let target: String
+          if let label = facts.labels[terminal], label == catchall || spaces.contains(where: { $0.path == label }) {
+            target = label
+          } else if let cwd = facts.cwds[terminal] {
+            let matches = store.which(cwd, homeRoot: false).map(\.space.path)
+            if matches.count > 1 {
+              if current.map(matches.contains) != true {
+                plan.ambiguous.append(Ambiguous(terminal: terminal, from: source, candidates: matches))
+              }
+              continue
+            }
+            target = matches.first ?? catchall
+          } else {
+            continue
+          }
+          if target == catchall, let cwd = facts.cwds[terminal] {
+            inCatchall.append((terminal, cwd))
+          }
+          if target == current {
+            continue
+          }
+          if groups[target] == nil {
+            order.append(target)
+          }
+          groups[target, default: []].append(terminal)
+        }
+        for target in order {
+          let terminals = groups[target] ?? []
+          plan.moves.append(
+            Move(
+              from: source, terminals: terminals, whole: terminals.count == tab.terminals.count,
+              to: Target(path: target, name: name(of: target), herdrSpace: herdrOf[target])))
+        }
+      }
+    }
+    let home = SpaceStore.normalize(Paths.expand("~"))
+    var byRepo: [String: [String]] = [:]
+    var repoOrder: [String] = []
+    for (terminal, cwd) in inCatchall {
+      guard let repo = GitRepository.root(of: cwd, exists: { FileManager.default.fileExists(atPath: $0) }),
+        repo != home
+      else {
+        continue
+      }
+      if byRepo[repo] == nil {
+        repoOrder.append(repo)
+      }
+      byRepo[repo, default: []].append(terminal)
+    }
+    plan.suggestions = repoOrder.compactMap { repo in
+      let terminals = byRepo[repo] ?? []
+      return terminals.count > 1 ? Suggestion(repo: repo, terminals: terminals) : nil
+    }
+    return plan
+  }
+}
+
+/// Reads the Herdr window and its terminals through `herdr-app ls` and `hc ls`.
+public struct LiveHerdr {
+  public init() {}
+
+  struct Listing: Decodable {
+    struct Terminal: Decodable {
+      var address: String
+      var cwd: String?
+    }
+
+    var terminals: [Terminal]
+  }
+
+  /// Returns the layout of the Herdr window.
+  public func layout() throws -> HerdrWindow {
+    return try JSONDecoder().decode(HerdrWindow.self, from: Shell.run("herdr-app", ["ls"]))
+  }
+
+  /// Returns the terminals' folders, and the `jm.space` label of those carrying one of the `spaces`' paths.
+  public func facts(spaces: [String]) throws -> HerdrTerminalFacts {
+    let all = try JSONDecoder().decode(Listing.self, from: Shell.run("hc", ["ls", "--json"])).terminals
+    var facts = HerdrTerminalFacts()
+    for terminal in all {
+      facts.cwds[terminal.address] = terminal.cwd
+    }
+    let labels = Concurrent.Locked([String: String]())
+    Concurrent.perform(spaces.count) { index in
+      let path = spaces[index]
+      guard let data = try? Shell.run("hc", ["ls", "--json", "--label", "jm.space=\(path)"]),
+        let listing = try? JSONDecoder().decode(Listing.self, from: data)
+      else {
+        return
+      }
+      labels.withLock { found in
+        for terminal in listing.terminals {
+          found[terminal.address] = path
+        }
+      }
+    }
+    facts.labels = labels.withLock { $0 }
+    return facts
+  }
+}

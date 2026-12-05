@@ -198,26 +198,6 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(HerdrFinder.nextAgent(nil, focusedPane: "p2", createdAt: [:], patterns: patterns) == nil)
   }
 
-  @Test func duplicateSpacesMergesIntoTheShownOneElseTheFirst() {
-    func space(_ id: String, _ name: String?, shown: Bool = false, machine: String? = nil) -> HerdrSpace {
-      return HerdrSpace(id: id, name: name, machine: machine, active: shown)
-    }
-    let layout = HerdrLayout(spaces: [
-      space("s1", "app"), space("s2", "ops"), space("s3", "app", shown: true), space("s4", "app"),
-      space("s5", "ops"), space("s6", "ops", machine: "remote"), space("s7", nil), space("s8", nil),
-    ])
-    let found = HerdrFinder.duplicateSpaces(layout).map { merge in
-      (merge.from.compactMap(\.id).joined(separator: "+")) + ">" + (merge.into.id ?? "")
-    }
-    #expect(found == ["s1+s4>s3", "s5>s2"])
-  }
-
-  @Test func duplicateSpacesIsEmptyWithoutDuplicates() {
-    let single = HerdrLayout(spaces: [HerdrSpace(id: "s1", name: "app", active: true)])
-    #expect(HerdrFinder.duplicateSpaces(single).isEmpty)
-    #expect(HerdrFinder.duplicateSpaces(nil).isEmpty)
-  }
-
   private func window(pid: Int, layer: Int = 0, x: Double, alpha: Double = 1) -> [String: Any] {
     let bounds = CGRect(x: x, y: 0, width: 100, height: 100).dictionaryRepresentation as NSDictionary
     return [

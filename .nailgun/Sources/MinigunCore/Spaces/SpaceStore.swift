@@ -35,6 +35,18 @@ public struct SpaceStore: Sendable {
     }
   }
 
+  /// Creates the `catchall` space, for terminals no space holds, unless it exists. Returns it.
+  @discardableResult
+  public func ensureCatchall() throws -> Space {
+    let path = root + "/" + SpaceName.catchall
+    if !FileManager.default.fileExists(atPath: path + "/" + Space.configFile) {
+      try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+      try "# Terminals no space holds land here; `msc` makes a space for those that belong together.\n".write(
+        toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+    }
+    return load(path)
+  }
+
   /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing or invalid.
   public func load(_ path: String) -> Space {
     let space = Space(path: path)

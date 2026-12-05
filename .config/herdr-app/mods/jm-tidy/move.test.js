@@ -4,34 +4,18 @@ import assert from "node:assert/strict";
 import {
   IDLE_HOURS,
   baseName,
-  duplicateGroups,
-  folderSpace,
   freshId,
   idleShells,
   localId,
   parseIdle,
   shellsIdleFor,
   offersNewTab,
-  sortPlan,
   spaceChoices,
   tabChoices,
-  unreachableMachines,
-  within,
 } from "./move.js";
 
 const tab = (id, name = id) => ({ id, name });
 const space = (id, name, tabs, machine = null) => ({ id, name, machine, active: false, tabs });
-
-test("unreachableMachines: names the machines hc cannot reach", () => {
-  const json = JSON.stringify({
-    machines: [
-      { name: "jmbp", state: "unreachable" },
-      { name: "vps", state: "connected" },
-    ],
-  });
-  assert.deepEqual([...unreachableMachines(json)], ["jmbp"]);
-  assert.deepEqual([...unreachableMachines("not json")], []);
-});
 
 test("localId: drops a remote machine prefix", () => {
   assert.equal(localId("mac/sp1"), "sp1");
@@ -100,41 +84,6 @@ test("baseName: the last part, trailing slash or not", () => {
   assert.equal(baseName("/"), "/");
 });
 
-test("folderSpace: the space whose first terminal is in the folder", () => {
-  const src = space("a", "api", [tab("t1")]);
-  const web = space("b", "web", [tab("t2")]);
-  const ps = [
-    { tab: "t1", cwd: "/src/api" },
-    { tab: "t2", cwd: "/src/web/pkg" },
-  ];
-  assert.equal(folderSpace([src, web], src, ps, "/src/web")?.id, "b");
-  assert.equal(folderSpace([src, web], src, ps, "/src/we"), null);
-});
-
-test("folderSpace: else one named after it, on the source's machine only", () => {
-  const src = space("a", "api", [tab("t1")]);
-  const named = space("b", "web", [tab("t2")]);
-  const remote = space("mac/c", "docs", [tab("t3")], "mac");
-  const ps = [{ tab: "t3", cwd: "/src/docs" }];
-  assert.equal(folderSpace([src, named, remote], src, ps, "/elsewhere/web")?.id, "b");
-  assert.equal(folderSpace([src, named, remote], src, ps, "/src/docs"), null);
-});
-
-test("duplicateGroups: same name any case, per machine, into the shown one else the first", () => {
-  const a = space("a", "infra", [tab("t1")]);
-  const b = space("b", "Infra", [tab("t2")]);
-  const c = { ...space("c", "infra", [tab("t3")]), active: true };
-  const remote = space("mac/d", "infra", [tab("t4")], "mac");
-  const lone = space("e", "web", [tab("t5")]);
-  const groups = duplicateGroups([a, b, c, remote, lone]);
-  assert.deepEqual(
-    groups.map((g) => [g.into.id, g.from.map((s) => s.id)]),
-    [["c", ["a", "b"]]],
-  );
-  assert.deepEqual(duplicateGroups([a, lone]), []);
-  assert.equal(duplicateGroups([a, b])[0].into.id, "a");
-});
-
 const pane = (terminal, tab, cwd) => ({ terminal, tab, cwd });
 const plan = (all, ps, roots = {}) =>
   sortPlan(all, ps, roots).map((m) => [
@@ -142,102 +91,6 @@ const plan = (all, ps, roots = {}) =>
     m.to.kind === "space" ? m.to.space.id : `new ${m.to.folder}`,
     m.whole,
   ]);
-
-test("within: same folder or below it, not a sibling prefix", () => {
-  assert.equal(within("/src/api", "/src/api"), true);
-  assert.equal(within("/src/api/", "/src/api/pkg"), true);
-  assert.equal(within("/src/api", "/src/apix"), false);
-  assert.equal(within("/", "/src"), true);
-});
-
-test("sortPlan: nothing moves when every pane is in its space", () => {
-  const api = space("a", "api", [tab("t1")]);
-  const web = space("b", "web", [tab("t2")]);
-  assert.deepEqual(
-    plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", "/src/api/pkg"), pane("z", "t2", "/src/web")]),
-    [],
-  );
-});
-
-test("sortPlan: a tab whose panes all belong elsewhere moves whole", () => {
-  const api = space("a", "api", [tab("t1"), tab("t2")]);
-  const web = space("b", "web", [tab("t3")]);
-  const ps = [
-    pane("x", "t1", "/src/api"),
-    pane("y", "t2", "/src/web"),
-    pane("z", "t2", "/src/web/pkg"),
-    pane("w", "t3", "/src/web"),
-  ];
-  assert.deepEqual(plan([api, web], ps), [[["y", "z"], "b", true]]);
-});
-
-test("sortPlan: a lone wrong pane moves on its own", () => {
-  const api = space("a", "api", [tab("t1")]);
-  const web = space("b", "web", [tab("t2")]);
-  const ps = [pane("x", "t1", "/src/api"), pane("y", "t1", "/src/web/pkg"), pane("w", "t2", "/src/web")];
-  assert.deepEqual(plan([api, web], ps), [[["y"], "b", false]]);
-});
-
-test("sortPlan: the deepest space wins, a parent one is enough", () => {
-  const home = space("h", "~", [tab("t1")]);
-  const api = space("a", "api", [tab("t2")]);
-  const ps = [
-    pane("x", "t1", "/u"),
-    pane("y", "t1", "/u/notes"),
-    pane("z", "t1", "/u/src/api/pkg"),
-    pane("w", "t2", "/u/src/api"),
-  ];
-  assert.deepEqual(plan([home, api], ps), [[["z"], "a", false]]);
-});
-
-test("sortPlan: no matching space means a new one at the repo root", () => {
-  const api = space("a", "api", [tab("t1"), tab("t2")]);
-  const ps = [pane("x", "t1", "/src/api"), pane("y", "t2", "/src/web/pkg")];
-  assert.deepEqual(plan([api], ps, { "/src/web/pkg": "/src/web" }), [[["y"], "new /src/web", true]]);
-});
-
-test("sortPlan: a repo gets its own space rather than the home one holding it", () => {
-  const home = space("h", "~", [tab("t1")]);
-  const ps = [pane("x", "t1", "/u"), pane("y", "t1", "/u/src/mdlive/cmd")];
-  assert.deepEqual(plan([home], ps, { "/u/src/mdlive/cmd": "/u/src/mdlive" }), [[["y"], "new /u/src/mdlive", false]]);
-});
-
-test("sortPlan: a folder outside any repo may still go to the home space", () => {
-  const home = space("h", "~", [tab("t1")]);
-  const api = space("a", "api", [tab("t2")]);
-  const ps = [pane("x", "t1", "/u"), pane("w", "t2", "/u/src/api"), pane("y", "t2", "/u/Downloads")];
-  assert.deepEqual(plan([home, api], ps, { "/u/src/api": "/u/src/api" }), [[["y"], "h", false]]);
-});
-
-test("sortPlan: a space in the repo, even below its root, holds the repo's panes", () => {
-  const home = space("h", "~", [tab("t1")]);
-  const pkg = space("p", "pkg", [tab("t2")]);
-  const ps = [pane("v", "t1", "/u"), pane("x", "t1", "/u/src/api/cmd"), pane("w", "t2", "/u/src/api/pkg")];
-  const roots = { "/u/src/api/cmd": "/u/src/api", "/u/src/api/pkg": "/u/src/api" };
-  assert.deepEqual(plan([home, pkg], ps, roots), [[["x"], "p", false]]);
-});
-
-test("sortPlan: spaces sharing a folder keep their panes", () => {
-  const a = space("a", "api", [tab("t1")]);
-  const b = space("b", "api", [tab("t2")]);
-  assert.deepEqual(plan([a, b], [pane("x", "t1", "/src/api"), pane("y", "t2", "/src/api")]), []);
-});
-
-test("sortPlan: only spaces on the pane's machine count", () => {
-  const api = space("a", "api", [tab("t1"), tab("t2")]);
-  const remote = space("mac/b", "web", [tab("t3")], "mac");
-  const ps = [pane("x", "t1", "/src/api"), pane("y", "t2", "/src/web"), pane("z", "t3", "/src/web")];
-  assert.deepEqual(plan([api, remote], ps), [[["y"], "new /src/web", true]]);
-});
-
-test("sortPlan: panes without a folder stay", () => {
-  const api = space("a", "api", [tab("t1")]);
-  const web = space("b", "web", [tab("t2")]);
-  assert.deepEqual(
-    plan([api, web], [pane("x", "t1", "/src/api"), pane("y", "t1", null), pane("w", "t2", "/src/web")]),
-    [],
-  );
-});
 
 test("idleShells: zsh and bash panes at their prompt, in space then tab order", () => {
   const shell = (name) => ({ name, shell: true });

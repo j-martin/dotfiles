@@ -25,12 +25,6 @@ public struct HerdrMatch: Equatable, Sendable {
   public var folder: String
 }
 
-/// Spaces whose tabs move into `into`.
-public struct HerdrMerge: Equatable, Sendable {
-  public var into: HerdrSpace
-  public var from: [HerdrSpace]
-}
-
 /// What a window shows, to add after a prompt.
 public struct HerdrPromptContext: Equatable, Sendable {
   public var title: String
@@ -181,35 +175,6 @@ public enum HerdrFinder {
     }
     let focusedIndex = agents.lastIndex { $0.pane == focusedPane }.map { $0 + 1 } ?? 0
     return agents[focusedIndex % agents.count]
-  }
-
-  /// Returns the spaces sharing a name on the same machine, e.g. two spaces Herdr named after where their first
-  /// terminal is, to merge into the shown one of them, else the first.
-  public static func duplicateSpaces(_ layout: HerdrLayout?) -> [HerdrMerge] {
-    var groups: [String: [HerdrSpace]] = [:]
-    var keys: [String] = []
-    for space in layout?.spaces ?? [] {
-      guard let name = space.name, !name.isEmpty else {
-        continue
-      }
-      let key = (space.machine ?? "") + "\n" + name
-      if groups[key] == nil {
-        groups[key] = []
-        keys.append(key)
-      }
-      groups[key]?.append(space)
-    }
-    var merges: [HerdrMerge] = []
-    for key in keys {
-      let spaces = groups[key] ?? []
-      guard spaces.count > 1 else {
-        continue
-      }
-      let intoIndex = spaces.firstIndex(where: \.active) ?? 0
-      let from = spaces.enumerated().filter { $0.offset != intoIndex }.map(\.element)
-      merges.append(HerdrMerge(into: spaces[intoIndex], from: from))
-    }
-    return merges
   }
 
   /// Returns how long ago a session started at `createdMs`, in its largest unit: `45s`, `12m`, `3h` or `2d`.
