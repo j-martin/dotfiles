@@ -31,43 +31,13 @@ extension Prompter {
   }
 }
 
-/// Numbered prompts on the terminal (`/dev/tty`, stderr), until the TUI picker replaces them. Typing text that is not
-/// numbers filters the list.
+/// Prompts on the terminal (`/dev/tty`): the terminal picker for picks, line reads for text and confirmations.
 public struct TerminalPrompter: Prompter {
   /// Returns the prompter.
   public init() {}
 
   public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
-    var shown = Array(items.indices)
-    while true {
-      write("\n\(title)\n")
-      for (number, index) in shown.enumerated() {
-        let mark = preselected.contains(index) ? "*" : " "
-        write(String(format: "%@%3d) ", mark, number + 1) + items[index] + "\n")
-      }
-      let hint = multiple ? "numbers or ranges (e.g. 1 3-5), text to filter" : "a number, text to filter"
-      let defaults = preselected.isEmpty ? "" : ", Enter for *"
-      let answer = try read("\(hint)\(defaults): ")
-      if answer.isEmpty {
-        if !preselected.isEmpty {
-          return preselected.sorted()
-        }
-        if shown.count == 1 {
-          return shown
-        }
-        continue
-      }
-      if let numbers = Self.numbers(answer, count: shown.count), multiple || numbers.count == 1 {
-        return numbers.map { shown[$0 - 1] }
-      }
-      let query = answer.lowercased()
-      let filtered = items.indices.filter { items[$0].lowercased().contains(query) }
-      if filtered.isEmpty {
-        write("Nothing matches \(answer)\n")
-      } else {
-        shown = filtered
-      }
-    }
+    return try TerminalPicker.run(title: title, items: items, multiple: multiple, preselected: preselected)
   }
 
   public func text(_ title: String, initial: String) throws -> String {
@@ -78,21 +48,6 @@ public struct TerminalPrompter: Prompter {
   public func confirm(_ title: String, default fallback: Bool) throws -> Bool {
     let answer = try read("\(title) [\(fallback ? "Y/n" : "y/N")]: ").lowercased()
     return answer.isEmpty ? fallback : answer.hasPrefix("y")
-  }
-
-  /// Returns the 1-based numbers of `answer` (`1 3-5`, commas allowed), nil when it is not only numbers in range.
-  static func numbers(_ answer: String, count: Int) -> [Int]? {
-    var result: [Int] = []
-    for part in answer.split(whereSeparator: { $0 == " " || $0 == "," }) {
-      let bounds = part.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-      guard let low = bounds.first ?? nil, let high = bounds.last ?? nil, bounds.count <= 2, low <= high, low >= 1,
-        high <= count
-      else {
-        return nil
-      }
-      result += Array(low...high).filter { !result.contains($0) }
-    }
-    return result.isEmpty ? nil : result
   }
 
   private func write(_ text: String) {

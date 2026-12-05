@@ -1,0 +1,116 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct PickerModelTests {
+  let repos = ["org/api", "org/infra", "org/web", "other/infra"]
+
+  private func type(_ text: String, into model: inout PickerModel) {
+    for character in text {
+      _ = model.handle(.character(character))
+    }
+  }
+
+  @Test func filtersAsYouType() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    type("infra", into: &model)
+    #expect(model.rows.map(\.index) == [1, 3])
+  }
+
+  @Test func picksTheHighlightedRow() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    _ = model.handle(.down)
+    #expect(model.handle(.enter) == .done([1]))
+  }
+
+  @Test func startsOnThePreselectedRow() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [2])
+    #expect(model.handle(.enter) == .done([2]))
+  }
+
+  @Test func listsPreselectedItemsFirstAndMarked() {
+    let model = PickerModel(items: repos, multiple: true, preselected: [2, 3])
+    #expect(model.rows.map(\.index) == [2, 3, 0, 1])
+    #expect(model.marked == [2, 3])
+  }
+
+  @Test func tabMarksAndMovesDown() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    _ = model.handle(.tab)
+    _ = model.handle(.tab)
+    #expect(model.handle(.enter) == .done([0, 1]))
+  }
+
+  @Test func shiftTabUnmarks() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+    _ = model.handle(.shiftTab)
+    #expect(model.marked.isEmpty)
+  }
+
+  @Test func marksSurviveFiltering() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    _ = model.handle(.tab)
+    type("web", into: &model)
+    _ = model.handle(.tab)
+    #expect(model.handle(.enter) == .done([0, 2]))
+  }
+
+  @Test func enterWithoutMarksPicksTheHighlightedRow() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    #expect(model.handle(.enter) == .done([0]))
+  }
+
+  @Test func controlAMarksEveryShownRow() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    type("infra", into: &model)
+    _ = model.handle(.control("a"))
+    #expect(model.marked == [1, 3])
+  }
+
+  @Test func controlWDeletesAWord() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    type("org infra", into: &model)
+    _ = model.handle(.control("w"))
+    #expect(model.query == "org ")
+  }
+
+  @Test func escapeCancels() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    #expect(model.handle(.escape) == .cancelled)
+  }
+
+  @Test func controlNAndPMove() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    _ = model.handle(.control("n"))
+    _ = model.handle(.control("n"))
+    _ = model.handle(.control("p"))
+    #expect(model.highlighted == 1)
+  }
+
+  @Test func findsWithATypo() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    type("infar", into: &model)
+    #expect(model.rows.map(\.index) == [1, 3])
+  }
+
+  @Test func decodesKeys() {
+    let bytes = Array("a\u{1B}[A\u{1B}[B\u{1B}[Z\t\r\u{7F}\u{0E}\u{1B}é".utf8)
+    #expect(
+      PickerModel.keys(bytes) == [
+        .character("a"), .up, .down, .shiftTab, .tab, .enter, .backspace, .control("n"), .escape, .character("é"),
+      ])
+  }
+
+  @Test func skipsUnknownSequences() {
+    #expect(PickerModel.keys(Array("\u{1B}[1;5Cx".utf8)) == [.character("x")])
+  }
+
+  @Test func rendersMarksAndMatches() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [1])
+    type("inf", into: &model)
+    let screen = TerminalPicker.render(model, title: "Repos", top: 0, columns: 80)
+    #expect(screen.contains("2/4  (1 marked)"))
+    #expect(screen.contains("● "))
+  }
+}

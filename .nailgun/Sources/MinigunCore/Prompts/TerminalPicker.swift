@@ -1,0 +1,117 @@
+import Foundation
+
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
+/// The terminal picker: a `PickerModel` drawn on `/dev/tty` in the alternate screen, keys read in raw mode.
+public enum TerminalPicker {
+  /// Returns the indices of the picked `items`; throws `PromptCancelled` on esc or without a terminal.
+  public static func run(
+    title: String, items: [String], multiple: Bool, preselected: Set<Int>, tolerance: TypoTolerance = .standard
+  ) throws -> [Int] {
+    let descriptor = open("/dev/tty", O_RDWR)
+    guard descriptor >= 0 else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
+    defer { close(descriptor) }
+    var original = termios()
+    guard tcgetattr(descriptor, &original) == 0 else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
+    var raw = original
+    raw.c_lflag &= ~tcflag_t(ECHO | ICANON | ISIG | IEXTEN)
+    raw.c_iflag &= ~tcflag_t(IXON | ICRNL)
+    tcsetattr(descriptor, TCSAFLUSH, &raw)
+    write(descriptor, "\u{1B}[?1049h\u{1B}[?25l")
+    defer {
+      write(descriptor, "\u{1B}[?25h\u{1B}[?1049l")
+      tcsetattr(descriptor, TCSAFLUSH, &original)
+    }
+    var model = PickerModel(items: items, multiple: multiple, preselected: preselected, tolerance: tolerance)
+    var top = 0
+    while true {
+      let (rows, columns) = size(descriptor)
+      model.pageSize = max(rows - 4, 1)
+      if model.cursor < top {
+        top = model.cursor
+      } else if model.cursor >= top + model.pageSize {
+        top = model.cursor - model.pageSize + 1
+      }
+      write(descriptor, render(model, title: title, top: top, columns: columns))
+      var buffer = [UInt8](repeating: 0, count: 64)
+      let count = read(descriptor, &buffer, buffer.count)
+      guard count > 0 else {
+        throw PromptCancelled("Cancelled: \(title)")
+      }
+      for key in PickerModel.keys(Array(buffer[0..<count])) {
+        switch model.handle(key) {
+        case .none: continue
+        case .done(let picked): return picked
+        case .cancelled: throw PromptCancelled("Cancelled: \(title)")
+        }
+      }
+    }
+  }
+
+  /// Returns the screen: the title, the query, the count, the rows from `top` with their matches in bold yellow, and
+  /// the keys.
+  static func render(_ model: PickerModel, title: String, top: Int, columns: Int) -> String {
+    var lines: [String] = []
+    lines.append("\u{1B}[1m" + clip(title, columns) + "\u{1B}[0m")
+    lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m")
+    let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
+    lines.append("\u{1B}[2m  \(model.rows.count)/\(model.items.count)\(markedCount)\u{1B}[0m")
+    let end = min(top + model.pageSize, model.rows.count)
+    for row in top..<max(end, top) {
+      let (index, match) = model.rows[row]
+      let current = row == model.cursor
+      let pointer = current ? "\u{1B}[31m▌\u{1B}[0m" : " "
+      let mark = model.multiple ? (model.marked.contains(index) ? "\u{1B}[32m● \u{1B}[0m" : "○ ") : ""
+      let text = highlight(model.items[index], positions: Set(match.positions), width: columns - 4, current: current)
+      lines.append(pointer + mark + text)
+    }
+    let keys = model.multiple ? "⇥ mark · ⇧⇥ unmark · ⌃A all · ⏎ done · esc cancel" : "⏎ pick · esc cancel"
+    var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
+    screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
+    return screen
+  }
+
+  private static func highlight(_ text: String, positions: Set<Int>, width: Int, current: Bool) -> String {
+    var result = current ? "\u{1B}[1m" : ""
+    for (offset, scalar) in text.unicodeScalars.prefix(max(width, 1)).enumerated() {
+      let character = String(scalar)
+      if positions.contains(offset) {
+        result += "\u{1B}[33m" + character + "\u{1B}[39m"
+      } else {
+        result += character
+      }
+    }
+    return result + "\u{1B}[0m"
+  }
+
+  private static func clip(_ text: String, _ columns: Int) -> String {
+    return String(text.prefix(max(columns, 1)))
+  }
+
+  private static func size(_ descriptor: Int32) -> (rows: Int, columns: Int) {
+    var window = winsize()
+    if ioctl(descriptor, UInt(TIOCGWINSZ), &window) == 0, window.ws_row > 0 {
+      return (Int(window.ws_row), Int(window.ws_col))
+    }
+    return (24, 80)
+  }
+
+  private static func write(_ descriptor: Int32, _ text: String) {
+    let bytes = Array(text.utf8)
+    _ = bytes.withUnsafeBufferPointer { pointer in
+      #if canImport(Glibc)
+        Glibc.write(descriptor, pointer.baseAddress, pointer.count)
+      #else
+        Darwin.write(descriptor, pointer.baseAddress, pointer.count)
+      #endif
+    }
+  }
+}
