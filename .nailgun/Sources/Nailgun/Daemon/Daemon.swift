@@ -1528,6 +1528,17 @@ final class Daemon {
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
     items.append(
       ActionItem("Home Automation…") { [weak self] in self?.later { $0.automation.run(action: "home.pick") } })
+    let spaces = NSMenuItem(title: "Spaces", action: nil, keyEquivalent: "")
+    let spaceCommands = NSMenu()
+    spaceCommands.addItem(
+      ActionItem("Space Commands…") { [weak self] in self?.later { $0.automation.run(action: "spaces.command") } })
+    spaceCommands.addItem(.separator())
+    for command in SpaceCommands.all {
+      spaceCommands.addItem(
+        ActionItem(command.title) { [weak self] in self?.later { $0.automation.run(action: "spaces.\(command.id)") } })
+    }
+    spaces.submenu = spaceCommands
+    items.append(spaces)
     let open = NSMenuItem(title: "Open", action: nil, keyEquivalent: "")
     let files = NSMenu()
     for (index, group) in openMenuGroups().enumerated() {
