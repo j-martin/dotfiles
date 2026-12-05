@@ -613,13 +613,33 @@ __MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
 __MEETINGS_REDACT_MODEL="${MEETINGS_REDACT_MODEL:-${LOCAL_AGENT_MODEL:-qwen3-coder:30b}}"
 # Characters of a meeting file sent to the model at once, cut between lines.
 __MEETINGS_REDACT_CHUNK=3000
-__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, each line prefixed with its number. List the lines
-where someone discloses something personal: health (physical or mental), family or relationships, pregnancy,
-personal finances or compensation, religion, politics, sexuality, immigration status, home address or personal
-contact details, or private struggles. Work topics, opinions on work, and names alone are not personal disclosures.
-Reply with JSON: {"lines": [<line number>, ...]}, each number once, an empty list when there is none.'
+__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, one sentence per line, each prefixed with its
+number. List the sentences where someone discloses something personal: health (physical or mental), family or
+relationships, pregnancy, personal finances or compensation, religion, politics, sexuality, immigration status, home
+address or personal contact details, or private struggles. Work topics, opinions on work, being away or off without
+saying why, and names alone are not personal disclosures.
+Reply with JSON: {"sentences": [<sentence number>, ...]}, each number once, an empty list when there is none.'
+# Perl numbering the sentences of a meeting file the same way for the model and for the redaction: `sentences` calls
+# its callback with each sentence's number, line number and text, without the frontmatter, blank lines and headings,
+# e.g. the transcripts' speakers. `parts` splits a line into its markdown prefix, then sentences and the spaces
+# between them.
+# shellcheck disable=SC2016 # Perl code, expanded by perl.
+__MEETINGS_REDACT_SENTENCES='
+  sub parts { my ($line) = @_; my ($prefix, $rest) = $line =~ /^(\s*(?:[-*>]+\s+)*)(.*)$/s; return ($prefix, split /((?<=[.!?])\s+)/, $rest) }
+  sub sentences {
+    my ($lines, $each) = @_;
+    my ($number, $front) = (0, @$lines && $lines->[0] eq "---\n");
+    for my $i (0 .. $#$lines) {
+      my $line = $lines->[$i];
+      if ($front) { $front = 0 if $i > 0 && $line eq "---\n"; next }
+      next if $line !~ /\S/ || $line =~ /^\s*#/;
+      my ($prefix, @parts) = parts($line =~ s/\r?\n\z//r);
+      for (my $j = 0; $j < @parts; $j += 2) { $each->(++$number, $i, $parts[$j]) if $parts[$j] =~ /\S/ }
+    }
+  }
+'
 
-# Replaces the lines of the meeting notes and transcripts disclosing something personal, found by the Ollama model
+# Replaces the sentences of the meeting notes and transcripts disclosing something personal, found by the Ollama model
 # `__MEETINGS_REDACT_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest
 # first, showing each diff. A redacted file gets `redacted: <date> <model>` in its frontmatter and is skipped next
 # time, unless `--force`. `--dry-run` only shows the diffs.
@@ -657,18 +677,19 @@ __meetings_redacted() {
   awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^redacted:/ { found = 1; exit } END { exit !found }' "$1"
 }
 
-# Prints the meeting file's lines with their number, `<number>: <line>`, in chunks of about `__MEETINGS_REDACT_CHUNK`
-# characters ending with a NUL, without the frontmatter and the blank lines.
+# Prints the meeting file's sentences with their number, `<number>: <sentence>`, see `__MEETINGS_REDACT_SENTENCES`, in
+# chunks of about `__MEETINGS_REDACT_CHUNK` characters ending with a NUL.
 __meetings_redact_chunks() {
-  REDACT_SIZE="${__MEETINGS_REDACT_CHUNK}" perl -CSD -ne '
-    BEGIN { our ($chunk, $front) = ("", 0) }
-    $front = 1 if $. == 1 && /^---$/;
-    if ($front) { $front = 0 if $. > 1 && /^---$/; next }
-    next unless /\S/;
-    my $line = "$.: $_";
-    if ($chunk ne "" && length($chunk) + length($line) > $ENV{REDACT_SIZE}) { print "$chunk\0"; $chunk = "" }
-    $chunk .= $line;
-    END { print "$chunk\0" if $chunk ne "" }
+  REDACT_SIZE="${__MEETINGS_REDACT_CHUNK}" perl -CSD -e "${__MEETINGS_REDACT_SENTENCES}"'
+    my @lines = <>;
+    my $chunk = "";
+    sentences(\@lines, sub {
+      my ($number, undef, $sentence) = @_;
+      my $line = "$number: $sentence\n";
+      if ($chunk ne "" && length($chunk) + length($line) > $ENV{REDACT_SIZE}) { print "$chunk\0"; $chunk = "" }
+      $chunk .= $line;
+    });
+    print "$chunk\0" if $chunk ne "";
   ' "$1"
 }
 
@@ -684,23 +705,40 @@ __meetings_redact_file() {
       return 1
     fi
   done < <(__meetings_redact_chunks "${file}")
-  # A redacted line keeps its markdown prefix, e.g. `- `, so the notes keep their shape.
-  if ! count="$(REDACT_FILE="${file}" REDACT_LINES="${work}/lines" REDACT_OUT="${work}/redacted" REDACT_MODEL="${model}" perl -CSD -e '
+  # A redacted sentence becomes `[REDACTED]`, several in a row a single one; the line keeps its markdown prefix.
+  if ! count="$(REDACT_FILE="${file}" REDACT_LINES="${work}/lines" REDACT_OUT="${work}/redacted" REDACT_MODEL="${model}" \
+    perl -CSD -e "${__MEETINGS_REDACT_SENTENCES}"'
     open my $in, "<:encoding(UTF-8)", $ENV{REDACT_FILE} or die "$ENV{REDACT_FILE}: $!";
     my @text = <$in>;
     close $in;
     open my $list, "<", $ENV{REDACT_LINES} or die $!;
-    my %redact = map { $_ => 1 } grep { $_ >= 1 && $_ <= @text && $text[$_ - 1] =~ /\S/ && $text[$_ - 1] ne "---\n" }
-      map { /(\d+)/g } <$list>;
-    for my $number (keys %redact) {
-      $text[$number - 1] =~ s/^(\s*(?:[-*>#]+\s+)*).*?(\r?\n?)$/$1\[REDACTED\]$2/s;
+    my %redact = map { $_ => 1 } map { /(\d+)/g } <$list>;
+    my (%lines, %count);
+    sentences(\@text, sub { my ($number, $i) = @_; if ($redact{$number}) { $lines{$i}{$number} = 1; $count{$number} = 1 } });
+    my %numbers;
+    sentences(\@text, sub { my ($number, $i) = @_; push @{ $numbers{$i} }, $number if $lines{$i} });
+    for my $i (keys %lines) {
+      my ($end) = $text[$i] =~ /(\r?\n?)\z/;
+      my ($prefix, @parts) = parts($text[$i] =~ s/\r?\n\z//r);
+      my @order = @{ $numbers{$i} };
+      my ($out, $previous) = ($prefix, 0);
+      for (my $j = 0; $j < @parts; $j += 2) {
+        my ($sentence, $space) = ($parts[$j], $parts[$j + 1] // "");
+        if ($sentence !~ /\S/) { $out .= $sentence . $space; next }
+        my $hidden = $lines{$i}{ shift @order };
+        if ($hidden && $previous) { $out =~ s/\s*\z//; $out .= $space; next }
+        $out .= ($hidden ? "[REDACTED]" : $sentence) . $space;
+        $previous = $hidden;
+      }
+      $out =~ s/\s+\z// if $previous;
+      $text[$i] = $out . $end;
     }
     my $mark = sprintf "redacted: %s %s\n", scalar(localtime), $ENV{REDACT_MODEL};
     if (@text && $text[0] eq "---\n") { splice @text, 1, 0, $mark } else { unshift @text, "---\n", $mark, "---\n", "\n" }
     open my $out, ">:encoding(UTF-8)", $ENV{REDACT_OUT} or die "$ENV{REDACT_OUT}: $!";
     print $out @text;
     close $out;
-    print scalar keys %redact;
+    print scalar keys %count;
   ')"; then
     command rm -rf "${work}"
     return 1
@@ -709,23 +747,23 @@ __meetings_redact_file() {
     git --no-pager diff --no-index --color --unified=0 -- "${file}" "${work}/redacted" | tail -n +5 || true
   fi
   if [[ -n "${dry_run}" ]]; then
-    _info "Would redact ${count} line(s) of $(basename "${file}")."
+    _info "Would redact ${count} sentence(s) of $(basename "${file}")."
   else
     # `cat >` keeps the file's mode and links.
     cat "${work}/redacted" > "${file}"
-    _info "Redacted ${count} line(s) of $(basename "${file}")."
+    _info "Redacted ${count} sentence(s) of $(basename "${file}")."
   fi
   command rm -rf "${work}"
 }
 
-# Prints the numbers of the lines of `chunk` disclosing something personal according to `model`, one per line. A
+# Prints the numbers of the sentences of `chunk` disclosing something personal according to `model`, one per line. A
 # little randomness and a repeat penalty keep it from looping on a number; a reply cut anyway keeps its whole numbers.
 __meetings_redact_chunk() {
   local model="$1" chunk="$2" reply
   if ! reply="$(jq --null-input --compact-output --arg model "${model}" --arg system "${__MEETINGS_REDACT_PROMPT}" \
     --arg chunk "${chunk}" '{model: $model, stream: false, messages: [{role: "system", content: $system},
       {role: "user", content: $chunk}], options: {temperature: 0.2, repeat_penalty: 1.1, num_ctx: 8192, num_predict: 512},
-      format: {type: "object", properties: {lines: {type: "array", items: {type: "integer"}}}, required: ["lines"]}}' \
+      format: {type: "object", properties: {sentences: {type: "array", items: {type: "integer"}}}, required: ["sentences"]}}' \
     | curl --silent --show-error --fail --max-time 600 --data @- http://localhost:11434/api/chat)"; then
     _error "Ollama failed with ${model}."
     return 1
