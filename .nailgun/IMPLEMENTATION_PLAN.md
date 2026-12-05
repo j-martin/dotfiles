@@ -151,10 +151,18 @@ Spec: `~/.config/todo/20261204-141033-change-herdr-space-handling-to-b.md` (`## 
 **Goal**: `jm.space`/`jm.session` labels, `space plan --json`, jm-tidy as `jm-move`, `jm-changes`/`jm-files`/`jm-pane`/`jm-spaces`/`jm-menu` across repos, nailgun's `HerdrFinder` and the shell's per-repo functions ported, `catchall`.
 **Success Criteria**: sorting today's per-repo spaces into spaces; panes at a space root show every repo.
 **Tests**: plan cases ported from `move.test.js`, real-path mapping.
-**Status**: Not Started
+**Status**: In Progress (built, 257 `MinigunCore` and 649 `NailgunCore` tests, also on Linux:
+- `space plan` and jm-tidy, which applies it and labels terminals `jm.space`; `catchall`.
+- `jm-pane`, `jm-spaces`, `jm-menu`, `cmd-n`, `jm-changes` and `jm-files` at a space root.
+- `HerdrSpaceFinder` (real paths through symlinks) for `focusSource`, the new-agent prompt, the PR checkout and jobs.
+- The shell's `hrun`, `da`, `gw`, `gcof`, `ars`, `CDPATH`, commit tickets, `hto`, `herdr-reap`, and the `jm.session` labels.
+- `msm` relabels its terminals; review spaces are named `review <repo>#<n>` and filled in a background `hc` terminal.
+- The `~/AGENTS.md` Spaces section.
+
+Left: the manual checks of the success criteria; restarting agents on `msm`/`mss` (reported instead); renaming a Herdr space writing `space.yaml` `name`.)
 
 ## Spaces stage 5: Nailgun UI and machines
-**Goal**: native `Prompter` and the JSON prompt protocol, hyper + x, hyper + shift + x, the Spaces menu, clipboard actions, scheduled sync and pruning, machines (`hc exec --on`), `~/AGENTS.md` Spaces section, removing `~/src/worktrees`.
+**Goal**: native `Prompter` and the JSON prompt protocol, hyper + x, hyper + shift + x, the Spaces menu, clipboard actions, scheduled sync and pruning, machines (`hc exec --on`), removing `~/src/worktrees`.
 **Success Criteria**: every space command runs from the UI with native prompts, locally and on a box.
 **Tests**: prompt protocol round trips, machine routing.
 **Status**: Not Started
