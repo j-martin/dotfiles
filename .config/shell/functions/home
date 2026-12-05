@@ -133,16 +133,16 @@ __home_commit_file() {
 # Name of the Herdr tab, and of the Claude session, of the dotfiles agent `hto` starts on its tasks.
 __HOME_TODO_AGENT_NAME='todo'
 
-# Sends `prompt` to the agent of the Herdr tab named `__HOME_TODO_AGENT_NAME` when it is live, focusing it, else
-# starts the dotfiles agent (`_agent_home`) on it, in a new tab of that name when in Herdr, its Claude session named
-# the same.
+# Sends `prompt` to the live agent labelled with the `dotfiles` space, the one of the Herdr tab named
+# `__HOME_TODO_AGENT_NAME` first, focusing it, else starts the dotfiles agent (`_agent_home`, in the `dotfiles` space)
+# on it, in a new tab of that name when in Herdr, its Claude session named the same.
 __home_todo_agent() {
   local prompt="$1"
-  local address
-  if _herdr_in_app; then
-    address="$(hc ls --json | jq --raw-output --arg tab " / ${__HOME_TODO_AGENT_NAME}" \
-      'first(.terminals[] | select(.state == "live" and (.agent // "" | test("claude|copilot"))
-        and (.where // "" | endswith($tab))) | .address) // empty')"
+  local address space
+  if _herdr_in_app && space="$(_space ensure dotfiles --root '~')"; then
+    address="$(hc ls --json --label "jm.space=${space}" | jq --raw-output --arg tab " / ${__HOME_TODO_AGENT_NAME}" \
+      '[.terminals[] | select(.state == "live" and (.agent // "" | test("claude|copilot")))]
+        | (first(.[] | select(.where // "" | endswith($tab))) // first(.[])) | .address // empty')"
     if [[ -n "${address}" ]]; then
       _info "Sending it to the ${__HOME_TODO_AGENT_NAME} agent (${address})"
       hc send "${address}" "${prompt}" || return 1

@@ -22,7 +22,7 @@ export LOCAL_AGENT_MODEL='qwen3-coder:30b'
 
 export LC_ALL=en_US.UTF-8
 export LANG=en_US.UTF-8
-export CDPATH=".:$WORK:$HOME:$HOME/src/github.com/j-martin:$GOWORK:$HOME/src/github.com/:$HOME/src/worktrees"
+export CDPATH=".:$WORK:$HOME:$HOME/src/github.com/j-martin:$GOWORK:$HOME/src/github.com/:$HOME/src/spaces"
 export VISUAL="emacsclient"
 # export DOCKER_DEFAULT_PLATFORM=linux/amd64
 
