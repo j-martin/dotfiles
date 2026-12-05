@@ -328,23 +328,52 @@ _typos_todo() {
   mv "${todo}.git-sync" "$todo"
 }
 
+# Rebases `head` onto `upstream` with the typo fixes (`--autosquash`, the `messages` amends of `_typos_todo`) in a
+# throwaway worktree, sparse with only the files the unpushed commits change, and prints the rewritten commit. Not in
+# the work tree: an app rewriting one of its files during the rebase, e.g. Herdr saving its layout once the rebase
+# checks out an older one, would abort it.
+_typos_rebase() {
+  local messages="$1" upstream="$2" head="$3"
+  local worktree script status=0
+  script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
+  worktree="$(mktemp -d)"
+  git worktree add --quiet --no-checkout --detach "$worktree" "$head"
+  # `||` turns errexit off in the subshell, so every step checks its own failure.
+  (
+    unset GIT_DIR GIT_WORK_TREE
+    cd "$worktree" || exit 1
+    git diff --name-only -z "$upstream" "$head" | tr '\0' '\n' | sed 's|^|/|' \
+      | git sparse-checkout set --no-cone --stdin || exit 1
+    git checkout --quiet --detach "$head" || exit 1
+    if ! GIT_SEQUENCE_EDITOR="$(printf '%q' "$script") --typos-todo $(printf '%q' "$messages")" \
+      git rebase --quiet --interactive --autosquash "$upstream" > /dev/null; then
+      git rebase --abort > /dev/null 2>&1
+      exit 1
+    fi
+    git rev-parse HEAD
+  ) || status=$?
+  git worktree remove --force "$worktree" || true
+  return "$status"
+}
+
 # Rewrites the unpushed commits with the fixed `files` of the work tree, each fixing up the last commit that changed it,
-# and with the fixed messages of the `messages` directory, one file per commit hash.
+# and with the fixed messages of the `messages` directory, one file per commit hash. The rewritten history ends on the
+# same tree, so only the branch moves: the index and the work tree stay as they are.
 _typos_rewrite() {
   local messages="$1"
   shift
-  local head file target
+  local head upstream file target rewritten
   head="$(git rev-parse HEAD)"
+  upstream="$(git rev-parse '@{upstream}')"
   for file in "$@"; do
     target="$(git rev-list --max-count=1 '@{upstream}..HEAD' -- "$file")"
     git commit --quiet --fixup="$target" -- "$file"
   done
-  if ! GIT_SEQUENCE_EDITOR="$(printf '%q' "${BASH_SOURCE[0]}") --typos-todo $(printf '%q' "$messages")" \
-    git rebase --quiet --interactive --autosquash '@{upstream}'; then
-    git rebase --abort || true
+  if ! rewritten="$(_typos_rebase "$messages" "$upstream" "$(git rev-parse HEAD)")"; then
     git reset --quiet "$head"
     _fail 'Could not rewrite the unpushed commits with the typo fixes, they are left uncommitted.'
   fi
+  git update-ref -m 'git sync: typo fixes' "$(git symbolic-ref HEAD)" "$rewritten" "$(git rev-parse HEAD)"
   echo 'Rewrote the unpushed commits with the typo fixes.'
 }
 
