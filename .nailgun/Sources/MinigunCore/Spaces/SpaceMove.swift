@@ -1,7 +1,8 @@
 import Foundation
 
 /// `space move`: moves repos of a space to another space, worktrees with `git worktree move` and symlinks recreated,
-/// with their tickets and PRs, and their Claude Code sessions re-keyed to the new paths.
+/// with their tickets and PRs, their Claude Code sessions re-keyed to the new paths, and their terminals labeled with
+/// the target, so jm-tidy moves their tabs there.
 public struct SpaceMove {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -64,7 +65,7 @@ public struct SpaceMove {
       actions.report("Moved \(repo.path) to \(target.folder)" + (name == repo.path ? "" : " as \(name)"))
     }
     for terminal in inside {
-      actions.report("Restart \(terminal.label(in: source)): its folder moved")
+      follow(terminal, from: source, to: target, moved: moved)
     }
     let sync = SpaceSync(settings: actions.settings, report: actions.report)
     try sync.syncLocal(source, store: actions.store)
@@ -75,6 +76,24 @@ public struct SpaceMove {
       try actions.addPullRequest(pr.url, state: pr.state ?? "open", to: target)
     }
     return try sync.syncLocal(actions.store.load(target.path), store: actions.store)
+  }
+
+  /// Labels a terminal of a moved folder with the target space, and sends a shell to the folder's new place; an agent
+  /// cannot change folder, so it is reported to restart.
+  func follow(_ terminal: SpaceTerminal, from source: Space, to target: Space, moved: [(from: String, to: String)]) {
+    do {
+      try terminals.label(terminal, space: target)
+      guard let place = moved.first(where: { terminal.cwd == $0.from || terminal.cwd.hasPrefix($0.from + "/") }) else {
+        return
+      }
+      guard terminal.agent.isEmpty else {
+        actions.report("Restart \(terminal.label(in: source)): its folder moved to \(Paths.abbreviate(place.to))")
+        return
+      }
+      try terminals.send(terminal, "cd \(Shell.quote(place.to + terminal.cwd.dropFirst(place.from.count)))")
+    } catch {
+      actions.report("Could not move \(terminal.address) along: \(error)")
+    }
   }
 
   /// Renames the Claude Code session folder of `from` to that of `to`, merging into one already there.

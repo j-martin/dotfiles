@@ -3,10 +3,20 @@ import Testing
 
 @testable import MinigunCore
 
-/// Terminals answered from memory, recording those ended.
+/// Terminals answered from memory, recording those ended, labeled and sent text.
 final class FakeTerminals: SpaceTerminals {
   var running: [SpaceTerminal] = []
   var ended: [String] = []
+  var labels: [String: String] = [:]
+  var sent: [String: [String]] = [:]
+
+  func label(_ terminal: SpaceTerminal, space: Space) throws {
+    labels[terminal.address] = space.path
+  }
+
+  func send(_ terminal: SpaceTerminal, _ text: String) throws {
+    sent[terminal.address, default: []].append(text)
+  }
 
   func terminals(of space: Space) throws -> [SpaceTerminal] {
     return running
