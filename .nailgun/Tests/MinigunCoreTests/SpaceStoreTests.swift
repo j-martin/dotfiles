@@ -10,7 +10,9 @@ final class TemporaryFolder {
   init() throws {
     let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("minigun-\(UUID().uuidString)")
     try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
-    path = (base as NSString).resolvingSymlinksInPath
+    // `resolvingSymlinksInPath` drops `/private` from `/private/var`, which git keeps.
+    path = URL(fileURLWithPath: base).resolvingSymlinksInPath().path.replacingOccurrences(
+      of: "^/var/", with: "/private/var/", options: .regularExpression)
   }
 
   deinit {
@@ -110,6 +112,10 @@ final class TemporaryFolder {
     let temp = try TemporaryFolder()
     try temp.folder("spaces/20261205-thing")
     #expect(SpaceStore(root: temp.path + "/spaces").find("thing")?.folder == "20261205-thing")
+  }
+
+  @Test func normalizesLexicallyKeepingPrivate() {
+    #expect(SpaceStore.normalize("/private/var//a/./b/../c/") == "/private/var/a/c")
   }
 
   @Test func lockIsReleasedAfterwards() throws {

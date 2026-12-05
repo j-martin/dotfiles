@@ -1,96 +1,7 @@
 import Foundation
+import MinigunCore
 
-/// Runs programs with a PATH finding the tools installed with mise, in `~/bin` or with Homebrew, since
-/// launchd only provides a bare PATH.
-enum Shell {
-  struct Failure: Error, CustomStringConvertible {
-    var command: String
-    var status: Int32
-    var output: String
-
-    var description: String { "\(command) failed (\(status)): \(output)" }
-  }
-
-  private static let home = FileManager.default.homeDirectoryForCurrentUser.path
-
-  /// Directories searched for programs, mise shims first.
-  static let paths = [
-    "\(home)/.local/share/mise/shims", "\(home)/.local/bin", "\(home)/bin", "/opt/homebrew/bin", "/usr/local/bin",
-    "/usr/bin", "/bin", "/usr/sbin", "/sbin",
-  ]
-
-  /// Returns the path of `program` in `paths`, or nil when not found. A path is returned as is.
-  static func which(_ program: String) -> String? {
-    if program.contains("/") {
-      return program
-    }
-    return paths.map { "\($0)/\(program)" }.first { FileManager.default.isExecutableFile(atPath: $0) }
-  }
-
-  /// Runs `program` with `arguments`, writing `input` to its stdin, and returns its stdout. Throws with its stderr when
-  /// it fails or is not found.
-  @discardableResult
-  static func run(_ program: String, _ arguments: [String], input: Data? = nil) throws -> Data {
-    let command = ([program] + arguments).joined(separator: " ")
-    guard let path = which(program) else {
-      throw Failure(command: command, status: 127, output: "\(program) not found in \(paths.joined(separator: ":"))")
-    }
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: path)
-    process.arguments = arguments
-    var environment = ProcessInfo.processInfo.environment
-    environment["PATH"] = paths.joined(separator: ":")
-    process.environment = environment
-    let stdout = Pipe()
-    let stderr = Pipe()
-    let stdin = Pipe()
-    process.standardOutput = stdout
-    process.standardError = stderr
-    process.standardInput = input == nil ? FileHandle.nullDevice : stdin
-    try process.run()
-    if let input {
-      stdin.fileHandleForWriting.write(input)
-      try? stdin.fileHandleForWriting.close()
-    }
-    // Read both pipes while it runs, so a full pipe never blocks it.
-    var errors = Data()
-    let group = DispatchGroup()
-    group.enter()
-    DispatchQueue.global().async {
-      errors = stderr.fileHandleForReading.readDataToEndOfFile()
-      group.leave()
-    }
-    let output = stdout.fileHandleForReading.readDataToEndOfFile()
-    group.wait()
-    process.waitUntilExit()
-    if process.terminationStatus != 0 {
-      let message = String(decoding: errors.isEmpty ? output : errors, as: UTF8.self)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-      throw Failure(command: command, status: process.terminationStatus, output: message)
-    }
-    return output
-  }
-
-  /// Runs `program` with `arguments` in `directory`, sharing this process's stdin, stdout and stderr, and returns its
-  /// exit status. Throws when it is not found.
-  static func runAttached(_ program: String, _ arguments: [String], in directory: String) throws -> Int32 {
-    guard let path = which(program) else {
-      throw Failure(
-        command: ([program] + arguments).joined(separator: " "), status: 127,
-        output: "\(program) not found in \(paths.joined(separator: ":"))")
-    }
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: path)
-    process.arguments = arguments
-    process.currentDirectoryURL = URL(fileURLWithPath: directory)
-    var environment = ProcessInfo.processInfo.environment
-    environment["PATH"] = paths.joined(separator: ":")
-    process.environment = environment
-    try process.run()
-    process.waitUntilExit()
-    return process.terminationStatus
-  }
-
+extension Shell {
   /// Starts `program` with `arguments` without waiting for it, e.g. for a program that never exits, calling `onLine`
   /// on the main queue with every line it prints, and `onExit` with its exit status and stderr. Throws when it is not
   /// found or does not start.
@@ -135,16 +46,6 @@ enum Shell {
     }
     try process.run()
     return process
-  }
-
-  /// Runs `program` like `run` and decodes its JSON output.
-  static func runJSON<T: Decodable>(_ type: T.Type, _ program: String, _ arguments: [String]) throws -> T {
-    return try JSONDecoder().decode(type, from: run(program, arguments))
-  }
-
-  /// Returns whether `program` is found in `paths`.
-  static func has(_ program: String) -> Bool {
-    return which(program) != nil
   }
 }
 

@@ -31,8 +31,8 @@ struct ModuleContext {
 /// Settings of the modules: `~/.config/nailgun/nailgun.yaml`, public, and `~/.private/nailgun.yaml`, kept out of the
 /// repository, whose top level keys win. Both are read again when they change.
 final class Settings {
-  static let publicPath = Paths.expand("~/.config/nailgun/nailgun.yaml")
-  static let privatePath = Paths.expand("~/.private/nailgun.yaml")
+  static let publicPath = YAMLSettings.publicPath
+  static let privatePath = YAMLSettings.privatePath
 
   /// Written to `privatePath` when it does not exist.
   static let privateTemplate = """
@@ -94,25 +94,9 @@ final class Settings {
   }
 
   private func reload() {
-    var merged: [String: Node] = [:]
-    for path in [Self.publicPath, Self.privatePath] {
-      guard let content = try? String(contentsOfFile: path, encoding: .utf8) else {
-        continue
-      }
-      do {
-        guard let mapping = try Yams.compose(yaml: content)?.mapping else {
-          continue
-        }
-        for (key, value) in mapping {
-          if let key = key.string {
-            merged[key] = value
-          }
-        }
-      } catch {
-        Output.log("Could not read \(path): \(error)", level: "error", logger: "settings")
-      }
+    values = YAMLSettings.merged(paths: [Self.publicPath, Self.privatePath]) { path, error in
+      Output.log("Could not read \(path): \(error)", level: "error", logger: "settings")
     }
-    values = merged
   }
 }
 
