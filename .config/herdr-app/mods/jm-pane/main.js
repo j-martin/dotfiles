@@ -60,6 +60,8 @@ function publishSummaries() {
 // While the shown tab is zoomed over hidden panes, the layout's pane frame turns red and thick.
 // The normal look is kept in shared.json so it survives a restart mid-zoom.
 const FRAME = "jm-pane.frame";
+// The text size of the whole header: the program, its summary and every pill.
+const TEXT_SIZE = 14;
 const ZOOM_WIDTH = 2;
 const ZOOM_ALPHA = "80";
 
@@ -287,7 +289,7 @@ export default class Pane extends View {
       .flex_none()
       .px(6)
       .h(18)
-      .text_size(11)
+      .text_size(TEXT_SIZE)
       .flex()
       .items_center()
       .rounded(5)
@@ -313,7 +315,7 @@ export default class Pane extends View {
    * @param {string} tooltip
    */
   warning(color, text, tooltip) {
-    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(18).text_size(11).flex().items_center().rounded(5)
+    return div().id(`ph-warn-${props()?.pane}-${tooltip}`).flex_none().px(6).h(18).text_size(TEXT_SIZE).flex().items_center().rounded(5)
       .bg(color + "26").font_semibold().text_color(color).tooltip(tooltip).child(text);
   }
 
@@ -352,7 +354,7 @@ export default class Pane extends View {
       .bg(urgent + "26")
       .border_1()
       .border_color(urgent + "66")
-      .text_size(10.5)
+      .text_size(TEXT_SIZE)
       .font_semibold()
       .text_color(urgent)
       .cursor_pointer()
@@ -377,7 +379,7 @@ export default class Pane extends View {
     if (!name) return null;
     const color = remote ? t.accent : t.dim;
     return div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(color + "1f")
-      .text_size(10.5).font_semibold().text_color(color).child(name);
+      .text_size(TEXT_SIZE).font_semibold().text_color(color).child(name);
   }
 
   /**
@@ -415,7 +417,7 @@ export default class Pane extends View {
       .gap(4)
       .px(6)
       .h(18)
-      .text_size(12)
+      .text_size(TEXT_SIZE)
       .items_center()
       .rounded(5)
       .bg(t.foreground + "14")
@@ -448,7 +450,7 @@ export default class Pane extends View {
       .gap(4)
       .px(6)
       .h(18)
-      .text_size(12)
+      .text_size(TEXT_SIZE)
       .items_center()
       .rounded(5)
       .bg(t.accent + "26")
@@ -491,7 +493,7 @@ export default class Pane extends View {
       .when(bottom, el => el.border_t(1))
       .when(!bottom, el => el.border_b(1))
       .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
-      .text_size(14)
+      .text_size(TEXT_SIZE)
       .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
       .on_click(() => run("pane.focus", { pane }))
       .child(div().flex_none().text_color(p.focused ? t.accent : t.dim).font_semibold().child(`⌥${this.number(pane)}`))
@@ -507,7 +509,7 @@ export default class Pane extends View {
       .child(div().flex_1())
       .when(zoomed, el => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", el => el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)))
-      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(10.5).font_semibold().text_color(t.blocked).child("Needs you")))
+      .when(st === "blocked", el => el.child(div().flex_none().px(6).h(18).flex().items_center().rounded(5).bg(t.blocked + "26").text_size(TEXT_SIZE).font_semibold().text_color(t.blocked).child("Needs you")))
       .when(st === "done", el => el.child(div().size(7).flex_none().rounded(4).bg(t.done)))
       .when(this.hovered, el => el
         .child(this.button(t, `ph-r-${pane}`, "split-right", () => split(pane, "right")))
