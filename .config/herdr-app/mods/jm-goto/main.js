@@ -1,13 +1,14 @@
 // @ts-check
-// cmd-p (mod.open:jm-goto): every space, tab and pane, to go to one. Panes show their agent and
-// session title, or their executable, title (a shell: its last command) and folder. Type to
-// filter (every word, in the row or its space and tab), ↑/↓ (or ctrl-n/p) and Enter to go, Esc
-// to leave.
+// cmd-p (mod.open:jm-goto): every space, tab and pane, to go to one. cmd-o without a selection
+// (jm-open-file) opens it with `active`: only the panes running something else than a shell.
+// Panes show their agent and session title, or their executable, title (a shell: its last
+// command) and folder. Type to filter (every word, in the row or its space and tab), ↑/↓ (or
+// ctrl-n/p) and Enter to go, Esc to leave.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { closeOverlay, home, panes, props, run, spaces, terminals, theme } from "herdr";
-import { buildRows, filterRows } from "./goto.js";
+import { activeRows, buildRows, filterRows } from "./goto.js";
 
 /** @typedef {import("./goto.js").Row} Row */
 
@@ -39,7 +40,7 @@ export default class Goto extends View {
     /** @type {string | null} */
     this.selected = null;
     this.scroll = ScrollHandle.new();
-    this.input = InputState.new({ placeholder: "Go to a space, tab or pane…" });
+    this.input = InputState.new({ placeholder: props()?.active ? "Go to a pane running something else than a shell…" : "Go to a space, tab or pane…" });
     this.input.on("change", (_e, cx) => {
       this.filter = this.input.value();
       const shown = this.rows();
@@ -64,7 +65,8 @@ export default class Goto extends View {
    * @returns {Row[]}
    */
   rows() {
-    return filterRows(buildRows(spaces(), panes(), home(), terminals()), this.filter);
+    const all = buildRows(spaces(), panes(), home(), terminals());
+    return filterRows(props()?.active ? activeRows(all) : all, this.filter);
   }
 
   /**
