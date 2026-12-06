@@ -165,11 +165,11 @@ __home_todo_task() {
 }
 
 # Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type then the task:
-# picks the type of `types.yaml` with fzf (or a new one, added there), then asks the task (with `gum input` when
-# installed) unless given as arguments, writes it, then prints it and its path, to open it from the terminal. The task
-# is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the user. It is not committed:
-# `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `dat` (`_home_todo_agent`) starts
-# the dotfiles agent on the tasks.
+# asks the task (with `gum input` when installed) unless given as arguments, then picks the type of `types.yaml` with
+# fzf, the task shown above it (or a new one, added there), writes it, then prints it and its path, to open it from
+# the terminal. The task is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the user. It is
+# not committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `hta`
+# (`_home_todo_agent`) starts the dotfiles agent on the tasks.
 _home_todo_add() {
   __home_todo_add false "$@"
 }
@@ -185,7 +185,15 @@ __home_todo_add() {
   shift
   local task="$*"
   local type file slug
-  type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ')"
+  if [[ -z "${task}" ]]; then
+    task="$(__home_prompt 'Task: ' 'what to do')"
+  fi
+  if [[ -z "${task}" ]]; then
+    _error 'No task given'
+    return 1
+  fi
+  type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ' --header "${task}" \
+    --header-first)"
   if [[ -z "${type}" ]]; then
     _error 'No type picked'
     return 1
@@ -197,13 +205,6 @@ __home_todo_add() {
       return 1
     fi
     T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_DIR}/types.yaml" || return 1
-  fi
-  if [[ -z "${task}" ]]; then
-    task="$(__home_prompt 'Task: ' "${type}")"
-  fi
-  if [[ -z "${task}" ]]; then
-    _error 'No task given'
-    return 1
   fi
   slug="$(__home_todo_slug "${task}")"
   file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
