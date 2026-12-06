@@ -26,37 +26,30 @@ public struct SpaceMachines: Sendable {
   /// Seconds a listing gets before its machine counts as unreachable.
   public static let listTimeout = 20
 
-  struct Listing: Decodable {
-    struct Machine: Decodable {
-      var name: String
-      var state: String?
-    }
+  private let machines: @Sendable () throws -> [HcSocket.Machine]
+  private let exec: @Sendable (String, [String], Int) throws -> Data
 
-    var machines: [Machine]
+  /// Returns the machines helper: `machines` lists the machines added to Herdr core, `exec` runs a program on one with
+  /// a timeout in seconds, both through Herdr core's socket by default.
+  public init(
+    machines: @escaping @Sendable () throws -> [HcSocket.Machine] = {
+      HcSocket.isAvailable ? try HcSocket.machines() : []
+    },
+    exec: @escaping @Sendable (String, [String], Int) throws -> Data = { try HcSocket.exec(on: $0, $1, timeout: $2) }
+  ) {
+    self.machines = machines
+    self.exec = exec
   }
 
-  private let hc: @Sendable ([String]) throws -> Data
-
-  /// Returns the machines helper, `hc` running `hc` with its arguments.
-  public init(hc: @escaping @Sendable ([String]) throws -> Data = { try Shell.run("hc", $0) }) {
-    self.hc = hc
-  }
-
-  /// Returns the names of the machines connected now; none without `hc`.
+  /// Returns the names of the machines connected now; none without Herdr core.
   public func connected() -> [String] {
-    guard let data = try? hc(["machine", "ls", "--json"]),
-      let listing = try? JSONDecoder().decode(Listing.self, from: data)
-    else {
-      return []
-    }
-    return listing.machines.filter { $0.state == "connected" }.map(\.name)
+    return ((try? machines()) ?? []).filter { $0.state == "connected" }.map(\.name)
   }
 
   /// Runs `space <arguments>` on `machine`, returning what it printed.
   @discardableResult
   public func run(on machine: String, _ arguments: [String], timeout: Int) throws -> Data {
-    return try hc(
-      ["exec", "--on", machine, "--timeout", String(timeout), "--", "sh", "-c", Self.spaceScript, "space"] + arguments)
+    return try exec(machine, ["sh", "-c", Self.spaceScript, "space"] + arguments, timeout)
   }
 
   /// Returns the spaces of `machine`.

@@ -23,42 +23,79 @@ public struct HerdrNotification: Codable, Equatable, Sendable {
   }
 }
 
-/// Turns the `hc events --json` lines into notifications: the terminals turning `blocked` or `done`.
+/// Turns the lines of Herdr core's `events.subscribe` (what `hc events --json` prints) into notifications: the
+/// terminals turning `blocked` or `done`. The first line is a snapshot of every terminal, the next ones an `event` each,
+/// e.g. a `status` change.
 public struct HerdrNotifications: Sendable {
   /// The statuses logged.
   public static let logged: Set<String> = ["blocked", "done"]
 
-  /// Last status of each terminal by address, empty for none; a terminal seen the first time is only remembered.
-  private var statuses: [String: String] = [:]
+  /// What is known of a terminal from the snapshot and the events since.
+  private struct Known: Sendable {
+    var status: String?
+    var title: String?
+    var folder: String?
+  }
+
+  /// The terminals by address; a terminal seen the first time is only remembered.
+  private var known: [String: Known] = [:]
 
   public init() {}
 
-  /// Returns the notifications of an `hc events --json` line, remembering the statuses it reports.
+  /// Returns the notifications of an event line, remembering what it reports of the terminals.
   public mutating func notifications(line: String, now: Date = Date()) -> [HerdrNotification] {
-    guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-      let terminals = object["terminals"] as? [[String: Any]]
+    guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
+      return []
+    }
+    let snapshot = object["terminals"] as? [[String: Any]] ?? (object["result"] as? [String: Any])?["terminals"]
+    if let terminals = snapshot as? [[String: Any]] {
+      return terminals.compactMap { terminal in
+        (terminal["address"] as? String).flatMap { update($0, with: terminal, now: now) }
+      }
+    }
+    guard object["method"] as? String == "event", let params = object["params"] as? [String: Any],
+      let address = params["terminal"] as? String, let data = params["data"] as? [String: Any]
     else {
       return []
     }
-    var found: [HerdrNotification] = []
-    for terminal in terminals {
-      guard let address = terminal["address"] as? String else {
-        continue
-      }
-      let status = terminal["status"] as? String ?? ""
-      let previous = statuses[address]
-      statuses[address] = status
-      guard let previous, previous != status, Self.logged.contains(status) else {
-        continue
-      }
-      let milliseconds = terminal["status_ms"] as? Double
-      let title = [terminal["title"], terminal["name"]].compactMap { $0 as? String }.first { !$0.isEmpty }
-      found.append(
-        HerdrNotification(
-          date: milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) } ?? now, status: status,
-          terminal: address, title: title ?? address, folder: terminal["cwd"] as? String ?? ""))
+    return update(address, with: data, now: now).map { [$0] } ?? []
+  }
+
+  /// Remembers what `fields` say of the terminal at `address`, returning its notification when its status turned
+  /// `blocked` or `done`.
+  private mutating func update(_ address: String, with fields: [String: Any], now: Date) -> HerdrNotification? {
+    let seen = known[address]
+    var terminal = seen ?? Known()
+    if let title = [fields["title"], fields["name"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }) {
+      terminal.title = title
     }
-    return found
+    if let folder = fields["cwd"] as? String {
+      terminal.folder = folder
+    }
+    guard fields.keys.contains("status") else {
+      known[address] = terminal
+      return nil
+    }
+    let status = Self.status(fields["status"])
+    let previous = terminal.status
+    terminal.status = status
+    known[address] = terminal
+    guard seen != nil, previous != status, Self.logged.contains(status) else {
+      return nil
+    }
+    let milliseconds = fields["status_ms"] as? Double
+    return HerdrNotification(
+      date: milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) } ?? now, status: status, terminal: address,
+      title: terminal.title ?? address, folder: terminal.folder ?? "")
+  }
+
+  /// Returns the word of a status: its `state` when it is the record the program reported, e.g.
+  /// `{"app": "claude-code", "state": "done"}`, the status itself when a word, empty for none.
+  private static func status(_ value: Any?) -> String {
+    if let record = value as? [String: Any] {
+      return record["state"] as? String ?? ""
+    }
+    return value as? String ?? ""
   }
 
   /// Returns the JSON line of `notification` for the log file.

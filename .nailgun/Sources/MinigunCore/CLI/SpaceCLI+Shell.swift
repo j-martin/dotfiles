@@ -15,7 +15,7 @@ extension SpaceCLI {
     }
     let folder = arguments.positionals.dropFirst().first.map(Paths.expand) ?? space.start
     print(folder)
-    if Shell.which("herdr-app") != nil {
+    if HerdrSocket.isAvailable {
       let herdr = LiveHerdr()
       let window = try herdr.layout()
       if let shown = window.space(of: space, labeled: []) {
@@ -34,7 +34,7 @@ extension SpaceCLI {
     guard let name = arguments.positionals.first else {
       throw SpaceStore.Failure(description: "space close needs a space")
     }
-    guard Shell.which("herdr-app") != nil else {
+    guard HerdrSocket.isAvailable else {
       return 0
     }
     let store = SpaceStore(root: settings.root)
@@ -51,13 +51,13 @@ extension SpaceCLI {
   /// when no single space holds it.
   static func label(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
     guard let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !terminal.isEmpty,
-      Shell.which("hc") != nil,
+      HcSocket.isAvailable,
       let space = SpaceStore(root: settings.root).holding(folder(arguments))
     else {
       return 0
     }
     do {
-      try Shell.run("hc", ["label", terminal, "jm.space=\(space.path)"])
+      try HcSocket.label(terminal, ["jm.space": space.path])
     } catch {
       printError("Could not label \(terminal) with its space: \(error)")
     }

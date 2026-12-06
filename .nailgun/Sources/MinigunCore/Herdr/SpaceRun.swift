@@ -127,12 +127,12 @@ extension LiveHerdr {
       command = "space.new"
       arguments["name"] = space.displayName
     }
-    let reply = try Shell.run("herdr-app", ["do", command, Self.json(arguments)])
+    let reply = try HerdrSocket.run(command, arguments: arguments)
     if let decoded = try? JSONSerialization.jsonObject(with: reply) as? [String: Any],
       let terminal = decoded["terminal"] as? String
     {
       do {
-        try Shell.run("hc", ["label", terminal, "jm.space=\(space.path)"])
+        try HcSocket.label(terminal, ["jm.space": space.path])
       } catch {
         FileHandle.standardError.write(Data("Could not label \(terminal) with its space: \(error)\n".utf8))
       }
@@ -142,12 +142,12 @@ extension LiveHerdr {
 
   /// Selects the Herdr space `id`.
   public func select(_ id: String) throws {
-    try Shell.run("herdr-app", ["do", "space.select", Self.json(["id": id])])
+    try HerdrSocket.run("space.select", arguments: ["id": id])
   }
 
   /// Closes the Herdr space `id`, its terminals with it, without asking.
   public func close(_ id: String) throws {
-    try Shell.run("herdr-app", ["do", "space.close", Self.json(["id": id, "confirmed": true])])
+    try HerdrSocket.run("space.close", arguments: ["id": id, "confirmed": true])
   }
 
   /// Splits a `shell` pane below the pane of `terminal`, then focuses that pane back.
@@ -155,11 +155,7 @@ extension LiveHerdr {
     guard let pane = try layout().pane(of: terminal) else {
       throw SpaceStore.Failure(description: "No Herdr pane for the terminal \(terminal)")
     }
-    try Shell.run("herdr-app", ["do", "pane.split", Self.json(["direction": "down", "pane": pane, "argv": [shell]])])
-    try Shell.run("herdr-app", ["do", "pane.focus", Self.json(["pane": pane])])
-  }
-
-  private static func json(_ object: [String: Any]) throws -> String {
-    return String(decoding: try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), as: UTF8.self)
+    try HerdrSocket.run("pane.split", arguments: ["direction": "down", "pane": pane, "argv": [shell]])
+    try HerdrSocket.run("pane.focus", arguments: ["pane": pane])
   }
 }

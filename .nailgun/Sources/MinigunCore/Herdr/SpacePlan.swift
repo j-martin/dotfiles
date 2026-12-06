@@ -203,46 +203,25 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
   }
 }
 
-/// Reads the Herdr window and its terminals through `herdr-app ls` and `hc ls`.
+/// Reads the Herdr window and its terminals through the Herdr app's and Herdr core's sockets.
 public struct LiveHerdr {
   public init() {}
 
-  struct Listing: Decodable {
-    struct Terminal: Decodable {
-      var address: String
-      var cwd: String?
-    }
-
-    var terminals: [Terminal]
-  }
-
   /// Returns the layout of the Herdr window.
   public func layout() throws -> HerdrWindow {
-    return try JSONDecoder().decode(HerdrWindow.self, from: Shell.run("herdr-app", ["ls"]))
+    return try JSONDecoder().decode(HerdrWindow.self, from: HerdrSocket.layout())
   }
 
   /// Returns the terminals' folders, and the `jm.space` label of those carrying one of the `spaces`' paths.
   public func facts(spaces: [String]) throws -> HerdrTerminalFacts {
-    let all = try JSONDecoder().decode(Listing.self, from: Shell.run("hc", ["ls", "--json"])).terminals
+    let wanted = Set(spaces)
     var facts = HerdrTerminalFacts()
-    for terminal in all {
-      facts.cwds[terminal.address] = terminal.cwd
-    }
-    let labels = Concurrent.Locked([String: String]())
-    Concurrent.perform(spaces.count) { index in
-      let path = spaces[index]
-      guard let data = try? Shell.run("hc", ["ls", "--json", "--label", "jm.space=\(path)"]),
-        let listing = try? JSONDecoder().decode(Listing.self, from: data)
-      else {
-        return
-      }
-      labels.withLock { found in
-        for terminal in listing.terminals {
-          found[terminal.address] = path
-        }
+    for terminal in try HcSocket.terminals() {
+      facts.cwds[terminal.address] = terminal.details.cwd
+      if let label = terminal.details.labels?["jm.space"], wanted.contains(label) {
+        facts.labels[terminal.address] = label
       }
     }
-    facts.labels = labels.withLock { $0 }
     return facts
   }
 }

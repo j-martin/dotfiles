@@ -486,7 +486,7 @@ final class SpacesModule: Module {
         let output = herdr.doCommand("space.new", arguments: ["name": name, "folder": path, "machine": machine])
         let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         if let terminal = decoded?["terminal"] as? String {
-          _ = try? Shell.run("hc", ["label", terminal, "jm.space=\(path)"])
+          _ = try? HcSocket.label(terminal, ["jm.space": path])
         } else {
           context.log("Herdr did not open \(machine):\(path): \(output ?? "")", level: "error", logger: Self.name)
         }

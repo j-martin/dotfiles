@@ -89,64 +89,33 @@ public struct SpaceOrphanRemoval {
     self.report = report
   }
 
-  struct Listing: Decodable {
-    struct Terminal: Decodable {
-      var address: String
-      var state: String?
-      var status: String?
-      var cwd: String?
-      var labels: [String: String]?
-    }
-
-    var terminals: [Terminal]
-  }
-
-  /// What `hc get` tells of a terminal: `hc ls` leaves its labels out.
-  struct Details: Decodable {
-    var labels: [String: String]?
-  }
-
   /// Closes the Herdr spaces and removes the finished terminals of deleted spaces, then unregisters their worktrees.
   public func remove(spaces: [Space]) {
     let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
     removeWorktrees(exists: exists)
     report("Looking for the Herdr spaces and terminals of gone spaces…")
-    guard Shell.which("hc") != nil,
-      let data = try? Shell.run("hc", ["ls", "--all", "--json"]),
-      let listing = try? JSONDecoder().decode(Listing.self, from: data)
-    else {
+    guard HcSocket.isAvailable, let listed = try? HcSocket.terminals(all: true) else {
       return
     }
-    let finished = listing.terminals.filter { $0.state == "finished" }.map(\.address)
-    let labels = Concurrent.Locked([String: String]())
-    Concurrent.perform(finished.count) { index in
-      guard let data = try? Shell.run("hc", ["get", finished[index], "--json"]),
-        let label = (try? JSONDecoder().decode(Details.self, from: data))?.labels?["jm.space"]
-      else {
-        return
-      }
-      labels.withLock { $0[finished[index]] = label }
-    }
-    let found = labels.withLock { $0 }
-    let terminals = listing.terminals.map {
+    let terminals = listed.map {
       SpaceOrphans.Terminal(
-        address: $0.address, finished: $0.state == "finished", busy: ["working", "blocked"].contains($0.status ?? ""),
-        cwd: $0.cwd ?? "", label: found[$0.address] ?? $0.labels?["jm.space"] ?? "")
+        address: $0.address, finished: $0.state == "finished",
+        busy: ["working", "blocked"].contains($0.status?.state ?? ""), cwd: $0.details.cwd ?? "",
+        label: $0.details.labels?["jm.space"] ?? "")
     }
     let window =
-      Shell.which("herdr-app") == nil ? HerdrWindow(spaces: []) : (try? LiveHerdr().layout()) ?? HerdrWindow(spaces: [])
+      HerdrSocket.isAvailable ? (try? LiveHerdr().layout()) ?? HerdrWindow(spaces: []) : HerdrWindow(spaces: [])
     let orphans = SpaceOrphans.find(root: root, spaces: spaces, window: window, terminals: terminals, exists: exists)
     for id in orphans.herdrSpaces {
       let name = window.spaces.first { $0.id == id }?.name ?? id
-      let data = (try? JSONSerialization.data(withJSONObject: ["id": id, "confirmed": true])) ?? Data()
-      if (try? Shell.run("herdr-app", ["do", "space.close", String(decoding: data, as: UTF8.self)])) != nil {
+      if (try? HerdrSocket.run("space.close", arguments: ["id": id, "confirmed": true])) != nil {
         report("Closed the Herdr space \(name), its space is gone")
       }
     }
     let removed = Concurrent.Locked(0)
     let addresses = orphans.terminals
     Concurrent.perform(addresses.count) { index in
-      if (try? Shell.run("hc", ["rm", addresses[index]])) != nil {
+      if (try? HcSocket.remove(addresses[index])) != nil {
         removed.withLock { $0 += 1 }
       }
     }
