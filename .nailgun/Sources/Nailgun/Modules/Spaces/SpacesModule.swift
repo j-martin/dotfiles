@@ -21,10 +21,13 @@ final class SpacesModule: Module {
   static let name = "spaces"
   static let syncInterval: TimeInterval = 30 * 60
   static let pruneInterval: TimeInterval = 24 * 60 * 60
+  static let renameCheckInterval: TimeInterval = 60
 
   private let context: ModuleContext
   private let queue = DispatchQueue(label: "nailgun.spaces")
   private var upkeepTimer: Timer?
+  private var renameTimer: Timer?
+  private var renames = HerdrRenames()
   private var prunedAt = Date.distantPast
   private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
 
@@ -49,6 +52,31 @@ final class SpacesModule: Module {
     }
     upkeepTimer = Timer.scheduledTimer(withTimeInterval: Self.syncInterval, repeats: true) { [weak self] _ in
       self?.upkeep()
+    }
+    renameTimer = Timer.scheduledTimer(withTimeInterval: Self.renameCheckInterval, repeats: true) { [weak self] _ in
+      self?.followHerdrRenames()
+    }
+    followHerdrRenames()
+  }
+
+  /// Writes the new name of a Herdr space renamed in Herdr to its space's `space.yaml` `name`.
+  private func followHerdrRenames() {
+    queue.async { [self] in
+      guard let layout = herdr.layout() else {
+        return
+      }
+      let store = Self.store()
+      let renamed = renames.renamed(in: layout) { folder in
+        FileManager.default.fileExists(atPath: folder + "/" + Space.configFile) ? store.load(folder) : nil
+      }
+      for (space, name) in renamed {
+        do {
+          try store.rename(space, to: name)
+          context.log("Renamed \(space.folder) to \(name), as in Herdr", logger: Self.name)
+        } catch {
+          context.log("Could not rename \(space.folder): \(error)", level: "error", logger: Self.name)
+        }
+      }
     }
   }
 
