@@ -61,6 +61,12 @@ final class Dialog: NSObject, NSWindowDelegate {
     panel.setContentSize(panel.contentView?.fittingSize ?? NSSize(width: 520, height: 160))
     panel.center()
     panel.makeKeyAndOrderFront(nil)
+    let buttons = panel.contentView.map(Self.buttons(in:)) ?? []
+    panel.makeFirstResponder(buttons.first { $0.tag == request.defaultButton })
+  }
+
+  private static func buttons(in view: NSView) -> [NSButton] {
+    return view.subviews.flatMap { ($0 as? NSButton).map { [$0] } ?? buttons(in: $0) }
   }
 
   private func content(of request: DialogRequest) -> NSView {
