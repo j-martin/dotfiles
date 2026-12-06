@@ -148,31 +148,34 @@ public struct SpaceActions {
     let basenames = names.map { ($0 as NSString).lastPathComponent }
     let clashing = Set(basenames.filter { name in basenames.filter { $0 == name }.count > 1 })
     var failures: [String] = []
+    var planned: [(repo: String, folder: String, branch: String)] = []
+    var branches: [String: Set<String>] = [:]
     for request in repos {
       let basename = (request.repo.name as NSString).lastPathComponent
       let orgPrefix = clashing.contains(basename)
-      do {
-        switch request.kind {
-        case .symlink:
-          let folder = WorktreeName.symlink(repo: request.repo.name, orgPrefix: orgPrefix, taken: taken)
+      switch request.kind {
+      case .symlink:
+        let folder = WorktreeName.symlink(repo: request.repo.name, orgPrefix: orgPrefix, taken: taken)
+        do {
           try FileManager.default.createSymbolicLink(
             atPath: space.path + "/" + folder, withDestinationPath: request.repo.path)
           taken.insert(folder)
           report("Linked \(folder) -> \(Paths.abbreviate(request.repo.path))")
-        case .worktree:
-          let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-          let branch = SpaceGit.freeBranch(
-            branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path)
-          let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
-          report("Adding \(folder) on \(branch)…")
-          try SpaceGit.addWorktree(repo: request.repo.path, path: space.path + "/" + folder, branch: branch)
-          taken.insert(folder)
-          report("Added \(folder) on \(branch)")
+        } catch {
+          failures.append("\(request.repo.name): \(error)")
         }
-      } catch {
-        failures.append("\(request.repo.name): \(error)")
+      case .worktree:
+        let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
+        let branch = SpaceGit.freeBranch(
+          branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
+          taken: branches[request.repo.path] ?? [])
+        let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+        taken.insert(folder)
+        branches[request.repo.path, default: []].insert(branch)
+        planned.append((request.repo.path, folder, branch))
       }
     }
+    failures += addWorktrees(planned, in: space)
     report("Updating \(space.folder)…")
     let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
     let branchTickets = worktrees.compactMap { choices[$0.repo.name]?.ticket }
@@ -181,6 +184,35 @@ public struct SpaceActions {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
     }
     return synced
+  }
+
+  /// Adds the `planned` worktrees to `space`, those of different repos at once, and returns the failures.
+  private func addWorktrees(_ planned: [(repo: String, folder: String, branch: String)], in space: Space) -> [String] {
+    var order: [String] = []
+    var byRepo: [String: [(folder: String, branch: String)]] = [:]
+    for item in planned {
+      if byRepo[item.repo] == nil {
+        order.append(item.repo)
+      }
+      byRepo[item.repo, default: []].append((item.folder, item.branch))
+    }
+    if !planned.isEmpty {
+      report("Adding \(planned.map(\.folder).joined(separator: ", "))…")
+    }
+    let groups = Concurrent.Shared((order: order, byRepo: byRepo, report: report))
+    let failures = Concurrent.Locked([String]())
+    Concurrent.perform(order.count) { index in
+      let repo = groups.value.order[index]
+      for (folder, branch) in groups.value.byRepo[repo] ?? [] {
+        do {
+          try SpaceGit.addWorktree(repo: repo, path: space.path + "/" + folder, branch: branch)
+          groups.value.report("Added \(folder) on \(branch)")
+        } catch {
+          failures.withLock { $0.append("\(repo.split(separator: "/").suffix(2).joined(separator: "/")): \(error)") }
+        }
+      }
+    }
+    return failures.withLock { $0 }
   }
 
   /// Adds the context `reference` (a URL, or a folder relative to `base`) to `space`'s `contexts`, with `note` when

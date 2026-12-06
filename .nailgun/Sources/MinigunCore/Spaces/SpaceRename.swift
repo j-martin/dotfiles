@@ -72,8 +72,9 @@ public struct SpaceRename {
     let moved = try actions.store.rename(actions.store.load(target), to: name)
     let renamed = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
       moved, store: actions.store)
-    for terminal in inside {
-      move.follow(terminal, from: space, to: renamed, moved: [(space.path, target)])
+    let following = Concurrent.Shared(move)
+    Concurrent.perform(inside.count) { index in
+      following.value.follow(inside[index], from: space, to: renamed, moved: [(space.path, target)])
     }
     renameHerdrSpace(herdr, to: renamed.displayName)
     actions.report("Renamed \(space.folder) to \(renamed.folder)")
@@ -88,17 +89,22 @@ public struct SpaceRename {
   /// Renames every dated space after its suggestion, so its `name` and Herdr space follow its folder, reporting those
   /// that fail. Returns whether all were renamed.
   public func renameAll() -> Bool {
-    var renamedAll = true
-    for space in actions.store.list() where SpaceName.date(of: space.folder) != nil {
-      do {
-        renamedAll = try rename(space, to: Self.suggestion(for: space)) != nil && renamedAll
-      } catch {
-        renamedAll = false
-        actions.report("Could not rename \(space.folder): \(error)")
-      }
-    }
-    return renamedAll
+    let spaces = actions.store.list().filter { SpaceName.date(of: $0.folder) != nil }
+    let renaming = Concurrent.Shared(self)
+    let renamed =
+      (try? Concurrent.map(spaces, workers: Self.workers) { space -> Bool in
+        do {
+          return try renaming.value.rename(space, to: Self.suggestion(for: space)) != nil
+        } catch {
+          renaming.value.actions.report("Could not rename \(space.folder): \(error)")
+          return false
+        }
+      }) ?? []
+    return !renamed.contains(false)
   }
+
+  /// Spaces `renameAll` renames at once.
+  static let workers = 4
 
   private func renameHerdrSpace(_ id: String?, to name: String) {
     guard let id else {

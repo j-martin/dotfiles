@@ -65,8 +65,9 @@ public struct SpaceMove {
       rekeySessions(from: from, to: to)
       actions.report("Moved \(repo.path) to \(target.folder)" + (name == repo.path ? "" : " as \(name)"))
     }
-    for terminal in inside {
-      follow(terminal, from: source, to: target, moved: moved)
+    let move = Concurrent.Shared((self, moved))
+    Concurrent.perform(inside.count) { index in
+      move.value.0.follow(inside[index], from: source, to: target, moved: move.value.1)
     }
     let sync = SpaceSync(settings: actions.settings, report: actions.report)
     try sync.syncLocal(source, store: actions.store)

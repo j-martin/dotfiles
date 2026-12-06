@@ -122,9 +122,10 @@ extension Tracker {
   }
 }
 
-/// The trackers by name, made on first use.
-public final class Trackers {
+/// The trackers by name, made on first use, from any thread.
+public final class Trackers: @unchecked Sendable {
   private let make: (String) throws -> Tracker
+  private let lock = NSLock()
   private var made: [String: Tracker] = [:]
   public let defaultName: String
 
@@ -150,6 +151,8 @@ public final class Trackers {
   /// Returns the tracker named `name`, the default one when nil or empty.
   public func tracker(_ name: String?) throws -> Tracker {
     let resolved = (name?.isEmpty ?? true) ? defaultName : name!
+    lock.lock()
+    defer { lock.unlock() }
     if let tracker = made[resolved] {
       return tracker
     }
@@ -160,10 +163,10 @@ public final class Trackers {
 }
 
 /// Jira as a `Tracker`.
-public final class JiraTracker: Tracker {
+public final class JiraTracker: Tracker, @unchecked Sendable {
   public let name = "jira"
   let client: JiraClient
-  private var accountId: String?
+  private let accountId = Concurrent.Locked<String?>(nil)
 
   /// Returns the tracker over `client`.
   public init(client: JiraClient) {
@@ -180,11 +183,11 @@ public final class JiraTracker: Tracker {
   }
 
   private func myAccountId() throws -> String {
-    if let accountId {
-      return accountId
+    if let known = accountId.withLock({ $0 }) {
+      return known
     }
     let id = try client.myAccountId()
-    accountId = id
+    accountId.withLock { $0 = id }
     return id
   }
 

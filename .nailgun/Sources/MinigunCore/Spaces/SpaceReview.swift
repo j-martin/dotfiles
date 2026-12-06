@@ -271,8 +271,10 @@ public struct SpaceReview {
     let tickets = Self.tickets(in: text, worktree: worktree)
     try actions.record(tasks: tickets, in: space)
     try actions.addPullRequest(pr.url, state: pr.state, to: space)
-    for url in Self.relatedPullRequests(in: pr.body ?? "", of: reference) {
-      let state = (try? pullRequests.pullRequest(url: url).state) ?? "open"
+    let related = Self.relatedPullRequests(in: pr.body ?? "", of: reference)
+    let source = Concurrent.Shared(pullRequests)
+    let states = (try? Concurrent.map(related) { (try? source.value.pullRequest(url: $0).state) ?? "open" }) ?? []
+    for (url, state) in zip(related, states) {
       try actions.addPullRequest(url, state: state, to: space)
     }
     try checkOutPullRequests(of: tickets, besides: reference, owner: reference.owner, into: space)
@@ -293,33 +295,39 @@ public struct SpaceReview {
   )
     throws
   {
+    guard !tickets.isEmpty else {
+      return
+    }
+    actions.report("Looking for the other PRs of \(tickets.joined(separator: ", "))…")
+    let search = Concurrent.Shared(self)
+    let found =
+      (try? Concurrent.map(tickets) { ticket -> [String] in
+        do {
+          return try search.value.pullRequests.pullRequests(mentioning: ticket, owner: owner)
+        } catch {
+          search.value.actions.report("Could not search the PRs of \(ticket): \(error)")
+          return []
+        }
+      }) ?? []
     var seen: Set<String> = []
     var others: [String] = []
-    for ticket in tickets {
-      actions.report("Looking for the other PRs of \(ticket)…")
-      do {
-        for url in try pullRequests.pullRequests(mentioning: ticket, owner: owner) {
-          if let other = Self.reference(url), other != reference,
-            seen.insert(other.name.lowercased() + "#\(other.number)").inserted
-          {
-            others.append(url)
-          }
-        }
-      } catch {
-        actions.report("Could not search the PRs of \(ticket): \(error)")
+    for url in found.flatMap({ $0 }) {
+      if let other = Self.reference(url), other != reference,
+        seen.insert(other.name.lowercased() + "#\(other.number)").inserted
+      {
+        others.append(url)
       }
     }
     let added = Concurrent.Locked([String: (String, PullRequestInfo)]())
     let groups = Self.byRepo(others)
-    let review = Concurrent.Shared(self)
     Concurrent.perform(groups.count) { index in
       for url in groups[index] {
         do {
-          if let checkedOut = try review.value.addWorktree(of: url, into: space, ask: false) {
+          if let checkedOut = try search.value.addWorktree(of: url, into: space, ask: false) {
             added.withLock { $0[url] = checkedOut }
           }
         } catch {
-          review.value.actions.report("Could not check \(Self.label(url)) out: \(error)")
+          search.value.actions.report("Could not check \(Self.label(url)) out: \(error)")
         }
       }
     }

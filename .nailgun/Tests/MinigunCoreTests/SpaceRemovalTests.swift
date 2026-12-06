@@ -3,8 +3,9 @@ import Testing
 
 @testable import MinigunCore
 
-/// Terminals answered from memory, recording those ended, labeled and sent text.
-final class FakeTerminals: SpaceTerminals {
+/// Terminals answered from memory, recording those ended, labeled and sent text, from any thread.
+final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
+  private let lock = NSLock()
   var running: [SpaceTerminal] = []
   var ended: [String] = []
   var labels: [String: String] = [:]
@@ -18,19 +19,19 @@ final class FakeTerminals: SpaceTerminals {
   }
 
   func renameHerdrSpace(_ id: String, to name: String) throws {
-    herdrNames[id] = name
+    lock.withLock { herdrNames[id] = name }
   }
 
   func label(_ terminal: SpaceTerminal, space: Space) throws {
-    labels[terminal.address] = space.path
+    lock.withLock { labels[terminal.address] = space.path }
   }
 
   func send(_ terminal: SpaceTerminal, _ text: String) throws {
-    sent[terminal.address, default: []].append(text)
+    lock.withLock { sent[terminal.address, default: []].append(text) }
   }
 
   func restart(_ terminal: SpaceTerminal, with command: String) throws {
-    restarted[terminal.address] = command
+    lock.withLock { restarted[terminal.address] = command }
   }
 
   func terminals(of space: Space) throws -> [SpaceTerminal] {
@@ -38,7 +39,7 @@ final class FakeTerminals: SpaceTerminals {
   }
 
   func end(_ terminal: SpaceTerminal) throws {
-    ended.append(terminal.address)
+    lock.withLock { ended.append(terminal.address) }
   }
 }
 

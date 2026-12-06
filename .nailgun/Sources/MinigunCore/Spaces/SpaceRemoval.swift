@@ -210,8 +210,18 @@ public struct SpaceRemoval {
         return nil
       }
       actions.report("Ending the \(running.count) terminal(s) of \(space.folder)…")
-      for terminal in running {
-        try terminals.end(terminal)
+      let ending = Concurrent.Shared(terminals)
+      let failures = Concurrent.Locked([String]())
+      Concurrent.perform(running.count) { index in
+        do {
+          try ending.value.end(running[index])
+        } catch {
+          failures.withLock { $0.append("\(running[index].address): \(error)") }
+        }
+      }
+      let failed = failures.withLock { $0 }
+      guard failed.isEmpty else {
+        throw SpaceStore.Failure(description: "Could not end every terminal:\n" + failed.joined(separator: "\n"))
       }
     }
     for repo in space.config.repos {

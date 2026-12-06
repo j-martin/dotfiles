@@ -101,6 +101,11 @@ public struct SpaceOrphanRemoval {
     var terminals: [Terminal]
   }
 
+  /// What `hc get` tells of a terminal: `hc ls` leaves its labels out.
+  struct Details: Decodable {
+    var labels: [String: String]?
+  }
+
   /// Closes the Herdr spaces and removes the finished terminals of deleted spaces, then unregisters their worktrees.
   public func remove(spaces: [Space]) {
     let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
@@ -112,10 +117,21 @@ public struct SpaceOrphanRemoval {
     else {
       return
     }
+    let finished = listing.terminals.filter { $0.state == "finished" }.map(\.address)
+    let labels = Concurrent.Locked([String: String]())
+    Concurrent.perform(finished.count) { index in
+      guard let data = try? Shell.run("hc", ["get", finished[index], "--json"]),
+        let label = (try? JSONDecoder().decode(Details.self, from: data))?.labels?["jm.space"]
+      else {
+        return
+      }
+      labels.withLock { $0[finished[index]] = label }
+    }
+    let found = labels.withLock { $0 }
     let terminals = listing.terminals.map {
       SpaceOrphans.Terminal(
         address: $0.address, finished: $0.state == "finished", busy: ["working", "blocked"].contains($0.status ?? ""),
-        cwd: $0.cwd ?? "", label: $0.labels?["jm.space"] ?? "")
+        cwd: $0.cwd ?? "", label: found[$0.address] ?? $0.labels?["jm.space"] ?? "")
     }
     let window =
       Shell.which("herdr-app") == nil ? HerdrWindow(spaces: []) : (try? LiveHerdr().layout()) ?? HerdrWindow(spaces: [])
