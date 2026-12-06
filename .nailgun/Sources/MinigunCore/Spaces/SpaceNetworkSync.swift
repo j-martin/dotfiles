@@ -40,8 +40,8 @@ public protocol PullRequestSource {
   func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo]
   /// Returns the pull request at `url`.
   func pullRequest(url: String) throws -> PullRequestInfo
-  /// Returns the URLs of the open pull requests of `owner`'s repos mentioning `text`, e.g. a ticket.
-  func openPullRequests(mentioning text: String, owner: String) throws -> [String]
+  /// Returns the URLs of the pull requests of `owner`'s repos mentioning `text`, e.g. a ticket, whatever their state.
+  func pullRequests(mentioning text: String, owner: String) throws -> [String]
 }
 
 /// Pull requests through the GitHub REST API.
@@ -127,11 +127,11 @@ public struct GitHubPullRequests: PullRequestSource {
     }
   }
 
-  public func openPullRequests(mentioning text: String, owner: String) throws -> [String] {
+  public func pullRequests(mentioning text: String, owner: String) throws -> [String] {
     var components = URLComponents()
     components.path = "search/issues"
     components.queryItems = [
-      URLQueryItem(name: "q", value: "\"\(text)\" is:pr is:open user:\(owner)"),
+      URLQueryItem(name: "q", value: "\"\(text)\" is:pr user:\(owner)"),
       URLQueryItem(name: "per_page", value: "30"),
     ]
     guard let path = components.string, let page = try api.pages(path, maxPages: 1).first else {

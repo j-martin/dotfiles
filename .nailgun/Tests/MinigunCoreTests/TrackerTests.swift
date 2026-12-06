@@ -154,7 +154,7 @@ struct FakePullRequests: PullRequestSource {
     return pr
   }
 
-  func openPullRequests(mentioning text: String, owner: String) throws -> [String] {
+  func pullRequests(mentioning text: String, owner: String) throws -> [String] {
     return byMention[text] ?? []
   }
 }
