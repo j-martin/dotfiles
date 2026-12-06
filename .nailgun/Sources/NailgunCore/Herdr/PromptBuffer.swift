@@ -1,18 +1,24 @@
 import Foundation
 import Yams
 
-/// An agent prompts are buffered for: its `hc` terminal, the pid of its agent and the name of its terminal.
+/// A live agent prompts are buffered for: its `hc` terminal, the pid of its agent, the name of its terminal, its
+/// folder and its program.
 public struct PromptAgent: Equatable, Sendable {
   /// e.g. `t4`.
   public var address: String
   public var pid: Int?
   public var name: String?
+  public var cwd: String?
+  /// e.g. `claude-code`.
+  public var program: String?
 
   /// Returns an agent.
-  public init(address: String, pid: Int?, name: String?) {
+  public init(address: String, pid: Int?, name: String?, cwd: String? = nil, program: String? = nil) {
     self.address = address
     self.pid = pid
     self.name = name
+    self.cwd = cwd
+    self.program = program
   }
 
   /// The name its group falls back on once the pid is gone: the terminal's name, else its address.
@@ -60,23 +66,85 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
     }
   }
 
+  /// The agent of a group, as it was when its prompts were added.
+  public struct Agent: Codable, Equatable, Sendable {
+    public var pid: Int?
+    public var cwd: String
+    /// Its program, e.g. `claude-code`.
+    public var name: String
+    /// Matches the agent when its pid is gone or no longer an agent's: its terminal's name, else its address.
+    public var session: String
+
+    /// Returns an agent.
+    public init(pid: Int?, cwd: String = "", name: String = "", session: String) {
+      self.pid = pid
+      self.cwd = cwd
+      self.name = name
+      self.session = session
+    }
+
+    /// Returns the agent of a group for the live `agent`.
+    public init(_ agent: PromptAgent) {
+      self.init(pid: agent.pid, cwd: agent.cwd ?? "", name: agent.program ?? "", session: agent.sessionName)
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case pid, cwd, name, session
+    }
+
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      pid = try container.decodeIfPresent(Int.self, forKey: .pid)
+      cwd = try container.decodeIfPresent(String.self, forKey: .cwd) ?? ""
+      name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+      session = try container.decodeIfPresent(String.self, forKey: .session) ?? ""
+    }
+  }
+
   /// The prompts of one agent.
   public struct Group: Codable, Equatable, Sendable {
-    public var agentPid: Int?
-    /// Matches the agent when its pid is gone or no longer an agent's.
-    public var sessionName: String
+    public var agent: Agent
     public var prompts: [Prompt]
 
     /// Returns a group.
-    public init(agentPid: Int?, sessionName: String, prompts: [Prompt]) {
-      self.agentPid = agentPid
-      self.sessionName = sessionName
+    public init(agent: Agent, prompts: [Prompt]) {
+      self.agent = agent
       self.prompts = prompts
     }
 
     /// The prompts not sent yet, in order.
     public var unsent: [Prompt] {
       return prompts.filter { $0.sentAt.isEmpty }
+    }
+
+    /// Returns whether its agent is the live `agent`: same pid, or same session name or address.
+    public func matches(_ live: PromptAgent) -> Bool {
+      if let pid = live.pid, agent.pid == pid {
+        return true
+      }
+      return [live.sessionName, live.address].contains(agent.session)
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case agent, prompts, agentPid, sessionName
+    }
+
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      prompts = try container.decodeIfPresent([Prompt].self, forKey: .prompts) ?? []
+      if let agent = try container.decodeIfPresent(Agent.self, forKey: .agent) {
+        self.agent = agent
+        return
+      }
+      agent = Agent(
+        pid: try container.decodeIfPresent(Int.self, forKey: .agentPid),
+        session: try container.decodeIfPresent(String.self, forKey: .sessionName) ?? "")
+    }
+
+    public func encode(to encoder: Encoder) throws {
+      var container = encoder.container(keyedBy: CodingKeys.self)
+      try container.encode(agent, forKey: .agent)
+      try container.encode(prompts, forKey: .prompts)
     }
   }
 
@@ -107,21 +175,40 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
 
   /// Returns the index of the group of `agent`: the one with its pid, else the one with its session name or address.
   public func group(for agent: PromptAgent) -> Int? {
-    if let pid = agent.pid, let index = groups.firstIndex(where: { $0.agentPid == pid }) {
+    if let pid = agent.pid, let index = groups.firstIndex(where: { $0.agent.pid == pid }) {
       return index
     }
-    return groups.firstIndex { [agent.sessionName, agent.address].contains($0.sessionName) }
+    return groups.firstIndex { $0.matches(agent) }
   }
 
-  /// Appends `prompt` to the group of `agent`, started when it has none, and keeps the group on its current pid.
+  /// Returns the indices of the orphaned groups: those holding unsent prompts whose agent is none of the `live` ones.
+  public func orphans(live: [PromptAgent]) -> [Int] {
+    return groups.indices.filter { index in
+      !groups[index].unsent.isEmpty && !live.contains { groups[index].matches($0) }
+    }
+  }
+
+  /// Appends `prompt` to the group of `agent`, started when it has none, and keeps the group on its agent as it is now.
   public mutating func add(_ prompt: String, source: [String: String], for agent: PromptAgent, at date: Date) {
     let entry = Prompt(createdAt: Self.timestamp(date), source: source, prompt: prompt)
     guard let index = group(for: agent) else {
-      groups.append(Group(agentPid: agent.pid, sessionName: agent.sessionName, prompts: [entry]))
+      groups.append(Group(agent: Agent(agent), prompts: [entry]))
       return
     }
     groups[index].prompts.append(entry)
-    groups[index].agentPid = agent.pid ?? groups[index].agentPid
+    var known = Agent(agent)
+    known.pid = agent.pid ?? groups[index].agent.pid
+    known.cwd = known.cwd.isEmpty ? groups[index].agent.cwd : known.cwd
+    known.name = known.name.isEmpty ? groups[index].agent.name : known.name
+    groups[index].agent = known
+  }
+
+  /// Removes the unsent prompts of the group at `index`, and the group once it holds none.
+  public mutating func discardUnsent(group index: Int) {
+    groups[index].prompts.removeAll { $0.sentAt.isEmpty }
+    if groups[index].prompts.isEmpty {
+      groups.remove(at: index)
+    }
   }
 
   /// Stamps the first `count` unsent prompts of the group at `index`, every one when nil, as sent at `date`: those
