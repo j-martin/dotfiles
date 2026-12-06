@@ -8,16 +8,18 @@ public struct DaemonStatus: Equatable, Sendable {
   public var reloadedAt: Date? = nil
   public var expansionPaused = false
   public var clipboardPaused = false
+  public var startedAt: Date? = nil
 
   public init(
     snippetCount: Int = 0, errors: [String] = [], reloadedAt: Date? = nil, expansionPaused: Bool = false,
-    clipboardPaused: Bool = false
+    clipboardPaused: Bool = false, startedAt: Date? = nil
   ) {
     self.snippetCount = snippetCount
     self.errors = errors
     self.reloadedAt = reloadedAt
     self.expansionPaused = expansionPaused
     self.clipboardPaused = clipboardPaused
+    self.startedAt = startedAt
   }
 
   /// SF Symbol of the menu bar icon: a warning on errors, then a pause sign when anything is paused.
@@ -44,6 +46,21 @@ public struct DaemonStatus: Equatable, Sendable {
       parts.append("reloaded " + formatter.string(from: reloadedAt))
     }
     return parts.joined(separator: " · ")
+  }
+
+  /// Top line of the menu saying when the daemon started, e.g. `Started 09:12`, or `Started Dec 4, 09:12` when not
+  /// on the day of `now`.
+  public func started(now: Date = Date(), timeZone: TimeZone = .current) -> String? {
+    guard let startedAt else {
+      return nil
+    }
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = timeZone
+    formatter.dateFormat = calendar.isDate(startedAt, inSameDayAs: now) ? "HH:mm" : "MMM d, HH:mm"
+    return "Started " + formatter.string(from: startedAt)
   }
 
   /// Returns `text` on one line with its whitespace runs collapsed, cut after `limit` characters, for a menu item.

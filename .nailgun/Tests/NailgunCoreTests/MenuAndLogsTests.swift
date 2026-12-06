@@ -68,6 +68,14 @@ import Testing
     #expect(status.summary(timeZone: TimeZone(identifier: "UTC")!) == "1592 snippets · 2 errors · reloaded 01:00")
   }
 
+  @Test func startedShowsTheTimeTheSameDayElseTheDate() {
+    let utc = TimeZone(identifier: "UTC")!
+    let status = DaemonStatus(startedAt: Date(timeIntervalSince1970: 3600))
+    #expect(DaemonStatus().started() == nil)
+    #expect(status.started(now: Date(timeIntervalSince1970: 7200), timeZone: utc) == "Started 01:00")
+    #expect(status.started(now: Date(timeIntervalSince1970: 90000), timeZone: utc) == "Started Jan 1, 01:00")
+  }
+
   @Test func menuTitleIsOneShortLine() {
     #expect(DaemonStatus.menuTitle("a\n  b\tc", limit: 10) == "a b c")
     #expect(DaemonStatus.menuTitle("abcdef", limit: 3) == "abc…")
