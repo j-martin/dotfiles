@@ -141,6 +141,7 @@ class FakeTracker: Tracker {
 struct FakePullRequests: PullRequestSource {
   var byBranch: [String: [PullRequestInfo]] = [:]
   var byURL: [String: PullRequestInfo] = [:]
+  var byMention: [String: [String]] = [:]
 
   func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo] {
     return byBranch[repo + " " + branch] ?? []
@@ -151,6 +152,10 @@ struct FakePullRequests: PullRequestSource {
       throw GitHubAPI.Failure("no \(url)")
     }
     return pr
+  }
+
+  func openPullRequests(mentioning text: String, owner: String) throws -> [String] {
+    return byMention[text] ?? []
   }
 }
 

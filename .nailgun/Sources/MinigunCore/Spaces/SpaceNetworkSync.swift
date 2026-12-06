@@ -40,6 +40,8 @@ public protocol PullRequestSource {
   func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo]
   /// Returns the pull request at `url`.
   func pullRequest(url: String) throws -> PullRequestInfo
+  /// Returns the URLs of the open pull requests of `owner`'s repos mentioning `text`, e.g. a ticket.
+  func openPullRequests(mentioning text: String, owner: String) throws -> [String]
 }
 
 /// Pull requests through the GitHub REST API.
@@ -111,6 +113,31 @@ public struct GitHubPullRequests: PullRequestSource {
       throw GitHubAPI.Failure("no answer for \(path)")
     }
     return try JSONDecoder().decode(Pull.self, from: page).info
+  }
+
+  struct SearchPage: Decodable {
+    var items: [Item]
+
+    struct Item: Decodable {
+      var htmlURL: String
+
+      enum CodingKeys: String, CodingKey {
+        case htmlURL = "html_url"
+      }
+    }
+  }
+
+  public func openPullRequests(mentioning text: String, owner: String) throws -> [String] {
+    var components = URLComponents()
+    components.path = "search/issues"
+    components.queryItems = [
+      URLQueryItem(name: "q", value: "\"\(text)\" is:pr is:open user:\(owner)"),
+      URLQueryItem(name: "per_page", value: "30"),
+    ]
+    guard let path = components.string, let page = try api.pages(path, maxPages: 1).first else {
+      throw GitHubAPI.Failure("no answer searching for \(text)")
+    }
+    return try JSONDecoder().decode(SearchPage.self, from: page).items.map(\.htmlURL)
   }
 
   /// Returns the REST path of a pull request URL, e.g. `repos/org/api/pulls/12`.

@@ -225,18 +225,21 @@ public struct SpaceReview {
     }
   }
 
-  /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, and `NOTES.md`.
+  /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, the other open PRs of its
+  /// tickets checked out, and `NOTES.md`.
   func populate(_ space: Space, pr: PullRequestInfo, reference: Reference, worktree: String) throws -> Space {
     var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
     if let base = pr.base {
       text += "\n" + ((try? SpaceGit.git(["log", "--format=%B", "origin/\(base)..HEAD"], in: worktree)) ?? "")
     }
-    try actions.record(tasks: SpaceName.tickets(in: text), in: space)
+    let tickets = SpaceName.tickets(in: text)
+    try actions.record(tasks: tickets, in: space)
     try actions.addPullRequest(pr.url, state: pr.state, to: space)
     for url in Self.relatedPullRequests(in: pr.body ?? "", of: reference) {
       let state = (try? pullRequests.pullRequest(url: url).state) ?? "open"
       try actions.addPullRequest(url, state: state, to: space)
     }
+    try checkOutPullRequests(of: tickets, besides: reference, owner: reference.owner, into: space)
     try writeNotes(of: pr, reference: reference, in: space)
     var populated = actions.store.load(space.path)
     if let contexts {
@@ -245,6 +248,39 @@ public struct SpaceReview {
         ContextLinks.urls(in: pr.body ?? "").map { FoundLink(url: $0, note: note) }, in: populated)
     }
     return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
+  }
+
+  /// Checks out into `space` the open PRs of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
+  /// failing one is reported and skipped.
+  private func checkOutPullRequests(
+    of tickets: [String], besides reference: Reference, owner: String, into space: Space
+  )
+    throws
+  {
+    var seen: Set<String> = []
+    for ticket in tickets {
+      let urls: [String]
+      do {
+        urls = try pullRequests.openPullRequests(mentioning: ticket, owner: owner)
+      } catch {
+        actions.report("Could not search the PRs of \(ticket): \(error)")
+        continue
+      }
+      for url in urls {
+        guard let other = Self.reference(url), other != reference,
+          seen.insert(other.name.lowercased() + "#\(other.number)").inserted
+        else {
+          continue
+        }
+        do {
+          _ = try checkOut(url: url, into: space)
+        } catch let cancelled as PromptCancelled {
+          throw cancelled
+        } catch {
+          actions.report("Could not check \(other.name)#\(other.number) out: \(error)")
+        }
+      }
+    }
   }
 
   /// Returns the PRs named in `body`: their URLs, and `#<number>` after "depends on", "stacked on" or "based on".
