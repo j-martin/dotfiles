@@ -133,15 +133,18 @@ final class HerdrModule: Module {
     }
     pollInFlight = true
     let patterns = settings.agentPatterns
+    let client = client
     DispatchQueue.global().async { [weak self] in
-      let focus = try? HerdrCommand.focus(agentPatterns: patterns)
+      let pane = client.status()?.focusedPane
+      let focused = pane.flatMap { pane in client.layout()?.terminals.first { $0.pane == pane } }
+      let isAgent = focused.map { focused in patterns.contains { (focused.app ?? "").contains($0) } } ?? false
       DispatchQueue.main.async {
         self?.pollInFlight = false
-        guard let self, let pane = focus?["pane"] as? String, pane != self.lastPane else {
+        guard let self, let pane, !pane.isEmpty, pane != self.lastPane else {
           return
         }
         self.lastPane = pane
-        if focus?["agent"] as? Bool == true, let terminal = focus?["terminal"] as? String, !terminal.isEmpty {
+        if isAgent, let terminal = focused?.terminal, !terminal.isEmpty {
           self.focusCount += 1
           self.focusedAt[terminal] = self.focusCount
         }
