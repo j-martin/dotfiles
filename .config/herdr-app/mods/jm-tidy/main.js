@@ -46,8 +46,8 @@ const TITLE = "Tidy";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
-/** How long after a pane opens or closes its tab is balanced, so Herdr has written the new split first. */
-const SETTLE_MS = 400;
+/** How long after a pane opens or closes its tab is balanced: none, Herdr has written the new split by the render. */
+const SETTLE_MS = 0;
 
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
