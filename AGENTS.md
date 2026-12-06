@@ -202,7 +202,7 @@ When multiple valid approaches exist, choose based on:
 
 Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs. `nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands, `s` their alias (`n s …`); below, `space` is either.
 
-- What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space holds, `dotfiles` standing for `~`), and review spaces `<date>-review-<repo>-<number>-<title>` for a PR to review (the other open PRs of its tickets checked out next to it). It holds:
+- What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space holds, `dotfiles` standing for `~`), and review spaces `<date>-review-<repo>-<number>-<title>` for a PR to review (the other PRs of its tickets, merged and closed included, checked out next to it). It holds:
   - Worktrees, one branch each, and symlinks to the user's main checkouts.
   - `space.yaml`: `name`, `root`, `branch` (template), `groups`, `tasks` (tickets), `repos`, `prs`, `contexts` and `contexts_ignored`.
   - `NOTES.md`: the user's notes for the space, which you may read and edit.

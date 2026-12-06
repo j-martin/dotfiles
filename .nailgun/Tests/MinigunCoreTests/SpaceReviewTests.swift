@@ -76,7 +76,7 @@ private struct ReviewRepo {
     #expect(notes.contains("Author: dev"))
   }
 
-  @Test func checksOutTheOtherOpenPRsOfItsTicket() throws {
+  @Test func checksOutTheOtherPRsOfItsTicket() throws {
     let review = try ReviewRepo()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"

@@ -228,8 +228,8 @@ public struct SpaceReview {
     }
   }
 
-  /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, the other open PRs of its
-  /// tickets checked out, and `NOTES.md`.
+  /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, the other PRs of its tickets
+  /// (merged and closed included) checked out, and `NOTES.md`.
   func populate(_ space: Space, pr: PullRequestInfo, reference: Reference, worktree: String) throws -> Space {
     var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
     if let base = pr.base {
@@ -253,7 +253,7 @@ public struct SpaceReview {
     return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
   }
 
-  /// Checks out into `space` the open PRs of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
+  /// Checks out into `space` the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
   /// failing one is reported and skipped.
   private func checkOutPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, into space: Space
@@ -264,7 +264,7 @@ public struct SpaceReview {
     for ticket in tickets {
       let urls: [String]
       do {
-        urls = try pullRequests.openPullRequests(mentioning: ticket, owner: owner)
+        urls = try pullRequests.pullRequests(mentioning: ticket, owner: owner)
       } catch {
         actions.report("Could not search the PRs of \(ticket): \(error)")
         continue

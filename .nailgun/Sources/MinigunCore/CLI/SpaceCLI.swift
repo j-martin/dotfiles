@@ -24,7 +24,7 @@ public enum SpaceCLI {
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-tidy
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
-                                                 its tickets, links, related PRs, the other open PRs of its tickets
+                                                 its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in
                                                  Herdr), or return the one it has, printing its path; sync keeps it
                                                  on the PR's head
