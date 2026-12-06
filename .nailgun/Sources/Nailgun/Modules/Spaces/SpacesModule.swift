@@ -158,7 +158,9 @@ final class SpacesModule: Module {
     }
     let id = ["pr", "context", "task"].contains(first) ? arguments.prefix(2).joined(separator: " ") : first
     let command = SpaceCommand(id: id, title: id, kind: .cli(arguments), needsSpace: false)
-    runCLI(arguments + ["--prompts", "json"]) { [self] result in finish(command, space: nil, result: result) }
+    runCLI(arguments + ["--prompts", "json"], starting: "Space \(id)…") { [self] result in
+      finish(command, space: nil, result: result)
+    }
   }
 
   /// Runs `command` on `space`, asking for its argument first when it needs one.
@@ -194,7 +196,7 @@ final class SpacesModule: Module {
         }
       }
     case .cli:
-      runCLI(command.arguments(space: space?.path, answer: answer)) { [self] result in
+      runCLI(command.arguments(space: space?.path, answer: answer), starting: command.title) { [self] result in
         finish(command, space: space, result: result)
       }
     }
@@ -202,7 +204,7 @@ final class SpacesModule: Module {
 
   /// Tells how `command` went, then shows the space it made or moved to in Herdr, or closes the one it removed.
   private func finish(_ command: SpaceCommand, space: Space?, result: SpaceCommandResult) {
-    let last = result.reports.last ?? ""
+    let last = result.reports.last { !$0.hasSuffix("…") } ?? ""
     guard result.status == 0 else {
       if !last.hasPrefix("Cancelled") && !last.isEmpty {
         Alert.show("Space \(command.id): \(last)", seconds: 4)
@@ -232,9 +234,16 @@ final class SpacesModule: Module {
 
   /// Runs `nailgun space <arguments>` from the home folder in the background, answering its JSON prompts with the
   /// picker (none when `unattended`: its input is closed), and calls `completion` on the main queue once it exits.
+  /// Unless `unattended`, an alert shows what it is doing: `starting`, then each line it reports.
   private func runCLI(
-    _ arguments: [String], unattended: Bool = false, completion: @escaping (SpaceCommandResult) -> Void
+    _ arguments: [String], unattended: Bool = false, starting: String? = nil,
+    completion: @escaping (SpaceCommandResult) -> Void
   ) {
+    let progress = unattended ? nil : SpaceProgress(starting ?? "space \(arguments.first ?? "")…")
+    let completion: (SpaceCommandResult) -> Void = { result in
+      progress?.close()
+      completion(result)
+    }
     guard let binary = Bundle.main.executablePath else {
       return
     }
@@ -279,11 +288,13 @@ final class SpacesModule: Module {
           let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
           buffer.removeSubrange(buffer.startIndex...newline)
           if let request = PromptProtocol.request(in: line) {
+            DispatchQueue.main.async { progress?.close() }
             let reply = waitForAnswer(request)
             input.fileHandleForWriting.write(Data((PromptProtocol.line(reply) + "\n").utf8))
           } else if !line.isEmpty {
             reports.append(line)
             context.log(line, logger: Self.name)
+            DispatchQueue.main.async { progress?.show(line) }
           }
         }
       }
@@ -338,12 +349,11 @@ final class SpacesModule: Module {
           onChoose: { row, query in completion(row == nil ? PromptAnswer() : PromptAnswer(text: query)) },
           message: message))
     case .confirm:
-      let yesFirst = request.defaultAnswer ?? true
-      let rows = (yesFirst ? [1, 0] : [0, 1]).map { PickerRow(text: $0 == 1 ? "Yes" : "No", id: $0) }
-      Picker.shared.show(
-        PickerRequest(
-          placeholder: placeholder, rows: { _ in rows },
-          onChoose: { row, _ in completion(PromptAnswer(confirmed: row.map { $0.id == 1 })) }, message: message))
+      Dialog.shared.show(
+        DialogRequest(
+          title: placeholder, message: message, buttons: ["No", "Yes"],
+          defaultButton: request.defaultAnswer ?? true ? 1 : 0, cancelButton: nil,
+          onChoose: { button in completion(PromptAnswer(confirmed: button.map { $0 == 1 })) }))
     }
   }
 
@@ -519,4 +529,26 @@ final class SpacesModule: Module {
 /// The answer a background thread waits for.
 private final class AnswerBox: @unchecked Sendable {
   var answer = PromptAnswer()
+}
+
+/// The alert of a space command run from the UI, showing its latest report until it exits.
+private final class SpaceProgress {
+  /// Seconds an alert stays up when the command reports nothing more.
+  private static let seconds: TimeInterval = 600
+  private var alert: Alert?
+
+  init(_ message: String) {
+    show(message)
+  }
+
+  /// Replaces the alert with `message`.
+  func show(_ message: String) {
+    alert?.close()
+    alert = Alert.show(message, seconds: Self.seconds)
+  }
+
+  func close() {
+    alert?.close()
+    alert = nil
+  }
 }

@@ -118,13 +118,14 @@ private struct ReviewRepo {
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
     try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[0]]
+    prompter.confirms = [true]
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
-    #expect(prompter.asked.first?.contains("checked out") == true)
+    #expect(
+      prompter.asked.first?.hasPrefix("Check org/api#7 out without its branch?\nIts branch feat/PLT-5/fix") == true)
   }
 
   @Test func fillsTheSpaceLaterWhenAskedTo() throws {

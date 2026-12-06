@@ -70,6 +70,7 @@ public struct SpaceReview {
       actions.report("\(reference.name)#\(reference.number) already has \(Paths.abbreviate(existing.path))")
       return existing
     }
+    actions.report("Fetching \(reference.name)#\(reference.number)…")
     guard let target = GitClone.target(reference.name, defaultOrg: nil) else {
       throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
     }
@@ -78,7 +79,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
     }
     try fetch(reference, base: pr.base, in: checkout)
-    let mode = try worktreeMode(head: pr.head, in: checkout)
+    let mode = try worktreeMode(of: reference, head: pr.head, in: checkout)
     guard let mode else {
       return nil
     }
@@ -128,6 +129,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
     }
     let pr = try pullRequests.pullRequest(url: url)
+    actions.report("Fetching \(reference.name)#\(reference.number)…")
     guard let target = GitClone.target(reference.name, defaultOrg: nil) else {
       throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
     }
@@ -136,7 +138,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
     }
     try fetch(reference, base: pr.base, in: checkout)
-    guard let mode = try worktreeMode(head: pr.head, in: checkout, ask: ask) else {
+    guard let mode = try worktreeMode(of: reference, head: pr.head, in: checkout, ask: ask) else {
       return nil
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
@@ -192,7 +194,9 @@ public struct SpaceReview {
 
   /// Returns how to check the PR's head out: on its branch, or detached when the branch is checked out elsewhere and
   /// that is what was picked, or without asking unless `ask`; nil when aborted.
-  func worktreeMode(head: String?, in checkout: String, ask: Bool = true) throws -> WorktreeMode? {
+  func worktreeMode(of reference: Reference, head: String?, in checkout: String, ask: Bool = true) throws
+    -> WorktreeMode?
+  {
     guard let head else {
       return .detached
     }
@@ -210,10 +214,20 @@ public struct SpaceReview {
       return .detached
     }
     let folder = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
-    let picked = try actions.prompter.pickOne(
-      "\(head) is checked out in \(Paths.abbreviate(folder))",
-      items: ["Detach the review worktree at the PR's head", "Abort"], preselected: 0)
-    return picked == 0 ? .detached : nil
+    let detach = try actions.prompter.confirm(
+      Self.detachQuestion(reference, head: head, folder: Paths.abbreviate(folder)), default: true)
+    return detach ? .detached : nil
+  }
+
+  /// Returns the question asked when the PR's head branch is checked out in `folder`: whether to check it out
+  /// detached, with what that means on the lines after.
+  static func detachQuestion(_ reference: Reference, head: String, folder: String) -> String {
+    return """
+      Check \(reference.name)#\(reference.number) out without its branch?
+      Its branch \(head) is checked out in \(folder), and git checks a branch out in one worktree at a time. \
+      Without it, the review worktree holds the PR's head commit, detached: fine to read, run and test, but a commit \
+      made there is on no branch. No stops here: to get the branch, switch \(folder) to another branch, then try again.
+      """
   }
 
   private func addWorktree(
@@ -257,8 +271,8 @@ public struct SpaceReview {
     return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
   }
 
-  /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
-  /// failing one is reported and skipped.
+  /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included)
+  /// of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a failing one is reported and skipped.
   private func checkOutPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, into space: Space
   )
@@ -267,6 +281,7 @@ public struct SpaceReview {
     var seen: Set<String> = []
     for ticket in tickets {
       let urls: [String]
+      actions.report("Looking for the other PRs of \(ticket)…")
       do {
         urls = try pullRequests.pullRequests(mentioning: ticket, owner: owner)
       } catch {
