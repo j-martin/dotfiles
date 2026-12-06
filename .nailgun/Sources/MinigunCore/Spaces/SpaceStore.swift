@@ -109,6 +109,12 @@ public struct SpaceStore: Sendable {
   /// all returned. Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) holds nothing, so a repo of
   /// the home folder is not taken as one of its repos.
   public func which(_ path: String, homeRoot: Bool = true) -> [Match] {
+    return which(path, homeRoot: homeRoot, among: list())
+  }
+
+  /// Returns the spaces of `spaces` holding `path`, see `which(_:homeRoot:)`, for callers matching many paths against
+  /// one listing.
+  public func which(_ path: String, homeRoot: Bool = true, among spaces: [Space]) -> [Match] {
     let home = Self.normalize(Paths.expand("~"))
     let target = Self.normalize(Paths.expand(path))
     var best: [Match] = []
@@ -127,7 +133,7 @@ public struct SpaceStore: Sendable {
         best.append(match)
       }
     }
-    for space in list() {
+    for space in spaces {
       consider(space, holder: space.path, through: space.path)
       if space.root != space.path, homeRoot || Self.normalize(space.root) != home {
         consider(space, holder: Self.normalize(space.root), through: space.path)

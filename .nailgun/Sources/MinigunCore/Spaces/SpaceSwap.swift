@@ -45,8 +45,10 @@ public struct SpaceSwap {
     }
     if swapped != nil, let terminals {
       let folder = space.path + "/" + repo.path
-      for terminal in running where terminal.cwd == folder || terminal.cwd.hasPrefix(folder + "/") {
-        follow(terminal, in: space, terminals: terminals)
+      let inside = running.filter { $0.cwd == folder || $0.cwd.hasPrefix(folder + "/") }
+      let swap = Concurrent.Shared((self, terminals))
+      Concurrent.perform(inside.count) { index in
+        swap.value.0.follow(inside[index], in: space, terminals: swap.value.1)
       }
     }
     return swapped

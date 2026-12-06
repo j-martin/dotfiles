@@ -54,3 +54,10 @@ import Testing
     #expect(SpaceGit.caseClash("fix/PLT-1/b", among: ["fix/PLT-1/a", "fix/PLT-1/b", "fix/plt-2/c"]) == nil)
   }
 }
+
+@Suite struct FreeBranchTests {
+  @Test func skipsTheBranchesAboutToBeCheckedOut() throws {
+    let temp = try TemporaryFolder()
+    #expect(SpaceGit.freeBranch("feat/a", in: temp.path, taken: ["feat/a", "feat/a-2"]) == "feat/a-3")
+  }
+}

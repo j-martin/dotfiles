@@ -148,7 +148,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           if let label = facts.labels[terminal], label == catchall || spaces.contains(where: { $0.path == label }) {
             target = label
           } else if let cwd = facts.cwds[terminal] {
-            let matches = store.which(cwd, homeRoot: false).map(\.space.path)
+            let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
               if current.map(matches.contains) != true {
                 plan.ambiguous.append(Ambiguous(terminal: terminal, from: source, candidates: matches))

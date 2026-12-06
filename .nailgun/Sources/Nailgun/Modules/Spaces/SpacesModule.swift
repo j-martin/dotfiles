@@ -86,11 +86,13 @@ final class SpacesModule: Module {
     runCLI(["sync", "--all"], unattended: true) { _ in }
     DispatchQueue.global().async { [self] in
       let machines = SpaceMachines()
-      for machine in machines.connected() {
+      let connected = machines.connected()
+      Concurrent.perform(connected.count) { [self] index in
         do {
-          try machines.run(on: machine, ["sync", "--all"], timeout: 600)
+          try machines.run(on: connected[index], ["sync", "--all"], timeout: 600)
         } catch {
-          context.log("Could not sync the spaces of \(machine): \(error)", level: "warning", logger: Self.name)
+          context.log(
+            "Could not sync the spaces of \(connected[index]): \(error)", level: "warning", logger: Self.name)
         }
       }
     }

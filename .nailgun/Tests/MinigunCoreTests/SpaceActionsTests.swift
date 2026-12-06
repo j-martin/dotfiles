@@ -93,6 +93,14 @@ struct Workspace {
     #expect(added.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
+  @Test func addsTwoWorktreesOfARepoAtOnceOnTheirOwnBranches() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra), RepoRequest(repo: infra)], type: "fix")
+    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
+  }
+
   @Test func asksTheBranchTypeOnce() throws {
     let workspace = try Workspace()
     let prompter = ScriptedPrompter()

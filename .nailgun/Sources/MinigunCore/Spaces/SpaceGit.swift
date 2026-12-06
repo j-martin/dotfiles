@@ -87,11 +87,12 @@ public enum SpaceGit {
   }
 
   /// Returns `branch`, else the first of `branch-2`, `branch-3`… not checked out in a worktree of `repo`, so a second
-  /// worktree of a repo gets its own branch; a branch only kept (e.g. by `msr`) is reused.
-  public static func freeBranch(_ branch: String, in repo: String) -> String {
+  /// worktree of a repo gets its own branch; a branch only kept (e.g. by `msr`) is reused. The branches of `taken`,
+  /// about to be checked out, count as checked out.
+  public static func freeBranch(_ branch: String, in repo: String, taken: Set<String> = []) -> String {
     var candidate = branch
     var number = 2
-    while isCheckedOut(candidate, in: repo) {
+    while taken.contains(candidate) || isCheckedOut(candidate, in: repo) {
       candidate = "\(branch)-\(number)"
       number += 1
     }

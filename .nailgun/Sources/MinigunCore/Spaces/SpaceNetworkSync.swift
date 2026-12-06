@@ -160,6 +160,8 @@ public struct SpaceNetworkSync {
   public var contexts: SpaceContextFinder?
   /// Keeps review spaces on their PR's head; without it, they are left as they are.
   public var reviews: SpaceReview?
+  /// Requests a space sends at once, e.g. its PRs refreshed together.
+  public static let workers = 8
 
   /// Returns the sync; without `pullRequests`, PRs are left as they are.
   public init(
@@ -190,8 +192,17 @@ public struct SpaceNetworkSync {
   public func sync(_ space: Space, store: SpaceStore) throws -> Space {
     report("Syncing \(space.displayName)…")
     let local = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
-    reviews?.refresh(local)
-    let prs = fetchPullRequests(of: local)
+    let fetched = Concurrent.Locked([PullRequestInfo]())
+    let sync = Concurrent.Shared(self)
+    Concurrent.perform(2) { index in
+      if index == 0 {
+        sync.value.reviews?.refresh(local)
+      } else {
+        let prs = sync.value.fetchPullRequests(of: local)
+        fetched.withLock { $0 = prs }
+      }
+    }
+    let prs = fetched.withLock { $0 }
     let tasks = fetchTasks(of: local, titles: prs.map(\.title))
     let written = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
@@ -218,44 +229,50 @@ public struct SpaceNetworkSync {
 
   /// Returns the links of the space's tickets; a ticket its tracker cannot read is reported and skipped.
   func ticketLinks(of space: Space) -> [FoundLink] {
-    var links: [FoundLink] = []
-    for task in space.config.tasks {
+    return each(space.config.tasks) { sync, task in
       do {
-        let urls = try trackers.tracker(task.tracker).links(of: task.key)
-        links += urls.map { FoundLink(url: $0, note: "from \(task.key)") }
+        let urls = try sync.trackers.tracker(task.tracker).links(of: task.key)
+        return urls.map { FoundLink(url: $0, note: "from \(task.key)") }
       } catch {
-        report("Could not read the links of \(task.key): \(error)")
+        sync.report("Could not read the links of \(task.key): \(error)")
+        return []
       }
-    }
-    return links
+    }.flatMap { $0 }
+  }
+
+  /// Returns `body` applied to each item, in order, `workers` items at once.
+  private func each<T: Sendable, R: Sendable>(_ items: [T], _ body: @escaping (SpaceNetworkSync, T) -> R) -> [R] {
+    let shared = Concurrent.Shared((sync: self, body: body))
+    return (try? Concurrent.map(items, workers: Self.workers) { shared.value.body(shared.value.sync, $0) }) ?? []
   }
 
   /// Returns the space's PRs with their fresh state, then the PRs of its worktrees' branches not listed yet.
   func fetchPullRequests(of space: Space) -> [PullRequestInfo] {
-    guard let source = pullRequests else {
+    guard pullRequests != nil else {
       return space.config.prs.map { PullRequestInfo(url: $0.url, state: $0.state ?? "open") }
     }
-    var result: [PullRequestInfo] = []
-    for pr in space.config.prs {
+    var result = each(space.config.prs) { sync, pr -> PullRequestInfo in
       do {
-        result.append(try source.pullRequest(url: pr.url))
+        return try sync.pullRequests!.pullRequest(url: pr.url)
       } catch {
-        report("Could not refresh \(pr.url): \(error)")
-        result.append(PullRequestInfo(url: pr.url, state: pr.state ?? "open"))
+        sync.report("Could not refresh \(pr.url): \(error)")
+        return PullRequestInfo(url: pr.url, state: pr.state ?? "open")
       }
     }
-    for repo in space.config.repos where repo.kind == .worktree {
+    let worktrees = space.config.repos.filter { $0.kind == .worktree && $0.branch != nil }
+    let ofBranches = each(worktrees) { sync, repo -> [PullRequestInfo] in
       guard let branch = repo.branch, let name = Self.gitHubRepo(at: space.path + "/" + repo.path) else {
-        continue
+        return []
       }
       do {
-        for pr in try source.pullRequests(repo: name, branch: branch)
-        where !result.contains(where: { $0.url == pr.url }) {
-          result.append(pr)
-        }
+        return try sync.pullRequests!.pullRequests(repo: name, branch: branch)
       } catch {
-        report("Could not list the PRs of \(name) \(branch): \(error)")
+        sync.report("Could not list the PRs of \(name) \(branch): \(error)")
+        return []
       }
+    }
+    for pr in ofBranches.flatMap({ $0 }) where !result.contains(where: { $0.url == pr.url }) {
+      result.append(pr)
     }
     return result
   }
@@ -269,14 +286,14 @@ public struct SpaceNetworkSync {
     for key in keys where !tasks.contains(where: { $0.key == key }) {
       tasks.append(SpaceTask(key: key))
     }
-    return tasks.map { task in
+    return each(tasks) { sync, task in
       do {
-        let tracker = try trackers.tracker(task.tracker)
+        let tracker = try sync.trackers.tracker(task.tracker)
         let fetched = try tracker.task(task.key)
         return SpaceTask(
           tracker: tracker.name, key: task.key, title: fetched.title, status: fetched.status, url: fetched.url)
       } catch {
-        report("Could not refresh \(task.key): \(error)")
+        sync.report("Could not refresh \(task.key): \(error)")
         return task
       }
     }

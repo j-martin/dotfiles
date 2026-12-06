@@ -634,18 +634,21 @@ public enum SpaceCLI {
   /// not stop the others.
   private static func syncAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
     let store = SpaceStore(root: settings.root)
-    let sync = networkSync(settings: settings, prompter: prompter, interactive: false)
-    var failed = 0
-    for space in store.list() {
+    let sync = Concurrent.Shared(networkSync(settings: settings, prompter: prompter, interactive: false))
+    let failed = Concurrent.Locked(0)
+    _ = try? Concurrent.map(store.list(), workers: syncWorkers) { space in
       do {
-        try sync.sync(space, store: store)
+        try sync.value.sync(space, store: store)
       } catch {
-        failed += 1
+        failed.withLock { $0 += 1 }
         printError("Could not sync \(space.folder): \(error)")
       }
     }
-    return failed == 0 ? 0 : 1
+    return failed.withLock { $0 } == 0 ? 0 : 1
   }
+
+  /// Spaces `sync --all` syncs at once, each sending up to `SpaceNetworkSync.workers` requests.
+  static let syncWorkers = 4
 
   /// Removes the orphans of the spaces deleted without `space rm`, deletes the archives older than
   /// `spaces.archiveDays`, then prints the scratch spaces idle for

@@ -84,6 +84,13 @@ final class TemporaryFolder {
     #expect(matches.map(\.space.folder) == ["20261205-a"])
   }
 
+  @Test func whichMatchesAmongTheSpacesGiven() throws {
+    let temp = try TemporaryFolder()
+    let space = try temp.folder("spaces/20261205-a/api-PLT-1")
+    let store = SpaceStore(root: temp.path + "/spaces")
+    #expect(store.which(space + "/main.go", among: []).isEmpty)
+  }
+
   @Test func whichFallsBackToARoot() throws {
     let temp = try TemporaryFolder()
     try temp.file("spaces/dotfiles/space.yaml", "root: \(temp.path)\n")
