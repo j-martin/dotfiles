@@ -224,22 +224,23 @@ import Yams
 
   @Test func offersMarkdownAndCSVForATabSeparatedText() {
     let options = ClipOptions.options(for: ClipboardEntry(text: "a\tb", date: date), html: nil)
-    #expect(options.map(\.title) == ["⌘M pastes as Markdown", "⌘T pastes as CSV"])
+    #expect(options.map(\.title) == ["Markdown", "CSV"])
     #expect(options.map(\.text) == ["| a   | b   |\n| --- | --- |", "a,b\r\n"])
   }
 
-  @Test func offersMarkdownAndTheQuoteOfARichTextFromAPage() {
+  @Test func offersMarkdownAndTheQuotesOfARichTextFromAPage() {
     let entry = ClipboardEntry(text: "Bold", date: date, html: "/h.html", source: page)
     let options = ClipOptions.options(for: entry, html: "<p><b>Bold</b></p>")
-    #expect(options.map(\.title) == ["⌘M pastes as Markdown", "⌘L quotes with its page"])
-    #expect(options.map(\.text) == ["**Bold**", "[A page](https://e.com/a)\n\n> **Bold**"])
+    #expect(
+      options.map(\.title) == ["Markdown", "Quote under its page link", "Quote as code under its page link"])
+    #expect(options.map(\.text).prefix(2) == ["**Bold**", "[A page](https://e.com/a)\n\n> **Bold**"])
   }
 
   @Test func offersTheLinkOfAPageURL() {
     let entry = ClipboardEntry(text: "https://e.com/a", date: date, source: page)
     #expect(
       ClipOptions.options(for: entry, html: nil)
-        == [ClipOption(title: "⌘M pastes as Markdown link", text: "[A page](https://e.com/a)")])
+        == [ClipOption(title: "Markdown link", text: "[A page](https://e.com/a)")])
   }
 
   @Test func offersTheLinkOfAPullRequest() {
@@ -306,9 +307,7 @@ import Yams
       text: "https://github.com/o/r/pull/42#issuecomment-1", date: date, pullRequest: pullRequest, comment: comment)
     #expect(entry.canQuote)
     #expect(
-      ClipOptions.options(for: entry, html: nil).map(\.title) == [
-        "⌘M pastes as Markdown link", "⌘L quotes the comment",
-      ])
+      ClipOptions.options(for: entry, html: nil).map(\.title) == ["Markdown link", "Quote the comment"])
     #expect(
       ClipOptions.options(for: entry, html: nil).first?.text
         == "[Comment by @jm on T (o/r#42)](https://github.com/o/r/pull/42#issuecomment-1)")
@@ -354,7 +353,7 @@ import Yams
   @Test func offersTheLinkOfACommitOfAGitHubRepository() {
     let commit = ClipCommit(sha: sha, subject: "Fix", author: "J-M", date: nil, repository: "o/r")
     let entry = ClipboardEntry(text: "0123456", date: date, commit: commit)
-    #expect(ClipOptions.options(for: entry, html: nil).map(\.title) == ["⌘M pastes as Markdown link"])
+    #expect(ClipOptions.options(for: entry, html: nil).map(\.title) == ["Markdown link"])
     var local = commit
     local.repository = nil
     #expect(ClipOptions.options(for: ClipboardEntry(text: "0123456", date: date, commit: local), html: nil) == [])

@@ -410,47 +410,44 @@ public struct ClipOption: Equatable, Sendable {
   }
 }
 
-/// The ways to paste a clip, shown under its preview, matching the shortcuts of the clipboard picker.
+/// The ways to paste a clip, shown under its preview: the rows of the clipboard picker's ⌘M picker
+/// (`ClipPasteAction`), each with the text it pastes.
 public enum ClipOptions {
-  /// Returns the options of the text clip `entry`, `html` being the content of its HTML file: ⌘M as a Markdown link
-  /// for a pull request, a Jira issue or a page URL, as a ``` code block for a terminal's text, else as Markdown for a rich text or
-  /// a table, ⌘U with the lines a terminal wrapped joined, ⌘T as CSV for a table, and ⌘L
-  /// quoted under the link to its page, as a code block when its HTML is monospaced (see `HTMLCode`). Parses HTML: not on the main thread for large ones.
+  /// Returns the options of the text clip `entry`, `html` being the content of its HTML file, those without a text
+  /// left out. Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
-    guard entry.isText, !entry.redacted else {
-      return []
-    }
-    var options: [ClipOption] = []
     let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
-    if let link = ClipMarkdown.link(entry) {
-      options.append(ClipOption(title: "⌘M pastes as Markdown link", text: link))
-    } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {
-      options.append(ClipOption(title: "⌘M pastes as a code block", text: block))
-    } else if let converted = markdown ?? MarkdownTable.markdown(tsv: entry.text) {
-      options.append(ClipOption(title: "⌘M pastes as Markdown", text: converted))
-    }
-    if TerminalLog.isTerminal(entry), let unwrapped = TerminalLog.unwrapped(entry.text) {
-      options.append(ClipOption(title: "⌘U pastes with its wrapped lines joined", text: unwrapped))
-    }
-    if entry.hasTable, let csv = CSVTable.csv(html: html, text: entry.text) {
-      options.append(ClipOption(title: "⌘T pastes as CSV", text: csv))
-    }
-    if let comment = entry.comment {
-      options.append(
-        ClipOption(
-          title: "⌘L quotes the comment",
-          text: ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text)))
-    } else if entry.canQuote, let source = entry.source {
-      let codeQuote = ClipMarkdown.codeQuote(entry.text, source: source)
-      if html.map(HTMLCode.isMonospaced(html:)) == true {
-        options.append(ClipOption(title: "⌘L quotes as code with its page, it looks like code", text: codeQuote))
-      } else {
-        options.append(
-          ClipOption(
-            title: "⌘L quotes with its page", text: ClipMarkdown.quote(markdown ?? entry.text, source: source)))
+    return ClipPasteAction.applying(to: entry).compactMap { action in
+      text(of: action, entry: entry, html: html, markdown: markdown).map {
+        ClipOption(title: action.title(for: entry), text: $0)
       }
     }
-    return options
+  }
+
+  /// Returns the text `action` pastes for `entry`: a quote is a code block when its HTML is monospaced (see
+  /// `HTMLCode`), a pull request comment quoted with its author.
+  private static func text(of action: ClipPasteAction, entry: ClipboardEntry, html: String?, markdown: String?)
+    -> String?
+  {
+    switch action {
+    case .link: return ClipMarkdown.link(entry)
+    case .markdown: return markdown ?? MarkdownTable.markdown(tsv: entry.text)
+    case .codeBlock: return TerminalLog.markdown(entry.text)
+    case .quote:
+      if let comment = entry.comment {
+        return ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text)
+      }
+      guard let source = entry.source else {
+        return nil
+      }
+      if html.map(HTMLCode.isMonospaced(html:)) == true {
+        return ClipMarkdown.codeQuote(entry.text, source: source)
+      }
+      return ClipMarkdown.quote(markdown ?? entry.text, source: source)
+    case .quoteAsCode: return entry.source.map { ClipMarkdown.codeQuote(entry.text, source: $0) }
+    case .unwrapped: return TerminalLog.unwrapped(entry.text)
+    case .csv: return CSVTable.csv(html: html, text: entry.text)
+    }
   }
 }
 

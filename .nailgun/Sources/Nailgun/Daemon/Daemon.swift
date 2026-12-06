@@ -744,7 +744,7 @@ final class Daemon {
         shortcuts: { row in
           let clipped = row.flatMap(clip)
           let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
-          let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⌘S saves as a snippet"] : []
+          let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⇧⌘S saves as a snippet"] : []
           let count = row.flatMap { copies[$0.id]?.count } ?? 1
           let picking =
             (count > 1 ? ["⌘⏎ picks one of its \(count) copies"] : [])
@@ -812,96 +812,28 @@ final class Daemon {
     return entry.image.map { [$0] } ?? entry.files ?? []
   }
 
-  /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘M pastes a text as
-  /// Markdown, a pull request, a Jira issue or a page URL as a link, a terminal's text as a ``` code block, ⌘T pastes
-  /// a table as CSV, ⌘L pastes a text quoted under a link to the page it was copied from, ⇧⌘C copies the paths of
-  /// images and files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira
-  /// issue or a commit in the browser, ⌘G checks a pull request out as a worktree of a space, ⌘N starts a scratch agent on a
-  /// text in a new Herdr space. For spaces: ⌘N creates a space from a Jira issue and ⌘A adds it to a space's tasks, ⌘A
-  /// adds another URL to a space's contexts, ⌘R makes a pull request's review space and ⇧⌘N adds it to a space's prs.
+  /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘S picks what to do with
+  /// it in the spaces (`ClipSpaceAction`), ⌘M how to paste it (`ClipPasteAction`), ⇧⌘C copies the paths of images and
+  /// files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira issue or a
+  /// commit in the browser.
   private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
     let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
-    let isText = { (row: PickerRow) in clip(row).map { $0.isText && !$0.redacted } ?? false }
-    let hasSource = { (row: PickerRow) in clip(row)?.canQuote ?? false }
-    let hasTableRow = { (row: PickerRow) in clip(row)?.hasTable ?? false }
-    let hasPullRequest = { (row: PickerRow) in clip(row)?.pullRequest != nil }
-    let unwrapped = { (row: PickerRow) -> String? in
-      clip(row).flatMap {
-        $0.isText && !$0.redacted && TerminalLog.isTerminal($0) ? TerminalLog.unwrapped($0.text) : nil
-      }
-    }
     let canOpen = { (row: PickerRow) in hasPaths(row) || clip(row)?.webURL != nil }
-    let hasJiraIssue = { (row: PickerRow) in clip(row)?.jiraIssue != nil }
-    let isContext = { (row: PickerRow) in
-      clip(row).map { $0.webURL != nil && $0.jiraIssue == nil && $0.pullRequest == nil } ?? false
-    }
-    let pullRequestURL = { (row: PickerRow) -> String? in
-      clip(row)?.pullRequest.map { "https://github.com/\($0.repository)/pull/\($0.number)" }
-    }
-    let space = { (arguments: [String]) in Daemon.postAction("spaces.run", arguments: arguments) }
     return [
-      PickerKeyAction(key: "n", modifiers: .command, applies: hasJiraIssue) { row in
-        if let key = clip(row)?.jiraIssue?.key {
-          space(["create", key, "--pick-child"])
-        }
-      },
-      PickerKeyAction(key: "a", modifiers: .command, applies: hasJiraIssue) { row in
-        if let key = clip(row)?.jiraIssue?.key {
-          space(["task", "add", key, "--pick-child"])
-        }
-      },
-      PickerKeyAction(key: "a", modifiers: .command, applies: isContext) { row in
-        if let url = clip(row)?.webURL {
-          space(["context", "add", url])
-        }
-      },
-      PickerKeyAction(key: "r", modifiers: .command, applies: hasPullRequest) { row in
-        if let url = pullRequestURL(row) {
-          space(["review", url])
-        }
-      },
-      PickerKeyAction(key: "n", modifiers: [.command, .shift], applies: hasPullRequest) { row in
-        if let url = pullRequestURL(row) {
-          space(["pr", "add", url])
-        }
-      },
-      PickerKeyAction(key: "m", modifiers: .command, applies: isText) { row in
-        guard let entry = clip(row) else {
-          return
-        }
-        if let link = ClipMarkdown.link(entry) {
-          pasteText(link)
-        } else if TerminalLog.isTerminal(entry), let block = TerminalLog.markdown(entry.text) {
-          pasteText(block)
-        } else {
-          pasteAsMarkdown(entry)
-        }
-      },
       PickerKeyAction(
-        key: "u", modifiers: .command, applies: { unwrapped($0) != nil },
-        run: { row in
-          if let text = unwrapped(row) {
-            pasteText(text)
-          }
-        }),
-      PickerKeyAction(key: "t", modifiers: .command, applies: hasTableRow) { row in
-        if let entry = clip(row) {
-          pasteCSV(entry)
-        }
-      },
-      PickerKeyAction(
-        key: "l", modifiers: [.command, .shift],
-        applies: { clip($0).map { $0.canQuote && $0.comment == nil } ?? false },
+        key: "s", modifiers: .command, applies: { clip($0).map { !ClipSpaceAction.applying(to: $0).isEmpty } ?? false },
         run: { row in
           if let entry = clip(row) {
-            pasteQuote(entry, asCode: true)
+            pickSpaceAction(entry)
           }
         }),
-      PickerKeyAction(key: "l", modifiers: .command, applies: hasSource) { row in
-        if let entry = clip(row) {
-          pasteQuote(entry)
-        }
-      },
+      PickerKeyAction(
+        key: "m", modifiers: .command, applies: { clip($0).map { !ClipPasteAction.applying(to: $0).isEmpty } ?? false },
+        run: { row in
+          if let entry = clip(row) {
+            pickPasteAction(entry)
+          }
+        }),
       PickerKeyAction(key: "c", modifiers: [.command, .shift], applies: hasPaths) { row in
         guard let entry = clip(row) else {
           return
@@ -920,44 +852,63 @@ final class Daemon {
           openClip(entry)
         }
       },
-      PickerKeyAction(key: "g", modifiers: .command, applies: hasPullRequest) { row in
-        if let pullRequest = clip(row)?.pullRequest {
-          checkOut(pullRequest)
-        }
-      },
-      PickerKeyAction(key: "n", modifiers: .command, applies: isText) { row in
-        if let entry = clip(row) {
-          startScratchAgent(entry.text)
-        }
-      },
     ]
   }
 
-  private static let herdrQueue = DispatchQueue(label: "nailgun.clipboard.herdr")
-  private static let herdr = HerdrClient { message, level in Output.log(message, level: level, logger: "clipboard") }
-
-  /// Checks the pull request out as a worktree of a space (`space pr checkout`, asking which), then shows that space
-  /// in Herdr.
-  private static func checkOut(_ pullRequest: ClipPullRequest) {
-    let url = "https://github.com/\(pullRequest.repository)/pull/\(pullRequest.number)"
-    Daemon.postAction("spaces.run", arguments: ["pr", "checkout", url])
+  /// Shows a picker of `actions` for the clip, each row its title, running the one picked; shown once the picker it
+  /// was asked from has closed.
+  private static func pickClipAction<Action>(
+    _ entry: ClipboardEntry, placeholder: String, actions: [Action], title: (Action) -> String,
+    run: @escaping (Action) -> Void
+  ) {
+    let subText = Picker.singleLine(entry.text, limit: 100)
+    let rows = actions.enumerated().map { PickerRow(text: title($0.element), subText: subText, id: $0.offset) }
+    DispatchQueue.main.async {
+      Picker.shared.show(
+        PickerRequest(
+          placeholder: placeholder, rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+          onChoose: { chosen, _ in
+            if let chosen {
+              run(actions[chosen.id])
+            }
+          }))
+    }
   }
 
-  /// Runs `atmp` with the text as the prompt in a new Herdr space, then brings Herdr forward.
-  private static func startScratchAgent(_ text: String) {
-    let argv = ScratchAgent.argv(prompt: text)
-    let folder = Paths.expand("~")
-    herdrQueue.async {
-      let output = herdr.doCommand("space.new", arguments: ["folder": folder, "argv": argv])
-      DispatchQueue.main.async {
-        guard output != nil else {
-          Alert.show("Herdr: could not start the scratch agent, see logs")
-          return
-        }
-        NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
-        Alert.show("Starting a scratch agent in Herdr")
+  /// Asks what to do with the clip in the spaces, see `ClipSpaceAction`, then does it through `spaces.run`.
+  private static func pickSpaceAction(_ entry: ClipboardEntry) {
+    let space = { (arguments: [String]) in Daemon.postAction("spaces.run", arguments: arguments) }
+    let pullRequest = entry.pullRequest.map { "https://github.com/\($0.repository)/pull/\($0.number)" }
+    pickClipAction(
+      entry, placeholder: "Space: what to do with it", actions: ClipSpaceAction.applying(to: entry), title: \.title
+    ) { action in
+      switch action {
+      case .createSpace: entry.jiraIssue.map { space(["create", $0.key, "--pick-child"]) }
+      case .addTask: entry.jiraIssue.map { space(["task", "add", $0.key, "--pick-child"]) }
+      case .addPullRequest: pullRequest.map { space(["pr", "add", $0]) }
+      case .review: pullRequest.map { space(["review", $0]) }
+      case .checkOut: pullRequest.map { space(["pr", "checkout", $0]) }
+      case .addContext: entry.webURL.map { space(["context", "add", $0]) }
+      case .scratch: space(["scratch", "--", entry.text])
       }
     }
+  }
+
+  /// Asks how to paste the clip, see `ClipPasteAction`, then pastes it so.
+  private static func pickPasteAction(_ entry: ClipboardEntry) {
+    pickClipAction(
+      entry, placeholder: "Paste as", actions: ClipPasteAction.applying(to: entry), title: { $0.title(for: entry) },
+      run: { action in
+        switch action {
+        case .link: ClipMarkdown.link(entry).map(pasteText)
+        case .markdown: pasteAsMarkdown(entry)
+        case .codeBlock: TerminalLog.markdown(entry.text).map(pasteText)
+        case .quote: pasteQuote(entry)
+        case .quoteAsCode: pasteQuote(entry, asCode: true)
+        case .unwrapped: TerminalLog.unwrapped(entry.text).map(pasteText)
+        case .csv: pasteCSV(entry)
+        }
+      })
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
@@ -1030,42 +981,17 @@ final class Daemon {
   /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`.
   private static func clipShortcuts(_ entry: ClipboardEntry) -> [String] {
     var hints: [String] = []
-    switch entry.kind {
-    case .richText: hints.append("⌘M pastes as Markdown")
-    case .pullRequest, .jira: hints.append("⌘M pastes as Markdown link")
-    case .confluence where ClipMarkdown.link(entry) != nil: hints.append("⌘M pastes as Markdown link")
-    case .image: hints.append("⌘O opens in Preview")
-    case .files: hints.append("⌘O opens")
-    case .url where entry.isPageURL, .text where entry.commit?.url != nil:
-      hints.append("⌘M pastes as Markdown link")
-    case .text where TerminalLog.isTerminal(entry): hints.append("⌘M pastes as a code block")
-    case .text, .url, .email, .confluence, .secret: break
+    if !ClipSpaceAction.applying(to: entry).isEmpty {
+      hints.append("⌘S space…")
     }
-    if entry.webURL != nil {
+    if !ClipPasteAction.applying(to: entry).isEmpty {
+      hints.append("⌘M pastes as…")
+    }
+    if !clipPaths(entry).isEmpty {
+      hints.append(entry.image != nil ? "⌘O opens in Preview" : "⌘O opens")
+      hints.append("⇧⌘C copies the paths")
+    } else if entry.webURL != nil {
       hints.append("⌘O opens in the browser")
-    }
-    if entry.hasTable {
-      hints.append("⌘T pastes as CSV")
-    }
-    if entry.pullRequest != nil {
-      hints.append("⌘G checks out in a space")
-      hints.append("⌘R makes its review space")
-      hints.append("⇧⌘N adds it to a space")
-    }
-    if entry.jiraIssue != nil {
-      hints.append("⌘N creates its space")
-      hints.append("⌘A adds it to a space")
-    } else if entry.webURL != nil, entry.pullRequest == nil {
-      hints.append("⌘A adds it to a space's contexts")
-    }
-    if entry.canQuote {
-      hints.append(entry.comment != nil ? "⌘L quotes the comment" : "⌘L quotes with its page")
-      if entry.comment == nil {
-        hints.append("⇧⌘L quotes as code")
-      }
-    }
-    if entry.isText, !entry.redacted, entry.jiraIssue == nil {
-      hints.append("⌘N starts a scratch agent")
     }
     return hints
   }

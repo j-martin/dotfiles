@@ -63,7 +63,7 @@ struct PickerRequest {
   /// Called with the highlighted row on forward delete (fn + delete) at the end of the query; the picker stays open
   /// and reads its rows again.
   var onDelete: ((PickerRow) -> Void)? = nil
-  /// Called with the highlighted row on command + S, once the picker is closed.
+  /// Called with the highlighted row on command + shift + S, once the picker is closed.
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
   var preview: ((PickerRow) -> PickerPreview?)? = nil
@@ -128,7 +128,9 @@ private final class PickerPanel: NSPanel {
     if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
       return true
     }
-    if flags == .command && event.charactersIgnoringModifiers == "s", let onSaveKey, onSaveKey() {
+    if flags == [.command, .shift] && event.charactersIgnoringModifiers?.lowercased() == "s", let onSaveKey,
+      onSaveKey()
+    {
       return true
     }
     if flags == .command, let number = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(number),

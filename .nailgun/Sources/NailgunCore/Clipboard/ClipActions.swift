@@ -1,0 +1,85 @@
+import Foundation
+
+/// The actions of the clipboard picker's ⌘S picker: what a clip can do with the spaces.
+public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
+  case createSpace
+  case addTask
+  case addPullRequest
+  case review
+  case checkOut
+  case addContext
+  case scratch
+
+  /// The row of the action in the picker.
+  public var title: String {
+    switch self {
+    case .createSpace: return "Create its space"
+    case .addTask: return "Add it to a space's tasks"
+    case .addPullRequest: return "Add it to a space's pull requests"
+    case .review: return "Make its review space"
+    case .checkOut: return "Check it out in a space"
+    case .addContext: return "Add it to a space's contexts"
+    case .scratch: return "Start an agent on it in a new scratch space"
+    }
+  }
+
+  /// Returns the actions that apply to `entry`, in the order the picker lists them: a Jira issue makes or joins a
+  /// space, a pull request is added to one, reviewed or checked out, another URL is a context, and any text can be
+  /// the prompt of a scratch agent.
+  public static func applying(to entry: ClipboardEntry) -> [ClipSpaceAction] {
+    guard entry.isText, !entry.redacted else {
+      return []
+    }
+    return allCases.filter { action in
+      switch action {
+      case .createSpace, .addTask: return entry.jiraIssue != nil
+      case .addPullRequest, .review, .checkOut: return entry.pullRequest != nil
+      case .addContext: return entry.webURL != nil && entry.jiraIssue == nil && entry.pullRequest == nil
+      case .scratch: return true
+      }
+    }
+  }
+}
+
+/// The actions of the clipboard picker's ⌘M picker: the ways a clip can be pasted besides as it is.
+public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
+  case link
+  case markdown
+  case codeBlock
+  case quote
+  case quoteAsCode
+  case unwrapped
+  case csv
+
+  /// Returns the row of the action in the picker for `entry`.
+  public func title(for entry: ClipboardEntry) -> String {
+    switch self {
+    case .link: return "Markdown link"
+    case .markdown: return "Markdown"
+    case .codeBlock: return "Code block"
+    case .quote: return entry.comment != nil ? "Quote the comment" : "Quote under its page link"
+    case .quoteAsCode: return "Quote as code under its page link"
+    case .unwrapped: return "Unwrapped, the terminal's line breaks joined"
+    case .csv: return "CSV"
+    }
+  }
+
+  /// Returns the actions that apply to `entry`, in the order the picker lists them: a link to what it refers to, its
+  /// HTML or table as Markdown, a terminal's text as a code block or unwrapped, a quote under its page, a table as CSV.
+  public static func applying(to entry: ClipboardEntry) -> [ClipPasteAction] {
+    guard entry.isText, !entry.redacted else {
+      return []
+    }
+    return allCases.filter { action in
+      switch action {
+      case .link: return ClipMarkdown.link(entry) != nil
+      case .markdown: return entry.html != nil || entry.hasTable
+      case .codeBlock: return TerminalLog.isTerminal(entry) && TerminalLog.markdown(entry.text) != nil
+      case .quote: return entry.canQuote
+      case .quoteAsCode: return entry.canQuote && entry.comment == nil
+      case .unwrapped: return TerminalLog.isTerminal(entry) && TerminalLog.unwrapped(entry.text) != nil
+      case .csv: return entry.hasTable
+      }
+    }
+  }
+}
