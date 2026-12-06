@@ -46,11 +46,6 @@ const TITLE = "Tidy";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
-/**
- * When a tab is balanced after a pane opens or closes: at once, then again a moment later, since Herdr has not always
- * written the new split by the render that sees the pane; the second pass changes nothing when the first was right.
- */
-const SETTLE_MS = [0, 300];
 
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
@@ -718,7 +713,7 @@ export default class Move extends View {
   }
 
   /**
-   * In auto mode, balances the tabs whose panes changed since the last render, see `SETTLE_MS`.
+   * In auto mode, balances the tabs whose panes changed since the last render, once Herdr holds their new panes.
    * @param {any} cx
    */
   watch(cx) {
@@ -727,11 +722,14 @@ export default class Move extends View {
     if (checking() || !changed.length) {
       return;
     }
-    for (const ms of SETTLE_MS) {
-      cx.timer.after(ms, () => {
-        for (const tab of changed) {
-          const machine = spaces().find((s) => s.tabs.some((t) => t.id === tab))?.machine ?? null;
-          balanceTab(tab, machine).catch((e) => console.log(`jm-tidy: balancing ${tab}: ${e?.message ?? e}`));
+    for (const tab of changed) {
+      const machine = spaces().find((s) => s.tabs.some((t) => t.id === tab))?.machine ?? null;
+      const panes = counts.get(tab);
+      cx.spawn(async (/** @type {any} */ task) => {
+        try {
+          await balanceTab(tab, machine, { panes, sleep: (/** @type {number} */ ms) => task.sleep(ms) });
+        } catch (e) {
+          console.log(`jm-tidy: balancing ${tab}: ${e?.message ?? e}`);
         }
       });
     }

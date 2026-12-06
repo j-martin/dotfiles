@@ -1,7 +1,7 @@
 // node --test mods/jm-tidy/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balance, changedTabs, differs, findTab, localId, UnknownShape } from "./balance.js";
+import { balance, changedTabs, differs, findTab, leaves, localId, UnknownShape } from "./balance.js";
 
 const pane = (id, weight) => ({
   type: "block",
@@ -79,4 +79,10 @@ test("changedTabs: a tab gaining or losing a pane, while it keeps several", () =
 
 test("changedTabs: a new tab is left alone", () => {
   assert.deepEqual(changedTabs(new Map(), [{ tab: "n" }, { tab: "n" }]).changed, []);
+});
+
+test("leaves: counts the panes of a split tree", () => {
+  const block = { type: "block" };
+  assert.equal(leaves(block), 1);
+  assert.equal(leaves({ type: "row", children: [block, { type: "column", children: [block, block] }] }), 3);
 });

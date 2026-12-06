@@ -36,6 +36,15 @@ export function span(node) {
 }
 
 /**
+ * The number of panes of a split tree.
+ * @param {SplitNode} node
+ * @returns {number}
+ */
+export function leaves(node) {
+  return node.type === "block" ? 1 : (node.children ?? []).reduce((total, kid) => total + leaves(kid), 0);
+}
+
+/**
  * A copy of root where every row gives each child a width share equal to its
  * leaf panes along the row, and every column likewise for heights, so all
  * panes end up the same size along both axes (vim's <C-w>=).
