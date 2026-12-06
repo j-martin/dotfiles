@@ -423,7 +423,7 @@ Today one agent per repo folder is assumed; at a space root several agents share
 
 ## Done
 
-Built in stages (plan: `~/.nailgun/IMPLEMENTATION_PLAN.md`, "Project/task spaces (`minigun`) plan"), 2026-12-05 to 2026-12-06, about 70 commits from `fa29e306` (the `space.yaml` model) to `61876c1f` (parallelism pass), then `e0f5e18b` (`hrun` is `space run`). Every commit passed `mise run fmt`, `mise run lint`, `mise run test` and `mise run minigun:linux`. Final count: 657 `NailgunCore` and 318 `MinigunCore` tests.
+Built in stages (plan: [`20261204-141033-change-herdr-space-handling-to-b.plan.md`](20261204-141033-change-herdr-space-handling-to-b.plan.md)), 2026-12-05 to 2026-12-06, about 70 commits from `fa29e306` (the `space.yaml` model) to `61876c1f` (parallelism pass), then `e0f5e18b` (`hrun` is `space run`). Every commit passed `mise run fmt`, `mise run lint`, `mise run test` and `mise run minigun:linux`. Final count: 657 `NailgunCore` and 318 `MinigunCore` tests.
 
 ### Done
 
@@ -524,8 +524,8 @@ Built in stages (plan: `~/.nailgun/IMPLEMENTATION_PLAN.md`, "Project/task spaces
   - Herdr renames written back to `space.yaml` (`11b702bf`);
   - agents restarted on `msm`/`mss` (`287524f1`).
 
-  All four were committed before that review. I read them off the stage 5 status in `IMPLEMENTATION_PLAN.md`, which still lists them as blocked. That status is stale and needs updating.
-- **`IMPLEMENTATION_PLAN.md` test counts and "left" lists** for stages 2–5 are from when each stage was written. The file should be removed once the manual checks are done, per the plan rules.
+  All four were committed before that review. I read them off the stage 5 status in the plan, which still lists them as blocked; that status was never updated.
+- **The plan's test counts and "left" lists** for stages 2–5 are from when each stage was written. The plan was moved next to this file.
 - **`hc ls --json` never returns labels**, so before `61876c1f` the orphan pruning could only match terminals by folder, never by their `jm.space` label.
 
 ### Not verified by hand
