@@ -72,6 +72,7 @@ public enum SpaceCLI {
                                                  space, its worktrees, terminals and Claude sessions following; asks
                                                  the name (its ticket's title offered) when not given; prints its
                                                  path (alias msn)
+        rename --all                             Rename every dated space after the name rename offers
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
         rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and
@@ -559,11 +560,14 @@ public enum SpaceCLI {
   /// Renames the current space, else the one picked, after the positionals, else the name asked (its ticket's title
   /// offered), printing its path.
   private static func rename(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    if arguments.flag("all") {
+      return renameAll(settings: settings, prompter: prompter)
+    }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     var name = arguments.positionals.joined(separator: " ")
     if name.isEmpty {
       name = try prompter.text(
-        "New name of \(space.folder)", initial: SpaceRename.proposal(for: space) ?? SpaceName.undated(space.folder))
+        "New name of \(space.folder)", initial: SpaceRename.suggestion(for: space))
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     guard let renamed = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(space, to: name) else {
@@ -571,6 +575,12 @@ public enum SpaceCLI {
     }
     print(renamed.path)
     return 0
+  }
+
+  /// Renames every dated space after the name `rename` offers.
+  private static func renameAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
+    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+    return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll() ? 0 : 1
   }
 
   private static func swap(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

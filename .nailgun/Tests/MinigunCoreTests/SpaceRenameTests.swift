@@ -90,6 +90,20 @@ import Testing
     #expect(terminals.herdrNames == ["sp1": "PLT-1"])
   }
 
+  @Test func renamesEveryDatedSpaceAfterItsSuggestion() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let ticket = try ticketOnly(workspace)
+    let review = try actions.store.rename(
+      try actions.create(typed: "review api 1", date: date, repos: []), to: "review api#1")
+    let catchall = try actions.store.ensureUndated("catchall")
+    #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll())
+    #expect(!FileManager.default.fileExists(atPath: ticket.path))
+    #expect(actions.store.find("PLT-1-fix-the-login")?.config.name == "PLT-1-fix-the-login")
+    #expect(actions.store.load(review.path).config.name == "review-api-1")
+    #expect(actions.store.load(catchall.path).config.name == nil)
+  }
+
   @Test func refusesWhileAnAgentIsBusy() throws {
     let workspace = try Workspace()
     let space = try ticketOnly(workspace)
