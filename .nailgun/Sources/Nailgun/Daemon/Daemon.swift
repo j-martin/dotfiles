@@ -765,13 +765,14 @@ final class Daemon {
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Copies of " + (copies.first.map { clipRow($0, id: 0, formatter: formatter).text } ?? ""),
+        placeholder: "Copies of " + (copies.first.map(Self.clipTitle) ?? ""),
         rows: { [weak self] query in
           copies.enumerated().compactMap { index, entry in
             FuzzyMatcher.matches(entry.text, query: query)
               ? self.map {
                 PickerRow(
-                  text: entry.text, subText: $0.clipRow(entry, id: index, formatter: formatter).subText, id: index)
+                  text: entry.text, subText: Self.clipMetadata(entry, formatter: formatter), id: index,
+                  icon: $0.clipIcon(entry))
               }
               : nil
           }
@@ -861,7 +862,8 @@ final class Daemon {
     _ entry: ClipboardEntry, placeholder: String, actions: [Action], title: (Action) -> String,
     run: @escaping (Action) -> Void
   ) {
-    let subText = Picker.singleLine(entry.text, limit: 100)
+    let subText =
+      Picker.singleLine(clipTitle(entry), limit: 80) + " · " + clipMetadata(entry, formatter: clipDateFormatter())
     let rows = actions.enumerated().map { PickerRow(text: title($0.element), subText: subText, id: $0.offset) }
     DispatchQueue.main.async {
       Picker.shared.show(
@@ -936,29 +938,41 @@ final class Daemon {
     return formatter
   }
 
-  /// Returns the picker row of a clip: its text, prefixed `<group> - ` like a snippet of a group when `group` is set,
-  /// then its kind, its pull request, commit or Jira issue, when it was copied, from which app and its line count, its
-  /// shortcuts being in the picker's shortcuts overlay.
+  /// Returns the picker row of a clip: its `clipTitle`, prefixed `<group> - ` like a snippet of a group when `group`
+  /// is set, then its `clipMetadata`, its shortcuts being in the picker's shortcuts overlay.
   private func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil, copies: Int = 1
   ) -> PickerRow {
-    let app = Self.appName(of: entry)
+    let shown = Self.clipTitle(entry)
+    let text = group.map { $0 + " - " + shown } ?? shown
+    return PickerRow(
+      text: text, subText: Self.clipMetadata(entry, formatter: formatter, copies: copies), id: id, icon: clipIcon(entry)
+    )
+  }
+
+  /// Returns what the picker rows of a clip show as its text: the title of its comment, pull request, commit, Jira
+  /// issue or Confluence page, else its text.
+  private static func clipTitle(_ entry: ClipboardEntry) -> String {
+    return entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.commit?.subject
+      ?? entry.jiraIssue?.title ?? entry.confluence?.title ?? entry.text
+  }
+
+  /// Returns the subtext of every picker row of a clip: its kind, its pull request, commit or Jira issue, when it was
+  /// copied, from which app and page, its line count and its number of `copies`.
+  private static func clipMetadata(
+    _ entry: ClipboardEntry, formatter: RelativeDateTimeFormatter, copies: Int = 1
+  ) -> String {
     let lines = entry.text.split(separator: "\n", omittingEmptySubsequences: false).count
     let reference =
       entry.pullRequest.map { "\($0.reference) · @\($0.author) · \($0.state)" }
       ?? entry.commit.map { "\($0.reference) · \($0.author)" } ?? entry.jiraIssue?.reference
       ?? entry.confluence?.reference
     let source = entry.source.flatMap { URL(string: $0.url)?.host }
-    let details = [
+    return [
       entry.kind.label, entry.selected ? "selected" : nil, reference,
-      formatter.localizedString(for: entry.date, relativeTo: Date()), app, source,
+      formatter.localizedString(for: entry.date, relativeTo: Date()), appName(of: entry), source,
       lines > 1 ? "\(lines) lines" : nil, copies > 1 ? "\(copies) copies" : nil,
-    ].compactMap { $0 }
-    let shown =
-      entry.comment?.title(pullRequest: entry.pullRequest) ?? entry.pullRequest?.title ?? entry.commit?.subject
-      ?? entry.jiraIssue?.title ?? entry.confluence?.title ?? entry.text
-    let text = group.map { $0 + " - " + shown } ?? shown
-    return PickerRow(text: text, subText: details.joined(separator: " · "), id: id, icon: clipIcon(entry))
+    ].compactMap { $0 }.joined(separator: " · ")
   }
 
   /// Returns the name of the app a clip was copied from, nil when unknown.
