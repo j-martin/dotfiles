@@ -486,6 +486,8 @@ final class HerdrModule: Module {
       var related: [HerdrChoice] = []
       var others: [HerdrChoice] = []
       let described = client.summaries()
+      let store = Self.spaceStore()
+      let spaces = store.list()
       let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
       let nowMs = Int(Date().timeIntervalSince1970 * 1000)
       for agent in agents {
@@ -498,8 +500,12 @@ final class HerdrModule: Module {
         let age = terminal?.createdMs.map { "  " + HerdrFinder.age(createdMs: $0, nowMs: nowMs) + " old" } ?? ""
         let details =
           "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")\(age)  \(agent.location ?? "")  \(cwd ?? "")"
+        let space = HerdrSpaceFinder.agentSpace(
+          terminal: agent.address, label: terminal?.labels?["jm.space"], cwd: cwd, spaces: spaces, layout: layout
+        ) { store.which($0, homeRoot: false, among: spaces) }
+        let named = description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description
         let choice = HerdrChoice(
-          text: description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description,
+          text: space.map { "\($0.displayName)  ·  \(named)" } ?? named,
           subText: details + attached, address: agent.address, isNew: false)
         if agent.address == focusedHere?.terminal || path == nil
           || HerdrFinder.relates(folder: cwd, path: path, root: root) || inSpace?.holds(cwd) == true
