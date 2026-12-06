@@ -119,8 +119,8 @@ public enum NlpDate {
 
   private static func takeDay(_ text: String, weekday: Int) -> (rest: String, days: Int, hour: Int?)? {
     guard
-      let groups = SlackText.capture(#"^(.*?)\s+on\s+([A-Za-z]+)$"#, in: text)
-        ?? SlackText.capture(#"^(.*?)\s+([A-Za-z]+)$"#, in: text)
+      let groups = SlackText.capture(#"^(.*?)\s+on\s+([A-Za-z2][A-Za-z]*)$"#, in: text)
+        ?? SlackText.capture(#"^(.*?)\s+([A-Za-z2][A-Za-z]*)$"#, in: text)
     else {
       return nil
     }
@@ -131,7 +131,7 @@ public enum NlpDate {
       return (rest, 0, nil)
     case "tonight":
       return (rest, 0, tonightHour)
-    case "tomorrow", "tmr", "tmrw":
+    case _ where isTomorrow(word):
       return (rest, 1, nil)
     default:
       guard let target = weekdays[word] else {
@@ -140,6 +140,45 @@ public enum NlpDate {
       let offset = (target - weekday + 7) % 7
       return (rest, offset == 0 ? 7 : offset, nil)
     }
+  }
+
+  /// The shorthands of "tomorrow" too short to be caught as its typos.
+  private static let tomorrowShorthands: Set<String> = [
+    "tmr", "tmrw", "tmw", "tmro", "tmrow", "tmrrw", "tom", "tomo", "tomm", "tmorrow", "2mrw", "2moro", "2morrow",
+    "2morow",
+  ]
+
+  /// Whether `word`, lowercased, means tomorrow: "tomorrow", a shorthand, or a typo of it, any word of 5 letters or more
+  /// starting with "t" at most 2 edits (a transposition counting as one) away, e.g. "tommorow", "tomorow", "tomrorow".
+  static func isTomorrow(_ word: String) -> Bool {
+    if word == "tomorrow" || tomorrowShorthands.contains(word) {
+      return true
+    }
+    return word.count >= 5 && word.hasPrefix("t") && editDistance(word, "tomorrow") <= 2
+  }
+
+  /// The optimal string alignment distance between `a` and `b`: insertions, deletions, substitutions and
+  /// transpositions of adjacent letters.
+  private static func editDistance(_ a: String, _ b: String) -> Int {
+    let a = Array(a)
+    let b = Array(b)
+    var d = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+    for i in 0...a.count {
+      d[i][0] = i
+    }
+    for j in 0...b.count {
+      d[0][j] = j
+    }
+    for i in stride(from: 1, through: a.count, by: 1) {
+      for j in stride(from: 1, through: b.count, by: 1) {
+        let cost = a[i - 1] == b[j - 1] ? 0 : 1
+        d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
+        if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
+          d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+        }
+      }
+    }
+    return d[a.count][b.count]
   }
 
   private static func takeTime(_ text: String) -> (rest: String, hour: Int, minute: Int)? {

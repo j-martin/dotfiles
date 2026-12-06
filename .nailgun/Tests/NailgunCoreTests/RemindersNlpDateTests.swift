@@ -56,6 +56,21 @@ private func format(_ date: Date?) -> String? {
     #expect(format(parsed.due) == expected)
   }
 
+  @Test(arguments: [
+    "tomorrow", "Tomorrow", "tmr", "tmrw", "tmw", "tom", "tomo", "2moro", "2morrow", "tommorow", "tomorow", "tommorrow",
+    "tomorrw", "tomrrow", "tomrorow", "tomorrwo", "tmorrow", "tomorroe",
+  ])
+  func parsesTomorrowAndItsTypos(word: String) {
+    let parsed = NlpDate.parse("call bob \(word)", now: now)
+    #expect(parsed.title == "call bob")
+    #expect(format(parsed.due) == "2026-10-28 09:00")
+  }
+
+  @Test(arguments: ["buy tomatoes", "call bob tonight", "pay the tow", "fix the tools", "get the tram"])
+  func doesNotTakeOtherWordsForTomorrow(text: String) {
+    #expect(format(NlpDate.parse(text, now: now).due) != "2026-10-28 09:00")
+  }
+
   @Test func textWithoutDateIsReturnedUntouched() {
     let parsed = NlpDate.parse("call bob", now: now)
     #expect(parsed.title == "call bob")
