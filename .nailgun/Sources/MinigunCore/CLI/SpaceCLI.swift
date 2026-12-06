@@ -654,9 +654,11 @@ public enum SpaceCLI {
     let store = SpaceStore(root: settings.root)
     SpaceOrphanRemoval(root: store.root, checkouts: settings.checkouts, report: printError).remove(spaces: store.list())
     let maintenance = SpaceMaintenance(store: store, terminals: HerdrTerminals())
+    printError("Deleting the archives older than \(settings.archiveDays) days…")
     for space in try maintenance.prune(days: settings.archiveDays) {
       printError("Deleted the archived \(space.folder)")
     }
+    printError("Looking for the scratch spaces idle for \(settings.scratchIdleDays) days…")
     let idle = try maintenance.idleScratch(days: settings.scratchIdleDays)
     guard arguments.flag("archive") else {
       for space in idle {
