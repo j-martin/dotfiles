@@ -64,6 +64,22 @@ import Testing
     #expect(terminals.sent == ["t1": ["cd \(Shell.quote(target.path + "/api-PLT-1/src"))"]])
   }
 
+  @Test func restartsAnIdleAgentWithASessionInTheNewFolder() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let actions = workspace.actions(ScriptedPrompter())
+    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repos: [])
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(
+        address: "t1", cwd: source.path + "/api-PLT-1", agent: "claude-code", status: "done", session: "claude:s1")
+    ]
+    try SpaceMove(actions: actions, terminals: terminals, claudeProjects: workspace.temp.path).move(
+      ["api-PLT-1"], from: source, to: target)
+    #expect(terminals.restarted == ["t1": "cd \(Shell.quote(target.path + "/api-PLT-1")) && claude --resume='s1'"])
+  }
+
   @Test func refusesWhileAnAgentWorksInAMovedFolder() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/api")
@@ -78,6 +94,18 @@ import Testing
       try SpaceMove(actions: actions, terminals: terminals, claudeProjects: workspace.temp.path).move(
         ["api-PLT-1"], from: source, to: target) == nil)
     #expect(FileManager.default.fileExists(atPath: source.path + "/api-PLT-1"))
+  }
+}
+
+@Suite struct SpaceTerminalTests {
+  @Test func resumesTheSessionOfAKnownAgent() {
+    let terminal = SpaceTerminal(address: "t1", cwd: "/x", session: "opencode:s2")
+    #expect(terminal.resumeCommand(in: "/y") == "cd '/y' && opencode --session 's2'")
+  }
+
+  @Test func cannotResumeWithoutASession() {
+    #expect(SpaceTerminal(address: "t1", cwd: "/x", session: "vim:1").resumeCommand(in: "/y") == nil)
+    #expect(SpaceTerminal(address: "t1", cwd: "/x").resumeCommand(in: "/y") == nil)
   }
 }
 

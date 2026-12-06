@@ -78,19 +78,22 @@ public struct SpaceMove {
     return try sync.syncLocal(actions.store.load(target.path), store: actions.store)
   }
 
-  /// Labels a terminal of a moved folder with the target space, and sends a shell to the folder's new place; an agent
-  /// cannot change folder, so it is reported to restart.
+  /// Labels a terminal of a moved folder with the target space, and sends a shell to the folder's new place; an idle
+  /// agent with a known session is restarted there, a busy one is reported to restart.
   func follow(_ terminal: SpaceTerminal, from source: Space, to target: Space, moved: [(from: String, to: String)]) {
     do {
       try terminals.label(terminal, space: target)
       guard let place = moved.first(where: { terminal.cwd == $0.from || terminal.cwd.hasPrefix($0.from + "/") }) else {
         return
       }
-      guard terminal.agent.isEmpty else {
+      let folder = place.to + terminal.cwd.dropFirst(place.from.count)
+      guard try terminals.relocate(terminal, to: folder) else {
         actions.report("Restart \(terminal.label(in: source)): its folder moved to \(Paths.abbreviate(place.to))")
         return
       }
-      try terminals.send(terminal, "cd \(Shell.quote(place.to + terminal.cwd.dropFirst(place.from.count)))")
+      if !terminal.agent.isEmpty {
+        actions.report("Restarted \(terminal.label(in: source)) in \(Paths.abbreviate(folder))")
+      }
     } catch {
       actions.report("Could not move \(terminal.address) along: \(error)")
     }

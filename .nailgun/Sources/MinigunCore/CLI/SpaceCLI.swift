@@ -520,7 +520,7 @@ public enum SpaceCLI {
       try arguments.positionals.first
       ?? repos[prompter.pickOne("Swap", items: repos.map { "\($0.path) (\($0.kind.rawValue))" })].path
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    return try SpaceSwap(actions: actions).swap(space, path: path) == nil ? 1 : 0
+    return try SpaceSwap(actions: actions, terminals: HerdrTerminals()).swap(space, path: path) == nil ? 1 : 0
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

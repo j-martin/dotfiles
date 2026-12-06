@@ -1,13 +1,16 @@
 import Foundation
 
 /// `space swap`: turns a repo of a space from a worktree into a symlink to its main checkout (on the worktree's
-/// branch), or back. The folder keeps its name both ways, so terminals open in it keep working.
+/// branch), or back. The folder keeps its name both ways; the shells in it enter it again, and its idle agents are
+/// restarted in it, as the folder they had is gone.
 public struct SpaceSwap {
   public var actions: SpaceActions
+  public var terminals: SpaceTerminals?
 
-  /// Returns the swap helper.
-  public init(actions: SpaceActions) {
+  /// Returns the swap helper, following the `terminals` in the swapped folder when given.
+  public init(actions: SpaceActions, terminals: SpaceTerminals? = nil) {
     self.actions = actions
+    self.terminals = terminals
   }
 
   private static let stashMessage = "minigun space swap"
@@ -32,11 +35,31 @@ public struct SpaceSwap {
     guard let repo = space.config.repos.first(where: { $0.path == path }) else {
       throw SpaceStore.Failure(description: "\(space.folder) has no repo in \(path)")
     }
+    let running = (try? terminals?.terminals(of: space)) ?? []
+    let swapped: Space?
     switch repo.kind {
     case .worktree:
-      return try toSymlink(space, repo)
+      swapped = try toSymlink(space, repo)
     case .symlink:
-      return try toWorktree(space, repo)
+      swapped = try toWorktree(space, repo)
+    }
+    if swapped != nil, let terminals {
+      let folder = space.path + "/" + repo.path
+      for terminal in running where terminal.cwd == folder || terminal.cwd.hasPrefix(folder + "/") {
+        follow(terminal, in: space, terminals: terminals)
+      }
+    }
+    return swapped
+  }
+
+  /// Sends a shell of the swapped folder into it again, restarts an idle agent there, and reports a busy one.
+  private func follow(_ terminal: SpaceTerminal, in space: Space, terminals: SpaceTerminals) {
+    do {
+      if try !terminals.relocate(terminal, to: terminal.cwd) {
+        actions.report("Restart \(terminal.label(in: space)): its folder was swapped")
+      }
+    } catch {
+      actions.report("Could not follow \(terminal.address) into the swapped folder: \(error)")
     }
   }
 

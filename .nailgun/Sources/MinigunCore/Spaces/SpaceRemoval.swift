@@ -8,12 +8,32 @@ public struct SpaceTerminal: Equatable, Sendable {
   public var agent: String
   /// e.g. `working`, `blocked` or `done`, empty when unknown.
   public var status: String
+  /// Its `jm.session` label, `<tool>:<session id>`, e.g. `claude:1f2e…`, empty when unknown.
+  public var session: String
 
-  public init(address: String, cwd: String, agent: String = "", status: String = "") {
+  public init(address: String, cwd: String, agent: String = "", status: String = "", session: String = "") {
     self.address = address
     self.cwd = cwd
     self.agent = agent
     self.status = status
+    self.session = session
+  }
+
+  /// Returns the shell command resuming its agent's session in `folder`, nil without a session of a known agent.
+  public func resumeCommand(in folder: String) -> String? {
+    let parts = session.split(separator: ":", maxSplits: 1).map(String.init)
+    guard parts.count == 2, !parts[1].isEmpty else {
+      return nil
+    }
+    let cd = "cd \(Shell.quote(folder)) && "
+    switch parts[0] {
+    case "claude", "copilot":
+      return cd + "\(parts[0]) --resume=\(Shell.quote(parts[1]))"
+    case "opencode":
+      return cd + "opencode --session \(Shell.quote(parts[1]))"
+    default:
+      return nil
+    }
   }
 
   /// Whether an agent is busy in it, so removing its space would cut it off.
@@ -39,6 +59,24 @@ public protocol SpaceTerminals {
   func label(_ terminal: SpaceTerminal, space: Space) throws
   /// Types `text` then Enter in the terminal, e.g. a `cd` in a shell.
   func send(_ terminal: SpaceTerminal, _ text: String) throws
+  /// Ends the agent of the terminal with `/exit`, then runs `command` in the shell it leaves.
+  func restart(_ terminal: SpaceTerminal, with command: String) throws
+}
+
+extension SpaceTerminals {
+  /// Sends a shell in the terminal to `folder`, or restarts its agent there when idle with a known session. Returns
+  /// false for an agent left to restart by hand.
+  func relocate(_ terminal: SpaceTerminal, to folder: String) throws -> Bool {
+    guard !terminal.agent.isEmpty else {
+      try send(terminal, "cd \(Shell.quote(folder))")
+      return true
+    }
+    guard !terminal.isBusy, let command = terminal.resumeCommand(in: folder) else {
+      return false
+    }
+    try restart(terminal, with: command)
+    return true
+  }
 }
 
 /// The terminals through `hc`; none where `hc` is missing.
@@ -51,10 +89,24 @@ public struct HerdrTerminals: SpaceTerminals {
       var cwd: String?
       var agent: String?
       var status: String?
+      var labels: [String: String]?
     }
 
     var terminals: [Terminal]
   }
+
+  /// What `hc get` tells of the program in front.
+  struct Details: Decodable {
+    struct Foreground: Decodable {
+      var argv: [String]?
+    }
+
+    var foreground: Foreground?
+  }
+
+  static let shells: Set<String> = ["zsh", "bash", "sh", "fish", "-zsh", "-bash"]
+  /// Seconds an agent gets to exit before its restart is given up.
+  static let exitTimeout = 15
 
   public func terminals(of space: Space) throws -> [SpaceTerminal] {
     guard Shell.which("hc") != nil else {
@@ -63,7 +115,9 @@ public struct HerdrTerminals: SpaceTerminals {
     func list(_ arguments: [String]) throws -> [SpaceTerminal] {
       let data = try Shell.run("hc", ["ls", "--json"] + arguments)
       return try JSONDecoder().decode(Listing.self, from: data).terminals.map {
-        SpaceTerminal(address: $0.address, cwd: $0.cwd ?? "", agent: $0.agent ?? "", status: $0.status ?? "")
+        SpaceTerminal(
+          address: $0.address, cwd: $0.cwd ?? "", agent: $0.agent ?? "", status: $0.status ?? "",
+          session: $0.labels?["jm.session"] ?? "")
       }
     }
     let labeled = try list(["--label", "jm.space=\(space.path)"])
@@ -82,6 +136,20 @@ public struct HerdrTerminals: SpaceTerminals {
 
   public func send(_ terminal: SpaceTerminal, _ text: String) throws {
     try Shell.run("hc", ["send", terminal.address, text])
+  }
+
+  public func restart(_ terminal: SpaceTerminal, with command: String) throws {
+    try send(terminal, "/exit")
+    for _ in 0..<Self.exitTimeout {
+      Thread.sleep(forTimeInterval: 1)
+      let data = try Shell.run("hc", ["get", terminal.address, "--json"])
+      let program = try JSONDecoder().decode(Details.self, from: data).foreground?.argv?.first ?? ""
+      if Self.shells.contains(URL(fileURLWithPath: program).lastPathComponent) {
+        try send(terminal, command)
+        return
+      }
+    }
+    throw SpaceStore.Failure(description: "its agent did not exit within \(Self.exitTimeout) seconds")
   }
 }
 

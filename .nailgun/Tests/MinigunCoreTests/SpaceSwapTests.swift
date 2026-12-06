@@ -21,6 +21,23 @@ import Testing
     #expect(swapped.config.repos.map(\.kind) == [.symlink])
   }
 
+  @Test func sendsItsShellsBackInAndRestartsItsIdleAgents() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
+    let folder = space.path + "/api-PLT-1"
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(address: "t1", cwd: folder + "/src"),
+      SpaceTerminal(address: "t2", cwd: folder, agent: "claude-code", status: "done", session: "claude:s1"),
+      SpaceTerminal(address: "t3", cwd: space.path),
+    ]
+    try SpaceSwap(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).swap(space, path: "api-PLT-1")
+    #expect(terminals.sent == ["t1": ["cd \(Shell.quote(folder + "/src"))"]])
+    #expect(terminals.restarted == ["t2": "cd \(Shell.quote(folder)) && claude --resume='s1'"])
+  }
+
   @Test func turnsASymlinkIntoAWorktreePuttingTheCheckoutBack() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/api")

@@ -9,6 +9,7 @@ final class FakeTerminals: SpaceTerminals {
   var ended: [String] = []
   var labels: [String: String] = [:]
   var sent: [String: [String]] = [:]
+  var restarted: [String: String] = [:]
 
   func label(_ terminal: SpaceTerminal, space: Space) throws {
     labels[terminal.address] = space.path
@@ -16,6 +17,10 @@ final class FakeTerminals: SpaceTerminals {
 
   func send(_ terminal: SpaceTerminal, _ text: String) throws {
     sent[terminal.address, default: []].append(text)
+  }
+
+  func restart(_ terminal: SpaceTerminal, with command: String) throws {
+    restarted[terminal.address] = command
   }
 
   func terminals(of space: Space) throws -> [SpaceTerminal] {
