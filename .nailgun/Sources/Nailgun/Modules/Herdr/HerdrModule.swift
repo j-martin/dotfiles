@@ -27,6 +27,8 @@ private struct HerdrChoice {
   var isNew: Bool
   /// The buffered prompts the row submits to their agent.
   var pending: HerdrPendingPrompts? = nil
+  /// The buffered prompts of an agent no longer running the row offers to resume or delete.
+  var orphaned: HerdrPendingPrompts? = nil
 }
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
@@ -495,7 +497,7 @@ final class HerdrModule: Module {
         let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
         let description = described[agent.address] ?? ""
         references[agent.address] = Self.reference(to: file, cwd: cwd, inSpace: inSpace)
-        promptAgents[agent.address] = HerdrPromptBuffers.agent(agent.address, details: terminal)
+        promptAgents[agent.address] = HerdrPromptBuffers.agent(agent.address, details: terminal, program: agent.agent)
         agentDetails[agent.address] = terminal
         let age = terminal?.createdMs.map { "  " + HerdrFinder.age(createdMs: $0, nowMs: nowMs) + " old" } ?? ""
         let details =
@@ -535,8 +537,18 @@ final class HerdrModule: Module {
           subText: group.prompts.map(\.prompt).joined(separator: "  ·  "), address: group.agent.address, isNew: false,
           pending: group)
       }
+      let orphanChoices = buffers.orphans(live: Array(promptAgents.values)).map { group in
+        let count = group.prompts.count
+        let who = [group.agent.program, group.agent.name].compactMap { $0 }.filter { !$0.isEmpty }
+        return HerdrChoice(
+          text:
+            "⚠ \(count) orphaned buffered prompt\(count == 1 ? "" : "s"), \(who.joined(separator: " ")) is gone",
+          subText: [group.agent.cwd ?? "", group.prompts.map(\.prompt).joined(separator: "  ·  ")]
+            .filter { !$0.isEmpty }.joined(separator: "  ·  "),
+          address: nil, isNew: false, orphaned: group)
+      }
       let listed = related + [newChoice] + others
-      let choices = Array(listed.prefix(1)) + pendingChoices + listed.dropFirst()
+      let choices = Array(listed.prefix(1)) + pendingChoices + orphanChoices + listed.dropFirst()
       let reference = related.first?.address.flatMap { references[$0] } ?? newReference
 
       DispatchQueue.main.async { [self] in
@@ -571,6 +583,10 @@ final class HerdrModule: Module {
                 window?.focus()
               }
               let source = Self.promptSource(app: previousApp, file: file, context: shown)
+              if let group = choice.orphaned {
+                resolve(orphan: group, agent: newAgent, cancel: restore)
+                return
+              }
               if let group = choice.pending {
                 let typed =
                   HerdrFinder.isBlank(prompt: query, reference: subject)
@@ -684,6 +700,48 @@ final class HerdrModule: Module {
           }
         },
         message: prompt))
+  }
+
+  /// Asks what to do with the buffered prompts of an agent no longer running: start a new `agent` in its folder, in
+  /// the space of the buffer, with them as its first message, or delete them. Calls `cancel` on escape.
+  private func resolve(orphan group: HerdrPendingPrompts, agent: HerdrSettings.NewAgent, cancel: @escaping () -> Void) {
+    let folder = (group.agent.cwd ?? "").isEmpty ? group.space : group.agent.cwd ?? group.space
+    let rows = [
+      PickerRow(text: "Start a new \(agent.name) agent with them", subText: folder, id: 0),
+      PickerRow(text: "Delete them", subText: PromptBuffer.path(inSpace: group.space), id: 1),
+    ]
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "The agent of these buffered prompts is gone",
+        rows: { _ in rows },
+        onChoose: { [self] row, _ in
+          guard let row else {
+            cancel()
+            return
+          }
+          queue.async { [self] in
+            let buffers = promptBuffers()
+            if row.id == 1 {
+              do {
+                try buffers.discard(group)
+                DispatchQueue.main.async { Alert.show("Herdr: deleted \(group.prompts.count) orphaned prompts") }
+              } catch {
+                log("Could not delete the orphaned prompts in \(group.space): \(error)", level: "error")
+                DispatchQueue.main.async { Alert.show("Herdr: could not delete them, see logs") }
+              }
+              return
+            }
+            let message = PromptBuffer.message(group.prompts)
+            let space = Self.spaceStore().load(group.space)
+            let terminal = client.open(
+              in: space, folder: folder, argv: HerdrFinder.agentArgv(agent, prompt: message))
+            if terminal != nil {
+              buffers.markSent(group)
+            }
+            report(agent, terminal, message)
+          }
+        },
+        message: PromptBuffer.message(group.prompts)))
   }
 
   /// Focuses the pane of the agent of `group` and shows the prompts about to be sent to it, adding `typed` to them

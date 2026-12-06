@@ -2,7 +2,8 @@ import Foundation
 import MinigunCore
 import NailgunCore
 
-/// The unsent prompts of one agent, in the `prompts.yaml` of a space.
+/// The unsent prompts of one agent, in the `prompts.yaml` of a space: a live one, or an orphaned group's, its agent
+/// as recorded then.
 struct HerdrPendingPrompts {
   /// The space folder holding the buffer.
   var space: String
@@ -18,10 +19,12 @@ struct HerdrPromptBuffers {
   let store: SpaceStore
   let log: (String, String) -> Void
 
-  /// Returns the agent in the terminal at `address` as its buffers know it: the pid of its foreground program, the
-  /// agent, else the terminal's own.
-  static func agent(_ address: String, details: HcDetails?) -> PromptAgent {
-    return PromptAgent(address: address, pid: details?.foreground?.pid ?? details?.pid, name: details?.name)
+  /// Returns the agent `program` in the terminal at `address` as its buffers know it: the pid of its foreground
+  /// program, the agent, else the terminal's own, and its live folder.
+  static func agent(_ address: String, details: HcDetails?, program: String?) -> PromptAgent {
+    return PromptAgent(
+      address: address, pid: details?.foreground?.pid ?? details?.pid, name: details?.name, cwd: details?.liveCwd,
+      program: program)
   }
 
   /// Returns the space of the agent at `address` (see `HerdrSpaceFinder.agentSpace`), else `catchall`.
@@ -36,30 +39,56 @@ struct HerdrPromptBuffers {
   /// Returns the unsent prompts of the live `agents`, across the buffers of every space.
   func pending(for agents: [PromptAgent]) -> [HerdrPendingPrompts] {
     var found: [HerdrPendingPrompts] = []
-    for space in store.list() {
-      let buffer: PromptBuffer
-      do {
-        guard let loaded = try load(space.path) else {
-          continue
-        }
-        buffer = loaded
-      } catch {
-        log("Could not read \(PromptBuffer.path(inSpace: space.path)): \(error)", "error")
-        continue
-      }
+    for (space, buffer) in buffers() {
       for agent in agents {
-        guard let group = buffer.group(for: agent),
-          !found.contains(where: { $0.space == space.path && $0.group == group })
+        guard let group = buffer.group(for: agent), !found.contains(where: { $0.space == space && $0.group == group })
         else {
           continue
         }
         let unsent = buffer.groups[group].unsent
         if !unsent.isEmpty {
-          found.append(HerdrPendingPrompts(space: space.path, group: group, agent: agent, prompts: unsent))
+          found.append(HerdrPendingPrompts(space: space, group: group, agent: agent, prompts: unsent))
         }
       }
     }
     return found
+  }
+
+  /// Returns the unsent prompts whose agent is none of the live `agents`, across the buffers of every space, each with
+  /// its agent as recorded.
+  func orphans(live agents: [PromptAgent]) -> [HerdrPendingPrompts] {
+    return buffers().flatMap { space, buffer in
+      buffer.orphans(live: agents).map { group in
+        let recorded = buffer.groups[group].agent
+        let agent = PromptAgent(
+          address: recorded.session, pid: recorded.pid, name: recorded.session, cwd: recorded.cwd,
+          program: recorded.name)
+        return HerdrPendingPrompts(space: space, group: group, agent: agent, prompts: buffer.groups[group].unsent)
+      }
+    }
+  }
+
+  /// Removes the unsent prompts of `pending`'s group.
+  func discard(_ pending: HerdrPendingPrompts) throws {
+    try SpaceLock.with(space: pending.space) {
+      guard var buffer = try load(pending.space), let group = buffer.group(for: pending.agent) else {
+        return
+      }
+      buffer.discardUnsent(group: group)
+      try save(buffer, in: pending.space)
+    }
+  }
+
+  /// Returns the buffer of every space holding one, by space folder.
+  private func buffers() -> [(String, PromptBuffer)] {
+    return store.list().compactMap { space in
+      do {
+        return try load(space.path).map { (space.path, $0) }
+      } catch {
+        log("Could not read \(PromptBuffer.path(inSpace: space.path)): \(error)", "error")
+        return nil
+      }
+    }
   }
 
   /// Appends `prompt` to the buffer of `agent` in the space at `space`.
@@ -82,6 +111,12 @@ struct HerdrPromptBuffers {
     guard send(PromptBuffer.message(pending.prompts), to: pending.agent.address) else {
       return false
     }
+    markSent(pending)
+    return true
+  }
+
+  /// Stamps the unsent prompts of `pending` sent, leaving any added since alone.
+  func markSent(_ pending: HerdrPendingPrompts) {
     do {
       try SpaceLock.with(space: pending.space) {
         guard var buffer = try load(pending.space), let group = buffer.group(for: pending.agent) else {
@@ -91,9 +126,8 @@ struct HerdrPromptBuffers {
         try save(buffer, in: pending.space)
       }
     } catch {
-      log("Sent the buffered prompts to \(pending.agent.address) but could not mark them sent: \(error)", "error")
+      log("Sent the buffered prompts of \(pending.agent.address) but could not mark them sent: \(error)", "error")
     }
-    return true
   }
 
   /// Returns the buffer of the space at `space`, nil without one; throws when it cannot be read, so it is never
