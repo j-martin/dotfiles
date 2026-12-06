@@ -125,6 +125,18 @@ public struct SpaceReview {
   /// elsewhere and that is what was picked, or without asking unless `ask`), and adds the PR to its `prs`. Returns the
   /// worktree, nil when aborted.
   public func checkOut(url: String, into space: Space, ask: Bool = true) throws -> String? {
+    guard let (worktree, pr) = try addWorktree(of: url, into: space, ask: ask) else {
+      return nil
+    }
+    let updated = try actions.addPullRequest(url, state: pr.state, to: space)
+    _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(updated, store: actions.store)
+    actions.report("Checked \(Self.label(url)) out in \(Paths.abbreviate(worktree))")
+    return worktree
+  }
+
+  /// Adds the worktree of the PR at `url` to `space`, see `checkOut`, without recording it in `space.yaml`. Returns it
+  /// with the PR, nil when aborted.
+  private func addWorktree(of url: String, into space: Space, ask: Bool) throws -> (String, PullRequestInfo)? {
     guard let reference = Self.reference(url) else {
       throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
     }
@@ -144,10 +156,7 @@ public struct SpaceReview {
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
     let worktree = space.path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: taken)
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
-    let updated = try actions.addPullRequest(url, state: pr.state, to: space)
-    _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(updated, store: actions.store)
-    actions.report("Checked \(reference.name)#\(reference.number) out in \(Paths.abbreviate(worktree))")
-    return worktree
+    return (worktree, pr)
   }
 
   /// Fills the review space of the PR at `url` from the PR, see `create`. Returns the space.
@@ -253,7 +262,7 @@ public struct SpaceReview {
     if let base = pr.base {
       text += "\n" + ((try? SpaceGit.git(["log", "--format=%B", "origin/\(base)..HEAD"], in: worktree)) ?? "")
     }
-    let tickets = SpaceName.tickets(in: text)
+    let tickets = Self.tickets(in: text, worktree: worktree)
     try actions.record(tasks: tickets, in: space)
     try actions.addPullRequest(pr.url, state: pr.state, to: space)
     for url in Self.relatedPullRequests(in: pr.body ?? "", of: reference) {
@@ -279,30 +288,87 @@ public struct SpaceReview {
     throws
   {
     var seen: Set<String> = []
+    var others: [String] = []
     for ticket in tickets {
-      let urls: [String]
       actions.report("Looking for the other PRs of \(ticket)…")
       do {
-        urls = try pullRequests.pullRequests(mentioning: ticket, owner: owner)
+        for url in try pullRequests.pullRequests(mentioning: ticket, owner: owner) {
+          if let other = Self.reference(url), other != reference,
+            seen.insert(other.name.lowercased() + "#\(other.number)").inserted
+          {
+            others.append(url)
+          }
+        }
       } catch {
         actions.report("Could not search the PRs of \(ticket): \(error)")
-        continue
       }
-      for url in urls {
-        guard let other = Self.reference(url), other != reference,
-          seen.insert(other.name.lowercased() + "#\(other.number)").inserted
-        else {
-          continue
-        }
+    }
+    let added = Concurrent.Locked([String: (String, PullRequestInfo)]())
+    let groups = Self.byRepo(others)
+    let review = Concurrent.Shared(self)
+    Concurrent.perform(groups.count) { index in
+      for url in groups[index] {
         do {
-          _ = try checkOut(url: url, into: space, ask: false)
-        } catch let cancelled as PromptCancelled {
-          throw cancelled
+          if let checkedOut = try review.value.addWorktree(of: url, into: space, ask: false) {
+            added.withLock { $0[url] = checkedOut }
+          }
         } catch {
-          actions.report("Could not check \(other.name)#\(other.number) out: \(error)")
+          review.value.actions.report("Could not check \(Self.label(url)) out: \(error)")
         }
       }
     }
+    let checkedOut = added.withLock { $0 }
+    for url in others {
+      if let (worktree, pr) = checkedOut[url] {
+        try actions.addPullRequest(url, state: pr.state, to: space)
+        actions.report("Checked \(Self.label(url)) out in \(Paths.abbreviate(worktree))")
+      }
+    }
+  }
+
+  /// Returns the tickets of `text`, but the examples of the PR templates of the repo checked out in `worktree`.
+  static func tickets(in text: String, worktree: String) -> [String] {
+    let examples = Set(SpaceName.tickets(in: pullRequestTemplates(in: worktree)))
+    return SpaceName.tickets(in: text).filter { !examples.contains($0) }
+  }
+
+  /// The files GitHub fills a new PR's body from, relative to the repo.
+  static let templateFiles = [
+    ".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md", "pull_request_template.md",
+    "PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md", "docs/PULL_REQUEST_TEMPLATE.md",
+  ]
+
+  /// Returns the PR templates of the repo checked out in `worktree`, whose example tickets, e.g. `PL-1234`, are none
+  /// of the PR's.
+  static func pullRequestTemplates(in worktree: String) -> String {
+    let folder = worktree + "/.github/PULL_REQUEST_TEMPLATE"
+    let more = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).map {
+      ".github/PULL_REQUEST_TEMPLATE/" + $0
+    }
+    return (templateFiles + more).compactMap { try? String(contentsOfFile: worktree + "/" + $0, encoding: .utf8) }
+      .joined(separator: "\n")
+  }
+
+  /// Returns `<owner>/<repo>#<number>` for a PR URL, the URL for another.
+  static func label(_ url: String) -> String {
+    return reference(url).map { "\($0.name)#\($0.number)" } ?? url
+  }
+
+  /// Returns the PR URLs grouped by repo, in their order: the worktrees of a repo are added one at a time, each repo's
+  /// beside the others'.
+  static func byRepo(_ urls: [String]) -> [[String]] {
+    var groups: [String: Int] = [:]
+    var result: [[String]] = []
+    for url in urls {
+      let repo = Self.reference(url)?.name.lowercased() ?? url
+      if let index = groups[repo] {
+        result[index].append(url)
+      } else {
+        groups[repo] = result.count
+        result.append([url])
+      }
+    }
+    return result
   }
 
   /// Returns the PRs named in `body`: their URLs, and `#<number>` after "depends on", "stacked on" or "based on".

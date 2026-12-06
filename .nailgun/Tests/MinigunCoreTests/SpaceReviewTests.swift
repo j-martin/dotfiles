@@ -95,6 +95,23 @@ private struct ReviewRepo {
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
   }
 
+  @Test func leavesOutTheExampleTicketsOfThePRTemplates() throws {
+    let temp = try TemporaryFolder()
+    try temp.folder(".github/PULL_REQUEST_TEMPLATE")
+    try "Ticket: PL-1234".write(
+      toFile: temp.path + "/.github/pull_request_template.md", atomically: true, encoding: .utf8)
+    try "Fixes OPS-1".write(
+      toFile: temp.path + "/.github/PULL_REQUEST_TEMPLATE/bug.md", atomically: true, encoding: .utf8)
+    #expect(SpaceReview.tickets(in: "PLT-7720 fix\nTicket: PL-1234\nFixes OPS-1", worktree: temp.path) == ["PLT-7720"])
+  }
+
+  @Test func groupsThePRsByRepoInTheirOrder() {
+    let urls = [
+      "https://github.com/org/api/pull/1", "https://github.com/org/web/pull/2", "https://github.com/Org/API/pull/3",
+    ]
+    #expect(SpaceReview.byRepo(urls) == [[urls[0], urls[2]], [urls[1]]])
+  }
+
   @Test func detachesAnotherPRWhoseBranchIsCheckedOutElsewhereWithoutAsking() throws {
     let review = try ReviewRepo()
     try review.push(commit: "PLT-5 other", number: 8)

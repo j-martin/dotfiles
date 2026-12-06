@@ -22,6 +22,16 @@ public enum Concurrent {
     }
   }
 
+  /// A value only read from several threads, e.g. a helper whose methods each thread calls on its own data.
+  public final class Shared<Value>: @unchecked Sendable {
+    public let value: Value
+
+    /// Returns a box holding `value`.
+    public init(_ value: Value) {
+      self.value = value
+    }
+  }
+
   /// Runs `count` copies of `body`, each on its own thread with its index, and waits for all of them.
   public static func perform(_ count: Int, _ body: @escaping @Sendable (Int) -> Void) {
     let group = DispatchGroup()
