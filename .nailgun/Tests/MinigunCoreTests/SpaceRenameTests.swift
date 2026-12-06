@@ -32,7 +32,7 @@ import Testing
     let repo = try workspace.repo("org/api")
     let space = try ticketOnly(workspace, repos: [RepoRequest(repo: repo)])
     let projects = try workspace.temp.folder("claude-projects")
-    let old = space.path + "/api-PLT-1"
+    let old = space.path + "/api-feat-plt-1-plt-1"
     try FileManager.default.createDirectory(
       atPath: projects + "/" + SpaceMove.claudeProjectName(old), withIntermediateDirectories: true)
     let terminals = FakeTerminals()
@@ -43,12 +43,12 @@ import Testing
         space, to: "PLT-1 fix the login"))
     #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
     #expect(!FileManager.default.fileExists(atPath: space.path))
-    #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-PLT-1").isEmpty)
-    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-PLT-1"))
+    #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-feat-plt-1-plt-1").isEmpty)
+    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-feat-plt-1-plt-1"))
     #expect(terminals.labels["t1"] == renamed.path)
     #expect(
       FileManager.default.fileExists(
-        atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-PLT-1")))
+        atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-feat-plt-1-plt-1")))
   }
 
   @Test func renamesTheNameOfItsSpaceYAML() throws {

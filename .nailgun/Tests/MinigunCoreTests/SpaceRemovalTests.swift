@@ -76,24 +76,24 @@ final class FakeTerminals: SpaceTerminals {
     let space = try space(workspace)
     let terminals = FakeTerminals()
     terminals.running = [
-      SpaceTerminal(address: "t1", cwd: space.path + "/api-PLT-1", agent: "claude-code", status: "working")
+      SpaceTerminal(address: "t1", cwd: space.path + "/api-feat-plt-1-fix", agent: "claude-code", status: "working")
     ]
     let prompter = ScriptedPrompter()
     prompter.confirms = [false]
     #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(space) == nil)
     #expect(terminals.ended.isEmpty)
-    #expect(FileManager.default.fileExists(atPath: space.path + "/api-PLT-1"))
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix"))
     #expect(prompter.asked.first?.hasPrefix("1 agent(s) still busy") == true)
   }
 
   @Test func asksAboutADirtyWorktree() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    try "x".write(toFile: space.path + "/api-PLT-1/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals()).remove(space) == nil)
-    #expect(FileManager.default.fileExists(atPath: space.path + "/api-PLT-1/new.txt"))
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix/new.txt"))
   }
 
   @Test func offersDoneSayingWhoElseHasTheTicket() throws {
@@ -122,7 +122,7 @@ final class FakeTerminals: SpaceTerminals {
     let archived = try #require(try removal.remove(space))
     let restored = try removal.restore(actions.store.load(archived))
     #expect(restored.path == space.path)
-    #expect(SpaceGit.branch(at: space.path + "/api-PLT-1") == "feat/PLT-1/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-1-fix") == "feat/PLT-1/fix")
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/docs").hasSuffix("org/docs"))
     #expect(restored.config.repos.count == 2)
   }

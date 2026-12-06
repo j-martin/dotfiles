@@ -78,7 +78,7 @@ public enum SpaceRepoKind: String, Equatable, Sendable, Codable {
 
 /// A repo of a space, as sync lists it.
 public struct SpaceRepo: Equatable, Sendable, Codable {
-  /// The folder in the space, e.g. `infra-PLT-1234`.
+  /// The folder in the space, e.g. `infra-feat-plt-1234-fix-login`.
   public var path: String
   /// The main checkout, e.g. `~/src/github.com/org/infra`.
   public var repo: String

@@ -68,7 +68,7 @@ private struct ReviewRepo {
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
     #expect(SpaceName.undated(space.folder) == "review-api-7-fix-the-login")
     #expect(space.displayName == "review-api-7-fix-the-login")
-    #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
     #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
@@ -90,8 +90,8 @@ private struct ReviewRepo {
       try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(space.config.repos.map(\.path) == ["api", "api-pr-8"])
-    #expect(SpaceGit.branch(at: space.path + "/api-pr-8") == "feat/PLT-5/other")
+    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
   }
 
   @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
@@ -104,7 +104,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(SpaceGit.branch(at: space.path + "/api") == nil)
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
     #expect(prompter.asked.first?.contains("checked out") == true)
   }
 
@@ -143,7 +143,7 @@ private struct ReviewRepo {
     #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-the-login", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(space.config.repos.map(\.path) == ["api"])
+    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
   }
 
   @Test func opensTheSpaceAlreadyHoldingThePR() throws {
@@ -157,7 +157,7 @@ private struct ReviewRepo {
     let second = try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
       url: review.url, date: date)
     #expect(second?.path == first.path)
-    #expect(second?.config.repos.map(\.path) == ["api"])
+    #expect(second?.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
   }
 
   @Test func checksAPROutAsAWorktreeOfASpace() throws {
@@ -166,11 +166,11 @@ private struct ReviewRepo {
     let actions = review.workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "my thing", date: date, repos: [])
     let worktree = try SpaceReview(actions: actions, pullRequests: source).checkOut(url: review.url, into: space)
-    #expect(worktree == space.path + "/api")
-    #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
+    #expect(worktree == space.path + "/api-feat-plt-5-fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
     let updated = actions.store.load(space.path)
     #expect(updated.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(updated.config.repos.map(\.path) == ["api"])
+    #expect(updated.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
   }
 
   @Test func findsTheReviewSpaceOfAPRInAStore() throws {
@@ -196,7 +196,7 @@ private struct ReviewRepo {
     #expect(reports.last?.contains("new head") == true)
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.contains("Address the review"))
-    let head = try SpaceGit.git(["log", "-1", "--format=%s"], in: space.path + "/api")
+    let head = try SpaceGit.git(["log", "-1", "--format=%s"], in: space.path + "/api-feat-plt-5-fix")
     #expect(head.contains("Address the review"))
   }
 
