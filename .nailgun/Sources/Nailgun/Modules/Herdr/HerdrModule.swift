@@ -29,6 +29,12 @@ private struct HerdrChoice {
   var pending: HerdrPendingPrompts? = nil
   /// The buffered prompts of an agent no longer running the row offers to resume or delete.
   var orphaned: HerdrPendingPrompts? = nil
+  /// The name of the space of the agent, grouping it in the picker.
+  var space: String? = nil
+  /// Whether the row is the one of a space, above its agents.
+  var isSpace = false
+  /// Whether the row adds a prompt to the buffered prompts of its agent.
+  var appendsToBuffer = false
 }
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
@@ -507,8 +513,7 @@ final class HerdrModule: Module {
         ) { store.which($0, homeRoot: false, among: spaces) }
         let named = description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description
         let choice = HerdrChoice(
-          text: space.map { "\($0.displayName)  ·  \(named)" } ?? named,
-          subText: details + attached, address: agent.address, isNew: false)
+          text: named, subText: details + attached, address: agent.address, isNew: false, space: space?.displayName)
         if agent.address == focusedHere?.terminal || path == nil
           || HerdrFinder.relates(folder: cwd, path: path, root: root) || inSpace?.holds(cwd) == true
         {
@@ -530,12 +535,19 @@ final class HerdrModule: Module {
         isNew: true)
       let buffers = promptBuffers()
       let pending = buffers.pending(for: agents.compactMap { promptAgents[$0.address] })
-      let pendingChoices = pending.map { group in
-        let named = choiceText(of: group.agent.address, among: related + others)
-        return HerdrChoice(
-          text: "Submit \(group.prompts.count) buffered prompt\(group.prompts.count == 1 ? "" : "s") to \(named)",
-          subText: group.prompts.map(\.prompt).joined(separator: "  ·  "), address: group.agent.address, isNew: false,
-          pending: group)
+      var bufferChoices: [String: [HerdrChoice]] = [:]
+      for group in pending {
+        let count = group.prompts.count
+        let plural = count == 1 ? "" : "s"
+        let prompts = group.prompts.map(\.prompt).joined(separator: "  ·  ")
+        bufferChoices[group.agent.address] = [
+          HerdrChoice(
+            text: "Append to its \(count) buffered prompt\(plural)", subText: prompts, address: group.agent.address,
+            isNew: false, appendsToBuffer: true),
+          HerdrChoice(
+            text: "Submit its \(count) buffered prompt\(plural)", subText: prompts, address: group.agent.address,
+            isNew: false, pending: group),
+        ]
       }
       let orphanChoices = buffers.orphans(live: Array(promptAgents.values)).map { group in
         let count = group.prompts.count
@@ -547,8 +559,10 @@ final class HerdrModule: Module {
             .filter { !$0.isEmpty }.joined(separator: "  ·  "),
           address: nil, isNew: false, orphaned: group)
       }
-      let listed = related + [newChoice] + others
-      let choices = Array(listed.prefix(1)) + pendingChoices + orphanChoices + listed.dropFirst()
+      let tree = Self.treeChoices(related + others) { $0.address.flatMap { bufferChoices[$0] } ?? [] }
+      let firstGroup = tree.dropFirst().firstIndex { $0.isSpace } ?? tree.count
+      let choices =
+        Array(tree[..<firstGroup]) + orphanChoices + [newChoice] + Array(tree[firstGroup...])
       let reference = related.first?.address.flatMap { references[$0] } ?? newReference
 
       DispatchQueue.main.async { [self] in
@@ -563,57 +577,80 @@ final class HerdrModule: Module {
           return replacement + " " + query
         }
         let rows = choices.enumerated().map { PickerRow(text: $1.text, subText: $1.subText, id: $0) }
+        let searched = choices.map { [$0.text, $0.subText, $0.space ?? ""].joined(separator: " ") }
         let subject = path != nil ? reference + " " : ""
+        let choose = { [self] (row: PickerRow?) in
+          guard let row else {
+            DispatchQueue.main.async {
+              previousApp?.activate()
+              window?.focus()
+            }
+            return
+          }
+          let choice = choices[row.id]
+          let restore = {
+            previousApp?.activate()
+            window?.focus()
+          }
+          let source = Self.promptSource(app: previousApp, file: file, context: shown)
+          if let group = choice.orphaned {
+            resolve(orphan: group, agent: newAgent, cancel: restore)
+            return
+          }
+          if let group = choice.pending {
+            submit(group, adding: nil, source: source, cancel: restore)
+            return
+          }
+          let initial = subject
+          let note = shown.map { "📎 " + $0.title } ?? (selected?.isEmpty == false ? "📎 the selection" : nil)
+          DispatchQueue.main.async { [self] in
+            if choice.isNew {
+              startPrompt(
+                newAgent, initial: initial, note: note, target: target, destination: destination, root: root,
+                cancel: restore
+              ) { query, target in
+                self.startAgent(newAgent, target: target, folder: newFolder) { folder, inSpace in
+                  finish(query, Self.reference(to: file, cwd: folder, inSpace: inSpace))
+                }
+              }
+            } else if let address = choice.address, let agent = promptAgents[address] {
+              let buffered = pending.first { $0.agent.address == address }?.prompts.count ?? 0
+              deliver(
+                initial: initial, finish: { finish($0, references[address] ?? "") }, to: agent,
+                named: choiceText(of: address, among: related + others), note: note, buffered: buffered,
+                onlyBuffer: choice.appendsToBuffer, source: source, details: agentDetails[address], layout: layout,
+                cancel: restore)
+            }
+          }
+        }
+        if choices.count == 1, choices[0].isNew {
+          choose(rows[0])
+          return
+        }
         Picker.shared.show(
           PickerRequest(
             placeholder:
-              "Prompt\(subject.isEmpty ? "" : " after " + subject), ⏎ picks the highlighted agent, or starts a new one",
-            rows: { _ in rows },
-            onChoose: { [self] row, query in
-              guard let row else {
-                DispatchQueue.main.async {
-                  previousApp?.activate()
-                  window?.focus()
-                }
-                return
-              }
-              let choice = choices[row.id]
-              let restore = {
-                previousApp?.activate()
-                window?.focus()
-              }
-              let source = Self.promptSource(app: previousApp, file: file, context: shown)
-              if let group = choice.orphaned {
-                resolve(orphan: group, agent: newAgent, cancel: restore)
-                return
-              }
-              if let group = choice.pending {
-                let typed =
-                  HerdrFinder.isBlank(prompt: query, reference: subject)
-                  ? nil : finish(query, references[group.agent.address] ?? "")
-                submit(group, adding: typed, source: source, cancel: restore)
-                return
-              }
-              let send = { [self] (query: String) in
-                if choice.isNew {
-                  startAgent(newAgent, target: target, folder: newFolder) { folder, inSpace in
-                    finish(query, Self.reference(to: file, cwd: folder, inSpace: inSpace))
-                  }
-                } else if let address = choice.address, let agent = promptAgents[address] {
-                  let buffered = pending.first { $0.agent.address == address }?.prompts.count ?? 0
-                  deliver(
-                    finish(query, references[address] ?? ""), to: agent, buffered: buffered, source: source,
-                    details: agentDetails[address], layout: layout, cancel: restore)
-                }
-              }
-              if HerdrFinder.isBlank(prompt: query, reference: subject) {
-                DispatchQueue.main.async {
-                  self.askPrompt(for: choice, subject: subject, send: send, cancel: restore)
-                }
-              } else {
-                send(query)
-              }
-            }))
+              "Agent to prompt\(subject.isEmpty ? "" : " about " + subject), type to filter, ⏎ picks it",
+            rows: { query in rows.filter { FuzzyMatcher.matches(searched[$0.id], query: query) } },
+            onChoose: { row, _ in choose(row) }))
+      }
+    }
+  }
+
+  /// Returns the agent rows grouped by space like `tree`: a row for each space, picking its first agent, then its
+  /// agents on branches, each followed by its `children`, e.g. what to do with its buffered prompts.
+  private static func treeChoices(_ agents: [HerdrChoice], children: (HerdrChoice) -> [HerdrChoice]) -> [HerdrChoice] {
+    return HerdrAgentTree.rows(agents, space: \.space, children: children).map { row in
+      switch row {
+      case .space(let name, let items):
+        var first = items[0]
+        first.text = name
+        first.subText = "\(items.count) agent\(items.count == 1 ? "" : "s")  ·  ⏎ picks \(items[0].text)"
+        first.isSpace = true
+        return first
+      case .item(let branch, var choice):
+        choice.text = branch + choice.text
+        return choice
       }
     }
   }
@@ -649,8 +686,9 @@ final class HerdrModule: Module {
   /// its buffer in the `prompts.yaml` of its space, offered first when it already holds `buffered` unsent prompts.
   /// Calls `cancel` on escape.
   private func deliver(
-    _ prompt: String, to agent: PromptAgent, buffered: Int, source: [String: String], details: HcDetails?,
-    layout: HerdrLayout?, cancel: @escaping () -> Void
+    initial: String, finish: @escaping (String) -> String, to agent: PromptAgent, named: String, note: String?,
+    buffered: Int, onlyBuffer: Bool = false, source: [String: String], details: HcDetails?, layout: HerdrLayout?,
+    cancel: @escaping () -> Void
   ) {
     let rows = [
       PickerRow(text: "Paste into the prompt line", subText: "Finish it in Herdr", id: HerdrDelivery.paste.rawValue),
@@ -661,16 +699,16 @@ final class HerdrModule: Module {
           ? "\(buffered) unsent already, submitted together later" : "Sent together later, from this menu",
         id: HerdrDelivery.buffer.rawValue),
     ]
-    let ordered = buffered > 0 ? [rows[2], rows[0], rows[1]] : rows
+    let ordered = onlyBuffer ? [rows[2]] : buffered > 0 ? [rows[2], rows[0], rows[1]] : rows
     Picker.shared.show(
       PickerRequest(
-        placeholder: "How should \(agent.address) get the prompt",
-        rows: { query in ordered.filter { FuzzyMatcher.matches($0.text, query: query) } },
-        onChoose: { [self] row, _ in
+        placeholder: "Prompt for \(named)", query: initial, rows: { _ in ordered },
+        onChoose: { [self] row, query in
           guard let row, let delivery = HerdrDelivery(rawValue: row.id) else {
             cancel()
             return
           }
+          let prompt = finish(query)
           UserDefaults.standard.set(agent.address, forKey: Self.lastAgentKey)
           switch delivery {
           case .paste:
@@ -699,7 +737,114 @@ final class HerdrModule: Module {
             }
           }
         },
-        message: prompt))
+        message: Self.promptMessage(note: note, rows: "↑↓ picks how \(agent.address) gets it")))
+  }
+
+  /// Returns the message above the rows of a prompt picker: what is attached to the prompt, then what the rows do.
+  private static func promptMessage(note: String?, rows: String) -> String {
+    return [note.map { $0 + " is added" }, rows].compactMap { $0 }.joined(separator: "  ·  ")
+  }
+
+  /// Asks the first prompt of a new `agent`, starting with `initial`, and where it starts: `target` (described by
+  /// `destination`; catchall for a repo in no space), a new space, asked its title, or a space picked next, `root`, the
+  /// repo of the file, added to it. Then calls `start` with the prompt and the place; `cancel` on escape.
+  private func startPrompt(
+    _ agent: HerdrSettings.NewAgent, initial: String, note: String?, target: HerdrNewTarget, destination: String,
+    root: String?, cancel: @escaping () -> Void, start: @escaping (String, HerdrNewTarget) -> Void
+  ) {
+    let stray = if case .stray = target { true } else { false }
+    let rows = [
+      PickerRow(text: stray ? "Start it in catchall" : "Start it in \(destination)", subText: nil, id: 0),
+      PickerRow(text: "Start it in a new space", subText: "Its title asked next", id: 1),
+      PickerRow(text: "Start it in an existing space", subText: "Picked next", id: 2),
+    ]
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Prompt for a new \(agent.name) agent", query: initial, rows: { _ in rows },
+        onChoose: { [self] picked, query in
+          guard let picked else {
+            cancel()
+            return
+          }
+          let place = { (space: Space) in start(query, .space(space)) }
+          switch picked.id {
+          case 0 where stray:
+            queue.async { [self] in
+              do {
+                place(try Self.spaceStore().ensureCatchall())
+              } catch {
+                log("Could not make catchall: \(error)", level: "error")
+                DispatchQueue.main.async { Alert.show("Herdr: could not make catchall, see logs") }
+              }
+            }
+          case 0: start(query, target)
+          case 1:
+            DispatchQueue.main.async { self.askNewSpace(prompt: query, root: root, cancel: cancel, completion: place) }
+          default: DispatchQueue.main.async { self.pickSpace(root: root, cancel: cancel, completion: place) }
+          }
+        },
+        message: Self.promptMessage(note: note, rows: "↑↓ picks where it starts")))
+  }
+
+  /// Asks the title of a new space, prefilled with the first words of `prompt`, creates it (`space create`) with
+  /// `root` as a symlink, and calls `completion` off the main thread with it; `cancel` on escape.
+  private func askNewSpace(
+    prompt: String, root: String?, cancel: @escaping () -> Void, completion: @escaping (Space) -> Void
+  ) {
+    let row = PickerRow(
+      text: "Create the space", subText: root.map { "With \(($0 as NSString).lastPathComponent)" }, id: 0)
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Title of the new space", query: SpaceScratch.title(prompt: prompt), rows: { _ in [row] },
+        onChoose: { [self] picked, title in
+          let title = title.trimmingCharacters(in: .whitespaces)
+          guard picked != nil, !title.isEmpty, let binary = Bundle.main.executablePath else {
+            cancel()
+            return
+          }
+          queue.async { [self] in
+            do {
+              let repos = root.map { ["--symlink", $0] } ?? ["--no-repos"]
+              let output = try Shell.run(binary, ["space", "create", title] + repos)
+              let path = String(decoding: output, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
+              completion(Self.spaceStore().load(path))
+            } catch {
+              log("Could not create the space \(title): \(error)", level: "error")
+              DispatchQueue.main.async { Alert.show("Herdr: could not create the space, see logs") }
+            }
+          }
+        }))
+  }
+
+  /// Picks a space of `~/src/spaces`, adds `root` to it as a symlink unless it holds it, and calls `completion` off the
+  /// main thread with it; `cancel` on escape.
+  private func pickSpace(root: String?, cancel: @escaping () -> Void, completion: @escaping (Space) -> Void) {
+    let store = Self.spaceStore()
+    let spaces = store.list()
+    let rows = spaces.enumerated().map { PickerRow(text: $1.displayName, subText: $1.path, id: $0) }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Space to start the agent in",
+        rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+        onChoose: { [self] picked, _ in
+          guard let picked else {
+            cancel()
+            return
+          }
+          let space = spaces[picked.id]
+          queue.async { [self] in
+            if let root, HerdrSpaceFinder.find(root, store: store, layout: nil)?.space.path != space.path,
+              let binary = Bundle.main.executablePath
+            {
+              do {
+                _ = try Shell.run(binary, ["space", "add", "--space", space.path, "--symlink", root])
+              } catch {
+                log("Could not add \(root) to \(space.path): \(error)", level: "error")
+              }
+            }
+            completion(store.load(space.path))
+          }
+        }))
   }
 
   /// Asks what to do with the buffered prompts of an agent no longer running: start a new `agent` in its folder, in
@@ -794,26 +939,6 @@ final class HerdrModule: Module {
             message: PromptBuffer.message(pending.prompts)))
       }
     }
-  }
-
-  /// Asks again what to prompt `choice` with, when nothing was typed before picking it, then calls `send` with it,
-  /// even when still empty, or `cancel` on escape.
-  private func askPrompt(
-    for choice: HerdrChoice, subject: String, send: @escaping (String) -> Void, cancel: @escaping () -> Void
-  ) {
-    let row = PickerRow(text: "Send to \(choice.text)", subText: choice.subText, id: 0)
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "Prompt\(subject.isEmpty ? "" : " after " + subject)",
-        rows: { _ in [row] },
-        onChoose: { picked, query in
-          if picked == nil {
-            cancel()
-          } else {
-            send(query)
-          }
-        },
-        message: "Nothing was typed: add to the prompt, or ⏎ to send it as it is"))
   }
 
   /// Returns the spaces of `~/src/spaces`, as the settings place them.
