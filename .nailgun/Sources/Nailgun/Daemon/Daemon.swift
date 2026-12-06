@@ -841,12 +841,12 @@ final class Daemon {
     return [
       PickerKeyAction(key: "n", modifiers: .command, applies: hasJiraIssue) { row in
         if let key = clip(row)?.jiraIssue?.key {
-          space(["create", key])
+          space(["create", key, "--pick-child"])
         }
       },
       PickerKeyAction(key: "a", modifiers: .command, applies: hasJiraIssue) { row in
         if let key = clip(row)?.jiraIssue?.key {
-          space(["task", "add", key])
+          space(["task", "add", key, "--pick-child"])
         }
       },
       PickerKeyAction(key: "a", modifiers: .command, applies: isContext) { row in

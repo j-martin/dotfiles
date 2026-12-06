@@ -265,6 +265,33 @@ public struct SpaceActions {
 
   /// Replaces each epic ticket of `choices` with the child picked for the branch, recorded in the space's `tasks`.
   /// Without trackers, or when the tracker cannot tell, the choices are kept.
+  /// Returns `ticket`, or the one of its open children picked when it is an epic (what the clipboard's Jira actions
+  /// ask first); `ticket` when there is no tracker or it cannot be fetched.
+  public func pickEpicOrChild(_ ticket: String) throws -> String {
+    guard let tracking else {
+      return ticket
+    }
+    let tracker: Tracker
+    let task: TrackerTask
+    do {
+      tracker = try tracking.trackers.tracker(nil)
+      task = try tracker.task(ticket)
+    } catch {
+      report("Could not fetch \(ticket): \(error)")
+      return ticket
+    }
+    guard task.isEpic else {
+      return ticket
+    }
+    let children = try tracker.children(of: ticket).filter { $0.stage != .done }
+    guard !children.isEmpty else {
+      return ticket
+    }
+    let items = ["\(ticket): \(task.title) (the epic)"] + children.map { "\($0.key): \($0.title) (\($0.status))" }
+    let index = try prompter.pickOne("The epic \(ticket) or one of its issues", items: items, preselected: 0)
+    return index == 0 ? ticket : children[index - 1].key
+  }
+
   func pickChildren(of choices: [String: BranchChoice], in space: Space) throws -> [String: BranchChoice] {
     guard let tracking else {
       return choices
