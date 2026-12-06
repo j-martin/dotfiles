@@ -74,13 +74,23 @@ export function prefixOf(beforeCursor) {
 }
 
 /**
- * Words that complete prefix, nearest first.
+ * Whether text starts with prefix, ignoring case.
+ * @param {string} text
+ * @param {string} prefix
+ * @returns {boolean}
+ */
+function startsWithIgnoringCase(text, prefix) {
+  return text.toLowerCase().startsWith(prefix.toLowerCase());
+}
+
+/**
+ * Words that complete prefix, ignoring case, nearest first.
  * @param {string[]} list
  * @param {string} prefix
  * @returns {string[]}
  */
 export function completions(list, prefix) {
-  return list.filter((w) => w.length > prefix.length && w.startsWith(prefix));
+  return list.filter((w) => w.length > prefix.length && startsWithIgnoringCase(w, prefix));
 }
 
 /**
@@ -111,15 +121,17 @@ export function folderOf(head, cwd, home) {
 }
 
 /**
- * The folder entries (folders ending with `/`) completing the prefix's partial name, each after its head.
- * Hidden entries only when the partial name starts with a dot.
+ * The folder entries (folders ending with `/`) completing the prefix's partial name, ignoring case, each after its
+ * head. Hidden entries only when the partial name starts with a dot.
  * @param {string[]} entries
  * @param {string} prefix
  * @returns {string[]}
  */
 export function pathCompletions(entries, prefix) {
   const { head, tail } = splitPath(prefix);
-  return entries.filter((e) => e.startsWith(tail) && (tail.startsWith(".") || !e.startsWith("."))).map((e) => head + e);
+  return entries
+    .filter((e) => startsWithIgnoringCase(e, tail) && (tail.startsWith(".") || !e.startsWith(".")))
+    .map((e) => head + e);
 }
 
 /**
@@ -132,9 +144,10 @@ function depth(path) {
 }
 
 /**
- * Everything completing prefix, unique, deepest paths first. At the same depth: the screen words completing it, or
- * completing its partial name after its folder part, newest first, then the folder entries not on screen. A path
- * and the same path with a slash count once, as the folder entry when there is one.
+ * Everything completing prefix, ignoring case, unique, deepest paths first. At the same depth: those in the prefix's
+ * own case first, then the screen words completing it, or completing its partial name after its folder part, newest
+ * first, then the folder entries not on screen. A path and the same path with a slash count once, as the folder entry
+ * when there is one.
  * @param {string[]} screenWords Newest first.
  * @param {string[]} entries
  * @param {string} prefix
@@ -161,7 +174,7 @@ export function candidates(screenWords, entries, prefix) {
       seen.add(key(w));
       return true;
     })
-    .sort((a, b) => depth(b) - depth(a));
+    .sort((a, b) => depth(b) - depth(a) || Number(!a.startsWith(prefix)) - Number(!b.startsWith(prefix)));
 }
 
 /**

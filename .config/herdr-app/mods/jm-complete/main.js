@@ -6,8 +6,9 @@
 // Type to fuzzy filter, ↑/↓ and Enter to insert, Esc to leave.
 // The word before the cursor comes from selecting it (terminal.select at the cursor,
 // then to the line start) and copying; the completion is pasted. Both go through the
-// clipboard, which is put back afterwards (text only). A completion that doesn't extend
-// the prefix replaces it: the prefix is erased with backspaces first.
+// clipboard, which is put back afterwards (text only). Completions ignore case, the ones in
+// the prefix's own case first. A completion that doesn't extend the prefix as typed, e.g.
+// `IMPLEMENTATION_PLAN.md` for `imp`, replaces it: the prefix is erased with backspaces first.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
