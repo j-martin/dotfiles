@@ -230,12 +230,12 @@ _home_todo_agent() {
   __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
-# Prints the open tasks of the TODO folder, one per line, as their file, type and task, tab separated,
-# `(sync)` after the type of a synchronous one.
+# Prints the open tasks of the TODO folder (not the agents' `CONCLUSIONS.md`), one per line, as their file, type and
+# task, tab separated, `(sync)` after the type of a synchronous one.
 __home_todo_rows() {
   local file type task
   for file in "$HOME/${__HOME_TODO_DIR}"/*.md; do
-    if [[ ! -f "${file}" ]]; then
+    if [[ ! -f "${file}" || "${file##*/}" == 'CONCLUSIONS.md' ]]; then
       continue
     fi
     type="$(sed -n 's/^type: //p' "${file}" | head -n 1)"
