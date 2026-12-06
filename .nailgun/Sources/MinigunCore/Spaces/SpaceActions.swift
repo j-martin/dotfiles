@@ -99,6 +99,7 @@ public struct SpaceActions {
       return nil
     }
     do {
+      report("Fetching \(ticket)…")
       let task = try tracking.trackers.tracker(nil).task(ticket)
       return try prompter.text("Title of \(ticket)", initial: task.title)
     } catch let cancelled as PromptCancelled {
@@ -132,6 +133,9 @@ public struct SpaceActions {
   /// once synced.
   public func add(to space: Space, repos: [RepoRequest], type: String? = nil) throws -> Space {
     let worktrees = repos.filter { $0.kind == .worktree }
+    if !worktrees.isEmpty {
+      report("Fetching \(worktrees.map(\.repo.name).joined(separator: ", "))…")
+    }
     let fetchFailures = SpaceGit.fetch(worktrees.map(\.repo.path))
     for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
       report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
@@ -160,6 +164,7 @@ public struct SpaceActions {
           let branch = SpaceGit.freeBranch(
             branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path)
           let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+          report("Adding \(folder) on \(branch)…")
           try SpaceGit.addWorktree(repo: request.repo.path, path: space.path + "/" + folder, branch: branch)
           taken.insert(folder)
           report("Added \(folder) on \(branch)")
@@ -168,6 +173,7 @@ public struct SpaceActions {
         failures.append("\(request.repo.name): \(error)")
       }
     }
+    report("Updating \(space.folder)…")
     let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
     let branchTickets = worktrees.compactMap { choices[$0.repo.name]?.ticket }
     startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
@@ -358,6 +364,7 @@ public struct SpaceActions {
     }
     for ticket in tickets {
       let name = space.config.tasks.first { $0.key == ticket }?.tracker
+      report("Starting \(ticket)…")
       do {
         try tracking.move(ticket, tracker: name, from: .toDo, to: .inProgress, preferred: "In Progress")
         try tracking.claim(ticket, tracker: name)

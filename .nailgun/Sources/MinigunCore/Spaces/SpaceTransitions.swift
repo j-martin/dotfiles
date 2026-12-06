@@ -19,6 +19,7 @@ public struct SpaceTransitions {
   @discardableResult
   public func transition(_ key: String, tracker name: String?, filter: String?) throws -> TrackerTransition? {
     let tracker = try trackers.tracker(name)
+    report("Fetching the transitions of \(key)…")
     var offered = try tracker.transitions(key)
     if let filter, !filter.isEmpty {
       offered = offered.filter { $0.label.lowercased().contains(filter.lowercased()) }
@@ -73,6 +74,7 @@ public struct SpaceTransitions {
   /// Applies `transition`, asking for its required fields, then once more for the fields the tracker still asks for.
   func apply(_ transition: TrackerTransition, to key: String, tracker: Tracker) throws {
     var values = try ask(transition.requiredFields, of: key)
+    report("Moving \(key) to \(transition.to)…")
     do {
       try tracker.transition(key, transition, values: values)
     } catch let missing as TrackerMissingFields {

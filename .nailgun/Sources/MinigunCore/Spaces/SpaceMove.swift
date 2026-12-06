@@ -50,6 +50,7 @@ public struct SpaceMove {
         number += 1
       }
       let to = target.path + "/" + name
+      actions.report("Moving \(repo.path) to \(target.folder)…")
       switch repo.kind {
       case .worktree:
         let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)

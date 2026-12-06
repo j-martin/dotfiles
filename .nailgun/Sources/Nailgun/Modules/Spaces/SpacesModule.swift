@@ -185,9 +185,11 @@ final class SpacesModule: Module {
         pickSpace { [self] picked in perform(command, in: picked, answer: answer) }
         return
       }
+      let progress = SpaceProgress("\(command.title) in \(space.displayName)…")
       queue.async { [self] in
         let terminal = herdr.open(in: space, folder: space.path, argv: ["/bin/zsh", "-ic", "\(alias); exec zsh -i"])
         DispatchQueue.main.async { [self] in
+          progress.close()
           if terminal == nil {
             Alert.show("Spaces: could not open Herdr, see logs")
           } else {
@@ -213,6 +215,9 @@ final class SpacesModule: Module {
     }
     switch command.id {
     case "create", "review", "restore", "move", "pr checkout":
+      if !last.isEmpty {
+        Alert.show(last, seconds: 3)
+      }
       if let path = result.path {
         showInHerdr(path)
       }
@@ -288,8 +293,9 @@ final class SpacesModule: Module {
           let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
           buffer.removeSubrange(buffer.startIndex...newline)
           if let request = PromptProtocol.request(in: line) {
-            DispatchQueue.main.async { progress?.close() }
+            DispatchQueue.main.async { progress?.hide() }
             let reply = waitForAnswer(request)
+            DispatchQueue.main.async { progress?.resume() }
             input.fileHandleForWriting.write(Data((PromptProtocol.line(reply) + "\n").utf8))
           } else if !line.isEmpty {
             reports.append(line)
@@ -379,7 +385,9 @@ final class SpacesModule: Module {
   /// Picks one of the pull requests awaiting my review (`GitHubReviews.defaultQuery`), then shows its review space in
   /// Herdr, created first when it has none.
   private func pickReviewRequest() {
+    let progress = SpaceProgress("Looking for the review requests…")
     queue.async { [self] in
+      defer { DispatchQueue.main.async { progress.close() } }
       let ignored = context.settings.value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",") ?? ""
       let requests: [PullRequest]
       do {
@@ -425,7 +433,9 @@ final class SpacesModule: Module {
 
   /// Picks a space of this Mac or of a machine `hc` reaches (`<machine>:` before its name), then shows it in Herdr.
   private func openSpace() {
+    let progress = SpaceProgress("Listing the spaces of every machine…")
     queue.async { [self] in
+      defer { DispatchQueue.main.async { progress.close() } }
       let local = Self.store().list()
       let remote = SpaceMachines().all()
       var rows = local.enumerated().map { PickerRow(text: $1.displayName, subText: $1.folder, id: $0) }
@@ -463,12 +473,14 @@ final class SpacesModule: Module {
 
   /// Shows the Herdr space of the space at `path` on `machine`, else opens one there named after its folder.
   private func showInHerdr(_ path: String, on machine: String) {
+    let name = SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)
+    let progress = SpaceProgress("Opening \(machine): \(name) in Herdr…")
     queue.async { [self] in
+      defer { DispatchQueue.main.async { progress.close() } }
       let existing = herdr.layout()?.spaces.first { $0.machine == machine && $0.folder == path }
       if let id = existing?.id {
         herdr.doCommand("space.select", flags: ["--id", id])
       } else {
-        let name = SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)
         let output = herdr.doCommand("space.new", arguments: ["name": name, "folder": path, "machine": machine])
         let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         if let terminal = decoded?["terminal"] as? String {
@@ -484,7 +496,10 @@ final class SpacesModule: Module {
   /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it, in its `start`
   /// folder (a review space's PR worktree).
   private func showInHerdr(_ path: String) {
+    let progress = SpaceProgress(
+      "Opening \(SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)) in Herdr…")
     queue.async { [self] in
+      defer { DispatchQueue.main.async { progress.close() } }
       let space = Self.store().load(path)
       let layout = herdr.layout()
       if let id = HerdrSpaceFinder.herdrSpace(of: space, in: layout)?.id {
@@ -515,7 +530,9 @@ final class SpacesModule: Module {
   }
 
   private func closeInHerdr(_ space: Space) {
+    let progress = SpaceProgress("Closing the Herdr space of \(space.displayName)…")
     queue.async { [self] in
+      defer { DispatchQueue.main.async { progress.close() } }
       if let id = HerdrSpaceFinder.herdrSpace(of: space, in: herdr.layout())?.id {
         herdr.doCommand("space.close", arguments: ["id": id, "confirmed": true])
       }
@@ -537,18 +554,40 @@ private final class SpaceProgress {
   /// Seconds an alert stays up when the command reports nothing more.
   private static let seconds: TimeInterval = 600
   private var alert: Alert?
+  private var message: String
+  private var closed = false
+  private var hidden = false
 
   init(_ message: String) {
+    self.message = message
     show(message)
   }
 
-  /// Replaces the alert with `message`.
+  /// Replaces the alert with `message`, kept hidden while a prompt shows.
   func show(_ message: String) {
+    self.message = message
+    guard !closed, !hidden else {
+      return
+    }
     alert?.close()
     alert = Alert.show(message, seconds: Self.seconds)
   }
 
+  /// Hides the alert while a prompt shows.
+  func hide() {
+    hidden = true
+    alert?.close()
+    alert = nil
+  }
+
+  /// Shows the latest message again once the prompt is answered.
+  func resume() {
+    hidden = false
+    show(message)
+  }
+
   func close() {
+    closed = true
     alert?.close()
     alert = nil
   }
