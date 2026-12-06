@@ -51,6 +51,24 @@ import Testing
         atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-PLT-1")))
   }
 
+  @Test func renamesTheNameOfItsSpaceYAML() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.store.rename(try ticketOnly(workspace), to: "old name")
+    let renamed = try #require(
+      try SpaceRename(actions: actions, terminals: FakeTerminals()).rename(space, to: "PLT-1 fix the login"))
+    #expect(renamed.config.name == "PLT-1-fix-the-login")
+  }
+
+  @Test func leavesAnUnnamedSpaceYAMLUnnamed() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let renamed = try #require(
+      try SpaceRename(actions: actions, terminals: FakeTerminals()).rename(
+        try ticketOnly(workspace), to: "PLT-1 fix the login"))
+    #expect(renamed.config.name == nil)
+  }
+
   @Test func refusesWhileAnAgentIsBusy() throws {
     let workspace = try Workspace()
     let space = try ticketOnly(workspace)

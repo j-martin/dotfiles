@@ -1,8 +1,8 @@
 import Foundation
 
 /// `space rename`: renames a space's folder, keeping its date, with its worktrees repaired, its Claude Code sessions
-/// re-keyed and its terminals labeled with and moved to the new folder; offered by sync for a space named only after
-/// its ticket once the ticket's title is known.
+/// re-keyed, its `space.yaml` `name` (when set) renamed and its terminals labeled with and moved to the new folder;
+/// offered by sync for a space named only after its ticket once the ticket's title is known.
 public struct SpaceRename {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -64,8 +64,12 @@ public struct SpaceRename {
     for folder in Set(folders) where folder == space.path || folder.hasPrefix(space.path + "/") {
       move.rekeySessions(from: folder, to: target + folder.dropFirst(space.path.count))
     }
+    var moved = actions.store.load(target)
+    if let shown = moved.config.name, !shown.isEmpty {
+      moved = try actions.store.rename(moved, to: name)
+    }
     let renamed = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
-      actions.store.load(target), store: actions.store)
+      moved, store: actions.store)
     for terminal in inside {
       move.follow(terminal, from: space, to: renamed, moved: [(space.path, target)])
     }
