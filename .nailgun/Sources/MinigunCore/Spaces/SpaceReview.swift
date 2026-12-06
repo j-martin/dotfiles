@@ -88,7 +88,7 @@ public struct SpaceReview {
     }
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
     let config = SpaceYAML.replace(
-      key: "name", with: .scalar("review \(reference.repo)#\(reference.number)"), in: SpaceActions.template(ticket: nil)
+      key: "name", with: .scalar(SpaceRename.suggestion(for: Space(path: path))), in: SpaceActions.template(ticket: nil)
     )
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     let worktree = path + "/" + Slug.make(reference.repo)
