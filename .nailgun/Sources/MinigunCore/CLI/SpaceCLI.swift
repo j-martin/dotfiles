@@ -11,12 +11,14 @@ public enum SpaceCLI {
       Usage: \(program) <command> [options]
 
       Commands:
-        create <name|ticket> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
+        create <name|ticket|url> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
                [--type <type>] [--no-repos] [--pick-child]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
-                                                 path (alias msc); --review <url> makes a review space instead
+                                                 path (alias msc); a ticket's URL is its key, its title fetched; a PR
+                                                 URL names it after the PR's ticket and title, the PR checked out;
+                                                 --review <url> makes a review space instead
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -263,14 +265,42 @@ public enum SpaceCLI {
   private static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     var typed = arguments.positionals.joined(separator: " ")
     if typed.isEmpty {
-      typed = try prompter.text("Space name or ticket", initial: "")
+      typed = try prompter.text("Space name, ticket or PR URL", initial: "")
     }
+    typed = SpaceName.typed(typed)
     let actions = trackedActions(settings: settings, prompter: prompter)
-    if arguments.flag("pick-child"), let ticket = arguments.positionals.first, arguments.positionals.count == 1 {
-      typed = try actions.pickEpicOrChild(ticket)
+    if SpaceReview.reference(typed) != nil {
+      return try createFromPullRequest(typed, arguments, actions: actions, settings: settings, prompter: prompter)
+    }
+    if arguments.flag("pick-child"), arguments.positionals.count == 1 {
+      typed = try actions.pickEpicOrChild(typed)
     }
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
+    try actions.record(groups: selection.groups, in: space)
+    print(space.path)
+    return 0
+  }
+
+  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo`, `--symlink` and
+  /// `--group` only, printing its path.
+  private static func createFromPullRequest(
+    _ url: String, _ arguments: Arguments, actions: SpaceActions, settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let api = try? GitHubClient.api() else {
+      throw SpaceStore.Failure(description: "A space of a PR needs a GitHub token")
+    }
+    let named = ["repo", "symlink", "group"].contains { !arguments.values($0).isEmpty }
+    let selection =
+      named
+      ? try requestedRepos(arguments, settings: settings, prompter: prompter)
+      : RepoPicker.Selection(requests: [], groups: [])
+    let review = SpaceReview(actions: actions, pullRequests: GitHubPullRequests(api: api))
+    guard
+      let space = try review.createSpace(url: url, repos: selection.requests, type: arguments.value("type"))
+    else {
+      return 1
+    }
     try actions.record(groups: selection.groups, in: space)
     print(space.path)
     return 0

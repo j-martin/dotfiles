@@ -191,6 +191,14 @@ struct Workspace {
     #expect(space.config.repos.map(\.path) == ["a-infra-PLT-2", "b-infra-PLT-2"])
   }
 
+  @Test func createsTheSpaceOfATicketURLAsOfItsKey() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(
+      typed: "https://acme.atlassian.net/browse/PLT-9", date: date, repos: [])
+    #expect(space.folder == SpaceName.folder(name: "PLT-9", date: date))
+    #expect(space.config.tasks.map(\.key) == ["PLT-9"])
+  }
+
   @Test func opensTheSpaceAlreadyHoldingTheTicket() throws {
     let workspace = try Workspace()
     let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-3 one", date: date, repos: [])

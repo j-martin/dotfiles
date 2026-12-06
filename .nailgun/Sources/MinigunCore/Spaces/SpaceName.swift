@@ -92,4 +92,25 @@ public enum SpaceName {
     }
     return Slug.make(trimmed, maxLength: maxLength)
   }
+
+  /// Returns what was typed for a new space with an issue URL replaced by its key, e.g.
+  /// `https://acme.atlassian.net/browse/PLT-1234` → `PLT-1234`, so its title is fetched like a bare ticket's.
+  public static func typed(_ text: String) -> String {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.hasPrefix("http"), !trimmed.contains(where: \.isWhitespace),
+      let match = trimmed.firstMatch(of: /(?:\/browse\/|[?&]selectedIssue=)([A-Z][A-Z0-9]+-[0-9]+)(?![0-9])/)
+    else {
+      return text
+    }
+    return String(match.1)
+  }
+
+  /// Returns the name of a new space for a pull request: the ticket of its title, else of its head branch, followed by
+  /// the slug of its title without the ticket, e.g. `PLT-1234-fix-the-login`, else `<repo>-<number>-<title slug>`.
+  public static func name(repo: String, number: Int, title: String, head: String?, maxLength: Int = 60) -> String {
+    guard let key = ticket(in: title) ?? head.flatMap({ ticket(in: $0) }) else {
+      return Slug.make("\(repo)-\(number)-\(title)", maxLength: maxLength)
+    }
+    return name(typed: key + " " + title.replacingOccurrences(of: key, with: " "), maxLength: maxLength)
+  }
 }

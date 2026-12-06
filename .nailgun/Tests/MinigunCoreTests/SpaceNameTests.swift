@@ -65,6 +65,37 @@ import Testing
   @Test func slugsAName() {
     #expect(SpaceName.name(typed: "My thing") == "my-thing")
   }
+
+  @Test(arguments: [
+    "https://acme.atlassian.net/browse/PLT-1234",
+    " https://acme.atlassian.net/jira/software/projects/PLT/boards/1?selectedIssue=PLT-1234 ",
+  ])
+  func typesTheKeyOfAnIssueURL(url: String) {
+    #expect(SpaceName.typed(url) == "PLT-1234")
+  }
+
+  @Test func keepsWhatWasTypedWithoutAnIssueURL() {
+    #expect(
+      SpaceName.typed("PLT-1234 fix https://example.com/browse/X-1") == "PLT-1234 fix https://example.com/browse/X-1")
+  }
+
+  @Test func namesAPullRequestAfterTheTicketOfItsTitle() {
+    #expect(
+      SpaceName.name(repo: "infra", number: 7, title: "fix(PLT-7775): codify SOAR admin", head: "main")
+        == "PLT-7775-fix-codify-soar-admin")
+  }
+
+  @Test func namesAPullRequestAfterTheTicketOfItsBranch() {
+    #expect(
+      SpaceName.name(repo: "infra", number: 7, title: "Codify SOAR admin", head: "fix/PLT-7775/soar")
+        == "PLT-7775-codify-soar-admin")
+  }
+
+  @Test func namesAPullRequestWithoutTicketAfterItsRepoAndNumber() {
+    #expect(
+      SpaceName.name(repo: "Infra", number: 7, title: "Codify SOAR admin", head: "soar")
+        == "infra-7-codify-soar-admin")
+  }
 }
 
 @Suite struct BranchTemplateTests {
