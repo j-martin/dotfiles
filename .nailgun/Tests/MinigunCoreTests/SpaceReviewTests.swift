@@ -116,6 +116,32 @@ private struct ReviewRepo {
     #expect(try reviewer.create(url: review.url, date: date)?.path == first.path)
   }
 
+  @Test func createsATaskSpaceNamedAfterThePRWithItCheckedOut() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let space = try #require(
+      try SpaceReview(actions: actions, pullRequests: source).createSpace(url: review.url, date: date))
+    #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-the-login", date: date))
+    #expect(space.config.tasks.map(\.key) == ["PLT-5"])
+    #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
+    #expect(space.config.repos.map(\.path) == ["api"])
+  }
+
+  @Test func opensTheSpaceAlreadyHoldingThePR() throws {
+    let review = try ReviewRepo()
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let actions = review.workspace.actions(ScriptedPrompter())
+    let first = try #require(
+      try SpaceReview(actions: actions, pullRequests: source).createSpace(url: review.url, date: date))
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let second = try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
+      url: review.url, date: date)
+    #expect(second?.path == first.path)
+    #expect(second?.config.repos.map(\.path) == ["api"])
+  }
+
   @Test func checksAPROutAsAWorktreeOfASpace() throws {
     let review = try ReviewRepo()
     let source = FakePullRequests(byURL: [review.url: review.info()])

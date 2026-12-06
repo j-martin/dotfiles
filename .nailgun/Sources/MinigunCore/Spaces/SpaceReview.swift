@@ -99,6 +99,27 @@ public struct SpaceReview {
     return populate ? try self.populate(space, pr: pr, reference: reference, worktree: worktree) : space
   }
 
+  /// Creates the task space of the PR at `url`, named after its ticket and title (see
+  /// `SpaceName.name(repo:number:title:head:)`), or opens the one already holding its ticket, with `repos` and the PR
+  /// checked out unless the space has it. Returns the space, nil when aborted.
+  public func createSpace(url: String, date: Date = Date(), repos: [RepoRequest] = [], type: String? = nil) throws
+    -> Space?
+  {
+    guard let reference = Self.reference(url) else {
+      throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
+    }
+    let pr = try pullRequests.pullRequest(url: url)
+    let name = SpaceName.name(repo: reference.repo, number: reference.number, title: pr.title, head: pr.head)
+    let space = try actions.create(typed: name, date: date, repos: repos, type: type)
+    if space.config.prs.contains(where: { $0.url == url }) {
+      return space
+    }
+    guard try checkOut(url: url, into: space) != nil else {
+      return nil
+    }
+    return actions.store.load(space.path)
+  }
+
   /// Checks the PR at `url` out as a worktree of `space` on its head branch (detached when that branch is checked out
   /// elsewhere and that is what was picked), and adds the PR to its `prs`. Returns the worktree, nil when aborted.
   public func checkOut(url: String, into space: Space) throws -> String? {

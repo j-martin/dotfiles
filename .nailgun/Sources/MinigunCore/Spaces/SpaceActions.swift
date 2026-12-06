@@ -67,9 +67,10 @@ public struct SpaceActions {
     return text
   }
 
-  /// Creates the space for `typed` (a name or a ticket, e.g. `PLT-1234 fix login`) made on `date`, with `repos`. When
-  /// a space already has the ticket, asks whether to use it instead. Returns the space.
+  /// Creates the space for `typed` (a name, a ticket or its URL, e.g. `PLT-1234 fix login`) made on `date`, with
+  /// `repos`. When a space already has the ticket, asks whether to use it instead. Returns the space.
   public func create(typed: String, date: Date = Date(), repos: [RepoRequest], type: String? = nil) throws -> Space {
+    let typed = SpaceName.typed(typed)
     guard !SpaceName.name(typed: typed).isEmpty else {
       throw SpaceStore.Failure(description: "A space needs a name or a ticket")
     }
