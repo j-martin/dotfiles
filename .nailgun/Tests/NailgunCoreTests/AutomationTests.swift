@@ -37,6 +37,38 @@ import Testing
     #expect(config.modes.first?.bindings.last?.exitsMode == true)
   }
 
+  @Test func passesNoAppThroughByDefault() throws {
+    let config = try HotkeyConfig.parse("global: []")
+    #expect(!config.passesThrough("com.apple.ScreenSharing"))
+  }
+
+  @Test func readsThePassThroughAppsWithHyperEscapeReleasingThem() throws {
+    let config = try HotkeyConfig.parse("passThrough: {apps: [com.apple.ScreenSharing]}")
+    #expect(config.passesThrough("com.apple.ScreenSharing"))
+    #expect(config.passThrough.release == KeyChord(modifiers: [.cmd, .alt, .ctrl], key: "escape"))
+  }
+
+  @Test func readsAnotherReleaseChordWithHyperByDefault() throws {
+    let config = try HotkeyConfig.parse("passThrough: {apps: [a], release: {key: F19}}")
+    #expect(config.passThrough.release == KeyChord(modifiers: [.cmd, .alt, .ctrl], key: "f19"))
+  }
+
+  @Test func rejectsAnUnknownReleaseKey() {
+    #expect(throws: HotkeyConfig.Failure.self) {
+      try HotkeyConfig.parse("passThrough: {apps: [a], release: {key: nope}}")
+    }
+  }
+
+  @Test func countsAChordWithEveryHyperModifierAsHyper() {
+    let config = HotkeyConfig()
+    #expect(config.isHyper(KeyChord(modifiers: [.cmd, .alt, .ctrl, .shift], key: "j")))
+  }
+
+  @Test func doesNotCountACommandChordAsHyper() {
+    let config = HotkeyConfig()
+    #expect(!config.isHyper(KeyChord(modifiers: [.cmd], key: "space")))
+  }
+
   @Test func rejectsABindingWithoutOrWithSeveralActions() {
     #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: a}]") }
     #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: a, app: X, action: y}]") }

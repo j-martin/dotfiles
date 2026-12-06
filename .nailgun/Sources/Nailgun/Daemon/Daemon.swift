@@ -243,6 +243,7 @@ final class Daemon {
 
   private func type(_ key: KeyMonitor.Key) {
     noticeDoubleCopy(key)
+    automation.noticeKey(key)
     if status.expansionPaused {
       return
     }

@@ -14,6 +14,14 @@ hyper:
   - alt
   - ctrl
 
+# While one of these apps (bundle identifiers) is frontmost, every hyper chord goes to it, e.g. to the remote Mac of
+# Screen Sharing, except `release` (hyper + escape by default), which gives the focus back to the previous app.
+passThrough:
+  apps:
+    - com.apple.ScreenSharing
+  release:
+    key: escape
+
 global:
   - key: space
     mods: [cmd]
