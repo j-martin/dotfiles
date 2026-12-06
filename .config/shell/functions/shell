@@ -209,6 +209,24 @@ __fzf_command_widget() {
   zle reset-prompt
 }
 
+# Picks files with fzf, like ⌃T (`$FZF_CTRL_T_COMMAND`, else `$FZF_DEFAULT_COMMAND`), and inserts them at the cursor
+# as absolute paths.
+__fzf_absolute_files_widget() {
+  local selected file
+  local files=()
+  selected="$(eval "${FZF_CTRL_T_COMMAND:-${FZF_DEFAULT_COMMAND}}" \
+    | fzf --multi --height 40% --reverse --scheme path --prompt "${PWD/#${HOME}/~}/")"
+  while IFS= read -r file; do
+    if [[ -n "${file}" ]]; then
+      files+=("$(printf '%q' "${PWD%/}/${file}")")
+    fi
+  done <<< "${selected}"
+  if [[ ${#files[@]} -gt 0 ]]; then
+    LBUFFER="${LBUFFER}${files[*]} "
+  fi
+  zle reset-prompt
+}
+
 # The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
 __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 # The log of the shell config reloads, one line per reload: when, which shell and which files.
