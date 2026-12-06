@@ -47,7 +47,7 @@ __ssh_key() {
     email="$(__prompt 'Email for the SSH key [jm@jmartin.ca]: ' 'jm@jmartin.ca')"
     mkdir -p "${HOME}/.ssh"
     chmod 700 "${HOME}/.ssh"
-    ssh-keygen -t ed25519 -C "${email}" -f "${ssh_key}" < /dev/tty
+    ssh-keygen -t ecdsa -b 521 -C "${email}" -f "${ssh_key}" < /dev/tty
   fi
 
   if [[ "$(uname)" == 'Darwin' ]]; then
