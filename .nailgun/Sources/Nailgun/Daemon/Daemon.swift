@@ -69,6 +69,7 @@ final class Daemon {
   }
 
   private func start() {
+    status.startedAt = Date()
     store.onReload = { [weak self] in
       guard let self else {
         return
@@ -1474,6 +1475,11 @@ final class Daemon {
 
   private func menuItems() -> [NSMenuItem] {
     var items: [NSMenuItem] = []
+    if let started = status.started() {
+      let item = NSMenuItem(title: started, action: nil, keyEquivalent: "")
+      item.isEnabled = false
+      items.append(item)
+    }
     let summary = NSMenuItem(title: status.summary(), action: nil, keyEquivalent: "")
     summary.isEnabled = false
     items.append(summary)
