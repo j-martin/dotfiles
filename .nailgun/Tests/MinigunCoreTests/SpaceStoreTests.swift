@@ -67,6 +67,15 @@ final class TemporaryFolder {
     #expect(names == ["PLT-1-x", "Why"])
   }
 
+  @Test func renamesTheSpaceInItsConfig() throws {
+    let temp = try TemporaryFolder()
+    try temp.file("spaces/20261201-y/space.yaml", "name: Why\ntasks: []\n")
+    let store = SpaceStore(root: temp.path + "/spaces")
+    let renamed = try store.rename(store.load(temp.path + "/spaces/20261201-y"), to: "Because")
+    #expect(renamed.displayName == "Because")
+    #expect(try String(contentsOfFile: renamed.configPath, encoding: .utf8).contains("tasks: []"))
+  }
+
   @Test func whichTakesTheDeepestSpace() throws {
     let temp = try TemporaryFolder()
     try temp.file("spaces/dotfiles/space.yaml", "root: \(temp.path)\n")

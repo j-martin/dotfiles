@@ -69,6 +69,17 @@ public struct SpaceStore: Sendable {
     return Space(path: path, config: config)
   }
 
+  /// Sets the space's `name` in `space.yaml` under its lock, e.g. when its Herdr space is renamed, and returns it.
+  @discardableResult
+  public func rename(_ space: Space, to name: String) throws -> Space {
+    try SpaceLock.with(space: space.path) {
+      let text = (try? String(contentsOfFile: space.configPath, encoding: .utf8)) ?? ""
+      let edited = SpaceYAML.replace(key: "name", with: .scalar(name), in: text)
+      try edited.write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    }
+    return load(space.path)
+  }
+
   /// Returns the space named `name`: a folder name, a folder name without its date, or a path.
   public func find(_ name: String) -> Space? {
     if name.contains("/") {
