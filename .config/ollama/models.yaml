@@ -1,0 +1,13 @@
+# The Ollama models of this machine. `_agent_local_models` (run by setup) pulls the missing ones of `models`, as
+# `ollama list` names them, and removes the others.
+models:
+  - glm-ocr:latest
+  - qwen4:latest
+# The model each task runs, read with `_agent_model <task>`; each must be in `models`.
+tasks:
+  # `git sync`'s leak check.
+  leak-check: qwen4:latest
+  # The local OpenCode agent of `atmp`, which needs tool calling.
+  agent: qwen4:latest
+  # `_meetings_redact`.
+  meetings-redact: qwen4:latest

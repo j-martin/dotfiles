@@ -11,7 +11,8 @@
 set -o errexit
 set -o pipefail
 
-_LEAK_OLLAMA_MODEL="${LOCAL_MODEL:-qwen4:latest}"
+# Names the Ollama model of the leak check, under `tasks.leak-check`, like `_agent_model` reads it.
+_LEAK_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.yaml"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
 # A local model stuck loading or generating would otherwise hang the sync.
 _LEAK_OLLAMA_TIMEOUT='3m'
@@ -233,8 +234,11 @@ _bypass_or_exit() {
 # double checks the local model, with the same prompt) or none. Findings are bypassed only when confirmed.
 _check_leaks() {
   local agent="${AGENT:-copilot}"
-  local diff choice
-  local local_model="$_LEAK_OLLAMA_MODEL"
+  local diff choice local_model
+  local_model="$(yq '.tasks["leak-check"] // ""' "$_LEAK_OLLAMA_MODELS_FILE")"
+  if [[ -z "$local_model" ]]; then
+    _fail "No tasks.leak-check model in $_LEAK_OLLAMA_MODELS_FILE."
+  fi
   local remote="$agent ($_LEAK_AGENT_MODEL)"
   diff="$(_leak_diff)"
 
