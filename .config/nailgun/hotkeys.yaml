@@ -191,7 +191,8 @@ global:
   - key: y
     app: Gmail
   - key: z
-    app: Google Meet
+    action: meetings.cycle
+    description: Meetings - Focus the next open one (Google Meet, DeskPad, Zoom, Slack huddle, Teams)
   - key: z
     shift: true
     action: googleMeet.toggleMute
