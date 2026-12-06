@@ -25,21 +25,19 @@ private struct HerdrChoice {
   var subText: String
   var address: String?
   var isNew: Bool
-  /// The buffered prompts the row submits to their agent.
-  var pending: HerdrPendingPrompts? = nil
   /// The buffered prompts of an agent no longer running the row offers to resume or delete.
   var orphaned: HerdrPendingPrompts? = nil
   /// The name of the space of the agent, grouping it in the picker.
   var space: String? = nil
   /// Whether the row is the one of a space, above its agents.
   var isSpace = false
-  /// Whether the row adds a prompt to the buffered prompts of its agent.
-  var appendsToBuffer = false
+  /// Its place under its space, drawn with lines.
+  var tree: TreeGuide? = nil
 }
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
 private enum HerdrDelivery: Int {
-  case paste, send, buffer
+  case paste, send, buffer, pasteBuffer, sendBuffer
 }
 
 /// Herdr: focuses its agents and panes, prompts agents about what the focused window shows, and
@@ -50,11 +48,17 @@ final class HerdrModule: Module {
   private static let appName = "Herdr"
   private static let bundleID = "dev.herdr.app"
   private static let lastAgentKey = "herdr.lastAgent"
+  /// Marks an agent holding buffered prompts in the `sendFileReference` picker, before their count.
+  private static let bufferedMark = "📥"
 
   private let context: ModuleContext
   private let client: HerdrClient
   private let clickTap: HerdrClickTap
   private let queue = DispatchQueue(label: "nailgun.herdr")
+  /// Shown while `sendFileReference` loads the agents, closed once its picker shows.
+  private var loadingAlert: Alert?
+  /// When `sendFileReference` started loading, to log how long its picker took to show.
+  private var loadingSince = Date()
   private var settings = HerdrSettings.defaults
   private var focusedAt: [String: Int] = [:]
   private var focusCount = 0
@@ -262,14 +266,17 @@ final class HerdrModule: Module {
     }
     switch NSRunningApplication(processIdentifier: window.pid)?.localizedName {
     case Self.appName:
-      queue.async { [self] in
+      DispatchQueue.global(qos: .userInitiated).async { [self] in
         let found = folder(client.focusedCwd())
         DispatchQueue.main.async { completion(found, nil) }
       }
     case "Finder":
-      completion(folder(try? AppsCommand.finderFolder()), nil)
+      DispatchQueue.global(qos: .userInitiated).async { [self] in
+        let found = folder(try? AppsCommand.finderFolder())
+        DispatchQueue.main.async { completion(found, nil) }
+      }
     case "Obsidian":
-      queue.async { [self] in
+      DispatchQueue.global(qos: .userInitiated).async { [self] in
         let found = obsidianActiveFile()
         DispatchQueue.main.async { completion(found, nil) }
       }
@@ -430,6 +437,9 @@ final class HerdrModule: Module {
     if previousApp?.localizedName == Self.appName {
       recordFocus()
     }
+    loadingAlert?.close()
+    loadingAlert = Alert.show("Herdr: loading the agents…", seconds: 10)
+    loadingSince = Date()
     source(of: window) { [self] file, _ in
       if let file, file.path.hasPrefix("/") {
         prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
@@ -438,6 +448,7 @@ final class HerdrModule: Module {
       let shown = window.map { self.context.contexts.windowContext(of: $0) }
       let proceed = { (selected: String) in
         if shown == nil && selected.isEmpty {
+          self.closeLoadingAlert()
           Alert.show("Herdr: nothing to prompt about in the focused window")
           return
         }
@@ -459,17 +470,17 @@ final class HerdrModule: Module {
     let newAgent = settings.newAgent
     let snapshot = focusedAt
     let last = UserDefaults.standard.string(forKey: Self.lastAgentKey)
-    queue.async { [self] in
-      let layout = client.layout()
-      let terminals = client.hcTerminals() ?? []
-      var programs: [String: String?] = [:]
-      let program = { [self] (address: String) -> String? in
-        if let known = programs[address] {
-          return known
-        }
-        let found = client.details(address)?.foreground?.argv?.first.map { ($0 as NSString).lastPathComponent }
-        programs[address] = found
-        return found
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      var layout: HerdrLayout?
+      var core: [HcCoreTerminal] = []
+      let reads = DispatchGroup()
+      DispatchQueue.global(qos: .userInitiated).async(group: reads) { layout = self.client.layout() }
+      DispatchQueue.global(qos: .userInitiated).async(group: reads) { core = self.client.coreTerminals() ?? [] }
+      reads.wait()
+      let terminals = core.map(\.terminal)
+      let allDetails = Dictionary(core.map { ($0.address, $0.details) }) { first, _ in first }
+      let program = { (address: String) -> String? in
+        allDetails[address]?.foreground?.argv?.first.map { ($0 as NSString).lastPathComponent }
       }
       let live = HerdrFinder.orderAgents(terminals, last: nil, preferred: nil, patterns: patterns, program: program)
       let focusedHere = HerdrFinder.findAgent(
@@ -478,7 +489,7 @@ final class HerdrModule: Module {
         terminals, last: last, preferred: focusedHere?.terminal, patterns: patterns, program: program)
       let path = file?.path
       let root = path.flatMap(repoRoot)
-      let cwds = path != nil ? layout.map(client.terminalFolders) ?? [:] : [:]
+      let cwds = path != nil ? layout.map { client.terminalFolders($0, known: allDetails) } ?? [:] : [:]
       let inSpace = path.flatMap { HerdrSpaceFinder.find($0, store: Self.spaceStore(), layout: layout) }
       let shownSpace = path == nil ? layout?.spaces.first(where: \.active) : nil
       let newFolder =
@@ -499,7 +510,7 @@ final class HerdrModule: Module {
       let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
       let nowMs = Int(Date().timeIntervalSince1970 * 1000)
       for agent in agents {
-        let terminal = client.details(agent.address)
+        let terminal = allDetails[agent.address]
         let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
         let description = described[agent.address] ?? ""
         references[agent.address] = Self.reference(to: file, cwd: cwd, inSpace: inSpace)
@@ -535,20 +546,6 @@ final class HerdrModule: Module {
         isNew: true)
       let buffers = promptBuffers()
       let pending = buffers.pending(for: agents.compactMap { promptAgents[$0.address] })
-      var bufferChoices: [String: [HerdrChoice]] = [:]
-      for group in pending {
-        let count = group.prompts.count
-        let plural = count == 1 ? "" : "s"
-        let prompts = group.prompts.map(\.prompt).joined(separator: "  ·  ")
-        bufferChoices[group.agent.address] = [
-          HerdrChoice(
-            text: "Append to its \(count) buffered prompt\(plural)", subText: prompts, address: group.agent.address,
-            isNew: false, appendsToBuffer: true),
-          HerdrChoice(
-            text: "Submit its \(count) buffered prompt\(plural)", subText: prompts, address: group.agent.address,
-            isNew: false, pending: group),
-        ]
-      }
       let orphanChoices = buffers.orphans(live: Array(promptAgents.values)).map { group in
         let count = group.prompts.count
         let who = [group.agent.program, group.agent.name].compactMap { $0 }.filter { !$0.isEmpty }
@@ -559,7 +556,17 @@ final class HerdrModule: Module {
             .filter { !$0.isEmpty }.joined(separator: "  ·  "),
           address: nil, isNew: false, orphaned: group)
       }
-      let tree = Self.treeChoices(related + others) { $0.address.flatMap { bufferChoices[$0] } ?? [] }
+      let listed = related + others
+      let agentChoices =
+        (listed.filter { last != nil && $0.address == last }
+        + listed.filter { last == nil || $0.address != last }).map { choice in
+          var choice = choice
+          if let count = pending.first(where: { $0.agent.address == choice.address })?.prompts.count {
+            choice.text += "  \(Self.bufferedMark) \(count)"
+          }
+          return choice
+        }
+      let tree = Self.treeChoices(agentChoices)
       let firstGroup = tree.dropFirst().firstIndex { $0.isSpace } ?? tree.count
       let choices =
         Array(tree[..<firstGroup]) + orphanChoices + [newChoice] + Array(tree[firstGroup...])
@@ -576,9 +583,29 @@ final class HerdrModule: Module {
           }
           return replacement + " " + query
         }
-        let rows = choices.enumerated().map { PickerRow(text: $1.text, subText: $1.subText, id: $0) }
-        let searched = choices.map { [$0.text, $0.subText, $0.space ?? ""].joined(separator: " ") }
+        let rows = choices.enumerated().map { PickerRow(text: $1.text, subText: $1.subText, id: $0, tree: $1.tree) }
+        let searched = choices.map { $0.text + " " + $0.subText }
+        let parents = Self.treeParents(choices)
         let subject = path != nil ? reference + " " : ""
+        let preview = { (row: PickerRow) -> PickerPreview? in
+          let choice = choices[row.id]
+          if let group = choice.orphaned {
+            return .text(PromptBuffer.message(group.prompts), title: "Orphaned buffered prompts")
+          }
+          if choice.isNew {
+            return .text(finish(subject, newReference), title: "Prompt for the new agent, edited next")
+          }
+          guard let address = choice.address else {
+            return nil
+          }
+          let prompt = finish(subject, references[address] ?? "")
+          guard let group = pending.first(where: { $0.agent.address == address }) else {
+            return .text(prompt, title: "Prompt, edited next")
+          }
+          return .text(
+            PromptBuffer.message(group.prompts) + "\n\n" + prompt,
+            title: "Its buffered prompts, then this one, edited next")
+        }
         let choose = { [self] (row: PickerRow?) in
           guard let row else {
             DispatchQueue.main.async {
@@ -597,32 +624,29 @@ final class HerdrModule: Module {
             resolve(orphan: group, agent: newAgent, cancel: restore)
             return
           }
-          if let group = choice.pending {
-            submit(group, adding: nil, source: source, cancel: restore)
-            return
-          }
           let initial = subject
           let note = shown.map { "📎 " + $0.title } ?? (selected?.isEmpty == false ? "📎 the selection" : nil)
           DispatchQueue.main.async { [self] in
             if choice.isNew {
               startPrompt(
                 newAgent, initial: initial, note: note, target: target, destination: destination, root: root,
-                cancel: restore
+                preview: { finish($0, newReference) }, cancel: restore
               ) { query, target in
                 self.startAgent(newAgent, target: target, folder: newFolder) { folder, inSpace in
                   finish(query, Self.reference(to: file, cwd: folder, inSpace: inSpace))
                 }
               }
             } else if let address = choice.address, let agent = promptAgents[address] {
-              let buffered = pending.first { $0.agent.address == address }?.prompts.count ?? 0
               deliver(
                 initial: initial, finish: { finish($0, references[address] ?? "") }, to: agent,
-                named: choiceText(of: address, among: related + others), note: note, buffered: buffered,
-                onlyBuffer: choice.appendsToBuffer, source: source, details: agentDetails[address], layout: layout,
-                cancel: restore)
+                named: choiceText(of: address, among: related + others), note: note,
+                buffered: pending.first { $0.agent.address == address }, source: source,
+                details: agentDetails[address], layout: layout, cancel: restore)
             }
           }
         }
+        closeLoadingAlert()
+        log("Loaded the agents in \(Int(Date().timeIntervalSince(loadingSince) * 1000)) ms", level: "info")
         if choices.count == 1, choices[0].isNew {
           choose(rows[0])
           return
@@ -631,16 +655,33 @@ final class HerdrModule: Module {
           PickerRequest(
             placeholder:
               "Agent to prompt\(subject.isEmpty ? "" : " about " + subject), type to filter, ⏎ picks it",
-            rows: { query in rows.filter { FuzzyMatcher.matches(searched[$0.id], query: query) } },
-            onChoose: { row, _ in choose(row) }))
+            rows: { query in
+              guard !query.isEmpty else {
+                return rows
+              }
+              let matches = searched.map { FuzzyMatcher.matches($0, query: query) }
+              return HerdrAgentTree.filter(parents: parents, matches: matches).map { shown in
+                var row = rows[shown.index]
+                row.tree = shown.guide
+                row.isContext = shown.context
+                return row
+              }
+            },
+            onChoose: { row, _ in choose(row) }, preview: preview))
       }
     }
   }
 
+  /// Closes the alert shown while `sendFileReference` loads the agents.
+  private func closeLoadingAlert() {
+    loadingAlert?.close()
+    loadingAlert = nil
+  }
+
   /// Returns the agent rows grouped by space like `tree`: a row for each space, picking its first agent, then its
-  /// agents on branches, each followed by its `children`, e.g. what to do with its buffered prompts.
-  private static func treeChoices(_ agents: [HerdrChoice], children: (HerdrChoice) -> [HerdrChoice]) -> [HerdrChoice] {
-    return HerdrAgentTree.rows(agents, space: \.space, children: children).map { row in
+  /// agents indented.
+  private static func treeChoices(_ agents: [HerdrChoice]) -> [HerdrChoice] {
+    return HerdrAgentTree.rows(agents, space: \.space) { _ in [] }.map { row in
       switch row {
       case .space(let name, let items):
         var first = items[0]
@@ -648,9 +689,28 @@ final class HerdrModule: Module {
         first.subText = "\(items.count) agent\(items.count == 1 ? "" : "s")  ·  ⏎ picks \(items[0].text)"
         first.isSpace = true
         return first
-      case .item(let branch, var choice):
-        choice.text = branch + choice.text
+      case .item(let guide, var choice):
+        choice.tree = guide
         return choice
+      }
+    }
+  }
+
+  /// Returns the index of the row each row of the picker is under, nil for a top one: an agent under its space.
+  private static func treeParents(_ choices: [HerdrChoice]) -> [Int?] {
+    var space: Int?
+    var agent: Int?
+    return choices.enumerated().map { index, choice in
+      switch choice.tree?.depth {
+      case 1:
+        agent = index
+        return space
+      case 2:
+        return agent
+      default:
+        space = choice.isSpace ? index : nil
+        agent = nil
+        return nil
       }
     }
   }
@@ -683,26 +743,56 @@ final class HerdrModule: Module {
   }
 
   /// Asks how `prompt` reaches `agent`: pasted into its prompt line to finish in Herdr, sent with Enter, or added to
-  /// its buffer in the `prompts.yaml` of its space, offered first when it already holds `buffered` unsent prompts.
-  /// Calls `cancel` on escape.
+  /// its buffer in the `prompts.yaml` of its space. When it already holds `buffered` unsent prompts, appending to them,
+  /// pasting them or sending them, as one message ending with the prompt when one is typed, come first. The overlay
+  /// beside the picker shows what the highlighted row sends. Calls `cancel` on escape.
   private func deliver(
     initial: String, finish: @escaping (String) -> String, to agent: PromptAgent, named: String, note: String?,
-    buffered: Int, onlyBuffer: Bool = false, source: [String: String], details: HcDetails?, layout: HerdrLayout?,
+    buffered group: HerdrPendingPrompts?, source: [String: String], details: HcDetails?, layout: HerdrLayout?,
     cancel: @escaping () -> Void
   ) {
-    let rows = [
-      PickerRow(text: "Paste into the prompt line", subText: "Finish it in Herdr", id: HerdrDelivery.paste.rawValue),
-      PickerRow(text: "Send now", subText: "Paste it and press Enter", id: HerdrDelivery.send.rawValue),
-      PickerRow(
-        text: "Add to the buffered prompts",
-        subText: buffered > 0
-          ? "\(buffered) unsent already, submitted together later" : "Sent together later, from this menu",
-        id: HerdrDelivery.buffer.rawValue),
-    ]
-    let ordered = onlyBuffer ? [rows[2]] : buffered > 0 ? [rows[2], rows[0], rows[1]] : rows
+    let buffered = group?.prompts.count ?? 0
+    let plural = buffered == 1 ? "" : "s"
+    let prompts = group?.prompts.map(\.prompt).joined(separator: "  ·  ")
+    let pasteRow = PickerRow(
+      text: "Paste into the prompt line", subText: "Finish it in Herdr", id: HerdrDelivery.paste.rawValue)
+    let sendRow = PickerRow(text: "Send now", subText: "Paste it and press Enter", id: HerdrDelivery.send.rawValue)
+    let ordered =
+      group == nil
+      ? [
+        pasteRow, sendRow,
+        PickerRow(
+          text: "Add to the buffered prompts", subText: "Sent together later, from this menu",
+          id: HerdrDelivery.buffer.rawValue),
+      ]
+      : [
+        PickerRow(
+          text: "Append to buffer", subText: "After its \(buffered) prompt\(plural): " + (prompts ?? ""),
+          id: HerdrDelivery.buffer.rawValue),
+        PickerRow(
+          text: "Paste buffer",
+          subText: "Its \(buffered) prompt\(plural), then this one when typed, to finish in Herdr",
+          id: HerdrDelivery.pasteBuffer.rawValue),
+        PickerRow(
+          text: "Send buffer", subText: "Its \(buffered) prompt\(plural), then this one when typed, as one message",
+          id: HerdrDelivery.sendBuffer.rawValue),
+        pasteRow, sendRow,
+      ]
+    var current = initial
+    let isTyped = { (query: String) in
+      query.trimmingCharacters(in: .whitespaces) != initial.trimmingCharacters(in: .whitespaces)
+    }
+    let bufferMessage = { (query: String) -> String in
+      let message = group.map { PromptBuffer.message($0.prompts) } ?? ""
+      return isTyped(query) ? message + "\n\n" + finish(query) : message
+    }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Prompt for \(named)", query: initial, rows: { _ in ordered },
+        placeholder: "Prompt for \(named)", query: initial,
+        rows: { query in
+          current = query
+          return ordered
+        },
         onChoose: { [self] row, query in
           guard let row, let delivery = HerdrDelivery(rawValue: row.id) else {
             cancel()
@@ -711,6 +801,16 @@ final class HerdrModule: Module {
           let prompt = finish(query)
           UserDefaults.standard.set(agent.address, forKey: Self.lastAgentKey)
           switch delivery {
+          case .pasteBuffer:
+            if let group {
+              paste(into: agent.address, prompt: bufferMessage(query)) { [self] in
+                queue.async { self.promptBuffers().markSent(group) }
+              }
+            }
+          case .sendBuffer:
+            if let group {
+              sendBuffer(group, message: bufferMessage(query))
+            }
           case .paste:
             paste(into: agent.address, prompt: prompt)
           case .send:
@@ -737,7 +837,18 @@ final class HerdrModule: Module {
             }
           }
         },
-        message: Self.promptMessage(note: note, rows: "↑↓ picks how \(agent.address) gets it")))
+        message: Self.promptMessage(note: note, rows: "↑↓ picks how \(agent.address) gets it"),
+        preview: { row in
+          switch HerdrDelivery(rawValue: row.id) {
+          case .buffer:
+            let message = group.map { PromptBuffer.message($0.prompts) + "\n\n" } ?? ""
+            return .text(message + finish(current), title: "The buffer once appended to")
+          case .pasteBuffer, .sendBuffer:
+            return .text(bufferMessage(current), title: "The buffer, as one message")
+          default:
+            return .text(finish(current), title: "The prompt")
+          }
+        }))
   }
 
   /// Returns the message above the rows of a prompt picker: what is attached to the prompt, then what the rows do.
@@ -750,8 +861,10 @@ final class HerdrModule: Module {
   /// repo of the file, added to it. Then calls `start` with the prompt and the place; `cancel` on escape.
   private func startPrompt(
     _ agent: HerdrSettings.NewAgent, initial: String, note: String?, target: HerdrNewTarget, destination: String,
-    root: String?, cancel: @escaping () -> Void, start: @escaping (String, HerdrNewTarget) -> Void
+    root: String?, preview: @escaping (String) -> String, cancel: @escaping () -> Void,
+    start: @escaping (String, HerdrNewTarget) -> Void
   ) {
+    var typed = initial
     let stray = if case .stray = target { true } else { false }
     let rows = [
       PickerRow(text: stray ? "Start it in catchall" : "Start it in \(destination)", subText: nil, id: 0),
@@ -760,7 +873,11 @@ final class HerdrModule: Module {
     ]
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Prompt for a new \(agent.name) agent", query: initial, rows: { _ in rows },
+        placeholder: "Prompt for a new \(agent.name) agent", query: initial,
+        rows: { query in
+          typed = query
+          return rows
+        },
         onChoose: { [self] picked, query in
           guard let picked else {
             cancel()
@@ -783,7 +900,8 @@ final class HerdrModule: Module {
           default: DispatchQueue.main.async { self.pickSpace(root: root, cancel: cancel, completion: place) }
           }
         },
-        message: Self.promptMessage(note: note, rows: "↑↓ picks where it starts")))
+        message: Self.promptMessage(note: note, rows: "↑↓ picks where it starts"),
+        preview: { _ in .text(preview(typed), title: "Its first prompt") }))
   }
 
   /// Asks the title of a new space, prefilled with the first words of `prompt`, creates it (`space create`) with
@@ -889,54 +1007,23 @@ final class HerdrModule: Module {
         message: PromptBuffer.message(group.prompts)))
   }
 
-  /// Focuses the pane of the agent of `group` and shows the prompts about to be sent to it, adding `typed` to them
-  /// first, then sends them as one message on Enter, or calls `cancel` on escape.
-  private func submit(
-    _ group: HerdrPendingPrompts, adding typed: String?, source: [String: String], cancel: @escaping () -> Void
-  ) {
+  /// Sends `message`, the buffered prompts of `group` and maybe a typed one, to its agent, then stamps them sent.
+  private func sendBuffer(_ group: HerdrPendingPrompts, message: String) {
     let address = group.agent.address
+    let count = group.prompts.count
     queue.async { [self] in
       let buffers = promptBuffers()
-      var pending = group
-      if let typed {
-        do {
-          try buffers.add(typed, source: source, for: group.agent, in: group.space)
-          pending = buffers.pending(for: [group.agent]).first { $0.space == group.space } ?? group
-        } catch {
-          log("Could not buffer the prompt for \(address): \(error)", level: "error")
-        }
+      let sent = buffers.send(message, to: address)
+      if sent {
+        buffers.markSent(group)
       }
-      _ = client.doCommand("pane.focus", flags: ["--terminal", address])
-      let count = pending.prompts.count
       DispatchQueue.main.async { [self] in
-        Picker.shared.show(
-          PickerRequest(
-            placeholder: "Submit the buffered prompts, its pane is focused in Herdr",
-            rows: { _ in
-              [
-                PickerRow(
-                  text: "Send \(count) prompt\(count == 1 ? "" : "s") to \(address)", subText: pending.space, id: 0)
-              ]
-            },
-            onChoose: { [self] row, _ in
-              guard row != nil else {
-                cancel()
-                return
-              }
-              queue.async { [self] in
-                let sent = promptBuffers().submit(pending)
-                DispatchQueue.main.async { [self] in
-                  if sent {
-                    UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
-                    herdrApp()?.activate()
-                    Alert.show("Herdr \(address): sent \(count) buffered prompt\(count == 1 ? "" : "s")")
-                  } else {
-                    Alert.show("Herdr: could not send the buffered prompts to \(address), see logs")
-                  }
-                }
-              }
-            },
-            message: PromptBuffer.message(pending.prompts)))
+        if sent {
+          herdrApp()?.activate()
+          Alert.show("Herdr \(address): sent \(count) buffered prompt\(count == 1 ? "" : "s")")
+        } else {
+          Alert.show("Herdr: could not send the buffered prompts to \(address), see logs")
+        }
       }
     }
   }
@@ -1037,8 +1124,9 @@ final class HerdrModule: Module {
   }
 
   /// Pastes the prompt into the agent's Herdr pane without pressing Enter, and brings Herdr forward to finish it.
-  /// herdr-core can only paste and submit, so the paste goes through the Herdr window and the pasteboard.
-  private func paste(into address: String, prompt: String) {
+  /// herdr-core can only paste and submit, so the paste goes through the Herdr window and the pasteboard. Calls `done`
+  /// once pasted.
+  private func paste(into address: String, prompt: String, pasted done: (() -> Void)? = nil) {
     queue.async { [self] in
       guard client.doCommand("pane.focus", flags: ["--terminal", address]) != nil else {
         DispatchQueue.main.async { Alert.show("Herdr: \(address) is not in the Herdr window") }
@@ -1054,6 +1142,8 @@ final class HerdrModule: Module {
             herdrApp()?.activate()
             if pasted == nil {
               Alert.show("Herdr: could not paste into \(address), see logs")
+            } else {
+              done?()
             }
           }
         }
