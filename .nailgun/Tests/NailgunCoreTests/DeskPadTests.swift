@@ -16,6 +16,11 @@ import Yams
     #expect(!settings.confineCursor)
   }
 
+  @Test func readsTheAlertOnExitSwitch() throws {
+    let settings = try YAMLDecoder().decode(DeskPadSettings.self, from: "alertOnExit: false")
+    #expect(!settings.alertOnExit)
+  }
+
   @Test func readsTheCycleOrder() throws {
     let settings = try YAMLDecoder().decode(DeskPadSettings.self, from: "cycle: [zoom, deskpad]")
     #expect(settings.cycle == [.zoom, .deskpad])
