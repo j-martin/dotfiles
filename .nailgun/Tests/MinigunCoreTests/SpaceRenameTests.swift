@@ -1,0 +1,64 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceRenameTests {
+  let date = Date(timeIntervalSince1970: 1_796_000_000)
+
+  private func ticketOnly(_ workspace: Workspace, repos: [RepoRequest] = []) throws -> Space {
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1", date: date, repos: repos, type: "feat")
+    let file = space.path + "/" + Space.configFile
+    let text = try String(contentsOfFile: file, encoding: .utf8)
+    try text.replacingOccurrences(of: "  - PLT-1\n", with: "  - key: PLT-1\n    title: Fix the login\n").write(
+      toFile: file, atomically: true, encoding: .utf8)
+    return actions.store.load(space.path)
+  }
+
+  @Test func proposesTheTicketTitleForATicketOnlySpace() throws {
+    let space = try ticketOnly(try Workspace())
+    #expect(SpaceRename.proposal(for: space) == "PLT-1-fix-the-login")
+  }
+
+  @Test func proposesNothingForANamedSpace() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix", date: date, repos: [])
+    #expect(SpaceRename.proposal(for: space) == nil)
+  }
+
+  @Test func renamesTheFolderKeepingItsWorktreesTerminalsAndSessions() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let space = try ticketOnly(workspace, repos: [RepoRequest(repo: repo)])
+    let projects = try workspace.temp.folder("claude-projects")
+    let old = space.path + "/api-PLT-1"
+    try FileManager.default.createDirectory(
+      atPath: projects + "/" + SpaceMove.claudeProjectName(old), withIntermediateDirectories: true)
+    let terminals = FakeTerminals()
+    terminals.running = [SpaceTerminal(address: "t1", cwd: old + "/src")]
+    let actions = workspace.actions(ScriptedPrompter())
+    let renamed = try #require(
+      try SpaceRename(actions: actions, terminals: terminals, claudeProjects: projects).rename(
+        space, to: "PLT-1 fix the login"))
+    #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
+    #expect(!FileManager.default.fileExists(atPath: space.path))
+    #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-PLT-1").isEmpty)
+    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-PLT-1"))
+    #expect(terminals.labels["t1"] == renamed.path)
+    #expect(
+      FileManager.default.fileExists(
+        atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-PLT-1")))
+  }
+
+  @Test func refusesWhileAnAgentIsBusy() throws {
+    let workspace = try Workspace()
+    let space = try ticketOnly(workspace)
+    let terminals = FakeTerminals()
+    terminals.running = [SpaceTerminal(address: "t1", cwd: space.path, agent: "claude-code", status: "working")]
+    let renamed = try SpaceRename(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).rename(
+      space, to: "PLT-1 other")
+    #expect(renamed == nil)
+    #expect(FileManager.default.fileExists(atPath: space.path))
+  }
+}

@@ -41,6 +41,50 @@ _space_move() {
   __space_show_in_herdr "${space}"
 }
 
+# Syncs the current space (`msy`, see `space sync`), following it when the sync renames it.
+_space_sync() {
+  local before after
+  before="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
+  after="$(_space sync "$@")" || return
+  __space_follow_rename "${before}" "${after}"
+}
+
+# Renames the current space, else the one picked (`msn`, see `space rename`), following it.
+_space_rename() {
+  local before after
+  before="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
+  after="$(_space rename "$@")" || return
+  __space_follow_rename "${before}" "${after}"
+}
+
+# Follows a space renamed from the folder `before` to `after`: goes to the same folder under `after` when in `before`,
+# and renames its Herdr space after it when the Herdr app is installed (Herdr keeps its old folder).
+__space_follow_rename() {
+  local before="$1"
+  local after="$2"
+  if [[ -z "${before}" || -z "${after}" || "${before}" == "${after}" || -d "${before}" ]]; then
+    return 0
+  fi
+  if [[ "${PWD}" == "${before}" || "${PWD}" == "${before}/"* ]]; then
+    cd "${after}${PWD#"${before}"}" || return
+  fi
+  if ! command -v herdr-app > /dev/null 2>&1; then
+    return 0
+  fi
+  local old_name new_name id
+  old_name="${before##*/}"
+  old_name="${old_name:9}"
+  new_name="$(__space_name "${after}")"
+  if [[ "${old_name}" == "${new_name}" ]]; then
+    return 0
+  fi
+  id="$(__space_herdr_id "${before}" "${old_name}")" || return 1
+  if [[ -n "${id}" ]]; then
+    herdr-app 'do' space.rename "$(jq --null-input --compact-output --arg id "${id}" --arg name "${new_name}" \
+      '{id: $id, name: $name}')" > /dev/null
+  fi
+}
+
 # Removes the current space, else the one picked (`msr`, see `space rm`), leaving its folder first and closing its
 # Herdr space.
 _space_rm() {

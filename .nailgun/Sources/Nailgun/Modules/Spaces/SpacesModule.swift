@@ -214,6 +214,12 @@ final class SpacesModule: Module {
       if let path = result.path {
         showInHerdr(path)
       }
+    case "rename", "sync":
+      if let space, let path = result.path, path != space.path {
+        followRename(of: space, to: path)
+      } else if command.id == "sync" {
+        Alert.show(last.isEmpty ? "Space sync: done" : last)
+      }
     case "rm":
       if let space {
         closeInHerdr(space)
@@ -477,6 +483,23 @@ final class SpacesModule: Module {
         _ = herdr.open(in: space, folder: path, argv: [shell, "-il"], layout: layout)
       }
       DispatchQueue.main.async { [self] in activateHerdr() }
+    }
+  }
+
+  /// Renames the Herdr space of `space`, whose folder was renamed to `path`, after the renamed space (Herdr keeps its
+  /// old folder), then shows it.
+  private func followRename(of space: Space, to path: String) {
+    queue.async { [self] in
+      let renamed = Self.store().load(path)
+      if renamed.displayName != space.displayName,
+        let id = HerdrSpaceFinder.herdrSpace(of: space, in: herdr.layout())?.id
+      {
+        herdr.doCommand("space.rename", arguments: ["id": id, "name": renamed.displayName])
+      }
+      DispatchQueue.main.async { [self] in
+        Alert.show("Renamed \(space.displayName) to \(renamed.displayName)")
+        showInHerdr(path)
+      }
     }
   }
 
