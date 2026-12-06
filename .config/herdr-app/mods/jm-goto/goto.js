@@ -4,7 +4,7 @@
 /**
  * @typedef {{ kind: "space", id: string, depth: 0, label: string, detail: string, status: string | null, active: boolean, text: string }} SpaceRow
  * @typedef {{ kind: "tab", id: string, space: string, depth: 1, label: string, detail: string, status: string | null, active: boolean, text: string }} TabRow
- * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 0 | 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, busy: boolean, text: string, where: string, at: number }} PaneRow
+ * @typedef {{ kind: "pane", id: string, space: string, tab: string, depth: 0 | 2, label: string, title: string, detail: string, status: string | null, active: boolean, program: any, busy: boolean, text: string, where: string, at: number, terminal: string | null }} PaneRow
  * @typedef {SpaceRow | TabRow | PaneRow} Row
  * @typedef {Record<string, { at: number, commands: string[] }>} History by pane, recorded by jm-pane (its history.js):
  *   when it was last focused (epoch ms) and the commands its shell ran, most recent first
@@ -156,6 +156,7 @@ export const buildRows = (spaces, panes, home, terminals = [], history = {}) => 
           text: [spaceText, t.name, d.label, d.title, d.detail, ...(past?.commands ?? [])].join(" "),
           where: `${s.name} › ${t.name}`,
           at: past?.at ?? 0,
+          terminal: p.terminal ?? null,
         });
       }
     }
@@ -232,4 +233,15 @@ export const groupRows = (rows, group, now = Date.now()) => {
     }
   }
   return rows.filter((r) => keep.has(r.id));
+};
+
+/**
+ * The last `count` lines of a terminal's text (`hc read`), its trailing blank lines left out.
+ * @param {string} text
+ * @param {number} count
+ * @returns {string[]}
+ */
+export const tailLines = (text, count) => {
+  const lines = text.replace(/\s+$/, "").split("\n");
+  return lines.slice(-count).map((l) => l.replace(/\s+$/, ""));
 };
