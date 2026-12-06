@@ -19,17 +19,12 @@ _space() {
 
 # Creates a space, e.g. `msc PLT-1234` or `msc my thing --repo org/infra`, then goes to it (the command prints its
 # path, since a program cannot change its shell's folder), to the PR's worktree for a review space
-# (`msc --review <url>`), and, with the Herdr app, shows its Herdr space.
+# (`msc --review <url>`), and, with the Herdr app, shows its Herdr space (`space show`).
 _space_create() {
   local space folder
   space="$(_space create "$@")" || return
-  folder="${space}"
-  if [[ " $* " == *' --review '* ]]; then
-    folder="$(_space which --json "${space}" | jq --raw-output --arg space "${space}" \
-      'first(.[] | select(.space.path == $space) | .space.start) // $space')"
-  fi
-  cd "${folder}" || return
-  __space_show_in_herdr "${space}" "${folder}"
+  folder="$(_space show "${space}")"
+  cd "${folder:-${space}}" || return
 }
 
 # Moves repos of the current space to another space (`msm`, see `space move`), then goes to the target and shows its
@@ -38,7 +33,7 @@ _space_move() {
   local space
   space="$(_space move "$@")" || return
   cd "${space}" || return
-  __space_show_in_herdr "${space}"
+  _space show "${space}" "${space}" > /dev/null
 }
 
 # Syncs the current space (`msy`, see `space sync`), following it when the sync renames it.
@@ -71,7 +66,7 @@ __space_follow_rename() {
 }
 
 # Removes the current space, else the one picked (`msr`, see `space rm`), leaving its folder first and closing its
-# Herdr space.
+# Herdr space (`space close`).
 _space_rm() {
   local space archived
   space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
@@ -82,7 +77,7 @@ _space_rm() {
     archived="$(_space rm)" || return
     space="${archived%/.archive/*}/${archived##*/}"
   fi
-  __space_close_in_herdr "${space}"
+  _space close "${space}"
 }
 
 # Restores an archived space (`space restore [space]`), then goes to it and shows its Herdr space.
@@ -90,101 +85,7 @@ _space_restore() {
   local space
   space="$(_space restore "$@")" || return
   cd "${space}" || return
-  __space_show_in_herdr "${space}"
-}
-
-# Closes the Herdr space opened on the folder, when the Herdr app is installed.
-__space_close_in_herdr() {
-  local folder="$1"
-  if ! command -v herdr-app > /dev/null 2>&1; then
-    return 0
-  fi
-  local existing
-  existing="$(herdr-app ls | jq --raw-output --arg folder "${folder}" \
-    'first(.spaces[] | select(.folder == $folder)) | .id // empty')" || return 1
-  if [[ -n "${existing}" ]]; then
-    herdr-app 'do' space.close "$(jq --null-input --compact-output --arg id "${existing}" '{id: $id, confirmed: true}')" \
-      > /dev/null
-  fi
-}
-
-# Shows the Herdr space of the space folder, else opens one named after the space with a shell labelled with it, in
-# the second argument when given, when the Herdr app is installed.
-__space_show_in_herdr() {
-  local folder="$1"
-  local start="${2:-$1}"
-  if ! command -v herdr-app > /dev/null 2>&1; then
-    return 0
-  fi
-  local name existing
-  name="$(__space_name "${folder}")"
-  existing="$(__space_herdr_id "${folder}" "${name}")" || return 1
-  if [[ -n "${existing}" ]]; then
-    herdr-app 'do' space.select "$(jq --null-input --compact-output --arg id "${existing}" '{id: $id}')" > /dev/null
-    return
-  fi
-  _info "Opening the Herdr space ${name}"
-  __space_herdr_open "${folder}" "${start}" > /dev/null
-}
-
-# Prints the name of the space in the folder as Herdr shows it: its `name:`, else its folder without the date.
-__space_name() {
-  local folder="$1"
-  local name
-  name="$(_space which --json "${folder}" 2> /dev/null \
-    | jq --raw-output --arg folder "${folder}" 'first(.[] | select(.space.path == $folder)) | .space.name // empty')"
-  if [[ -z "${name}" ]]; then
-    name="${folder##*/}"
-    if [[ "${name}" =~ ^[0-9]{8}- ]]; then
-      name="${name:9}"
-    fi
-  fi
-  printf '%s\n' "${name}"
-}
-
-# Prints the folder and name, tab separated, of the one space holding the folder (a `root: ~` space not counting),
-# nothing when none or several do.
-__space_holding() {
-  local folder="$1"
-  _space which --json --no-home-root "${folder}" 2> /dev/null \
-    | jq --raw-output 'if length == 1 then .[0].space | [.path, .name] | @tsv else empty end'
-}
-
-# Prints the id of the Herdr space of a space: the one opened on its folder, else the one named after it.
-__space_herdr_id() {
-  local folder="$1"
-  local name="$2"
-  herdr-app ls | jq --raw-output --arg folder "${folder}" --arg name "${name}" '
-    [.spaces[] | select(.machine == null)] as $mine
-    | (first($mine[] | select(.folder == $folder)) // first($mine[] | select(.name == $name))) | .id // empty'
-}
-
-# Opens a terminal in `folder` running the rest of the arguments (a shell without), in a new tab of the Herdr space
-# of the space `space` (named `__AGENT_TAB_NAME` when set), else in a new Herdr space named after it, labelled
-# `jm.space=<space>`, and prints Herdr's reply (`{"space", "tab", "terminal"}`); see `space open`.
-__space_herdr_open() {
-  local space="$1"
-  local folder="$2"
-  shift 2
-  _space open "${space}" "${folder}" -- "$@"
-}
-
-# Labels this Herdr terminal with the one space holding the folder, so jm-tidy keeps it there.
-__space_label_this_terminal() {
-  local holding
-  if [[ -z "${HC_TERMINAL_ID:-}" ]] || ! command -v hc > /dev/null 2>&1; then
-    return 0
-  fi
-  holding="$(__space_holding "$1")"
-  if [[ -n "${holding}" ]]; then
-    hc label "${HC_TERMINAL_ID}" "jm.space=${holding%%$'\t'*}" > /dev/null || true
-  fi
-}
-
-# Prints the space folder and the folder to run in, tab separated, for a folder: `__SPACE_PATH` when set, else the
-# space holding it, else asks for `catchall` or a space to add its repo to; see `space target`.
-__space_target() {
-  _space target "$1"
+  _space show "${space}" "${space}" > /dev/null
 }
 
 # Starts an agent at the root of a space (`msg [claude|copilot|local] [prompt]`): the current space, else the one
@@ -237,7 +138,7 @@ __space_agent_start() {
   fi
   if [[ "${placement}" == 'This pane' ]] || [[ "${placement}" == 'here' ]]; then
     cd "${root}" || return 1
-    __space_label_this_terminal "${root}"
+    _space label "${root}"
     __AGENT_RUN_HERE=1 _agent_run "${tool}" "$@" "${args[@]}"
     return
   fi

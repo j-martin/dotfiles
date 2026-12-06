@@ -207,7 +207,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   - `space.yaml`: `name`, `root`, `branch` (template), `groups`, `tasks` (tickets), `repos`, `prs`, `contexts` and `contexts_ignored`.
   - `NOTES.md`: the user's notes for the space, which you may read and edit.
   - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md` instead.
-- Where you are: `space which .` (`--json` for the whole space), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
+- Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
 - Worktrees:
   - Create them in the space (`space add --repo <org/repo>`, or `gnc` from a space worktree), never anywhere else.
   - Never check out another branch in a space worktree: a new branch gets its own worktree.
@@ -220,7 +220,8 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   - `contexts/` holds symlinks: search through them and the symlinked repos with `rg --follow`.
   - URLs: read them through the matching MCP (Slack, Granola, Atlassian, ...), and ask for it when it is unavailable.
 - Sub-agents: at a space root, plan the work across the repos, then start a sub-agent per repo to change (or per independent part) from that repo's folder, as the Herdr section says. Each carries the space's `jm.space` label. Do a small change in a single repo yourself, then reconcile the results across repos (shared contracts, versions, PR order).
-- Commands: `space create` (`msc`), `add` (`msa`), `list` (`msl`), `which`, `sync` (`msy`), `agent` (`msg` starts an agent at the root), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `rename` (`msn`), `swap` (`mss`), `rm` (`msr`), `restore`, `review`, `plan`, `run` (`hrun`: a command or an agent in a new tab of the Herdr space of a space, picked without arguments), `scratch` (a scratch space running an agent on a prompt, the clipboard picker's ⌘S). See `space help`.
+- Commands: `space create` (`msc`), `add` (`msa`), `list` (`msl`), `which`, `sync` (`msy`), `agent` (`msg` starts an agent at the root), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `rename` (`msn`), `swap` (`mss`), `rm` (`msr`), `restore`, `review`, `plan`, `run` (`hrun`: a command or an agent in a new tab of the Herdr space of a space, picked without arguments), `scratch` (a scratch space running an agent on a prompt, the clipboard picker's ⌘S), `show`, `close` and `label` (its Herdr space and terminal labels). See `space help`.
+- Shell wrappers (`~/.config/shell/functions/spaces`, `git`, `agents`, `herdr`) stay thin: the logic lives in `space` commands, the shell only `cd`s to the folder they print.
 - Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process updates it in the same commit.
 
 # Shell (bash, zsh, etc.)

@@ -260,7 +260,7 @@ _git_new_branch_and_commit_from_new_issue() {
 __git_space_ticket_or_assigned() {
   local ticket=''
   if _space_available; then
-    ticket="$(_space which --json --no-home-root . 2> /dev/null | jq --raw-output '.[0].space.ticket // empty')"
+    ticket="$(_space ticket 2> /dev/null)"
   fi
   if [[ -n "${ticket}" ]]; then
     printf '%s\n' "${ticket}"
@@ -324,23 +324,21 @@ _git_new_worktree() {
   local main_repo
   main_repo="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')" || return 1
   if [[ -z "${space}" ]]; then
-    space="$(__space_holding "${PWD}")"
-    space="${space%%$'\t'*}"
+    space="$(_space holding 2> /dev/null | cut -f 1)"
   fi
   if [[ -z "${space}" ]]; then
     space="$(_space list | cut -f 1 | __fzf --height 12 --reverse --prompt 'Add a worktree to> ')" || return 1
   fi
-  space="$(_space add --space "${space}" --repo "${main_repo}")" || return 1
-  local folder
-  folder="$(_space which --json "${space}" | jq --raw-output --arg repo "${main_repo/#${HOME}/\~}" \
-    'first(.[].space) | [.config.repos[] | select(.repo == $repo and .kind == "worktree")] | last | .path // empty')"
-  cd "${space}/${folder}" || _error "Failed to switch to '${space}/${folder}'"
+  local folders folder
+  folders="$(_space add --space "${space}" --repo "${main_repo}" --folders)" || return 1
+  folder="${folders##*$'\n'}"
+  cd "${folder}" || _error "Failed to switch to '${folder}'"
 }
 
 # Goes to another worktree of this repo, picked, or adds one to a space (`gw [space]`, see `_git_new_worktree`): inside
 # a space, it always adds one there.
 _git_switch_worktree() {
-  if [[ -n "$1" ]] || { _space_available && [[ -n "$(__space_holding "${PWD}")" ]]; }; then
+  if [[ -n "$1" ]] || { _space_available && _space holding > /dev/null 2>&1; }; then
     _git_new_worktree "$1"
     return
   fi
@@ -393,7 +391,7 @@ _git_checkout_branch_or_worktree() {
   fi
   local space=''
   if _space_available; then
-    space="$(__space_holding "${worktree}")"
+    space="$(_space holding "${worktree}" 2> /dev/null)"
   fi
   local space_path="${space%%$'\t'*}"
   local space_name="${space#*$'\t'}"
@@ -417,7 +415,7 @@ _git_checkout_branch_or_worktree() {
   if [[ -z "${selected}" ]]; then
     return
   elif [[ "${selected}" == "${space_entry}" ]]; then
-    __space_show_in_herdr "${space_path}"
+    _space show "${space_path}" "${space_path}" > /dev/null
   elif [[ "${selected}" == "${switch_entry}" ]]; then
     cd "${worktree}" || _error "Failed to switch to '${worktree}'"
   elif [[ "${selected}" == "${remove_entry}" ]]; then
