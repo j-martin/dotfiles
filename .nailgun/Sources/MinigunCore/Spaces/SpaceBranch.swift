@@ -3,7 +3,7 @@ import Foundation
 /// The repo of a space a path is in.
 public struct SpaceLocation: Equatable, Sendable {
   public var space: Space
-  /// The repo's folder in the space, e.g. `<space>/infra-PLT-1234`.
+  /// The repo's folder in the space, e.g. `<space>/infra-feat-plt-1234-fix-login`.
   public var folder: String
   /// The main checkout.
   public var repo: LocalRepo
@@ -80,9 +80,7 @@ public struct SpaceBranch {
         && SpaceStore.normalize(Paths.expand($0.repo)) != location.repo.path
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
-    let template = actions.settings.branchTemplate(space: space.config, repo: location.repo.name)
-    let folder = WorktreeName.folder(
-      repo: location.repo.name, ticket: template.ticket(in: branch), branch: branch, orgPrefix: orgPrefix, taken: taken)
+    let folder = WorktreeName.folder(repo: location.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
     try SpaceGit.addWorktree(repo: location.repo.path, path: space.path + "/" + folder, branch: branch)
     actions.report("Added \(folder) on \(branch)")
     _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(space, store: actions.store)

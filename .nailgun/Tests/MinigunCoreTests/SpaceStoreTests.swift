@@ -164,34 +164,21 @@ final class TemporaryFolder {
 }
 
 @Suite struct WorktreeNameTests {
-  @Test func namesAfterTheTicket() {
-    let name = WorktreeName.folder(
-      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix", orgPrefix: false, taken: [])
-    #expect(name == "infra-PLT-1")
-  }
-
-  @Test func namesAfterTheBranchWithoutATicket() {
-    let name = WorktreeName.folder(repo: "org/infra", ticket: nil, branch: "feat/fix-it", orgPrefix: false, taken: [])
-    #expect(name == "infra-feat-fix-it")
+  @Test func namesAfterTheRepoAndTheBranch() {
+    let name = WorktreeName.folder(repo: "org/infra", branch: "feat/PLT-1/fix-it", orgPrefix: false, taken: [])
+    #expect(name == "infra-feat-plt-1-fix-it")
   }
 
   @Test func prefixesTheOrg() {
-    let name = WorktreeName.folder(
-      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix", orgPrefix: true, taken: [])
-    #expect(name == "org-infra-PLT-1")
+    let name = WorktreeName.folder(repo: "org/infra", branch: "feat/PLT-1/fix", orgPrefix: true, taken: [])
+    #expect(name == "org-infra-feat-plt-1-fix")
   }
 
-  @Test func addsTheBranchSlugWhenTaken() {
+  @Test func numbersWhenTaken() {
     let name = WorktreeName.folder(
-      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/fix-redirect", orgPrefix: false, taken: ["infra-PLT-1"])
-    #expect(name == "infra-PLT-1-fix-redirect")
-  }
-
-  @Test func numbersWhenStillTaken() {
-    let name = WorktreeName.folder(
-      repo: "org/infra", ticket: "PLT-1", branch: "feat/PLT-1/x", orgPrefix: false,
-      taken: ["infra-PLT-1", "infra-PLT-1-x"])
-    #expect(name == "infra-PLT-1-x-2")
+      repo: "org/infra", branch: "feat/PLT-1/x", orgPrefix: false,
+      taken: ["infra-feat-plt-1-x", "infra-feat-plt-1-x-2"])
+    #expect(name == "infra-feat-plt-1-x-3")
   }
 
   @Test func numbersATakenSymlink() {

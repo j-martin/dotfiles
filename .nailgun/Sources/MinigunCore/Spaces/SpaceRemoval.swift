@@ -41,7 +41,7 @@ public struct SpaceTerminal: Equatable, Sendable {
     return status == "working" || status == "blocked"
   }
 
-  /// What a prompt shows, e.g. `t7 claude-code (working) in api-PLT-1`.
+  /// What a prompt shows, e.g. `t7 claude-code (working) in api-feat-plt-1-fix`.
   public func label(in space: Space) -> String {
     let place = cwd.hasPrefix(space.path + "/") ? String(cwd.dropFirst(space.path.count + 1)) : "the root"
     let what = agent.isEmpty ? "shell" : agent

@@ -159,8 +159,7 @@ public struct SpaceActions {
           let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
           let branch = SpaceGit.freeBranch(
             branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path)
-          let folder = WorktreeName.folder(
-            repo: request.repo.name, ticket: choice.ticket, branch: branch, orgPrefix: orgPrefix, taken: taken)
+          let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
           try SpaceGit.addWorktree(repo: request.repo.path, path: space.path + "/" + folder, branch: branch)
           taken.insert(folder)
           report("Added \(folder) on \(branch)")

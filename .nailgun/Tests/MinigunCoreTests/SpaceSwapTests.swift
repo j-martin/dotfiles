@@ -11,11 +11,12 @@ import Testing
     let repo = try workspace.repo("org/api")
     let space = try workspace.actions(ScriptedPrompter()).create(
       typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    try "x".write(toFile: space.path + "/api-PLT-1/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
-    let swapped = try #require(try SpaceSwap(actions: workspace.actions(prompter)).swap(space, path: "api-PLT-1"))
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/api-PLT-1") == repo.path)
+    let swapped = try #require(
+      try SpaceSwap(actions: workspace.actions(prompter)).swap(space, path: "api-feat-plt-1-fix"))
+    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/api-feat-plt-1-fix") == repo.path)
     #expect(SpaceGit.branch(at: repo.path) == "feat/PLT-1/fix")
     #expect(FileManager.default.fileExists(atPath: repo.path + "/new.txt"))
     #expect(swapped.config.repos.map(\.kind) == [.symlink])
@@ -26,14 +27,15 @@ import Testing
     let repo = try workspace.repo("org/api")
     let space = try workspace.actions(ScriptedPrompter()).create(
       typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    let folder = space.path + "/api-PLT-1"
+    let folder = space.path + "/api-feat-plt-1-fix"
     let terminals = FakeTerminals()
     terminals.running = [
       SpaceTerminal(address: "t1", cwd: folder + "/src"),
       SpaceTerminal(address: "t2", cwd: folder, agent: "claude-code", status: "done", session: "claude:s1"),
       SpaceTerminal(address: "t3", cwd: space.path),
     ]
-    try SpaceSwap(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).swap(space, path: "api-PLT-1")
+    try SpaceSwap(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).swap(
+      space, path: "api-feat-plt-1-fix")
     #expect(terminals.sent == ["t1": ["cd \(Shell.quote(folder + "/src"))"]])
     #expect(terminals.restarted == ["t2": "cd \(Shell.quote(folder)) && claude --resume='s1'"])
   }
@@ -43,12 +45,13 @@ import Testing
     let repo = try workspace.repo("org/api")
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    _ = try SpaceSwap(actions: actions).swap(space, path: "api-PLT-1")
+    _ = try SpaceSwap(actions: actions).swap(space, path: "api-feat-plt-1-fix")
     try "y".write(toFile: repo.path + "/wip.txt", atomically: true, encoding: .utf8)
-    let back = try #require(try SpaceSwap(actions: actions).swap(actions.store.load(space.path), path: "api-PLT-1"))
-    #expect(SpaceGit.branch(at: space.path + "/api-PLT-1") == "feat/PLT-1/fix")
+    let back = try #require(
+      try SpaceSwap(actions: actions).swap(actions.store.load(space.path), path: "api-feat-plt-1-fix"))
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-1-fix") == "feat/PLT-1/fix")
     #expect(SpaceGit.branch(at: repo.path) == "main")
-    #expect(FileManager.default.fileExists(atPath: space.path + "/api-PLT-1/wip.txt"))
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix/wip.txt"))
     #expect(back.config.repos.map(\.kind) == [.worktree])
   }
 
@@ -69,8 +72,8 @@ import Testing
     _ = try actions.create(typed: "other", date: date, repos: [RepoRequest(repo: repo, kind: .symlink)])
     let prompter = ScriptedPrompter()
     prompter.picks = [[2]]
-    #expect(try SpaceSwap(actions: workspace.actions(prompter)).swap(space, path: "api-PLT-1") == nil)
+    #expect(try SpaceSwap(actions: workspace.actions(prompter)).swap(space, path: "api-feat-plt-1-fix") == nil)
     #expect(prompter.asked.first?.contains("symlinks") == true)
-    #expect(SpaceGit.branch(at: space.path + "/api-PLT-1") == "feat/PLT-1/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-1-fix") == "feat/PLT-1/fix")
   }
 }
