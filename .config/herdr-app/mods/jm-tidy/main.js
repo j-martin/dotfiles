@@ -19,10 +19,15 @@
 // terminal, see `IDLE_SCRIPT`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
 // rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
+// "Balance panes" (also props { balance: true }, what jm-tidy-balance opens on cmd-alt-=) gives every pane of the
+// shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
+// stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
+import { checking, closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
+import { changedTabs } from "./balance.js";
+import { balanceTab } from "./rebalance.js";
 import {
   IDLE_HOURS,
   IDLE_SCRIPT,
@@ -41,12 +46,14 @@ const TITLE = "Tidy";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
+/** How long after a pane opens or closes its tab is balanced, so Herdr has written the new split first. */
+const SETTLE_MS = 400;
 
 /**
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
  * @typedef {{ path: string, name: string }} Home the space holding a folder
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
+ * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
 /**
@@ -353,8 +360,47 @@ const sortSpaces = async (cx) => {
  */
 const ageName = (hours) => (hours === 0 ? "Any idle shell" : `Idle for ${hours}h or more`);
 
+/**
+ * Balances the focused tab, telling when it fails.
+ * @returns {Promise<void>}
+ */
+const balanceFocused = async () => {
+  const f = focused();
+  if (!f?.tab) {
+    return;
+  }
+  const machine = spaces().find((s) => s.id === f.space)?.machine ?? null;
+  try {
+    await balanceTab(f.tab, machine);
+  } catch (e) {
+    notify({
+      title: TITLE,
+      body: `Balance panes failed: ${e instanceof Error ? e.message : String(e)}`,
+      level: "error",
+    });
+  }
+};
+
 export default class Move extends View {
   init(_props, cx) {
+    /** Whether it only watches the panes to balance their tabs, see `watch`. */
+    this.auto = Boolean(props()?.auto);
+    /** @type {Map<string, number> | null} the panes of each tab at the last render, in auto mode */
+    this.counts = null;
+    if (this.auto) {
+      return;
+    }
+    if (props()?.balance) {
+      this.balanceOnly = true;
+      if (checking()) {
+        return;
+      }
+      cx.spawn(async () => {
+        await balanceFocused();
+        this.close();
+      });
+      return;
+    }
     const f = focused();
     this.source = spaces().find((s) => s.active);
     this.tab = this.source?.tabs.find((t) => t.active);
@@ -487,9 +533,16 @@ export default class Move extends View {
         ...(this.tabTerminals.length ? [{ kind: "what", what: "tab" }] : []),
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
+        ...(this.tabTerminals.length > 1 ? [{ kind: "balance" }] : []),
       ]).filter((r) =>
         matches(
-          r.kind === "what" ? r.what : r.kind === "shells" ? "close idle shells" : "sort out spaces",
+          r.kind === "what"
+            ? r.what
+            : r.kind === "shells"
+              ? "close idle shells"
+              : r.kind === "balance"
+                ? "balance panes"
+                : "sort out spaces",
           this.filter,
         ),
       );
@@ -543,6 +596,14 @@ export default class Move extends View {
     if (row.kind === "space") {
       this.step(row.space);
       cx.notify();
+      return;
+    }
+    if (row.kind === "balance") {
+      this.moving = true;
+      cx.spawn(async () => {
+        await balanceFocused();
+        this.close();
+      });
       return;
     }
     if (row.kind === "shells") {
@@ -653,7 +714,32 @@ export default class Move extends View {
     });
   }
 
-  render() {
+  /**
+   * In auto mode, balances the tabs whose panes changed since the last render, a moment later.
+   * @param {any} cx
+   */
+  watch(cx) {
+    const { counts, changed } = changedTabs(this.counts, panes());
+    this.counts = counts;
+    if (checking() || !changed.length) {
+      return;
+    }
+    cx.timer.after(SETTLE_MS, () => {
+      for (const tab of changed) {
+        const machine = spaces().find((s) => s.tabs.some((t) => t.id === tab))?.machine ?? null;
+        balanceTab(tab, machine).catch((e) => console.log(`jm-tidy: balancing ${tab}: ${e?.message ?? e}`));
+      }
+    });
+  }
+
+  render(cx) {
+    if (this.auto) {
+      this.watch(cx);
+      return div();
+    }
+    if (this.balanceOnly) {
+      return div();
+    }
     const t = theme();
     const list = this.rows();
     this.at = Math.max(0, Math.min(this.at, list.length - 1));
@@ -675,6 +761,8 @@ export default class Move extends View {
           return ["Sort out spaces", "every terminal to its space, by label, else folder"];
         case "shells":
           return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
+        case "balance":
+          return ["Balance panes", `every pane of this tab the same size (⌥⌘=)`];
         case "age": {
           const shells = idleShells(spaces(), panes());
           return [

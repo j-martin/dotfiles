@@ -25,7 +25,7 @@
     "cmd-shift-w": "mod.open:jm-close-pane-now",
     "cmd-shift-m": "mod.open:jm-tidy",
     "cmd-shift-enter": "pane.zoom",
-    "cmd-alt-=": "mod.open:jm-pane-balance",
+    "cmd-alt-=": "mod.open:jm-tidy-balance",
     "cmd-alt-left": "pane.go:left",
     "cmd-alt-right": "pane.go:right",
     "cmd-alt-up": "pane.go:up",

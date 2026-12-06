@@ -1,4 +1,4 @@
-// node --test mods/jm-pane-balance/balance.test.js
+// node --test mods/jm-tidy/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { balance, changedTabs, differs, findTab, localId, UnknownShape } from "./balance.js";
@@ -68,7 +68,11 @@ test("changedTabs: nothing on the first call", () => {
 });
 
 test("changedTabs: a tab gaining or losing a pane, while it keeps several", () => {
-  const before = new Map([["a", 2], ["b", 3], ["c", 2]]);
+  const before = new Map([
+    ["a", 2],
+    ["b", 3],
+    ["c", 2],
+  ]);
   const now = [{ tab: "a" }, { tab: "a" }, { tab: "a" }, { tab: "b" }, { tab: "b" }, { tab: "c" }];
   assert.deepEqual(changedTabs(before, now).changed, ["a", "b"]);
 });

@@ -450,7 +450,7 @@
     {
       "id": "auto-balance",
       "content": {
-        "mod": "jm-pane-balance",
+        "mod": "jm-tidy",
         "props": {
           "auto": true
         }
