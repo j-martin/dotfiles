@@ -318,7 +318,7 @@ final class HerdrModule: Module {
   private func branch(of folder: String) -> String {
     return GitRepository.branch(
       of: folder, exists: { FileManager.default.fileExists(atPath: $0) },
-      read: { try? String(contentsOfFile: $0, encoding: .utf8) })
+      read: { try? String(contentsOfFile: $0, encoding: .utf8) }, reftable: GitRepository.currentBranch(root:))
   }
 
   private func focusPane(_ pane: String) {

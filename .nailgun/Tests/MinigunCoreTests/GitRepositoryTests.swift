@@ -25,4 +25,18 @@ import Testing
     #expect(GitRepository.branch(of: "/w/infra-x/tools/pu", exists: exists, read: { files[$0] }) == "PLT-1")
     #expect(GitRepository.branch(of: "/tmp", exists: exists, read: { files[$0] }) == "")
   }
+
+  @Test func asksForTheBranchOfAReftableRepository() {
+    let files = ["/src/infra/.git/HEAD": "ref: refs/heads/.invalid\n"]
+    let branch = GitRepository.branch(
+      of: "/src/infra/tools", exists: { $0 == "/src/infra/.git" }, read: { files[$0] },
+      reftable: { $0 == "/src/infra" ? "PLT-1" : "" })
+    #expect(branch == "PLT-1")
+  }
+
+  @Test func readsTheBranchOfARealReftableRepository() throws {
+    let temp = try TemporaryFolder()
+    try Shell.run("git", ["init", "--quiet", "--ref-format=reftable", "--initial-branch=feat/x", temp.path])
+    #expect(SpaceGit.branch(at: temp.path) == "feat/x")
+  }
 }

@@ -92,7 +92,7 @@ public enum SpaceGit {
   public static func branch(at path: String) -> String? {
     let branch = GitRepository.branch(
       of: path, exists: { FileManager.default.fileExists(atPath: $0) },
-      read: { try? String(contentsOfFile: $0, encoding: .utf8) })
+      read: { try? String(contentsOfFile: $0, encoding: .utf8) }, reftable: GitRepository.currentBranch(root:))
     return branch.isEmpty ? nil : branch
   }
 }
