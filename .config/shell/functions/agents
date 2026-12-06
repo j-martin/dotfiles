@@ -487,10 +487,10 @@ _agent() {
 
 # Sets up agent TODOs in the current repo (its root, else the current directory): appends the instructions of
 # `~/.config/agents/todo-instructions.md` to its AGENTS.md (created when missing, left alone when they are already
-# there), and creates its TODO.md when missing.
+# there), creates its TODO.md when missing, and keeps the agents' CONCLUSIONS.md out of git (`.git/info/exclude`).
 _agent_todo_init() {
   local template="$HOME/.config/agents/todo-instructions.md"
-  local root agents todo
+  local root agents todo exclude
   root=$(command git rev-parse --show-toplevel 2> /dev/null) || root="$PWD"
   agents="${root}/AGENTS.md"
   todo="${root}/TODO.md"
@@ -508,6 +508,14 @@ _agent_todo_init() {
   else
     printf '# TODO\n\n' > "${todo}" || return 1
     _info "Created ${todo}"
+  fi
+  exclude="$(command git -C "${root}" rev-parse --git-path info/exclude 2> /dev/null)" || return 0
+  if [[ "${exclude}" != /* ]]; then
+    exclude="${root}/${exclude}"
+  fi
+  if ! command grep --quiet --fixed-strings --line-regexp '/CONCLUSIONS.md' "${exclude}" 2> /dev/null; then
+    mkdir -p "$(dirname "${exclude}")" && printf '/CONCLUSIONS.md\n' >> "${exclude}" || return 1
+    _info "Excluded CONCLUSIONS.md from git in ${exclude}"
   fi
 }
 

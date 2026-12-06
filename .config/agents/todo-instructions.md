@@ -13,3 +13,4 @@
 - Create a commit per task.
 - Use sub-agents when it makes sense.
 - After completing a task, commit, pull, and read for more todos to complete.
+- Keep appending your conclusions to `CONCLUSIONS.md`, next to `TODO.md`, never committed (`atodo` adds it to `.git/info/exclude`): per task, a heading with the timestamp and the task, then what was done (with its commits), what I need to test by hand, and what was not done or is left open. Never rewrite earlier entries.
