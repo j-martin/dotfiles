@@ -109,3 +109,4 @@ alias certv='openssl x509 -serial  -subject -issuer -dates -alias -noout -in'
 # bub
 alias n="nailgun"
 alias w="build-cacher --source-dir $HOME/src/github.com/j-martin/nub -- go run main.go workflow"
+alias zkeys=_shell_keybindings

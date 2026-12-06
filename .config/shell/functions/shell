@@ -227,6 +227,30 @@ __fzf_absolute_files_widget() {
   zle reset-prompt
 }
 
+# Lists the zsh key bindings of the main keymap, ⌃ and ⌥ spelled out, but the keys typing themselves, e.g. `zkeys`,
+# or `zkeys fzf` for those matching a query.
+_shell_keybindings() {
+  local query="${1:-}"
+  local key widget
+  if [[ -z "${ZSH_VERSION:-}" ]]; then
+    _error 'zsh only'
+    return 1
+  fi
+  bindkey | while IFS=' ' read -r key widget; do
+    if [[ "${widget}" == 'self-insert' ]] || [[ "${widget}" == 'undefined-key' ]]; then
+      continue
+    fi
+    key="${key#\"}"
+    key="${key%\"}"
+    case "${key}" in
+      '^[^'?) key="⌥⌃${key:3}" ;;
+      '^['?) key="⌥${key:2}" ;;
+      '^'?) key="⌃${key:1}" ;;
+    esac
+    printf '%-14s %s\n' "${key}" "${widget}"
+  done | if [[ -n "${query}" ]]; then grep --ignore-case -- "${query}"; else cat; fi
+}
+
 # The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
 __SHELL_RELOAD_MARKER="${TMPDIR:-/tmp}/zsh-config-loaded.$$"
 # The log of the shell config reloads, one line per reload: when, which shell and which files.
