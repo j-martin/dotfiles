@@ -15,8 +15,8 @@
 // together when none of it stays, else as a new tab; a Herdr space is made for spaces without one,
 // and emptied ones are closed. Terminals several spaces hold stay, and catchall terminals sharing
 // a repo are pointed out.
-// "Close idle shells" first picks how long a shell must have been idle (no key typed nor output on its
-// terminal, see `IDLE_SCRIPT`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
+// "Close idle shells" first picks how long a shell must have been idle (no command started or ended in it,
+// see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
 // rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Balance panes" (also props { balance: true }, what jm-tidy-balance opens on cmd-alt-=) gives every pane of the
@@ -30,13 +30,12 @@ import { changedTabs } from "./balance.js";
 import { balanceTab } from "./rebalance.js";
 import {
   IDLE_HOURS,
-  IDLE_SCRIPT,
   baseName,
   freshId,
   idleShells,
   matches,
   offersNewTab,
-  parseIdle,
+  idleSeconds,
   shellsIdleFor,
   spaceChoices,
   tabChoices,
@@ -133,32 +132,18 @@ const labelSpace = async (terminals, path) => {
 };
 
 /**
- * The seconds each shell's terminal has been idle, by terminal, read on its machine; shells it cannot read are left out.
+ * The seconds each shell has been idle, by terminal, see `idleSeconds`; shells it cannot read are left out.
  * @param {any[]} shells panes
  * @returns {Promise<Map<string, number>>}
  */
 const idleTimes = async (shells) => {
-  const machineOf = (/** @type {any} */ p) => spaces().find((s) => s.tabs.some((t) => t.id === p.tab))?.machine ?? null;
-  /** @type {Map<string | null, Map<string, string>>} terminal by pid, by machine */
-  const byMachine = new Map();
-  for (const p of shells) {
-    const r = await hc(["get", p.terminal, "--json"]);
-    const pid = r.code === 0 ? JSON.parse(r.stdout).pid : null;
-    if (pid) {
-      const machine = machineOf(p);
-      byMachine.set(machine, (byMachine.get(machine) ?? new Map()).set(String(pid), p.terminal));
-    }
-  }
   /** @type {Map<string, number>} */
   const idle = new Map();
-  for (const [machine, terminals] of byMachine) {
-    try {
-      const r = await exec("sh", ["-c", IDLE_SCRIPT, "sh", ...terminals.keys()], { on: machine });
-      for (const [pid, seconds] of parseIdle(r.stdout)) {
-        idle.set(/** @type {string} */ (terminals.get(pid)), seconds);
-      }
-    } catch {
-      // Unknown idle times: those shells are only offered for any time.
+  for (const p of shells) {
+    const r = await hc(["get", p.terminal, "--json"]);
+    const seconds = r.code === 0 ? idleSeconds(JSON.parse(r.stdout), Date.now()) : null;
+    if (seconds !== null) {
+      idle.set(p.terminal, seconds);
     }
   }
   return idle;
