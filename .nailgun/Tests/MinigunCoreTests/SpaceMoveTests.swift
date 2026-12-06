@@ -98,6 +98,14 @@ import Testing
 }
 
 @Suite struct SpaceTerminalTests {
+  @Test func takesAShellReportedAsAnAgentForAShell() {
+    #expect(HerdrTerminals.agent("zsh").isEmpty)
+  }
+
+  @Test func keepsAnAgent() {
+    #expect(HerdrTerminals.agent("claude-code") == "claude-code")
+  }
+
   @Test func resumesTheSessionOfAKnownAgent() {
     let terminal = SpaceTerminal(address: "t1", cwd: "/x", session: "opencode:s2")
     #expect(terminal.resumeCommand(in: "/y") == "cd '/y' && opencode --session 's2'")

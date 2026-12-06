@@ -68,9 +68,10 @@ public enum SpaceCLI {
         move [folder]... [--to <space|new name>] [--space <space>]
                                                  Move repos of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
-        rename [name] [--space <space>]          Rename the space's folder, keeping its date, its worktrees, terminals
-                                                 and Claude sessions following; asks the name (its ticket's title
-                                                 offered) when not given; prints its path (alias msn)
+        rename [name] [--space <space>]          Rename the space's folder, keeping its date, and its name and Herdr
+                                                 space, its worktrees, terminals and Claude sessions following; asks
+                                                 the name (its ticket's title offered) when not given; prints its
+                                                 path (alias msn)
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
         rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and

@@ -10,6 +10,16 @@ final class FakeTerminals: SpaceTerminals {
   var labels: [String: String] = [:]
   var sent: [String: [String]] = [:]
   var restarted: [String: String] = [:]
+  var herdr: String?
+  var herdrNames: [String: String] = [:]
+
+  func herdrSpace(of space: Space) -> String? {
+    return herdr
+  }
+
+  func renameHerdrSpace(_ id: String, to name: String) throws {
+    herdrNames[id] = name
+  }
 
   func label(_ terminal: SpaceTerminal, space: Space) throws {
     labels[terminal.address] = space.path

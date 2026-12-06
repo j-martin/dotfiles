@@ -46,6 +46,15 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
   public init(spaces: [HerdrSpace]) {
     self.spaces = spaces
   }
+
+  /// Returns the Herdr space of this machine standing for `space`: the one holding a terminal of `labeled` (labeled
+  /// `jm.space=<space>`), else the one made in its folder or a folder under it, else the one named after it.
+  public func space(of space: Space, labeled: Set<String>) -> HerdrSpace? {
+    let mine = spaces.filter { $0.machine == nil }
+    return mine.first { $0.tabs.contains { $0.terminals.contains { labeled.contains($0.terminal) } } }
+      ?? mine.first { $0.folder == space.path || $0.folder?.hasPrefix(space.path + "/") == true }
+      ?? mine.first { $0.name == space.displayName }
+  }
 }
 
 /// What the plan knows of the terminals besides the layout.

@@ -69,6 +69,15 @@ import Testing
     #expect(renamed.config.name == "PLT-1-fix-the-login")
   }
 
+  @Test func renamesItsHerdrSpace() throws {
+    let workspace = try Workspace()
+    let terminals = FakeTerminals()
+    terminals.herdr = "sp1"
+    _ = try SpaceRename(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).rename(
+      try ticketOnly(workspace), to: "PLT-1 fix the login")
+    #expect(terminals.herdrNames == ["sp1": "PLT-1-fix-the-login"])
+  }
+
   @Test func refusesWhileAnAgentIsBusy() throws {
     let workspace = try Workspace()
     let space = try ticketOnly(workspace)

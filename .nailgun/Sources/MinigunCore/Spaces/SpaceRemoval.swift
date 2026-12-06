@@ -61,6 +61,10 @@ public protocol SpaceTerminals {
   func send(_ terminal: SpaceTerminal, _ text: String) throws
   /// Ends the agent of the terminal with `/exit`, then runs `command` in the shell it leaves.
   func restart(_ terminal: SpaceTerminal, with command: String) throws
+  /// Returns the id of the Herdr space standing for `space`, nil without one or without the Herdr app.
+  func herdrSpace(of space: Space) -> String?
+  /// Renames the Herdr space `id` to `name`.
+  func renameHerdrSpace(_ id: String, to name: String) throws
 }
 
 extension SpaceTerminals {
@@ -108,6 +112,14 @@ public struct HerdrTerminals: SpaceTerminals {
   /// Seconds an agent gets to exit before its restart is given up.
   static let exitTimeout = 15
 
+  /// Returns the agent `hc` reports, empty for none or for a shell, which `hc` reports as its agent, e.g. `zsh`.
+  static func agent(_ reported: String?) -> String {
+    guard let reported, !shells.contains(reported) else {
+      return ""
+    }
+    return reported
+  }
+
   public func terminals(of space: Space) throws -> [SpaceTerminal] {
     guard Shell.which("hc") != nil else {
       return []
@@ -116,7 +128,7 @@ public struct HerdrTerminals: SpaceTerminals {
       let data = try Shell.run("hc", ["ls", "--json"] + arguments)
       return try JSONDecoder().decode(Listing.self, from: data).terminals.map {
         SpaceTerminal(
-          address: $0.address, cwd: $0.cwd ?? "", agent: $0.agent ?? "", status: $0.status ?? "",
+          address: $0.address, cwd: $0.cwd ?? "", agent: Self.agent($0.agent), status: $0.status ?? "",
           session: $0.labels?["jm.session"] ?? "")
       }
     }
@@ -150,6 +162,21 @@ public struct HerdrTerminals: SpaceTerminals {
       }
     }
     throw SpaceStore.Failure(description: "its agent did not exit within \(Self.exitTimeout) seconds")
+  }
+
+  public func herdrSpace(of space: Space) -> String? {
+    guard Shell.which("herdr-app") != nil, let window = try? LiveHerdr().layout() else {
+      return nil
+    }
+    let labeled = Set(
+      ((try? Shell.run("hc", ["ls", "--json", "--label", "jm.space=\(space.path)"]))
+        .flatMap { try? JSONDecoder().decode(Listing.self, from: $0) }?.terminals ?? []).map(\.address))
+    return window.space(of: space, labeled: labeled)?.id
+  }
+
+  public func renameHerdrSpace(_ id: String, to name: String) throws {
+    let data = try JSONSerialization.data(withJSONObject: ["id": id, "name": name], options: [.sortedKeys])
+    try Shell.run("herdr-app", ["do", "space.rename", String(decoding: data, as: UTF8.self)])
   }
 }
 
