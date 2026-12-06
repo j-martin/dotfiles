@@ -143,3 +143,16 @@ jobs: []
 #    at: "07:00"
 #    days: [mon, tue, wed, thu, fri]
 #    command: mise run --cd ~ sync
+
+# DeskPad, the virtual display shown in a window to share a smaller desktop. `enabled: false` turns it all off (and
+# leaves DeskPad out of `meetings.cycle`, hyper + z).
+deskpad:
+  enabled: true
+  # DeskPad coming to the front focuses the window of its display under the pointer, else its frontmost one.
+  focusApp: true
+  # A click on the DeskPad window that brought it to the front is clicked again on its display.
+  replayClick: true
+  # The pointer leaving the DeskPad display comes back just outside the DeskPad window.
+  confineCursor: true
+  # Order of `meetings.cycle`: googleMeet (app or Brave tab), deskpad, zoom, slackHuddle, teams.
+  cycle: [googleMeet, deskpad, zoom, slackHuddle, teams]

@@ -213,6 +213,7 @@ enum Modules {
   static let all: [Module.Type] = [
     AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
     BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
+    DeskPadModule.self,
     LinksModule.self,
     EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,
     MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
