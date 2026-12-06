@@ -112,6 +112,7 @@ public struct SpaceSwap {
         carry = false
       }
     }
+    actions.report("Swapping \(repo.path) to a symlink to \(Paths.abbreviate(checkout))…")
     try SpaceGit.git(["worktree", "remove"] + (force ? ["--force"] : []) + [folder], in: checkout)
     try SpaceGit.git(["checkout", "--quiet", branch], in: checkout)
     if carry {
@@ -138,6 +139,7 @@ public struct SpaceSwap {
         description: "\(Paths.abbreviate(checkout)) is on its default branch \(branch): add a worktree with `space add`"
       )
     }
+    actions.report("Swapping \(repo.path) to a worktree on \(branch)…")
     let carry = Self.isDirty(checkout)
     if carry {
       try SpaceGit.git(["stash", "push", "--include-untracked", "--message", Self.stashMessage], in: checkout)

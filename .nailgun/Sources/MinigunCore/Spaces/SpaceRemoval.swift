@@ -209,6 +209,7 @@ public struct SpaceRemoval {
       guard try prompter.confirm(question, default: busy.isEmpty) else {
         return nil
       }
+      actions.report("Ending the \(running.count) terminal(s) of \(space.folder)…")
       for terminal in running {
         try terminals.end(terminal)
       }
@@ -233,6 +234,7 @@ public struct SpaceRemoval {
           }
         }
         let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repo.repo)
+        actions.report("Removing \(repo.path)…")
         try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
         actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
       }
