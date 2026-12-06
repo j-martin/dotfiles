@@ -91,6 +91,7 @@ private struct ReviewRepo {
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
     #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
+    #expect(space.start == space.path + "/api-feat-plt-5-fix")
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
   }
 

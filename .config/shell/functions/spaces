@@ -25,8 +25,8 @@ _space_create() {
   space="$(_space create "$@")" || return
   folder="${space}"
   if [[ " $* " == *' --review '* ]]; then
-    folder="${space}/$(_space which --json "${space}" \
-      | jq --raw-output 'first(.[].space.config.repos[0].path) // empty')"
+    folder="$(_space which --json "${space}" | jq --raw-output --arg space "${space}" \
+      'first(.[] | select(.space.path == $space) | .space.start) // $space')"
   fi
   cd "${folder}" || return
   __space_show_in_herdr "${space}" "${folder}"
