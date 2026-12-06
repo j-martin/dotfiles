@@ -140,6 +140,16 @@ extension LiveHerdr {
     return String(decoding: reply, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// Selects the Herdr space `id`.
+  public func select(_ id: String) throws {
+    try Shell.run("herdr-app", ["do", "space.select", Self.json(["id": id])])
+  }
+
+  /// Closes the Herdr space `id`, its terminals with it, without asking.
+  public func close(_ id: String) throws {
+    try Shell.run("herdr-app", ["do", "space.close", Self.json(["id": id, "confirmed": true])])
+  }
+
   /// Splits a `shell` pane below the pane of `terminal`, then focuses that pane back.
   public func splitShellBelow(_ terminal: String, shell: String) throws {
     guard let pane = try layout().pane(of: terminal) else {

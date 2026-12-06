@@ -1,0 +1,91 @@
+import Foundation
+
+/// `space show`, `space close`, `space label`, `space holding` and `space ticket`: what the shell wrappers (`msc`,
+/// `msr`, `msg`, `gnc`, `gw`...) need of a space and its Herdr space, so they only `cd`.
+extension SpaceCLI {
+  /// Runs `space show <space> [folder]`: selects the Herdr space of the space, else opens one named after it with a
+  /// shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is installed.
+  /// Prints the folder first, for the shell to `cd` to even when Herdr fails.
+  static func show(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    guard let name = arguments.positionals.first else {
+      throw SpaceStore.Failure(description: "space show needs a space")
+    }
+    guard let space = SpaceStore(root: settings.root).find(name) else {
+      throw SpaceStore.Failure(description: "No space \(name)")
+    }
+    let folder = arguments.positionals.dropFirst().first.map(Paths.expand) ?? space.start
+    print(folder)
+    if Shell.which("herdr-app") != nil {
+      let herdr = LiveHerdr()
+      let window = try herdr.layout()
+      if let shown = window.space(of: space, labeled: []) {
+        try herdr.select(shown.id)
+      } else {
+        printError("Opening the Herdr space \(space.displayName)")
+        _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
+      }
+    }
+    return 0
+  }
+
+  /// Runs `space close <space>`: closes the Herdr space of the space, when the Herdr app is installed. The space may
+  /// be a path already removed, e.g. by `space rm`.
+  static func close(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    guard let name = arguments.positionals.first else {
+      throw SpaceStore.Failure(description: "space close needs a space")
+    }
+    guard Shell.which("herdr-app") != nil else {
+      return 0
+    }
+    let store = SpaceStore(root: settings.root)
+    let space = store.find(name) ?? store.load(Paths.expand(name))
+    let herdr = LiveHerdr()
+    if let shown = try herdr.layout().space(of: space, labeled: []) {
+      try herdr.close(shown.id)
+    }
+    return 0
+  }
+
+  /// Runs `space label [folder]`: labels this Herdr terminal (`$HC_TERMINAL_ID`) `jm.space=<space>` with the one
+  /// space holding the folder, the current one by default, so jm-tidy keeps it there. Does nothing outside Herdr or
+  /// when no single space holds it.
+  static func label(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
+    guard let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !terminal.isEmpty,
+      Shell.which("hc") != nil,
+      let space = SpaceStore(root: settings.root).holding(folder(arguments))
+    else {
+      return 0
+    }
+    do {
+      try Shell.run("hc", ["label", terminal, "jm.space=\(space.path)"])
+    } catch {
+      printError("Could not label \(terminal) with its space: \(error)")
+    }
+    return 0
+  }
+
+  /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
+  /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.
+  static func holding(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
+    guard let space = SpaceStore(root: settings.root).holding(folder(arguments)) else {
+      return 1
+    }
+    print(space.path + "\t" + space.displayName)
+    return 0
+  }
+
+  /// Runs `space ticket [folder]`: prints the ticket of the one space holding the folder, the current one by
+  /// default; fails when none does or it has no ticket.
+  static func ticket(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
+    guard let ticket = SpaceStore(root: settings.root).holding(folder(arguments))?.ticket else {
+      return 1
+    }
+    print(ticket)
+    return 0
+  }
+
+  private static func folder(_ arguments: Arguments) -> String {
+    let cwd = FileManager.default.currentDirectoryPath
+    return Paths.resolve(arguments.positionals.first ?? cwd, base: cwd)
+  }
+}

@@ -112,6 +112,12 @@ public struct SpaceStore: Sendable {
     return which(path, homeRoot: homeRoot, among: list())
   }
 
+  /// Returns the one space holding `path`, a `root:` of the home folder not counting, nil when none or several do.
+  public func holding(_ path: String) -> Space? {
+    let matches = which(path, homeRoot: false)
+    return matches.count == 1 ? matches[0].space : nil
+  }
+
   /// Returns the spaces of `spaces` holding `path`, see `which(_:homeRoot:)`, for callers matching many paths against
   /// one listing.
   public func which(_ path: String, homeRoot: Bool = true, among spaces: [Space]) -> [Match] {

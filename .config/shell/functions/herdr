@@ -287,7 +287,7 @@ __herdr_agent_resume() {
     return 0
   fi
   if [[ -n "${space}" ]] && [[ -d "${space}" ]] \
-    && __space_herdr_open "${space}" "${dir}" /bin/zsh -lic "${command}; exec zsh -i" > /dev/null; then
+    && _space open "${space}" "${dir}" -- /bin/zsh -lic "${command}; exec zsh -i" > /dev/null; then
     _warn "${address} is gone, resumed in a new tab of its space: ${command}"
     return 0
   fi

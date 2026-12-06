@@ -28,9 +28,10 @@ public enum SpaceCLI {
                                                  checked out, and NOTES.md, filled by a background hc terminal in
                                                  Herdr), or return the one it has, printing its path; sync keeps it
                                                  on the PR's head
-        add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>]
+        add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>] [--folders]
                                                  Add repos to the current space, its groups' remaining repos listed
-                                                 first (alias msa)
+                                                 first, printing its path, or with --folders those of the repos added
+                                                 (alias msa; gw uses --folders)
         context add <url|folder> [--note <why>] [--space <space>]
                                                  Add a context to the space: a folder linked in contexts/, or a URL
                                                  listed in its AGENTS.md (alias msx)
@@ -102,6 +103,16 @@ public enum SpaceCLI {
         open <space> <folder> [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
                                                  Herdr space of the space ($__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
+        show <space> [folder]                    Select the Herdr space of the space, else open one with a shell in
+                                                 the folder, its start by default (a review space's PR worktree),
+                                                 printing the folder for the shell to cd to (what msc and msm use)
+        close <space>                            Close the Herdr space of the space, its folder possibly gone (what
+                                                 msr uses)
+        label [folder]                           Label this Herdr terminal with the one space holding the folder
+                                                 (jm.space), the current one by default (what msg uses)
+        holding [folder]                         Print the folder and name, tab separated, of the one space holding
+                                                 the folder, a `root: ~` space not counting (what gw uses)
+        ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
                                                  first words, and start an agent on the prompt in a tab of its Herdr
                                                  space with the shell's atmp (what the clipboard picker's ⌘S uses)
@@ -218,6 +229,16 @@ public enum SpaceCLI {
         return try openInHerdr(parsed, settings: settings)
       case "scratch":
         return try scratch(parsed, settings: settings, prompter: prompter)
+      case "show":
+        return try show(parsed, settings: settings)
+      case "close":
+        return try close(parsed, settings: settings)
+      case "label":
+        return label(parsed, settings: settings)
+      case "holding":
+        return holding(parsed, settings: settings)
+      case "ticket":
+        return ticket(parsed, settings: settings)
       case "version", "--version":
         print(version)
         return 0
@@ -361,7 +382,14 @@ public enum SpaceCLI {
     let actions = trackedActions(settings: settings, prompter: prompter)
     let added = try actions.add(to: space, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: added)
-    print(added.path)
+    guard arguments.flag("folders") else {
+      print(added.path)
+      return 0
+    }
+    let before = Set(space.config.repos.map(\.path))
+    for repo in added.config.repos where !before.contains(repo.path) {
+      print(added.path + "/" + repo.path)
+    }
     return 0
   }
 

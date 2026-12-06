@@ -178,13 +178,13 @@ _agent_run() {
   command "${cmd[@]}"
 }
 
-# Starts the command from the current dir in a new tab of the Herdr space of its space (see `__space_target`), named
+# Starts the command from the current dir in a new tab of the Herdr space of its space (see `space target`), named
 # `__AGENT_TAB_NAME` when set, or in a new Herdr space for it, labelled with the space, then focuses its pane.
 __agent_herdr_new_tab() {
   local target reply
-  target="$(__space_target "$PWD")" || return 1
+  target="$(_space target "$PWD")" || return 1
   _info "Starting in the space ${target%%$'\t'*}"
-  reply="$(__space_herdr_open "${target%%$'\t'*}" "${target#*$'\t'}" "$@")" || return 1
+  reply="$(_space open "${target%%$'\t'*}" "${target#*$'\t'}" -- "$@")" || return 1
   local terminal
   terminal="$(jq --raw-output '.terminal // empty' <<< "${reply}" 2> /dev/null)"
   if [[ -n "${terminal}" ]]; then
