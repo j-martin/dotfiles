@@ -84,6 +84,16 @@ final class SpacesModule: Module {
   /// spaces, which "Archive Idle Scratch Spaces…" archives.
   private func upkeep() {
     runCLI(["sync", "--all"], unattended: true) { _ in }
+    DispatchQueue.global().async { [self] in
+      let machines = SpaceMachines()
+      for machine in machines.connected() {
+        do {
+          try machines.run(on: machine, ["sync", "--all"], timeout: 600)
+        } catch {
+          context.log("Could not sync the spaces of \(machine): \(error)", level: "warning", logger: Self.name)
+        }
+      }
+    }
     guard Date().timeIntervalSince(prunedAt) >= Self.pruneInterval else {
       return
     }
@@ -397,8 +407,62 @@ final class SpacesModule: Module {
     }
   }
 
+  /// Picks a space of this Mac or of a machine `hc` reaches (`<machine>:` before its name), then shows it in Herdr.
   private func openSpace() {
-    pickSpace { [self] space in showInHerdr(space.path) }
+    queue.async { [self] in
+      let local = Self.store().list()
+      let remote = SpaceMachines().all()
+      var rows = local.enumerated().map { PickerRow(text: $1.displayName, subText: $1.folder, id: $0) }
+      var picks: [(machine: String?, path: String)] = local.map { (nil, $0.path) }
+      for (machine, spaces) in remote {
+        guard let spaces else {
+          rows.append(PickerRow(text: "\(machine): unreachable", id: picks.count))
+          picks.append((machine, ""))
+          continue
+        }
+        for space in spaces {
+          rows.append(PickerRow(text: "\(machine): \(space.name)", subText: space.folder, id: picks.count))
+          picks.append((machine, space.path))
+        }
+      }
+      DispatchQueue.main.async { [self] in
+        Picker.shared.show(
+          PickerRequest(
+            placeholder: "Open a space",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+            onChoose: { [self] row, _ in
+              guard let row, !picks[row.id].path.isEmpty else {
+                return
+              }
+              let pick = picks[row.id]
+              if let machine = pick.machine {
+                showInHerdr(pick.path, on: machine)
+              } else {
+                showInHerdr(pick.path)
+              }
+            }))
+      }
+    }
+  }
+
+  /// Shows the Herdr space of the space at `path` on `machine`, else opens one there named after its folder.
+  private func showInHerdr(_ path: String, on machine: String) {
+    queue.async { [self] in
+      let existing = herdr.layout()?.spaces.first { $0.machine == machine && $0.folder == path }
+      if let id = existing?.id {
+        herdr.doCommand("space.select", flags: ["--id", id])
+      } else {
+        let name = SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)
+        let output = herdr.doCommand("space.new", arguments: ["name": name, "folder": path, "machine": machine])
+        let decoded = output.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        if let terminal = decoded?["terminal"] as? String {
+          _ = try? Shell.run("hc", ["label", terminal, "jm.space=\(path)"])
+        } else {
+          context.log("Herdr did not open \(machine):\(path): \(output ?? "")", level: "error", logger: Self.name)
+        }
+      }
+      DispatchQueue.main.async { [self] in activateHerdr() }
+    }
   }
 
   /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it.
