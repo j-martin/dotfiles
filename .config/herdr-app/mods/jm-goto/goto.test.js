@@ -1,7 +1,7 @@
 // node --test mods/jm-goto/goto.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, buildRows, describePane, filterRows, groupRows, shellBusy } from "./goto.js";
+import { ago, buildRows, describePane, filterRows, groupRows, shellBusy, tailLines } from "./goto.js";
 
 const HOME = "/Users/me";
 const claude = { name: "Claude Code", agent: true };
@@ -179,4 +179,12 @@ test("ago: minutes, hours, then days", () => {
     [ago(0, 30_000), ago(0, 300_000), ago(0, 7_200_000), ago(0, 172_800_000)],
     ["now", "5m", "2h", "2d"],
   );
+});
+
+test("tailLines keeps the last lines, without the trailing blank ones", () => {
+  assert.deepEqual(tailLines("a\nb  \nc\n\n\n", 2), ["b", "c"]);
+});
+
+test("tailLines keeps every line of a short text", () => {
+  assert.deepEqual(tailLines("only", 5), ["only"]);
 });

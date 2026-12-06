@@ -1,5 +1,5 @@
 {
   "place": "none",
   "title": "Go to",
-  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 760, "height": 0.8 }
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 1120, "height": 0.8 }
 }

@@ -4,19 +4,22 @@
 // Idle (shells at their prompt) and Recent (every pane alone, the last focused first, from the
 // history jm-pane records in shared("jm-pane.history"); it starts on the previous pane).
 // cmd-o without a selection (jm-open-file) opens it on Active, cmd-e (jm-goto-recent) on Recent.
-// The commands a shell ran (that history) match the filter too.
+// The commands a shell ran (that history) match the filter too. Recent shows the last lines of the
+// selected pane's terminal beside the list (`hc read`).
 // Panes show their agent and session title, or their executable, title (a shell: its last
 // command) and folder. Type to filter (every word, in the row or its space and tab), ↑/↓ (or
 // ctrl-n/p) and Enter to go, Esc to leave.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { closeOverlay, hc, home, panes, props, run, shared, spaces, theme } from "herdr";
-import { GROUPS, HISTORY, buildRows, filterRows, groupRows } from "./goto.js";
+import { closeOverlay, hc, home, panes, props, run, settings, shared, spaces, theme } from "herdr";
+import { GROUPS, HISTORY, buildRows, filterRows, groupRows, tailLines } from "./goto.js";
 
 /** @typedef {import("./goto.js").Row} Row */
 
 const LIST_HEIGHT = 480;
+const PREVIEW_LINES = 30;
+const PREVIEW_WIDTH = 380;
 const INDENT = 18;
 
 /**
@@ -46,6 +49,8 @@ export default class Goto extends View {
     this.group = Math.max(0, GROUPS.indexOf(props()?.group ?? "All"));
     /** @type {{ address: string, labels: Record<string, string> }[]} */
     this.labels = [];
+    /** @type {Map<string, string[]>} the last lines of each terminal previewed, empty while read */
+    this.previews = new Map();
     this.loadLabels(cx);
     /** @type {string | null} */
     this.selected = null;
@@ -56,6 +61,7 @@ export default class Goto extends View {
       const shown = this.rows();
       this.selected = (shown.find((r) => r.kind === "pane") ?? shown[0])?.id ?? null;
       this.reveal(shown);
+      this.loadPreview(cx);
       cx.notify();
     });
     this.input.on("submit", () => this.go(this.rows().find((r) => r.id === this.selected)));
@@ -63,6 +69,7 @@ export default class Goto extends View {
     cx.timer.after(600, () => this.input.focus());
     this.selected = null;
     this.selectFirst(this.rows());
+    this.loadPreview(cx);
   }
 
   close() {
@@ -100,6 +107,32 @@ export default class Goto extends View {
       );
       this.labels = read;
       this.selectFirst(this.rows());
+      this.loadPreview(cx);
+      cx.notify();
+    });
+  }
+
+  /**
+   * In Recent, reads the last lines of the selected pane's terminal once, for the preview beside the list.
+   * @param {any} cx
+   */
+  loadPreview(cx) {
+    if (GROUPS[this.group] !== "Recent") {
+      return;
+    }
+    const r = this.rows().find((r) => r.id === this.selected);
+    const terminal = r?.kind === "pane" ? r.terminal : null;
+    if (!terminal || this.previews.has(terminal)) {
+      return;
+    }
+    this.previews.set(terminal, []);
+    cx.spawn(async (cx) => {
+      try {
+        const read = await hc(["read", terminal]);
+        this.previews.set(terminal, read.code === 0 ? tailLines(read.stdout, PREVIEW_LINES) : []);
+      } catch {
+        this.previews.set(terminal, []);
+      }
       cx.notify();
     });
   }
@@ -176,6 +209,54 @@ export default class Goto extends View {
       .child(st && st !== "idle" ? "●" : "");
   }
 
+  /**
+   * The list, with the last lines of the selected pane's terminal beside it in Recent.
+   * @param {Record<string, string>} t
+   * @param {Row | undefined} selected
+   * @param {any} list
+   */
+  withPreview(t, selected, list) {
+    if (GROUPS[this.group] !== "Recent") {
+      return list;
+    }
+    const terminal = selected?.kind === "pane" ? selected.terminal : null;
+    const lines = terminal ? (this.previews.get(terminal) ?? []) : [];
+    return h_flex()
+      .gap(8)
+      .items_start()
+      .child(div().flex_1().min_w(0).child(list))
+      .child(
+        v_flex()
+          .id("jmg-preview")
+          .w(PREVIEW_WIDTH)
+          .h(LIST_HEIGHT)
+          .flex_none()
+          .justify_end()
+          .overflow_hidden()
+          .p(8)
+          .rounded(6)
+          .bg(t.background)
+          .font_family(String(settings().font || "JetBrains Mono"))
+          .text_size(10.5)
+          .text_color(t.muted)
+          .children(
+            lines.length
+              ? lines.map((l, i) =>
+                  div()
+                    .id(`jmg-line-${i}`)
+                    .whitespace_nowrap()
+                    .truncate()
+                    .child(l || " "),
+                )
+              : [
+                  div()
+                    .text_color(t.dim)
+                    .child(terminal ? "…" : "No terminal"),
+                ],
+          ),
+      );
+  }
+
   render() {
     const t = theme();
     const shown = this.rows();
@@ -239,6 +320,18 @@ export default class Goto extends View {
         .child(div().flex_1().min_w(40).truncate().text_size(11).text_color(t.dim).child(r.detail));
     };
 
+    const listHeight = Math.min(
+      LIST_HEIGHT,
+      shown.reduce((sum, r) => sum + rowHeight(r), 0),
+    );
+    const list = v_flex()
+      .id("jmg-list")
+      .h(listHeight)
+      .min_h(0)
+      .overflow_y_scrollbar()
+      .track_scroll(this.scroll)
+      .children(shown.map(row));
+
     return v_flex()
       .id("jm-goto")
       .w_full()
@@ -255,6 +348,7 @@ export default class Goto extends View {
         }
         if (k === "tab") {
           this.cycle(e.modifiers.shift);
+          this.loadPreview(cx);
           cx.stop_propagation();
           cx.notify();
           return;
@@ -267,6 +361,7 @@ export default class Goto extends View {
           return;
         }
         this.reveal(shown);
+        this.loadPreview(cx);
         cx.stop_propagation();
         cx.notify();
       })
@@ -308,6 +403,7 @@ export default class Goto extends View {
                   this.group = i;
                   this.selected = null;
                   this.selectFirst(this.rows());
+                  this.loadPreview(cx);
                   cx.notify();
                 })
                 .child(g),
@@ -317,20 +413,11 @@ export default class Goto extends View {
           .child(div().text_size(11).text_color(t.dim).child("⇥ next group")),
       )
       .child(
-        shown.length
-          ? v_flex()
-              .id("jmg-list")
-              .h(
-                Math.min(
-                  LIST_HEIGHT,
-                  shown.reduce((sum, r) => sum + rowHeight(r), 0),
-                ),
-              )
-              .min_h(0)
-              .overflow_y_scrollbar()
-              .track_scroll(this.scroll)
-              .children(shown.map(row))
-          : div().px(10).py(6).text_color(t.dim).child("Nothing matches."),
+        this.withPreview(
+          t,
+          shown[at],
+          shown.length ? list : div().px(10).py(6).text_color(t.dim).child("Nothing matches."),
+        ),
       );
   }
 }
