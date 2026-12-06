@@ -12,7 +12,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { closeOverlay, hc, home, panes, props, run, settings, shared, spaces, theme } from "herdr";
+import { closeOverlay, hc, home, panes, props, run, settings, shared, spaces, terminals, theme } from "herdr";
 import { GROUPS, HISTORY, buildRows, filterRows, groupRows, tailLines } from "./goto.js";
 
 /** @typedef {import("./goto.js").Row} Row */
@@ -47,11 +47,8 @@ export default class Goto extends View {
   init(_props, cx) {
     this.filter = "";
     this.group = Math.max(0, GROUPS.indexOf(props()?.group ?? "All"));
-    /** @type {{ address: string, labels: Record<string, string> }[]} */
-    this.labels = [];
     /** @type {Map<string, string[]>} the last lines of each terminal previewed, empty while read */
     this.previews = new Map();
-    this.loadLabels(cx);
     /** @type {string | null} */
     this.selected = null;
     this.scroll = ScrollHandle.new();
@@ -82,34 +79,8 @@ export default class Goto extends View {
    */
   rows() {
     const history = /** @type {import("./goto.js").History | null} */ (shared(HISTORY));
-    const all = buildRows(spaces(), panes(), home(), this.labels, history);
+    const all = buildRows(spaces(), panes(), home(), terminals(), history);
     return filterRows(groupRows(all, GROUPS[this.group]), this.filter);
-  }
-
-  /**
-   * Reads the terminals' labels, which `terminals()` lacks, for the shells' last commands and whether they run one.
-   * @param {any} cx
-   */
-  loadLabels(cx) {
-    const addresses = panes()
-      .map((p) => p.terminal)
-      .filter(Boolean);
-    cx.spawn(async (cx) => {
-      const read = await Promise.all(
-        addresses.map(async (address) => {
-          try {
-            const r = await hc(["get", address, "--json"]);
-            return { address, labels: r.code === 0 ? (JSON.parse(r.stdout).labels ?? {}) : {} };
-          } catch {
-            return { address, labels: {} };
-          }
-        }),
-      );
-      this.labels = read;
-      this.selectFirst(this.rows());
-      this.loadPreview(cx);
-      cx.notify();
-    });
   }
 
   /**
