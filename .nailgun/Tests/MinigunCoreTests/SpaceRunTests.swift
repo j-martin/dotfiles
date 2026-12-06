@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceRunTests {
+  private let folders: Set<String> = ["/src/repo", "."]
+  private let commands: Set<String> = ["npm", "claude", "ll"]
+
+  private func request(_ arguments: [String]) throws -> SpaceRun.Request {
+    return try SpaceRun.request(
+      arguments, exists: { folders.contains($0) }, isFolder: { folders.contains($0) },
+      isCommand: { commands.contains($0) })
+  }
+
+  @Test func noArgumentsPicks() throws {
+    #expect(try request([]) == .pick(query: ""))
+  }
+
+  @Test func aSingleWordIsTheQueryOfThePick() throws {
+    #expect(try request(["catalog"]) == .pick(query: "catalog"))
+  }
+
+  @Test func aSingleCommandRunsHere() throws {
+    #expect(try request(["ll"]) == .run(folder: nil, command: ["ll"]))
+  }
+
+  @Test func aFolderFirstIsWhereTheRestRuns() throws {
+    #expect(try request(["/src/repo", "claude"]) == .run(folder: "/src/repo", command: ["claude"]))
+  }
+
+  @Test func aFolderAloneRunsAShell() throws {
+    #expect(try request(["."]) == .run(folder: ".", command: []))
+  }
+
+  @Test func aCommandRunsInTheCurrentFolder() throws {
+    #expect(try request(["npm", "test", "--watch"]) == .run(folder: nil, command: ["npm", "test", "--watch"]))
+  }
+
+  @Test func aMissingPathFails() {
+    #expect(throws: SpaceStore.Failure.self) { try request(["/nope", "npm"]) }
+  }
+
+  @Test func foldersAreTheRootThenTheRepos() {
+    var config = SpaceConfig()
+    config.repos = [SpaceRepo(path: "infra", repo: "org/infra", kind: .worktree)]
+    let space = Space(path: "/spaces/20261206-a", config: config)
+    #expect(
+      SpaceRun.folders(of: space) == [
+        SpaceRun.Folder(path: "/spaces/20261206-a", label: "a (root)"),
+        SpaceRun.Folder(path: "/spaces/20261206-a/infra", label: "infra"),
+      ])
+  }
+
+  @Test func preselectedIsTheOneFolderTheQueryMatches() {
+    let folders = [
+      SpaceRun.Folder(path: "/a", label: "a (root)"), SpaceRun.Folder(path: "/a/infra", label: "infra"),
+      SpaceRun.Folder(path: "/a/web", label: "web"),
+    ]
+    #expect(SpaceRun.preselected(folders, query: "infra") == 1)
+    #expect(SpaceRun.preselected(folders, query: "") == nil)
+  }
+
+  @Test func programRunsTheCommandThenStaysInZsh() {
+    #expect(
+      SpaceRun.program(command: ["npm", "test"], shell: "/bin/zsh")
+        == ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", "npm test; exec zsh -i"])
+  }
+
+  @Test func programWithoutACommandIsTheShell() {
+    #expect(SpaceRun.program(command: [], shell: "/bin/bash") == ["env", "__HOME_SYNC_QUIET=1", "/bin/bash", "-i"])
+  }
+
+  @Test func quotedQuotesOnlyWhatNeedsIt() {
+    #expect(SpaceRun.quoted(["echo", "it's", "a b", "", "~/x"]) == "echo 'it'\\''s' 'a b' '' '~/x'")
+  }
+
+  @Test func paneOfFindsTheTerminalsPane() {
+    let window = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(
+        id: "s", name: "a",
+        tabs: [HerdrWindow.Tab(id: "t", name: "1", terminals: [HerdrWindow.Terminal(terminal: "t4", pane: "p2")])])
+    ])
+    #expect(window.pane(of: "t4") == "p2")
+    #expect(window.pane(of: "t5") == nil)
+    #expect(window.spaces[0].shows("t4"))
+  }
+}

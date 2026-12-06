@@ -69,116 +69,32 @@ __herdr_prompt_finish() {
   zle reset-prompt
 }
 
-# Runs the command in the folder, the current one by default, in a new tab of the Herdr space of the space holding the
-# folder (labelled with it, see `__space_target`: a folder in no space asks for `catchall` or a space to add its repo
-# to), else in a new Herdr space for it, e.g. `hrun npm test` or `hrun ~/src/repo claude`. It runs in an
-# interactive zsh, so aliases work, leaves a shell in its pane once done, and gets a `$SHELL` pane below it. Without a
-# command, e.g. `hrun ~/src/repo` or `hrun .`, the tab only has a `$SHELL` pane. Without arguments, it picks a repo
-# under ~/src, then an agent or zsh, with fzf, unless `$AGENT` names the agent; a single argument neither a folder nor a command, without `/`, is the
-# query of that repo picker, e.g. `hrun catalog`. When this terminal is already in that space, it asks whether to run in
-# this pane instead, after a `cd` to the folder.
+# Runs the command in the folder, the current one by default, in a new tab of the Herdr space of its space, e.g.
+# `hrun npm test` or `hrun ~/src/repo claude`; without arguments, or with a query, e.g. `hrun catalog`, picks a space,
+# a folder of it and an agent or zsh. The logic is `space run` (see `space help`); this only runs the command in this
+# pane, after a `cd`, when that is picked, since a program cannot change its shell's folder.
 _herdr_run() {
-  local command made folder="${PWD}"
   if ! _herdr_in_app; then
     _error 'Not in a Herdr terminal'
     return 1
   fi
-  if [[ $# -eq 0 ]] || __herdr_run_is_query "$@"; then
-    local repo tool
-    repo="$(__herdr_pick_repo "${1:-}")" || return 1
-    if [[ -n "${AGENT:-}" ]]; then
-      tool="${AGENT}"
-    else
-      tool="$(printf '%s\n' claude copilot zsh | __fzf --height 6 --reverse --prompt "Run in ${repo##*/}> ")" || return 1
-    fi
-    set -- "${repo}"
-    if [[ "${tool}" != 'zsh' ]]; then
-      set -- "${repo}" "${tool}"
-    fi
+  local flags=() output folder command
+  if [[ $# -eq 1 ]] && [[ ! -e "$1" ]] && command -v -- "$1" > /dev/null 2>&1; then
+    flags+=(--command)
   fi
-  if [[ $# -gt 0 ]] && [[ -d "$1" ]]; then
-    folder="$(cd -- "$1" && pwd)" || return 1
-    shift
-  elif [[ $# -gt 0 ]] && [[ "$1" == */* ]] && [[ ! -e "$1" ]]; then
-    _error "No folder ${1}"
-    return 1
+  output="$(_space run "${flags[@]}" -- "$@")" || return 1
+  if [[ -z "${output}" ]]; then
+    return 0
   fi
-  local program=(env __HOME_SYNC_QUIET=1 "${SHELL}" -i)
-  command="a shell"
-  if [[ $# -gt 0 ]]; then
-    command="$(printf '%q ' "$@")"
-    command="${command% }"
-    program=(env __HOME_SYNC_QUIET=1 zsh -i -c "${command}; exec zsh -i")
+  folder="${output%%$'\n'*}"
+  command="${output#*$'\n'}"
+  if [[ "${command}" == "${output}" ]]; then
+    command=''
   fi
-  local target space_path name space
-  target="$(__space_target "${folder}")" || return 1
-  space_path="${target%%$'\t'*}"
-  folder="${target#*$'\t'}"
-  name="$(__space_name "${space_path}")"
-  space="$(__space_herdr_id "${space_path}" "${name}")" || return 1
-  if [[ -n "${space}" ]] && _herdr_space_has_terminal "${space}" "${HC_TERMINAL_ID}"; then
-    local where
-    where="$(printf '%s\n' 'This pane' 'A new tab' \
-      | __fzf --no-sort --height 4 --reverse --prompt 'Already in this space, run in> ')" || return 1
-    if [[ "${where}" == 'This pane' ]]; then
-      cd -- "${folder}" || return 1
-      if [[ $# -gt 0 ]]; then
-        eval "${command}"
-      fi
-      return
-    fi
+  cd -- "${folder}" || return 1
+  if [[ -n "${command}" ]]; then
+    eval "${command}"
   fi
-  _info "Running ${command} in the space ${name}"
-  made="$(__space_herdr_open "${space_path}" "${folder}" "${program[@]}")" || return 1
-  if [[ $# -gt 0 ]]; then
-    __herdr_split_shell_below "$(jq --raw-output '.terminal' <<< "${made}")"
-  fi
-}
-
-# Whether the arguments of `_herdr_run` are a query of its repo picker: a single one, neither a folder nor a command,
-# without `/`.
-__herdr_run_is_query() {
-  if [[ $# -ne 1 ]] || [[ -e "$1" ]] || [[ "$1" == */* ]] || command -v -- "$1" > /dev/null 2>&1; then
-    return 1
-  fi
-}
-
-# Picks with fzf a repo or worktree under ~/src, its path relative to ~/src shown, and prints its path, directly when
-# only one matches. The query is the given one, else starts filtered on the repos of `$GITHUB_WORK_ORG` and the
-# worktrees, when it is set: clear it to see them all.
-__herdr_pick_repo() {
-  local src="${HOME}/src" picked query="${1:-}"
-  if [[ -z "${query}" ]] && [[ -n "${GITHUB_WORK_ORG:-}" ]]; then
-    query="'${GITHUB_WORK_ORG}/ | 'worktrees/ "
-  fi
-  picked="$(find "${src}" -mindepth 2 -maxdepth 4 -name .git -prune -print 2> /dev/null \
-    | sed -e "s#^${src}/##" -e 's#/\.git$##' | sort \
-    | __fzf --height 40% --reverse --prompt 'Repo> ' --query "${query}" --select-1)" || return 1
-  printf '%s/%s\n' "${src}" "${picked}"
-}
-
-# Splits a `$SHELL` pane below the pane of the Herdr terminal, then focuses its pane back, where the command runs.
-__herdr_split_shell_below() {
-  local terminal="$1"
-  local pane
-  pane="$(herdr-app ls | jq --raw-output --arg terminal "${terminal}" \
-    'first(.spaces[].tabs[].terminals[] | select(.terminal == $terminal) | .pane) // empty')"
-  if [[ -z "${pane}" ]]; then
-    _error "No Herdr pane for the terminal ${terminal}"
-    return 1
-  fi
-  herdr-app 'do' pane.split "$(jq --null-input --compact-output --arg pane "${pane}" --arg shell "${SHELL}" \
-    '{direction: "down", pane: $pane, argv: [$shell]}')" > /dev/null || return 1
-  herdr-app 'do' pane.focus "$(jq --null-input --compact-output --arg pane "${pane}" '{pane: $pane}')" > /dev/null
-}
-
-# Succeeds when the terminal is in one of the tabs of the Herdr space.
-_herdr_space_has_terminal() {
-  local space_id="$1"
-  local terminal="$2"
-  herdr-app ls \
-    | jq --raw-output --arg id "${space_id}" '.spaces[] | select(.id == $id) | .tabs[].terminals[].terminal' \
-    | grep --quiet --line-regexp --fixed-strings "${terminal}"
 }
 
 # Makes Herdr show the tracked jm-main layout: switches the open window to it, else sets it for its next start.
