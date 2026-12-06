@@ -25,7 +25,21 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { checking, closeOverlay, exec, focused, hc, home, notify, panes, props, run, spaces, theme } from "herdr";
+import {
+  checking,
+  closeOverlay,
+  exec,
+  focused,
+  hc,
+  home,
+  notify,
+  panes,
+  props,
+  run,
+  spaces,
+  terminals,
+  theme,
+} from "herdr";
 import { changedTabs } from "./balance.js";
 import { balanceTab } from "./rebalance.js";
 import {
@@ -134,14 +148,15 @@ const labelSpace = async (terminals, path) => {
 /**
  * The seconds each shell has been idle, by terminal, see `idleSeconds`; shells it cannot read are left out.
  * @param {any[]} shells panes
- * @returns {Promise<Map<string, number>>}
+ * @returns {Map<string, number>}
  */
-const idleTimes = async (shells) => {
+const idleTimes = (shells) => {
+  const byAddress = new Map(terminals().map((t) => [t.address, t]));
   /** @type {Map<string, number>} */
   const idle = new Map();
   for (const p of shells) {
-    const r = await hc(["get", p.terminal, "--json"]);
-    const seconds = r.code === 0 ? idleSeconds(JSON.parse(r.stdout), Date.now()) : null;
+    const terminal = byAddress.get(p.terminal);
+    const seconds = terminal ? idleSeconds(terminal, Date.now()) : null;
     if (seconds !== null) {
       idle.set(p.terminal, seconds);
     }
@@ -152,14 +167,14 @@ const idleTimes = async (shells) => {
 /**
  * A terminal's labels.
  * @param {string} terminal
- * @returns {Promise<Record<string, string>>}
+ * @returns {Record<string, string>}
  */
-const labels = async (terminal) => {
-  const r = await hc(["get", terminal, "--json"]);
-  if (r.code !== 0) {
-    throw new Error(`hc get ${terminal}: ${r.stderr.trim()}`);
+const labels = (terminal) => {
+  const found = terminals().find((t) => t.address === terminal);
+  if (!found) {
+    throw new Error(`No terminal ${terminal}`);
   }
-  return JSON.parse(r.stdout).labels ?? {};
+  return found.labels ?? {};
 };
 
 /**
@@ -185,7 +200,7 @@ const moveTerminals = async (cx, terminals, target) => {
   }
   // Parking drops the labels once the core replies; placing earlier would be undone.
   for (const terminal of terminals) {
-    await until(cx, async () => !(await labels(terminal))["herdr.space"], `${terminal} to park`);
+    await until(cx, async () => !labels(terminal)["herdr.space"], `${terminal} to park`);
   }
   let rest = terminals;
   if (target.kind === "tab") {
@@ -591,12 +606,8 @@ export default class Move extends View {
     }
     if (row.kind === "shells") {
       this.picksAge = true;
-      this.ages = null;
       this.step(null);
-      cx.spawn(async (cx) => {
-        this.ages = await idleTimes(idleShells(spaces(), panes()));
-        cx.notify();
-      });
+      this.ages = idleTimes(idleShells(spaces(), panes()));
       cx.notify();
       return;
     }

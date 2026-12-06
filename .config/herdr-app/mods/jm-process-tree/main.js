@@ -5,7 +5,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { closeOverlay, exec, focused, hc, panes, props, theme } from "herdr";
+import { closeOverlay, exec, focused, panes, props, terminals, theme } from "herdr";
 import { memory, parse, tree } from "./tree.js";
 
 export default class ProcessTree extends View {
@@ -34,8 +34,7 @@ export default class ProcessTree extends View {
     cx.spawn(async (cx) => {
       try {
         if (!this.pid) {
-          const r = await hc(["get", terminal, "--json"]);
-          this.pid = r.code === 0 ? (JSON.parse(r.stdout).pid ?? 0) : 0;
+          this.pid = terminals().find((t) => t.address === terminal)?.pid ?? 0;
         }
         const r = await exec("ps", ["-A", "-o", "pid=,ppid=,pcpu=,rss=,etime=,command="], { timeout: 3000 });
         this.rows = this.pid && r.code === 0 ? tree(parse(r.stdout), this.pid) : [];

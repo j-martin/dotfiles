@@ -18,7 +18,6 @@ import { h_flex } from "gpui-base";
 import {
   agents,
   exec,
-  hc,
   openOverlay,
   focused,
   machines,
@@ -33,6 +32,7 @@ import {
   notify,
   shared,
   setShared,
+  terminals,
 } from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
 
@@ -248,7 +248,6 @@ export default class Pane extends View {
     this.checking = false;
     this.exit = null;
     this.lastCommand = "";
-    this.reading = false;
     /** @type {string | null} the space the terminal is labelled with */
     this.label = null;
     /** @type {string[]} the real folders of the labelled space: itself and the repos it links */
@@ -393,44 +392,37 @@ export default class Pane extends View {
   }
 
   /**
-   * Reads the shell's last command and its exit code from the terminal's `jm.last-command` and `jm.exit` labels, which
-   * `terminals()` lacks, redrawing when they change.
+   * Reads the shell's last command and its exit code from the terminal's `jm.last-command` and `jm.exit` labels,
+   * redrawing when they change.
    * @param {any} cx
    */
   refreshExit(cx) {
     const terminal = this.me()?.terminal;
-    if (this.reading || !terminal) return;
-    this.reading = true;
-    cx.spawn(async (cx) => {
-      let exit = null;
-      let command = "";
-      try {
-        const r = await hc(["get", terminal, "--json"]);
-        if (r.code === 0) {
-          const labels = JSON.parse(r.stdout).labels ?? {};
-          exit = labels["jm.exit"] || null;
-          command = labels["jm.last-command"] ?? "";
-          const label = labels["jm.space"] || null;
-          if (label !== this.label) {
-            this.label = label;
-            this.labelRoots = [];
-            if (label) this.readLabelRoots(cx, label);
-            cx.notify();
-          }
+    if (!terminal) {
+      return;
+    }
+    const labels = terminals().find((t) => t.address === terminal)?.labels;
+    const exit = labels?.["jm.exit"] || null;
+    const command = labels?.["jm.last-command"] ?? "";
+    if (labels) {
+      const label = labels["jm.space"] || null;
+      if (label !== this.label) {
+        this.label = label;
+        this.labelRoots = [];
+        if (label) {
+          this.readLabelRoots(cx, label);
         }
-      } catch {
-        // No exit code shown then.
-      }
-      this.reading = false;
-      if (command && command !== this.lastCommand) {
-        recordCommandOf(this.me()?.pane, command);
-      }
-      if (exit !== this.exit || command !== this.lastCommand) {
-        this.exit = exit;
-        this.lastCommand = command;
         cx.notify();
       }
-    });
+    }
+    if (command && command !== this.lastCommand) {
+      recordCommandOf(this.me()?.pane, command);
+    }
+    if (exit !== this.exit || command !== this.lastCommand) {
+      this.exit = exit;
+      this.lastCommand = command;
+      cx.notify();
+    }
   }
 
   /**
