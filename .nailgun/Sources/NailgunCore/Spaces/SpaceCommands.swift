@@ -56,6 +56,7 @@ public enum SpaceCommands {
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
       id: "prune", title: "Archive Idle Scratch Spaces…", kind: .cli(["prune", "--archive"]), needsSpace: false),
+    SpaceCommand(id: "rename-all", title: "Rename Every Space", kind: .cli(["rename", "--all"]), needsSpace: false),
     SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),
     SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
     SpaceCommand(

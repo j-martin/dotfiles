@@ -80,6 +80,26 @@ public struct SpaceRename {
     return renamed
   }
 
+  /// Returns the name offered for `space`: `proposal(for:)`, else its folder's name without its date.
+  public static func suggestion(for space: Space) -> String {
+    return proposal(for: space) ?? SpaceName.undated(space.folder)
+  }
+
+  /// Renames every dated space after its suggestion, so its `name` and Herdr space follow its folder, reporting those
+  /// that fail. Returns whether all were renamed.
+  public func renameAll() -> Bool {
+    var renamedAll = true
+    for space in actions.store.list() where SpaceName.date(of: space.folder) != nil {
+      do {
+        renamedAll = try rename(space, to: Self.suggestion(for: space)) != nil && renamedAll
+      } catch {
+        renamedAll = false
+        actions.report("Could not rename \(space.folder): \(error)")
+      }
+    }
+    return renamedAll
+  }
+
   private func renameHerdrSpace(_ id: String?, to name: String) {
     guard let id else {
       return
