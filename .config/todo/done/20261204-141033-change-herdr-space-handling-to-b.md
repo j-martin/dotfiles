@@ -420,3 +420,131 @@ Today one agent per repo folder is assumed; at a space root several agents share
 ### Cleanup
 
 - Remove the existing `~/src/worktrees/*` (no migration, no `adopt` command). Check each one for uncommitted or unpushed work first and confirm before deleting.
+
+## Done
+
+Built in stages (plan: `~/.nailgun/IMPLEMENTATION_PLAN.md`, "Project/task spaces (`minigun`) plan"), 2026-12-05 to 2026-12-06, about 70 commits from `fa29e306` (the `space.yaml` model) to `61876c1f` (parallelism pass), then `e0f5e18b` (`hrun` is `space run`). Every commit passed `mise run fmt`, `mise run lint`, `mise run test` and `mise run minigun:linux`. Final count: 657 `NailgunCore` and 318 `MinigunCore` tests.
+
+### Done
+
+- **Code layout:**
+  - The space logic lives in `MinigunCore` (Foundation and Yams only). `NailgunCore` re-exports it.
+  - `minigun` builds and tests on Linux (`mise run minigun:linux`, the `swift` Docker image). `mise run minigun:install` links it in `~/bin`.
+  - `nailgun space …` and `minigun space …` share one command table (`SpaceCLI`). `s` aliases `space` (`n s …`).
+- **Model:**
+  - `~/src/spaces/<YYYYMMDD>-<name>`, plus the undated `catchall` and `dotfiles` (`root: ~`).
+  - `space.yaml` edited in place, keeping comments and the keys it doesn't own. Writes take `.space.lock`.
+  - `which` picks the deepest space, maps real paths through symlinks, and skips `.archive`. `--no-home-root` ignores a match that only comes from `dotfiles`.
+- **Commands:**
+  - `create` (`msc`), `add` (`msa`), `list` (`msl`, `--archived`, `--machines`), `which`, `sync` (`msy`, `--all`), `agent` (`msg`), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `swap` (`mss`), `rm` (`msr`), `restore`, `review`, `plan`, `prune`, `rename` (`msn`, `--all`), `pr add`, `pr checkout`, `task add`, `branch`, `worktree`, `clone`, `run` (`hrun`), `open`, `target`.
+  - `create` takes a name, a ticket, a ticket URL or a PR URL. It offers to restore an archived space of the same ticket.
+- **Repos and branches:**
+  - Repo groups (public and private settings, merged by title, groups including groups) and the two-step picker over the cached GitHub repo list (`github-repos.json`, refreshed daily).
+  - Missing repos are cloned in parallel (`space clone`, behind `_git_clone`). The final selection can be saved as a group, and `groups` is recorded.
+  - Branch template: `spaces.branch`, then `spaces.branches` per org or repo, then `space.yaml` `branch`. Asks for the type, and for one ticket for all repos or one per repo. Branches start from `origin/HEAD` after `git fetch origin`, fetched in parallel.
+  - An epic in `tasks` asks for one of its children.
+- **`gnc`:**
+  - In a space worktree: moves the staged changes into a new worktree on the new branch and `cd`s into it.
+  - In a main checkout: creates the branch in place, as before.
+- **Swap and move:**
+  - `mss` both ways, keeping the folder name. Asks about dirty trees and about other spaces symlinking the repo.
+  - `msm`: `git worktree move`, symlinks recreated. Moves tickets and PRs to the target. Re-keys Claude sessions and relabels terminals. Idle agents with a `jm.session` label are restarted with resume, and shells get a `cd`. Refuses while an agent works.
+- **Sync:**
+  - Local part: `repos`, the `contexts/` links and the generated `AGENTS.md`/`CLAUDE.md`.
+  - Network part: tasks through the `Tracker` protocol (Jira), PRs through `GitHubAPI`, and ticket links as contexts (`spaces.contextSources`, `contexts_ignored`, unknown hosts asked about, `ignored-hosts`).
+  - Offers `msn` for a space named only after its ticket.
+  - Nailgun runs `sync --all` every 30 minutes, locally and on each connected `hc` machine, and `prune` daily.
+- **Trackers:**
+  - `Tracker` protocol, with `JiraTracker` in `MinigunCore` (keychain, `secret-tool`, or env credentials).
+  - `mst` prompts for the required fields and retries once on a field error.
+  - In Progress and assignment on branching. `msr` offers Done for the space's tickets.
+  - Status comparisons use the status category.
+- **Agents:**
+  - `msg`, and `a`/`ha` inside a space, start at the root with the generated `AGENTS.md` (coordinator rules, repos, tasks, PRs, contexts, pointer to `NOTES.md`) and `--add-dir`s.
+  - `da` uses the `dotfiles` space. `ars` lists the space's sessions.
+  - `atmp`/`sa` and clipboard ⌘N create scratch spaces. `space prune` lists idle scratch spaces, and "Archive Idle Scratch Spaces…" archives them.
+  - Claude pre-trust for new spaces. Read-only space commands added to Claude's allowed tools.
+- **Review spaces:**
+  - `space review`, `msc --review`, clipboard ⌘R and hyper + shift + x.
+  - Named like `msn`'s suggestion, opened in the PR's worktree, filled in a background `hc` terminal (tasks, contexts, related PRs, `NOTES.md` summary).
+  - Sync fast-forwards a clean review worktree and lists the new commits in `NOTES.md`.
+  - A branch already checked out elsewhere, or clashing by case, is checked out detached.
+  - Review requests notify with "Create review space". Their reminders get a `space:` line.
+- **Herdr:**
+  - `jm.space` and `jm.session` labels.
+  - `space plan --json`, with jm-tidy carrying it out (strays to `catchall`, a confirm before `root: ~`, suggestions for `catchall` terminals sharing a repo).
+  - `jm-pane` (space summary, off background when a labeled terminal's folder is outside its space), `jm-spaces`, `jm-menu`, `cmd-n`, `jm-changes` and `jm-files` across the repos at a space root.
+  - `HerdrSpaceFinder` in nailgun. A rename made in Herdr is written to `space.yaml` `name` (`HerdrRenames`, checked every minute). `msn` renames the Herdr space.
+  - `mergeDuplicateSpaces` is gone.
+- **Nailgun UI:**
+  - `Prompter` with the terminal picker and the native picker. `--prompts json` (`JSONPrompter`).
+  - hyper + x, the Spaces menu, and the clipboard actions (Jira ⌘N/⌘A with `--pick-child`, URL ⌘A, PR ⌘R/⇧⌘N/⌘G).
+  - Confirms use a native `Dialog`. Every operation run from the UI shows progress alerts (`9f959162`).
+- **Matcher:** fzf's `FuzzyMatchV2` and extended syntax ported, plus a typo pass. Used by every nailgun picker and the terminal picker.
+- **JetBrains:** every space gets an `.idea/` project, with toolchains from `mise` or the repo's files, and `mise install` in the background.
+- **Shell and docs:**
+  - `gw`, `gcof`, `_agent_sessions`, `CDPATH`, commit tickets, `hto`, resumed agents, and the label hooks follow spaces.
+  - `~/AGENTS.md` has the Spaces section. `~/.config/AGENTS.md` has the Linux box exception and the `Prompter` rule.
+- **Cleanup:**
+  - `~/src/worktrees` no longer exists.
+  - `space prune` removes what spaces deleted by hand leave behind: worktrees still registered in their clones, finished terminals, and Herdr spaces.
+- **Parallelism (`61876c1f`):**
+  - Sync, review, add, rm, move, swap and rename run their independent network, git and terminal work concurrently. `sync --all` went from 2.6 s to 1.9 s on 2 spaces.
+  - The Jira tracker caches are now locked.
+
+### Built differently from the spec
+
+- **Worktree folders:** always `<repo>-<branch-slug>` (`3da826fb`, at your request), not `<repo>-<ticket>` with the slug added only on a clash. The spec's "Worktree === branch" section is out of date.
+- **Review spaces:**
+  - They check out every PR of their tickets, merged and closed included, leaving out the PR template's example tickets. The spec asked only for linked or stacked PRs.
+  - The Herdr space takes the folder name `msn` suggests, not `review infra#123 …`.
+- **`msr` and terminals:** `msr` ends every terminal, then reports the ones that failed. It used to stop at the first failure.
+- **`msm`/`mss` agent restarts:** they don't carry over the original command's extra flags. Only `<tool> --resume=<id>` is run.
+- **`space prune`:** removes the orphans of spaces deleted without `msr`. That wasn't in the spec.
+- **`hrun`:** became `space run` (`e0f5e18b`), with `space target` and `space open` replacing the shell helpers.
+- **Confirms from the UI:** they use a native button dialog, not the picker.
+
+### Not done
+
+- **Prompting commands on a machine.** `hc exec` returns output only once the program exits, so the JSON prompt protocol can't round trip to the box. Box spaces can be listed, opened in Herdr and synced. Commands that ask questions can't run there from the Mac.
+  - **Your decision is pending:** a visible `hc run --on` terminal (recommended), or only commands that don't prompt.
+- **`msc` and machines:** `msc` doesn't ask which machine, and its existing-space check doesn't cover the machines' spaces.
+- **Version skew:** nailgun doesn't compare `minigun --version` on the box with the Mac's.
+- **Hidden machines (`hdm`):** only connected machines are listed. A hidden machine's spaces aren't shown as hidden; they simply don't appear (skipped, not flagged).
+- **Merged or closed reviewed PRs:** nothing notifies or offers `msr` for the space.
+- **Box spaces and the IDE:** no "Open in IDE" through JetBrains remote development.
+- **Labels and `hc server restart`:** not verified whether `jm.space`/`jm.session` labels survive it.
+- **`jm-merge-spaces`:** its untracked folder `~/.config/herdr-app/mods/jm-merge-spaces` still holds a stray `gpui-kit.d.ts`. Nothing binds it any more.
+
+### Discrepancies
+
+- **My review on 2026-12-05 evening was wrong in places.** It listed as missing:
+  - review-request notifications and the reminders' `space:` line (`41b1080b`);
+  - `--pick-child` (`09e0acf1`);
+  - Herdr renames written back to `space.yaml` (`11b702bf`);
+  - agents restarted on `msm`/`mss` (`287524f1`).
+
+  All four were committed before that review. I read them off the stage 5 status in `IMPLEMENTATION_PLAN.md`, which still lists them as blocked. That status is stale and needs updating.
+- **`IMPLEMENTATION_PLAN.md` test counts and "left" lists** for stages 2–5 are from when each stage was written. The file should be removed once the manual checks are done, per the plan rules.
+- **`hc ls --json` never returns labels**, so before `61876c1f` the orphan pruning could only match terminals by folder, never by their `jm.space` label.
+
+### Not verified by hand
+
+None of the plan's success criteria were checked by hand in this session:
+- `msc PLT-…` from a group, through to the GoLand project.
+- `gnc` in a space worktree.
+- `mss` with dirty trees and a second space.
+- `msm` with a live Claude session.
+- `mst` with required fields.
+- `msr`/`restore`.
+- jm-tidy sorting.
+- A review space end to end.
+- The scheduled jobs (`ngl`).
+- Notifications: they're disabled for Nailgun in macOS, so those flows stay silent until allowed.
+- `minigun` on the Linux box with `secret-tool` or env credentials.
+
+### Known rough edges
+
+- **Ticket detection** has false positives (`PTL-7370`, `EF3A21-78`).
+- **Branches** can repeat the ticket, e.g. `feat/PLT-2/plt-2`.
+- **Two review spaces of the same repo** syncing at once can hit git's ref lock on the shared clone. It's reported, and the next sync fixes it.
