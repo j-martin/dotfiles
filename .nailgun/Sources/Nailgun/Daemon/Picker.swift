@@ -8,6 +8,11 @@ struct PickerRow {
   var id: Int
   /// Image shown before the texts, e.g. an app's icon.
   var icon: NSImage? = nil
+  /// Its place in a tree, drawn with lines before its texts, e.g. an agent under its space.
+  var tree: TreeGuide? = nil
+  /// Whether it shows only as context of the rows below, e.g. the space of a matching agent: the first other row is
+  /// highlighted.
+  var isContext = false
 }
 
 /// What the overlay beside the picker shows for the highlighted row.
@@ -446,8 +451,9 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     table.reloadData()
     if !rows.isEmpty {
-      table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
-      table.scrollRowToVisible(0)
+      let first = rows.firstIndex { !$0.isContext } ?? 0
+      table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
+      table.scrollRowToVisible(first)
     }
     updatePreview()
   }
@@ -753,6 +759,9 @@ private final class PickerCell: NSTableCellView {
   private static let iconSize: CGFloat = 28
 
   private let icon = NSImageView()
+  private let treeLines = PickerTreeLines()
+  private var treeWidth: NSLayoutConstraint!
+  private var textAfterTree: NSLayoutConstraint!
   private let title = NSTextField(labelWithString: "")
   private let subtitle = NSTextField(labelWithString: "")
   private let shortcut = NSTextField(labelWithString: "")
@@ -770,7 +779,7 @@ private final class PickerCell: NSTableCellView {
     shortcut.setContentHuggingPriority(.required, for: .horizontal)
     shortcut.setContentCompressionResistancePriority(.required, for: .horizontal)
     icon.imageScaling = .scaleProportionallyUpOrDown
-    for view in [icon, title, subtitle, shortcut] {
+    for view in [icon, treeLines, title, subtitle, shortcut] {
       view.translatesAutoresizingMaskIntoConstraints = false
       addSubview(view)
     }
@@ -780,7 +789,13 @@ private final class PickerCell: NSTableCellView {
     }
     textAfterIcon = title.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 8)
     textAtEdge = title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10)
+    treeWidth = treeLines.widthAnchor.constraint(equalToConstant: 0)
+    textAfterTree = title.leadingAnchor.constraint(equalTo: treeLines.trailingAnchor, constant: 4)
     NSLayoutConstraint.activate([
+      treeLines.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
+      treeLines.topAnchor.constraint(equalTo: topAnchor),
+      treeLines.bottomAnchor.constraint(equalTo: bottomAnchor),
+      treeWidth,
       icon.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
       icon.centerYAnchor.constraint(equalTo: centerYAnchor),
       icon.widthAnchor.constraint(equalToConstant: Self.iconSize),
@@ -808,8 +823,55 @@ private final class PickerCell: NSTableCellView {
     self.shortcut.stringValue = shortcut ?? ""
     icon.image = row.icon
     icon.isHidden = row.icon == nil
-    textAtEdge.isActive = row.icon == nil
-    textAfterIcon.isActive = row.icon != nil
+    treeLines.guide = row.tree
+    treeLines.isHidden = row.tree == nil
+    treeWidth.constant = CGFloat(row.tree?.depth ?? 0) * PickerTreeLines.levelWidth
+    textAtEdge.isActive = false
+    textAfterIcon.isActive = false
+    textAfterTree.isActive = false
+    if row.tree != nil {
+      textAfterTree.isActive = true
+    } else if row.icon != nil {
+      textAfterIcon.isActive = true
+    } else {
+      textAtEdge.isActive = true
+    }
+  }
+}
+
+/// The lines of a row in a tree, joining the rows above and below like `tree`: through each level whose ancestor has
+/// more rows below, then an elbow to the row's title, going on down when more siblings follow.
+private final class PickerTreeLines: NSView {
+  static let levelWidth: CGFloat = 16
+  /// Height, from the top, of the middle of the title, where the elbow turns.
+  private static let elbowY: CGFloat = 14
+
+  var guide: TreeGuide? {
+    didSet { needsDisplay = true }
+  }
+
+  override var isFlipped: Bool {
+    return true
+  }
+
+  override func draw(_ dirtyRect: NSRect) {
+    guard let guide else {
+      return
+    }
+    let path = NSBezierPath()
+    path.lineWidth = 1
+    let x = { (level: Int) in CGFloat(level) * Self.levelWidth + 2.5 }
+    for (level, continuing) in guide.continuing.enumerated() where continuing {
+      path.move(to: NSPoint(x: x(level), y: 0))
+      path.line(to: NSPoint(x: x(level), y: bounds.height))
+    }
+    let own = x(guide.depth - 1)
+    path.move(to: NSPoint(x: own, y: 0))
+    path.line(to: NSPoint(x: own, y: guide.last ? Self.elbowY : bounds.height))
+    path.move(to: NSPoint(x: own, y: Self.elbowY))
+    path.line(to: NSPoint(x: bounds.width, y: Self.elbowY))
+    NSColor.tertiaryLabelColor.setStroke()
+    path.stroke()
   }
 }
 

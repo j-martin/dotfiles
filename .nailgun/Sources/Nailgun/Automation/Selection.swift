@@ -14,14 +14,28 @@ enum Selection {
     let before = pasteboard.changeCount
     let snapshot = Pasteboard.snapshot()
     KeyPoster.press(8, flags: .maskCommand)  // C
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-      guard pasteboard.changeCount != before else {
+    waitForCopy(changeCount: before, deadline: Date().addingTimeInterval(0.15)) { copied in
+      guard copied else {
         completion("")
         return
       }
       let text = pasteboard.string(forType: .string) ?? ""
       Pasteboard.restore(snapshot)
       completion(text)
+    }
+  }
+
+  /// Calls `completion` on the main queue as soon as the pasteboard changes from `changeCount`, with true, or with
+  /// false at `deadline`, checking every 10 ms.
+  private static func waitForCopy(changeCount: Int, deadline: Date, completion: @escaping (Bool) -> Void) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) {
+      if NSPasteboard.general.changeCount != changeCount {
+        completion(true)
+      } else if Date() >= deadline {
+        completion(false)
+      } else {
+        waitForCopy(changeCount: changeCount, deadline: deadline, completion: completion)
+      }
     }
   }
 
