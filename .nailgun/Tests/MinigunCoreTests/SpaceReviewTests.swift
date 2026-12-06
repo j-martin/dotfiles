@@ -67,7 +67,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
     #expect(SpaceName.undated(space.folder) == "review-api-7-fix-the-login")
-    #expect(space.displayName == "review api#7")
+    #expect(space.displayName == "review-api-7-fix-the-login")
     #expect(SpaceGit.branch(at: space.path + "/api") == "feat/PLT-5/fix")
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
