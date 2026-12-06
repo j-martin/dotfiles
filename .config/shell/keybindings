@@ -16,6 +16,10 @@ bindkey '^[[1;9D' backward-word
 zle -N __fzf_command_widget
 bindkey '^[t' __fzf_command_widget
 
+# ⌥⇧T: like ⌃T, but inserts absolute paths, see `functions/shell`. Replaces transpose-words.
+zle -N __fzf_absolute_files_widget
+bindkey '^[T' __fzf_absolute_files_widget
+
 # ⌥G: inserts uncommitted files picked with fzf, see `functions/git`.
 zle -N __git_uncommitted_files_widget
 bindkey '^[g' __git_uncommitted_files_widget
