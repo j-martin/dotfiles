@@ -54,8 +54,9 @@ test("prefixOf: the partial word before the cursor", () => {
   assert.equal(prefixOf(""), "");
 });
 
-test("completions: case-sensitive prefix, longer than it", () => {
-  assert.deepEqual(completions(["checkout", "Cherry", "che", "chmod"], "che"), ["checkout"]);
+test("completions: prefix ignoring case, longer than it", () => {
+  assert.deepEqual(completions(["checkout", "Cherry", "che", "chmod"], "che"), ["checkout", "Cherry"]);
+  assert.deepEqual(completions(["IMPLEMENTATION_PLAN.md"], "imp"), ["IMPLEMENTATION_PLAN.md"]);
   assert.deepEqual(completions(["a", "bb"], ""), ["a", "bb"]);
 });
 
@@ -90,6 +91,7 @@ test("pathCompletions: entries of the folder starting with the tail, hidden ones
   assert.deepEqual(pathCompletions(entries, "../"), ["../shell/", "../share", "../bin/"]);
   assert.deepEqual(pathCompletions(entries, "../.g"), ["../.git/"]);
   assert.deepEqual(pathCompletions(entries, "sh"), ["shell/", "share"]);
+  assert.deepEqual(pathCompletions(["README.md", "bin/"], "docs/re"), ["docs/README.md"]);
 });
 
 test("words: keeps leading dots of dotfiles and relative paths", () => {
@@ -111,4 +113,12 @@ test("candidates: deeper paths first, then the most recent on screen, then files
 
 test("candidates: a bare folder part completes from its files only, not every screen word", () => {
   assert.deepEqual(candidates(["docker"], ["x"], "../"), ["../x"]);
+});
+
+test("candidates: a word in the prefix's own case comes before one whose case differs, at the same depth", () => {
+  assert.deepEqual(candidates(["Import", "important"], [], "imp"), ["important", "Import"]);
+});
+
+test("insertion: a word completing the prefix in another case replaces it", () => {
+  assert.deepEqual(insertion("IMPLEMENTATION_PLAN.md", "imp"), { erase: 3, text: "IMPLEMENTATION_PLAN.md" });
 });
