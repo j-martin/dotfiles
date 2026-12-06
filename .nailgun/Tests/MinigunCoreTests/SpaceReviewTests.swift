@@ -94,6 +94,25 @@ private struct ReviewRepo {
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
   }
 
+  @Test func detachesAnotherPRWhoseBranchIsCheckedOutElsewhereWithoutAsking() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/8/head"])
+    try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/other", "FETCH_HEAD"])
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    otherInfo.head = "feat/PLT-5/other"
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(space.config.prs.map(\.url) == [review.url, other])
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == nil)
+  }
+
   @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
     let review = try ReviewRepo()
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])

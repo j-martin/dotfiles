@@ -121,8 +121,9 @@ public struct SpaceReview {
   }
 
   /// Checks the PR at `url` out as a worktree of `space` on its head branch (detached when that branch is checked out
-  /// elsewhere and that is what was picked), and adds the PR to its `prs`. Returns the worktree, nil when aborted.
-  public func checkOut(url: String, into space: Space) throws -> String? {
+  /// elsewhere and that is what was picked, or without asking unless `ask`), and adds the PR to its `prs`. Returns the
+  /// worktree, nil when aborted.
+  public func checkOut(url: String, into space: Space, ask: Bool = true) throws -> String? {
     guard let reference = Self.reference(url) else {
       throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
     }
@@ -135,7 +136,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
     }
     try fetch(reference, base: pr.base, in: checkout)
-    guard let mode = try worktreeMode(head: pr.head, in: checkout) else {
+    guard let mode = try worktreeMode(head: pr.head, in: checkout, ask: ask) else {
       return nil
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
@@ -190,8 +191,8 @@ public struct SpaceReview {
   }
 
   /// Returns how to check the PR's head out: on its branch, or detached when the branch is checked out elsewhere and
-  /// that is what was picked; nil when aborted.
-  func worktreeMode(head: String?, in checkout: String) throws -> WorktreeMode? {
+  /// that is what was picked, or without asking unless `ask`; nil when aborted.
+  func worktreeMode(head: String?, in checkout: String, ask: Bool = true) throws -> WorktreeMode? {
     guard let head else {
       return .detached
     }
@@ -204,6 +205,9 @@ public struct SpaceReview {
     }
     guard let holder else {
       return .existingBranch
+    }
+    guard ask else {
+      return .detached
     }
     let folder = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
     let picked = try actions.prompter.pickOne(
@@ -253,7 +257,7 @@ public struct SpaceReview {
     return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
   }
 
-  /// Checks out into `space` the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
+  /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a
   /// failing one is reported and skipped.
   private func checkOutPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, into space: Space
@@ -276,7 +280,7 @@ public struct SpaceReview {
           continue
         }
         do {
-          _ = try checkOut(url: url, into: space)
+          _ = try checkOut(url: url, into: space, ask: false)
         } catch let cancelled as PromptCancelled {
           throw cancelled
         } catch {
