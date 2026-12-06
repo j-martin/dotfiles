@@ -15,13 +15,15 @@ public struct DeskPadSettings: Decodable, Equatable, Sendable {
   /// Whether the pointer leaving the DeskPad display moves just outside the DeskPad window, rather than onto the
   /// screen next to the display in the display arrangement.
   public var confineCursor = true
+  /// Whether the pointer brought back from the DeskPad display shows an alert, on the screen it lands on.
+  public var alertOnExit = true
   /// Order of `meetings.cycle`.
   public var cycle: [MeetingApp] = MeetingApp.allCases
 
   public init() {}
 
   enum CodingKeys: String, CodingKey {
-    case enabled, focusApp, replayClick, confineCursor, cycle
+    case enabled, focusApp, replayClick, confineCursor, alertOnExit, cycle
   }
 
   public init(from decoder: Decoder) throws {
@@ -30,6 +32,7 @@ public struct DeskPadSettings: Decodable, Equatable, Sendable {
     focusApp = try container.decodeIfPresent(Bool.self, forKey: .focusApp) ?? true
     replayClick = try container.decodeIfPresent(Bool.self, forKey: .replayClick) ?? true
     confineCursor = try container.decodeIfPresent(Bool.self, forKey: .confineCursor) ?? true
+    alertOnExit = try container.decodeIfPresent(Bool.self, forKey: .alertOnExit) ?? true
     cycle = try container.decodeIfPresent([MeetingApp].self, forKey: .cycle) ?? MeetingApp.allCases
   }
 }

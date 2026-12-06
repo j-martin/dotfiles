@@ -295,6 +295,17 @@ final class DeskPadModule: Module {
     CGAssociateMouseAndMouseCursorPosition(1)
     warpedAt = Date()
     lastPointer = exit
+    if settings.alertOnExit {
+      Alert.show("Left DeskPad", seconds: 1, on: Self.screen(bounds: windowScreen))
+    }
+  }
+
+  /// The screen whose display has the bounds `bounds`, nil when none does.
+  private static func screen(bounds: CGRect) -> NSScreen? {
+    let key = NSDeviceDescriptionKey("NSScreenNumber")
+    return NSScreen.screens.first { screen in
+      (screen.deviceDescription[key] as? NSNumber).map { CGDisplayBounds($0.uint32Value) == bounds } ?? false
+    }
   }
 
   // MARK: Meetings

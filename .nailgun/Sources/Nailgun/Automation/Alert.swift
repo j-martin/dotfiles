@@ -1,7 +1,7 @@
 import AppKit
 import NailgunCore
 
-/// Short messages in a rounded box at the top of the main screen, just under the menu bar and the notch, stacked
+/// Short messages in a rounded box at the top of the main screen (or the one asked for), just under the menu bar and the notch, stacked
 /// downward when several are shown. Typing while they show moves them to the bottom of the screen, unless the text
 /// cursor is in its lower half; they go back to the top once they are all closed.
 final class Alert {
@@ -11,8 +11,10 @@ final class Alert {
   private static var locatingCaret = false
 
   private let panel: NSPanel
+  private let screen: NSScreen?
 
-  private init(_ message: String) {
+  private init(_ message: String, screen: NSScreen?) {
+    self.screen = screen
     let label = NSTextField(labelWithString: message)
     label.font = .systemFont(ofSize: 20)
     label.textColor = .white
@@ -37,10 +39,10 @@ final class Alert {
     panel.contentView = box
   }
 
-  /// Shows `message` for `seconds`, and returns the alert, to close it earlier.
+  /// Shows `message` for `seconds` on `screen` (the main screen when nil), and returns the alert, to close it earlier.
   @discardableResult
-  static func show(_ message: String, seconds: TimeInterval = 2) -> Alert {
-    let alert = Alert(message)
+  static func show(_ message: String, seconds: TimeInterval = 2, on screen: NSScreen? = nil) -> Alert {
+    let alert = Alert(message, screen: screen)
     shown.append(alert)
     watchTyping()
     layout()
@@ -87,7 +89,7 @@ final class Alert {
     locatingCaret = true
     Caret.point { point in
       locatingCaret = false
-      guard let screen = NSScreen.main, !shown.isEmpty else {
+      guard let screen = layoutScreen, !shown.isEmpty else {
         return
       }
       edge = AlertLayout.edge(awayFromCaretY: point?.y, frame: screen.frame)
@@ -95,8 +97,13 @@ final class Alert {
     }
   }
 
+  /// The screen of the latest alert asking for one, else the main screen.
+  private static var layoutScreen: NSScreen? {
+    return shown.last(where: { $0.screen != nil })?.screen ?? NSScreen.main
+  }
+
   private static func layout() {
-    guard let screen = NSScreen.main else {
+    guard let screen = layoutScreen else {
       return
     }
     let sizes = shown.map(\.panel.frame.size)
