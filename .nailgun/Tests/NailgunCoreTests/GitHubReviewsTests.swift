@@ -82,4 +82,37 @@ import Testing
         "GET https://api.github.com/search/issues?q=x&page=2",
       ])
   }
+
+  @Test func addsTheSpaceLineAfterTheFirstLine() {
+    let body = "github-review-reminders <https://github.com/o/r/pull/1>\n\nby a\n\n#github"
+    #expect(
+      GitHubReviews.notes(body, space: "~/src/spaces/x")
+        == "github-review-reminders <https://github.com/o/r/pull/1>\nspace: ~/src/spaces/x\n\nby a\n\n#github")
+  }
+
+  @Test func removesTheSpaceLineWhenTheSpaceIsGone() {
+    let body = "github-review-reminders <https://github.com/o/r/pull/1>\nspace: ~/src/spaces/x\n\nby a"
+    #expect(GitHubReviews.notes(body, space: nil) == "github-review-reminders <https://github.com/o/r/pull/1>\n\nby a")
+  }
+
+  @Test func updatesOnlyTheOpenRemindersWhoseSpaceChanged() {
+    let url = "https://github.com/o/r/pull/1"
+    let marked = "github-review-reminders <\(url)>\nspace: ~/s/a\n\nby a"
+    let reminders = [
+      ReminderItem(id: "same", name: "", body: marked, completed: false),
+      ReminderItem(id: "done", name: "", body: "github-review-reminders <\(url)>", completed: true),
+      ReminderItem(id: "new", name: "", body: "github-review-reminders <\(url)>", completed: false),
+      ReminderItem(id: "other", name: "", body: "mine", completed: false),
+    ]
+    let updates = GitHubReviews.spaceUpdates(reminders) { _ in "~/s/a" }
+    #expect(updates == [ReminderUpdate(id: "new", notes: "github-review-reminders <\(url)>\nspace: ~/s/a")])
+  }
+
+  @Test func roundTripsTheNewRequestLine() throws {
+    let pullRequest = PullRequest(
+      url: "https://github.com/o/r/pull/1", title: "Fix\tit", number: 1, repository: "o/r", author: "a")
+    let parsed = try #require(GitHubReviews.newRequest(in: GitHubReviews.newRequestLine(pullRequest)))
+    #expect(parsed.url == pullRequest.url)
+    #expect(parsed.title == "o/r#1 Fix it")
+  }
 }

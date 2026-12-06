@@ -11,6 +11,7 @@
 // when it matches again.
 import EventKit
 import Foundation
+import MinigunCore
 import NailgunCore
 
 /// `nailgun sync github-reviews`.
@@ -58,6 +59,15 @@ enum GitHubReviewsSync {
     }
     var changes = GitHubReviews.plan(requested: requested, reminders: reminders)
     changes.list = list
+    let spaces = SpaceStore(root: SpacesSettings.load().root)
+    let updates = GitHubReviews.spaceUpdates(reminders) { url in
+      SpaceReview.reference(url).flatMap { SpaceReview.existing($0, in: spaces) }.map { Paths.abbreviate($0.path) }
+    }
+    changes.update = updates.isEmpty ? nil : updates
+    let newURLs = Set((changes.create ?? []).compactMap { GitHubReviews.noteURL($0.notes ?? "") })
+    for pullRequest in requested where newURLs.contains(pullRequest.url) {
+      print(GitHubReviews.newRequestLine(pullRequest))
+    }
 
     let create = changes.create ?? []
     let complete = changes.complete ?? []
@@ -65,8 +75,10 @@ enum GitHubReviewsSync {
     for reminder in create {
       log("create: \(reminder.title)")
     }
-    log("\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened")
-    if options.flag("dry-run") || create.count + complete.count + reopen.count == 0 {
+    log(
+      "\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened, \(updates.count) space lines updated"
+    )
+    if options.flag("dry-run") || create.count + complete.count + reopen.count + updates.count == 0 {
       return
     }
     do {
