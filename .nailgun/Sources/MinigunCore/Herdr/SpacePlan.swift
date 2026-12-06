@@ -5,10 +5,12 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
   public struct Terminal: Decodable, Equatable, Sendable {
     public var terminal: String
     public var app: String?
+    public var pane: String?
 
-    public init(terminal: String, app: String? = nil) {
+    public init(terminal: String, app: String? = nil, pane: String? = nil) {
       self.terminal = terminal
       self.app = app
+      self.pane = pane
     }
   }
 

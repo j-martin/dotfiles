@@ -1,0 +1,149 @@
+import Foundation
+
+/// `space run`, `space target` and `space open`: running programs in the Herdr space of a space (what `hrun` uses).
+extension SpaceCLI {
+  /// Runs `space run [--command] [--] [folder] [command...]`: see `SpaceRun.request`, `--command` telling a single word
+  /// is a command the shell knows, e.g. an alias. Opens a terminal running the command (a shell without) in a new tab
+  /// of the Herdr space of the folder's space, with a shell pane below it when there is a command. When this terminal
+  /// is already in that Herdr space and running here is picked, prints the folder then the command, for the shell to
+  /// `cd` and run, since a program cannot change its shell's folder.
+  static func runInSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let environment = ProcessInfo.processInfo.environment
+    let store = SpaceStore(root: settings.root)
+    let cwd = environment["PWD"] ?? FileManager.default.currentDirectoryPath
+    let request = try SpaceRun.request(
+      arguments.positionals,
+      exists: { FileManager.default.fileExists(atPath: absolute($0, in: cwd)) },
+      isFolder: { isDirectory(absolute($0, in: cwd)) },
+      isCommand: { arguments.flag("command") || Shell.which($0) != nil })
+    var folder = cwd
+    var command: [String] = []
+    switch request {
+    case .pick(let query):
+      (folder, command) = try pickRun(query: query, store: store, prompter: prompter, agent: environment["AGENT"])
+    case .run(let given, let rest):
+      folder = given.map { absolute($0, in: cwd) } ?? cwd
+      command = rest
+    }
+    let (space, target) = try spaceTarget(of: folder, settings: settings, prompter: prompter)
+    let herdr = LiveHerdr()
+    let window = try? herdr.layout()
+    if let terminal = environment["HC_TERMINAL_ID"], window?.space(of: space, labeled: [])?.shows(terminal) == true {
+      let here = try prompter.pickOne("Already in this space, run in", items: ["This pane", "A new tab"])
+      if here == 0 {
+        print(target)
+        print(SpaceRun.quoted(command))
+        return 0
+      }
+    }
+    printError("Running \(command.isEmpty ? "a shell" : SpaceRun.quoted(command)) in the space \(space.displayName)")
+    let shell = environment["SHELL"] ?? "/bin/zsh"
+    let reply = try herdr.open(
+      space, folder: target, argv: SpaceRun.program(command: command, shell: shell), tabName: nil, window: window)
+    if !command.isEmpty,
+      let terminal = (try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])?["terminal"]
+        as? String
+    {
+      try herdr.splitShellBelow(terminal, shell: shell)
+    }
+    return 0
+  }
+
+  /// Runs `space target [folder]`: prints the space folder and the folder to run in, tab separated, see
+  /// `spaceTarget`.
+  static func printTarget(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let cwd = ProcessInfo.processInfo.environment["PWD"] ?? FileManager.default.currentDirectoryPath
+    let folder = arguments.positionals.first.map { absolute($0, in: cwd) } ?? cwd
+    let (space, target) = try spaceTarget(of: folder, settings: settings, prompter: prompter)
+    print(space.path + "\t" + target)
+    return 0
+  }
+
+  /// Runs `space open <space> <folder> [--] [argv...]`: opens a terminal in the folder running `argv` (a shell
+  /// without) in the Herdr space of the space (a new tab named `$__AGENT_TAB_NAME` when set), see `LiveHerdr.open`,
+  /// and prints Herdr's reply.
+  static func openInHerdr(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    guard arguments.positionals.count >= 2 else {
+      throw SpaceStore.Failure(description: "space open needs a space and a folder")
+    }
+    let store = SpaceStore(root: settings.root)
+    guard let space = store.find(arguments.positionals[0]) else {
+      throw SpaceStore.Failure(description: "No space \(arguments.positionals[0])")
+    }
+    let reply = try LiveHerdr().open(
+      space, folder: arguments.positionals[1], argv: Array(arguments.positionals.dropFirst(2)),
+      tabName: ProcessInfo.processInfo.environment["__AGENT_TAB_NAME"], window: nil)
+    print(reply)
+    return 0
+  }
+
+  /// Returns the space to run in a folder and the folder through it: `$__SPACE_PATH` when set, else the one space
+  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repo is added to as a symlink.
+  static func spaceTarget(of folder: String, settings: SpacesSettings, prompter: Prompter) throws -> (Space, String) {
+    let store = SpaceStore(root: settings.root)
+    if let path = ProcessInfo.processInfo.environment["__SPACE_PATH"], !path.isEmpty {
+      return (store.load(path), folder)
+    }
+    let holding = store.which(folder, homeRoot: false)
+    if holding.count == 1 {
+      return (holding[0].space, folder)
+    }
+    let choice = try prompter.pickOne(
+      "\(Paths.abbreviate(folder)) is in no space", items: ["Run in catchall", "Add its repo to a space"])
+    if choice == 0 {
+      return (try store.ensureCatchall(), folder)
+    }
+    guard
+      let root = (try? Shell.run("git", ["-C", folder, "rev-parse", "--show-toplevel"]))
+        .map({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }),
+      !root.isEmpty
+    else {
+      throw SpaceStore.Failure(description: "\(folder) is not in a repo")
+    }
+    let spaces = store.list()
+    let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.folder))]
+    let request = try Arguments(["--symlink", root], valued: ["symlink"])
+    let selection = try requestedRepos(request, settings: settings, prompter: prompter)
+    let added = try trackedActions(settings: settings, prompter: prompter).add(
+      to: picked, repos: selection.requests, type: nil)
+    let through = store.which(folder).first { $0.space.path == added.path }?.path ?? folder
+    return (added, through)
+  }
+
+  /// Picks a space, filtered by `query` and taken directly when it leaves one, then a folder of it, then an agent or
+  /// zsh (`agent` when set). Returns the folder and the command, empty for zsh.
+  private static func pickRun(query: String, store: SpaceStore, prompter: Prompter, agent: String?) throws
+    -> (String, [String])
+  {
+    let spaces = store.list().filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
+    guard !spaces.isEmpty else {
+      throw SpaceStore.Failure(description: "No space matches \(query)")
+    }
+    let space =
+      spaces.count == 1 ? spaces[0] : spaces[try prompter.pickOne("Space", items: spaces.map(\.folder))]
+    let folders = SpaceRun.folders(of: space)
+    let folder =
+      folders.count == 1
+      ? folders[0]
+      : folders[
+        try prompter.pickOne(
+          "Folder of \(space.displayName)", items: folders.map(\.label),
+          preselected: SpaceRun.preselected(folders, query: query))]
+    var tool = agent ?? ""
+    if tool.isEmpty {
+      tool = SpaceRun.tools[try prompter.pickOne("Run in \(folder.label)", items: SpaceRun.tools)]
+    }
+    return (folder.path, tool == "zsh" ? [] : [tool])
+  }
+
+  private static func absolute(_ path: String, in cwd: String) -> String {
+    let expanded = Paths.expand(path)
+    let full = expanded.hasPrefix("/") ? expanded : cwd + "/" + expanded
+    return URL(fileURLWithPath: full).standardized.path
+  }
+
+  private static func isDirectory(_ path: String) -> Bool {
+    var directory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+  }
+}

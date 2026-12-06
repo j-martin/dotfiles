@@ -88,6 +88,20 @@ public enum SpaceCLI {
         pick [--multi] [--title <title>] [--select <line>]...
                                                  Pick lines of stdin with the terminal picker (fzf's matching, typos
                                                  tolerated), printing the picked ones; --select marks lines first
+        run [--command] [--] [folder] [command...]
+                                                 Run the command (a shell without) in the folder, the current one by
+                                                 default, in a new tab of the Herdr space of its space, a shell pane
+                                                 below it; without arguments, or with one word neither a path nor a
+                                                 command (--command: it is one), picks a space filtered by it, then
+                                                 its root or a repo, then claude, copilot or zsh ($AGENT when set);
+                                                 when this terminal is in that space and This pane is picked, prints
+                                                 the folder and the command for the shell to run (what hrun uses)
+        target [folder]                          Print the space to run in the folder and the folder through it, tab
+                                                 separated: $__SPACE_PATH, else the space holding it, else asks for
+                                                 catchall or a space to add its repo to
+        open <space> <folder> [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
+                                                 Herdr space of the space ($__AGENT_TAB_NAME names it), else a new
+                                                 Herdr space, labeled jm.space, printing Herdr's reply
         version                                  Print the version
         help                                     Show this help
 
@@ -193,6 +207,12 @@ public enum SpaceCLI {
         return try clone(parsed, settings: settings)
       case "pick":
         return try pick(parsed, prompter: prompter)
+      case "run":
+        return try runInSpace(parsed, settings: settings, prompter: prompter)
+      case "target":
+        return try printTarget(parsed, settings: settings, prompter: prompter)
+      case "open":
+        return try openInHerdr(parsed, settings: settings)
       case "version", "--version":
         print(version)
         return 0
@@ -343,7 +363,7 @@ public enum SpaceCLI {
   /// Returns the repos of `--repo`, `--symlink` (even one `exclude` names, e.g. a second worktree of a repo) and
   /// `--group` (but those `exclude` names), cloned when missing, else those picked; none with
   /// `--no-repos`.
-  private static func requestedRepos(
+  static func requestedRepos(
     _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offerGroups: [String] = [],
     exclude: Set<String> = []
   ) throws -> RepoPicker.Selection {
@@ -515,7 +535,7 @@ public enum SpaceCLI {
   }
 
   /// Returns the actions of `create` and `add`, with the live trackers.
-  private static func trackedActions(settings: SpacesSettings, prompter: Prompter) -> SpaceActions {
+  static func trackedActions(settings: SpacesSettings, prompter: Prompter) -> SpaceActions {
     let tracking = SpaceTransitions(
       trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)
     return SpaceActions(settings: settings, prompter: prompter, report: printError, tracking: tracking)
