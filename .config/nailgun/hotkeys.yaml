@@ -81,7 +81,7 @@ global:
   - key: i
     shift: true
     action: herdr.sendFileReference
-    description: Herdr - Prompt an agent with @file#line, @folder/ or the quoted selection
+    description: Herdr - Prompt an agent with @file#line, @folder/ or the quoted selection, now, pasted or buffered, or submit its buffered prompts
   - key: j
     position:
       - [0.0, 0.0, 0.5, 1.0]

@@ -152,14 +152,19 @@ public struct HcDetails: Codable, Equatable, Sendable {
   public struct Foreground: Codable, Equatable, Sendable {
     public var cwd: String?
     public var argv: [String]?
+    public var pid: Int?
   }
 
   public var cwd: String?
   public var createdMs: Int?
   public var foreground: Foreground?
+  /// The pid of the terminal's own program, e.g. its shell.
+  public var pid: Int?
+  public var name: String?
+  public var labels: [String: String]?
 
   enum CodingKeys: String, CodingKey {
-    case cwd, foreground
+    case cwd, foreground, pid, name, labels
     case createdMs = "created_ms"
   }
 
