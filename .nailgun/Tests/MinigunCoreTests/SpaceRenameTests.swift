@@ -60,13 +60,13 @@ import Testing
     #expect(renamed.config.name == "PLT-1-fix-the-login")
   }
 
-  @Test func leavesAnUnnamedSpaceYAMLUnnamed() throws {
+  @Test func namesAnUnnamedSpaceYAML() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
     let renamed = try #require(
       try SpaceRename(actions: actions, terminals: FakeTerminals()).rename(
         try ticketOnly(workspace), to: "PLT-1 fix the login"))
-    #expect(renamed.config.name == nil)
+    #expect(renamed.config.name == "PLT-1-fix-the-login")
   }
 
   @Test func refusesWhileAnAgentIsBusy() throws {
