@@ -60,7 +60,11 @@ export class Ask extends View {
                 .truncate()
                 .child(l.replace(/\s+$/, "") || " "),
             )
-          : [div().text_color(t.dim).child(this.lines ? "No output" : "…")],
+          : [
+              div()
+                .text_color(t.dim)
+                .child(this.lines ? "No output" : "…"),
+            ],
       );
   }
 
@@ -117,7 +121,12 @@ export class Ask extends View {
           )
           .child(div().text_size(11).text_color(t.dim).child("Esc")),
       )
-      .child(div().when(!this.terminal, (el) => el.flex_1().min_h(0)).text_color(t.muted).child(this.detail))
+      .child(
+        div()
+          .when(!this.terminal, (el) => el.flex_1().min_h(0))
+          .text_color(t.muted)
+          .child(this.detail),
+      )
       .when(Boolean(this.terminal), (el) => el.child(this.preview(t)))
       .child(
         h_flex()
