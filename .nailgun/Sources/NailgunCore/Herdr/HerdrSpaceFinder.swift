@@ -52,6 +52,24 @@ public enum HerdrSpaceFinder {
     return found.first { $0.herdr?.active == true } ?? found.first
   }
 
+  /// Returns the space of the agent in `terminal`, among `spaces`: the one its `jm.space` `label` names, else the one
+  /// whose Herdr space shows the terminal, else the one `which` finds holding its `cwd`, else nil.
+  public static func agentSpace(
+    terminal: String, label: String?, cwd: String?, spaces: [Space], layout: HerdrLayout?,
+    which: (String) -> [SpaceStore.Match]
+  ) -> Space? {
+    if let label, let labeled = spaces.first(where: { $0.path == label }) {
+      return labeled
+    }
+    let shown = spaces.first { space in
+      herdrSpace(of: space, in: layout)?.tabs.contains { $0.terminals.contains { $0.terminal == terminal } } == true
+    }
+    if let shown {
+      return shown
+    }
+    return cwd.flatMap { which($0).first?.space }
+  }
+
   /// Returns the space holding `path` in `store`, a `root:` of the home folder not counting (see `SpaceStore.which`).
   public static func find(_ path: String, store: SpaceStore, layout: HerdrLayout?) -> HerdrSpaceMatch? {
     return pick(store.which(path, homeRoot: false), layout: layout) { store.folders(of: $0, homeRoot: false) }
