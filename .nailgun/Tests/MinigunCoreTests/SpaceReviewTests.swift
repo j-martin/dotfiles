@@ -19,17 +19,17 @@ private struct ReviewRepo {
     try push(commit: "PLT-5 first")
   }
 
-  /// Adds a commit on the PR's head, from a scratch clone.
-  func push(commit message: String) throws {
+  /// Adds a commit on the head of the PR `number`, from a scratch clone.
+  func push(commit message: String, number: Int = 7) throws {
     let scratch = workspace.temp.path + "/scratch-" + UUID().uuidString
     try Shell.run("git", ["clone", "--quiet", remote, scratch])
-    if (try? Shell.run("git", ["-C", scratch, "fetch", "--quiet", "origin", "refs/pull/7/head"])) != nil {
+    if (try? Shell.run("git", ["-C", scratch, "fetch", "--quiet", "origin", "refs/pull/\(number)/head"])) != nil {
       try Shell.run("git", ["-C", scratch, "checkout", "--quiet", "FETCH_HEAD"])
     }
     try Shell.run(
       "git",
       ["-C", scratch, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", message])
-    try Shell.run("git", ["-C", scratch, "push", "--quiet", "origin", "HEAD:refs/pull/7/head"])
+    try Shell.run("git", ["-C", scratch, "push", "--quiet", "origin", "HEAD:refs/pull/\(number)/head"])
   }
 
   func info(state: String = "open", body: String = "") -> PullRequestInfo {
@@ -74,6 +74,24 @@ private struct ReviewRepo {
     #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.contains("Author: dev"))
+  }
+
+  @Test func checksOutTheOtherOpenPRsOfItsTicket() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    otherInfo.head = "feat/PLT-5/other"
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(space.config.prs.map(\.url) == [review.url, other])
+    #expect(space.config.repos.map(\.path) == ["api", "api-pr-8"])
+    #expect(SpaceGit.branch(at: space.path + "/api-pr-8") == "feat/PLT-5/other")
   }
 
   @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
