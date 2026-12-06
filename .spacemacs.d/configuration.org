@@ -202,12 +202,17 @@ From http://akrl.sdf.org/.
    #+end_src
 ** Smartparens
    #+begin_src emacs-lisp :results none
-     ;; A backtick inserts only itself: no closing one. Wrapping a region and skipping over a closing one still work.
-     (with-eval-after-load 'smartparens
-       (sp-pair "`" "`" :actions '(wrap autoskip navigate)))
+     (defun jm/sp-no-insert-before-text (orig id action &rest args)
+       "Keep smartparens from inserting the closing pair of ID when text follows point on the line.
+Wrapping, skipping and every other ACTION go through ORIG unchanged."
+       (if (and (eq action 'insert)
+                (not (looking-at-p "[[:space:]]*$")))
+           nil
+         (apply orig id action args)))
 
-     (with-eval-after-load 'smartparens-markdown
-       (sp-local-pair 'gfm-mode "`" "`" :actions '(wrap autoskip navigate)))
+     ;; Advising the internal predicate covers every pair, global and mode-local, whatever their own :unless.
+     (with-eval-after-load 'smartparens
+       (advice-add 'sp--do-action-p :around #'jm/sp-no-insert-before-text))
    #+end_src
 ** Company
    #+begin_src emacs-lisp :results none
