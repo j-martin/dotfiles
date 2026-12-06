@@ -40,3 +40,17 @@ import Testing
     #expect(SpaceGit.branch(at: temp.path) == "feat/x")
   }
 }
+
+@Suite struct BranchCaseClashTests {
+  @Test func clashesWithAFolderDifferingByCase() {
+    #expect(SpaceGit.caseClash("fix/plt-1/b", among: ["main", "fix/PLT-1/a"]) == "fix/PLT-1/a")
+  }
+
+  @Test func clashesWithANameDifferingByCase() {
+    #expect(SpaceGit.caseClash("feat/Login", among: ["feat/login"]) == "feat/login")
+  }
+
+  @Test func doesNotClashWithASiblingOrItself() {
+    #expect(SpaceGit.caseClash("fix/PLT-1/b", among: ["fix/PLT-1/a", "fix/PLT-1/b", "fix/plt-2/c"]) == nil)
+  }
+}

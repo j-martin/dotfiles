@@ -131,6 +131,17 @@ private struct ReviewRepo {
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == nil)
   }
 
+  @Test func detachesWhenTheBranchClashesByCaseWithALocalOne() throws {
+    let review = try ReviewRepo()
+    try Shell.run("git", ["-C", review.checkout.path, "branch", "feat/plt-5/other"])
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
+    #expect(!SpaceGit.hasBranch("feat/PLT-5/fix", in: review.checkout.path))
+  }
+
   @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
     let review = try ReviewRepo()
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])

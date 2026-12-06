@@ -48,6 +48,37 @@ public enum SpaceGit {
     return (try? git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], in: repo)) != nil
   }
 
+  /// Returns the local branch of `repo` that a new `branch` would clash with on a case-insensitive disk (macOS's): one
+  /// whose name, or a folder of it, differs from `branch`'s only by case, e.g. `fix/PLT-1/a` for `fix/plt-1/b`; nil
+  /// for none.
+  public static func caseClash(_ branch: String, in repo: String) -> String? {
+    let output = (try? git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], in: repo)) ?? ""
+    let branches = output.split(separator: "\n").map(String.init)
+    return caseClash(branch, among: branches)
+  }
+
+  /// Returns the branch of `branches` a new `branch` would clash with on a case-insensitive disk, see
+  /// `caseClash(_:in:)`.
+  static func caseClash(_ branch: String, among branches: [String]) -> String? {
+    let parts = branch.split(separator: "/").map(String.init)
+    return branches.first { existing in
+      let other = existing.split(separator: "/").map(String.init)
+      for (index, (mine, theirs)) in zip(parts, other).enumerated() {
+        guard mine.lowercased() == theirs.lowercased() else {
+          return false
+        }
+        let isName = index == parts.count - 1 || index == other.count - 1
+        if mine != theirs {
+          return true
+        }
+        if isName {
+          return false
+        }
+      }
+      return false
+    }
+  }
+
   /// Adds a worktree of `repo` at `path` on `branch`: the existing branch, else a new one from `base(of:)`.
   /// Returns whether `branch` is checked out in one of the worktrees of `repo`, its main checkout included.
   public static func isCheckedOut(_ branch: String, in repo: String) -> Bool {
