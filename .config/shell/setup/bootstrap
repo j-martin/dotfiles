@@ -141,7 +141,7 @@ _main() {
   fi
   __home submodule update --init
   __gitfile
-  __copy_reference "${HOME}/.gitconfig.ref" "${HOME}/.gitconfig"
+  __copy_reference "${HOME}/.config/git/gitconfig.ref" "${HOME}/.gitconfig"
   __copy_reference "${HOME}/.ssh.config" "${HOME}/.ssh/config"
 
   echo "[ok] Dotfiles installed"

@@ -82,7 +82,7 @@ s() {
 alias t=task
 alias touch='_touch_mkdir'
 alias ur='_utc_range'
-alias vimrc='vi $HOME/.vimrc'
+alias vimrc='vi $HOME/.config/vim/vimrc'
 alias zshrc='vi $HOME/.zshrc'
 alias xargsn='perl -p -e "s/\n/\0/;" | xargs -0'
 cb() { open "$(_chrome_parse_bookmarks | _fzf "$1" | cut -d '|' -f1)"; }

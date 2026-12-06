@@ -1,12 +1,12 @@
 set nocompatible
 filetype off
-set rtp+=~/.vim
+set rtp+=~/.config/vim
 filetype plugin indent on
 
 
 "Plugings
 "========
-call plug#begin('~/.vim/plugged')
+call plug#begin('~/.config/vim/plugged')
 
 Plug 'Lokaltog/vim-easymotion'
 Plug 'scrooloose/nerdtree'
@@ -49,7 +49,7 @@ au FileType scala setl ts=2 sts=2 sw=2
 au FileType gitcommit setlocal tw=72 spell "spell git commit messages
 au FileType md setl spell "spell git commit messages
 
-au bufwritepost .vimrc source $MYVIMRC
+au bufwritepost vimrc source $MYVIMRC
 nmap <leader>v :tabedit $MYVIMRC<CR>
 
 set noswapfile                  " Don't use swapfile

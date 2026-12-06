@@ -13,7 +13,6 @@
   user = j-martin
 [core]
   commentChar = ";"
-  excludesfile = ~/.gitignore.global
   attributesfile = ~/.gitattributes
 [diff]
   colorMoved = true

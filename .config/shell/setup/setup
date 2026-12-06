@@ -19,6 +19,7 @@ trap '(( BASH_SUBSHELL == 0 )) && [[ "${BASH_COMMAND}" != return* ]] && _error "
 _main() {
   _home_gnupg_permissions
   _home_git_filters
+  _home_gitconfig_include
   _macos_apps
   _macos_customizations
   _macos_default_apps
