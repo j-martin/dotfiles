@@ -870,6 +870,7 @@ public enum SpaceCLI {
     var kind: SpaceKind
     var ticket: String?
     var root: String
+    var start: String
     var config: SpaceConfig
 
     init(_ space: Space) {
@@ -879,6 +880,7 @@ public enum SpaceCLI {
       kind = space.kind
       ticket = space.ticket
       root = space.root
+      start = space.start
       config = space.config
     }
   }

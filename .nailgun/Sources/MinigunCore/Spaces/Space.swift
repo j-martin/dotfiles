@@ -40,6 +40,19 @@ public struct Space: Equatable, Sendable {
     return Paths.resolve(root, base: path)
   }
 
+  /// The folder its terminals start in: for a review space, the worktree of the PR it reviews (its first PR), else
+  /// its root.
+  public var start: String {
+    guard kind == .review, let url = config.prs.first?.url, let reference = SpaceReview.reference(url),
+      let repo = config.repos.first(where: {
+        $0.kind == .worktree && ($0.repo as NSString).lastPathComponent.lowercased() == reference.repo.lowercased()
+      })
+    else {
+      return root
+    }
+    return path + "/" + repo.path
+  }
+
   /// The space's first ticket: the one in its folder name, else its first task's.
   public var ticket: String? {
     return SpaceName.ticket(in: SpaceName.undated(folder)) ?? config.tasks.first?.key

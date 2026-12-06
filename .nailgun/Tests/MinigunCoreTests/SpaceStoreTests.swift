@@ -163,6 +163,20 @@ final class TemporaryFolder {
   }
 }
 
+@Suite struct SpaceStartTests {
+  @Test func startsATaskSpaceAtItsRoot() {
+    let space = Space(path: "/spaces/20261205-PLT-1-fix", config: SpaceConfig())
+    #expect(space.start == "/spaces/20261205-PLT-1-fix")
+  }
+
+  @Test func startsAReviewSpaceWithoutItsWorktreeAtItsRoot() {
+    var config = SpaceConfig()
+    config.prs = [SpacePullRequest(url: "https://github.com/org/api/pull/7", state: "open")]
+    let space = Space(path: "/spaces/20261205-review-api-7-fix", config: config)
+    #expect(space.start == space.path)
+  }
+}
+
 @Suite struct WorktreeNameTests {
   @Test func namesAfterTheRepoAndTheBranch() {
     let name = WorktreeName.folder(repo: "org/infra", branch: "feat/PLT-1/fix-it", orgPrefix: false, taken: [])

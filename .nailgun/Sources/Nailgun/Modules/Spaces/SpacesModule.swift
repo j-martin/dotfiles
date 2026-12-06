@@ -481,7 +481,8 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it.
+  /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it, in its `start`
+  /// folder (a review space's PR worktree).
   private func showInHerdr(_ path: String) {
     queue.async { [self] in
       let space = Self.store().load(path)
@@ -490,7 +491,7 @@ final class SpacesModule: Module {
         herdr.doCommand("space.select", flags: ["--id", id])
       } else {
         let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        _ = herdr.open(in: space, folder: path, argv: [shell, "-il"], layout: layout)
+        _ = herdr.open(in: space, folder: space.start, argv: [shell, "-il"], layout: layout)
       }
       DispatchQueue.main.async { [self] in activateHerdr() }
     }
