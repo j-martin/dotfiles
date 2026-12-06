@@ -4,10 +4,15 @@
 // tab's split tree in herdr-core's undocumented "herdr-app" doc (doc.get/doc.set
 // over `hc connect`), refusing any shape it doesn't know. Opens as a 1x1 popup
 // and closes itself once done: closing earlier cancels the pending write.
+// With props {auto: true} (an invisible floating block of jm-main) it stays alive and balances every
+// tab a pane was opened in or closed from, once Herdr has written the new split.
 
 import { View, div } from "gpui-kit";
-import { checking, closeOverlay, exec, focused, notify, props, spaces } from "herdr";
-import { balance, differs, findTab, localId } from "./balance.js";
+import { checking, closeOverlay, exec, focused, notify, panes, props, spaces } from "herdr";
+import { balance, changedTabs, differs, findTab, localId } from "./balance.js";
+
+/** How long after a pane opens or closes its tab is balanced, so Herdr has written the new split first. */
+const SETTLE_MS = 400;
 
 const DOC = "herdr-app";
 
@@ -56,6 +61,11 @@ async function balanceTab(tabId, machine) {
 
 export default class PaneBalance extends View {
   init() {
+    /** @type {Map<string, number> | null} */
+    this.counts = null;
+    if (props()?.auto) {
+      return;
+    }
     const done = () => {
       const overlay = props()?.overlay;
       if (overlay != null) closeOverlay(overlay);
@@ -68,7 +78,28 @@ export default class PaneBalance extends View {
       .finally(done);
   }
 
-  render() {
+  /**
+   * In auto mode, balances the tabs whose panes changed since the last render, a moment later.
+   * @param {any} cx
+   */
+  watch(cx) {
+    const { counts, changed } = changedTabs(this.counts, panes());
+    this.counts = counts;
+    if (checking() || !changed.length) {
+      return;
+    }
+    cx.timer.after(SETTLE_MS, () => {
+      for (const tab of changed) {
+        const machine = spaces().find((s) => s.tabs.some((t) => t.id === tab))?.machine ?? null;
+        balanceTab(tab, machine).catch((e) => console.log(`jm-pane-balance: ${e?.message ?? e}`));
+      }
+    });
+  }
+
+  render(cx) {
+    if (props()?.auto) {
+      this.watch(cx);
+    }
     return div();
   }
 }

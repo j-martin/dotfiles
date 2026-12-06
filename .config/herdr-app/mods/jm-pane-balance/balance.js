@@ -104,3 +104,22 @@ export function findTab(doc, tabId) {
   }
   throw new UnknownShape(`tab ${tabId} not found`);
 }
+
+/**
+ * The number of panes of each tab, and the tabs whose count changed since `before` (a pane opened or closed) that
+ * still have several panes to balance. Nothing changed on the first call, when `before` is null.
+ * @param {Map<string, number> | null} before
+ * @param {{ tab: string }[]} panes `panes()`
+ * @returns {{ counts: Map<string, number>, changed: string[] }}
+ */
+export const changedTabs = (before, panes) => {
+  const counts = new Map();
+  for (const p of panes) {
+    counts.set(p.tab, (counts.get(p.tab) ?? 0) + 1);
+  }
+  if (!before) {
+    return { counts, changed: [] };
+  }
+  const changed = [...counts].filter(([tab, n]) => n > 1 && before.has(tab) && before.get(tab) !== n).map(([t]) => t);
+  return { counts, changed };
+};

@@ -1,7 +1,7 @@
 // node --test mods/jm-pane-balance/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balance, differs, findTab, localId, UnknownShape } from "./balance.js";
+import { balance, changedTabs, differs, findTab, localId, UnknownShape } from "./balance.js";
 
 const pane = (id, weight) => ({
   type: "block",
@@ -61,4 +61,18 @@ test("finds remote tabs by their bare id", () => {
   const doc = { spaces: [{ tabs: [{ id: "t0" }] }, { tabs: [{ id: "t1", root: pane("a") }] }] };
   assert.equal(findTab(doc, "t1").root.id, "a");
   assert.throws(() => findTab(doc, "nope"), UnknownShape);
+});
+
+test("changedTabs: nothing on the first call", () => {
+  assert.deepEqual(changedTabs(null, [{ tab: "a" }, { tab: "a" }]).changed, []);
+});
+
+test("changedTabs: a tab gaining or losing a pane, while it keeps several", () => {
+  const before = new Map([["a", 2], ["b", 3], ["c", 2]]);
+  const now = [{ tab: "a" }, { tab: "a" }, { tab: "a" }, { tab: "b" }, { tab: "b" }, { tab: "c" }];
+  assert.deepEqual(changedTabs(before, now).changed, ["a", "b"]);
+});
+
+test("changedTabs: a new tab is left alone", () => {
+  assert.deepEqual(changedTabs(new Map(), [{ tab: "n" }, { tab: "n" }]).changed, []);
 });

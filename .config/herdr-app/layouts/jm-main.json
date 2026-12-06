@@ -445,5 +445,18 @@
   },
   "link_handlers": [
     "jm-open-file"
+  ],
+  "floating": [
+    {
+      "id": "auto-balance",
+      "content": {
+        "mod": "jm-pane-balance",
+        "props": {
+          "auto": true
+        }
+      },
+      "edge": "bottom",
+      "align": "end"
+    }
   ]
 }
