@@ -14,11 +14,8 @@ __AGENT_CLAUDE_ALLOWED_TOOLS=(
   'Bash(nailgun space which:*)'
   'Bash(nailgun space list:*)'
 )
-# Ollama models kept pulled by `_agent_local_models`, besides `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and
-# `$MEETINGS_REDACT_MODEL`.
-_AGENT_OLLAMA_MODELS=(
-  'qwen3-coder:30b'
-)
+# The Ollama models `_agent_local_models` keeps, one per line.
+__AGENT_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.txt"
 _AGENT_HOME_IGNORED_DIRS=(
   '.gnupg/'
 )
@@ -155,8 +152,8 @@ _agent_run() {
   shift
   local cmd=()
   if [[ "$tool" == 'local' ]]; then
-    _info "Starting OpenCode on Ollama with ${LOCAL_AGENT_MODEL:-qwen3-coder:30b}"
-    cmd=(ollama launch opencode --model "${LOCAL_AGENT_MODEL:-qwen3-coder:30b}" -- "$@")
+    _info "Starting OpenCode on Ollama with ${LOCAL_AGENT_MODEL:-qwen4:latest}"
+    cmd=(ollama launch opencode --model "${LOCAL_AGENT_MODEL:-qwen4:latest}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
@@ -576,22 +573,60 @@ __agent_sanitize_targets() {
   find "${dir}" -mindepth 1 '(' -false "${expression[@]}" ')' -print -prune
 }
 
-# Pulls the Ollama models of `_AGENT_OLLAMA_MODELS`, `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and `$MEETINGS_REDACT_MODEL`
-# that are missing. Skipped when Ollama is not running.
+# Prints the models of `__AGENT_OLLAMA_MODELS_FILE`, one per line, without its comments and blank lines.
+__agent_local_models_listed() {
+  sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "${__AGENT_OLLAMA_MODELS_FILE}" \
+    | awk 'NF && !seen[$0]++'
+}
+
+# Makes the Ollama models match `__AGENT_OLLAMA_MODELS_FILE`: pulls the missing ones, then removes the others once
+# confirmed, without asking with `--yes`. Warns about `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and `$MEETINGS_REDACT_MODEL`
+# when not listed. Skipped when Ollama is not running.
 _agent_local_models() {
-  local model
+  local yes=false
+  local listed model answer
+  local extra=()
+  if [[ "${1:-}" == '--yes' ]]; then
+    yes=true
+  fi
   if ! ollama list > /dev/null 2>&1; then
     _warn 'Ollama is not running, skipping its models'
     return 0
   fi
+  listed="$(__agent_local_models_listed)" || return 1
+  for model in "${LOCAL_MODEL:-}" "${LOCAL_AGENT_MODEL:-}" "${MEETINGS_REDACT_MODEL:-}"; do
+    if [[ -n "${model}" ]] && ! grep --quiet --line-regexp --fixed-strings "${model}" <<< "${listed}"; then
+      _warn "${model} is used but not listed in ${__AGENT_OLLAMA_MODELS_FILE}"
+    fi
+  done
   while IFS= read -r model; do
-    if ollama show "${model}" > /dev/null 2>&1; then
+    if [[ -z "${model}" ]] || ollama show "${model}" > /dev/null 2>&1; then
       continue
     fi
     _info "Pulling Ollama model ${model}"
-    ollama pull "${model}"
-  done < <(printf '%s\n' "${_AGENT_OLLAMA_MODELS[@]}" "${LOCAL_MODEL:-}" "${LOCAL_AGENT_MODEL:-}" \
-    "${MEETINGS_REDACT_MODEL:-}" | awk 'NF && !seen[$0]++')
+    ollama pull "${model}" || return 1
+  done <<< "${listed}"
+  while IFS= read -r model; do
+    if ! grep --quiet --line-regexp --fixed-strings "${model}" <<< "${listed}"; then
+      extra+=("${model}")
+    fi
+  done < <(ollama list | awk 'NR > 1 && NF { print $1 }')
+  if [[ ${#extra[@]} -eq 0 ]]; then
+    return 0
+  fi
+  _info "Ollama models not listed in ${__AGENT_OLLAMA_MODELS_FILE}:"
+  printf '  %s\n' "${extra[@]}"
+  if [[ "${yes}" != 'true' ]]; then
+    printf 'Remove them? [y/N] '
+    read -r answer
+    if [[ "${answer}" != 'y' ]] && [[ "${answer}" != 'Y' ]]; then
+      _info 'Kept them'
+      return 0
+    fi
+  fi
+  for model in "${extra[@]}"; do
+    ollama rm "${model}" || return 1
+  done
 }
 
 # Copies the Ollama models of an ssh host (`~/.ollama/models` of its user: the blobs and the manifests naming them)
@@ -708,8 +743,8 @@ _agent_claude_resume() {
 
 # Folder of the meeting notes and transcripts redacted by `_meetings_redact`.
 __MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
-# Ollama model of `_meetings_redact`: a mixture of experts, about as fast as `qwen3-coder:30b` but loops less.
-__MEETINGS_REDACT_MODEL="${MEETINGS_REDACT_MODEL:-${LOCAL_AGENT_MODEL:-qwen3-coder:30b}}"
+# Ollama model of `_meetings_redact`: `$MEETINGS_REDACT_MODEL`, else `$LOCAL_AGENT_MODEL`.
+__MEETINGS_REDACT_MODEL="${MEETINGS_REDACT_MODEL:-${LOCAL_AGENT_MODEL:-qwen4:latest}}"
 # Characters of a meeting file sent to the model at once, cut between lines.
 __MEETINGS_REDACT_CHUNK=3000
 __MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, one sentence per line, each prefixed with its

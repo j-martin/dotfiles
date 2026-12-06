@@ -1,0 +1,4 @@
+# Ollama models `_agent_local_models` (run by setup) keeps, as `ollama list` names them: it pulls the missing ones and
+# removes the others. `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and `$MEETINGS_REDACT_MODEL` must be listed.
+glm-ocr:latest
+qwen4:latest
