@@ -22,14 +22,29 @@ public enum GitRepository {
     return ref.hasPrefix(prefix) ? String(ref.dropFirst(prefix.count)) : ""
   }
 
-  /// Returns the branch checked out in the repository holding `path`, empty outside one or when detached.
-  public static func branch(of path: String, exists: (String) -> Bool, read: (String) -> String?) -> String {
+  /// What a repository storing its refs in a reftable (`extensions.refStorage = reftable`) keeps in its `HEAD` file.
+  static let reftableHead = "ref: refs/heads/.invalid"
+
+  /// Returns the branch checked out in the repository holding `path`, empty outside one or when detached; asks
+  /// `reftable` with the repository's root when its `HEAD` file does not tell, its refs being in a reftable.
+  public static func branch(
+    of path: String, exists: (String) -> Bool, read: (String) -> String?, reftable: (String) -> String = { _ in "" }
+  ) -> String {
     guard let root = root(of: path, exists: exists),
       let head = read(gitDirectory(root: root, read: read) + "/HEAD")
     else {
       return ""
     }
+    guard head.trimmingCharacters(in: .whitespacesAndNewlines) != reftableHead else {
+      return reftable(root)
+    }
     return branch(head: head)
+  }
+
+  /// Returns the branch checked out in the repository at `root` from `git branch --show-current`, empty when it fails.
+  public static func currentBranch(root: String) -> String {
+    let output = try? Shell.run("git", ["-C", root, "branch", "--show-current"])
+    return output.map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
   }
 
   /// Returns the closest folder holding `path`, or `path` itself, that has a `.git` entry, nil outside a repository.
