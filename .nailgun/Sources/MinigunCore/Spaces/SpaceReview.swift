@@ -210,6 +210,12 @@ public struct SpaceReview {
       return .detached
     }
     guard SpaceGit.hasBranch(head, in: checkout) else {
+      if let clash = SpaceGit.caseClash(head, in: checkout) {
+        actions.report(
+          "\(reference.name)#\(reference.number): its branch \(head) clashes with the branch \(clash) on this "
+            + "case-insensitive disk, so it is checked out without its branch")
+        return .detached
+      }
       return .newBranch
     }
     let worktrees = (try? SpaceGit.git(["worktree", "list", "--porcelain"], in: checkout)) ?? ""
