@@ -78,6 +78,18 @@ import Testing
     #expect(terminals.herdrNames == ["sp1": "PLT-1-fix-the-login"])
   }
 
+  @Test func renamesTheNameAndHerdrSpaceToItsFolderName() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.store.rename(try ticketOnly(workspace), to: "review api#1")
+    let terminals = FakeTerminals()
+    terminals.herdr = "sp1"
+    let renamed = try #require(try SpaceRename(actions: actions, terminals: terminals).rename(space, to: "PLT-1"))
+    #expect(renamed.path == space.path)
+    #expect(renamed.config.name == "PLT-1")
+    #expect(terminals.herdrNames == ["sp1": "PLT-1"])
+  }
+
   @Test func refusesWhileAnAgentIsBusy() throws {
     let workspace = try Workspace()
     let space = try ticketOnly(workspace)

@@ -30,8 +30,9 @@ public struct SpaceRename {
     return name == ticket ? nil : name
   }
 
-  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`), keeping its date. Returns the renamed space,
-  /// nil when aborted because an agent is busy in it.
+  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`), keeping its date; its folder's name typed
+  /// again still renames its `name` and Herdr space. Returns the renamed space, nil when aborted because an agent is
+  /// busy in it.
   public func rename(_ space: Space, to typed: String) throws -> Space? {
     guard let date = SpaceName.date(of: space.folder) else {
       throw SpaceStore.Failure(description: "\(space.folder) is undated: it keeps its name")
@@ -42,7 +43,10 @@ public struct SpaceRename {
     }
     let target = actions.store.root + "/" + date + "-" + name
     guard target != space.path else {
-      return space
+      let herdr = terminals.herdrSpace(of: space)
+      let renamed = space.config.name == name ? space : try actions.store.rename(space, to: name)
+      renameHerdrSpace(herdr, to: renamed.displayName)
+      return renamed
     }
     guard !FileManager.default.fileExists(atPath: target) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(target)) already exists")
@@ -71,14 +75,19 @@ public struct SpaceRename {
     for terminal in inside {
       move.follow(terminal, from: space, to: renamed, moved: [(space.path, target)])
     }
-    if let herdr {
-      do {
-        try terminals.renameHerdrSpace(herdr, to: renamed.displayName)
-      } catch {
-        actions.report("Rename its Herdr space to \(renamed.displayName): \(error)")
-      }
-    }
+    renameHerdrSpace(herdr, to: renamed.displayName)
     actions.report("Renamed \(space.folder) to \(renamed.folder)")
     return renamed
+  }
+
+  private func renameHerdrSpace(_ id: String?, to name: String) {
+    guard let id else {
+      return
+    }
+    do {
+      try terminals.renameHerdrSpace(id, to: name)
+    } catch {
+      actions.report("Rename its Herdr space to \(name): \(error)")
+    }
   }
 }
