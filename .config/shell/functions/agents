@@ -14,8 +14,8 @@ __AGENT_CLAUDE_ALLOWED_TOOLS=(
   'Bash(nailgun space which:*)'
   'Bash(nailgun space list:*)'
 )
-# The Ollama models `_agent_local_models` keeps, one per line.
-__AGENT_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.txt"
+# The Ollama models `_agent_local_models` keeps, under `models`, and the model of each task, under `tasks`.
+__AGENT_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.yaml"
 _AGENT_HOME_IGNORED_DIRS=(
   '.gnupg/'
 )
@@ -152,8 +152,10 @@ _agent_run() {
   shift
   local cmd=()
   if [[ "$tool" == 'local' ]]; then
-    _info "Starting OpenCode on Ollama with ${LOCAL_AGENT_MODEL:-qwen4:latest}"
-    cmd=(ollama launch opencode --model "${LOCAL_AGENT_MODEL:-qwen4:latest}" -- "$@")
+    local model
+    model="$(_agent_model agent)" || return 1
+    _info "Starting OpenCode on Ollama with ${model}"
+    cmd=(ollama launch opencode --model "${model}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
@@ -342,7 +344,7 @@ _agent_tool() {
 # Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
 # prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
 # folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude` or `copilot`) when
-# set, else prompts for it: Local (OpenCode on Ollama with `$LOCAL_AGENT_MODEL`), Claude or Copilot; the folder is
+# set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude or Copilot; the folder is
 # pre-trusted for Claude. Then offers to show the space's `NOTES.md` (a `note.md` in a folder), which `mdlive` shows live
 # and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to the agent; with
 # `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
@@ -573,15 +575,26 @@ __agent_sanitize_targets() {
   find "${dir}" -mindepth 1 '(' -false "${expression[@]}" ')' -print -prune
 }
 
-# Prints the models of `__AGENT_OLLAMA_MODELS_FILE`, one per line, without its comments and blank lines.
-__agent_local_models_listed() {
-  sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "${__AGENT_OLLAMA_MODELS_FILE}" \
-    | awk 'NF && !seen[$0]++'
+# Prints the Ollama model the task runs, from `tasks` in `__AGENT_OLLAMA_MODELS_FILE`, e.g. `_agent_model agent`.
+_agent_model() {
+  local task="$1"
+  local model
+  model="$(T_NAME="${task}" yq '.tasks[strenv(T_NAME)] // ""' "${__AGENT_OLLAMA_MODELS_FILE}")" || return 1
+  if [[ -z "${model}" ]]; then
+    _error "No model for the task ${task} in ${__AGENT_OLLAMA_MODELS_FILE}"
+    return 1
+  fi
+  printf '%s\n' "${model}"
 }
 
-# Makes the Ollama models match `__AGENT_OLLAMA_MODELS_FILE`: pulls the missing ones, then removes the others once
-# confirmed, without asking with `--yes`. Warns about `$LOCAL_MODEL`, `$LOCAL_AGENT_MODEL` and `$MEETINGS_REDACT_MODEL`
-# when not listed. Skipped when Ollama is not running.
+# Prints the models of `models` in `__AGENT_OLLAMA_MODELS_FILE`, one per line.
+__agent_local_models_listed() {
+  yq '.models[]' "${__AGENT_OLLAMA_MODELS_FILE}" | awk 'NF && !seen[$0]++'
+}
+
+# Makes the Ollama models match `models` in `__AGENT_OLLAMA_MODELS_FILE`: pulls the missing ones, then removes the
+# others once confirmed, without asking with `--yes`. Warns about the models of `tasks` not in `models`. Skipped when
+# Ollama is not running.
 _agent_local_models() {
   local yes=false
   local listed model answer
@@ -594,11 +607,11 @@ _agent_local_models() {
     return 0
   fi
   listed="$(__agent_local_models_listed)" || return 1
-  for model in "${LOCAL_MODEL:-}" "${LOCAL_AGENT_MODEL:-}" "${MEETINGS_REDACT_MODEL:-}"; do
+  while IFS= read -r model; do
     if [[ -n "${model}" ]] && ! grep --quiet --line-regexp --fixed-strings "${model}" <<< "${listed}"; then
-      _warn "${model} is used but not listed in ${__AGENT_OLLAMA_MODELS_FILE}"
+      _warn "${model} is the model of a task but not in the models of ${__AGENT_OLLAMA_MODELS_FILE}"
     fi
-  done
+  done < <(yq '.tasks[]' "${__AGENT_OLLAMA_MODELS_FILE}")
   while IFS= read -r model; do
     if [[ -z "${model}" ]] || ollama show "${model}" > /dev/null 2>&1; then
       continue
@@ -743,8 +756,6 @@ _agent_claude_resume() {
 
 # Folder of the meeting notes and transcripts redacted by `_meetings_redact`.
 __MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
-# Ollama model of `_meetings_redact`: `$MEETINGS_REDACT_MODEL`, else `$LOCAL_AGENT_MODEL`.
-__MEETINGS_REDACT_MODEL="${MEETINGS_REDACT_MODEL:-${LOCAL_AGENT_MODEL:-qwen4:latest}}"
 # Characters of a meeting file sent to the model at once, cut between lines.
 __MEETINGS_REDACT_CHUNK=3000
 __MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, one sentence per line, each prefixed with its
@@ -774,9 +785,9 @@ __MEETINGS_REDACT_SENTENCES='
 '
 
 # Replaces the sentences of the meeting notes and transcripts disclosing something personal, found by the Ollama model
-# `__MEETINGS_REDACT_MODEL`, with `[REDACTED]`, in the given files or every `.md` file of `__MEETINGS_DIR`, newest
-# first, showing each diff. A redacted file gets `redacted: <date> <model>` in its frontmatter and is skipped next
-# time, unless `--force`. `--dry-run` only shows the diffs.
+# of the `meetings-redact` task (`_agent_model`), with `[REDACTED]`, in the given files or every `.md` file of
+# `__MEETINGS_DIR`, newest first, showing each diff. A redacted file gets `redacted: <date> <model>` in its frontmatter
+# and is skipped next time, unless `--force`. `--dry-run` only shows the diffs.
 _meetings_redact() {
   local dry_run='' force='' file
   local files=()
@@ -830,7 +841,8 @@ __meetings_redact_chunks() {
 # Redacts the meeting file, see `_meetings_redact`, showing the diff; with `dry_run`, only shows it.
 __meetings_redact_file() {
   local file="$1" dry_run="$2"
-  local model="${__MEETINGS_REDACT_MODEL}" work chunk count
+  local model work chunk count
+  model="$(_agent_model meetings-redact)" || return 1
   work="$(mktemp -d)"
   _info "Checking $(basename "${file}") with ${model}..."
   while IFS= read -r -d '' chunk; do
