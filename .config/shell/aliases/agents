@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
 alias a=_agent
+# Legacy, kept for finger memory: the home todo aliases are `ht*`.
 alias da=_agent_home
 alias ha=_agent
 alias agent-sanitize=_agent_sanitize
