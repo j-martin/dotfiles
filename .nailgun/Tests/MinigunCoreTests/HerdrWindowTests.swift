@@ -1,0 +1,38 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct HerdrWindowTests {
+  let space = Space(path: "/spaces/20261205-PLT-1-fix", config: SpaceConfig())
+
+  private func herdr(
+    _ id: String, name: String = "", folder: String? = nil, machine: String? = nil, _ terminals: String...
+  )
+    -> HerdrWindow.HerdrSpace
+  {
+    let tab = HerdrWindow.Tab(
+      id: id + "-tab", name: "", terminals: terminals.map { HerdrWindow.Terminal(terminal: $0) })
+    return HerdrWindow.HerdrSpace(id: id, name: name, folder: folder, machine: machine, tabs: [tab])
+  }
+
+  @Test func findsTheSpaceHoldingALabeledTerminal() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", "t1"), herdr("b", folder: "/elsewhere", "t2")])
+    #expect(window.space(of: space, labeled: ["t2"])?.id == "b")
+  }
+
+  @Test func findsTheSpaceMadeInAFolderUnderIt() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix"), herdr("b", folder: space.path + "/api")])
+    #expect(window.space(of: space, labeled: [])?.id == "b")
+  }
+
+  @Test func findsTheSpaceNamedAfterIt() {
+    let window = HerdrWindow(spaces: [herdr("a", folder: "/old"), herdr("b", name: "PLT-1-fix", folder: "/old")])
+    #expect(window.space(of: space, labeled: [])?.id == "b")
+  }
+
+  @Test func skipsTheSpacesOfOtherMachines() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path, machine: "jmbp")])
+    #expect(window.space(of: space, labeled: []) == nil)
+  }
+}

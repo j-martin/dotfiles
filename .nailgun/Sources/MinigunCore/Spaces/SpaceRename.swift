@@ -1,8 +1,8 @@
 import Foundation
 
 /// `space rename`: renames a space's folder, keeping its date, with its worktrees repaired, its Claude Code sessions
-/// re-keyed, its `space.yaml` `name` set and its terminals labeled with and moved to the new folder;
-/// offered by sync for a space named only after its ticket once the ticket's title is known.
+/// re-keyed, its `space.yaml` `name` and Herdr space renamed and its terminals labeled with and moved to the new
+/// folder; offered by sync for a space named only after its ticket once the ticket's title is known.
 public struct SpaceRename {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -52,6 +52,7 @@ public struct SpaceRename {
       actions.report("Not renaming: \(busy.label(in: space)); wait for it, or stop it")
       return nil
     }
+    let herdr = terminals.herdrSpace(of: space)
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
     for repo in space.config.repos where repo.kind == .worktree {
       let folder = target + "/" + repo.path
@@ -69,6 +70,13 @@ public struct SpaceRename {
       moved, store: actions.store)
     for terminal in inside {
       move.follow(terminal, from: space, to: renamed, moved: [(space.path, target)])
+    }
+    if let herdr {
+      do {
+        try terminals.renameHerdrSpace(herdr, to: renamed.displayName)
+      } catch {
+        actions.report("Rename its Herdr space to \(renamed.displayName): \(error)")
+      }
     }
     actions.report("Renamed \(space.folder) to \(renamed.folder)")
     return renamed
