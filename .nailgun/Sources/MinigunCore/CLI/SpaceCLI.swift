@@ -12,7 +12,7 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
-               [--type <type>] [--no-repos]
+               [--type <type>] [--no-repos] [--pick-child]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
@@ -35,7 +35,9 @@ public enum SpaceCLI {
                                                  wrapper uses)
         pr checkout <url> [--space <space>]      Check a GitHub PR out as a worktree of the space, on its head
                                                  branch, and add it to its prs
-        task add <ticket>... [--space <space>]   Add tickets to the space's tasks
+        task add <ticket>... [--space <space>] [--pick-child]
+                                                 Add tickets to the space's tasks; --pick-child (also for create)
+                                                 asks for the epic itself or one of its open issues
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
         branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
@@ -263,6 +265,9 @@ public enum SpaceCLI {
       typed = try prompter.text("Space name or ticket", initial: "")
     }
     let actions = trackedActions(settings: settings, prompter: prompter)
+    if arguments.flag("pick-child"), let ticket = arguments.positionals.first, arguments.positionals.count == 1 {
+      typed = try actions.pickEpicOrChild(ticket)
+    }
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
@@ -449,8 +454,12 @@ public enum SpaceCLI {
       throw SpaceStore.Failure(description: "usage: task add <ticket>... [--space <space>]")
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let keys = Array(arguments.positionals.dropFirst())
-    try SpaceActions(settings: settings, prompter: prompter, report: printError).record(tasks: keys, in: space)
+    let actions = trackedActions(settings: settings, prompter: prompter)
+    var keys = Array(arguments.positionals.dropFirst())
+    if arguments.flag("pick-child") {
+      keys = try keys.map { try actions.pickEpicOrChild($0) }
+    }
+    try actions.record(tasks: keys, in: space)
     printError("Added \(keys.joined(separator: ", ")) to \(space.folder)")
     print(space.path)
     return 0

@@ -257,6 +257,26 @@ struct FakePullRequests: PullRequestSource {
     #expect(space.config.repos.map(\.branch) == ["feat/PLT-3/add-the-logout"])
     #expect(space.config.tasks.map(\.key) == ["PLT-1", "PLT-3"])
   }
+
+  @Test func picksTheEpicOrOneOfItsOpenIssues() throws {
+    let workspace = try Workspace()
+    let tracker = EpicTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Login", stage: .inProgress, type: "Epic")]
+    tracker.kids = [
+      TrackerTask(key: "PLT-2", title: "Done one", stage: .done), TrackerTask(key: "PLT-3", title: "Add the logout"),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1], [0]]
+    let actions = actions(workspace, tracker, prompter)
+    #expect(try actions.pickEpicOrChild("PLT-1") == "PLT-3")
+    #expect(try actions.pickEpicOrChild("PLT-1") == "PLT-1")
+  }
+
+  @Test func keepsATicketThatIsNoEpic() throws {
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-4": TrackerTask(key: "PLT-4", title: "Fix", stage: .toDo)]
+    #expect(try actions(try Workspace(), tracker, ScriptedPrompter()).pickEpicOrChild("PLT-4") == "PLT-4")
+  }
 }
 
 /// A tracker whose epics have `kids`.
