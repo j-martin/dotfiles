@@ -99,33 +99,17 @@ export const idleShells = (all, panes) =>
 export const IDLE_HOURS = [0, 1, 2, 3, 5, 8, 13, 21];
 
 /**
- * A `sh -c` script printing, for each process id given, `<pid> <now> <access> <modification>` of its terminal device
- * in seconds: a key typed reads it, an output writes it. macOS `stat -f`, else GNU `stat -c`; processes without a
- * terminal are left out.
+ * The seconds a shell has been idle, from its terminal as `hc get --json` gives it: since its last command started or
+ * ended (the `jm.active` label its shell sets, in seconds, see `functions/herdr`), else since the terminal started;
+ * null when neither is known.
+ * @param {{ labels?: Record<string, string>, created_ms?: number }} terminal
+ * @param {number} nowMs
+ * @returns {number | null}
  */
-export const IDLE_SCRIPT = `now=$(date +%s)
-for p in "$@"; do
-  t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
-  case "$t" in ""|"?"|"??") continue ;; esac
-  s=$(stat -f '%a %m' "/dev/$t" 2>/dev/null || stat -c '%X %Y' "/dev/$t" 2>/dev/null) || continue
-  echo "$p $now $s"
-done`;
-
-/**
- * The seconds each process's terminal has been idle, no key typed nor output, from the output of `IDLE_SCRIPT`.
- * @param {string} stdout
- * @returns {Map<string, number>} by process id
- */
-export const parseIdle = (stdout) => {
-  const idle = new Map();
-  for (const line of stdout.split("\n")) {
-    const [pid, now, access, modification] = line.trim().split(/\s+/);
-    const times = [now, access, modification].map(Number);
-    if (pid && times.every(Number.isFinite)) {
-      idle.set(pid, Math.max(0, times[0] - Math.max(times[1], times[2])));
-    }
-  }
-  return idle;
+export const idleSeconds = (terminal, nowMs) => {
+  const active = Number(terminal?.labels?.["jm.active"] || NaN);
+  const since = Number.isFinite(active) ? active * 1000 : terminal?.created_ms;
+  return typeof since === "number" && since > 0 ? Math.max(0, Math.floor((nowMs - since) / 1000)) : null;
 };
 
 /**

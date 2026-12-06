@@ -7,7 +7,7 @@ import {
   freshId,
   idleShells,
   localId,
-  parseIdle,
+  idleSeconds,
   shellsIdleFor,
   offersNewTab,
   spaceChoices,
@@ -132,15 +132,12 @@ test("IDLE_HOURS: any, then Fibonacci hours under a day", () => {
   assert.deepEqual(IDLE_HOURS, [0, 1, 2, 3, 5, 8, 13, 21]);
 });
 
-test("parseIdle: seconds since the last key or output, by process", () => {
-  const idle = parseIdle("10 1000 400 900\n11 1000 990 100\nbad line\n");
-  assert.deepEqual(
-    [...idle],
-    [
-      ["10", 100],
-      ["11", 10],
-    ],
-  );
+test("idleSeconds: since the shell's last command, else since its terminal started", () => {
+  const now = 10_000_000;
+  assert.equal(idleSeconds({ labels: { "jm.active": "4000" }, created_ms: 1_000 }, now), 6000);
+  assert.equal(idleSeconds({ labels: {}, created_ms: 4_000_000 }, now), 6000);
+  assert.equal(idleSeconds({ labels: { "jm.active": "" }, created_ms: 4_000_000 }, now), 6000);
+  assert.equal(idleSeconds({}, now), null);
 });
 
 test("shellsIdleFor: the shells idle long enough, unknown ones only for any", () => {
