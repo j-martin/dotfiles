@@ -74,18 +74,6 @@ public struct SpaceOrphans: Equatable, Sendable {
     return SpaceOrphans(herdrSpaces: herdrSpaces.map(\.id), terminals: finished.map(\.address))
   }
 
-  /// Returns the worktrees `git worktree list --porcelain` lists in `listing` that were in a space folder of `root`
-  /// that is gone.
-  public static func worktrees(in listing: String, root: String, exists: (String) -> Bool) -> [String] {
-    return listing.components(separatedBy: "\n\n").compactMap { block in
-      let lines = block.split(separator: "\n").map(String.init)
-      guard let first = lines.first, first.hasPrefix("worktree ") else {
-        return nil
-      }
-      let path = String(first.dropFirst("worktree ".count))
-      return isGone(path, root: root, exists: exists) ? path : nil
-    }
-  }
 }
 
 /// Removes the orphans of deleted spaces through `hc`, `herdr-app` and `git`, reporting each.
@@ -117,6 +105,7 @@ public struct SpaceOrphanRemoval {
   public func remove(spaces: [Space]) {
     let exists = { (path: String) in FileManager.default.fileExists(atPath: path) }
     removeWorktrees(exists: exists)
+    report("Looking for the Herdr spaces and terminals of gone spaces…")
     guard Shell.which("hc") != nil,
       let data = try? Shell.run("hc", ["ls", "--all", "--json"]),
       let listing = try? JSONDecoder().decode(Listing.self, from: data)
@@ -138,23 +127,46 @@ public struct SpaceOrphanRemoval {
         report("Closed the Herdr space \(name), its space is gone")
       }
     }
-    var removed = 0
-    for address in orphans.terminals where (try? Shell.run("hc", ["rm", address])) != nil {
-      removed += 1
+    let removed = Concurrent.Locked(0)
+    let addresses = orphans.terminals
+    Concurrent.perform(addresses.count) { index in
+      if (try? Shell.run("hc", ["rm", addresses[index]])) != nil {
+        removed.withLock { $0 += 1 }
+      }
     }
-    if removed > 0 {
-      report("Removed \(removed) finished terminals of gone spaces")
+    if removed.withLock({ $0 }) > 0 {
+      report("Removed \(removed.withLock { $0 }) finished terminals of gone spaces")
+    }
+  }
+
+  /// Returns the worktrees registered in the repo at `path`, read from `.git/worktrees/*/gitdir` rather than by
+  /// running `git` in each clone.
+  static func registeredWorktrees(of path: String) -> [String] {
+    let folder = path + "/.git/worktrees"
+    return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { name in
+      guard let gitdir = try? String(contentsOfFile: folder + "/" + name + "/gitdir", encoding: .utf8) else {
+        return nil
+      }
+      let file = gitdir.trimmingCharacters(in: .whitespacesAndNewlines)
+      return file.hasSuffix("/.git") ? String(file.dropLast("/.git".count)) : nil
     }
   }
 
   private func removeWorktrees(exists: (String) -> Bool) {
-    for repo in LocalRepos.list(checkouts: checkouts) {
-      let listing = (try? SpaceGit.git(["worktree", "list", "--porcelain"], in: repo.path)) ?? ""
-      for path in SpaceOrphans.worktrees(in: listing, root: root, exists: exists) {
-        if (try? SpaceGit.git(["worktree", "remove", "--force", path], in: repo.path)) != nil {
-          report("Unregistered the worktree \(Paths.abbreviate(path)) of \(repo.name), its space is gone")
+    let repos = LocalRepos.list(checkouts: checkouts)
+    report("Looking for the worktrees of gone spaces in \(repos.count) clones…")
+    let gone = repos.map { repo in
+      Self.registeredWorktrees(of: repo.path).filter { SpaceOrphans.isGone($0, root: root, exists: exists) }
+    }
+    let removal = Concurrent.Shared(self)
+    Concurrent.perform(repos.count) { index in
+      for path in gone[index] {
+        if (try? SpaceGit.git(["worktree", "remove", "--force", path], in: repos[index].path)) != nil {
+          removal.value.report(
+            "Unregistered the worktree \(Paths.abbreviate(path)) of \(repos[index].name), its space is gone")
         }
       }
     }
   }
+
 }

@@ -68,21 +68,13 @@ import Testing
     #expect(orphans.herdrSpaces.isEmpty)
   }
 
-  @Test func findsTheWorktreesOfGoneSpaces() {
-    let listing = """
-      worktree /src/infra
-      HEAD 1
-      branch refs/heads/main
-
-      worktree /spaces/20261205-gone/infra
-      HEAD 2
-      detached
-      prunable gitdir file points to non-existent location
-
-      worktree /spaces/20261205-kept/infra
-      HEAD 3
-      branch refs/heads/x
-      """
-    #expect(SpaceOrphans.worktrees(in: listing, root: root, exists: exists) == ["/spaces/20261205-gone/infra"])
+  @Test func readsTheRegisteredWorktreesOfAClone() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let worktree = workspace.temp.path + "/wt"
+    try Shell.run("git", ["-C", repo.path, "worktree", "add", "--quiet", worktree, "-b", "b"])
+    let registered = SpaceOrphanRemoval.registeredWorktrees(of: repo.path)
+    #expect(registered.map { ($0 as NSString).lastPathComponent } == ["wt"])
   }
+
 }
