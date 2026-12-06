@@ -71,7 +71,7 @@ __ssh_reverse_authorize() {
     return 1
   fi
   if [[ -z "${keys}" ]]; then
-    _error "${host} has no ~/.ssh/id_*.pub: create one there with ssh-keygen -t ed25519"
+    _error "${host} has no ~/.ssh/id_*.pub: create one there with ssh-keygen -t ecdsa -b 521"
     return 1
   fi
   if [[ ! -d "$HOME/.ssh" ]]; then
