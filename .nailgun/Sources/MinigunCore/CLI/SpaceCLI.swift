@@ -102,6 +102,9 @@ public enum SpaceCLI {
         open <space> <folder> [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
                                                  Herdr space of the space ($__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
+        scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
+                                                 first words, and start an agent on the prompt in a tab of its Herdr
+                                                 space with the shell's atmp (what the clipboard picker's ⌘S uses)
         version                                  Print the version
         help                                     Show this help
 
@@ -213,6 +216,8 @@ public enum SpaceCLI {
         return try printTarget(parsed, settings: settings, prompter: prompter)
       case "open":
         return try openInHerdr(parsed, settings: settings)
+      case "scratch":
+        return try scratch(parsed, settings: settings, prompter: prompter)
       case "version", "--version":
         print(version)
         return 0

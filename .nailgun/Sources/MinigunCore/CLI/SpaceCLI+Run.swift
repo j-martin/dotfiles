@@ -77,6 +77,29 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Runs `space scratch [--] <prompt...>`: asks the title of a new scratch space, prefilled with the prompt's first
+  /// words (`SpaceScratch.title`), creates `scratch <title>` without repos, the time naming it when the title is
+  /// empty, then opens a tab of its Herdr space starting an agent on the prompt (`SpaceScratch.program`), and prints its
+  /// folder. What the clipboard picker's scratch agent runs.
+  static func scratch(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let prompt = arguments.positionals.joined(separator: " ")
+    guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw SpaceStore.Failure(description: "space scratch needs a prompt")
+    }
+    var title = try prompter.text("Scratch space title", initial: SpaceScratch.title(prompt: prompt))
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    if title.isEmpty {
+      let formatter = DateFormatter()
+      formatter.dateFormat = "HHmm"
+      title = formatter.string(from: Date())
+    }
+    let space = try trackedActions(settings: settings, prompter: prompter).create(typed: "scratch " + title, repos: [])
+    _ = try LiveHerdr().open(
+      space, folder: space.path, argv: SpaceScratch.program(prompt: prompt), tabName: nil, window: nil)
+    print(space.path)
+    return 0
+  }
+
   /// Returns the space to run in a folder and the folder through it: `$__SPACE_PATH` when set, else the one space
   /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repo is added to as a symlink.
   static func spaceTarget(of folder: String, settings: SpacesSettings, prompter: Prompter) throws -> (Space, String) {

@@ -344,12 +344,17 @@ _agent_tool() {
 # Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
 # prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
 # folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude` or `copilot`) when
-# set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude or Copilot; the folder is
-# pre-trusted for Claude. Then offers to show the space's `NOTES.md` (a `note.md` in a folder), which `mdlive` shows live
-# and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to the agent; with
-# `--edit` first, the prompt that follows is edited in zsh before starting the agent, e.g. by nailgun's clipboard ⌘N.
+# set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude or Copilot;
+# the folder is pre-trusted for Claude. Then offers to show the space's `NOTES.md` (a `note.md` in a folder), which
+# `mdlive` shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to
+# the agent; with `--edit` first, the prompt that follows is edited in zsh before starting the agent; with `--here`
+# before it, the current folder is the space, already made, e.g. by `space scratch` for nailgun's clipboard ⌘S.
 _agent_scratch() {
-  local tool dir file note edit=''
+  local tool dir file note edit='' here=''
+  if [[ "${1:-}" == '--here' ]]; then
+    here=1
+    shift
+  fi
   if [[ "${1:-}" == '--edit' ]]; then
     edit=1
     shift
@@ -364,7 +369,10 @@ _agent_scratch() {
     __agent_edit_prompt "$1" || return 1
     set -- "${REPLY}" "${@:2}"
   fi
-  if _space_available; then
+  if [[ -n "${here}" ]]; then
+    dir="${PWD}"
+    file="${dir}/NOTES.md"
+  elif _space_available; then
     __agent_scratch_title "${1:-}" || return 1
     dir="$(_space create "scratch ${REPLY}" --no-repos)" || return 1
     file="${dir}/NOTES.md"

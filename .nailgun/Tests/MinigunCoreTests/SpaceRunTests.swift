@@ -86,3 +86,23 @@ import Testing
     #expect(window.spaces[0].shows("t4"))
   }
 }
+
+@Suite struct SpaceScratchTests {
+  @Test func titleIsTheFirstSixWordsOfThePrompt() {
+    #expect(
+      SpaceScratch.title(prompt: "fix the flaky login test in the web app please") == "fix the flaky login test in")
+  }
+
+  @Test func titleOfAPromptWithoutWordsIsEmpty() {
+    #expect(SpaceScratch.title(prompt: "  \n ") == "")
+  }
+
+  @Test func programStartsTheAgentHereOnTheEditedPromptThenStaysInZsh() {
+    #expect(
+      SpaceScratch.program(prompt: "it's a test")
+        == [
+          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c",
+          #"atmp --here --edit "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", "it's a test",
+        ])
+  }
+}
