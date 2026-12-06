@@ -46,8 +46,6 @@ alias cf='cd "$(dirname "$(fzf)")"'
 alias tmp='cd "$(mktemp -d -t "jm-$(gdate -u +"%Y-%m-%dT%H-%M-%SZ")")"'
 
 # Search
-agl() { ag --color --after=4 --path-to-ignore ~/.agignore "$@" | less -SRi; }
-ags() { ag --color --after=4 --smart-case --path-to-ignore ~/.agignore "$@" | less -SRi; }
 alias uu=_rg_less
 alias uc=_rg_cased
 agm() { ag --color --after=20 --literal "<<<<<<<" | less -SRi; } #Forgotten merge conflicts
