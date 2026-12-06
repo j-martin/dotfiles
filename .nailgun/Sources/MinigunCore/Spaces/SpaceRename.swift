@@ -1,0 +1,75 @@
+import Foundation
+
+/// `space rename`: renames a space's folder, keeping its date, with its worktrees repaired, its Claude Code sessions
+/// re-keyed and its terminals labeled with and moved to the new folder; offered by sync for a space named only after
+/// its ticket once the ticket's title is known.
+public struct SpaceRename {
+  public var actions: SpaceActions
+  public var terminals: SpaceTerminals
+  /// Claude Code's sessions folder, one folder per working directory.
+  public var claudeProjects: String
+
+  /// Returns the rename helper.
+  public init(
+    actions: SpaceActions, terminals: SpaceTerminals, claudeProjects: String = Paths.expand("~/.claude/projects")
+  ) {
+    self.actions = actions
+    self.terminals = terminals
+    self.claudeProjects = claudeProjects
+  }
+
+  /// Returns the name of a task space named only after its ticket, e.g. `PLT-1234`, from the ticket's title, e.g.
+  /// `PLT-1234-fix-the-login`; nil for another space or without a title.
+  public static func proposal(for space: Space) -> String? {
+    guard space.kind == .task, let ticket = space.ticket, SpaceName.undated(space.folder) == ticket,
+      let title = space.config.tasks.first(where: { $0.key == ticket })?.title
+    else {
+      return nil
+    }
+    let name = SpaceName.name(typed: ticket, title: title)
+    return name == ticket ? nil : name
+  }
+
+  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`), keeping its date. Returns the renamed space,
+  /// nil when aborted because an agent is busy in it.
+  public func rename(_ space: Space, to typed: String) throws -> Space? {
+    guard let date = SpaceName.date(of: space.folder) else {
+      throw SpaceStore.Failure(description: "\(space.folder) is undated: it keeps its name")
+    }
+    let name = SpaceName.name(typed: typed)
+    guard !name.isEmpty else {
+      throw SpaceStore.Failure(description: "A space needs a name")
+    }
+    let target = actions.store.root + "/" + date + "-" + name
+    guard target != space.path else {
+      return space
+    }
+    guard !FileManager.default.fileExists(atPath: target) else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(target)) already exists")
+    }
+    let inside = try terminals.terminals(of: space)
+    if let busy = inside.first(where: \.isBusy) {
+      actions.report("Not renaming: \(busy.label(in: space)); wait for it, or stop it")
+      return nil
+    }
+    try FileManager.default.moveItem(atPath: space.path, toPath: target)
+    for repo in space.config.repos where repo.kind == .worktree {
+      let folder = target + "/" + repo.path
+      if FileManager.default.fileExists(atPath: folder) {
+        try SpaceGit.git(["worktree", "repair"], in: folder)
+      }
+    }
+    let move = SpaceMove(actions: actions, terminals: terminals, claudeProjects: claudeProjects)
+    let folders = [space.path] + space.config.repos.map { space.path + "/" + $0.path } + inside.map(\.cwd)
+    for folder in Set(folders) where folder == space.path || folder.hasPrefix(space.path + "/") {
+      move.rekeySessions(from: folder, to: target + folder.dropFirst(space.path.count))
+    }
+    let renamed = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
+      actions.store.load(target), store: actions.store)
+    for terminal in inside {
+      move.follow(terminal, from: space, to: renamed, moved: [(space.path, target)])
+    }
+    actions.report("Renamed \(space.folder) to \(renamed.folder)")
+    return renamed
+  }
+}
