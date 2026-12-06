@@ -2,7 +2,7 @@
 # Project/task spaces in ~/src/spaces, see `_space` and `nailgun space help`.
 alias msc='_space_create'
 alias msa='_space add'
-alias msl='_space list'
+alias msl='_space list --machines'
 alias msy='_space sync'
 alias msg='_space_agent'
 alias msx='_space context add'

@@ -49,7 +49,8 @@ public enum SpaceCLI {
                                                  background), fetching them again with --refresh
         clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
                                                  folders (what gco uses)
-        list [--archived] [--json]               List the spaces, most recent first (alias msl)
+        list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
+                                                 machines hc reaches, as <machine>:<folder> (alias msl)
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
@@ -762,6 +763,15 @@ public enum SpaceCLI {
       let reference = pr.flatMap { SpaceReview.reference($0.url) }
       let label = reference.map { "\($0.repo)#\($0.number)" } ?? space.displayName
       print("\(space.folder)\t\(label) · \(pr?.state ?? "unknown")")
+    }
+    if arguments.flag("machines") {
+      for (machine, spaces) in SpaceMachines().all() {
+        print("\n\(machine)" + (spaces == nil ? " (unreachable)" : ""))
+        for space in spaces ?? [] {
+          let ticket = space.ticket.map { " · \($0)" } ?? ""
+          print("\(machine):\(space.folder)\t\(space.name)\(ticket)")
+        }
+      }
     }
     return 0
   }
