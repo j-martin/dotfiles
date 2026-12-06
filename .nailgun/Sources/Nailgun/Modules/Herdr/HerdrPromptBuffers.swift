@@ -102,7 +102,13 @@ struct HerdrPromptBuffers {
 
   /// Types `text` into the agent at `address` and presses Enter. Returns whether it was sent.
   func send(_ text: String, to address: String) -> Bool {
-    return client.run("hc", ["send", address, text]) != nil
+    do {
+      try HcSocket.send(address, text)
+      return true
+    } catch {
+      log("Could not send to \(address): \(error)", "error")
+      return false
+    }
   }
 
   /// Sends the unsent prompts of `pending` to its agent as one message, then stamps them sent, leaving any added

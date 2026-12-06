@@ -27,18 +27,6 @@ final class HerdrClient {
     }
   }
 
-  private func decode<T: Decodable>(_ type: T.Type, _ program: String, _ arguments: [String]) -> T? {
-    guard let output = run(program, arguments) else {
-      return nil
-    }
-    do {
-      return try JSONDecoder().decode(type, from: Data(output.utf8))
-    } catch {
-      log("Could not decode \(program) \(arguments.joined(separator: " ")): \(error)", "error")
-      return nil
-    }
-  }
-
   /// Sends `request` to Herdr's socket and returns its answer, nil and logged when it fails or answers an error.
   private func send(_ request: [String: Any]) -> Data? {
     do {
@@ -95,7 +83,11 @@ final class HerdrClient {
       log("Herdr did not open a terminal in \(space.path): \(output ?? "")", "error")
       return nil
     }
-    _ = run("hc", ["label", terminal, "jm.space=\(space.path)"])
+    do {
+      try HcSocket.label(terminal, ["jm.space": space.path])
+    } catch {
+      log("Could not label \(terminal) with its space: \(error)", "error")
+    }
     return terminal
   }
 
@@ -108,14 +100,39 @@ final class HerdrClient {
     return decode(HerdrStatus.self, HerdrRequest.status)
   }
 
-  /// Returns the terminals of `hc ls --json`.
-  func hcTerminals() -> [HcTerminal]? {
-    return decode(HcList.self, "hc", ["ls", "--json"])?.terminals
+  /// Returns the live terminals as `hc ls` lists them, with what `hc get` shows of each, read from Herdr core's
+  /// socket in one request; nil and logged when it does not answer.
+  func coreTerminals() -> [HcCoreTerminal]? {
+    do {
+      return try HcSocket.terminals()
+    } catch {
+      log("Could not list the Herdr terminals: \(error)", "error")
+      return nil
+    }
   }
 
-  /// Returns the details of the terminal at `address`.
+  /// Returns the terminals of `hc ls --json`.
+  func hcTerminals() -> [HcTerminal]? {
+    return coreTerminals()?.map(\.terminal)
+  }
+
+  /// Returns the details of the terminal at `address`, like `hc get`.
   func details(_ address: String) -> HcDetails? {
-    return decode(HcDetails.self, "hc", ["get", address, "--json"])
+    do {
+      return try HcSocket.terminal(address).details
+    } catch {
+      log("Could not read the Herdr terminal \(address): \(error)", "error")
+      return nil
+    }
+  }
+
+  /// Returns the details of the live terminals by address, like `hc get` for each, in one request.
+  func allDetails() -> [String: HcDetails] {
+    var byAddress: [String: HcDetails] = [:]
+    for terminal in coreTerminals() ?? [] {
+      byAddress[terminal.address] = terminal.details
+    }
+    return byAddress
   }
 
   /// Returns the working directory of the focused Herdr terminal.
@@ -165,9 +182,15 @@ final class HerdrClient {
 
   /// Returns the live folder, then the start folder when another, of each terminal of `layout` by address.
   func terminalFolders(_ layout: HerdrLayout) -> [String: [String]] {
+    return terminalFolders(layout, known: allDetails())
+  }
+
+  /// Returns the live folder, then the start folder when another, of each terminal of `layout` by address, from
+  /// `known` details.
+  func terminalFolders(_ layout: HerdrLayout, known: [String: HcDetails]) -> [String: [String]] {
     var folders: [String: [String]] = [:]
     for terminal in layout.terminals {
-      folders[terminal.terminal] = details(terminal.terminal)?.folders ?? []
+      folders[terminal.terminal] = known[terminal.terminal]?.folders ?? []
     }
     return folders
   }

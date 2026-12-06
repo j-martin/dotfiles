@@ -83,36 +83,15 @@ extension SpaceTerminals {
   }
 }
 
-/// The terminals through `hc`; none where `hc` is missing.
+/// The terminals through Herdr core's socket; none where Herdr core is missing.
 public struct HerdrTerminals: SpaceTerminals {
   public init() {}
-
-  struct Listing: Decodable {
-    struct Terminal: Decodable {
-      var address: String
-      var cwd: String?
-      var agent: String?
-      var status: String?
-      var labels: [String: String]?
-    }
-
-    var terminals: [Terminal]
-  }
-
-  /// What `hc get` tells of the program in front.
-  struct Details: Decodable {
-    struct Foreground: Decodable {
-      var argv: [String]?
-    }
-
-    var foreground: Foreground?
-  }
 
   static let shells: Set<String> = ["zsh", "bash", "sh", "fish", "-zsh", "-bash"]
   /// Seconds an agent gets to exit before its restart is given up.
   static let exitTimeout = 15
 
-  /// Returns the agent `hc` reports, empty for none or for a shell, which `hc` reports as its agent, e.g. `zsh`.
+  /// Returns the agent Herdr core reports, empty for none or for a shell, which it reports as its agent, e.g. `zsh`.
   static func agent(_ reported: String?) -> String {
     guard let reported, !shells.contains(reported) else {
       return ""
@@ -121,41 +100,40 @@ public struct HerdrTerminals: SpaceTerminals {
   }
 
   public func terminals(of space: Space) throws -> [SpaceTerminal] {
-    guard Shell.which("hc") != nil else {
+    guard HcSocket.isAvailable else {
       return []
     }
-    func list(_ arguments: [String]) throws -> [SpaceTerminal] {
-      let data = try Shell.run("hc", ["ls", "--json"] + arguments)
-      return try JSONDecoder().decode(Listing.self, from: data).terminals.map {
-        SpaceTerminal(
-          address: $0.address, cwd: $0.cwd ?? "", agent: Self.agent($0.agent), status: $0.status ?? "",
-          session: $0.labels?["jm.session"] ?? "")
+    func list(_ labels: [String: String]) throws -> [SpaceTerminal] {
+      return try HcSocket.terminals(labels: labels).map {
+        let listed = $0.terminal
+        return SpaceTerminal(
+          address: listed.address, cwd: listed.cwd ?? "", agent: Self.agent(listed.agent), status: listed.status ?? "",
+          session: $0.details.labels?["jm.session"] ?? "")
       }
     }
-    let labeled = try list(["--label", "jm.space=\(space.path)"])
-    let inside = try list([]).filter { $0.cwd == space.path || $0.cwd.hasPrefix(space.path + "/") }
+    let labeled = try list(["jm.space": space.path])
+    let inside = try list([:]).filter { $0.cwd == space.path || $0.cwd.hasPrefix(space.path + "/") }
     return labeled + inside.filter { terminal in !labeled.contains { $0.address == terminal.address } }
   }
 
   public func end(_ terminal: SpaceTerminal) throws {
-    try Shell.run("hc", ["kill", terminal.address])
-    try Shell.run("hc", ["rm", terminal.address])
+    try HcSocket.kill(terminal.address)
+    try HcSocket.remove(terminal.address)
   }
 
   public func label(_ terminal: SpaceTerminal, space: Space) throws {
-    try Shell.run("hc", ["label", terminal.address, "jm.space=\(space.path)"])
+    try HcSocket.label(terminal.address, ["jm.space": space.path])
   }
 
   public func send(_ terminal: SpaceTerminal, _ text: String) throws {
-    try Shell.run("hc", ["send", terminal.address, text])
+    try HcSocket.send(terminal.address, text)
   }
 
   public func restart(_ terminal: SpaceTerminal, with command: String) throws {
     try send(terminal, "/exit")
     for _ in 0..<Self.exitTimeout {
       Thread.sleep(forTimeInterval: 1)
-      let data = try Shell.run("hc", ["get", terminal.address, "--json"])
-      let program = try JSONDecoder().decode(Details.self, from: data).foreground?.argv?.first ?? ""
+      let program = try HcSocket.terminal(terminal.address).details.foreground?.argv?.first ?? ""
       if Self.shells.contains(URL(fileURLWithPath: program).lastPathComponent) {
         try send(terminal, command)
         return
@@ -165,18 +143,15 @@ public struct HerdrTerminals: SpaceTerminals {
   }
 
   public func herdrSpace(of space: Space) -> String? {
-    guard Shell.which("herdr-app") != nil, let window = try? LiveHerdr().layout() else {
+    guard HerdrSocket.isAvailable, let window = try? LiveHerdr().layout() else {
       return nil
     }
-    let labeled = Set(
-      ((try? Shell.run("hc", ["ls", "--json", "--label", "jm.space=\(space.path)"]))
-        .flatMap { try? JSONDecoder().decode(Listing.self, from: $0) }?.terminals ?? []).map(\.address))
+    let labeled = Set(((try? HcSocket.terminals(labels: ["jm.space": space.path])) ?? []).map(\.address))
     return window.space(of: space, labeled: labeled)?.id
   }
 
   public func renameHerdrSpace(_ id: String, to name: String) throws {
-    let data = try JSONSerialization.data(withJSONObject: ["id": id, "name": name], options: [.sortedKeys])
-    try Shell.run("herdr-app", ["do", "space.rename", String(decoding: data, as: UTF8.self)])
+    try HerdrSocket.run("space.rename", arguments: ["id": id, "name": name])
   }
 }
 

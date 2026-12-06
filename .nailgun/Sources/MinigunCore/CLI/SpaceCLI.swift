@@ -304,7 +304,7 @@ public enum SpaceCLI {
       print(existing.path)
       return 0
     }
-    let background = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] != nil && Shell.which("hc") != nil
+    let background = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] != nil && HcSocket.isAvailable
     guard let space = try review.create(url: url, populate: !background) else {
       return 1
     }
@@ -312,10 +312,9 @@ public enum SpaceCLI {
       let name = SpaceReview.terminalName(reference)
       let program = Bundle.main.executablePath ?? CommandLine.arguments[0]
       do {
-        try Shell.run(
-          "hc",
-          ["run", "--bg", "--name", name, "--label", "jm.space=\(space.path)", "--cwd", space.path, "--", program]
-            + ["space", "review", url, "--populate"])
+        try HcSocket.run(
+          [program, "space", "review", url, "--populate"], cwd: space.path, name: name,
+          labels: ["jm.space": space.path])
         printError("Filling \(space.folder) in the background: hc read \(name)")
       } catch {
         printError("Could not fill it in the background (\(error)), filling it here")

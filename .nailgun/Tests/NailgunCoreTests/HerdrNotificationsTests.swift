@@ -27,7 +27,13 @@ import Testing
     let done = notifications.notifications(
       line: line([["address": "t1", "status": "done"]]), now: Date(timeIntervalSince1970: 1))
     #expect(done.map(\.status) == ["done"])
-    #expect(done.first?.title == "t1")
+    #expect(done.first?.title == "fix tests")
+  }
+
+  @Test func titlesATerminalWithoutOneByItsAddress() {
+    var notifications = HerdrNotifications()
+    _ = notifications.notifications(line: line([["address": "t2", "status": "working"]]))
+    #expect(notifications.notifications(line: line([["address": "t2", "status": "done"]])).first?.title == "t2")
   }
 
   @Test func ignoresOtherStatusesAndInvalidLines() {
@@ -35,6 +41,47 @@ import Testing
     _ = notifications.notifications(line: line([["address": "t1", "status": "working"]]))
     #expect(notifications.notifications(line: line([["address": "t1", "status": "idle"]])).isEmpty)
     #expect(notifications.notifications(line: "not json").isEmpty)
+  }
+
+  @Test func readsTheStatusRecordsOfTheSnapshotAndTheEvents() {
+    var notifications = HerdrNotifications()
+    let snapshot: [String: Any] = [
+      "result": [
+        "terminals": [
+          ["address": "t1", "status": ["app": "claude-code", "state": "working"], "title": "fix", "cwd": "/a"]
+        ]
+      ]
+    ]
+    #expect(notifications.notifications(line: json(snapshot)).isEmpty)
+    let event: [String: Any] = [
+      "jsonrpc": "2.0", "method": "event",
+      "params": [
+        "terminal": "t1", "type": "status",
+        "data": ["status": ["app": "claude-code", "state": "done"], "status_ms": 1_800_000_000_000],
+      ],
+    ]
+    #expect(
+      notifications.notifications(line: json(event)) == [
+        HerdrNotification(
+          date: Date(timeIntervalSince1970: 1_800_000_000), status: "done", terminal: "t1", title: "fix", folder: "/a")
+      ])
+  }
+
+  @Test func eventsWithoutStatusKeepTheLastOne() {
+    var notifications = HerdrNotifications()
+    _ = notifications.notifications(line: line([["address": "t1", "status": "done"]]))
+    let labels: [String: Any] = [
+      "method": "event", "params": ["terminal": "t1", "type": "labels", "data": ["labels": ["a": "b"]]],
+    ]
+    #expect(notifications.notifications(line: json(labels)).isEmpty)
+    let done: [String: Any] = [
+      "method": "event", "params": ["terminal": "t1", "type": "status", "data": ["status": ["state": "done"]]],
+    ]
+    #expect(notifications.notifications(line: json(done)).isEmpty)
+  }
+
+  private func json(_ object: [String: Any]) -> String {
+    return String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self)
   }
 
   @Test func writesAndReadsTheLogLatestFirst() throws {

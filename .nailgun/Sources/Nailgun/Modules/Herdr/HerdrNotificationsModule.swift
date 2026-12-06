@@ -2,7 +2,7 @@ import AppKit
 import NailgunCore
 
 /// Logs the Herdr agents turning blocked (needs you) or done to `~/.local/share/nailgun/herdr-notifications.jsonl`,
-/// following `hc events`, since Herdr keeps no history of its notifications, and lists them with the
+/// following Herdr core's events, since Herdr keeps no history of its notifications, and lists them with the
 /// `herdr.notifications` action, Enter focusing the agent. Also shows a big overlay when an agent needs the user once
 /// the computer is left alone for `herdrWaitingAlertSeconds` (`HerdrWaitingOverlay`).
 final class HerdrNotificationsModule: Module {
@@ -30,45 +30,28 @@ final class HerdrNotificationsModule: Module {
       client: client, threshold: context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 60)
     overlay.start()
     waitingOverlay = overlay
-    guard let hc = Shell.which("hc") else {
-      context.log("hc not found, Herdr notifications are not logged", level: "warning", logger: Self.name)
-      return
-    }
-    let thread = Thread { [weak self] in self?.follow(hc) }
+    let thread = Thread { [weak self] in self?.follow() }
     thread.name = "nailgun.herdr.notifications"
     thread.start()
   }
 
-  /// Runs `hc events --json` and logs its notifications, starting it again whenever it ends. Blocks its thread.
-  private func follow(_ hc: String) {
+  /// Follows Herdr core's events through its socket and logs their notifications, subscribing again whenever the
+  /// connection ends, e.g. when `hc server` restarts. Blocks its thread.
+  private func follow() {
     Self.trim()
+    var reported = false
     while true {
       var notifications = HerdrNotifications()
-      let process = Process()
-      process.executableURL = URL(fileURLWithPath: hc)
-      process.arguments = ["events", "--json"]
-      let output = Pipe()
-      process.standardOutput = output
-      process.standardError = FileHandle.nullDevice
-      process.standardInput = FileHandle.nullDevice
       do {
-        try process.run()
-        var buffer = Data()
-        while true {
-          let chunk = output.fileHandleForReading.availableData
-          if chunk.isEmpty {
-            break
-          }
-          buffer.append(chunk)
-          while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-            let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
-            buffer.removeSubrange(buffer.startIndex...newline)
-            notifications.notifications(line: line).forEach(append)
-          }
+        try HcSocket.subscribe { line in
+          reported = false
+          notifications.notifications(line: String(decoding: line, as: UTF8.self)).forEach(append)
         }
-        process.waitUntilExit()
       } catch {
-        context.log("Could not run hc events: \(error)", level: "error", logger: Self.name)
+        if !reported {
+          context.log("Could not follow the Herdr events: \(error)", level: "warning", logger: Self.name)
+          reported = true
+        }
       }
       Thread.sleep(forTimeInterval: Self.restartDelay)
     }
