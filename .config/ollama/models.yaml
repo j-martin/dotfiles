@@ -9,5 +9,5 @@ tasks:
   leak-check: qwen4:latest
   # The local OpenCode agent of `atmp`, which needs tool calling.
   agent: qwen4:latest
-  # `_meetings_redact`.
+  # `meetings redact` (`~/.config/meetings`), run by `_meetings_redact` and `_meetings_sync`.
   meetings-redact: qwen4:latest

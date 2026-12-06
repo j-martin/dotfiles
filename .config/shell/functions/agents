@@ -762,165 +762,22 @@ _agent_claude_resume() {
   (cd "${cwd}" && \claude --resume "${id}")
 }
 
-# Folder of the meeting notes and transcripts redacted by `_meetings_redact`.
-__MEETINGS_DIR="${HOME}/Documents/Work/Meetings"
-# Characters of a meeting file sent to the model at once, cut between lines.
-__MEETINGS_REDACT_CHUNK=3000
-__MEETINGS_REDACT_PROMPT='You review meeting notes and transcripts from work, one sentence per line, each prefixed with its
-number. List the sentences where someone discloses something personal: health (physical or mental), family or
-relationships, pregnancy, personal finances or compensation, religion, politics, sexuality, immigration status, home
-address or personal contact details, or private struggles. Work topics, opinions on work, being away or off without
-saying why, and names alone are not personal disclosures.
-Reply with JSON: {"sentences": [<sentence number>, ...]}, each number once, an empty list when there is none.'
-# Perl numbering the sentences of a meeting file the same way for the model and for the redaction: `sentences` calls
-# its callback with each sentence's number, line number and text, without the frontmatter, blank lines and headings,
-# e.g. the transcripts' speakers. `parts` splits a line into its markdown prefix, then sentences and the spaces
-# between them.
-# shellcheck disable=SC2016 # Perl code, expanded by perl.
-__MEETINGS_REDACT_SENTENCES='
-  sub parts { my ($line) = @_; my ($prefix, $rest) = $line =~ /^(\s*(?:[-*>]+\s+)*)(.*)$/s; return ($prefix, split /((?<=[.!?])\s+)/, $rest) }
-  sub sentences {
-    my ($lines, $each) = @_;
-    my ($number, $front) = (0, @$lines && $lines->[0] eq "---\n");
-    for my $i (0 .. $#$lines) {
-      my $line = $lines->[$i];
-      if ($front) { $front = 0 if $i > 0 && $line eq "---\n"; next }
-      next if $line !~ /\S/ || $line =~ /^\s*#/;
-      my ($prefix, @parts) = parts($line =~ s/\r?\n\z//r);
-      for (my $j = 0; $j < @parts; $j += 2) { $each->(++$number, $i, $parts[$j]) if $parts[$j] =~ /\S/ }
-    }
-  }
-'
+# Runs the `meetings` CLI (`~/.config/meetings`), building it first when its sources changed.
+__meetings() {
+  mise --cd "${HOME}/.config/meetings" run --silent build || return 1
+  "${HOME}/bin/meetings" "$@"
+}
 
 # Replaces the sentences of the meeting notes and transcripts disclosing something personal, found by the Ollama model
 # of the `meetings-redact` task (`_agent_model`), with `[REDACTED]`, in the given files or every `.md` file of
-# `__MEETINGS_DIR`, newest first, showing each diff. A redacted file gets `redacted: <date> <model>` in its frontmatter
-# and is skipped next time, unless `--force`. `--dry-run` only shows the diffs.
+# `~/Documents/Work/Meetings`, newest first, showing each diff. A redacted file gets `redacted: <date> <model>` in its
+# frontmatter and is skipped next time, unless `--force`. `--dry-run` only shows the diffs.
 _meetings_redact() {
-  local dry_run='' force='' file
-  local files=()
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-      --dry-run) dry_run=1 ;;
-      --force) force=1 ;;
-      *) files+=("$1") ;;
-    esac
-    shift
-  done
-  if [[ ${#files[@]} -eq 0 ]]; then
-    # Newest first: the names start with the meeting's timestamp.
-    while IFS= read -r file; do
-      files+=("${file}")
-    done < <(printf '%s\n' "${__MEETINGS_DIR}"/*.md | sort --reverse)
-  fi
-  if ! ollama list > /dev/null 2>&1; then
-    _error 'Ollama is not running.'
-    return 1
-  fi
-  for file in "${files[@]}"; do
-    if [[ -z "${force}" ]] && __meetings_redacted "${file}"; then
-      continue
-    fi
-    __meetings_redact_file "${file}" "${dry_run}" || return 1
-  done
+  __meetings redact "$@"
 }
 
-# Succeeds when the meeting file's frontmatter has `redacted:`.
-__meetings_redacted() {
-  awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } /^redacted:/ { found = 1; exit } END { exit !found }' "$1"
-}
-
-# Prints the meeting file's sentences with their number, `<number>: <sentence>`, see `__MEETINGS_REDACT_SENTENCES`, in
-# chunks of about `__MEETINGS_REDACT_CHUNK` characters ending with a NUL.
-__meetings_redact_chunks() {
-  REDACT_SIZE="${__MEETINGS_REDACT_CHUNK}" perl -CSD -e "${__MEETINGS_REDACT_SENTENCES}"'
-    my @lines = <>;
-    my $chunk = "";
-    sentences(\@lines, sub {
-      my ($number, undef, $sentence) = @_;
-      my $line = "$number: $sentence\n";
-      if ($chunk ne "" && length($chunk) + length($line) > $ENV{REDACT_SIZE}) { print "$chunk\0"; $chunk = "" }
-      $chunk .= $line;
-    });
-    print "$chunk\0" if $chunk ne "";
-  ' "$1"
-}
-
-# Redacts the meeting file, see `_meetings_redact`, showing the diff; with `dry_run`, only shows it.
-__meetings_redact_file() {
-  local file="$1" dry_run="$2"
-  local model work chunk count
-  model="$(_agent_model meetings-redact)" || return 1
-  work="$(mktemp -d)"
-  _info "Checking $(basename "${file}") with ${model}..."
-  while IFS= read -r -d '' chunk; do
-    if ! __meetings_redact_chunk "${model}" "${chunk}" >> "${work}/lines"; then
-      command rm -rf "${work}"
-      return 1
-    fi
-  done < <(__meetings_redact_chunks "${file}")
-  # A redacted sentence becomes `[REDACTED]`, several in a row a single one; the line keeps its markdown prefix.
-  if ! count="$(REDACT_FILE="${file}" REDACT_LINES="${work}/lines" REDACT_OUT="${work}/redacted" REDACT_MODEL="${model}" \
-    perl -CSD -e "${__MEETINGS_REDACT_SENTENCES}"'
-    open my $in, "<:encoding(UTF-8)", $ENV{REDACT_FILE} or die "$ENV{REDACT_FILE}: $!";
-    my @text = <$in>;
-    close $in;
-    open my $list, "<", $ENV{REDACT_LINES} or die $!;
-    my %redact = map { $_ => 1 } map { /(\d+)/g } <$list>;
-    my (%lines, %count);
-    sentences(\@text, sub { my ($number, $i) = @_; if ($redact{$number}) { $lines{$i}{$number} = 1; $count{$number} = 1 } });
-    my %numbers;
-    sentences(\@text, sub { my ($number, $i) = @_; push @{ $numbers{$i} }, $number if $lines{$i} });
-    for my $i (keys %lines) {
-      my ($end) = $text[$i] =~ /(\r?\n?)\z/;
-      my ($prefix, @parts) = parts($text[$i] =~ s/\r?\n\z//r);
-      my @order = @{ $numbers{$i} };
-      my ($out, $previous) = ($prefix, 0);
-      for (my $j = 0; $j < @parts; $j += 2) {
-        my ($sentence, $space) = ($parts[$j], $parts[$j + 1] // "");
-        if ($sentence !~ /\S/) { $out .= $sentence . $space; next }
-        my $hidden = $lines{$i}{ shift @order };
-        if ($hidden && $previous) { $out =~ s/\s*\z//; $out .= $space; next }
-        $out .= ($hidden ? "[REDACTED]" : $sentence) . $space;
-        $previous = $hidden;
-      }
-      $out =~ s/\s+\z// if $previous;
-      $text[$i] = $out . $end;
-    }
-    my $mark = sprintf "redacted: %s %s\n", scalar(localtime), $ENV{REDACT_MODEL};
-    if (@text && $text[0] eq "---\n") { splice @text, 1, 0, $mark } else { unshift @text, "---\n", $mark, "---\n", "\n" }
-    open my $out, ">:encoding(UTF-8)", $ENV{REDACT_OUT} or die "$ENV{REDACT_OUT}: $!";
-    print $out @text;
-    close $out;
-    print scalar keys %count;
-  ')"; then
-    command rm -rf "${work}"
-    return 1
-  fi
-  if [[ "${count}" -gt 0 ]]; then
-    git --no-pager diff --no-index --color --unified=0 -- "${file}" "${work}/redacted" | tail -n +5 || true
-  fi
-  if [[ -n "${dry_run}" ]]; then
-    _info "Would redact ${count} sentence(s) of $(basename "${file}")."
-  else
-    # `cat >` keeps the file's mode and links.
-    cat "${work}/redacted" > "${file}"
-    _info "Redacted ${count} sentence(s) of $(basename "${file}")."
-  fi
-  command rm -rf "${work}"
-}
-
-# Prints the numbers of the sentences of `chunk` disclosing something personal according to `model`, one per line. A
-# little randomness and a repeat penalty keep it from looping on a number; a reply cut anyway keeps its whole numbers.
-__meetings_redact_chunk() {
-  local model="$1" chunk="$2" reply
-  if ! reply="$(jq --null-input --compact-output --arg model "${model}" --arg system "${__MEETINGS_REDACT_PROMPT}" \
-    --arg chunk "${chunk}" '{model: $model, stream: false, messages: [{role: "system", content: $system},
-      {role: "user", content: $chunk}], options: {temperature: 0.2, repeat_penalty: 1.1, num_ctx: 8192, num_predict: 512},
-      format: {type: "object", properties: {sentences: {type: "array", items: {type: "integer"}}}, required: ["sentences"]}}' \
-    | curl --silent --show-error --fail --max-time 600 --data @- http://localhost:11434/api/chat)"; then
-    _error "Ollama failed with ${model}."
-    return 1
-  fi
-  jq --raw-output '.message.content | [scan("[0-9]+(?=\\s*[,\\]])")] | unique | .[]' <<< "${reply}"
+# Runs the Granola Sync plugin of the Obsidian vault, waiting for it, then `_meetings_redact` on the meetings;
+# `--no-redact` only syncs.
+_meetings_sync() {
+  __meetings sync "$@"
 }

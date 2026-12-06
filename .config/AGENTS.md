@@ -90,6 +90,12 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu. `logs.jsonl.migrated` is the JSON Lines log from before. Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
 - All command line commands should have the equivalent in the menubar.
 
+# Meetings
+
+- `meetings` (`~/.config/meetings`, Go) syncs the Granola meeting notes into the Obsidian `Work` vault and redacts their personal disclosures with the local Ollama model of the `meetings-redact` task (`~/.config/ollama/models.yaml`).
+- `meetings sync` runs the Granola Sync plugin through the Obsidian CLI (`obsidian eval`), waiting for it, then `meetings redact`. The plugin keeps the Granola API key and only shows its errors as Obsidian notices.
+- The shell wrappers `_meetings_sync` (`meetings-sync`) and `_meetings_redact` (`meetings-redact`) rebuild `~/bin/meetings` when its sources changed. In `~/.config/meetings`: `mise run build`, `mise run test`, `mise run fmt`, `mise run lint`; on a new machine, `mise run meetings:install` from `~`.
+
 # Emacs Config
 
 - Prioritize custom config in `~/.spacemacs.d/configuration.org` and if not possible `~/.spacemacs.d/.spacemacs`.

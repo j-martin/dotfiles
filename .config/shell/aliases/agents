@@ -12,3 +12,4 @@ alias claude='\claude --model opus --permission-mode auto'
 alias atodo=_agent_todo_init
 alias ollama-rsync=_agent_local_models_rsync
 alias meetings-redact='_meetings_redact'
+alias meetings-sync='_meetings_sync'

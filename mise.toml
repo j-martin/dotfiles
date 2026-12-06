@@ -12,38 +12,42 @@ shfmt_flags = "--language-dialect bash --indent 2 --binary-next-line --case-inde
 
 # `mise fmt` is a mise built-in (formats `mise.toml`) that shadows this task: use `mise run fmt` or `mise f`.
 [tasks.fmt]
-description = "Format shell files, Herdr mods, nailgun and snippets"
+description = "Format shell files, Herdr mods, nailgun, meetings and snippets"
 alias = "f"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --write",
   "{{vars.herdr_files}} | xargs -0 -r {{vars.prettier}} --log-level warn --write",
   "mise --cd .nailgun run fmt",
+  "mise --cd .config/meetings run fmt",
   '"$HOME/bin/nailgun" snippets fmt',
 ]
 
 [tasks."fmt:check"]
-description = "Fail if shell files, Herdr mods, nailgun or snippets are not formatted"
+description = "Fail if shell files, Herdr mods, nailgun, meetings or snippets are not formatted"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --diff",
   "{{vars.herdr_files}} | xargs -0 -r {{vars.prettier}} --check --log-level warn",
   "mise --cd .nailgun run lint",
+  "mise --cd .config/meetings run lint",
   '"$HOME/bin/nailgun" snippets fmt --check',
 ]
 
 [tasks.lint]
-description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed) and nailgun"
+description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed), nailgun and meetings"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
   "if command -v herdr-app > /dev/null; then {{vars.herdr_mods}} | xargs -0 -r -n 1 -P 4 sh -c 'herdr-app check \"$0\" > /dev/null 2>&1 || herdr-app check \"$0\"'; fi",
   "mise --cd .nailgun run lint",
+  "mise --cd .config/meetings run lint",
 ]
 
 [tasks.check]
-description = "Check formatting, lint, nailgun and Herdr mod tests"
+description = "Check formatting, lint, nailgun, meetings and Herdr mod tests"
 run = [
   "mise run fmt:check",
   "mise run lint",
   "mise --cd .nailgun run test",
+  "mise --cd .config/meetings run test",
   "node --test .config/herdr-app/mods/*/*.test.js",
 ]
 
@@ -69,3 +73,8 @@ alias = "minigun"
 dir = "{{env.HOME}}/.nailgun"
 run = ["mise trust --quiet .", "mise install", "mise run minigun:install"]
 
+[tasks."meetings:install"]
+description = "Install `meetings`, the Granola sync and redaction of the meeting notes"
+alias = "meetings"
+dir = "{{env.HOME}}/.config/meetings"
+run = ["mise trust --quiet .", "mise run build"]

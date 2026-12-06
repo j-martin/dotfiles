@@ -1,0 +1,18 @@
+[tasks.build]
+description = "Build and install `~/bin/meetings`, skipped when up to date"
+alias = "install"
+sources = ["go.mod", "go.sum", "*.go"]
+outputs = ["{{env.HOME}}/bin/meetings"]
+run = 'go build -o "$HOME/bin/meetings" .'
+
+[tasks.test]
+description = "Run the tests"
+run = "go test ./..."
+
+[tasks.fmt]
+description = "Format the Go sources"
+run = "gofmt -w ."
+
+[tasks.lint]
+description = "Lint the Go sources"
+run = ["test -z \"$(gofmt -l .)\" || { gofmt -l .; exit 1; }", "go vet ./..."]
