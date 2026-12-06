@@ -24,7 +24,6 @@ let usage = """
     snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
     sync github-reviews|jira [options]       Sync pull requests to review or Jira issues to Reminders
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
-    herdr focus [--agents claude,copilot]    Print the focused Herdr pane and whether it runs an agent
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     logs [--lines <n>] [--follow]            Print the last entries of the log as JSON lines, then follow it
     secure-input                             Print the app holding Secure Input, which stops snippets from expanding
@@ -118,8 +117,6 @@ case "sync":
   }
 case "scene":
   HomeAssistantCommand.run(Array(arguments.dropFirst()))
-case "herdr":
-  HerdrCommand.run(Array(arguments.dropFirst()))
 case "jobs":
   JobsCommand.run(Array(arguments.dropFirst()))
 case "activity-hours":
