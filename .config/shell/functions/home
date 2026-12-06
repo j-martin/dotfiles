@@ -443,6 +443,17 @@ _home_git_filters() {
   _home_git config filter.herdr-layout.smudge cat
 }
 
+# Points the include of ~/.gitconfig (untracked, copied from `~/.config/git/gitconfig.ref`) at `~/.config/git/base`,
+# moved there from `~/.gitconfig.base`.
+_home_gitconfig_include() {
+  # shellcheck disable=SC2088 # The literal path ~/.gitconfig holds, not one to expand.
+  if [[ ! -f "$HOME/.gitconfig" ]] || ! grep --quiet --fixed-strings '~/.gitconfig.base' "$HOME/.gitconfig"; then
+    return 0
+  fi
+  _info 'Pointing the include of ~/.gitconfig at ~/.config/git/base.'
+  sed -i '' 's|~/\.gitconfig\.base|~/.config/git/base|' "$HOME/.gitconfig"
+}
+
 # Makes ~/.gnupg private: its folders 700, its files 600.
 _home_gnupg_permissions() {
   _info 'Fixing ~/.gnupg permissions.'

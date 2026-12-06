@@ -1,0 +1,5 @@
+*.iml
+.idea/
+*.rej
+*.rej.orig
+**/.claude/settings.local.json

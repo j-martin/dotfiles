@@ -27,7 +27,7 @@ nmap <leader>os :action Tool_External Tools_Cursor<CR>
 nmap <leader>op :action Tool_External Tools_Sublime<CR>
 nmap <leader>oi :action Tool_External Tools_iTerm<CR>
 nmap <leader>ot :action Tool_External Tools_Org Capture<CR>
-nmap <leader>ov :source ~/.ideavimrc<CR>
+nmap <leader>ov :source ~/.config/ideavim/ideavimrc<CR>
 
 nmap <leader>ij o<ESC>k
 nmap <leader>ik ko<ESC>j
@@ -67,4 +67,4 @@ vmap <leader>oc <Action>(copilot.chat.addSelection)<Action>(ActivateGitHubCopilo
 nmap [p ko<ESC>p
 nmap ]p o<ESC>p
 
-source ~/.vimrc
+source ~/.config/vim/vimrc
