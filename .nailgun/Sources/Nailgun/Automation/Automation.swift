@@ -15,6 +15,12 @@ final class Automation {
   private var modeIDs: [UInt32] = []
   private var mode: (HotkeyMode, Alert)?
   private var activation: NSObjectProtocol?
+  /// The frontmost `passThrough` app getting the hyper chords, nil when none is.
+  private var passingThrough: NSRunningApplication?
+  /// The app frontmost before the `passThrough` one, the one its release chord activates.
+  private var previousApp: NSRunningApplication?
+  private var releaseID: UInt32?
+  private var releasedAt = Date.distantPast
 
   init(path: String = HotkeyConfig.defaultPath) {
     self.path = Paths.expand(path)
@@ -37,9 +43,11 @@ final class Automation {
     }
     activation = NSWorkspace.shared.notificationCenter.addObserver(
       forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      self?.enableAppBindings()
+    ) { [weak self] notification in
+      let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      self?.activated(app)
     }
+    activated(NSWorkspace.shared.frontmostApplication)
   }
 
   /// Runs the named action `name`, e.g. from the command line.
@@ -66,19 +74,34 @@ final class Automation {
     }
     exitMode()
     HotkeyCenter.shared.unregister(globalIDs)
-    globalIDs =
-      register(config.global)
-      + config.modes.compactMap { mode in
-        register(mode.trigger, description: mode.name + " mode") { [weak self] in self?.enter(mode) }
-      }
+    registerGlobals()
     enableAppBindings()
+    if passingThrough != nil {
+      registerRelease()
+    }
     let count = config.global.count + config.apps.values.map(\.count).reduce(0, +)
     hotkeyCount = count
     Output.log("Loaded \(count) hotkeys and \(config.modes.count) modes")
   }
 
+  /// Registers the global bindings and the triggers of the modes, but the hyper ones while a `passThrough` app is
+  /// frontmost.
+  private func registerGlobals() {
+    let triggers = config.modes.filter { passes($0.trigger) }
+    globalIDs =
+      register(config.global)
+      + triggers.compactMap { mode in
+        register(mode.trigger, description: mode.name + " mode") { [weak self] in self?.enter(mode) }
+      }
+  }
+
+  /// Whether `chord` is registered now: always, but a hyper one while a `passThrough` app is frontmost.
+  private func passes(_ chord: KeyChord) -> Bool {
+    return passingThrough == nil || !config.isHyper(chord)
+  }
+
   private func register(_ bindings: [HotkeyBinding]) -> [UInt32] {
-    return bindings.compactMap { binding in
+    return bindings.filter { passes($0.chord) }.compactMap { binding in
       register(binding.chord, description: binding.label) { [weak self] in self?.perform(binding) }
     }
   }
@@ -144,12 +167,80 @@ final class Automation {
     mode = nil
     HotkeyCenter.shared.unregister(modeIDs)
     modeIDs = []
-    globalIDs =
-      register(config.global)
-      + config.modes.compactMap { mode in
-        register(mode.trigger, description: mode.name + " mode") { [weak self] in self?.enter(mode) }
-      }
+    registerGlobals()
     enableAppBindings()
+  }
+
+  // MARK: Pass through
+
+  /// Passes the hyper chords through to `app` when it is a `passThrough` app, else stops passing them through,
+  /// remembering it as the app its release chord goes back to.
+  private func activated(_ app: NSRunningApplication?) {
+    guard let app else {
+      enableAppBindings()
+      return
+    }
+    if config.passesThrough(app.bundleIdentifier) {
+      guard passingThrough?.processIdentifier != app.processIdentifier else {
+        return
+      }
+      exitMode()
+      HotkeyCenter.shared.unregister(globalIDs + appIDs)
+      appIDs = []
+      passingThrough = app
+      registerGlobals()
+      registerRelease()
+      Output.log("Passing the hyper chords through to \(app.bundleIdentifier ?? "?")", logger: "hotkeys")
+      Alert.show("\(app.localizedName ?? "App") gets hyper, \(config.passThrough.release.label) leaves it", seconds: 2)
+      return
+    }
+    previousApp = app
+    if passingThrough != nil {
+      passingThrough = nil
+      HotkeyCenter.shared.unregister(globalIDs + (releaseID.map { [$0] } ?? []))
+      releaseID = nil
+      registerGlobals()
+      Output.log("Handling the hyper chords again", logger: "hotkeys")
+    }
+    enableAppBindings()
+  }
+
+  private func registerRelease() {
+    HotkeyCenter.shared.unregister(releaseID.map { [$0] } ?? [])
+    releaseID = register(config.passThrough.release, description: "Leave the pass through app") { [weak self] in
+      self?.release()
+    }
+  }
+
+  /// Gives the focus back to the app frontmost before the `passThrough` one, else to the Finder.
+  private func release() {
+    releasedAt = Date()
+    let previous = previousApp.flatMap { $0.isTerminated ? nil : $0 }
+    let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first
+    Output.log("Leaving the pass through app for \((previous ?? finder)?.bundleIdentifier ?? "?")", logger: "hotkeys")
+    (previous ?? finder)?.activate()
+  }
+
+  /// Seconds the event tap waits for the release hotkey before releasing itself, in case the pass through app
+  /// grabbed the global hotkeys.
+  private static let releaseFallbackSeconds = 0.2
+
+  /// Releases the `passThrough` app when `key` is its release chord and its hotkey did not fire, e.g. when the app
+  /// disabled the global hotkeys while frontmost, like remote desktop apps can.
+  func noticeKey(_ key: KeyMonitor.Key) {
+    let release = config.passThrough.release
+    guard passingThrough != nil, KeyCodes.code(for: release.key).map(Int64.init) == key.keyCode,
+      key.modifiers == release.modifiers
+    else {
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.releaseFallbackSeconds) { [weak self] in
+      guard let self, self.passingThrough != nil, Date().timeIntervalSince(self.releasedAt) > 1 else {
+        return
+      }
+      Output.log("The release hotkey did not fire, releasing from the key monitor", level: "warning", logger: "hotkeys")
+      self.release()
+    }
   }
 
   // MARK: Actions

@@ -143,6 +143,20 @@ public struct HotkeyMode: Equatable, Sendable {
   public var bindings: [HotkeyBinding]
 }
 
+/// Apps getting every hyper chord while frontmost, e.g. Screen Sharing sending them to the remote Mac, but `release`,
+/// which gives the focus back to the previous app.
+public struct HotkeyPassThrough: Equatable, Sendable {
+  /// Bundle identifiers of the apps.
+  public var apps: [String] = []
+  /// Chord leaving the app, hyper + escape by default.
+  public var release: KeyChord
+
+  public init(apps: [String] = [], release: KeyChord) {
+    self.apps = apps
+    self.release = release
+  }
+}
+
 /// The hotkeys of `~/.config/nailgun/hotkeys.yaml`.
 public struct HotkeyConfig: Equatable, Sendable {
   /// Modifiers of the bindings without `mods`, `shift: true` adding shift.
@@ -152,8 +166,20 @@ public struct HotkeyConfig: Equatable, Sendable {
   /// Bindings enabled while the app of that name is frontmost.
   public var apps: [String: [HotkeyBinding]] = [:]
   public var modes: [HotkeyMode] = []
+  /// Apps getting the hyper chords, none by default.
+  public var passThrough = HotkeyPassThrough(release: KeyChord(modifiers: [.cmd, .alt, .ctrl], key: "escape"))
 
   public init() {}
+
+  /// Whether `chord` holds every hyper modifier, e.g. hyper + shift + J, a chord passed through to a `passThrough` app.
+  public func isHyper(_ chord: KeyChord) -> Bool {
+    return hyper.isSubset(of: chord.modifiers)
+  }
+
+  /// Whether the app of `bundleIdentifier` gets the hyper chords while frontmost.
+  public func passesThrough(_ bundleIdentifier: String?) -> Bool {
+    return bundleIdentifier.map(passThrough.apps.contains) ?? false
+  }
 
   /// Config read when no path is given.
   public static let defaultPath = "~/.config/nailgun/hotkeys.yaml"
@@ -183,8 +209,14 @@ public struct HotkeyConfig: Equatable, Sendable {
     var bindings: [BindingFile]
   }
 
+  struct PassThroughFile: Decodable {
+    var apps: [String]?
+    var release: ChordFile?
+  }
+
   struct File: Decodable {
     var hyper: [Modifier]?
+    var passThrough: PassThroughFile?
     var global: [BindingFile]?
     var apps: [String: [BindingFile]]?
     var modes: [ModeFile]?
@@ -209,6 +241,13 @@ public struct HotkeyConfig: Equatable, Sendable {
         name: mode.name, trigger: config.chord(mode.trigger.key, mods: mode.trigger.mods, shift: false),
         bindings: try mode.bindings.map { try config.binding($0) })
     }
+    let release = file.passThrough?.release.map { config.chord($0.key, mods: $0.mods, shift: false) }
+    if let release, KeyCodes.code(for: release.key) == nil {
+      throw Failure(description: "unknown passThrough release key \(release.key)")
+    }
+    config.passThrough = HotkeyPassThrough(
+      apps: file.passThrough?.apps ?? [],
+      release: release ?? KeyChord(modifiers: config.hyper, key: "escape"))
     return config
   }
 

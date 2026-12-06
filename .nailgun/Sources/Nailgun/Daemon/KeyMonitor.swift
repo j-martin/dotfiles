@@ -1,6 +1,7 @@
 import AppKit
 import Carbon
 import CoreGraphics
+import NailgunCore
 
 /// Watches key presses and clicks with a listen-only event tap, which never delays them.
 final class KeyMonitor {
@@ -11,6 +12,8 @@ final class KeyMonitor {
     var hasModifiers: Bool
     /// Whether command was the only modifier held, e.g. for ⌘C.
     var commandOnly = false
+    /// The command, option, control and shift modifiers held.
+    var modifiers: Set<Modifier> = []
   }
 
   private let onKey: (Key) -> Void
@@ -51,6 +54,13 @@ final class KeyMonitor {
     return true
   }
 
+  private static func modifiers(_ flags: CGEventFlags) -> Set<Modifier> {
+    let masks: [(CGEventFlags, Modifier)] = [
+      (.maskCommand, .cmd), (.maskAlternate, .alt), (.maskControl, .ctrl), (.maskShift, .shift),
+    ]
+    return Set(masks.filter { flags.contains($0.0) }.map(\.1))
+  }
+
   private func handle(type: CGEventType, event: CGEvent) {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
@@ -79,7 +89,8 @@ final class KeyMonitor {
           characters: String(utf16CodeUnits: characters, count: length),
           hasModifiers: hasModifiers,
           commandOnly: flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn])
-            == .maskCommand))
+            == .maskCommand,
+          modifiers: Self.modifiers(flags)))
     default:
       onClick()
       onMouseDown()
