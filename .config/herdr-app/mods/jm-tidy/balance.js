@@ -1,5 +1,5 @@
 // @ts-check
-// Pure split-tree math for jm-pane-balance; no Herdr imports, so node can test it.
+// Pure split-tree math for jm-tidy's pane balancing; no Herdr imports, so node can test it.
 // A tab's `root` in herdr-core's "herdr-app" doc is a tree of
 // { type: "row" | "column", children } and { type: "block" } (a pane). A child's
 // `size` is { weight } (relative, flex-grow); the app omits it for weight 1.
