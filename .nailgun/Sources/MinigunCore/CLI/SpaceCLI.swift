@@ -62,9 +62,11 @@ public enum SpaceCLI {
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket after the ticket's title; prints its path; --all syncs every
                                                  space, unattended
-        prune [--archive]                        Delete the archives older than spaces.archiveDays, and print the
-                                                 scratch spaces idle for spaces.scratchIdleDays (--archive asks
-                                                 which to archive)
+        prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
+                                                 finished hc terminals and registered worktrees), delete the
+                                                 archives older than spaces.archiveDays, and print the scratch
+                                                 spaces idle for spaces.scratchIdleDays (--archive asks which to
+                                                 archive)
         move [folder]... [--to <space|new name>] [--space <space>]
                                                  Move repos of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
@@ -645,10 +647,12 @@ public enum SpaceCLI {
     return failed == 0 ? 0 : 1
   }
 
-  /// Deletes the archives older than `spaces.archiveDays`, then prints the scratch spaces idle for
+  /// Removes the orphans of the spaces deleted without `space rm`, deletes the archives older than
+  /// `spaces.archiveDays`, then prints the scratch spaces idle for
   /// `spaces.scratchIdleDays`, or with `--archive` asks which of them to archive.
   private static func prune(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
+    SpaceOrphanRemoval(root: store.root, checkouts: settings.checkouts, report: printError).remove(spaces: store.list())
     let maintenance = SpaceMaintenance(store: store, terminals: HerdrTerminals())
     for space in try maintenance.prune(days: settings.archiveDays) {
       printError("Deleted the archived \(space.folder)")
