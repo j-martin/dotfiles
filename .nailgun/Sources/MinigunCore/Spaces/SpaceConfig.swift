@@ -113,11 +113,16 @@ public struct SpacePullRequest: Equatable, Sendable, Codable {
   public var url: String
   /// `open`, `draft`, `merged` or `closed`.
   public var state: String?
+  /// Its title and head branch, as sync last read them.
+  public var title: String?
+  public var branch: String?
 
   /// Returns a pull request.
-  public init(url: String, state: String? = nil) {
+  public init(url: String, state: String? = nil, title: String? = nil, branch: String? = nil) {
     self.url = url
     self.state = state
+    self.title = title
+    self.branch = branch
   }
 
   /// Decodes a bare URL or an object with a `url`.
@@ -129,7 +134,9 @@ public struct SpacePullRequest: Equatable, Sendable, Codable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       url: try container.decode(String.self, forKey: .url),
-      state: try container.decodeIfPresent(String.self, forKey: .state))
+      state: try container.decodeIfPresent(String.self, forKey: .state),
+      title: try container.decodeIfPresent(String.self, forKey: .title),
+      branch: try container.decodeIfPresent(String.self, forKey: .branch))
   }
 }
 

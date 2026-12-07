@@ -1,8 +1,8 @@
 // Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, and, on a space standing for
 // a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, msr), each run in a new tab of it.
-// A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, pane } }) gets its pull
-// requests (those of space.yaml, else its branch's through `gh pr view`), going to its pane, a new tab in it, copying
-// its path and revealing it in Finder.
+// A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
+// pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
+// and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
@@ -22,25 +22,12 @@ function place(s) {
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
 
-// The space of ~/src/spaces a folder is, through nailgun (macOS) else minigun, null when it is none.
+// The space of ~/src/spaces a folder is, through nailgun (macOS) else minigun, null when it is none: its path and tasks.
 async function spaceAt(folder, on) {
   try {
     const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
-    return r.code === 0 ? (JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space.path ?? null) : null;
-  } catch {
-    return null;
-  }
-}
-
-// Herdr runs programs without the mise shims on PATH, where `gh` is.
-const GH_PR_URL =
-  'PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/bin:$PATH"; exec gh pr view --json url --jq .url';
-
-// The pull request of a folder's branch, null when it has none or gh fails.
-async function branchPr(folder) {
-  try {
-    const r = await exec("sh", ["-c", GH_PR_URL], { cwd: folder, timeout: 15000 });
-    return r.code === 0 ? r.stdout.trim() || null : null;
+    const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
+    return space ? { path: space.path, tasks: space.config.tasks ?? [] } : null;
   } catch {
     return null;
   }
@@ -51,7 +38,14 @@ function spaceCommand(label, alias, space, folder) {
   return [label, "space-command", { space, folder, argv: ["/bin/zsh", "-ic", `${alias}; exec zsh -i`] }];
 }
 
-function items(p, home, branch) {
+// "Open …" items for tickets with a link, their title after the key.
+function ticketItems(tickets) {
+  return tickets
+    .filter((t) => t.url)
+    .map((t) => [`${t.key}  ${t.title ?? ""}`.trim(), "open-url", { url: t.url }, "ticket"]);
+}
+
+function items(p, home) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
@@ -94,11 +88,10 @@ function items(p, home, branch) {
         ["Close", "tab.close", { id: tg.id }],
       ];
     case "repo": {
-      const prs = tg.prs?.length ? tg.prs : branch ? [branch] : [];
       return [
-        ...prs.map((url) => [`Open pull request #${url.split("/").pop()}`, "open-url", { url }]),
-        ...(!tg.prs?.length && branch === undefined ? [["Looking up its pull request…", "none", {}]] : []),
-        ...(!tg.prs?.length && branch === null ? [["No pull request", "none", {}]] : []),
+        ...(tg.prs ?? []).map((pr) => [`#${pr.number}  ${pr.title}`.trim(), "open-url", { url: pr.url }, pr.state]),
+        ...ticketItems(tg.tickets ?? []),
+        ...(!tg.prs?.length && !tg.tickets?.length ? [["No pull request or ticket", "none", {}]] : []),
         ...(tg.pane ? [["Go to its pane", "focus-pane", tg.pane]] : []),
         ["New tab here", "tab.new", { space: tg.space, folder: tg.folder }],
         ["Copy path", "copy-path", { path: tg.folder }],
@@ -110,13 +103,14 @@ function items(p, home, branch) {
         ["Rename", "space.rename", { id: tg.id }],
         ...(home
           ? [
-              spaceCommand("Add repo", "msa", tg.id, home),
-              spaceCommand("Swap worktree/symlink", "mss", tg.id, home),
-              spaceCommand("Start agent", "msg", tg.id, home),
+              spaceCommand("Add repo", "msa", tg.id, home.path),
+              spaceCommand("Swap worktree/symlink", "mss", tg.id, home.path),
+              spaceCommand("Start agent", "msg", tg.id, home.path),
             ]
           : []),
         ["Close", "space.close", { id: tg.id }],
-        ...(home ? [spaceCommand("Remove space", "msr", tg.id, home)] : []),
+        ...(home ? [spaceCommand("Remove space", "msr", tg.id, home.path)] : []),
+        ...(home ? ticketItems(home.tasks) : []),
       ];
     default:
       return [
@@ -175,17 +169,10 @@ export default class Menu extends View {
   init(_props, cx) {
     this.at = 0;
     this.home = null;
-    /** @type {string | null | undefined} the PR of a repo's branch: undefined while looked up, null when none */
-    this.branch = undefined;
+
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
-    if (p?.tab === "repo" && !p.target?.prs?.length) {
-      cx.spawn(async (cx) => {
-        this.branch = await branchPr(p.target.folder);
-        cx.notify();
-      });
-    }
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
     if (folder)
@@ -196,7 +183,7 @@ export default class Menu extends View {
   }
 
   choose(i, cx) {
-    const it = items(props(), this.home, this.branch)[i];
+    const it = items(props(), this.home)[i];
     if (!it || it[1] === "none") return;
     // An exec already started keeps running once the menu closes.
     if (it[1] === "open-url") exec("open", [it[2].url]);
@@ -218,7 +205,7 @@ export default class Menu extends View {
 
   render(cx) {
     const t = theme();
-    const list = items(props(), this.home, this.branch);
+    const list = items(props(), this.home);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -243,6 +230,7 @@ export default class Menu extends View {
                 (it[1].endsWith(".close") ||
                   (it[1] === "space-command" && it[0] === "Add repo") ||
                   (["open-url", "none"].includes(list[i - 1][1]) && !["open-url", "none"].includes(it[1])) ||
+                  (it[3] === "ticket" && list[i - 1][3] !== "ticket") ||
                   it[1] === "app.help" ||
                   (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")),
               (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)),
@@ -260,9 +248,20 @@ export default class Menu extends View {
                 .when(i === this.at, (el) => el.bg(t.selected))
                 .hover((s) => s.bg(t.hover))
                 .on_click((_e, cx) => this.choose(i, cx))
-                .child(svg(menuIcon(it[1])).size(14).flex_none().text_color(t.muted))
-                .child(div().flex_1().child(it[0]))
-                .child(div().text_size(11).text_color(t.dim).child(shortcut(it[1], it[2]))),
+                .child(
+                  svg(it[3] === "ticket" ? "mods/workspace-chrome/file-text.svg" : menuIcon(it[1]))
+                    .size(14)
+                    .flex_none()
+                    .text_color(t.muted),
+                )
+                .child(div().flex_1().min_w(0).truncate().child(it[0]))
+                .child(
+                  div()
+                    .flex_none()
+                    .text_size(11)
+                    .text_color(t.dim)
+                    .child(it[3] ?? shortcut(it[1], it[2])),
+                ),
             ),
         ),
       );
