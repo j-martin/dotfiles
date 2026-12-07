@@ -1,8 +1,9 @@
 import Foundation
 
 /// The JetBrains (GoLand, IntelliJ) project of a space, `<space>/.idea/`: one module rooted at the space, `contexts/`
-/// excluded, a git mapping per repo, and the repos' toolchains. Files nailgun does not own (workspace, run
-/// configurations) are kept, only the `GOROOT` of `workspace.xml` being set.
+/// and the spaces folder seen through a symlinked repo (e.g. `~`) excluded, a git mapping per repo, and the repos'
+/// toolchains. Files nailgun does not own (workspace, run configurations) are kept, only the `GOROOT` of
+/// `workspace.xml` being set.
 public struct SpaceIDEProject {
   public static let folder = ".idea"
   public static let moduleName = "space"
@@ -81,7 +82,7 @@ public struct SpaceIDEProject {
     let files = [
       ".name": space.displayName + "\n",
       "modules.xml": modules(),
-      Self.moduleName + ".iml": module(chains),
+      Self.moduleName + ".iml": module(chains, excluded: Self.excluded(space)),
       "vcs.xml": vcs(space),
       "misc.xml": misc(chains),
     ]
@@ -112,7 +113,27 @@ public struct SpaceIDEProject {
     ])
   }
 
-  private func module(_ chains: [Toolchain]) -> String {
+  /// The folders of `space`, relative to it, the module excludes: `contexts`, and the spaces folder inside a symlinked
+  /// repo holding it (e.g. `jm/src/spaces` for `jm -> ~`), so the project does not index every space.
+  static func excluded(_ space: Space) -> [String] {
+    let spaces = resolved((space.path as NSString).deletingLastPathComponent)
+    var result = ["contexts"]
+    for repo in space.config.repos where repo.kind == .symlink {
+      let target = resolved(space.path + "/" + repo.path)
+      if spaces == target {
+        result.append(repo.path)
+      } else if spaces.hasPrefix(target.hasSuffix("/") ? target : target + "/") {
+        result.append(repo.path + "/" + String(spaces.dropFirst(target.count)).trimmingCharacters(in: ["/"]))
+      }
+    }
+    return result
+  }
+
+  private static func resolved(_ path: String) -> String {
+    return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+  }
+
+  private func module(_ chains: [Toolchain], excluded: [String]) -> String {
     let java = chains.contains { $0.tool == "java" }
     var lines = [
       "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
@@ -125,7 +146,9 @@ public struct SpaceIDEProject {
       "  <component name=\"NewModuleRootManager\" inherit-compiler-output=\"true\">",
       "    <exclude-output />",
       "    <content url=\"file://$MODULE_DIR$/..\">",
-      "      <excludeFolder url=\"file://$MODULE_DIR$/../contexts\" />",
+    ]
+    lines += excluded.map { "      <excludeFolder url=\"file://$MODULE_DIR$/../\(Self.escape($0))\" />" }
+    lines += [
       "    </content>",
       "    <orderEntry type=\"inheritedJdk\" />",
       "    <orderEntry type=\"sourceFolder\" forTests=\"false\" />",
