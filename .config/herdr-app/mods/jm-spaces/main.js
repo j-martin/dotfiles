@@ -1,11 +1,28 @@
 // Workspace spaces: stable colored avatars, grouped by machine when more than one is known. After a space's name, for
 // one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repo count. Agent state lives
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
-// reorder. jm: shows each space's ctrl+N number after its name.
+// reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
+// see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
+// a pane, opens a new tab of the space in it.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, run, openOverlay, exec, hc, theme, shared, setShared, window, layout } from "herdr";
+import {
+  spaces,
+  machines,
+  panes,
+  run,
+  openOverlay,
+  exec,
+  hc,
+  home as homeFolder,
+  theme,
+  shared,
+  setShared,
+  window,
+  layout,
+} from "herdr";
+import { panesIn, spaceRepos } from "./repos.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -150,7 +167,7 @@ export default class Spaces extends View {
     });
   }
 
-  // The space of ~/src/spaces a folder stands for (nailgun on macOS, else minigun): its ticket and repo count.
+  // The space of ~/src/spaces holding a folder (nailgun on macOS, else minigun): its ticket, repo count and repos.
   readHome(folder, cx) {
     this.homesAt[folder] = Date.now();
     cx.spawn(async (cx) => {
@@ -160,8 +177,17 @@ export default class Spaces extends View {
           timeout: 5000,
         });
         if (r.code === 0) {
-          const match = JSON.parse(r.stdout).find((m) => m.space.path === folder);
-          home = match ? { ticket: match.space.ticket ?? null, repos: (match.space.config.repos ?? []).length } : null;
+          const found = JSON.parse(r.stdout);
+          const match = found.length === 1 ? found[0] : null;
+          const repos = match?.space.config.repos ?? [];
+          home = match
+            ? {
+                ticket: match.space.ticket ?? null,
+                repos: repos.length,
+                path: match.space.path,
+                list: spaceRepos(match.space.path, repos, homeFolder()),
+              }
+            : null;
         }
       } catch {
         // no space command: no space shown
@@ -261,7 +287,7 @@ export default class Spaces extends View {
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
       this.activeAt = rows.findIndex((r) => r.w.active);
-      return rows.map(draw);
+      return rows.flatMap((r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))]);
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -490,12 +516,69 @@ export default class Spaces extends View {
       const items = [
         cell(head),
         ...guidance,
-        ...(folded ? [] : mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]),
+        ...(folded
+          ? []
+          : mine.length
+            ? mine.flatMap((r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))])
+            : [loading(m) ? loadingRow(m) : cell(empty)]),
       ];
       const first = folded ? -1 : mine.findIndex((r) => r.w.active);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
       return items;
+    });
+  }
+
+  // Under the shown space, its repos as a tree: each with the count of the space's panes in it.
+  repoRows({ w, home }, t) {
+    if (!w.active || !home?.list?.length) return [];
+    const tabs = new Set(w.tabs.map((tab) => tab.id));
+    const mine = panes().filter((p) => tabs.has(p.tab) && p.terminal);
+    return home.list.map((repo, n) => {
+      const inside = panesIn(repo, home.list, home.path, mine);
+      const last = n === home.list.length - 1;
+      return h_flex()
+        .id(`space-repo-${w.id}-${n}`)
+        .h(24)
+        .flex_none()
+        .pl(18)
+        .pr(8)
+        .gap(6)
+        .items_center()
+        .rounded(6)
+        .text_size(12)
+        .cursor_pointer()
+        .hover((s) => s.bg(t.hover))
+        .on_click(() => {
+          const first = inside[0];
+          if (first) {
+            run("tab.select", { id: first.tab });
+            run("pane.focus", { pane: first.pane });
+          } else {
+            run("tab.new", { space: w.id, folder: repo.folder });
+          }
+        })
+        .child(
+          div()
+            .flex_none()
+            .text_color(t.dim)
+            .child(last ? "\u2514" : "\u251c"),
+        )
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_color(inside.length ? t.foreground : t.muted)
+            .child(repo.name),
+        )
+        .child(
+          div()
+            .flex_none()
+            .text_size(11)
+            .text_color(inside.length ? t.accent : t.dim)
+            .child(inside.length ? `\u25cf ${inside.length}` : "+ tab"),
+        );
     });
   }
 
