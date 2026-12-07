@@ -160,3 +160,11 @@ deskpad:
   raiseOnAppSwitch: true
   # Order of `meetings.cycle`: googleMeet (app or Brave tab), deskpad, zoom, slackHuddle, teams.
   cycle: [googleMeet, deskpad, zoom, slackHuddle, teams]
+
+# The ⌘Tab switcher: ⌘[⇧]Tab like macOS, the selected app's windows (hidden and minimized ones included) stacked above
+# the row, ↑↓ to pick one, typing to filter apps and window titles, Esc to cancel. `enabled: false` gives back the
+# macOS switcher.
+windowSwitcher:
+  enabled: true
+  # Window thumbnails in the stack, which needs the Screen Recording permission.
+  thumbnails: true
