@@ -20,7 +20,8 @@ extension SpaceCLI {
     var command: [String] = []
     switch request {
     case .pick(let query):
-      (folder, command) = try pickRun(query: query, store: store, prompter: prompter, agent: environment["AGENT"])
+      (folder, command) = try pickRun(
+        query: query, settings: settings, prompter: prompter, agent: environment["AGENT"])
     case .run(let given, let rest):
       folder = given.map { absolute($0, in: cwd) } ?? cwd
       command = rest
@@ -133,17 +134,17 @@ extension SpaceCLI {
     return (added, through)
   }
 
-  /// Picks a space, filtered by `query` and taken directly when it leaves one, then a folder of it, then an agent or
-  /// zsh (`agent` when set). Returns the folder and the command, empty for zsh.
-  private static func pickRun(query: String, store: SpaceStore, prompter: Prompter, agent: String?) throws
+  /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repo (see
+  /// `SpaceRun.spaceChoices`), then a folder of it, then an agent or zsh (`agent` when set). Returns the folder and the
+  /// command, empty for zsh.
+  private static func pickRun(query: String, settings: SpacesSettings, prompter: Prompter, agent: String?) throws
     -> (String, [String])
   {
-    let spaces = store.list().filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
-    guard !spaces.isEmpty else {
-      throw SpaceStore.Failure(description: "No space matches \(query)")
-    }
-    let space =
-      spaces.count == 1 ? spaces[0] : spaces[try prompter.pickOne("Space", items: spaces.map(\.folder))]
+    let choices = SpaceRun.spaceChoices(SpaceStore(root: settings.root).list(), query: query)
+    let picked =
+      !query.isEmpty && choices.spaces.count == 1
+      ? choices.spaces[0] : choices.spaces[try prompter.pickOne("Space", items: choices.labels)]
+    let space = try picked ?? startFromRepo(query: query, settings: settings, prompter: prompter)
     let folders = SpaceRun.folders(of: space)
     let folder =
       folders.count == 1
@@ -157,6 +158,26 @@ extension SpaceCLI {
       tool = SpaceRun.tools[try prompter.pickOne("Run in \(folder.label)", items: SpaceRun.tools)]
     }
     return (folder.path, tool == "zsh" ? [] : [tool])
+  }
+
+  /// Picks a local clone, those matching `query` when some do, asks the name of a new space, the repo's by default, and
+  /// creates the space with a worktree of it.
+  private static func startFromRepo(query: String, settings: SpacesSettings, prompter: Prompter) throws -> Space {
+    let clones = LocalRepos.list(checkouts: settings.checkouts)
+    let matching = clones.filter { FuzzyMatcher.matches($0.name, query: query) }
+    let offered = query.isEmpty || matching.isEmpty ? clones : matching
+    guard !offered.isEmpty else {
+      throw SpaceStore.Failure(description: "No repo in \(settings.checkouts)")
+    }
+    let repo = offered[try prompter.pickOne("Repo of the new space", items: offered.map(\.name))]
+    let typed = SpaceName.typed(try prompter.text("Space name", initial: SpaceRun.spaceName(for: repo)))
+    let request = try Arguments(["--repo", repo.path], valued: ["repo"])
+    let selection = try requestedRepos(request, settings: settings, prompter: prompter)
+    let actions = trackedActions(settings: settings, prompter: prompter)
+    let space = try actions.create(typed: typed, repos: selection.requests, type: nil)
+    try actions.record(groups: selection.groups, in: space)
+    printError("Started the space \(space.displayName) with \(repo.name)")
+    return space
   }
 
   private static func absolute(_ path: String, in cwd: String) -> String {

@@ -13,6 +13,29 @@ public enum SpaceRun {
 
   /// The agents and shell `space run` offers when picking, the shell last.
   public static let tools = ["claude", "copilot", "zsh"]
+  /// The row of the space picker starting a space from a local repo, picked next.
+  public static let newFromRepo = "Start a space from a repo"
+
+  /// The space picker of `space run`: the spaces matching `query`, all without one, and first, without a query or
+  /// when no space matches it, the row starting a space from a repo. `space` is nil for that row.
+  public struct SpaceChoices: Equatable, Sendable {
+    public var labels: [String]
+    public var spaces: [Space?]
+  }
+
+  /// Returns the space picker of `spaces` for `query`, see `SpaceChoices`.
+  public static func spaceChoices(_ spaces: [Space], query: String) -> SpaceChoices {
+    let matching = spaces.filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
+    let offerNew = query.isEmpty || matching.isEmpty
+    return SpaceChoices(
+      labels: (offerNew ? [newFromRepo] : []) + matching.map(\.folder),
+      spaces: (offerNew ? [nil] : []) + matching.map { Optional($0) })
+  }
+
+  /// Returns the name a space started from `repo` gets by default: the repo without its org, e.g. `infra`.
+  public static func spaceName(for repo: LocalRepo) -> String {
+    return String(repo.name.split(separator: "/").last ?? Substring(repo.name))
+  }
 
   /// Returns the request of `arguments`: a pick without any or with a single word that is neither a path nor a
   /// command (`isCommand`, e.g. an alias the shell knows), else a run in the folder the first one names, when one, of

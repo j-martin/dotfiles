@@ -93,8 +93,9 @@ public enum SpaceCLI {
                                                  Run the command (a shell without) in the folder, the current one by
                                                  default, in a new tab of the Herdr space of its space, a shell pane
                                                  below it; without arguments, or with one word neither a path nor a
-                                                 command (--command: it is one), picks a space filtered by it, then
-                                                 its root or a repo, then claude, copilot or zsh ($AGENT when set);
+                                                 command (--command: it is one), picks a space filtered by it, or
+                                                 starts one from a local repo (a worktree of it), then its root or a
+                                                 repo, then claude, copilot or zsh ($AGENT when set);
                                                  when this terminal is in that space and This pane is picked, prints
                                                  the folder and the command for the shell to run (what hrun uses)
         target [folder]                          Print the space to run in the folder and the folder through it, tab

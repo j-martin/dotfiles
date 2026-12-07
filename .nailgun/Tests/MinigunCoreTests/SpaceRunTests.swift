@@ -13,6 +13,27 @@ import Testing
       isCommand: { commands.contains($0) })
   }
 
+  @Test func theSpacePickerStartsWithANewSpaceFromARepo() {
+    let spaces = [Space(path: "/spaces/20261206-a"), Space(path: "/spaces/20261206-b")]
+    let choices = SpaceRun.spaceChoices(spaces, query: "")
+    #expect(choices.labels == [SpaceRun.newFromRepo, "20261206-a", "20261206-b"])
+    #expect(choices.spaces.first == .some(nil))
+  }
+
+  @Test func aQueryMatchingSpacesLeavesOutTheNewSpace() {
+    let choices = SpaceRun.spaceChoices(
+      [Space(path: "/spaces/20261206-a"), Space(path: "/spaces/20261206-b")], query: "b")
+    #expect(choices.labels == ["20261206-b"])
+  }
+
+  @Test func aQueryMatchingNoSpaceOffersTheNewSpace() {
+    #expect(SpaceRun.spaceChoices([Space(path: "/spaces/20261206-a")], query: "zzz").labels == [SpaceRun.newFromRepo])
+  }
+
+  @Test func aSpaceFromARepoIsNamedAfterIt() {
+    #expect(SpaceRun.spaceName(for: LocalRepo(path: "/src/github.com/org/infra", name: "org/infra")) == "infra")
+  }
+
   @Test func noArgumentsPicks() throws {
     #expect(try request([]) == .pick(query: ""))
   }
