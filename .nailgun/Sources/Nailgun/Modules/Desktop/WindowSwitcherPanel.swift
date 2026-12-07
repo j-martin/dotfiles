@@ -2,38 +2,35 @@ import AppKit
 import NailgunCore
 import ScreenCaptureKit
 
-/// The ⌘Tab switcher's panel: the app row at the bottom, the selected app's window stack above it, its front window
-/// nearest the row, and the typed query on top. It never takes the keyboard: the event tap does.
+/// The ⌘Tab switcher's overlays, laid out like the XrossMediaBar: a dimmed backdrop over the screen, the app row as a
+/// horizontal band with the selected app at a fixed spot, and the selected app's windows as their own overlay, a
+/// column crossing the row at that app, the selected window just below the row, the ones passed above it. None takes
+/// the keyboard: the event tap does.
 final class WindowSwitcherPanel {
-  private static let iconSize: CGFloat = 72
-  private static let padding: CGFloat = 12
-  private static let nameHeight: CGFloat = 22
-  private static let thumbnailSize = CGSize(width: 144, height: 90)
-  private static let stackWidth: CGFloat = 620
-  private static let stackRowHeight = thumbnailSize.height + 12
-  private static let maxStackRows = 6
-  private static let queryHeight: CGFloat = 34
+  /// Where the selected app sits, as a fraction of the screen's width and height from its bottom left.
+  private static let anchor = CGPoint(x: 0.3, y: 0.62)
+  private static let iconSize: CGFloat = 84
+  private static let iconSpacing: CGFloat = 128
+  private static let rowHeight: CGFloat = 150
+  private static let selectedThumbnail = CGSize(width: 224, height: 140)
+  private static let thumbnail = CGSize(width: 128, height: 80)
+  private static let gap: CGFloat = 16
 
-  private let panel = NSPanel(
-    contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-  private let background = NSVisualEffectView()
+  private let backdrop = WindowSwitcherPanel.overlay()
+  private let row = WindowSwitcherPanel.overlay()
+  private let column = WindowSwitcherPanel.overlay()
 
   init() {
-    panel.level = .popUpMenu
-    panel.hasShadow = true
-    panel.isOpaque = false
-    panel.backgroundColor = .clear
-    panel.ignoresMouseEvents = true
-    panel.hidesOnDeactivate = false
-    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
-    panel.appearance = NSAppearance(named: .darkAqua)
-    background.material = .hudWindow
-    background.state = .active
-    background.blendingMode = .behindWindow
-    background.wantsLayer = true
-    background.layer?.cornerRadius = 18
-    background.layer?.masksToBounds = true
-    panel.contentView = background
+    let blur = NSVisualEffectView()
+    blur.material = .fullScreenUI
+    blur.state = .active
+    blur.blendingMode = .behindWindow
+    let dim = NSView()
+    dim.wantsLayer = true
+    dim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
+    dim.autoresizingMask = [.width, .height]
+    blur.addSubview(dim)
+    backdrop.contentView = blur
   }
 
   /// Shows `state` on the screen under the pointer, with the thumbnails `thumbnail` has.
@@ -42,110 +39,159 @@ final class WindowSwitcherPanel {
     guard let screen else {
       return
     }
-    let apps = state.visibleApps
-    let maxWidth = screen.visibleFrame.width - 80
-    let iconSize = min(Self.iconSize, (maxWidth - Self.padding) / CGFloat(max(apps.count, 1)) - Self.padding)
-    let rowWidth = CGFloat(apps.count) * (iconSize + Self.padding) + Self.padding
-    let stack = Self.stackWindows(state)
-    let width = min(max(rowWidth, stack.rows.isEmpty && state.query.isEmpty ? 0 : Self.stackWidth, 240), maxWidth)
-    let rowHeight = iconSize + 2 * Self.padding + Self.nameHeight
-    let stackHeight = CGFloat(stack.rows.count) * Self.stackRowHeight + (stack.rows.isEmpty ? 0 : Self.padding)
-    let queryHeight = state.query.isEmpty ? 0 : Self.queryHeight
-    let height = rowHeight + stackHeight + queryHeight
+    let visible = screen.visibleFrame
+    let anchor = CGPoint(
+      x: visible.minX + visible.width * Self.anchor.x, y: visible.minY + visible.height * Self.anchor.y)
+    backdrop.setFrame(screen.frame, display: true)
+    backdrop.contentView?.subviews.first?.frame = NSRect(origin: .zero, size: screen.frame.size)
+    showRow(state, anchor: anchor, visible: visible)
+    showColumn(state, anchor: anchor, visible: visible, thumbnail: thumbnail)
+    backdrop.orderFrontRegardless()
+    row.orderFrontRegardless()
+    column.orderFrontRegardless()
+  }
 
-    for view in background.subviews {
-      view.removeFromSuperview()
+  /// Hides the overlays.
+  func hide() {
+    for panel in [column, row, backdrop] {
+      panel.orderOut(nil)
     }
-    var x = (width - rowWidth) / 2 + Self.padding
-    for (index, app) in apps.enumerated() {
-      let frame = NSRect(x: x, y: Self.padding + Self.nameHeight, width: iconSize, height: iconSize)
-      if index == state.appIndex {
-        background.addSubview(Self.highlight(frame.insetBy(dx: -Self.padding / 2, dy: -Self.padding / 2)))
+  }
+
+  private func showRow(_ state: WindowSwitcherState, anchor: CGPoint, visible: CGRect) {
+    let frame = NSRect(x: visible.minX, y: anchor.y - Self.rowHeight / 2, width: visible.width, height: Self.rowHeight)
+    row.setFrame(frame, display: false)
+    let content = Self.clear(row)
+    let centerX = anchor.x - frame.minX
+    for (index, app) in state.visibleApps.enumerated() {
+      let selected = index == state.appIndex
+      let size = selected ? Self.iconSize : Self.iconSize * 0.72
+      let x = centerX + CGFloat(index - state.appIndex) * Self.iconSpacing
+      guard x > -size, x < frame.width + size else {
+        continue
       }
-      let icon = NSImageView(frame: frame)
+      let icon = NSImageView(
+        frame: NSRect(x: x - size / 2, y: Self.rowHeight / 2 - size / 2 + 10, width: size, height: size))
       icon.image = NSRunningApplication(processIdentifier: app.pid)?.icon
       icon.imageScaling = .scaleProportionallyUpOrDown
-      background.addSubview(icon)
-      x += iconSize + Self.padding
+      icon.alphaValue = selected ? 1 : 0.55
+      content.addSubview(icon)
     }
     let name = Self.label(
-      state.selectedApp?.name ?? "No match", size: 14, weight: .medium,
-      frame: NSRect(x: Self.padding, y: 6, width: width - 2 * Self.padding, height: 18))
+      state.selectedApp?.name ?? "No match", size: 15, weight: .semibold,
+      frame: NSRect(x: centerX - 150, y: 4, width: 300, height: 20))
     name.alignment = .center
-    background.addSubview(name)
-
-    var y = rowHeight
-    for (offset, window) in stack.rows.enumerated() {
-      let index = stack.first + offset
-      let rowFrame = NSRect(x: Self.padding, y: y, width: width - 2 * Self.padding, height: Self.stackRowHeight - 4)
-      if index == state.windowIndex {
-        background.addSubview(Self.highlight(rowFrame))
-      }
-      let imageFrame = NSRect(
-        x: rowFrame.minX + 6, y: rowFrame.minY + (rowFrame.height - Self.thumbnailSize.height) / 2,
-        width: Self.thumbnailSize.width, height: Self.thumbnailSize.height)
-      let image = NSImageView(frame: imageFrame)
-      image.imageScaling = .scaleProportionallyUpOrDown
-      image.image =
-        thumbnail(window.id) ?? state.selectedApp.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
-      image.alphaValue = window.isMinimized ? 0.5 : 1
-      background.addSubview(image)
-      let titleX = imageFrame.maxX + 12
-      let title = Self.label(
-        window.title.isEmpty ? "Untitled" : window.title, size: 14, weight: .regular,
-        frame: NSRect(x: titleX, y: rowFrame.midY - 10, width: rowFrame.maxX - titleX - 8, height: 20))
-      title.textColor = window.isMinimized ? .secondaryLabelColor : .labelColor
-      background.addSubview(title)
-      y += Self.stackRowHeight
-    }
-    if stack.hidden > 0 {
-      let more = Self.label(
-        "+\(stack.hidden) more", size: 11, weight: .regular,
-        frame: NSRect(x: width - 120, y: y - 16, width: 108, height: 14))
-      more.alignment = .right
-      more.textColor = .secondaryLabelColor
-      background.addSubview(more)
-    }
+    content.addSubview(name)
     if !state.query.isEmpty {
-      let query = Self.label(
-        state.query, size: 20, weight: .light,
-        frame: NSRect(
-          x: Self.padding + 6, y: height - Self.queryHeight + 4, width: width - 2 * Self.padding, height: 26))
-      background.addSubview(query)
+      content.addSubview(
+        Self.label(
+          "⌕ " + state.query, size: 22, weight: .light,
+          frame: NSRect(x: centerX + Self.iconSize, y: Self.rowHeight - 34, width: 600, height: 28)))
     }
-
-    let visible = screen.visibleFrame
-    panel.setFrame(
-      NSRect(x: visible.midX - width / 2, y: visible.midY - rowHeight / 2, width: width, height: height), display: true)
-    panel.orderFrontRegardless()
   }
 
-  /// Hides the panel.
-  func hide() {
-    panel.orderOut(nil)
-  }
-
-  /// The windows of the stack shown around the selected one, the first one's index, and how many are left out.
-  private static func stackWindows(_ state: WindowSwitcherState) -> (rows: [SwitcherWindow], first: Int, hidden: Int) {
+  private func showColumn(
+    _ state: WindowSwitcherState, anchor: CGPoint, visible: CGRect, thumbnail: (UInt32) -> NSImage?
+  ) {
+    let left = anchor.x - Self.selectedThumbnail.width / 2
+    let frame = NSRect(x: left, y: visible.minY, width: visible.maxX - left - 40, height: visible.height)
+    column.setFrame(frame, display: false)
+    let content = Self.clear(column)
     let windows = state.selectedApp?.windows ?? []
-    let first = max(0, min((state.windowIndex ?? 0) - maxStackRows / 2, windows.count - maxStackRows))
-    let rows = Array(windows.dropFirst(first).prefix(maxStackRows))
-    return (rows, first, windows.count - rows.count)
+    let fallback = state.selectedApp.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
+    let rowTop = anchor.y - frame.minY + Self.rowHeight / 2
+    let rowBottom = anchor.y - frame.minY - Self.rowHeight / 2
+    let step = Self.thumbnail.height + Self.gap
+    let split = SwitcherColumn(
+      count: windows.count, selected: state.windowIndex,
+      aboveLimit: Int((frame.height - rowTop) / step),
+      belowLimit: Int((rowBottom - Self.selectedThumbnail.height) / step) + 1)
+    let centerX = Self.selectedThumbnail.width / 2
+
+    var y = rowTop + Self.gap
+    for index in split.above {
+      addWindow(
+        windows[index], selected: false, centerX: centerX, y: y, in: content, thumbnail: thumbnail, fallback: fallback)
+      y += step
+    }
+    y = rowBottom - Self.gap
+    for index in split.below {
+      let selected = index == state.windowIndex
+      let size = selected ? Self.selectedThumbnail : Self.thumbnail
+      y -= size.height
+      addWindow(
+        windows[index], selected: selected, centerX: centerX, y: y, in: content, thumbnail: thumbnail,
+        fallback: fallback)
+      y -= Self.gap
+    }
+    let hidden = windows.count - split.above.count - split.below.count
+    if hidden > 0 {
+      content.addSubview(
+        Self.label(
+          "+\(hidden) more", size: 12, weight: .regular,
+          frame: NSRect(x: centerX - 60, y: max(y - 18, 4), width: 120, height: 16)))
+    }
   }
 
-  private static func highlight(_ frame: NSRect) -> NSView {
-    let view = NSView(frame: frame)
-    view.wantsLayer = true
-    view.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.18).cgColor
-    view.layer?.cornerRadius = 10
-    return view
+  private func addWindow(
+    _ window: SwitcherWindow, selected: Bool, centerX: CGFloat, y: CGFloat, in content: NSView,
+    thumbnail: (UInt32) -> NSImage?, fallback: NSImage?
+  ) {
+    let size = selected ? Self.selectedThumbnail : Self.thumbnail
+    let image = NSImageView(frame: NSRect(x: centerX - size.width / 2, y: y, width: size.width, height: size.height))
+    image.image = thumbnail(window.id) ?? fallback
+    image.imageScaling = .scaleProportionallyUpOrDown
+    image.wantsLayer = true
+    image.layer?.cornerRadius = 6
+    image.layer?.masksToBounds = true
+    image.alphaValue = selected ? 1 : (window.isMinimized ? 0.35 : 0.6)
+    content.addSubview(image)
+    let title = window.title.isEmpty ? "Untitled" : window.title
+    let label = Self.label(
+      title + (window.isMinimized ? "  (minimized)" : ""), size: selected ? 20 : 14,
+      weight: selected ? .medium : .regular,
+      frame: NSRect(
+        x: centerX + size.width / 2 + 18, y: y + size.height / 2 - 12,
+        width: content.bounds.width - centerX - size.width / 2 - 30, height: 26))
+    label.alphaValue = selected ? 1 : 0.65
+    content.addSubview(label)
+  }
+
+  private static func overlay() -> NSPanel {
+    let panel = NSPanel(
+      contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+    panel.level = .popUpMenu
+    panel.hasShadow = false
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.ignoresMouseEvents = true
+    panel.hidesOnDeactivate = false
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.appearance = NSAppearance(named: .darkAqua)
+    panel.contentView = NSView()
+    return panel
+  }
+
+  /// Empties the content of `panel`, sized to it, and returns it.
+  private static func clear(_ panel: NSPanel) -> NSView {
+    let content = panel.contentView ?? NSView()
+    for view in content.subviews {
+      view.removeFromSuperview()
+    }
+    content.frame = NSRect(origin: .zero, size: panel.frame.size)
+    return content
   }
 
   private static func label(_ text: String, size: CGFloat, weight: NSFont.Weight, frame: NSRect) -> NSTextField {
     let label = NSTextField(labelWithString: text)
     label.font = .systemFont(ofSize: size, weight: weight)
+    label.textColor = .white
     label.lineBreakMode = .byTruncatingTail
     label.frame = frame
+    let shadow = NSShadow()
+    shadow.shadowColor = NSColor.black.withAlphaComponent(0.8)
+    shadow.shadowBlurRadius = 4
+    label.shadow = shadow
     return label
   }
 }

@@ -79,14 +79,14 @@ public enum SwitcherTarget: Equatable, Sendable {
   case window(pid: Int32, id: UInt32)
 }
 
-/// The state of the ⌘Tab switcher: the app row, the stack of the selected app's windows, and the typed query, which
+/// The state of the ⌘Tab switcher: the app row, the column of the selected app's windows, and the typed query, which
 /// keeps the apps whose name or a window title matches, an app matched by its name keeping all its windows.
 public struct WindowSwitcherState: Equatable, Sendable {
   public private(set) var apps: [SwitcherApp]
   public private(set) var query = ""
   /// The selected app, in `visibleApps`.
   public private(set) var appIndex = 0
-  /// The selected window, in the selected app's visible windows; nil until ↑ is pressed, going to the app.
+  /// The selected window, in the selected app's visible windows; nil until ↓ is pressed, going to the app.
   public private(set) var windowIndex: Int?
 
   /// Opens on the previous app like macOS, or on the last one with `reverse` (⌘⇧Tab).
@@ -143,8 +143,8 @@ public struct WindowSwitcherState: Equatable, Sendable {
     moveApp(by: -1)
   }
 
-  /// Selects the next window up the stack (↑), from the app to its front window first.
-  public mutating func windowUp() {
+  /// Selects the next window of the column (↓), from the app to its front window first.
+  public mutating func nextWindow() {
     let count = selectedApp?.windows.count ?? 0
     guard count > 0 else {
       return
@@ -152,8 +152,8 @@ public struct WindowSwitcherState: Equatable, Sendable {
     windowIndex = min((windowIndex ?? -1) + 1, count - 1)
   }
 
-  /// Selects the window below (↓), back to the app from the front window.
-  public mutating func windowDown() {
+  /// Selects the previous window of the column (↑), back to the app from the front window.
+  public mutating func previousWindow() {
     guard let index = windowIndex else {
       return
     }
@@ -201,5 +201,28 @@ public struct WindowSwitcherState: Equatable, Sendable {
     }
     appIndex = ((appIndex + offset) % count + count) % count
     windowIndex = nil
+  }
+}
+
+/// The window column of the switcher, like the XrossMediaBar's: the selected window and the ones after it hang below
+/// the app row, the selected one first, and the ones before it rise above the row, the closest first.
+public struct SwitcherColumn: Equatable, Sendable {
+  /// Indices of the windows above the row, from the row up.
+  public var above: [Int]
+  /// Indices of the windows below the row, from the row down.
+  public var below: [Int]
+
+  /// Splits `count` windows around `selected`, nil when on the app, keeping at most `aboveLimit` above and
+  /// `belowLimit` below.
+  public init(count: Int, selected: Int?, aboveLimit: Int, belowLimit: Int) {
+    let first = min(max(selected ?? 0, 0), count)
+    above = Array((0..<first).reversed().prefix(max(aboveLimit, 0)))
+    below = Array((first..<count).prefix(max(belowLimit, 0)))
+  }
+
+  /// Returns a column of `above` and `below`.
+  public init(above: [Int], below: [Int]) {
+    self.above = above
+    self.below = below
   }
 }
