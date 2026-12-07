@@ -42,6 +42,26 @@ import Yams
     #expect(config.tasks == [SpaceTask(tracker: "jira", key: "PLT-1", status: "Done")])
   }
 
+  @Test func readsPullRequestTitlesAndBranches() throws {
+    let config = try SpaceConfig.parse(
+      "prs:\n  - url: https://github.com/o/r/pull/1\n    state: open\n    title: Fix it\n    branch: fix/it\n")
+    #expect(
+      config.prs == [SpacePullRequest(url: "https://github.com/o/r/pull/1", state: "open", title: "Fix it", branch: "fix/it")])
+  }
+
+  @Test func mergesFetchedPullRequestTitlesAndBranches() {
+    let current = [SpacePullRequest(url: "u1", state: "open", title: "Old", branch: "b1")]
+    let fetched = [
+      PullRequestInfo(url: "u1", state: "merged", title: "", head: nil),
+      PullRequestInfo(url: "u2", state: "open", title: "New", head: "b2"),
+    ]
+    #expect(
+      SpaceNetworkSync.merge(prs: current, with: fetched) == [
+        SpacePullRequest(url: "u1", state: "merged", title: "Old", branch: "b1"),
+        SpacePullRequest(url: "u2", state: "open", title: "New", branch: "b2"),
+      ])
+  }
+
   @Test func tellsContextURLsFromPaths() throws {
     let config = try SpaceConfig.parse("contexts:\n  - ~/notes/x\n  - https://a.slack.com/archives/C1\n")
     #expect(config.contexts == [SpaceContext(path: "~/notes/x"), SpaceContext(url: "https://a.slack.com/archives/C1")])

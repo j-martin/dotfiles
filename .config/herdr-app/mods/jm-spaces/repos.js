@@ -2,12 +2,19 @@
 // The repos of a space of ~/src/spaces, for the space tree; no Herdr imports, so node can test it.
 
 /**
- * @typedef {{ path: string, repo?: string, kind?: string }} RepoConfig a `repos` entry of space.yaml
- * @typedef {{ url: string, state?: string }} PrConfig a `prs` entry of space.yaml
- * @typedef {{ name: string, folder: string, folders: string[], prs: string[] }} Repo a repo of a space: where it
- *   opens, every folder a terminal in it can report (a symlink's target too: a terminal's folder is its resolved
- *   path), and its pull requests, the open ones first
+ * @typedef {{ path: string, repo?: string, kind?: string, branch?: string, ticket?: string }} RepoConfig a `repos`
+ *   entry of space.yaml
+ * @typedef {{ url: string, state?: string, title?: string, branch?: string }} PrConfig a `prs` entry of space.yaml
+ * @typedef {{ key: string, title?: string, url?: string }} TaskConfig a `tasks` entry of space.yaml
+ * @typedef {{ url: string, number: string, state: string, title: string }} Pr a pull request of a repo
+ * @typedef {{ key: string, title: string, url: string }} Ticket a ticket of a repo, with its link
+ * @typedef {{ name: string, folder: string, folders: string[], prs: Pr[], tickets: Ticket[] }} Repo a repo of a
+ *   space: where it opens, every folder a terminal in it can report (a symlink's target too: a terminal's folder is
+ *   its resolved path), its pull requests (the open ones first) and tickets
  */
+
+/** A ticket key in a branch or text, e.g. PLT-7720. */
+const TICKET = /\b([A-Z][A-Z0-9]+-\d+)\b/i;
 
 /** The order of PR states: what still needs work first. */
 const STATES = ["open", "draft", "merged", "closed"];
@@ -30,10 +37,11 @@ export const repoSlug = (r) => {
 };
 
 /**
- * The PRs of a repo entry among the space's, the open and draft ones first, then the most recent.
+ * The PRs of a repo entry among the space's: those of its GitHub repo and, when both are known, of its branch; the open
+ * and draft ones first, then the most recent.
  * @param {RepoConfig} r
  * @param {PrConfig[]} prs
- * @returns {string[]}
+ * @returns {Pr[]}
  */
 export const prsOf = (r, prs) => {
   const slug = repoSlug(r);
@@ -43,9 +51,28 @@ export const prsOf = (r, prs) => {
   };
   return prs
     .map((p, i) => ({ p, i }))
-    .filter(({ p }) => slug && prRepo(p.url) === slug)
+    .filter(({ p }) => slug && prRepo(p.url) === slug && (!p.branch || !r.branch || p.branch === r.branch))
     .sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i)
-    .map(({ p }) => p.url);
+    .map(({ p }) => ({
+      url: p.url,
+      number: p.url.split("/").pop() ?? "",
+      state: p.state ?? "open",
+      title: p.title ?? "",
+    }));
+};
+
+/**
+ * The tickets of a repo entry: its own (`ticket`, else a key in its branch) when the space has it, else the space's.
+ * Tickets without a link are left out.
+ * @param {RepoConfig} r
+ * @param {TaskConfig[]} tasks
+ * @returns {Ticket[]}
+ */
+export const ticketsOf = (r, tasks) => {
+  const linked = tasks.filter((t) => t.url);
+  const own = (r.ticket ?? TICKET.exec(r.branch ?? "")?.[1] ?? "").toUpperCase();
+  const mine = own ? linked.filter((t) => t.key.toUpperCase() === own) : [];
+  return (mine.length ? mine : linked).map((t) => ({ key: t.key, title: t.title ?? "", url: t.url ?? "" }));
 };
 
 /**
@@ -58,14 +85,15 @@ export const expand = (path, homeFolder) =>
   path === "~" ? homeFolder : path.startsWith("~/") ? homeFolder + path.slice(1) : path;
 
 /**
- * The repos of the space at `spacePath`, from its space.yaml `repos` and `prs`.
+ * The repos of the space at `spacePath`, from its space.yaml `repos`, `prs` and `tasks`.
  * @param {string} spacePath
  * @param {RepoConfig[]} repos
  * @param {string} homeFolder
  * @param {PrConfig[]} [prs]
+ * @param {TaskConfig[]} [tasks]
  * @returns {Repo[]}
  */
-export const spaceRepos = (spacePath, repos, homeFolder, prs = []) =>
+export const spaceRepos = (spacePath, repos, homeFolder, prs = [], tasks = []) =>
   repos.map((r) => {
     const folder = `${spacePath}/${r.path}`;
     const target = r.kind === "symlink" && r.repo ? expand(r.repo, homeFolder) : null;
@@ -74,6 +102,7 @@ export const spaceRepos = (spacePath, repos, homeFolder, prs = []) =>
       folder,
       folders: target && target !== folder ? [folder, target] : [folder],
       prs: prsOf(r, prs),
+      tickets: ticketsOf(r, tasks),
     };
   });
 

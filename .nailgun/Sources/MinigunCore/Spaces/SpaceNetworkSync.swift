@@ -300,14 +300,18 @@ public struct SpaceNetworkSync {
     }
   }
 
-  /// Returns `current` with the states of `fetched`, and the fetched PRs it lacks appended.
+  /// Returns `current` with the states, titles and head branches of `fetched` (a title or branch not read is kept), and
+  /// the fetched PRs it lacks appended.
   static func merge(prs current: [SpacePullRequest], with fetched: [PullRequestInfo]) -> [SpacePullRequest] {
     var result = current
     for pr in fetched {
+      let title = pr.title.isEmpty ? nil : pr.title
       if let index = result.firstIndex(where: { $0.url == pr.url }) {
         result[index].state = pr.state
+        result[index].title = title ?? result[index].title
+        result[index].branch = pr.head ?? result[index].branch
       } else {
-        result.append(SpacePullRequest(url: pr.url, state: pr.state))
+        result.append(SpacePullRequest(url: pr.url, state: pr.state, title: title, branch: pr.head))
       }
     }
     return result

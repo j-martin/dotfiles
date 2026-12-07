@@ -136,7 +136,8 @@ public enum SpaceYAML {
 
   /// Returns `prs` as written by sync.
   public static func value(of prs: [SpacePullRequest]) -> Value {
-    return .list(prs.map { .object([("url", $0.url), ("state", $0.state)]) })
+    return .list(
+      prs.map { .object([("url", $0.url), ("state", $0.state), ("title", $0.title), ("branch", $0.branch)]) })
   }
 
   /// Returns `contexts`, bare when there is no note.

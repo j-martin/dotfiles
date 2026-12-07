@@ -4,7 +4,8 @@
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
 // see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
 // a pane, opens a new tab of the space in it; a right-click opens its menu (jm-menu: its pull requests, its pane, a new
-// tab, its path). Its first pull request's number (space.yaml, an open one first) follows its name.
+// tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its first pull request's number
+// follows its name.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -186,7 +187,13 @@ export default class Spaces extends View {
                 ticket: match.space.ticket ?? null,
                 repos: repos.length,
                 path: match.space.path,
-                list: spaceRepos(match.space.path, repos, homeFolder(), match.space.config.prs ?? []),
+                list: spaceRepos(
+                  match.space.path,
+                  repos,
+                  homeFolder(),
+                  match.space.config.prs ?? [],
+                  match.space.config.tasks ?? [],
+                ),
               }
             : null;
         }
@@ -535,8 +542,8 @@ export default class Spaces extends View {
     openOverlay({
       mod: "jm-menu",
       kind: "popup",
-      width: 240,
-      height: 320,
+      width: 380,
+      height: 360,
       props: {
         tab: "repo",
         target: {
@@ -544,6 +551,7 @@ export default class Spaces extends View {
           name: repo.name,
           folder: repo.folder,
           prs: repo.prs,
+          tickets: repo.tickets,
           pane: pane ? { tab: pane.tab, pane: pane.pane } : null,
         },
       },
@@ -595,13 +603,7 @@ export default class Spaces extends View {
             .child(repo.name),
         )
         .when(repo.prs.length > 0, (el) =>
-          el.child(
-            div()
-              .flex_none()
-              .text_size(11)
-              .text_color(t.dim)
-              .child(`#${repo.prs[0].split("/").pop()}`),
-          ),
+          el.child(div().flex_none().text_size(11).text_color(t.dim).child(`#${repo.prs[0].number}`)),
         )
         .child(
           div()
