@@ -4,6 +4,7 @@ FMT_END="\e[0m"
 
 FMT_GREEN="\e[32m"
 FMT_RED="\e[31m"
+FMT_YELLOW="\e[33m"
 
 FMT_BOLD="\e[1m"
 
@@ -228,27 +229,61 @@ __fzf_absolute_files_widget() {
 }
 
 # Lists the zsh key bindings of the main keymap, ⌃ and ⌥ spelled out, but the keys typing themselves, e.g. `zkeys`,
-# or `zkeys fzf` for those matching a query.
+# or `zkeys fzf` for those matching a query. In a terminal, the ones bound in ~/.config/shell show in green, the other
+# ones zsh does not bind by default (oh-my-zsh, plugins) in yellow.
 _shell_keybindings() {
   local query="${1:-}"
-  local key widget
+  local key widget shown color entry tty=''
+  local -A defaults=() mine=()
   if [[ -z "${ZSH_VERSION:-}" ]]; then
     _error 'zsh only'
     return 1
+  fi
+  if [[ -t 1 ]]; then
+    tty='yes'
+    # Plain variable subscripts: zsh keeps the quotes written in one, unlike bash.
+    while IFS=' ' read -r key widget; do
+      entry="${key} ${widget}"
+      defaults[$entry]=1
+    done < <(zsh -f -c 'bindkey -e; bindkey')
+    while read -r key; do
+      entry="\"${key}\""
+      mine[$entry]=1
+    done < <(__shell_config_bound_keys)
+    printf "${FMT_GREEN}%s${FMT_END} · ${FMT_YELLOW}%s${FMT_END} · %s\n" 'your config' 'oh-my-zsh and plugins' \
+      'zsh defaults'
   fi
   bindkey | while IFS=' ' read -r key widget; do
     if [[ "${widget}" == 'self-insert' ]] || [[ "${widget}" == 'undefined-key' ]]; then
       continue
     fi
-    key="${key#\"}"
-    key="${key%\"}"
-    case "${key}" in
-      '^[^'?) key="⌥⌃${key:3}" ;;
-      '^['?) key="⌥${key:2}" ;;
-      '^'?) key="⌃${key:1}" ;;
+    color=''
+    entry="${key} ${widget}"
+    if [[ -n "${mine[$key]:-}" ]]; then
+      color="${FMT_GREEN}"
+    elif [[ -n "${tty}" ]] && [[ -z "${defaults[$entry]:-}" ]]; then
+      color="${FMT_YELLOW}"
+    fi
+    shown="${key#\"}"
+    shown="${shown%\"}"
+    case "${shown}" in
+      '^[^'?) shown="⌥⌃${shown:3}" ;;
+      '^['?) shown="⌥${shown:2}" ;;
+      '^'?) shown="⌃${shown:1}" ;;
     esac
-    printf '%-14s %s\n' "${key}" "${widget}"
+    if [[ -n "${color}" ]]; then
+      printf "${color}%-14s %s${FMT_END}\n" "${shown}" "${widget}"
+    else
+      printf '%-14s %s\n' "${shown}" "${widget}"
+    fi
   done | if [[ -n "${query}" ]]; then grep --ignore-case -- "${query}"; else cat; fi
+}
+
+# Prints the keys the shell config binds with a literal `bindkey '<key>' <widget>`, one per line.
+__shell_config_bound_keys() {
+  grep --no-filename --only-matching --extended-regexp "^[[:space:]]*bindkey '[^']+'" \
+    "$HOME/.config/shell/keybindings" "$HOME/.config/shell/functions/"* "$HOME/.config/shell/aliases/"* 2> /dev/null \
+    | sed -E "s/^[[:space:]]*bindkey '([^']+)'/\1/"
 }
 
 # The marker this zsh writes when it loads ~/.config/shell: its modification time is the load time.
