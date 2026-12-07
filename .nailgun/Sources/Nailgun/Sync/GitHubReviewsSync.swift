@@ -9,6 +9,11 @@
 // are never changed. A reminder is
 // created when a pull request matches, completed once it no longer matches, and reopened
 // when it matches again.
+//
+// It then syncs the comments mentioning me (`@login`) on the pull requests updated in the last `-mention-days` days
+// (7 by default, 0 to skip), see `GitHubMentions`: a reminder per comment, its note starting with
+// "github-mention-reminders <comment URL>", created once and completed once I commented on the pull request after it
+// or it was closed.
 import EventKit
 import Foundation
 import MinigunCore
@@ -16,7 +21,7 @@ import NailgunCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {
-  /// Runs the sync with `arguments`, `-list`, `-query`, `-dry-run` and `-clipboard`, printing the URLs of the pull
+  /// Runs the sync with `arguments`, `-list`, `-query`, `-mention-days`, `-dry-run` and `-clipboard`, printing the URLs of the pull
   /// requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on failure.
   static func run(_ arguments: [String]) {
     do {
@@ -36,9 +41,11 @@ enum GitHubReviewsSync {
     let ignored =
       Settings().value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",")
       ?? ProcessInfo.processInfo.environment["RIC_IGNORED_REPOSITORIES"] ?? ""
+    let api: GitHubAPI
     let requested: [PullRequest]
     do {
-      requested = try GitHubReviews.search(GitHubClient.api(), query: query, ignoredRepositories: ignored)
+      api = try GitHubClient.api()
+      requested = try GitHubReviews.search(api, query: query, ignoredRepositories: ignored)
     } catch {
       throw SyncFailure(message: "failed to search pull requests: \(error)")
     }
@@ -78,13 +85,59 @@ enum GitHubReviewsSync {
     log(
       "\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened, \(updates.count) space lines updated"
     )
-    if options.flag("dry-run") || create.count + complete.count + reopen.count + updates.count == 0 {
+    if !options.flag("dry-run") && create.count + complete.count + reopen.count + updates.count > 0 {
+      do {
+        try RemindersCommand.apply(changes, store: store)
+      } catch {
+        throw SyncFailure(message: "failed to update reminders: \(error)")
+      }
+    }
+
+    let days = Int(options.value("mention-days", default: String(GitHubMentions.defaultDays))) ?? 0
+    if days > 0 {
+      try syncMentions(
+        api: api, store: store, list: list, ignored: ignored, days: days, dryRun: options.flag("dry-run"))
+    }
+  }
+
+  /// Creates a reminder per comment mentioning me on the pull requests updated in the last `days` days, and completes
+  /// the ones I replied to or whose pull request was closed.
+  static func syncMentions(
+    api: GitHubAPI, store: EKEventStore, list: String, ignored: String, days: Int, dryRun: Bool
+  ) throws {
+    let since = Date().addingTimeInterval(-Double(days) * 86400)
+    let found: (login: String, pullRequests: [MentioningPullRequest])
+    do {
+      let query = GitHubMentions.searchQuery(since: since, ignoredRepositories: ignored)
+      guard let page = try api.graphql(GitHubMentions.query, variables: ["q": query]).first else {
+        return
+      }
+      found = try GitHubMentions.decode(page)
+    } catch {
+      throw SyncFailure(message: "failed to search the comments mentioning me: \(error)")
+    }
+    let mentions = GitHubMentions.mentions(in: found.pullRequests, login: found.login, since: since)
+    var changes: ReminderChanges
+    do {
+      let reminders = try RemindersCommand.fetch(GitHubMentions.reminderQuery(list: list), store: store)
+      changes = GitHubMentions.plan(mentions: mentions, reminders: reminders)
+    } catch {
+      throw SyncFailure(message: "failed to read the mention reminders: \(error)")
+    }
+    changes.list = list
+    let create = changes.create ?? []
+    let complete = changes.complete ?? []
+    for reminder in create {
+      log("create: \(reminder.title)")
+    }
+    log("\(mentions.count) mentions, \(create.count) created, \(complete.count) completed")
+    if dryRun || create.count + complete.count == 0 {
       return
     }
     do {
       try RemindersCommand.apply(changes, store: store)
     } catch {
-      throw SyncFailure(message: "failed to update reminders: \(error)")
+      throw SyncFailure(message: "failed to update the mention reminders: \(error)")
     }
   }
 
