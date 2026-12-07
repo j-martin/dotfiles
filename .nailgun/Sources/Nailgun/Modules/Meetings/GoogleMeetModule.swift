@@ -5,20 +5,35 @@ import NailgunCore
 enum GoogleMeet {
   static let appName = "Google Meet"
 
-  /// Opens `url` in the Google Meet app by asking Google Chrome to launch it at `url`.
+  /// Opens `url` in the Google Meet app by asking Google Chrome to launch it at `url`, launching Chrome when it is not
+  /// running.
   static func open(_ url: String) {
     guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: GoogleChrome.bundleID) else {
       Output.log(
         "Google Chrome is not installed, cannot open in Google Meet: " + url, level: "error", logger: "google_meet")
       return
     }
-    let process = Process()
-    process.executableURL = chrome.appendingPathComponent("Contents/MacOS/Google Chrome")
-    process.arguments = GoogleMeetLinks.launchArguments(url: url)
-    do {
-      try process.run()
-    } catch {
-      Output.log("Could not open \(url) in Google Meet: \(error)", level: "error", logger: "google_meet")
+    let running = !NSRunningApplication.runningApplications(withBundleIdentifier: GoogleChrome.bundleID).isEmpty
+    switch GoogleMeetLinks.launch(url: url, chromeRunning: running) {
+    case .handOff(let arguments):
+      let process = Process()
+      process.executableURL = chrome.appendingPathComponent("Contents/MacOS/Google Chrome")
+      process.arguments = arguments
+      do {
+        try process.run()
+      } catch {
+        Output.log("Could not open \(url) in Google Meet: \(error)", level: "error", logger: "google_meet")
+      }
+    case .launchChrome(let arguments):
+      let configuration = NSWorkspace.OpenConfiguration()
+      configuration.arguments = arguments
+      NSWorkspace.shared.openApplication(at: chrome, configuration: configuration) { _, error in
+        if let error {
+          Output.log(
+            "Could not launch Google Chrome to open \(url) in Google Meet: \(error)", level: "error",
+            logger: "google_meet")
+        }
+      }
     }
   }
 }

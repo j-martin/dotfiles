@@ -17,6 +17,15 @@ import Testing
     #expect(close.map(\.index) == [2, 1])
   }
 
+  @Test func braveMatchersMoveAMeetingAfterItsSignInRedirect() {
+    let matchers = BrowserTabs.braveMatchers(
+      chromeTitles: [], chromeURLPrefixes: [], meetURLPrefixes: ["https://meet.google.com/"])
+    let url = "https://meet.google.com/pmt-igrj-mwd?authuser=0&pli=1"
+    let (matched, _) = BrowserTabs.matching(
+      [BrowserTab(window: 2, index: 4, title: "Meet - pmt-igrj-mwd", url: url)], matchers: matchers)
+    #expect(matched["meet"] == [url])
+  }
+
   @Test func tabLinksAcceptsMatchingURLsOncePerVisit() {
     var links = TabLinks(prefixes: ["https://github.com/"])
     let seen = ["https://github.com/a", "https://github.com/a", "https://x.com", "https://github.com/a"].map {
