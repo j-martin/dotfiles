@@ -45,8 +45,9 @@ import Yams
   @Test func readsPullRequestTitlesAndBranches() throws {
     let config = try SpaceConfig.parse(
       "prs:\n  - url: https://github.com/o/r/pull/1\n    state: open\n    title: Fix it\n    branch: fix/it\n")
-    #expect(
-      config.prs == [SpacePullRequest(url: "https://github.com/o/r/pull/1", state: "open", title: "Fix it", branch: "fix/it")])
+    let expected = SpacePullRequest(
+      url: "https://github.com/o/r/pull/1", state: "open", title: "Fix it", branch: "fix/it")
+    #expect(config.prs == [expected])
   }
 
   @Test func mergesFetchedPullRequestTitlesAndBranches() {
