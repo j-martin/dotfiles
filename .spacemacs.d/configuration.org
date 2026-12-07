@@ -21,7 +21,8 @@
 
 ** Convenience
    #+begin_src emacs-lisp :results none
-     (setq confirm-kill-emacs 'y-or-n-p)
+     (setq confirm-kill-emacs nil)
+     (setq confirm-kill-processes nil)
      (setq mac-emulate-three-button-mouse t)
      ;; (setq x-select-enable-clipboard nil)
      (fset 'evil-visual-updateyour-team.vault-x-selection 'ignore)
