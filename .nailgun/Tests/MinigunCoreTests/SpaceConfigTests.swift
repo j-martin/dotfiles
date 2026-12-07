@@ -9,6 +9,26 @@ import Yams
     #expect(try YAMLDecoder().decode(SpaceConfig.self, from: "root: ~\n").root == "~")
   }
 
+  @Test func readsTheType() throws {
+    #expect(try SpaceConfig.parse("type: review\n").type == .review)
+  }
+
+  @Test func readsAnUnknownTypeAsMissing() throws {
+    #expect(try SpaceConfig.parse("type: other\nname: x\n") == SpaceConfig(name: "x"))
+  }
+
+  @Test func reviewTypeMakesAReviewSpaceWhateverItsFolder() {
+    #expect(Space(path: "/s/20261205-PLT-1-x", config: SpaceConfig(type: .review)).kind == .review)
+  }
+
+  @Test func workTypeMakesATaskSpaceOfAFolderNamedLikeAReview() {
+    #expect(Space(path: "/s/20261205-review-api-7-x", config: SpaceConfig(type: .work)).kind == .task)
+  }
+
+  @Test func withoutTypeTheFolderTellsTheKind() {
+    #expect(Space(path: "/s/20261205-review-api-7-x").kind == .review)
+  }
+
   @Test func emptyDocumentIsEmpty() throws {
     #expect(try SpaceConfig.parse("---\n") == SpaceConfig())
   }

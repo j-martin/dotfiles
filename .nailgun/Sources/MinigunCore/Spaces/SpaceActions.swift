@@ -50,12 +50,15 @@ public struct SpaceActions {
   }
 
   /// The `space.yaml` of a new space, its ticket as its first task.
-  public static func template(ticket: String?) -> String {
+  public static func template(ticket: String?, type: SpaceType = .work) -> String {
     var text = """
       ---
       # Space settings, every key optional: see `minigun space help`.
       # name: Herdr space name, the folder name without its date by default
       # branch: "{type}/{ticket}/{title}"
+      # type: work (the default) or review
+
+      type: \(type.rawValue)
 
       """
     if let ticket {

@@ -120,12 +120,19 @@ public struct SpaceSync {
     let synced = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
       try syncContexts(of: current)
+      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      var edited = text
+      if current.config.type == nil, current.kind == .review {
+        edited = SpaceYAML.replace(key: "type", with: .scalar(SpaceType.review.rawValue), in: edited)
+        current.config.type = .review
+      }
       let repos = repos(of: current)
       if repos != current.config.repos {
-        let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
-        let edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: text)
-        try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
+        edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: edited)
         current.config.repos = repos
+      }
+      if edited != text {
+        try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
       }
       try SpaceAgentsFile.write(current)
       return current
