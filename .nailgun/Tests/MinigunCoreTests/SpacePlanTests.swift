@@ -109,6 +109,20 @@ import Testing
     #expect(plan.suggestions == [SpacePlan.Suggestion(repo: repo, terminals: ["t1", "t2"])])
   }
 
+  @Test func sendsAFolderOfTheHomeRepoToTheHomeRootSpace() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let one = fixture.one
+    let dotfiles = store.root + "/dotfiles"
+    try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
+    try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~/.config")])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == dotfiles)
+  }
+
   @Test func leavesATerminalSeveralSpacesHold() throws {
     let fixture = try fixture()
     let workspace = fixture.workspace

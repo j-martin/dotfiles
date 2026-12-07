@@ -107,6 +107,16 @@ final class TemporaryFolder {
     #expect(store.which(repo, homeRoot: false).isEmpty)
   }
 
+  @Test func whichCanLeaveOutAHomeSymlink() throws {
+    let temp = try TemporaryFolder()
+    try temp.folder("spaces/20261206-scratch")
+    try temp.link("spaces/20261206-scratch/jm", to: Paths.expand("~"))
+    let store = SpaceStore(root: temp.path + "/spaces")
+    let repo = Paths.expand("~/src/github.com/org/x")
+    #expect(store.which(repo).map(\.space.folder) == ["20261206-scratch"])
+    #expect(store.which(repo, homeRoot: false).isEmpty)
+  }
+
   @Test func holdingTakesTheOneSpace() throws {
     let temp = try TemporaryFolder()
     let space = try temp.folder("spaces/20261205-a/api-PLT-1")

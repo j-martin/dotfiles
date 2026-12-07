@@ -8,6 +8,9 @@ import {
   idleShells,
   localId,
   idleSeconds,
+  newSpaceFolder,
+  sortAnswers,
+  toCatchall,
   shellsIdleFor,
   offersNewTab,
   spaceChoices,
@@ -154,4 +157,23 @@ test("shellsIdleFor: the shells idle long enough, unknown ones only for any", ()
     shellsIdleFor(shells, idle, 0).map((p) => p.terminal),
     ["a", "b", "c"],
   );
+});
+
+test("toCatchall: a target named catchall", () => {
+  assert.equal(toCatchall({ path: "/h/src/spaces/catchall" }), true);
+  assert.equal(toCatchall({ path: "/h/src/spaces/20261207-api" }), false);
+});
+
+test("sortAnswers: to its space first when one holds it", () => {
+  assert.deepEqual(sortAnswers({ path: "/s/20261207-api" }, true), ["sort-go", "sort-skip", "sort-rest", "sort-stop"]);
+});
+
+test("sortAnswers: a new space first when none holds it, catchall second", () => {
+  assert.deepEqual(sortAnswers({ path: "/s/catchall" }, false), ["sort-new", "sort-go", "sort-skip", "sort-stop"]);
+});
+
+test("newSpaceFolder: the repo, else the folder", () => {
+  assert.equal(newSpaceFolder("/h/src/x/y", "/h/src/x", "/h"), "/h/src/x");
+  assert.equal(newSpaceFolder("/h/notes", null, "/h"), "/h/notes");
+  assert.equal(newSpaceFolder("/h/.config", "/h", "/h"), "/h/.config");
 });

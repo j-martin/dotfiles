@@ -122,3 +122,37 @@ export const idleSeconds = (terminal, nowMs) => {
  */
 export const shellsIdleFor = (shells, idle, hours) =>
   shells.filter((p) => hours === 0 || (idle.get(p.terminal ?? "") ?? 0) >= hours * 3600);
+
+/** The folder name of the space a terminal no space holds goes to. */
+const CATCHALL = "catchall";
+
+/**
+ * Whether `space plan` sends a move to catchall: no space holds its terminals' folder.
+ * @param {{ path: string }} to the move's target
+ * @returns {boolean}
+ */
+export const toCatchall = (to) => baseName(to.path) === CATCHALL;
+
+/**
+ * The answers to a move `space plan` proposes, the first one the default: to its space, or, when no space holds its
+ * folder, to a new space for its repo first and catchall second; then skip it, carry out the rest as planned (when
+ * more follow) and stop.
+ * @param {{ path: string }} to the move's target
+ * @param {boolean} more whether other moves follow
+ * @returns {("sort-go" | "sort-new" | "sort-skip" | "sort-rest" | "sort-stop")[]}
+ */
+export const sortAnswers = (to, more) => [
+  ...(toCatchall(to) ? /** @type {const} */ (["sort-new", "sort-go"]) : /** @type {const} */ (["sort-go"])),
+  "sort-skip",
+  ...(more ? /** @type {const} */ (["sort-rest"]) : []),
+  "sort-stop",
+];
+
+/**
+ * The folder a new space for a terminal links: its repo, else its own folder (the home folder's repo is no repo).
+ * @param {string} cwd
+ * @param {string | null} repo `git rev-parse --show-toplevel` of it, null outside a repo
+ * @param {string} homeFolder
+ * @returns {string}
+ */
+export const newSpaceFolder = (cwd, repo, homeFolder) => (repo && repo !== homeFolder ? repo : cwd);
