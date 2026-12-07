@@ -143,6 +143,15 @@ public struct WindowSwitcherState: Equatable, Sendable {
     moveApp(by: -1)
   }
 
+  /// Selects the app at `index` of `visibleApps` (⌘1 for the first), ignored when out of range.
+  public mutating func selectApp(at index: Int) {
+    guard visibleApps.indices.contains(index) else {
+      return
+    }
+    appIndex = index
+    windowIndex = nil
+  }
+
   /// Selects the next window of the column (↓), from the app to its front window first.
   public mutating func nextWindow() {
     let count = selectedApp?.windows.count ?? 0
