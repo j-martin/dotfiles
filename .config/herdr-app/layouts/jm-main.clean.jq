@@ -3,6 +3,6 @@
 walk(
   if type == "object" and (.border | type) == "object" and (.focus | type) == "object"
     and .focus.width == 2 and ((.focus.color // "") | test("^#[0-9a-fA-F]{6}80$"))
-  then .border = {width: 1, color: "border"} | .focus = {width: 1, color: "accent"}
+  then .border = {width: 1, color: "background"} | .focus = {width: 1, color: "accent"}
   else . end
 )

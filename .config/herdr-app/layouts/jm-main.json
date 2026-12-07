@@ -361,10 +361,9 @@
                       "lone": true,
                       "header": {
                         "content": {
-                          "mod": "sheet-pane"
+                          "mod": "jm-pane"
                         },
-                        "program_background": true,
-                        "height": 32
+                        "height": 36
                       }
                     }
                   }

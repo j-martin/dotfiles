@@ -95,7 +95,7 @@ const ZOOM_ALPHA = "80";
 function zoomColor(t) {
   return (t.ansi3 ?? "#e5c07b").slice(0, 7);
 }
-const NORMAL_LOOK = { border: { width: 1, color: "border" }, focus: { width: 1, color: "accent" } };
+const NORMAL_LOOK = { border: { width: 1, color: "background" }, focus: { width: 1, color: "accent" } };
 let frameWanted = null;
 
 function isZoomLook(look) {
