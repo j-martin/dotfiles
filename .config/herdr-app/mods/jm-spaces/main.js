@@ -3,7 +3,7 @@
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
 // see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
-// a pane, opens a new tab of the space in it; a right-click opens its menu (jm-menu: its pull requests, its pane, a new
+// a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
 // tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its first pull request's number
 // follows its name.
 
@@ -24,7 +24,7 @@ import {
   window,
   layout,
 } from "herdr";
-import { panesIn, spaceRepos } from "./repos.js";
+import { panesIn, spaceRepos, tabName } from "./repos.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -550,6 +550,7 @@ export default class Spaces extends View {
           space: w.id,
           name: repo.name,
           folder: repo.folder,
+          tabName: tabName(repo),
           prs: repo.prs,
           tickets: repo.tickets,
           pane: pane ? { tab: pane.tab, pane: pane.pane } : null,
@@ -584,7 +585,7 @@ export default class Spaces extends View {
             run("tab.select", { id: first.tab });
             run("pane.focus", { pane: first.pane });
           } else {
-            run("tab.new", { space: w.id, folder: repo.folder });
+            run("tab.new", { space: w.id, folder: repo.folder, name: tabName(repo) });
           }
         })
         .on_mouse_down("right", () => this.repoMenu(w, repo, inside[0]))

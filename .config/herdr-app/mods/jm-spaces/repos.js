@@ -8,9 +8,10 @@
  * @typedef {{ key: string, title?: string, url?: string }} TaskConfig a `tasks` entry of space.yaml
  * @typedef {{ url: string, number: string, state: string, title: string }} Pr a pull request of a repo
  * @typedef {{ key: string, title: string, url: string }} Ticket a ticket of a repo, with its link
- * @typedef {{ name: string, folder: string, folders: string[], prs: Pr[], tickets: Ticket[] }} Repo a repo of a
- *   space: where it opens, every folder a terminal in it can report (a symlink's target too: a terminal's folder is
- *   its resolved path), its pull requests (the open ones first) and tickets
+ * @typedef {{ name: string, branch: string, folder: string, folders: string[], prs: Pr[], tickets: Ticket[] }} Repo
+ *   a repo of a space: its branch (space.yaml's, empty when unknown), where it opens, every folder a terminal in it
+ *   can report (a symlink's target too: a terminal's folder is its resolved path), its pull requests (the open ones
+ *   first) and tickets
  */
 
 /** A ticket key in a branch or text, e.g. PLT-7720. */
@@ -99,12 +100,21 @@ export const spaceRepos = (spacePath, repos, homeFolder, prs = [], tasks = []) =
     const target = r.kind === "symlink" && r.repo ? expand(r.repo, homeFolder) : null;
     return {
       name: r.path,
+      branch: r.branch ?? "",
       folder,
       folders: target && target !== folder ? [folder, target] : [folder],
       prs: prsOf(r, prs),
       tickets: ticketsOf(r, tasks),
     };
   });
+
+/**
+ * The name of a tab opened in a repo: `repo/branch/#PR`, leaving out what it lacks.
+ * @param {Pick<Repo, "name" | "branch" | "prs">} repo
+ * @returns {string}
+ */
+export const tabName = (repo) =>
+  [repo.name, repo.branch, repo.prs[0] ? `#${repo.prs[0].number}` : ""].filter(Boolean).join("/");
 
 /**
  * Whether `cwd` is in `folder` or under it.
