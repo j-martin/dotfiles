@@ -2,7 +2,7 @@
 # `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
 # apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
 # pull, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
-# with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them for secrets/machine specific paths
+# with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them and their commit messages for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude or copilot), then confirm before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
@@ -123,13 +123,16 @@ _leak_prompt() {
 You are a security reviewer. The input is a git diff about to be pushed to a public repository.
 It only contains the file headers and the added lines.
 Only consider added lines (starting with "+", excluding "+++" file headers).
+The messages of the commits about to be pushed come as the added lines of a COMMIT_MESSAGES file: check them too.
 Report:
 - type "secret": API keys, tokens, passwords, private keys, credentials, auth headers, connection strings with credentials.
 - type "path": absolute paths starting with /Users/ or /home/ (e.g. /Users/alice/foo, /home/bob/bar).
+- type "machine": the host name of this machine, given below, or other identifiers of a private machine (serial numbers, private IP addresses, MAC addresses).
 Do NOT report placeholders, environment variable references ($HOME, $PATH, ~/...), example values, or other system paths (/usr/bin, /opt/homebrew, /tmp, /etc).
 Reply ONLY with JSON: {"findings": [{"type": "secret"|"path", "file": "...", "value": "<exact offending text>", "reason": "..."}]}
 Use an empty findings array when there is nothing to report.
 EOF
+  printf 'The host name of this machine: %s\n' "$(hostname -s)"
 }
 
 # Prints the findings of a JSON reply; agents may wrap the JSON in prose or code fences.
@@ -168,9 +171,20 @@ _leak_run() {
   fi
 }
 
-# Only file headers and added lines, removed lines cannot leak anything.
+# Only file headers and added lines, removed lines cannot leak anything, then the unpushed commit messages.
 _leak_diff() {
   git --no-pager diff -U0 '@{upstream}' | grep --extended-regexp '^(diff --git|\+)' || true
+  _leak_commit_messages
+}
+
+# The messages of the unpushed commits as the added lines of a `COMMIT_MESSAGES` file, so every check reads them like
+# the code.
+_leak_commit_messages() {
+  if [[ -z "$(git --no-pager log --format='%h' '@{upstream}..HEAD')" ]]; then
+    return 0
+  fi
+  echo 'diff --git a/COMMIT_MESSAGES b/COMMIT_MESSAGES'
+  git --no-pager log --format='%B' '@{upstream}..HEAD' | sed 's/^/+/'
 }
 
 # Returns 1 and prints the findings when leaks are found, exits when the check cannot run.
