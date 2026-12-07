@@ -3,7 +3,8 @@
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
 // see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
-// a pane, opens a new tab of the space in it.
+// a pane, opens a new tab of the space in it. A right-click opens its pull request in the browser: the space.yaml one
+// (an open one first), else the one of its branch (`gh pr view`); its number follows the repo's name.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -16,6 +17,7 @@ import {
   exec,
   hc,
   home as homeFolder,
+  notify,
   theme,
   shared,
   setShared,
@@ -185,7 +187,7 @@ export default class Spaces extends View {
                 ticket: match.space.ticket ?? null,
                 repos: repos.length,
                 path: match.space.path,
-                list: spaceRepos(match.space.path, repos, homeFolder()),
+                list: spaceRepos(match.space.path, repos, homeFolder(), match.space.config.prs ?? []),
               }
             : null;
         }
@@ -529,6 +531,33 @@ export default class Spaces extends View {
     });
   }
 
+  // Opens a repo's pull request in the browser: its first one in space.yaml, else its branch's (`gh pr view`).
+  openPr(repo, cx) {
+    cx.spawn(async () => {
+      let url = repo.prs[0] ?? null;
+      if (!url) {
+        try {
+          const r = await exec(
+            "sh",
+            [
+              "-c",
+              'PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/bin:$PATH"; exec gh pr view --json url --jq .url',
+            ],
+            { cwd: repo.folder, timeout: 15000 },
+          );
+          url = r.code === 0 ? r.stdout.trim() || null : null;
+        } catch {
+          url = null;
+        }
+      }
+      if (url) {
+        await exec("open", [url]);
+      } else {
+        notify({ title: "Spaces", body: `No pull request for ${repo.name}.`, level: "info" });
+      }
+    });
+  }
+
   // Under the shown space, its repos as a tree: each with the count of the space's panes in it.
   repoRows({ w, home }, t) {
     if (!w.active || !home?.list?.length) return [];
@@ -558,6 +587,7 @@ export default class Spaces extends View {
             run("tab.new", { space: w.id, folder: repo.folder });
           }
         })
+        .on_mouse_down("right", (_e, cx) => this.openPr(repo, cx))
         .child(
           div()
             .flex_none()
@@ -571,6 +601,15 @@ export default class Spaces extends View {
             .truncate()
             .text_color(inside.length ? t.foreground : t.muted)
             .child(repo.name),
+        )
+        .when(repo.prs.length > 0, (el) =>
+          el.child(
+            div()
+              .flex_none()
+              .text_size(11)
+              .text_color(t.dim)
+              .child(`#${repo.prs[0].split("/").pop()}`),
+          ),
         )
         .child(
           div()
