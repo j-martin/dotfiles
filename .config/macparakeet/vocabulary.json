@@ -29,6 +29,12 @@
       "createdAt": "2026-11-28T17:22:59Z"
     },
     {
+      "word": "confused emoji",
+      "replacement": "😕",
+      "isEnabled": true,
+      "createdAt": "2026-12-07T16:57:56Z"
+    },
+    {
       "word": "hundred emoji",
       "replacement": "💯",
       "isEnabled": true,
