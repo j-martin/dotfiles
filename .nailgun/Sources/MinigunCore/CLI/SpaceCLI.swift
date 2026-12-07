@@ -114,6 +114,9 @@ public enum SpaceCLI {
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
+        git <git arguments...>                   Run git in each repo of the space holding the current folder, each
+                                                 output under a header, after a warning (what git does at a space
+                                                 folder that is not itself a repo)
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
                                                  first words, and start an agent on the prompt in a tab of its Herdr
                                                  space with the shell's atmp (what the clipboard picker's ⌘S uses)
@@ -143,6 +146,9 @@ public enum SpaceCLI {
     }
     let command = arguments.first
     do {
+      if command == "git" {
+        return try gitEach(Array(arguments.dropFirst()), settings: settings)
+      }
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
         valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root"])

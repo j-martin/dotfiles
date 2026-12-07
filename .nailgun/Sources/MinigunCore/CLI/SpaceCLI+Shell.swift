@@ -1,7 +1,7 @@
 import Foundation
 
-/// `space show`, `space close`, `space label`, `space holding` and `space ticket`: what the shell wrappers (`msc`,
-/// `msr`, `msg`, `gnc`, `gw`...) need of a space and its Herdr space, so they only `cd`.
+/// `space show`, `space close`, `space label`, `space holding`, `space ticket` and `space git`: what the shell
+/// wrappers (`msc`, `msr`, `msg`, `gnc`, `gw`, `git`...) need of a space and its Herdr space, so they only `cd`.
 extension SpaceCLI {
   /// Runs `space show <space> [folder]`: selects the Herdr space of the space, else opens one named after it with a
   /// shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is installed.
@@ -82,6 +82,34 @@ extension SpaceCLI {
     }
     print(ticket)
     return 0
+  }
+
+  /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
+  /// (what the shell's `git` does at a space folder that is not itself a repo), each output under a header, after a
+  /// warning. Fails when a run fails, with the last failing status.
+  static func gitEach(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
+    let cwd = FileManager.default.currentDirectoryPath
+    guard let space = SpaceStore(root: settings.root).holding(cwd) else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(cwd)) is not in a space")
+    }
+    let each = SpaceGitEach(space: space)
+    let targets = each.targets
+    guard !targets.isEmpty else {
+      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repos")
+    }
+    let warning = each.warning(arguments, count: targets.count)
+    printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
+    let color = isatty(STDOUT_FILENO) == 1
+    var status: Int32 = 0
+    for (index, target) in targets.enumerated() {
+      let separator = index == 0 ? "" : "\n"
+      FileHandle.standardOutput.write(Data((separator + SpaceGitEach.header(target, color: color) + "\n").utf8))
+      let code = try Shell.runAttached("git", arguments, in: target.path)
+      if code != 0 {
+        status = code
+      }
+    }
+    return status
   }
 
   private static func folder(_ arguments: Arguments) -> String {
