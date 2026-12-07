@@ -50,7 +50,8 @@ _herdr_prompt() {
   __HERDR_PROMPT_ARROW="${PROMPT%%') '*})"
   __HERDR_PROMPT_ARROW="${__HERDR_PROMPT_ARROW//➜/${dollar}}"
   __HERDR_PROMPT_ARROW+="%b%f"
-  __HERDR_PROMPT_ABOVE="${PROMPT#*') '}"
+  # The theme's arrow is bold and its folder inherits it, so the line above starts bold too.
+  __HERDR_PROMPT_ABOVE="%B${PROMPT#*') '}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//'%c'/%~}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE% }"
   # The theme's branch ends with a space, like the folder before it.
