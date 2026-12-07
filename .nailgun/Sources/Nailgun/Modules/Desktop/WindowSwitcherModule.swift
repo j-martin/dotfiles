@@ -29,6 +29,12 @@ final class WindowSwitcherModule: Module {
   private var generation = 0
   private let panel = WindowSwitcherPanel()
   private let thumbnails = WindowThumbnails()
+  /// Raises the previewed windows off the main thread, in order.
+  private let previewQueue = DispatchQueue(label: "nailgun.windowSwitcher.preview", qos: .userInteractive)
+  /// The window raised for the selection, so it is raised once.
+  private var previewed: UInt32?
+  /// The focused window when the switcher opened, raised back on Esc.
+  private var original: Window?
 
   required init(context: ModuleContext) {
     self.context = context
@@ -142,7 +148,7 @@ final class WindowSwitcherModule: Module {
       return false
     }
     switch keyCode {
-    case 53: close()
+    case 53: cancel()
     case 36, 76: commit()
     case 123: update { $0.previousApp() }
     case 124: update { $0.nextApp() }
@@ -180,6 +186,14 @@ final class WindowSwitcherModule: Module {
       byPid[pid].map { SwitcherApp(pid: pid, name: $0.localizedName ?? "") }
     }
     state = WindowSwitcherState(apps: apps, reverse: reverse)
+    previewed = nil
+    original = nil
+    previewQueue.async {
+      let focused = Window.focused()
+      DispatchQueue.main.async { [weak self] in
+        self?.original = focused
+      }
+    }
     windows = [:]
     generation += 1
     thumbnails.reset()
@@ -227,6 +241,40 @@ final class WindowSwitcherModule: Module {
       thumbnails.load(selected.windows.map(\.id)) { [weak self] in self?.render() }
     }
     panel.show(state, thumbnail: { [thumbnails] id in thumbnails.image(of: id) })
+    preview(state)
+  }
+
+  /// Raises the selected window, or the selected app's front window, above the others without activating its app,
+  /// so the apps' order is left alone; minimized windows and hidden apps are left as they are. The overlays stay above
+  /// it.
+  private func preview(_ state: WindowSwitcherState) {
+    let id: UInt32?
+    switch state.target {
+    case .window(_, let windowID): id = windowID
+    case .app: id = state.selectedApp?.windows.first?.id
+    case nil: id = nil
+    }
+    guard let id, id != previewed, let window = windows[id],
+      state.selectedApp?.windows.first(where: { $0.id == id })?.isMinimized == false,
+      NSRunningApplication(processIdentifier: window.pid)?.isHidden == false
+    else {
+      return
+    }
+    previewed = id
+    previewQueue.async {
+      AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
+    }
+  }
+
+  /// Closes the switcher without switching, raising back the window that was in front.
+  private func cancel() {
+    let front = original
+    close()
+    if let front {
+      previewQueue.async {
+        AXUIElementPerformAction(front.element, kAXRaiseAction as CFString)
+      }
+    }
   }
 
   private func commit() {
@@ -236,7 +284,7 @@ final class WindowSwitcherModule: Module {
     guard let target else {
       return
     }
-    DispatchQueue.global(qos: .userInteractive).async {
+    previewQueue.async {
       switch target {
       case .app(let pid):
         guard let app = NSRunningApplication(processIdentifier: pid) else {
