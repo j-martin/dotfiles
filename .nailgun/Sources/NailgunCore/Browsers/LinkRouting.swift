@@ -15,6 +15,21 @@ public enum GoogleMeetLinks {
   public static func launchArguments(appID: String = GoogleMeetLinks.appID, url: String) -> [String] {
     return ["--app-id=" + appID, "--app-launch-url-for-shortcuts-menu-item=" + url]
   }
+
+  /// Returns how to open `url` in the Meet app: handing its launch arguments to the running Google Chrome, or launching
+  /// Chrome with them through Launch Services, so it is not a child of nailgun, killed with it by launchd.
+  public static func launch(url: String, chromeRunning: Bool) -> GoogleMeetLaunch {
+    let arguments = launchArguments(url: url)
+    return chromeRunning ? .handOff(arguments) : .launchChrome(arguments)
+  }
+}
+
+/// How a URL is opened in the Google Meet app.
+public enum GoogleMeetLaunch: Equatable, Sendable {
+  /// Run Chrome's executable with the arguments, which hands them to the running Chrome and exits.
+  case handOff([String])
+  /// Launch Chrome with the arguments through Launch Services.
+  case launchChrome([String])
 }
 
 /// Zoom links and the Zoom app.

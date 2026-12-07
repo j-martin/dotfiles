@@ -62,6 +62,28 @@ import Testing
     #expect(LinkRouting.isSlackMessageURL("https://acme.slack.com/archives/C1/p123"))
     #expect(!LinkRouting.isSlackMessageURL("https://acme.slack.com/team/U1"))
   }
+
+  @Test func launchHandsTheArgumentsToTheRunningChrome() {
+    #expect(
+      GoogleMeetLinks.launch(url: "https://meet.google.com/x", chromeRunning: true)
+        == .handOff(GoogleMeetLinks.launchArguments(url: "https://meet.google.com/x")))
+  }
+
+  @Test func launchStartsChromeWhenItIsNotRunning() {
+    #expect(
+      GoogleMeetLinks.launch(url: "https://meet.google.com/x", chromeRunning: false)
+        == .launchChrome(GoogleMeetLinks.launchArguments(url: "https://meet.google.com/x")))
+  }
+
+  @Test func appleScriptTimeoutWrapsTheSource() {
+    #expect(
+      AppleScriptSource.withTimeout("count windows", seconds: 5)
+        == "with timeout of 5 seconds\ncount windows\nend timeout")
+  }
+
+  @Test func appleScriptWithoutTimeoutKeepsTheSource() {
+    #expect(AppleScriptSource.withTimeout("count windows", seconds: nil) == "count windows")
+  }
 }
 
 @Suite struct BrowsersRoutingTests {

@@ -9,11 +9,19 @@ final class BraveModule: Module {
   static let name = "brave"
   static let appName = "Brave Browser"
   static let bundleID = "com.brave.Browser"
+  /// Moves the tabs, apart from `BrowserSupport.queue`, so another hung Brave job never holds a meeting tab back.
+  private static let moveQueue = DispatchQueue(label: "nailgun.brave.move-tabs", qos: .userInitiated)
+  /// Seconds each Apple Event moving the tabs waits for Brave, which can hang on a busy tab.
+  private static let moveTimeout = 10
+  /// Seconds before moving the tabs again after Brave did not answer, at most `moveRetries` times in a row.
+  private static let moveRetryDelay = 5.0
+  private static let moveRetries = 3
 
   private let context: ModuleContext
   private var mover: Debouncer?
   private var watcher: WindowWatcher?
   private var moving = false
+  private var failedMoves = 0
   private var linkRecorder: Debouncer?
   private var tabLinks = TabLinks(prefixes: [])
 
@@ -248,7 +256,7 @@ final class BraveModule: Module {
   /// Closes the Brave tabs matching `braveChromeOnlyTitles` or `braveChromeOnlyUrlPrefixes`, and opens them in Google
   /// Chrome, and those matching `braveMeetUrlPrefixes`, and opens them in the Google Meet app. Runs in the
   /// background, and is retried after `braveMoveDelay` seconds when the previous run is still going, so tabs are
-  /// never closed twice.
+  /// never closed twice, and after `moveRetryDelay` seconds when Brave did not answer.
   func moveTabs() {
     guard BrowserSupport.runningApp(Self.bundleID) != nil else {
       return
@@ -263,14 +271,18 @@ final class BraveModule: Module {
       chromeURLPrefixes: list(
         "braveChromeOnlyUrlPrefixes", default: ["https://access.workspace.google.com/remediate"]),
       meetURLPrefixes: list("braveMeetUrlPrefixes", default: ["https://meet.google.com/"]))
-    BrowserSupport.queue.async {
-      let result = Result { try AppsCommand.closeTabs(app: Self.appName, matchers: matchers) }
+    Self.moveQueue.async {
+      let result = Result {
+        try AppsCommand.closeTabs(app: Self.appName, matchers: matchers, timeout: Self.moveTimeout)
+      }
       DispatchQueue.main.async {
         self.moving = false
         switch result {
         case .failure(let error):
           Output.log("Could not get the URLs of the Brave tabs: \(error)", level: "error", logger: Self.name)
+          self.retryMove()
         case .success(let closed):
+          self.failedMoves = 0
           for url in closed["chrome"] ?? [] {
             Output.log("Moving to Google Chrome: " + url, logger: Self.name)
             GoogleChrome.open(url)
@@ -281,6 +293,19 @@ final class BraveModule: Module {
           }
         }
       }
+    }
+  }
+
+  /// Moves the tabs again after `moveRetryDelay` seconds, unless it failed `moveRetries` times in a row: the next
+  /// change of a Brave window title tries again.
+  private func retryMove() {
+    failedMoves += 1
+    guard failedMoves <= Self.moveRetries else {
+      failedMoves = 0
+      return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.moveRetryDelay) { [weak self] in
+      self?.moveTabs()
     }
   }
 }

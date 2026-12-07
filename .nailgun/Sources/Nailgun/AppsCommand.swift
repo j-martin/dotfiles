@@ -68,15 +68,18 @@ enum AppsCommand {
     return ["title": AppleScript.string(tab[0]), "url": AppleScript.string(tab[1])]
   }
 
-  /// Returns every tab of every window of `app`.
-  static func tabs(app: String) throws -> [BrowserTab] {
+  /// Returns every tab of every window of `app`, each Apple Event failing after `timeout` seconds when set.
+  static func tabs(app: String, timeout: Int? = nil) throws -> [BrowserTab] {
     let title = isSafari(app) ? "name" : "title"
-    let count = try AppleScript.run("tell \(target(app)) to count windows") as? Int ?? 0
+    let count =
+      try AppleScript.run(AppleScriptSource.withTimeout("tell \(target(app)) to count windows", seconds: timeout))
+      as? Int ?? 0
     var tabs: [BrowserTab] = []
     for window in stride(from: 1, through: count, by: 1) {
       let values =
         try AppleScript.run(
-          "tell \(target(app)) to get {\(title), URL} of every tab of window \(window)") as? [Any?]
+          AppleScriptSource.withTimeout(
+            "tell \(target(app)) to get {\(title), URL} of every tab of window \(window)", seconds: timeout)) as? [Any?]
       let titles = values?.first as? [Any?] ?? []
       let urls = values?.last as? [Any?] ?? []
       for (index, (title, url)) in zip(titles, urls).enumerated() {
@@ -88,9 +91,11 @@ enum AppsCommand {
     return tabs
   }
 
-  static func close(_ tabs: [BrowserTab], app: String) throws {
+  static func close(_ tabs: [BrowserTab], app: String, timeout: Int? = nil) throws {
     for tab in tabs {
-      try AppleScript.run("tell \(target(app)) to close tab \(tab.index) of window \(tab.window)")
+      try AppleScript.run(
+        AppleScriptSource.withTimeout(
+          "tell \(target(app)) to close tab \(tab.index) of window \(tab.window)", seconds: timeout))
     }
   }
 
@@ -105,9 +110,11 @@ enum AppsCommand {
     return true
   }
 
-  static func closeTabs(app: String, matchers: [String: TabMatcher]) throws -> [String: [String]] {
-    let (matched, closing) = BrowserTabs.matching(try tabs(app: app), matchers: matchers)
-    try close(closing, app: app)
+  /// Closes the tabs of `app` matching `matchers`, returning their URLs by matcher name, each Apple Event failing after
+  /// `timeout` seconds when set.
+  static func closeTabs(app: String, matchers: [String: TabMatcher], timeout: Int? = nil) throws -> [String: [String]] {
+    let (matched, closing) = BrowserTabs.matching(try tabs(app: app, timeout: timeout), matchers: matchers)
+    try close(closing, app: app, timeout: timeout)
     return matched
   }
 
@@ -131,8 +138,7 @@ enum AppsCommand {
           ? "do JavaScript \(AppleScript.literal(source)) in \(location)"
           : "execute \(location) javascript \(AppleScript.literal(source))"
         let command = "tell \(target(app)) to \(script)"
-        let result = try AppleScript.run(
-          timeout.map { "with timeout of \($0) seconds\n\(command)\nend timeout" } ?? command)
+        let result = try AppleScript.run(AppleScriptSource.withTimeout(command, seconds: timeout))
         count += (result as? Int) ?? Int((result as? Double) ?? 0)
       } catch {
         lastError = "\(error)"
