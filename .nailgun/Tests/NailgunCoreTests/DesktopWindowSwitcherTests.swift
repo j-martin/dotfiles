@@ -88,6 +88,38 @@ import Yams
     #expect(state.target == .window(pid: 2, id: 21))
   }
 
+  @Test func selectsTheBestMatchingAppOverTheMostRecentOne() {
+    let apps = [
+      SwitcherApp(pid: 1, name: "Herdr"), SwitcherApp(pid: 2, name: "Gather Rain App"),
+      SwitcherApp(pid: 3, name: "Granola"),
+    ]
+    var state = WindowSwitcherState(apps: apps)
+    state.type("gra")
+    #expect(state.selectedApp?.pid == 3)
+  }
+
+  @Test func ranksTheAppsMatchingByNameBeforeTheOnesMatchingByWindows() {
+    let apps = [
+      SwitcherApp(pid: 1, name: "Brave", windows: [SwitcherWindow(id: 10, title: "Granola notes")]),
+      SwitcherApp(pid: 2, name: "Granola"),
+    ]
+    var state = WindowSwitcherState(apps: apps)
+    state.type("granola")
+    #expect(state.visibleApps.map(\.pid) == [2, 1])
+  }
+
+  @Test func ranksTheMatchingWindowsOfAnApp() {
+    let apps = [
+      SwitcherApp(
+        pid: 1, name: "Brave",
+        windows: [SwitcherWindow(id: 10, title: "just in random apps"), SwitcherWindow(id: 11, title: "Jira board")]),
+      SwitcherApp(pid: 2, name: "Emacs"),
+    ]
+    var state = WindowSwitcherState(apps: apps)
+    state.type("jira")
+    #expect(state.target == .window(pid: 1, id: 11))
+  }
+
   @Test func deletingWidensTheMatchesAgain() {
     var state = WindowSwitcherState(apps: apps)
     state.type("jx")
