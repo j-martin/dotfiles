@@ -17,7 +17,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
     case .addTask: return "Add it to a space's tasks"
     case .addPullRequest: return "Add it to a space's pull requests"
     case .review: return "Make its review space"
-    case .checkOut: return "Check it out in a space"
+    case .checkOut: return "Check it out in a space or a new one"
     case .addContext: return "Add it to a space's contexts"
     case .scratch: return "Start an agent on it in a new scratch space"
     }

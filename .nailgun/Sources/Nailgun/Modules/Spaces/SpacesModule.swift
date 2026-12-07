@@ -239,7 +239,7 @@ final class SpacesModule: Module {
       return
     }
     switch command.id {
-    case "create", "review", "restore", "move", "pr checkout":
+    case "create", "review", "checkout", "restore", "move", "pr checkout":
       if !last.isEmpty {
         Alert.show(last, seconds: 3)
       }

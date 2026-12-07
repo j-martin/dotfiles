@@ -17,8 +17,9 @@ public enum SpaceCLI {
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
                                                  path (alias msc); a ticket's URL is its key, its title fetched; a PR
-                                                 URL names it after the PR's ticket and title, the PR checked out;
-                                                 --review <url> makes a review space instead
+                                                 URL names it after the PR's ticket and title, the PR checked out,
+                                                 filled as a review space is (type: work); --review <url> makes a
+                                                 review space instead (type: review)
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -37,8 +38,11 @@ public enum SpaceCLI {
                                                  listed in its AGENTS.md (alias msx)
         pr add <url> [--draft] [--space <space>] Append a pull request to the space's prs (what the gh pr create
                                                  wrapper uses)
-        pr checkout <url> [--space <space>]      Check a GitHub PR out as a worktree of the space, on its head
-                                                 branch, and add it to its prs
+        pr checkout <url> [--space <space>] [--new]
+                                                 Check a GitHub PR out as a worktree of the space, on its head
+                                                 branch, and add it to its prs; outside a space, the picker offers a
+                                                 new space first, which --new makes without asking: a work space
+                                                 named after the PR's ticket and title, filled as a review space is
         task add <ticket>... [--space <space>] [--pick-child]
                                                  Add tickets to the space's tasks; --pick-child (also for create)
                                                  asks for the epic itself or one of its open issues
@@ -369,7 +373,9 @@ public enum SpaceCLI {
       named
       ? try requestedRepos(arguments, settings: settings, prompter: prompter)
       : RepoPicker.Selection(requests: [], groups: [])
-    let review = SpaceReview(actions: actions, pullRequests: GitHubPullRequests(api: api))
+    let review = SpaceReview(
+      actions: actions, pullRequests: GitHubPullRequests(api: api),
+      contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
     guard
       let space = try review.createSpace(url: url, repos: selection.requests, type: arguments.value("type"))
     else {
@@ -542,14 +548,29 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Checks a PR out as a worktree of the current space, else the one picked, printing the space's path.
+  /// Checks a PR out as a worktree of the current space, else the one picked, printing the space's path. The picker
+  /// offers a new work space of the PR first (see `SpaceReview.createSpace`), which `--new` makes without asking.
   private static func checkOut(
     _ url: String, _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter
   ) throws -> Int32 {
     guard let api = try? GitHubClient.api() else {
       throw SpaceStore.Failure(description: "Checking a PR out needs a GitHub token")
     }
-    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let newSpace = "New space for " + SpaceReview.label(url)
+    let picked =
+      arguments.flag("new")
+      ? nil : try currentSpace(arguments, settings: settings, prompter: prompter, offering: newSpace)
+    guard let space = picked else {
+      let actions = trackedActions(settings: settings, prompter: prompter)
+      let review = SpaceReview(
+        actions: actions, pullRequests: GitHubPullRequests(api: api),
+        contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
+      guard let created = try review.createSpace(url: url) else {
+        return 1
+      }
+      print(created.path)
+      return 0
+    }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     guard
       try SpaceReview(actions: actions, pullRequests: GitHubPullRequests(api: api)).checkOut(url: url, into: space)
@@ -863,6 +884,17 @@ public enum SpaceCLI {
   private static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
   {
+    guard let space = try currentSpace(arguments, settings: settings, prompter: prompter, offering: nil) else {
+      throw SpaceStore.Failure(description: "No space picked")
+    }
+    return space
+  }
+
+  /// Returns the space of `--space`, else the one holding the current folder, else the one picked, `offering` (when
+  /// set) listed first in the picker and nil when it is picked or when there is no space to pick.
+  private static func currentSpace(
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offering: String?
+  ) throws -> Space? {
     let store = SpaceStore(root: settings.root)
     if let name = arguments.value("space") {
       guard let space = store.find(name) else {
@@ -876,10 +908,15 @@ public enum SpaceCLI {
     }
     let spaces = matches.isEmpty ? store.list().sorted { $0.folder > $1.folder } : matches.map(\.space)
     guard !spaces.isEmpty else {
+      if offering != nil {
+        return nil
+      }
       throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
     }
-    let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-    return spaces[try prompter.pickOne("Space", items: labels)]
+    let offered = offering.map { [$0] } ?? []
+    let labels = offered + spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
+    let picked = try prompter.pickOne("Space", items: labels)
+    return picked < offered.count ? nil : spaces[picked - offered.count]
   }
 
   private static func pick(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {

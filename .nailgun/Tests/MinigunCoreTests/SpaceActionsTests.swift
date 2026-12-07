@@ -69,6 +69,12 @@ struct Workspace {
     #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
   }
 
+  @Test func newSpacesAreWorkSpaces() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    #expect(space.config.type == .work)
+  }
+
   @Test func addsAWorktreeOnATemplateBranch() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")

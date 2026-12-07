@@ -53,6 +53,9 @@ public enum SpaceCommands {
     SpaceCommand(
       id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
     ),
+    SpaceCommand(
+      id: "checkout", title: "Check Out a Pull Request…", kind: .cli(["pr", "checkout"]), needsSpace: false,
+      asks: "Pull request URL"),
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
       id: "prune", title: "Archive Idle Scratch Spaces…", kind: .cli(["prune", "--archive"]), needsSpace: false),

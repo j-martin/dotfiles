@@ -1,7 +1,8 @@
 import Foundation
 
-/// Review spaces: `<date>-review-<repo>-<number>-<title>`, holding a worktree of a GitHub PR's head, filled with its
-/// tickets, links, related PRs and a summary in `NOTES.md`, and kept on the PR's head by sync.
+/// Spaces of a GitHub PR: review spaces (`type: review`, `<date>-review-<repo>-<number>-<title>`), holding a worktree
+/// of its head, filled with its tickets, links, related PRs, the other PRs of its tickets and a summary in `NOTES.md`,
+/// and kept on the PR's head by sync; and work spaces (`type: work`) filled the same way, named after its ticket.
 public struct SpaceReview {
   public var actions: SpaceActions
   public var pullRequests: PullRequestSource
@@ -89,8 +90,8 @@ public struct SpaceReview {
     }
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
     let config = SpaceYAML.replace(
-      key: "name", with: .scalar(SpaceRename.suggestion(for: Space(path: path))), in: SpaceActions.template(ticket: nil)
-    )
+      key: "name", with: .scalar(SpaceRename.suggestion(for: Space(path: path))),
+      in: SpaceActions.template(ticket: nil, type: .review))
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     let worktree = path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: [])
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
@@ -100,9 +101,10 @@ public struct SpaceReview {
     return populate ? try self.populate(space, pr: pr, reference: reference, worktree: worktree) : space
   }
 
-  /// Creates the task space of the PR at `url`, named after its ticket and title (see
+  /// Creates the work space of the PR at `url`, named after its ticket and title (see
   /// `SpaceName.name(repo:number:title:head:)`), or opens the one already holding its ticket, with `repos` and the PR
-  /// checked out unless the space has it. Returns the space, nil when aborted.
+  /// checked out unless the space has it, then fills it as a review space is (see `populate`). Returns the space, nil
+  /// when aborted.
   public func createSpace(url: String, date: Date = Date(), repos: [RepoRequest] = [], type: String? = nil) throws
     -> Space?
   {
@@ -115,10 +117,10 @@ public struct SpaceReview {
     if space.config.prs.contains(where: { $0.url == url }) {
       return space
     }
-    guard try checkOut(url: url, into: space) != nil else {
+    guard let worktree = try checkOut(url: url, into: space) else {
       return nil
     }
-    return actions.store.load(space.path)
+    return try populate(actions.store.load(space.path), pr: pr, reference: reference, worktree: worktree)
   }
 
   /// Checks the PR at `url` out as a worktree of `space` on its head branch (detached when that branch is checked out
@@ -180,10 +182,17 @@ public struct SpaceReview {
     return Self.existing(reference, in: actions.store)
   }
 
-  /// Returns the review space of `store` the PR has, nil when none.
+  /// Returns the review space of `store` the PR has, nil when none: a review space whose first PR it is, or one named
+  /// after it (its PR not recorded yet).
   public static func existing(_ reference: Reference, in store: SpaceStore) -> Space? {
     let prefix = "review-" + Slug.make(reference.repo) + "-\(reference.number)"
     return store.list().first { space in
+      guard space.kind == .review else {
+        return false
+      }
+      if let first = space.config.prs.first.flatMap({ Self.reference($0.url) }) {
+        return first.name.lowercased() == reference.name.lowercased() && first.number == reference.number
+      }
       let name = SpaceName.undated(space.folder)
       return name == prefix || name.hasPrefix(prefix + "-")
     }
@@ -309,7 +318,10 @@ public struct SpaceReview {
           return []
         }
       }) ?? []
-    var seen: Set<String> = []
+    var seen = Set(
+      actions.store.load(space.path).config.prs.compactMap { Self.reference($0.url) }.map {
+        $0.name.lowercased() + "#\($0.number)"
+      })
     var others: [String] = []
     for url in found.flatMap({ $0 }) {
       if let other = Self.reference(url), other != reference,
@@ -408,7 +420,8 @@ public struct SpaceReview {
     guard !FileManager.default.fileExists(atPath: path) else {
       return
     }
-    var lines = ["# Review \(reference.repo)#\(reference.number): \(pr.title)", "", "- <\(pr.url)>"]
+    let heading = (space.kind == .review ? "Review " : "") + "\(reference.repo)#\(reference.number): \(pr.title)"
+    var lines = ["# " + heading, "", "- <\(pr.url)>"]
     if let author = pr.author {
       lines.append("- Author: \(author)")
     }

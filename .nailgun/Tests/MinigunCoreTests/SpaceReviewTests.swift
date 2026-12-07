@@ -74,6 +74,46 @@ private struct ReviewRepo {
     #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.contains("Author: dev"))
+    #expect(space.config.type == .review)
+  }
+
+  @Test func syncRecordsTheTypeOfAReviewSpaceNamedSo() throws {
+    let workspace = try Workspace()
+    let path = try workspace.temp.folder("spaces/20261205-review-api-7-fix")
+    try "prs: []\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
+    let actions = workspace.actions(ScriptedPrompter())
+    _ = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
+      actions.store.load(path), store: actions.store)
+    #expect(actions.store.load(path).config.type == .review)
+  }
+
+  @Test func findsTheReviewSpaceByItsFirstPR() throws {
+    let workspace = try Workspace()
+    let path = try workspace.temp.folder("spaces/20261205-a-review")
+    try "type: review\nprs:\n  - https://github.com/org/api/pull/7\n".write(
+      toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
+    let reference = try #require(SpaceReview.reference("https://github.com/org/api/pull/7"))
+    #expect(SpaceReview.existing(reference, in: workspace.actions(ScriptedPrompter()).store)?.path == path)
+  }
+
+  @Test func fillsTheWorkSpaceOfAPRAsAReviewSpace() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    otherInfo.head = "feat/PLT-5/other"
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).createSpace(
+        url: review.url, date: date))
+    #expect(space.config.type == .work)
+    #expect(space.config.prs.map(\.url) == [review.url, other])
+    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
+    let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
+    #expect(notes.hasPrefix("# api#7: Fix the login"))
   }
 
   @Test func checksOutTheOtherPRsOfItsTicket() throws {

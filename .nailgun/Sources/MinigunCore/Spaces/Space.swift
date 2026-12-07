@@ -28,8 +28,15 @@ public struct Space: Equatable, Sendable {
     return SpaceName.undated(folder)
   }
 
+  /// The kind of the space: its folder's, `review` for `type: review`, and a task for `type: work` even in a folder
+  /// named like a review space.
   public var kind: SpaceKind {
-    return SpaceName.kind(of: folder)
+    let named = SpaceName.kind(of: folder)
+    switch config.type {
+    case .review: return .review
+    case .work: return named == .review ? .task : named
+    case nil: return named
+    }
   }
 
   /// The folder the space stands for: `root:` expanded, else the space folder.
