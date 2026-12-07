@@ -97,18 +97,42 @@ public struct WindowSwitcherState: Equatable, Sendable {
     }
   }
 
-  /// The apps matching the query, each with its matching windows.
+  /// The apps matching the query, best match first: the apps matching by name, all their windows kept, then the ones
+  /// matching by window titles only, with those windows, best first; ties keep the most recently used first.
   public var visibleApps: [SwitcherApp] {
     guard !query.isEmpty else {
       return apps
     }
-    return apps.compactMap { app in
-      if FuzzyMatcher.matches(app.name, query: query) {
-        return app
+    let parsed = FuzzyQuery(query)
+    var byName: [(app: SwitcherApp, match: FuzzyMatch, index: Int)] = []
+    var byWindows: [(app: SwitcherApp, match: FuzzyMatch, index: Int)] = []
+    for (index, app) in apps.enumerated() {
+      if let match = parsed.match(app.name) {
+        byName.append((app, match, index))
+        continue
       }
-      let windows = app.windows.filter { FuzzyMatcher.matches($0.title, query: query) }
-      return windows.isEmpty ? nil : SwitcherApp(pid: app.pid, name: app.name, windows: windows)
+      let windows = app.windows.enumerated().compactMap { offset, window in
+        parsed.match(window.title).map { (window: window, match: $0, offset: offset) }
+      }.sorted { Self.ranks($0.match, $0.offset, before: $1.match, $1.offset) }
+      if let best = windows.first {
+        byWindows.append(
+          (SwitcherApp(pid: app.pid, name: app.name, windows: windows.map(\.window)), best.match, index))
+      }
     }
+    let sort = { (entries: [(app: SwitcherApp, match: FuzzyMatch, index: Int)]) in
+      entries.sorted { Self.ranks($0.match, $0.index, before: $1.match, $1.index) }.map(\.app)
+    }
+    return sort(byName) + sort(byWindows)
+  }
+
+  private static func ranks(_ left: FuzzyMatch, _ leftIndex: Int, before right: FuzzyMatch, _ rightIndex: Int) -> Bool {
+    if left.ranks(before: right) {
+      return true
+    }
+    if right.ranks(before: left) {
+      return false
+    }
+    return leftIndex < rightIndex
   }
 
   /// The selected app, nil when nothing matches the query.
@@ -126,7 +150,7 @@ public struct WindowSwitcherState: Equatable, Sendable {
     if let windowIndex, app.windows.indices.contains(windowIndex) {
       return .window(pid: app.pid, id: app.windows[windowIndex].id)
     }
-    let matchedByWindows = !query.isEmpty && !FuzzyMatcher.matches(app.name, query: query)
+    let matchedByWindows = !query.isEmpty && FuzzyQuery(query).match(app.name) == nil
     if matchedByWindows, let first = app.windows.first {
       return .window(pid: app.pid, id: first.id)
     }
