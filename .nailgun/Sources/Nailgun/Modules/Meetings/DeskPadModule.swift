@@ -3,7 +3,8 @@ import NailgunCore
 
 /// DeskPad, a virtual display shown in a window to share a smaller desktop, see `DeskPadSettings`: DeskPad coming to
 /// the front focuses the app of its display, a click on its window bringing it to the front is clicked again there,
-/// and the pointer leaving its display comes back next to its window. Also `meetings.cycle`, focusing the next open
+/// an app of its display coming to the front raises its window, and the pointer leaving its display comes back next to
+/// its window. Also `meetings.cycle`, focusing the next open
 /// meeting app, DeskPad included.
 final class DeskPadModule: Module {
   static let name = "deskpad"
@@ -61,6 +62,9 @@ final class DeskPadModule: Module {
     context.settings.onChange { [weak self] in self?.readSettings() }
     context.appEvents.subscribe { [weak self] event, app in
       guard app.bundleIdentifier == MeetingApp.deskPadBundleID else {
+        if event == .activated {
+          self?.appActivated(app)
+        }
         return
       }
       switch event {
@@ -256,6 +260,38 @@ final class DeskPadModule: Module {
           DispatchQueue.main.asyncAfter(deadline: .now() + Self.replaySeconds) {
             Self.click(at: replay)
           }
+        }
+      }
+    }
+  }
+
+  /// Raises the DeskPad window above the other windows when `app`, come to the front, shows its front window on the
+  /// DeskPad display, without activating DeskPad, so `app` keeps the focus.
+  private func appActivated(_ app: NSRunningApplication) {
+    guard settings.enabled, settings.raiseOnAppSwitch, Self.deskPad != nil,
+      app.processIdentifier != ProcessInfo.processInfo.processIdentifier
+    else {
+      return
+    }
+    refresh { [weak self] in
+      guard let self, let deskPad = Self.deskPad, app.isActive, self.isOnDeskPad(app) else {
+        return
+      }
+      let deskPadPID = deskPad.processIdentifier
+      guard
+        let shown = self.shownWindows.filter({ $0.pid == deskPadPID }).max(by: { $0.bounds.width < $1.bounds.width })
+      else {
+        return
+      }
+      self.queue.async {
+        guard let window = Window.all(pid: deskPadPID).first(where: { $0.id == shown.id }) else {
+          return
+        }
+        AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
+        DispatchQueue.main.async {
+          self.context.log(
+            "\(app.localizedName ?? "?") came to the front on the DeskPad display, raised the DeskPad window",
+            logger: Self.name)
         }
       }
     }
