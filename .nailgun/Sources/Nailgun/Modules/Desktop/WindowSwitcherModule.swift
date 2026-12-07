@@ -7,7 +7,7 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
-/// the row at the selected app, like the XrossMediaBar; ↓ and ↑ pick a window, ← and → an app, typing filters the apps and windows, Esc cancels, and releasing ⌘ goes
+/// the row at the selected app, like the XrossMediaBar; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the apps and windows, Esc cancels, and releasing ⌘ goes
 /// to the selection. The macOS switcher is turned off while it is on.
 final class WindowSwitcherModule: Module {
   static let name = "windowSwitcher"
@@ -15,6 +15,8 @@ final class WindowSwitcherModule: Module {
   /// The macOS symbolic hot keys of ⌘Tab and ⌘⇧Tab.
   private static let systemHotKeys: [Int32] = [1, 2]
   private static let tabKey: Int64 = 48
+  /// The key codes of 1 to 9, for ⌘1 to ⌘9.
+  private static let numberKeys: [Int64] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
 
   private let context: ModuleContext
   private var settings = WindowSwitcherSettings()
@@ -147,6 +149,9 @@ final class WindowSwitcherModule: Module {
     case 126: update { $0.previousWindow() }
     case 125: update { $0.nextWindow() }
     case 51: update { $0.deleteBackward() }
+    case let code where Self.numberKeys.contains(code):
+      let index = Self.numberKeys.firstIndex(of: code) ?? 0
+      update { $0.selectApp(at: index) }
     default:
       let text = Self.characters(event)
       if !text.isEmpty {

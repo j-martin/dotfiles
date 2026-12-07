@@ -34,6 +34,19 @@ import Yams
     #expect(state.selectedApp?.pid == 3)
   }
 
+  @Test func jumpsToAnAppByItsNumber() {
+    var state = WindowSwitcherState(apps: apps)
+    state.nextWindow()
+    state.selectApp(at: 2)
+    #expect(state.target == .app(pid: 3))
+  }
+
+  @Test func ignoresAJumpPastTheLastApp() {
+    var state = WindowSwitcherState(apps: apps)
+    state.selectApp(at: 8)
+    #expect(state.selectedApp?.pid == 2)
+  }
+
   @Test func goesToTheAppWithoutMovingInTheColumn() {
     #expect(WindowSwitcherState(apps: apps).target == .app(pid: 2))
   }
