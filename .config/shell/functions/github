@@ -123,6 +123,55 @@ _github_bulk_approve() {
     | _github_bulk_pr_action review --approve
 }
 
+# Prints, as a JSON array, the open PRs of the current repository whose branch does not contain the commit of `$1`
+# (`origin/HEAD` when missing or a flag), with their URL, author and how far behind it they are; the other arguments
+# go to `gh pr list`, e.g. `--author @me`. Fails when a PR is missing it.
+_github_prs_missing_commit() {
+  local ref='origin/HEAD'
+  if [[ $# -gt 0 && "$1" != -* ]]; then
+    ref="$1"
+    shift
+  fi
+  git fetch origin --quiet || return 1
+  local sha
+  if ! sha="$(git rev-parse --verify --quiet "${ref}^{commit}")"; then
+    _error "Unknown commit or ref: ${ref}"
+    return 1
+  fi
+  local repo
+  repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')" || return 1
+  local prs
+  prs="$(gh pr list --state open --limit 1000 --json number,title,url,author,headRefName,headRefOid "$@")" || return 1
+
+  local missing
+  missing="$(
+    jq --compact-output '.[]' <<< "${prs}" | while read -r pr; do
+      __github_pr_missing_commit "${repo}" "${sha}" "${pr}"
+    done | jq --slurp '.'
+  )"
+  echo "${missing}"
+  [[ "$(jq 'length' <<< "${missing}")" == '0' ]]
+}
+
+# Prints `$3`, a PR of `gh pr list`, as the JSON of `_github_prs_missing_commit` when its head does not contain `$2`.
+__github_pr_missing_commit() {
+  local repo="$1"
+  local sha="$2"
+  local pr="$3"
+  local head
+  head="$(jq --raw-output '.headRefOid' <<< "${pr}")"
+  local comparison
+  if ! comparison="$(gh api "repos/${repo}/compare/${sha}...${head}?per_page=1" \
+    --jq '{status, behind_by}' 2> /dev/null)"; then
+    comparison='{"status": "unknown", "behind_by": null}'
+  fi
+  if [[ "$(jq --raw-output '.status' <<< "${comparison}")" =~ ^(ahead|identical)$ ]]; then
+    return 0
+  fi
+  jq --compact-output --argjson comparison "${comparison}" \
+    '{url, number, title, author: .author.login, branch: .headRefName} + $comparison' <<< "${pr}"
+}
+
 _github_repos() {
   _github 'user/repos?per_page=200'
 }
