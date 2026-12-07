@@ -597,11 +597,14 @@ buffer, or visiting a file from a diff), uses the dotfiles repo.
   (defvar jm/dotfiles-git-dir (expand-file-name "~/.files.git"))
   (defvar jm/dotfiles-work-tree (expand-file-name "~/"))
 
+  (defvar jm/spaces-root (expand-file-name "~/src/spaces/"))
+
   (defun jm/dotfiles-file-p (&optional dir)
-    "Non-nil when DIR is under $HOME but not inside another git repository."
+    "Non-nil when DIR is under $HOME but not inside another git repository nor a space."
     (let ((dir (expand-file-name (or dir default-directory))))
       (and (not (file-remote-p dir))
            (file-in-directory-p dir jm/dotfiles-work-tree)
+           (not (file-in-directory-p dir jm/spaces-root))
            (not (locate-dominating-file dir ".git")))))
 
   (defun jm/magit-dotfiles-environment (env)
@@ -620,12 +623,30 @@ buffer, or visiting a file from a diff), uses the dotfiles repo.
     (require 'magit)
     (magit-status-setup-buffer jm/dotfiles-work-tree))
 
-  (defun jm/magit-status-or-dotfiles ()
-    "Open magit for the current repo, or the dotfiles repo when not in one."
+  (defun jm/magit-space-repo ()
+    "Return a repo of the space holding the current folder, asked when several, outside its repos."
+    (unless (jm/space-in-repo-p default-directory)
+      (when-let* ((root (jm/space-holding)))
+        (when-let* ((repos (jm/space-repos root)))
+          (jm/space-pick-repo (cons root repos))))))
+
+  (defun jm/magit-status ()
+    "Open magit for the current repo, or a repo of the current space at its root."
     (interactive)
     (require 'magit)
-    (if (or current-prefix-arg (magit-toplevel))
-        (call-interactively #'magit-status)
+    (if-let* ((repo (and (not current-prefix-arg) (jm/magit-space-repo))))
+        (magit-status-setup-buffer repo)
+      (call-interactively #'magit-status)))
+
+  (defun jm/magit-status-or-dotfiles ()
+    "Open magit for the current repo, a repo of the current space, or the dotfiles repo when in none."
+    (interactive)
+    (require 'magit)
+    (if (or current-prefix-arg
+            (magit-toplevel)
+            (when-let* ((root (jm/space-holding)))
+              (jm/space-repos root)))
+        (jm/magit-status)
       (jm/magit-dotfiles)))
 #+end_src
 
@@ -858,7 +879,7 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
     (global-set-key (kbd "H-t") 'neotree-find)
     (global-set-key (kbd "H-e") 'helm-projectile-switch-to-buffer)
     (global-set-key (kbd "H-E") 'helm-mini)
-    (global-set-key (kbd "H-o") 'helm-projectile-find-file)
+    (global-set-key (kbd "H-o") 'jm/space-find-file)
     (global-set-key (kbd "H-g") 'jm/magit-status-or-dotfiles)
     (global-set-key (kbd "H-G") 'jm/magit-dotfiles)
     (global-set-key (kbd "H-[") 'evil-jump-backward)
@@ -891,11 +912,14 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
               (setq killed (1+ killed)))))
         (message "Killed %d buffer(s) of deleted files" killed)))
 
+    (spacemacs/set-leader-keys "/" 'jm/space-search)
+    (spacemacs/set-leader-keys "*" 'jm/space-search-region-or-symbol)
     (spacemacs/set-leader-keys "by" 'spacemacs/copy-whole-buffer-to-clipboard)
     (spacemacs/set-leader-keys "bK" 'jm/kill-buffers-of-deleted-files)
     (spacemacs/set-leader-keys "fi" 'jm/open-herdr)
     (spacemacs/set-leader-keys "gc" 'magit-commit)
     (spacemacs/set-leader-keys "gd" 'jm/magit-dotfiles)
+    (spacemacs/set-leader-keys "gs" 'jm/magit-status)
     (spacemacs/set-leader-keys "gp" 'jm/github-open-pr)
     (spacemacs/set-leader-keys "ih" 'jm/insert-left)
     (spacemacs/set-leader-keys "il" 'jm/insert-right)
@@ -923,6 +947,9 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
     (spacemacs/set-leader-keys "ot" 'jm/open-inbox)
     (spacemacs/set-leader-keys "ow" 'jm/open-inbox)
     (spacemacs/set-leader-keys "ox" 'jm/org-md-export)
+    (spacemacs/set-leader-keys "sp" 'jm/space-search)
+    (spacemacs/set-leader-keys "sP" 'jm/space-search-region-or-symbol)
+    (spacemacs/set-leader-keys "pf" 'jm/space-find-file)
     (spacemacs/set-leader-keys "pi" 'jm/open-project-herdr)
     (spacemacs/set-leader-keys "tP" 'parinfer-toggle-mode)
     (spacemacs/set-leader-keys "wa" 'jm/split-window-below-and-find-file)
@@ -979,6 +1006,154 @@ helm-core calls it with the optional =no-properties= argument.
       (funcall func dir)))
 #+end_src
 * Functions
+** Spaces
+Nailgun spaces (=~/src/spaces=, see =nailgun space help=): the space holding a
+folder and its repos come from =nailgun space holding= and =nailgun space which
+--json=, cached for a minute, so the commands below only ask on a cache miss
+(about 15 ms each). Project commands are scoped to the space when it has
+several repos, or when the folder is not in one of its repos (the space root).
+#+begin_src emacs-lisp :results none
+  (defvar jm/space-cache (make-hash-table :test #'equal)
+    "Answers of `nailgun space', keyed by (KIND . FOLDER), each value (TIME . ANSWER).")
+
+  (defvar jm/space-cache-seconds 60
+    "How long an answer of `nailgun space' stays in `jm/space-cache'.")
+
+  (defun jm/space-cache-clear ()
+    "Forget the cached answers of `nailgun space', e.g. after adding a repo to a space."
+    (interactive)
+    (clrhash jm/space-cache))
+
+  (defun jm/space--cached (kind folder compute)
+    "Return the cached answer of KIND for FOLDER, calling COMPUTE when missing or expired."
+    (let ((entry (gethash (cons kind folder) jm/space-cache)))
+      (if (and entry (< (float-time (time-since (car entry))) jm/space-cache-seconds))
+          (cdr entry)
+        (let ((answer (funcall compute)))
+          (puthash (cons kind folder) (cons (current-time) answer) jm/space-cache)
+          answer))))
+
+  (defun jm/space--nailgun ()
+    "Return the `nailgun' executable, or nil when it is not installed."
+    (let ((nailgun (or (executable-find "nailgun") (expand-file-name "~/bin/nailgun"))))
+      (when (file-executable-p nailgun)
+        nailgun)))
+
+  (defun jm/space--command (&rest args)
+    "Return the trimmed output of `nailgun space ARGS', or nil when it fails."
+    (when-let* ((nailgun (jm/space--nailgun)))
+      (with-temp-buffer
+        (when (eq 0 (apply #'call-process nailgun nil (list t nil) nil "space" args))
+          (string-trim (buffer-string))))))
+
+  (defun jm/space-holding (&optional directory)
+    "Return the root of the one space holding DIRECTORY, `default-directory' by default, or nil."
+    (let ((folder (directory-file-name (expand-file-name (or directory default-directory)))))
+      (unless (file-remote-p folder)
+        (jm/space--cached 'holding folder
+                          (lambda ()
+                            (let ((line (jm/space--command "holding" folder)))
+                              (unless (or (null line) (string-empty-p line))
+                                (car (split-string line "\t")))))))))
+
+  (defun jm/space-repos (root)
+    "Return the folders of the repos of the space ROOT, relative to it, that exist."
+    (jm/space--cached 'repos root
+                      (lambda ()
+                        (let* ((json (jm/space--command "which" root "--json"))
+                               (matches (and json (json-parse-string json :object-type 'alist :array-type 'list)))
+                               (repos (alist-get 'repos (alist-get 'config (alist-get 'space (car matches))))))
+                          (seq-filter (lambda (path) (file-directory-p (expand-file-name path root)))
+                                      (mapcar (lambda (repo) (alist-get 'path repo)) repos))))))
+
+  (defun jm/space-in-repo-p (directory)
+    "Non-nil when DIRECTORY is in a git repository other than the dotfiles (`~/.git` holds the space roots too)."
+    (let ((top (locate-dominating-file directory ".git")))
+      (and top (not (file-equal-p top jm/dotfiles-work-tree)))))
+
+  (defun jm/space-scope (&optional directory)
+    "Return (ROOT . REPOS) when the space holding DIRECTORY scopes project commands, else nil.
+It does when it has several repos, or when DIRECTORY is not in one of them (the space root)."
+    (let* ((directory (or directory default-directory))
+           (root (jm/space-holding directory))
+           (repos (and root (jm/space-repos root))))
+      (when (and repos (or (cdr repos) (not (jm/space-in-repo-p directory))))
+        (cons root repos))))
+
+  (defun jm/space-pick-repo (scope)
+    "Return the folder of a repo of the space SCOPE, (ROOT . REPOS), asking when it has several."
+    (let ((root (car scope))
+          (repos (cdr scope)))
+      (expand-file-name (if (cdr repos)
+                            (completing-read (format "Repo of %s: " (file-name-nondirectory root)) repos nil t)
+                          (car repos))
+                        root)))
+
+  (defun jm/space-files (root repos)
+    "Return the files of the REPOS of the space ROOT, tracked or not ignored, relative to ROOT."
+    (mapcan (lambda (repo)
+              (let ((default-directory (file-name-as-directory (expand-file-name repo root))))
+                (mapcar (lambda (file) (concat repo "/" file))
+                        (process-lines-ignore-status "git" "ls-files" "--cached" "--others" "--exclude-standard"))))
+            repos))
+
+  (defun jm/space-find-file-action (_candidate)
+    "Visit the files marked in `jm/space-find-file', each candidate's value its absolute path."
+    (mapc #'find-file (helm-marked-candidates)))
+
+  (defun jm/space-find-file ()
+    "Find a file of the repos of the current space, else of the project (`helm-projectile-find-file')."
+    (interactive)
+    (if-let* ((scope (jm/space-scope)))
+        (let ((root (car scope)))
+          (helm :sources (helm-build-sync-source (format "Files of %s" (file-name-nondirectory root))
+                           :candidates (mapcar (lambda (file) (cons file (expand-file-name file root)))
+                                               (jm/space-files root (cdr scope)))
+                           :action #'jm/space-find-file-action)
+                :buffer "*helm space files*"))
+      (call-interactively #'helm-projectile-find-file)))
+
+  (defun jm/space--helm-do-ag (helm-do-ag repos &optional basedir _targets default-input)
+    "Call HELM-DO-AG in BASEDIR on the folders REPOS, for `jm/space-rg'."
+    (funcall helm-do-ag basedir repos default-input))
+
+  (defun jm/space-rg (repos root)
+    "Search the REPOS of the space ROOT with `spacemacs/helm-files-do-rg', symlinked repos followed.
+`rg' follows the symlinks given as its targets, so REPOS are its targets instead of ROOT."
+    (cl-letf (((symbol-function 'helm-do-ag)
+               (apply-partially #'jm/space--helm-do-ag (symbol-function 'helm-do-ag) repos)))
+      (spacemacs/helm-files-do-rg root)))
+
+  (defun jm/space-search ()
+    "Search the repos of the current space, else the project (`spacemacs/helm-project-smart-do-search')."
+    (interactive)
+    (if-let* ((scope (jm/space-scope)))
+        (jm/space-rg (cdr scope) (car scope))
+      (call-interactively #'spacemacs/helm-project-smart-do-search)))
+
+  (defun jm/space-search-region-or-symbol ()
+    "Like `jm/space-search', with the region or the symbol at point as input."
+    (interactive)
+    (if-let* ((scope (jm/space-scope)))
+        (spacemacs//helm-do-ag-region-or-symbol (apply-partially #'jm/space-rg (cdr scope)) (car scope))
+      (call-interactively #'spacemacs/helm-project-smart-do-search-region-or-symbol)))
+
+  (defun jm/space-open-herdr-sentinel (process _event)
+    "Report the failure of the `nailgun space open' PROCESS of `jm/space-open-herdr' once it exits."
+    (unless (process-live-p process)
+      (let ((buffer (process-buffer process)))
+        (unless (eq 0 (process-exit-status process))
+          (message "nailgun space open failed: %s" (string-trim (with-current-buffer buffer (buffer-string)))))
+        (kill-buffer buffer))))
+
+  (defun jm/space-open-herdr (root folder)
+    "Open a shell in FOLDER in a new tab of the Herdr space of the space ROOT, opening that Herdr space when missing."
+    (make-process
+     :name "jm-space-open"
+     :buffer (generate-new-buffer " *jm-space-open*")
+     :command (list (jm/space--nailgun) "space" "open" root folder)
+     :sentinel #'jm/space-open-herdr-sentinel))
+#+end_src
 ** Git
 #+begin_src emacs-lisp :results none
   (defun jm/magit-commit-message ()
@@ -1240,16 +1415,19 @@ helm-core calls it with the optional =no-properties= argument.
 
   (defun jm/open-herdr (&optional directory)
     "Open a Herdr tab in DIRECTORY, defaulting to the current directory.
-The tab goes in the space for DIRECTORY or its closest parent, else in the selected space."
+In a nailgun space, the tab goes in its Herdr space, opened when missing (`jm/space-open-herdr').
+Otherwise it goes in the Herdr space for DIRECTORY or its closest parent, else in the selected space."
     (interactive)
-    (let* ((herdr (or (executable-find "herdr-app") "/Applications/Herdr.app/Contents/MacOS/Herdr"))
-           (folder (directory-file-name (expand-file-name (or directory default-directory))))
-           (space (condition-case err
-                      (jm/herdr-matching-space herdr folder)
-                    (error (message "Herdr spaces lookup failed: %s" (error-message-string err)) nil))))
+    (let ((folder (directory-file-name (expand-file-name (or directory default-directory))))
+          (herdr (or (executable-find "herdr-app") "/Applications/Herdr.app/Contents/MacOS/Herdr")))
       (call-process "open" nil nil nil "-a" "Herdr")
-      (apply #'call-process herdr nil 0 nil "do" "tab.new" "--folder" folder
-             (when space (list "--space" space)))))
+      (if-let* ((root (jm/space-holding folder)))
+          (jm/space-open-herdr root folder)
+        (let ((space (condition-case err
+                         (jm/herdr-matching-space herdr folder)
+                       (error (message "Herdr spaces lookup failed: %s" (error-message-string err)) nil))))
+          (apply #'call-process herdr nil 0 nil "do" "tab.new" "--folder" folder
+                 (when space (list "--space" space)))))))
 
   (defun jm/open-project-herdr ()
     "Open a Herdr tab in the git root of the current directory."
