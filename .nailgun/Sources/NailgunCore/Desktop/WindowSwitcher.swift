@@ -1,0 +1,205 @@
+import Foundation
+
+/// Settings of the ⌘Tab window switcher, under `windowSwitcher` in `nailgun.yaml`; each is on when missing.
+public struct WindowSwitcherSettings: Decodable, Equatable, Sendable {
+  /// Whether ⌘Tab opens nailgun's switcher instead of the macOS one.
+  public var enabled = true
+  /// Whether the window stack shows thumbnails, which needs the Screen Recording permission.
+  public var thumbnails = true
+
+  public init() {}
+
+  enum CodingKeys: String, CodingKey {
+    case enabled, thumbnails
+  }
+
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+    thumbnails = try container.decodeIfPresent(Bool.self, forKey: .thumbnails) ?? true
+  }
+}
+
+/// The apps in the order of their last activation, most recent first, like the macOS switcher.
+public struct AppRecency: Equatable, Sendable {
+  private var order: [Int32] = []
+
+  public init(_ order: [Int32] = []) {
+    self.order = order
+  }
+
+  /// Moves `pid` to the front.
+  public mutating func activated(_ pid: Int32) {
+    order.removeAll { $0 == pid }
+    order.insert(pid, at: 0)
+  }
+
+  /// Forgets `pid`, e.g. once its app quit.
+  public mutating func terminated(_ pid: Int32) {
+    order.removeAll { $0 == pid }
+  }
+
+  /// Returns `pids` most recently activated first, the ones never activated after them in their order.
+  public func sorted(_ pids: [Int32]) -> [Int32] {
+    let known = order.filter { pids.contains($0) }
+    return known + pids.filter { !known.contains($0) }
+  }
+}
+
+/// A window in the switcher's stack.
+public struct SwitcherWindow: Equatable, Sendable {
+  public var id: UInt32
+  public var title: String
+  public var isMinimized: Bool
+
+  public init(id: UInt32, title: String, isMinimized: Bool = false) {
+    self.id = id
+    self.title = title
+    self.isMinimized = isMinimized
+  }
+}
+
+/// An app in the switcher's row, its windows front to back.
+public struct SwitcherApp: Equatable, Sendable {
+  public var pid: Int32
+  public var name: String
+  public var windows: [SwitcherWindow]
+
+  public init(pid: Int32, name: String, windows: [SwitcherWindow] = []) {
+    self.pid = pid
+    self.name = name
+    self.windows = windows
+  }
+}
+
+/// Where the switcher goes once ⌘ is released.
+public enum SwitcherTarget: Equatable, Sendable {
+  /// The app, to its front window.
+  case app(pid: Int32)
+  case window(pid: Int32, id: UInt32)
+}
+
+/// The state of the ⌘Tab switcher: the app row, the stack of the selected app's windows, and the typed query, which
+/// keeps the apps whose name or a window title matches, an app matched by its name keeping all its windows.
+public struct WindowSwitcherState: Equatable, Sendable {
+  public private(set) var apps: [SwitcherApp]
+  public private(set) var query = ""
+  /// The selected app, in `visibleApps`.
+  public private(set) var appIndex = 0
+  /// The selected window, in the selected app's visible windows; nil until ↑ is pressed, going to the app.
+  public private(set) var windowIndex: Int?
+
+  /// Opens on the previous app like macOS, or on the last one with `reverse` (⌘⇧Tab).
+  public init(apps: [SwitcherApp], reverse: Bool = false) {
+    self.apps = apps
+    if apps.count > 1 {
+      appIndex = reverse ? apps.count - 1 : 1
+    }
+  }
+
+  /// The apps matching the query, each with its matching windows.
+  public var visibleApps: [SwitcherApp] {
+    guard !query.isEmpty else {
+      return apps
+    }
+    return apps.compactMap { app in
+      if FuzzyMatcher.matches(app.name, query: query) {
+        return app
+      }
+      let windows = app.windows.filter { FuzzyMatcher.matches($0.title, query: query) }
+      return windows.isEmpty ? nil : SwitcherApp(pid: app.pid, name: app.name, windows: windows)
+    }
+  }
+
+  /// The selected app, nil when nothing matches the query.
+  public var selectedApp: SwitcherApp? {
+    let visible = visibleApps
+    return visible.indices.contains(appIndex) ? visible[appIndex] : nil
+  }
+
+  /// Where releasing ⌘ goes: the selected window, else the first matching window when the app matched by its windows
+  /// only, else the app.
+  public var target: SwitcherTarget? {
+    guard let app = selectedApp else {
+      return nil
+    }
+    if let windowIndex, app.windows.indices.contains(windowIndex) {
+      return .window(pid: app.pid, id: app.windows[windowIndex].id)
+    }
+    let matchedByWindows = !query.isEmpty && !FuzzyMatcher.matches(app.name, query: query)
+    if matchedByWindows, let first = app.windows.first {
+      return .window(pid: app.pid, id: first.id)
+    }
+    return .app(pid: app.pid)
+  }
+
+  /// Selects the next app (⌘Tab, →), wrapping around.
+  public mutating func nextApp() {
+    moveApp(by: 1)
+  }
+
+  /// Selects the previous app (⌘⇧Tab, ←), wrapping around.
+  public mutating func previousApp() {
+    moveApp(by: -1)
+  }
+
+  /// Selects the next window up the stack (↑), from the app to its front window first.
+  public mutating func windowUp() {
+    let count = selectedApp?.windows.count ?? 0
+    guard count > 0 else {
+      return
+    }
+    windowIndex = min((windowIndex ?? -1) + 1, count - 1)
+  }
+
+  /// Selects the window below (↓), back to the app from the front window.
+  public mutating func windowDown() {
+    guard let index = windowIndex else {
+      return
+    }
+    windowIndex = index == 0 ? nil : index - 1
+  }
+
+  /// Adds `text` to the query, selecting the first match.
+  public mutating func type(_ text: String) {
+    setQuery(query + text)
+  }
+
+  /// Removes the last character of the query.
+  public mutating func deleteBackward() {
+    guard !query.isEmpty else {
+      return
+    }
+    setQuery(String(query.dropLast()))
+  }
+
+  /// Replaces the windows of the app with `pid`, e.g. once read in the background, keeping the selection on it.
+  public mutating func setWindows(_ windows: [SwitcherWindow], of pid: Int32) {
+    let selected = selectedApp?.pid
+    guard let index = apps.firstIndex(where: { $0.pid == pid }) else {
+      return
+    }
+    apps[index].windows = windows
+    if let selected, let newIndex = visibleApps.firstIndex(where: { $0.pid == selected }) {
+      appIndex = newIndex
+    }
+    if let windowIndex, windowIndex >= (selectedApp?.windows.count ?? 0) {
+      self.windowIndex = nil
+    }
+  }
+
+  private mutating func setQuery(_ newQuery: String) {
+    query = newQuery
+    appIndex = 0
+    windowIndex = nil
+  }
+
+  private mutating func moveApp(by offset: Int) {
+    let count = visibleApps.count
+    guard count > 0 else {
+      return
+    }
+    appIndex = ((appIndex + offset) % count + count) % count
+    windowIndex = nil
+  }
+}
