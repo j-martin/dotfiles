@@ -216,6 +216,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
 - Branches: named by the branch template (default `{type}/{ticket}/{title}`; the space's `branch`, else the `spaces.branches` setting for the repo or its org), based on `origin/HEAD` after `git fetch origin`. `space branch "<commit title>"` prints the name.
 - Tasks: Jira by default. Move a ticket with `space transition` (it asks for the fields the transition needs), and only when asked to.
 - PRs: create them with the usual `gh pr create` flow, which appends them to `space.yaml` `prs`. `space sync` refreshes the tasks, PRs and contexts.
+- Status: nailgun syncs every space every 30 minutes (`space sync --all`, also the Spaces menu's Sync Every Space). The space pickers and `space list` mark a space `done` (every task done, every PR merged or closed), `PRs closed, ticket open`, or `stale` (untouched for `spaces.staleDays`, 14 by default); nailgun suggests closing the done ones once a day, and `space rm --done` (Remove a Done Space…) picks one of them.
 - Contexts:
   - `contexts/` holds symlinks: search through them and the symlinked repos with `rg --follow`.
   - URLs: read them through the matching MCP (Slack, Granola, Atlassian, ...), and ask for it when it is unavailable.

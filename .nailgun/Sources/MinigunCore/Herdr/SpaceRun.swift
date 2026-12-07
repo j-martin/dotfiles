@@ -23,12 +23,15 @@ public enum SpaceRun {
     public var spaces: [Space?]
   }
 
-  /// Returns the space picker of `spaces` for `query`, see `SpaceChoices`.
-  public static func spaceChoices(_ spaces: [Space], query: String) -> SpaceChoices {
+  /// Returns the space picker of `spaces` for `query`, see `SpaceChoices`, each space shown as `label` gives it, e.g.
+  /// with its status mark.
+  public static func spaceChoices(
+    _ spaces: [Space], query: String, label: (Space) -> String = { $0.folder }
+  ) -> SpaceChoices {
     let matching = spaces.filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
     let offerNew = query.isEmpty || matching.isEmpty
     return SpaceChoices(
-      labels: (offerNew ? [newFromRepo] : []) + matching.map(\.folder),
+      labels: (offerNew ? [newFromRepo] : []) + matching.map(label),
       spaces: (offerNew ? [nil] : []) + matching.map { Optional($0) })
   }
 

@@ -8,14 +8,25 @@ public struct SpaceTask: Equatable, Sendable, Codable {
   public var title: String?
   public var status: String?
   public var url: String?
+  /// Whether its tracker has it done (e.g. Jira's `done` status category), set by sync, absent when not.
+  public var done: Bool?
 
   /// Returns a task.
-  public init(tracker: String? = nil, key: String, title: String? = nil, status: String? = nil, url: String? = nil) {
+  public init(
+    tracker: String? = nil, key: String, title: String? = nil, status: String? = nil, url: String? = nil,
+    done: Bool? = nil
+  ) {
     self.tracker = tracker
     self.key = key
     self.title = title
     self.status = status
     self.url = url
+    self.done = done
+  }
+
+  /// Whether it is done: as its tracker said at the last sync, else when its status is `Done`.
+  public var isDone: Bool {
+    return done ?? (status?.lowercased() == JiraClient.statusDone.lowercased())
   }
 
   /// Decodes a bare key, e.g. `PLT-1240`, or an object with a `key`.
@@ -30,7 +41,8 @@ public struct SpaceTask: Equatable, Sendable, Codable {
       key: try container.decode(String.self, forKey: .key),
       title: try container.decodeIfPresent(String.self, forKey: .title),
       status: try container.decodeIfPresent(String.self, forKey: .status),
-      url: try container.decodeIfPresent(String.self, forKey: .url))
+      url: try container.decodeIfPresent(String.self, forKey: .url),
+      done: try container.decodeIfPresent(Bool.self, forKey: .done))
   }
 }
 

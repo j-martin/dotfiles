@@ -8,7 +8,9 @@ struct SpaceCommandsTests {
       SpaceCommands.offered(inSpace: true).map(\.id)
         == ["add", "agent", "context", "transition", "browse", "sync", "rename", "move", "swap", "rm"])
     #expect(
-      SpaceCommands.offered(inSpace: false).map(\.id) == ["create", "open", "review", "restore", "prune", "rename-all"])
+      SpaceCommands.offered(inSpace: false).map(\.id) == [
+        "create", "open", "review", "restore", "prune", "rename-all", "sync-all", "rm-done",
+      ])
   }
 
   @Test func argumentsNameTheSpaceAndAskForJSONPrompts() throws {

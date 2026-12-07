@@ -140,7 +140,9 @@ extension SpaceCLI {
   private static func pickRun(query: String, settings: SpacesSettings, prompter: Prompter, agent: String?) throws
     -> (String, [String])
   {
-    let choices = SpaceRun.spaceChoices(SpaceStore(root: settings.root).list(), query: query)
+    let choices = SpaceRun.spaceChoices(SpaceStore(root: settings.root).list(), query: query) {
+      SpaceStatus.label(of: $0, status: .of($0, settings: settings))
+    }
     let picked =
       !query.isEmpty && choices.spaces.count == 1
       ? choices.spaces[0] : choices.spaces[try prompter.pickOne("Space", items: choices.labels)]

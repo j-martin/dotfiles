@@ -54,7 +54,9 @@ public enum SpaceCLI {
         clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
                                                  folders (what gco uses)
         list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
-                                                 machines hc reaches, as <machine>:<folder> (alias msl)
+                                                 machines hc reaches, as <machine>:<folder> (alias msl); marked done,
+                                                 PRs closed (a ticket open) or stale (untouched for
+                                                 spaces.staleDays), as the space pickers are
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
@@ -62,7 +64,8 @@ public enum SpaceCLI {
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket after the ticket's title; prints its path; --all syncs every
-                                                 space, unattended
+                                                 space, unattended (nailgun does it every 30 minutes), then prints
+                                                 the done ones (tasks done, PRs merged or closed) to close
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
                                                  archives older than spaces.archiveDays, and print the scratch
@@ -78,9 +81,10 @@ public enum SpaceCLI {
         rename --all                             Rename every dated space after the name rename offers
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
-        rm [--space <space>]                     End the space's terminals, remove its worktrees (branches kept) and
+        rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
                                                  symlinks, offer Done for its tickets, then archive it to
-                                                 .archive/, printing where (alias msr)
+                                                 .archive/, printing where (alias msr); --done picks one of the done
+                                                 spaces
         restore [space]                          Move an archived space back with its worktrees and symlinks,
                                                  printing its path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
@@ -658,7 +662,16 @@ public enum SpaceCLI {
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    let space: Space
+    if arguments.flag("done") {
+      let done = SpaceStore(root: settings.root).list().filter { SpaceStatus.of($0, settings: settings) == .done }
+      guard !done.isEmpty else {
+        throw SpaceStore.Failure(description: "No done space: every one has a task or a PR open")
+      }
+      space = done[try prompter.pickOne("Remove the done space", items: done.map(\.folder))]
+    } else {
+      space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     guard let archived = try removal.remove(space) else {
@@ -702,6 +715,9 @@ public enum SpaceCLI {
         failed.withLock { $0 += 1 }
         printError("Could not sync \(space.folder): \(error)")
       }
+    }
+    for space in store.list() where SpaceStatus.of(space, settings: settings) == .done {
+      print(space.path)
     }
     return failed.withLock { $0 } == 0 ? 0 : 1
   }
@@ -862,7 +878,8 @@ public enum SpaceCLI {
     guard !spaces.isEmpty else {
       throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
     }
-    return spaces[try prompter.pickOne("Space", items: spaces.map(\.folder))]
+    let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
+    return spaces[try prompter.pickOne("Space", items: labels)]
   }
 
   private static func pick(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
@@ -886,14 +903,15 @@ public enum SpaceCLI {
   private static func list(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
     let spaces = SpaceStore(root: settings.root).list(archived: arguments.flag("archived"))
     if arguments.flag("json") {
-      printJSON(spaces.map(SpaceSummary.init))
+      printJSON(spaces.map { SpaceSummary($0, settings: settings) })
       return 0
     }
     let reviews = spaces.filter { $0.kind == .review }
     for space in spaces where space.kind != .review {
       let repos = space.config.repos.count
       let ticket = space.ticket.map { " · \($0)" } ?? ""
-      print("\(space.folder)\t\(space.displayName)\(ticket) · \(repos) repo\(repos == 1 ? "" : "s")")
+      let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
+      print("\(space.folder)\t\(space.displayName)\(ticket) · \(repos) repo\(repos == 1 ? "" : "s")\(mark)")
     }
     if !reviews.isEmpty {
       print("\nReviews")
@@ -921,7 +939,7 @@ public enum SpaceCLI {
     let absolute = Paths.resolve(path, base: FileManager.default.currentDirectoryPath)
     let matches = SpaceStore(root: settings.root).which(absolute, homeRoot: !arguments.flag("no-home-root"))
     if arguments.flag("json") {
-      printJSON(matches.map { WhichMatch(space: SpaceSummary($0.space), path: $0.path) })
+      printJSON(matches.map { WhichMatch(space: SpaceSummary($0.space, settings: settings), path: $0.path) })
     } else {
       for match in matches {
         print(match.space.path)
@@ -940,8 +958,9 @@ public enum SpaceCLI {
     var root: String
     var start: String
     var config: SpaceConfig
+    var status: SpaceStatus
 
-    init(_ space: Space) {
+    init(_ space: Space, settings: SpacesSettings) {
       path = space.path
       folder = space.folder
       name = space.displayName
@@ -950,6 +969,7 @@ public enum SpaceCLI {
       root = space.root
       start = space.start
       config = space.config
+      status = SpaceStatus.of(space, settings: settings)
     }
   }
 

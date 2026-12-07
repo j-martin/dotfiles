@@ -29,6 +29,7 @@ final class SpacesModule: Module {
   private var renameTimer: Timer?
   private var renames = HerdrRenames()
   private var prunedAt = Date.distantPast
+  private var doneSuggestedAt = Date.distantPast
   private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
 
   init(context: ModuleContext) {
@@ -80,10 +81,13 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Syncs every space unattended, and once a day deletes the expired archives and tells about the idle scratch
-  /// spaces, which "Archive Idle Scratch Spaces…" archives.
+  /// Syncs every space unattended, then once a day tells about the done ones (`sync --all` prints them), which "Remove
+  /// a Done Space…" removes; once a day also deletes the expired archives and tells about the idle scratch spaces,
+  /// which "Archive Idle Scratch Spaces…" archives.
   private func upkeep() {
-    runCLI(["sync", "--all"], unattended: true) { _ in }
+    runCLI(["sync", "--all"], unattended: true) { [self] result in
+      suggestClosing(result.stdout.split(separator: "\n").map(String.init))
+    }
     DispatchQueue.global().async { [self] in
       let machines = SpaceMachines()
       let connected = machines.connected()
@@ -107,6 +111,25 @@ final class SpacesModule: Module {
           "\(idle) idle scratch space\(idle == 1 ? "" : "s"): hyper + x, Archive Idle Scratch Spaces…", seconds: 5)
       }
     }
+  }
+
+  /// Suggests closing the done spaces at `paths`, at most once a day.
+  private func suggestClosing(_ paths: [String]) {
+    guard !paths.isEmpty, Date().timeIntervalSince(doneSuggestedAt) >= Self.pruneInterval else {
+      return
+    }
+    doneSuggestedAt = Date()
+    let names = paths.map { SpaceName.undated(URL(fileURLWithPath: $0).lastPathComponent) }
+    context.log("Done spaces to close: \(names.joined(separator: ", "))", logger: Self.name)
+    Alert.show(
+      "\(paths.count) done space\(paths.count == 1 ? "" : "s") (\(names.joined(separator: ", "))): hyper + x, "
+        + "Remove a Done Space…", seconds: 6)
+  }
+
+  /// The picker row of `space`: its name, then its folder and status mark.
+  private static func row(_ space: Space, id: Int, settings: SpacesSettings) -> PickerRow {
+    let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
+    return PickerRow(text: space.displayName, subText: space.folder + mark, id: id)
   }
 
   private static func store() -> SpaceStore {
@@ -234,6 +257,12 @@ final class SpacesModule: Module {
         closeInHerdr(space)
       }
       Alert.show("Archived \(space?.displayName ?? "the space")")
+    case "rm-done":
+      if let archived = result.path {
+        let removed = Space(path: Self.store().root + "/" + URL(fileURLWithPath: archived).lastPathComponent)
+        closeInHerdr(removed)
+        Alert.show("Archived \(removed.displayName)")
+      }
     default:
       Alert.show(last.isEmpty ? "Space \(command.id): done" : last)
     }
@@ -368,9 +397,10 @@ final class SpacesModule: Module {
   /// Picks a space, most recent first, calling `completion` with it.
   private func pickSpace(_ completion: @escaping (Space) -> Void) {
     queue.async {
-      let spaces = Self.store().list()
+      let settings = SpacesSettings.load()
+      let spaces = SpaceStore(root: settings.root).list()
+      let rows = spaces.enumerated().map { Self.row($1, id: $0, settings: settings) }
       DispatchQueue.main.async {
-        let rows = spaces.enumerated().map { PickerRow(text: $1.displayName, subText: $1.folder, id: $0) }
         Picker.shared.show(
           PickerRequest(
             placeholder: "Space",
@@ -438,9 +468,10 @@ final class SpacesModule: Module {
     let progress = SpaceProgress("Listing the spaces of every machine…")
     queue.async { [self] in
       defer { DispatchQueue.main.async { progress.close() } }
-      let local = Self.store().list()
+      let settings = SpacesSettings.load()
+      let local = SpaceStore(root: settings.root).list()
       let remote = SpaceMachines().all()
-      var rows = local.enumerated().map { PickerRow(text: $1.displayName, subText: $1.folder, id: $0) }
+      var rows = local.enumerated().map { Self.row($1, id: $0, settings: settings) }
       var picks: [(machine: String?, path: String)] = local.map { (nil, $0.path) }
       for (machine, spaces) in remote {
         guard let spaces else {
