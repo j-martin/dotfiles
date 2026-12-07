@@ -74,7 +74,8 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
 
 /// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
 /// `jm.space` label wins; an unlabeled one goes where its folder is (`space which`, a `root: ~` space not counting),
-/// to `catchall` when no space holds it, and is left alone when several do (ambiguous).
+/// else to the `root: ~` space (dotfiles) when its folder is in the home folder's own repo, else to `catchall`, and is
+/// left alone when several spaces hold it (ambiguous).
 public struct SpacePlan: Encodable, Equatable, Sendable {
   /// A Herdr space and tab terminals leave.
   public struct Source: Encodable, Equatable, Sendable {
@@ -122,6 +123,17 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     func name(of path: String) -> String {
       return spaces.first { $0.path == path }?.displayName ?? SpaceName.undated((path as NSString).lastPathComponent)
     }
+    let home = SpaceStore.normalize(Paths.expand("~"))
+    let homeSpaces = spaces.filter { SpaceStore.normalize($0.root) == home }
+    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repo, not of a repo under it.
+    func homeSpace(of cwd: String) -> String? {
+      let folder = SpaceStore.normalize(cwd)
+      guard homeSpaces.count == 1, folder == home || folder.hasPrefix(home + "/") else {
+        return nil
+      }
+      let repo = GitRepository.root(of: folder, exists: { FileManager.default.fileExists(atPath: $0) })
+      return repo == nil || repo == home ? homeSpaces[0].path : nil
+    }
     let local = layout.spaces.filter { $0.machine == nil }
     func path(ofHerdr space: HerdrWindow.HerdrSpace) -> String? {
       if let folder = space.folder.map(SpaceStore.normalize) {
@@ -157,7 +169,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
               }
               continue
             }
-            target = matches.first ?? catchall
+            target = matches.first ?? homeSpace(of: cwd) ?? catchall
           } else {
             continue
           }
@@ -181,7 +193,6 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
         }
       }
     }
-    let home = SpaceStore.normalize(Paths.expand("~"))
     var byRepo: [String: [String]] = [:]
     var repoOrder: [String] = []
     for (terminal, cwd) in inCatchall {
