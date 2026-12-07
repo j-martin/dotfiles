@@ -251,7 +251,7 @@ public enum SpaceCLI {
         return 2
       }
     } catch let cancelled as PromptCancelled {
-      printError("Cancelled: \(cancelled)")
+      printError("\(cancelled)")
       return 1
     } catch {
       printError("\(error)")
