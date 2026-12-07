@@ -17,6 +17,24 @@ _space() {
   fi
 }
 
+# Succeeds in a space folder that is not itself in one of its repos, e.g. the space root: a `space.yaml` in the
+# current folder or a parent below the top of the git repo holding it (the home one through `~/.git`), if any.
+_space_folder_outside_repo() {
+  local folder top
+  if ! _space_available; then
+    return 1
+  fi
+  folder="$(pwd -P)"
+  top="$(command git rev-parse --show-toplevel 2> /dev/null)"
+  while [[ -n "${folder}" && "${folder}" != "${top}" ]]; do
+    if [[ -f "${folder}/space.yaml" ]]; then
+      return 0
+    fi
+    folder="${folder%/*}"
+  done
+  return 1
+}
+
 # Creates a space, e.g. `msc PLT-1234` or `msc my thing --repo org/infra`, then goes to it (the command prints its
 # path, since a program cannot change its shell's folder), to the PR's worktree for a review space
 # (`msc --review <url>`), and, with the Herdr app, shows its Herdr space (`space show`).
