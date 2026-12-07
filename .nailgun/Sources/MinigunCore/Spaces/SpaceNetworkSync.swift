@@ -291,7 +291,8 @@ public struct SpaceNetworkSync {
         let tracker = try sync.trackers.tracker(task.tracker)
         let fetched = try tracker.task(task.key)
         return SpaceTask(
-          tracker: tracker.name, key: task.key, title: fetched.title, status: fetched.status, url: fetched.url)
+          tracker: tracker.name, key: task.key, title: fetched.title, status: fetched.status, url: fetched.url,
+          done: fetched.stage == .done ? true : nil)
       } catch {
         sync.report("Could not refresh \(task.key): \(error)")
         return task
