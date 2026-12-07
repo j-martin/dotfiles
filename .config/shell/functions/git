@@ -42,6 +42,25 @@ _git_pick_branch_no_origin() {
     | sed 's/origin\///g'
 }
 
+# Prints the local branches checked out in the current worktree, from its reflog, each once at its last checkout, the
+# latest at the bottom; `$1` keeps the last N (20 by default).
+_git_branch_history() {
+  local limit="${1:-20}"
+  local branches
+  branches="$(git for-each-ref --format='%(refname:short)' refs/heads)" || return 1
+  git reflog --format='%gs' \
+    | sed -n 's/^checkout: moving from .* to //p' \
+    | awk '!seen[$0]++' \
+    | grep --fixed-strings --line-regexp --file=<(printf '%s\n' "${branches}") \
+    | head -n "${limit}" \
+    | awk '{ lines[NR] = $0 } END { for (i = NR; i > 0; i--) print lines[i] }'
+}
+
+# Copies `_git_branch_history` to the clipboard.
+_git_copy_branch_history() {
+  _git_branch_history "$@" | _clipboard_copy
+}
+
 # Lists the files changed in the current branch: committed since `origin/HEAD`, staged, unstaged and untracked.
 # Paths are relative to the repository root and deleted files are skipped.
 _git_changed_files() {
