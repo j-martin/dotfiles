@@ -124,13 +124,29 @@ _github_bulk_approve() {
 }
 
 # Prints, as a JSON array, the open PRs of the current repository whose branch does not contain the commit of `$1`
-# (`origin/HEAD` when missing or a flag), with their URL, author and how far behind it they are; the other arguments
-# go to `gh pr list`, e.g. `--author @me`. Fails when a PR is missing it.
+# (`origin/HEAD` when missing or a flag), with their URL, author and how far behind it they are, ignoring the ones not
+# updated in the last `--max-age-days` (14 by default, 0 for no limit); the other arguments go to `gh pr list`, e.g.
+# `--author @me`. Fails when a PR is missing it. `_github_prs_by_author` prints it grouped by author.
 _github_prs_missing_commit() {
   local ref='origin/HEAD'
   if [[ $# -gt 0 && "$1" != -* ]]; then
     ref="$1"
     shift
+  fi
+  local max_age_days=14
+  local list_flags=()
+  while [[ $# -gt 0 ]]; do
+    if [[ "$1" == '--max-age-days' ]]; then
+      max_age_days="$2"
+      shift 2
+    else
+      list_flags+=("$1")
+      shift
+    fi
+  done
+  if [[ ! "${max_age_days}" =~ ^[0-9]+$ ]]; then
+    _error "--max-age-days takes a number of days, got: ${max_age_days}"
+    return 1
   fi
   git fetch origin --quiet || return 1
   local sha
@@ -141,7 +157,12 @@ _github_prs_missing_commit() {
   local repo
   repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')" || return 1
   local prs
-  prs="$(gh pr list --state open --limit 1000 --json number,title,url,author,headRefName,headRefOid "$@")" || return 1
+  prs="$(gh pr list --state open --limit 1000 --json number,title,url,author,headRefName,headRefOid,updatedAt \
+    "${list_flags[@]}")" || return 1
+  if [[ "${max_age_days}" != '0' ]]; then
+    prs="$(jq --argjson days "${max_age_days}" \
+      '[.[] | select((.updatedAt | fromdateiso8601) >= now - $days * 86400)]' <<< "${prs}")"
+  fi
 
   local missing
   missing="$(
@@ -169,7 +190,16 @@ __github_pr_missing_commit() {
     return 0
   fi
   jq --compact-output --argjson comparison "${comparison}" \
-    '{url, number, title, author: .author.login, branch: .headRefName} + $comparison' <<< "${pr}"
+    '{url, number, title, author: .author.login, branch: .headRefName, updated_at: .updatedAt} + $comparison' <<< "${pr}"
+}
+
+# Pretty prints the PRs of `_github_prs_missing_commit`, read on stdin, grouped by author: their URL and title.
+_github_prs_by_author() {
+  jq --raw-output '
+    group_by(.author)[]
+    | "\u001b[1m\(.[0].author)\u001b[0m (\(length))",
+      (.[] | "  \(.url)  \u001b[2m\(.title)\u001b[0m"),
+      ""'
 }
 
 _github_repos() {
