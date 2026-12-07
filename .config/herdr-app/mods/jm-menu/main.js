@@ -93,7 +93,7 @@ function items(p, home) {
         ...ticketItems(tg.tickets ?? []),
         ...(!tg.prs?.length && !tg.tickets?.length ? [["No pull request or ticket", "none", {}]] : []),
         ...(tg.pane ? [["Go to its pane", "focus-pane", tg.pane]] : []),
-        ["New tab here", "tab.new", { space: tg.space, folder: tg.folder }],
+        ["New tab here", "tab.new", { space: tg.space, folder: tg.folder, name: tg.tabName }],
         ["Copy path", "copy-path", { path: tg.folder }],
         ["Reveal in Finder", "reveal", { path: tg.folder }],
       ];

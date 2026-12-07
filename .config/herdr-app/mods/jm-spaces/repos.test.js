@@ -1,7 +1,7 @@
 // node --test mods/jm-spaces/repos.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { expand, panesIn, prRepo, prsOf, repoSlug, spaceRepos, ticketsOf } from "./repos.js";
+import { expand, panesIn, prRepo, prsOf, repoSlug, spaceRepos, tabName, ticketsOf } from "./repos.js";
 
 const SPACE = "/h/src/spaces/20261207-a";
 
@@ -21,8 +21,15 @@ test("spaceRepos: a worktree opens in the space, a symlink also matches its targ
     "/h",
   );
   assert.deepEqual(repos, [
-    { name: "api-feat", folder: `${SPACE}/api-feat`, folders: [`${SPACE}/api-feat`], prs: [], tickets: [] },
-    { name: "web", folder: `${SPACE}/web`, folders: [`${SPACE}/web`, "/h/src/org/web"], prs: [], tickets: [] },
+    { name: "api-feat", branch: "", folder: `${SPACE}/api-feat`, folders: [`${SPACE}/api-feat`], prs: [], tickets: [] },
+    {
+      name: "web",
+      branch: "",
+      folder: `${SPACE}/web`,
+      folders: [`${SPACE}/web`, "/h/src/org/web"],
+      prs: [],
+      tickets: [],
+    },
   ]);
 });
 
@@ -99,4 +106,13 @@ test("ticketsOf: else every linked ticket of the space", () => {
     ticketsOf({ path: "a", branch: "main" }, tasks).map((t) => t.key),
     ["PLT-1", "PLT-2"],
   );
+});
+
+test("tabName: repo/branch/#PR", () => {
+  const pr = { url: "https://github.com/org/api/pull/7", number: "7", state: "open", title: "" };
+  assert.equal(tabName({ name: "api", branch: "feat/PLT-1/x", prs: [pr] }), "api/feat/PLT-1/x/#7");
+});
+
+test("tabName: leaves out a missing branch and PR", () => {
+  assert.equal(tabName({ name: "web", branch: "", prs: [] }), "web");
 });
