@@ -1288,7 +1288,8 @@ final class Daemon {
 
   // MARK: Adding snippets
 
-  /// Asks a description, then the file when its directory has several, and appends `text` as a snippet.
+  /// Asks a description, an optional trigger, then the file when its directory has several, and appends `text` as a
+  /// snippet.
   private func add(text: String, source: String) {
     guard text.contains(where: { !$0.isWhitespace }) else {
       Output.alert("Snippets - Nothing selected and clipboard has no text")
@@ -1313,9 +1314,48 @@ final class Daemon {
           }
           let desc = query.trimmingCharacters(in: .whitespaces)
           let snippet = Snippet(text: text, description: desc.isEmpty ? nil : desc)
-          self.chooseFile(for: snippet, defaultFile: defaultFile)
+          self.chooseTrigger(for: snippet, defaultFile: defaultFile)
         },
         message: Picker.singleLine(text, limit: 500)))
+  }
+
+  /// Asks the trigger of `snippet`, none keeping it only in the snippet picker, warning when other snippets expand
+  /// from it too, then its file.
+  private func chooseTrigger(for snippet: Snippet, defaultFile: String) {
+    let config = store.config
+    let library = store.library
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Trigger (optional, typed after \(config.prefix)), ⏎ to confirm, esc to cancel",
+        rows: { query in
+          switch SnippetTriggerCheck.check(query, library: library, prefix: config.prefix, suffix: config.suffix) {
+          case .none:
+            return [PickerRow(text: "No trigger", subText: "Only in the snippet picker", id: 0)]
+          case .invalid(let reason):
+            return [PickerRow(text: query, subText: "⚠ " + reason, id: 1)]
+          case .valid(_, let typed, let clashes):
+            let subText =
+              clashes.isEmpty
+              ? "Expands when typing " + typed
+              : "⚠ Already the trigger of " + clashes.prefix(3).map { SnippetMatcher.label($0) }.joined(separator: ", ")
+                + (clashes.count > 3 ? " and \(clashes.count - 3) more" : "") + ", both shown in a menu"
+            return [PickerRow(text: typed.trimmingCharacters(in: .whitespacesAndNewlines), subText: subText, id: 0)]
+          }
+        },
+        onChoose: { [weak self] row, query in
+          guard let self, let row else {
+            return
+          }
+          if row.id == 1 {
+            Output.alert("Snippets - A trigger cannot contain whitespace")
+            return
+          }
+          var snippet = snippet
+          let trigger = query.trimmingCharacters(in: .whitespaces)
+          snippet.trigger = trigger.isEmpty ? nil : trigger
+          self.chooseFile(for: snippet, defaultFile: defaultFile)
+        },
+        message: snippet.description ?? Picker.singleLine(snippet.text, limit: 500)))
   }
 
   /// Asks the list file of `defaultFile`'s directory to append `snippet` to, or the name of a new group.
