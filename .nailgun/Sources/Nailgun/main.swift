@@ -22,7 +22,7 @@ let usage = """
     browser|finder <command>                 Script apps with Apple Events, see `browser help`
     display|messages <command>               Set the brightness and send iMessages, see `display help`
     snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
-    sync github-reviews|jira [options]       Sync pull requests to review or Jira issues to Reminders
+    sync github-reviews|jira [options]       Sync pull requests to review and mentions, or Jira issues, to Reminders
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     logs [--lines <n>] [--follow]            Print the last entries of the log as JSON lines, then follow it
