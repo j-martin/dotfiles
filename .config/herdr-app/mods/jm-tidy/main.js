@@ -72,7 +72,7 @@ const WAIT_MS = 5000;
  * @typedef {{ kind: "sort-go" | "sort-new" | "sort-skip" | "sort-rest" | "sort-stop" }} SortAnswer
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
- * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, sources: Set<string>, shown: any, was: any }} Sorting
+ * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
  * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
@@ -329,6 +329,32 @@ const showPane = (pane) => {
 };
 
 /**
+ * Shows a pane and, in a split tab, zooms it, so it is plain which one a question is about. Returns the pane zoomed,
+ * null when none was.
+ * @param {any} pane
+ * @returns {string | null}
+ */
+const spotlight = (pane) => {
+  showPane(pane);
+  const tab = panes().filter((p) => p.tab === pane.tab);
+  if (tab.length < 2 || pane.zoomed) {
+    return null;
+  }
+  run("pane.zoom", { pane: pane.pane });
+  return pane.pane;
+};
+
+/**
+ * Unzooms a pane `spotlight` zoomed, if it is still there and zoomed.
+ * @param {string | null} zoomed
+ */
+const unspotlight = (zoomed) => {
+  if (zoomed && panes().some((p) => p.pane === zoomed && p.zoomed)) {
+    run("pane.zoom", { pane: zoomed });
+  }
+};
+
+/**
  * Carries out one move of `space plan`: its terminals to their space's Herdr space (made once per space without one,
  * remembered in `made`), labelled with it. A space's new Herdr space is named after it.
  * @param {any} cx
@@ -440,7 +466,7 @@ export default class Move extends View {
     this.what = null;
     /** @type {"move" | "sort"} */
     this.action = "move";
-    /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
+    /** @type {{ queue: string[], total: number, closed: number, current: any, was: any, zoomed: string | null } | null} the idle shells being reviewed, and the pane zoomed to show */
     this.review = null;
     /** Whether it asks how long the shells to close must have been idle. */
     this.picksAge = false;
@@ -491,12 +517,14 @@ export default class Move extends View {
    */
   nextShell(cx) {
     const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
+    unspotlight(review.zoomed);
+    review.zoomed = null;
     while (review.queue.length) {
       const terminal = review.queue.shift();
       const pane = panes().find((p) => p.terminal === terminal);
       if (pane && pane.program?.shell) {
         review.current = pane;
-        showPane(pane);
+        review.zoomed = spotlight(pane);
         this.step(null);
         cx.timer.after(100, () => this.input.focus());
         cx.notify();
@@ -521,6 +549,8 @@ export default class Move extends View {
    */
   nextMove(cx) {
     const sorting = /** @type {Sorting} */ (this.sorting);
+    unspotlight(sorting.zoomed);
+    sorting.zoomed = null;
     while (sorting.at < sorting.plan.moves.length) {
       const move = sorting.plan.moves[sorting.at];
       sorting.at += 1;
@@ -531,7 +561,11 @@ export default class Move extends View {
       }
       sorting.current = move;
       sorting.folder = null;
-      showPane(first);
+      if (move.terminals.length === 1) {
+        sorting.zoomed = spotlight(first);
+      } else {
+        showPane(first);
+      }
       this.step(null);
       if (toCatchall(move.to) && first.cwd) {
         cx.spawn(async (cx) => {
@@ -552,6 +586,7 @@ export default class Move extends View {
   /** Closes the emptied spaces, focuses what was focused, says what moved and closes. */
   finishSort() {
     const sorting = /** @type {Sorting} */ (this.sorting);
+    unspotlight(sorting.zoomed);
     tidyUp(
       [...sorting.sources].map((id) => ({ id })),
       sorting.shown,
@@ -597,6 +632,8 @@ export default class Move extends View {
       return;
     }
     this.moving = true;
+    unspotlight(sorting.zoomed);
+    sorting.zoomed = null;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -805,7 +842,7 @@ export default class Move extends View {
       const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map(
         (p) => /** @type {string} */ (p.terminal),
       );
-      this.review = { queue, total: queue.length, closed: 0, current: null, was: focused() };
+      this.review = { queue, total: queue.length, closed: 0, current: null, was: focused(), zoomed: null };
       this.nextShell(cx);
       return;
     }
@@ -847,6 +884,7 @@ export default class Move extends View {
             sources: new Set(),
             shown: spaces().find((s) => s.active),
             was: focused(),
+            zoomed: null,
           };
           this.moving = false;
           this.nextMove(cx);
@@ -1012,7 +1050,7 @@ export default class Move extends View {
             .when(!isNew, (el) => el.font_semibold())
             .child(name),
         )
-        .child(div().text_size(11).text_color(t.dim).child(hint));
+        .child(div().max_w(240).truncate().text_size(11).text_color(t.dim).child(hint));
     };
 
     return v_flex()
