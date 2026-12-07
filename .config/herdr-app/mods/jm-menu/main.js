@@ -1,7 +1,10 @@
 // Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, and, on a space standing for
 // a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, msr), each run in a new tab of it.
+// A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, pane } }) gets its pull
+// requests (those of space.yaml, else its branch's through `gh pr view`), going to its pane, a new tab in it, copying
+// its path and revealing it in Finder.
 // Context menus (Herdr's items). Opened as a popup with
-// props { tab: "pane" | "tab" | "space" | "global", target }.
+// props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "space-command" runs a `ms*` alias in a new tab of the space.
 
@@ -29,12 +32,26 @@ async function spaceAt(folder, on) {
   }
 }
 
+// Herdr runs programs without the mise shims on PATH, where `gh` is.
+const GH_PR_URL =
+  'PATH="$HOME/.local/share/mise/shims:/opt/homebrew/bin:$HOME/bin:$PATH"; exec gh pr view --json url --jq .url';
+
+// The pull request of a folder's branch, null when it has none or gh fails.
+async function branchPr(folder) {
+  try {
+    const r = await exec("sh", ["-c", GH_PR_URL], { cwd: folder, timeout: 15000 });
+    return r.code === 0 ? r.stdout.trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+
 // A space command: the alias run in a new tab of the space, from its folder.
 function spaceCommand(label, alias, space, folder) {
   return [label, "space-command", { space, folder, argv: ["/bin/zsh", "-ic", `${alias}; exec zsh -i`] }];
 }
 
-function items(p, home) {
+function items(p, home, branch) {
   p = p ?? {};
   const tg = p.target ?? {};
   switch (p.tab) {
@@ -76,6 +93,18 @@ function items(p, home) {
         ["New tab", "tab.new", { space: tg.space }],
         ["Close", "tab.close", { id: tg.id }],
       ];
+    case "repo": {
+      const prs = tg.prs?.length ? tg.prs : branch ? [branch] : [];
+      return [
+        ...prs.map((url) => [`Open pull request #${url.split("/").pop()}`, "open-url", { url }]),
+        ...(!tg.prs?.length && branch === undefined ? [["Looking up its pull request…", "none", {}]] : []),
+        ...(!tg.prs?.length && branch === null ? [["No pull request", "none", {}]] : []),
+        ...(tg.pane ? [["Go to its pane", "focus-pane", tg.pane]] : []),
+        ["New tab here", "tab.new", { space: tg.space, folder: tg.folder }],
+        ["Copy path", "copy-path", { path: tg.folder }],
+        ["Reveal in Finder", "reveal", { path: tg.folder }],
+      ];
+    }
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
@@ -108,19 +137,29 @@ function menuIcon(command) {
       ? "square-pen"
       : command.endsWith(".new")
         ? "plus"
-        : command === "space-command"
-          ? "git-branch"
-          : command === "jm-open-file"
-            ? "file-text"
-            : command === "app.help"
-              ? "terminal"
-              : command === "app.theme"
-                ? "settings"
-                : command === "pane.split"
-                  ? "panel-right"
-                  : command === "pane.zoom"
-                    ? "square"
-                    : "terminal";
+        : command === "open-url"
+          ? "git-compare"
+          : command === "reveal"
+            ? "folder"
+            : command === "copy-path"
+              ? "files"
+              : command === "focus-pane"
+                ? "square"
+                : command === "none"
+                  ? "clock"
+                  : command === "space-command"
+                    ? "git-branch"
+                    : command === "jm-open-file"
+                      ? "file-text"
+                      : command === "app.help"
+                        ? "terminal"
+                        : command === "app.theme"
+                          ? "settings"
+                          : command === "pane.split"
+                            ? "panel-right"
+                            : command === "pane.zoom"
+                              ? "square"
+                              : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -136,9 +175,17 @@ export default class Menu extends View {
   init(_props, cx) {
     this.at = 0;
     this.home = null;
+    /** @type {string | null | undefined} the PR of a repo's branch: undefined while looked up, null when none */
+    this.branch = undefined;
     this.handle = cx.focus_handle();
     this.handle.focus();
     const p = props();
+    if (p?.tab === "repo" && !p.target?.prs?.length) {
+      cx.spawn(async (cx) => {
+        this.branch = await branchPr(p.target.folder);
+        cx.notify();
+      });
+    }
     const space = p?.tab === "space" && spaces().find((s) => s.id === p.target?.id);
     const folder = space && place(space);
     if (folder)
@@ -149,10 +196,19 @@ export default class Menu extends View {
   }
 
   choose(i, cx) {
-    const it = items(props(), this.home)[i];
-    if (!it) return;
+    const it = items(props(), this.home, this.branch)[i];
+    if (!it || it[1] === "none") return;
+    // An exec already started keeps running once the menu closes.
+    if (it[1] === "open-url") exec("open", [it[2].url]);
+    else if (it[1] === "reveal") exec("open", [it[2].path]);
+    else if (it[1] === "copy-path") cx.write_to_clipboard(it[2].path);
     closeOverlay(props()?.overlay);
-    if (it[1] === "jm-open-file") {
+    if (["open-url", "reveal", "copy-path"].includes(it[1])) return;
+    if (it[1] === "focus-pane") {
+      run("space.select", { id: props().target.space });
+      run("tab.select", { id: it[2].tab });
+      run("pane.focus", { pane: it[2].pane });
+    } else if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
     } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
@@ -162,7 +218,7 @@ export default class Menu extends View {
 
   render(cx) {
     const t = theme();
-    const list = items(props(), this.home);
+    const list = items(props(), this.home, this.branch);
     return v_flex()
       .id("menu")
       .track_focus(this.handle)
@@ -186,6 +242,7 @@ export default class Menu extends View {
               i > 0 &&
                 (it[1].endsWith(".close") ||
                   (it[1] === "space-command" && it[0] === "Add repo") ||
+                  (["open-url", "none"].includes(list[i - 1][1]) && !["open-url", "none"].includes(it[1])) ||
                   it[1] === "app.help" ||
                   (it[1] === "app.theme" && list[i - 1][1] !== "app.theme")),
               (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)),
