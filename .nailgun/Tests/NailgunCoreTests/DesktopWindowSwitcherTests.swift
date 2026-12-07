@@ -34,29 +34,29 @@ import Yams
     #expect(state.selectedApp?.pid == 3)
   }
 
-  @Test func goesToTheAppWithoutMovingInTheStack() {
+  @Test func goesToTheAppWithoutMovingInTheColumn() {
     #expect(WindowSwitcherState(apps: apps).target == .app(pid: 2))
   }
 
-  @Test func goesUpTheStackToTheWindows() {
+  @Test func goesDownTheColumnToTheWindows() {
     var state = WindowSwitcherState(apps: apps)
-    state.windowUp()
+    state.nextWindow()
     #expect(state.target == .window(pid: 2, id: 20))
-    state.windowUp()
-    state.windowUp()
+    state.nextWindow()
+    state.nextWindow()
     #expect(state.target == .window(pid: 2, id: 21))
   }
 
-  @Test func goesDownTheStackBackToTheApp() {
+  @Test func goesBackUpTheColumnToTheApp() {
     var state = WindowSwitcherState(apps: apps)
-    state.windowUp()
-    state.windowDown()
+    state.nextWindow()
+    state.previousWindow()
     #expect(state.target == .app(pid: 2))
   }
 
-  @Test func changingAppsLeavesTheStack() {
+  @Test func changingAppsLeavesTheColumn() {
     var state = WindowSwitcherState(apps: apps)
-    state.windowUp()
+    state.nextWindow()
     state.nextApp()
     #expect(state.target == .app(pid: 3))
   }
@@ -87,8 +87,18 @@ import Yams
   @Test func windowsReadLaterKeepTheSelection() {
     var state = WindowSwitcherState(apps: apps.map { SwitcherApp(pid: $0.pid, name: $0.name) })
     state.setWindows(apps[1].windows, of: 2)
-    state.windowUp()
+    state.nextWindow()
     #expect(state.target == .window(pid: 2, id: 20))
+  }
+
+  @Test func hangsTheWindowsBelowTheRowOnTheApp() {
+    let column = SwitcherColumn(count: 3, selected: nil, aboveLimit: 2, belowLimit: 5)
+    #expect(column == SwitcherColumn(above: [], below: [0, 1, 2]))
+  }
+
+  @Test func raisesThePassedWindowsAboveTheRow() {
+    let column = SwitcherColumn(count: 5, selected: 3, aboveLimit: 2, belowLimit: 5)
+    #expect(column == SwitcherColumn(above: [2, 1], below: [3, 4]))
   }
 
   @Test func ordersTheAppsByLastActivation() {

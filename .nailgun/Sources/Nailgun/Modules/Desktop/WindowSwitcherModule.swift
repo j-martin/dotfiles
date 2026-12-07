@@ -6,8 +6,8 @@ import NailgunCore
 private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGError
 
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
-/// recently used first, and the selected app's windows, hidden and minimized ones included, show as a stack above the
-/// row; ↑ and ↓ pick a window, ← and → an app, typing filters the apps and windows, Esc cancels, and releasing ⌘ goes
+/// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
+/// the row at the selected app, like the XrossMediaBar; ↓ and ↑ pick a window, ← and → an app, typing filters the apps and windows, Esc cancels, and releasing ⌘ goes
 /// to the selection. The macOS switcher is turned off while it is on.
 final class WindowSwitcherModule: Module {
   static let name = "windowSwitcher"
@@ -144,8 +144,8 @@ final class WindowSwitcherModule: Module {
     case 36, 76: commit()
     case 123: update { $0.previousApp() }
     case 124: update { $0.nextApp() }
-    case 126: update { $0.windowUp() }
-    case 125: update { $0.windowDown() }
+    case 126: update { $0.previousWindow() }
+    case 125: update { $0.nextWindow() }
     case 51: update { $0.deleteBackward() }
     default:
       let text = Self.characters(event)
