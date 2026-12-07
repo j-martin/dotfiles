@@ -17,13 +17,16 @@ public struct DeskPadSettings: Decodable, Equatable, Sendable {
   public var confineCursor = true
   /// Whether the pointer brought back from the DeskPad display shows an alert, on the screen it lands on.
   public var alertOnExit = true
+  /// Whether an app coming to the front with its window on the DeskPad display raises the DeskPad window above the
+  /// others, the app keeping the focus, so what it shows is seen.
+  public var raiseOnAppSwitch = true
   /// Order of `meetings.cycle`.
   public var cycle: [MeetingApp] = MeetingApp.allCases
 
   public init() {}
 
   enum CodingKeys: String, CodingKey {
-    case enabled, focusApp, replayClick, confineCursor, alertOnExit, cycle
+    case enabled, focusApp, replayClick, confineCursor, alertOnExit, raiseOnAppSwitch, cycle
   }
 
   public init(from decoder: Decoder) throws {
@@ -33,6 +36,7 @@ public struct DeskPadSettings: Decodable, Equatable, Sendable {
     replayClick = try container.decodeIfPresent(Bool.self, forKey: .replayClick) ?? true
     confineCursor = try container.decodeIfPresent(Bool.self, forKey: .confineCursor) ?? true
     alertOnExit = try container.decodeIfPresent(Bool.self, forKey: .alertOnExit) ?? true
+    raiseOnAppSwitch = try container.decodeIfPresent(Bool.self, forKey: .raiseOnAppSwitch) ?? true
     cycle = try container.decodeIfPresent([MeetingApp].self, forKey: .cycle) ?? MeetingApp.allCases
   }
 }
