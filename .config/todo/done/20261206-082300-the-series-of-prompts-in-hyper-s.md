@@ -18,3 +18,7 @@ Then, still to tweak:
 - The buffer moved to the second picker: Append to buffer, Paste buffer, Send buffer (the buffered prompts, then the typed one, as one message), then Paste and Send now. No third picker.
 - Both pickers show the prompt to send in an overlay beside them, updated as you type.
 - "Herdr: loading the agents…" shows until the first picker does; loading went from ~570 ms to ~12 ms (one `terminal.list` over Herdr core's socket instead of `hc get` per terminal, its own queue, the ⌘C copy waited for 10 ms at a time).
+
+## Done
+
+hyper+Shift+I is two pickers. The first picks the agent: spaces and agents as a tree drawn with lines, the last one picked first, 📥 and a count on an agent holding buffered prompts, filtering keeping a match's space above it. The second takes the prompt, prefilled with the `@file#line`: Append to buffer, Paste buffer, Send buffer, Paste, Send now for an agent; where it starts for a new agent (its default place, a new space or an existing one). Both show the prompt to send beside them. It opens in ~12 ms, with "Herdr: loading the agents…" until then (`3e63e963`, `527f69f6`).
