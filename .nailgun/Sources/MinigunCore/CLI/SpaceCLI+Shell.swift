@@ -20,24 +20,31 @@ extension SpaceCLI {
       arguments.positionals.dropFirst().first.map { inside(space, Paths.expand($0), store: store) }
       ?? space.start
     print(folder)
-    if HerdrSocket.isAvailable {
-      let herdr = LiveHerdr()
-      let window = try herdr.layout()
-      if let shown = window.space(of: space, labeled: []) {
-        if !arguments.flag("focus") {
-          try herdr.select(shown.id)
-        } else if let terminal = shown.terminal(in: folder, folders: try herdr.terminalFolders()) {
-          try herdr.focus(terminal: terminal)
-        } else {
-          try herdr.select(shown.id)
-          _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
-        }
+    try showInHerdr(space, folder: folder, focus: arguments.flag("focus"))
+    return 0
+  }
+
+  /// Selects the Herdr space of `space`, else opens one with a shell in `folder`, when the Herdr app is installed; with
+  /// `focus`, a shown one gets its terminal in `folder` focused, else a new tab with a shell there.
+  static func showInHerdr(_ space: Space, folder: String, focus: Bool) throws {
+    guard HerdrSocket.isAvailable else {
+      return
+    }
+    let herdr = LiveHerdr()
+    let window = try herdr.layout()
+    if let shown = window.space(of: space, labeled: []) {
+      if !focus {
+        try herdr.select(shown.id)
+      } else if let terminal = shown.terminal(in: folder, folders: try herdr.terminalFolders()) {
+        try herdr.focus(terminal: terminal)
       } else {
-        printError("Opening the Herdr space \(space.displayName)")
+        try herdr.select(shown.id)
         _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
       }
+    } else {
+      printError("Opening the Herdr space \(space.displayName)")
+      _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
     }
-    return 0
   }
 
   /// Returns `folder` through the space folder (see `SpaceStore.which`), e.g. a main checkout through the link of

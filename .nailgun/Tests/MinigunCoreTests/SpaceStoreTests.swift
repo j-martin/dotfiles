@@ -199,6 +199,22 @@ final class TemporaryFolder {
     #expect(space.start == "/spaces/20261205-PLT-1-fix")
   }
 
+  @Test func startsASpaceWithOneRepoInIt() {
+    var config = SpaceConfig()
+    config.repos = [SpaceRepo(path: "api", repo: "org/api", kind: .symlink)]
+    let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
+    #expect(space.start == "/spaces/20261205-PLT-1-fix/api")
+  }
+
+  @Test func startsASpaceWithSeveralReposAtItsRoot() {
+    var config = SpaceConfig()
+    config.repos = [
+      SpaceRepo(path: "api", repo: "org/api", kind: .symlink), SpaceRepo(path: "web", repo: "org/web", kind: .worktree),
+    ]
+    let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
+    #expect(space.start == space.path)
+  }
+
   @Test func startsAReviewSpaceWithoutItsWorktreeAtItsRoot() {
     var config = SpaceConfig()
     config.prs = [SpacePullRequest(url: "https://github.com/org/api/pull/7", state: "open")]
