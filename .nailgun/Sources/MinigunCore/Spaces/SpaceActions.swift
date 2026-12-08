@@ -174,9 +174,16 @@ public struct SpaceActions {
         }
       case .worktree:
         let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-        let branch = SpaceGit.freeBranch(
+        let wanted = SpaceGit.freeBranch(
           branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
           taken: branches[request.repo.path] ?? [])
+        guard
+          let branch = try resolveRefConflict(
+            wanted, repo: request.repo, planned: branches[request.repo.path] ?? [])
+        else {
+          failures.append("\(request.repo.name): skipped, \(wanted) cannot be created")
+          continue
+        }
         let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
         taken.insert(folder)
         branches[request.repo.path, default: []].insert(branch)
@@ -192,6 +199,40 @@ public struct SpaceActions {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
     }
     return synced
+  }
+
+  /// Returns `branch` when git can create it in `repo` (or it exists), else asks what to do as an existing branch
+  /// stands in its way (`SpaceGit.refConflict`), e.g. `feat/login/allow-x` for `feat/login`: a free name offered,
+  /// the existing branch when not checked out, another name typed, or skipping the repo (nil). `planned` are the
+  /// branches about to be created in it.
+  func resolveRefConflict(_ branch: String, repo: LocalRepo, planned: Set<String>) throws -> String? {
+    let existing = SpaceGit.localBranches(in: repo.path) + planned
+    var candidate = branch
+    while !existing.contains(candidate), let conflict = SpaceGit.refConflict(candidate, among: existing) {
+      let free = SpaceGit.freeRefName(candidate, conflict: conflict, among: existing)
+      let reusable = !planned.contains(conflict) && !SpaceGit.isCheckedOut(conflict, in: repo.path)
+      var items = ["Use \(free)"]
+      if reusable {
+        items.append("Use the existing \(conflict)")
+      }
+      items += ["Type another name…", "Skip \(repo.name)"]
+      let picked = try prompter.pickOne(
+        "\(repo.name): \(candidate) cannot be created, the branch \(conflict) exists", items: items, preselected: 0)
+      if picked == 0 {
+        candidate = free
+      } else if reusable && picked == 1 {
+        candidate = conflict
+      } else if picked == items.count - 2 {
+        let typed = try prompter.text("Branch of \(repo.name)", initial: free).trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else {
+          return nil
+        }
+        candidate = typed
+      } else {
+        return nil
+      }
+    }
+    return candidate
   }
 
   /// Adds the `planned` worktrees to `space`, those of different repos at once, and returns the failures.
@@ -216,7 +257,8 @@ public struct SpaceActions {
           try SpaceGit.addWorktree(repo: repo, path: space.path + "/" + folder, branch: branch)
           groups.value.report("Added \(folder) on \(branch)")
         } catch {
-          failures.withLock { $0.append("\(repo.split(separator: "/").suffix(2).joined(separator: "/")): \(error)") }
+          let name = repo.split(separator: "/").suffix(2).joined(separator: "/")
+          failures.withLock { $0.append("\(name): could not add \(folder) on \(branch): \(error)") }
         }
       }
     }

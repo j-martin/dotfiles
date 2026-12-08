@@ -55,6 +55,28 @@ import Testing
   }
 }
 
+@Suite struct BranchRefConflictTests {
+  @Test func conflictsWithABranchUnderIt() {
+    #expect(SpaceGit.refConflict("feat/login", among: ["main", "feat/login/allow-x"]) == "feat/login/allow-x")
+  }
+
+  @Test func conflictsWithABranchAboveIt() {
+    #expect(SpaceGit.refConflict("feat/login/x", among: ["feat/login"]) == "feat/login")
+  }
+
+  @Test func freesANameUnderABranchByJoiningItsParts() {
+    #expect(SpaceGit.freeRefName("fix/a/b/c", conflict: "fix/a", among: ["fix/a"]) == "fix/a-b-c")
+  }
+
+  @Test func freesANameAboveABranchWithASuffix() {
+    #expect(SpaceGit.freeRefName("feat/login", conflict: "feat/login/x", among: ["feat/login/x"]) == "feat/login-2")
+  }
+
+  @Test func doesNotConflictWithASiblingOrAPrefixOfItsName() {
+    #expect(SpaceGit.refConflict("feat/login", among: ["feat/login-2", "feat/log", "feat/login"]) == nil)
+  }
+}
+
 @Suite struct FreeBranchTests {
   @Test func skipsTheBranchesAboutToBeCheckedOut() throws {
     let temp = try TemporaryFolder()

@@ -32,7 +32,9 @@ public enum SpaceCLI {
         add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>] [--folders]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first, printing its path, or with --folders those of the repos added
-                                                 (alias msa; gw uses --folders)
+                                                 (alias msa; gw uses --folders); when an existing branch keeps git
+                                                 from creating a worktree's branch (e.g. feat/x/y for feat/x), asks:
+                                                 a free name, that branch, another name or skipping the repo
         context add <url|folder> [--note <why>] [--space <space>]
                                                  Add a context to the space: a folder linked in contexts/, or a URL
                                                  listed in its AGENTS.md (alias msx)
