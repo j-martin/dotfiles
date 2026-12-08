@@ -52,12 +52,9 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
   private func space(_ workspace: Workspace) throws -> Space {
-    return try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-1 fix", date: date,
-      repos: [
-        RepoRequest(repo: try workspace.repo("org/api")),
-        RepoRequest(repo: try workspace.repo("org/docs"), kind: .symlink),
-      ], type: "feat")
+    let created = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
+    return try workspace.link(try workspace.repo("org/docs"), in: created)
   }
 
   @Test func archivesKeepingTheBranches() throws {

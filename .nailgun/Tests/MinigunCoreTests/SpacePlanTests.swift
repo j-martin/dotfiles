@@ -21,7 +21,7 @@ import Testing
     let web = try workspace.repo("org/web")
     let actions = workspace.actions(ScriptedPrompter())
     let one = try actions.create(typed: "PLT-1 one", date: date, repos: [RepoRequest(repo: api)], type: "feat")
-    let two = try actions.create(typed: "two", date: date, repos: [RepoRequest(repo: web, kind: .symlink)])
+    let two = try workspace.link(web, in: try actions.create(typed: "two", date: date, repos: []))
     return Fixture(workspace: workspace, store: actions.store, one: one, two: two)
   }
 
@@ -180,9 +180,9 @@ import Testing
     let two = fixture.two
     let web = try #require(store.list().first { $0.path == two.path }?.config.repos.first)
     let actions = workspace.actions(ScriptedPrompter())
-    _ = try actions.create(
-      typed: "three", date: date,
-      repos: [RepoRequest(repo: LocalRepo(path: Paths.expand(web.repo), name: "org/web"), kind: .symlink)])
+    _ = try workspace.link(
+      LocalRepo(path: Paths.expand(web.repo), name: "org/web"),
+      in: try actions.create(typed: "three", date: date, repos: []))
     let layout = HerdrWindow(spaces: [
       HerdrWindow.HerdrSpace(id: "s1", name: "web", folder: Paths.expand(web.repo), tabs: [tab("a", "t1")])
     ])

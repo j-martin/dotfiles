@@ -57,6 +57,14 @@ struct Workspace {
   func actions(_ prompter: Prompter) -> SpaceActions {
     return SpaceActions(settings: settings, prompter: prompter, report: { _ in })
   }
+
+  /// Symlinks `repo` in `space` as `folder` (its basename by default), as spaces did before they only held worktrees,
+  /// and returns the space once synced.
+  func link(_ repo: LocalRepo, in space: Space, as folder: String? = nil) throws -> Space {
+    let name = folder ?? (repo.name as NSString).lastPathComponent
+    try FileManager.default.createSymbolicLink(atPath: space.path + "/" + name, withDestinationPath: repo.path)
+    return try SpaceSync(settings: settings, report: { _ in }).syncLocal(space, store: SpaceStore(root: settings.root))
+  }
 }
 
 @Suite struct SpaceActionsTests {
@@ -224,11 +232,11 @@ struct Workspace {
     #expect(try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8).contains("pull/1> (open)"))
   }
 
-  @Test func linksASymlinkedRepo() throws {
+  @Test func syncListsASymlinkedRepo() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
-    let space = try workspace.actions(ScriptedPrompter()).create(
-      typed: "thing", date: date, repos: [RepoRequest(repo: infra, kind: .symlink)])
+    let created = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.link(infra, in: created)
     #expect(space.config.repos.map(\.kind) == [.symlink])
     #expect(space.config.repos.map(\.branch) == ["main"])
   }

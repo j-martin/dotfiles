@@ -47,8 +47,9 @@ import Testing
       "git", ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "go"])
     var settings = workspace.settings
     settings.ideProject = false
-    return try SpaceActions(settings: settings, prompter: ScriptedPrompter(), report: { _ in }).create(
-      typed: "thing", date: date, repos: [RepoRequest(repo: repo, kind: .symlink)])
+    let space = try SpaceActions(settings: settings, prompter: ScriptedPrompter(), report: { _ in }).create(
+      typed: "thing", date: date, repos: [])
+    return try workspace.link(repo, in: space)
   }
 
   @Test func writesAModuleRootedAtTheSpaceWithTheRepoMappingsAndGoroot() throws {

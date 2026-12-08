@@ -23,10 +23,10 @@ public enum SpaceCLI {
       Usage: \(program) <command> [options]
 
       Commands:
-        create <name|ticket|url> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
-               [--type <type>] [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show]
+        create <name|ticket|url> [--repo <org/repo|path>]... [--group <title>]... [--type <type>]
+               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
-                                                 repos as worktrees on new branches (or symlinks), cloning missing
+                                                 repos as worktrees on new branches, cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
                                                  path (alias msc), then, in a Herdr terminal unless --no-show, shows
                                                  its Herdr space, opened with a shell in its only repo (else its
@@ -37,8 +37,7 @@ public enum SpaceCLI {
                                                  other than its default one, asks to create it from that repo and
                                                  branch (--from <folder> without asking, --from-checkout picks a
                                                  clone): the branch moves to the space's worktree and the checkout
-                                                 is detached, its uncommitted changes moved along (or the repo
-                                                 linked instead)
+                                                 is detached, its uncommitted changes moved along
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -57,7 +56,7 @@ public enum SpaceCLI {
                                                  checked out, and NOTES.md, filled by a background hc terminal in
                                                  Herdr), or return the one it has, printing its path; sync keeps it
                                                  on the PR's head
-        add [--space <space>] [--repo …]... [--symlink …]... [--group <title>]... [--type <type>] [--folders]
+        add [--space <space>] [--repo …]... [--group <title>]... [--type <type>] [--folders]
                                                  Add repos to the current space, its groups' remaining repos listed
                                                  first, printing its path, or with --folders those of the repos added
                                                  (alias msa; gw uses --folders); when an existing branch keeps git
@@ -122,8 +121,9 @@ public enum SpaceCLI {
                                                  path (alias msn)
         rename --all                             Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following)
-        swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
-                                                 checkout, the folder keeping its name (alias mss)
+        swap [folder] [--space <space>]          Swap a repo of the space symlinked to its main checkout (from
+                                                 before spaces only made worktrees) to a worktree on its branch, the
+                                                 folder keeping its name (alias mss)
         rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
                                                  symlinks, offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
@@ -219,7 +219,7 @@ public enum SpaceCLI {
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
         valued: [
-          "repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
+          "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
           "tab", "name", "terminal",
         ])
       switch command {
@@ -476,7 +476,7 @@ public enum SpaceCLI {
         "Checkout to create the space from", items: candidates.map { "\($0.repo.name) on \($0.branch)" })
       return candidates[picked]
     }
-    let given = ["repo", "symlink", "group"].contains { !arguments.values($0).isEmpty } || arguments.flag("no-repos")
+    let given = ["repo", "group"].contains { !arguments.values($0).isEmpty } || arguments.flag("no-repos")
     let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
     let root = SpaceStore.normalize(Paths.expand(settings.root))
     guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil, current != root,
@@ -488,15 +488,15 @@ public enum SpaceCLI {
     return try prompter.confirm(question, default: true) ? checkout : nil
   }
 
-  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo`, `--symlink` and
-  /// `--group` only, printing its path.
+  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo` and `--group`
+  /// only, printing its path.
   private static func createFromPullRequest(
     _ url: String, _ arguments: Arguments, actions: SpaceActions, settings: SpacesSettings, prompter: Prompter
   ) throws -> Int32 {
     guard let api = try? GitHubClient.api() else {
       throw SpaceStore.Failure(description: "A space of a PR needs a GitHub token")
     }
-    let named = ["repo", "symlink", "group"].contains { !arguments.values($0).isEmpty }
+    let named = ["repo", "group"].contains { !arguments.values($0).isEmpty }
     let selection =
       named
       ? try requestedRepos(arguments, settings: settings, prompter: prompter)
@@ -536,7 +536,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the repos of `--repo`, `--symlink` (even one `exclude` names, e.g. a second worktree of a repo) and
+  /// Returns the repos of `--repo` (even one `exclude` names, e.g. a second worktree of a repo) and
   /// `--group` (but those `exclude` names), cloned when missing, else those picked; none with
   /// `--no-repos`.
   static func requestedRepos(
@@ -545,17 +545,13 @@ public enum SpaceCLI {
   ) throws -> RepoPicker.Selection {
     let clones = LocalRepos.list(checkouts: settings.checkouts)
     var rows: [RepoPicker.Row] = []
-    for (references, kind) in [
-      (arguments.values("repo"), SpaceRepoKind.worktree), (arguments.values("symlink"), .symlink),
-    ] {
-      for reference in references {
-        if let clone = LocalRepos.resolve(reference, in: clones) {
-          rows.append(RepoPicker.Row(repo: clone.name, kind: kind, source: "cloned", path: clone.path))
-        } else if let target = GitClone.target(reference) {
-          rows.append(RepoPicker.Row(repo: target.name, kind: kind, source: nil))
-        } else {
-          throw SpaceStore.Failure(description: "\(reference) names no repo")
-        }
+    for reference in arguments.values("repo") {
+      if let clone = LocalRepos.resolve(reference, in: clones) {
+        rows.append(RepoPicker.Row(repo: clone.name, source: "cloned", path: clone.path))
+      } else if let target = GitClone.target(reference) {
+        rows.append(RepoPicker.Row(repo: target.name, source: nil))
+      } else {
+        throw SpaceStore.Failure(description: "\(reference) names no repo")
       }
     }
     let groups = arguments.values("group")
@@ -564,7 +560,7 @@ public enum SpaceCLI {
     }
     for expanded in RepoGroups.expand(groups, in: settings.repoGroups)
     where !rows.contains(where: { $0.repo == expanded.repo }) && !exclude.contains(expanded.repo) {
-      rows.append(RepoPicker.Row(repo: expanded.repo, kind: expanded.kind, source: expanded.group))
+      rows.append(RepoPicker.Row(repo: expanded.repo, source: expanded.group))
     }
     let explicit = !rows.isEmpty || arguments.flag("no-repos")
     let picker = RepoPicker(
@@ -798,13 +794,16 @@ public enum SpaceCLI {
 
   private static func swap(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let repos = space.config.repos
-    guard !repos.isEmpty else {
-      throw SpaceStore.Failure(description: "\(space.folder) has no repo")
+    let repos = space.config.repos.filter { $0.kind == .symlink }
+    let path: String
+    if let given = arguments.positionals.first {
+      path = given
+    } else {
+      guard !repos.isEmpty else {
+        throw SpaceStore.Failure(description: "\(space.folder) has no symlinked repo")
+      }
+      path = repos[try prompter.pickOne("Swap to a worktree", items: repos.map(\.path))].path
     }
-    let path =
-      try arguments.positionals.first
-      ?? repos[prompter.pickOne("Swap", items: repos.map { "\($0.path) (\($0.kind.rawValue))" })].path
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     return try SpaceSwap(actions: actions, terminals: HerdrTerminals()).swap(space, path: path) == nil ? 1 : 0
   }

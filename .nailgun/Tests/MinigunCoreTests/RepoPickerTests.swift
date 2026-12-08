@@ -9,23 +9,23 @@ import Yams
     RepoGroup(title: "Infra", repos: [RepoGroup.Member(repo: "org/infra"), RepoGroup.Member(repo: "org/charts")]),
     RepoGroup(
       title: "Platform",
-      repos: [RepoGroup.Member(repo: "org/docs", kind: .symlink), RepoGroup.Member(repo: "org/infra")],
+      repos: [RepoGroup.Member(repo: "org/docs"), RepoGroup.Member(repo: "org/infra")],
       groups: ["Infra", "Platform"]),
   ]
 
-  @Test func decodesStringsAndObjects() throws {
+  @Test func decodesStringsAndObjectsIgnoringAnOldKind() throws {
     let yaml = "title: Infra\nrepos:\n  - org/infra\n  - {repo: org/docs, kind: symlink}\n"
     let group = try YAMLDecoder().decode(RepoGroup.self, from: yaml)
-    #expect(group.repos == [RepoGroup.Member(repo: "org/infra"), RepoGroup.Member(repo: "org/docs", kind: .symlink)])
+    #expect(group.repos == [RepoGroup.Member(repo: "org/infra"), RepoGroup.Member(repo: "org/docs")])
   }
 
   @Test func expandsIncludedGroupsOnceUnderTheTitlePicked() {
     let expanded = RepoGroups.expand(["Platform"], in: groups)
     #expect(
       expanded == [
-        RepoGroups.Expanded(repo: "org/docs", kind: .symlink, group: "Platform"),
-        RepoGroups.Expanded(repo: "org/infra", kind: .worktree, group: "Platform"),
-        RepoGroups.Expanded(repo: "org/charts", kind: .worktree, group: "Platform"),
+        RepoGroups.Expanded(repo: "org/docs", group: "Platform"),
+        RepoGroups.Expanded(repo: "org/infra", group: "Platform"),
+        RepoGroups.Expanded(repo: "org/charts", group: "Platform"),
       ])
   }
 
@@ -41,7 +41,7 @@ import Yams
   }
 
   let saved = RepoGroup(
-    title: "New", repos: [RepoGroup.Member(repo: "org/a"), RepoGroup.Member(repo: "org/b", kind: .symlink)])
+    title: "New", repos: [RepoGroup.Member(repo: "org/a"), RepoGroup.Member(repo: "org/b")])
 
   private func settings(_ text: String) throws -> SpacesSettings {
     let temp = try TemporaryFolder()
@@ -170,14 +170,14 @@ import Yams
     prompter.picks = [[0], [0]]
     let selection = try picker(workspace, prompter, saved: { _ in }).pick()
     #expect(selection.groups == ["Infra"])
-    #expect(selection.requests == [RepoRequest(repo: infra, kind: .worktree)])
+    #expect(selection.requests == [RepoRequest(repo: infra)])
     #expect(prompter.asked.count == 2)
   }
 
   @Test func keepsTheCheckoutOfARepoGivenAsAPath() throws {
     let workspace = try Workspace()
     let path = try workspace.temp.folder("elsewhere/tool")
-    let row = RepoPicker.Row(repo: "elsewhere/tool", kind: .worktree, source: "cloned", path: path)
+    let row = RepoPicker.Row(repo: "elsewhere/tool", source: "cloned", path: path)
     let requests = try picker(workspace, ScriptedPrompter(), saved: { _ in }).resolve([row], clones: [])
     #expect(requests == [RepoRequest(repo: LocalRepo(path: path, name: "elsewhere/tool"))])
   }

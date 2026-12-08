@@ -68,24 +68,13 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: folder + "/notes.md"))
   }
 
-  @Test func linksADirtyCheckoutWhenAsked() throws {
-    let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
-    let checkout = try onBranch("feat/x", infra)
-    try workspace.temp.file("src/github.com/org/infra/notes.md", "wip")
-    let prompter = ScriptedPrompter()
-    prompter.picks = [[1]]
-    let space = try workspace.actions(prompter).create(typed: "x", from: checkout, date: date)
-    #expect(space.config.repos.map(\.kind) == [.symlink])
-  }
-
   @Test func cancellingLeavesADirtyCheckoutOnItsBranch() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
     let checkout = try onBranch("feat/x", infra)
     try workspace.temp.file("src/github.com/org/infra/notes.md", "wip")
     let prompter = ScriptedPrompter()
-    prompter.picks = [[2]]
+    prompter.picks = [[1]]
     _ = try? workspace.actions(prompter).create(typed: "x", from: checkout, date: date)
     #expect(SpaceGit.branch(at: infra.path) == "feat/x")
   }

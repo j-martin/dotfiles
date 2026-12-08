@@ -3,14 +3,12 @@ import Foundation
 /// A repo to add to a space.
 public struct RepoRequest: Equatable, Sendable {
   public var repo: LocalRepo
-  public var kind: SpaceRepoKind
   /// The existing branch a worktree checks out, instead of a new one named from the branch template.
   public var branch: String?
 
   /// Returns a request.
-  public init(repo: LocalRepo, kind: SpaceRepoKind = .worktree, branch: String? = nil) {
+  public init(repo: LocalRepo, branch: String? = nil) {
     self.repo = repo
-    self.kind = kind
     self.branch = branch
   }
 }
@@ -140,18 +138,17 @@ public struct SpaceActions {
     return nil
   }
 
-  /// Adds `repos` to `space`: worktrees on new branches named from the branch template, or symlinks. Returns the space
-  /// once synced.
+  /// Adds `repos` to `space` as worktrees, on new branches named from the branch template unless a request names its
+  /// branch. Returns the space once synced.
   public func add(to space: Space, repos: [RepoRequest], type: String? = nil) throws -> Space {
-    let worktrees = repos.filter { $0.kind == .worktree }
-    if !worktrees.isEmpty {
-      report("Fetching \(worktrees.map(\.repo.name).joined(separator: ", "))…")
+    if !repos.isEmpty {
+      report("Fetching \(repos.map(\.repo.name).joined(separator: ", "))…")
     }
-    let fetchFailures = SpaceGit.fetch(worktrees.map(\.repo.path))
+    let fetchFailures = SpaceGit.fetch(repos.map(\.repo.path))
     for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
       report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
     }
-    let named = worktrees.filter { $0.branch == nil }
+    let named = repos.filter { $0.branch == nil }
     let choices = try pickChildren(of: try branchChoices(for: named, in: space, givenType: type), in: space)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
     let names = Set(
@@ -165,42 +162,29 @@ public struct SpaceActions {
     for request in repos {
       let basename = (request.repo.name as NSString).lastPathComponent
       let orgPrefix = clashing.contains(basename)
-      switch request.kind {
-      case .symlink:
-        let folder = WorktreeName.symlink(repo: request.repo.name, orgPrefix: orgPrefix, taken: taken)
-        do {
-          try FileManager.default.createSymbolicLink(
-            atPath: space.path + "/" + folder, withDestinationPath: request.repo.path)
-          taken.insert(folder)
-          report("Linked \(folder) -> \(Paths.abbreviate(request.repo.path))")
-        } catch {
-          failures.append("\(request.repo.name): \(error)")
-        }
-      case .worktree:
-        if let branch = request.branch {
-          let folder = WorktreeName.folder(
-            repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
-          taken.insert(folder)
-          branches[request.repo.path, default: []].insert(branch)
-          planned.append((request.repo.path, folder, branch))
-          continue
-        }
-        let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-        let wanted = SpaceGit.freeBranch(
-          branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
-          taken: branches[request.repo.path] ?? [])
-        guard
-          let branch = try resolveRefConflict(
-            wanted, repo: request.repo, planned: branches[request.repo.path] ?? [])
-        else {
-          failures.append("\(request.repo.name): skipped, \(wanted) cannot be created")
-          continue
-        }
-        let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+      if let branch = request.branch {
+        let folder = WorktreeName.folder(
+          repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
         taken.insert(folder)
         branches[request.repo.path, default: []].insert(branch)
         planned.append((request.repo.path, folder, branch))
+        continue
       }
+      let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
+      let wanted = SpaceGit.freeBranch(
+        branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
+        taken: branches[request.repo.path] ?? [])
+      guard
+        let branch = try resolveRefConflict(
+          wanted, repo: request.repo, planned: branches[request.repo.path] ?? [])
+      else {
+        failures.append("\(request.repo.name): skipped, \(wanted) cannot be created")
+        continue
+      }
+      let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+      taken.insert(folder)
+      branches[request.repo.path, default: []].insert(branch)
+      planned.append((request.repo.path, folder, branch))
     }
     failures += addWorktrees(planned, in: space)
     report("Updating \(space.folder)…")

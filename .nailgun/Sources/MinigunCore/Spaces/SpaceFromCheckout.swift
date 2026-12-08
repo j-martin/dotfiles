@@ -19,14 +19,6 @@ public struct SpaceCheckout: Equatable, Sendable {
 
 /// `space create` from the repo and branch of a checkout (`--from`, `--from-checkout`, or asked in one).
 public enum SpaceFromCheckout {
-  /// What to do with the uncommitted changes of the checkout.
-  public enum Changes: Equatable, Sendable {
-    /// Stash them, then apply them in the new worktree.
-    case move
-    /// Leave the checkout on its branch and link it in the space instead.
-    case link
-  }
-
   /// Returns the checkout holding `path` when it is on a branch other than its repo's default one, nil otherwise.
   /// `clones` names its repo, else its last two folders do.
   public static func checkout(at path: String, clones: [LocalRepo]) -> SpaceCheckout? {
@@ -96,37 +88,26 @@ public enum SpaceFromCheckout {
 
 extension SpaceActions {
   /// Creates the space for `typed` (see `create(typed:date:repos:type:)`) with `checkout`'s branch as a worktree, its
-  /// checkout detached. Uncommitted changes there are asked about: moved to the worktree, the repo linked instead, or
-  /// cancelled. Should it fail, the checkout gets its branch and changes back. Returns the space.
+  /// checkout detached. Uncommitted changes there are asked about: moved to the worktree, or cancelled. Should it fail, the checkout gets its branch and changes back. Returns the space.
   public func create(
     typed: String, from checkout: SpaceCheckout, date: Date = Date(), type: String? = nil
   ) throws -> Space {
-    var changes: SpaceFromCheckout.Changes?
-    if try SpaceFromCheckout.isDirty(checkout.folder) {
-      let items = [
-        "Move them to the space's worktree", "Link \(Paths.abbreviate(checkout.folder)) instead, on \(checkout.branch)",
-        "Cancel",
-      ]
+    let stashed = try SpaceFromCheckout.isDirty(checkout.folder)
+    if stashed {
       let picked = try prompter.pickOne(
-        "\(Paths.abbreviate(checkout.folder)) has uncommitted changes", items: items, preselected: 0)
-      guard picked < 2 else {
+        "\(Paths.abbreviate(checkout.folder)) has uncommitted changes",
+        items: ["Move them to the space's worktree", "Cancel"], preselected: 0)
+      guard picked == 0 else {
         throw PromptCancelled("Cancelled: \(Paths.abbreviate(checkout.folder)) has uncommitted changes")
       }
-      changes = picked == 0 ? .move : .link
     }
-    if changes == .link {
-      let link = RepoRequest(
-        repo: LocalRepo(path: checkout.folder, name: checkout.repo.name), kind: .symlink)
-      return try create(typed: typed, date: date, repos: [link], type: type)
-    }
-    let stashed = changes == .move
     if stashed {
       try SpaceGit.git(
         ["stash", "push", "--include-untracked", "--message", "space create: \(checkout.branch)"], in: checkout.folder)
     }
     try SpaceGit.git(["switch", "--quiet", "--detach"], in: checkout.folder)
     report("Detached \(Paths.abbreviate(checkout.folder)) from \(checkout.branch)")
-    let request = RepoRequest(repo: checkout.repo, kind: .worktree, branch: checkout.branch)
+    let request = RepoRequest(repo: checkout.repo, branch: checkout.branch)
     var space: Space
     do {
       space = try create(typed: typed, date: date, repos: [request], type: type)
