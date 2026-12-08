@@ -99,8 +99,13 @@ public enum SpaceAgentsFile {
 
   private static func repoLines(_ space: Space) -> [String] {
     var lines = ["## Repos", ""]
+    let adding =
+      "To work in a repo that is not here, add it to this space first: `minigun space add --space \(space.folder) "
+      + "--repo <org/repo> --folders` adds a worktree on a new branch and prints its folder (`--symlink <org/repo>` "
+      + "links the main checkout instead, to read it), then work in that folder. Never clone it, work in its main "
+      + "checkout or `git worktree add` it elsewhere."
     guard !space.config.repos.isEmpty else {
-      return lines + ["None yet: `minigun space add` adds some.", ""]
+      return lines + ["None yet.", "", adding, ""]
     }
     for repo in space.config.repos {
       switch repo.kind {
@@ -117,6 +122,8 @@ public enum SpaceAgentsFile {
     lines.append(
       "One branch per worktree: never check out another branch in one. For a new branch, `gnc` from a worktree, or "
         + "`minigun space add`, adds a worktree here; never use `~/src/worktrees`.")
+    lines.append("")
+    lines.append(adding)
     lines.append("")
     return lines
   }
