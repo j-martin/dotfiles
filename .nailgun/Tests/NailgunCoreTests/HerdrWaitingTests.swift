@@ -12,12 +12,35 @@ import Testing
     #expect(HerdrWaiting.lines(terminals) == ["claude-code · dotfiles / 2"])
   }
 
-  @Test func showsOnlyOnceIdleLongEnough() {
-    #expect(!HerdrWaiting.shows(waiting: ["a"], idleSeconds: 59, threshold: 60))
-    #expect(HerdrWaiting.shows(waiting: ["a"], idleSeconds: 60, threshold: 60))
+  @Test func showsTheScreenOnceIdleLongEnough() {
+    #expect(HerdrWaiting.display(waiting: ["a"], shown: ["a"], idleSeconds: 30, threshold: 30) == .screen)
   }
 
-  @Test func doesNotShowWithoutWaitingAgents() {
-    #expect(!HerdrWaiting.shows(waiting: [], idleSeconds: 600, threshold: 60))
+  @Test func showsAToastWhileTheUserWorks() {
+    #expect(HerdrWaiting.display(waiting: ["a"], shown: [], idleSeconds: 29, threshold: 30) == .toast)
+  }
+
+  @Test func doesNotToastTheSameAgentsAgain() {
+    #expect(HerdrWaiting.display(waiting: ["a"], shown: ["a", "b"], idleSeconds: 5, threshold: 30) == nil)
+  }
+
+  @Test func toastsANewWaitingAgent() {
+    #expect(HerdrWaiting.display(waiting: ["a", "b"], shown: ["a"], idleSeconds: 5, threshold: 30) == .toast)
+  }
+
+  @Test func showsNothingWithoutWaitingAgents() {
+    #expect(HerdrWaiting.display(waiting: [], shown: [], idleSeconds: 600, threshold: 30) == nil)
+  }
+
+  @Test func aToastIgnoresInputDuringItsGrace() {
+    #expect(!HerdrWaiting.Display.toast.closes(shownFor: 0.5))
+  }
+
+  @Test func aToastClosesOnInputAfterItsGrace() {
+    #expect(HerdrWaiting.Display.toast.closes(shownFor: 1))
+  }
+
+  @Test func theScreenClosesOnTheFirstInput() {
+    #expect(HerdrWaiting.Display.screen.closes(shownFor: 0))
   }
 }

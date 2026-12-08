@@ -1,7 +1,30 @@
 import Foundation
 
-/// The Herdr agents waiting for the user, shown in a big overlay once the computer is left alone a while.
+/// The Herdr agents waiting for the user, shown in a small corner toast while the user works, or a screen-wide overlay
+/// once the computer is left alone a while.
 public enum HerdrWaiting {
+  /// How the waiting agents are shown.
+  public enum Display: Equatable, Sendable {
+    /// A small toast in a corner, not taking the focus, while the user works.
+    case toast
+    /// A screen-wide overlay, once the user left the computer alone.
+    case screen
+
+    /// Seconds after it shows during which moving the mouse does not close it, so a toast shown while the mouse
+    /// moves is still seen.
+    public var grace: TimeInterval {
+      switch self {
+      case .toast: return 1
+      case .screen: return 0
+      }
+    }
+
+    /// Returns whether an input `shownFor` seconds after the display showed closes it.
+    public func closes(shownFor: TimeInterval) -> Bool {
+      return shownFor >= grace
+    }
+  }
+
   /// Returns a line for each live terminal of `terminals` whose agent needs the user (`blocked`): its agent, and its
   /// space and tab, else its folder.
   public static func lines(_ terminals: [HcTerminal]) -> [String] {
@@ -11,9 +34,18 @@ public enum HerdrWaiting {
     }
   }
 
-  /// Returns whether the overlay shows: an agent waits and nothing was typed or clicked for `idleSeconds`, at least
-  /// `threshold`.
-  public static func shows(waiting: [String], idleSeconds: Double, threshold: Double) -> Bool {
-    return !waiting.isEmpty && idleSeconds >= threshold
+  /// Returns how the `waiting` agents show: the screen-wide overlay once nothing was typed or clicked for
+  /// `idleSeconds`, at least `threshold`; else a toast when an agent waits that was not in a toast or overlay already
+  /// (`shown`); else nothing.
+  public static func display(waiting: [String], shown: Set<String>, idleSeconds: Double, threshold: Double)
+    -> Display?
+  {
+    guard !waiting.isEmpty else {
+      return nil
+    }
+    if idleSeconds >= threshold {
+      return .screen
+    }
+    return Set(waiting).isSubset(of: shown) ? nil : .toast
   }
 }
