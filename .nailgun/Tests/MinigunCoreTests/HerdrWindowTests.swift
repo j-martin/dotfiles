@@ -70,4 +70,17 @@ import Testing
     let window = HerdrWindow(spaces: [herdr("a", "t1"), herdr("b", "t2")])
     #expect(window.place(of: "t2").map { [$0.space, $0.tab] } == ["b", "b-tab"])
   }
+
+  @Test func opensTheSpacesWithoutAHerdrSpace() {
+    let other = Space(path: "/spaces/20261205-infra", config: SpaceConfig())
+    let window = HerdrWindow(spaces: [herdr("a", "t1")])
+    #expect(SpaceArrange.missing([space, other], in: window, labels: ["t1": space.path]).map(\.path) == [other.path])
+  }
+
+  @Test func closesOnlyTheEmptiedSourceSpaces() {
+    let empty = HerdrWindow.HerdrSpace(id: "b", name: "", tabs: [HerdrWindow.Tab(id: "b-tab", name: "", terminals: [])])
+    let untouched = HerdrWindow.HerdrSpace(id: "c", name: "", tabs: [])
+    let window = HerdrWindow(spaces: [herdr("a", "t1"), empty, untouched])
+    #expect(SpaceArrange.emptied(["a", "b"], in: window) == ["b"])
+  }
 }
