@@ -7,8 +7,11 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
-/// the row at the selected app, like the XrossMediaBar; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the apps and windows, Esc cancels, and releasing ⌘ goes
-/// to the selection. The macOS switcher is turned off while it is on.
+/// the row at the selected app, like the XrossMediaBar, each with when it was last switched to, and the selected one's
+/// screenshot large on the left; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
+/// apps and windows, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
+/// without counting in the order of the next ⌘Tab: only the app it ends on does. The macOS switcher is turned off
+/// while it is on.
 final class WindowSwitcherModule: Module {
   static let name = "windowSwitcher"
 
@@ -21,6 +24,15 @@ final class WindowSwitcherModule: Module {
   private let context: ModuleContext
   private var settings = WindowSwitcherSettings()
   private var recency = AppRecency()
+  private var windowRecency = WindowRecency()
+  /// Leaves out the activations of the selection being focused while picking.
+  private var pause = SwitcherPause()
+  private lazy var focusWatcher = FocusedWindowWatcher { [weak self] id in
+    guard let self, !self.pause.isPaused() else {
+      return
+    }
+    self.windowRecency.focused(id)
+  }
   private var tap: CFMachPort?
   private var state: WindowSwitcherState?
   /// The windows read for the open switcher, by ID, to focus the chosen one.
@@ -28,13 +40,17 @@ final class WindowSwitcherModule: Module {
   /// Increased on every opening, so the windows read for an earlier one are dropped.
   private var generation = 0
   private let panel = WindowSwitcherPanel()
-  private let thumbnails = WindowThumbnails()
+  private let thumbnails = WindowThumbnails(width: 320)
+  /// The selected window's screenshot, shown large.
+  private let screenshots = WindowThumbnails(width: 1600)
   /// Raises the previewed windows off the main thread, in order.
   private let previewQueue = DispatchQueue(label: "nailgun.windowSwitcher.preview", qos: .userInteractive)
-  /// The window raised for the selection, so it is raised once.
-  private var previewed: UInt32?
-  /// The focused window when the switcher opened, raised back on Esc.
+  /// What was focused for the selection, so it is focused once.
+  private var previewed: SwitcherTarget?
+  /// The focused window when the switcher opened, focused back on Esc.
   private var original: Window?
+  /// The frontmost app when the switcher opened, activated back on Esc when its window is unknown.
+  private var originalApp: Int32?
 
   required init(context: ModuleContext) {
     self.context = context
@@ -44,11 +60,26 @@ final class WindowSwitcherModule: Module {
   func start() {
     if let front = NSWorkspace.shared.frontmostApplication {
       recency.activated(front.processIdentifier)
+      focusWatcher.activated(front.processIdentifier)
+    }
+    for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
+      focusWatcher.watch(app.processIdentifier)
     }
     context.appEvents.subscribe { [weak self] event, app in
+      guard let self else {
+        return
+      }
       switch event {
-      case .activated: self?.recency.activated(app.processIdentifier)
-      case .terminated: self?.recency.terminated(app.processIdentifier)
+      case .activated:
+        if !self.pause.isPaused() {
+          self.recency.activated(app.processIdentifier)
+        }
+        self.focusWatcher.activated(app.processIdentifier)
+      case .launched:
+        self.focusWatcher.watch(app.processIdentifier)
+      case .terminated:
+        self.recency.terminated(app.processIdentifier)
+        self.focusWatcher.forget(app.processIdentifier)
       default: break
       }
     }
@@ -186,8 +217,10 @@ final class WindowSwitcherModule: Module {
       byPid[pid].map { SwitcherApp(pid: pid, name: $0.localizedName ?? "") }
     }
     state = WindowSwitcherState(apps: apps, reverse: reverse)
+    pause.pause()
     previewed = nil
     original = nil
+    originalApp = NSWorkspace.shared.frontmostApplication?.processIdentifier
     previewQueue.async {
       let focused = Window.focused()
       DispatchQueue.main.async { [weak self] in
@@ -197,18 +230,24 @@ final class WindowSwitcherModule: Module {
     windows = [:]
     generation += 1
     thumbnails.reset()
+    screenshots.reset()
     render()
     readWindows(of: apps.map(\.pid), generation: generation)
   }
 
   /// Reads the windows of the apps in the background, the slow part, showing each app's once read.
   private func readWindows(of pids: [Int32], generation: Int) {
+    let recency = windowRecency
     DispatchQueue.global(qos: .userInteractive).async {
       DispatchQueue.concurrentPerform(iterations: pids.count) { index in
         let pid = pids[index]
         let found = Window.all(pid: pid).map { window in
           let minimized = (Accessibility.value(window.element, kAXMinimizedAttribute) as Bool?) == true
-          return (window, SwitcherWindow(id: window.id, title: window.title, isMinimized: minimized))
+          let id = window.id
+          return (
+            window,
+            SwitcherWindow(id: id, title: window.title, isMinimized: minimized, lastFocused: recency.lastFocused(id))
+          )
         }
         DispatchQueue.main.async { [weak self] in
           guard let self, self.generation == generation, self.state != nil else {
@@ -237,52 +276,78 @@ final class WindowSwitcherModule: Module {
       return
     }
     let selected = state.selectedApp
+    let shown = Self.shownWindow(state)
     if settings.thumbnails, let selected {
       thumbnails.load(selected.windows.map(\.id)) { [weak self] in self?.render() }
+      if let shown {
+        screenshots.load([shown]) { [weak self] in self?.render() }
+      }
     }
-    panel.show(state, thumbnail: { [thumbnails] id in thumbnails.image(of: id) })
+    panel.show(
+      state, thumbnail: { [thumbnails] id in thumbnails.image(of: id) },
+      screenshot: shown.flatMap { screenshots.image(of: $0) ?? thumbnails.image(of: $0) })
     preview(state)
   }
 
-  /// Raises the selected window, or the selected app's front window, above the others without activating its app,
-  /// so the apps' order is left alone; minimized windows and hidden apps are left as they are. The overlays stay above
-  /// it.
-  private func preview(_ state: WindowSwitcherState) {
-    let id: UInt32?
+  /// The window the selection goes to: the selected one, or the selected app's front window.
+  private static func shownWindow(_ state: WindowSwitcherState) -> UInt32? {
     switch state.target {
-    case .window(_, let windowID): id = windowID
-    case .app: id = state.selectedApp?.windows.first?.id
-    case nil: id = nil
-    }
-    guard let id, id != previewed, let window = windows[id],
-      state.selectedApp?.windows.first(where: { $0.id == id })?.isMinimized == false,
-      NSRunningApplication(processIdentifier: window.pid)?.isHidden == false
-    else {
-      return
-    }
-    previewed = id
-    previewQueue.async {
-      AXUIElementPerformAction(window.element, kAXRaiseAction as CFString)
+    case .window(_, let windowID): return windowID
+    case .app: return state.selectedApp?.windows.first?.id
+    case nil: return nil
     }
   }
 
-  /// Closes the switcher without switching, raising back the window that was in front.
+  /// Focuses the selected window, or the selected app's front window, so the app being picked is the active one; the
+  /// pause keeps it out of the apps' order. Minimized windows and hidden apps are left as they are. The overlays stay
+  /// above it.
+  private func preview(_ state: WindowSwitcherState) {
+    guard let target = state.target, target != previewed, let app = state.selectedApp,
+      let running = NSRunningApplication(processIdentifier: app.pid), !running.isHidden
+    else {
+      return
+    }
+    previewed = target
+    let shown = Self.shownWindow(state)
+    let window = shown.flatMap { id in
+      app.windows.first(where: { $0.id == id })?.isMinimized == false ? windows[id] : nil
+    }
+    previewQueue.async {
+      if let window {
+        window.focus()
+      } else {
+        running.activate()
+      }
+    }
+  }
+
+  /// Closes the switcher without switching, focusing back the window, or app, that was in front.
   private func cancel() {
     let front = original
+    let frontApp = originalApp
     close()
-    if let front {
-      previewQueue.async {
-        AXUIElementPerformAction(front.element, kAXRaiseAction as CFString)
+    previewQueue.async {
+      if let front {
+        front.focus()
+      } else if let frontApp {
+        NSRunningApplication(processIdentifier: frontApp)?.activate()
       }
     }
   }
 
   private func commit() {
     let target = state?.target
+    let shown = state.flatMap(Self.shownWindow)
     let chosen = windows
     close()
     guard let target else {
       return
+    }
+    switch target {
+    case .app(let pid), .window(let pid, _): recency.activated(pid)
+    }
+    if let shown {
+      windowRecency.focused(shown)
     }
     previewQueue.async {
       switch target {
@@ -308,6 +373,7 @@ final class WindowSwitcherModule: Module {
     thumbnails.keep(Set(windows.keys))
     state = nil
     windows = [:]
+    pause.resume()
     panel.hide()
   }
 }

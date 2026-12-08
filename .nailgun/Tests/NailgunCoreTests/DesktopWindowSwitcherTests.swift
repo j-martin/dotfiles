@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import Yams
 
@@ -152,6 +153,55 @@ import Yams
     recency.activated(3)
     recency.activated(2)
     #expect(recency.sorted([1, 2, 3, 4]) == [2, 3, 1, 4])
+  }
+
+  @Test func pausesTheActivationsWhileOpen() {
+    var pause = SwitcherPause()
+    pause.pause()
+    #expect(pause.isPaused())
+  }
+
+  @Test func leavesOutTheLateActivationsAfterResuming() {
+    let now = Date(timeIntervalSince1970: 1000)
+    var pause = SwitcherPause()
+    pause.pause()
+    pause.resume(at: now, quiet: 1)
+    #expect(
+      [pause.isPaused(at: now.addingTimeInterval(0.5)), pause.isPaused(at: now.addingTimeInterval(2))] == [true, false])
+  }
+
+  @Test func countsTheActivationsByDefault() {
+    #expect(!SwitcherPause().isPaused())
+  }
+
+  @Test func remembersWhenAWindowWasLastFocused() {
+    let now = Date(timeIntervalSince1970: 1000)
+    var recency = WindowRecency()
+    recency.focused(10, at: now)
+    #expect(recency.lastFocused(10) == now)
+  }
+
+  @Test func forgetsTheClosedWindows() {
+    var recency = WindowRecency()
+    recency.focused(10)
+    recency.keep([11])
+    #expect(recency.lastFocused(10) == nil)
+  }
+
+  @Test func saysHowLongAgo() {
+    let now = Date(timeIntervalSince1970: 100_000)
+    let ago = { (seconds: TimeInterval) in WindowRecency.ago(now.addingTimeInterval(-seconds), now: now) }
+    #expect([ago(10), ago(300), ago(7200), ago(180_000)] == ["just now", "5 min ago", "2 h ago", "2 d ago"])
+  }
+
+  @Test func describesAWindow() {
+    let now = Date(timeIntervalSince1970: 1000)
+    let window = SwitcherWindow(id: 1, title: "a", isMinimized: true, lastFocused: now.addingTimeInterval(-120))
+    #expect(window.detail(now: now) == "switched to 2 min ago · minimized")
+  }
+
+  @Test func describesAWindowNotSwitchedTo() {
+    #expect(SwitcherWindow(id: 1, title: "a").detail() == "not switched to yet")
   }
 
   @Test func forgetsTerminatedApps() {
