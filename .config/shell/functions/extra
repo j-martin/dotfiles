@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 
+# Prints --no-ignore-vcs when git ignores the current folder itself, e.g. a folder under `~` held by no repo but the dotfiles, whose `.gitignore` ignores everything.
+__rg_ignore_flags() {
+  if git check-ignore --quiet . 2> /dev/null; then
+    echo '--no-ignore-vcs'
+  fi
+}
+
 # Not named _rg: that would shadow ripgrep's zsh completion for rg.
 _rg_less() {
-  rg \
+  local ignore_flags
+  ignore_flags="$(__rg_ignore_flags)"
+  # shellcheck disable=SC2086
+  rg ${ignore_flags} \
     --color=always \
     --line-number \
     --after-context=4 \
