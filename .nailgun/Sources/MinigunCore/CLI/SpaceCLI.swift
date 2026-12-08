@@ -59,8 +59,9 @@ public enum SpaceCLI {
                                                  folders (what gco uses)
         list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
                                                  machines hc reaches, as <machine>:<folder> (alias msl); marked done,
-                                                 PRs closed (a ticket open) or stale (untouched for
-                                                 spaces.staleDays), as the space pickers are
+                                                 PRs closed (a ticket open), stale (untouched for
+                                                 spaces.staleDays) or empty (no repos, tasks, PRs, contexts nor
+                                                 files, NOTES.md blank), as the space pickers are
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
@@ -69,7 +70,8 @@ public enum SpaceCLI {
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket after the ticket's title; prints its path; --all syncs every
                                                  space, unattended (nailgun does it every 30 minutes), then prints
-                                                 the done ones (tasks done, PRs merged or closed) to close
+                                                 the done ones (tasks done, PRs merged or closed) and the empty ones
+                                                 to close
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
                                                  archives older than spaces.archiveDays, and print the scratch
@@ -88,7 +90,7 @@ public enum SpaceCLI {
         rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
                                                  symlinks, offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
-                                                 msr); --done picks one of the done spaces
+                                                 msr); --done picks one of the done or empty spaces
         restore [space]                          Move an archived space back with its worktrees and symlinks,
                                                  printing its path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
@@ -685,11 +687,12 @@ public enum SpaceCLI {
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space: Space
     if arguments.flag("done") {
-      let done = SpaceStore(root: settings.root).list().filter { SpaceStatus.of($0, settings: settings) == .done }
+      let done = SpaceStore(root: settings.root).list().filter { SpaceStatus.of($0, settings: settings).isClosable }
       guard !done.isEmpty else {
-        throw SpaceStore.Failure(description: "No done space: every one has a task or a PR open")
+        throw SpaceStore.Failure(
+          description: "No done or empty space: every one has a task or a PR open, or holds something")
       }
-      space = done[try prompter.pickOne("Remove the done space", items: done.map(\.folder))]
+      space = done[try prompter.pickOne("Remove the done or empty space", items: done.map(\.folder))]
     } else {
       space = try currentSpace(arguments, settings: settings, prompter: prompter)
     }
@@ -737,7 +740,7 @@ public enum SpaceCLI {
         printError("Could not sync \(space.folder): \(error)")
       }
     }
-    for space in store.list() where SpaceStatus.of(space, settings: settings) == .done {
+    for space in store.list() where SpaceStatus.of(space, settings: settings).isClosable {
       print(space.path)
     }
     return failed.withLock { $0 } == 0 ? 0 : 1

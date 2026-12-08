@@ -11,6 +11,12 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   case prsClosed = "prs-closed"
   /// Not done and untouched for `spaces.staleDays`.
   case stale
+  /// Nothing in it: no repos, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, untouched for
+  /// `emptyGrace`. It can be closed like a done one.
+  case empty
+
+  /// Seconds a new empty space is left alone, e.g. while its first repo is added or a scratch agent starts.
+  public static let emptyGrace: TimeInterval = 3600
 
   /// The mark the pickers show, nil for an active space.
   public var mark: String? {
@@ -19,14 +25,29 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
     case .done: return "done"
     case .prsClosed: return "PRs closed, ticket open"
     case .stale: return "stale"
+    case .empty: return "empty"
     }
   }
 
-  /// Returns the status of `space`, stale when its `lastActivity` is older than `staleDays` before `now`. An undated
-  /// space (`catchall`, `dotfiles`) is always active; a review space is done when its PRs are, whatever its tickets.
-  public static func of(_ space: Space, lastActivity: Date?, staleDays: Int, now: Date = Date()) -> SpaceStatus {
+  /// Whether the space can be closed: `space rm --done` offers it and the daily upkeep suggests closing it.
+  public var isClosable: Bool {
+    return self == .done || self == .empty
+  }
+
+  /// Returns the status of `space`, stale when its `lastActivity` is older than `staleDays` before `now`, empty when
+  /// it holds nothing (see `holdsFiles`). An undated space (`catchall`, `dotfiles`) is always active; a review space
+  /// is done when its PRs are, whatever its tickets.
+  public static func of(
+    _ space: Space, lastActivity: Date?, staleDays: Int, holdsFiles: Bool = true, now: Date = Date()
+  ) -> SpaceStatus {
     guard space.kind != .undated else {
       return .active
+    }
+    let config = space.config
+    if !holdsFiles, config.repos.isEmpty, config.tasks.isEmpty, config.prs.isEmpty, config.contexts.isEmpty,
+      (lastActivity ?? .distantPast) < now.addingTimeInterval(-emptyGrace)
+    {
+      return .empty
     }
     let prs = space.config.prs
     let tasks = space.kind == .review ? [] : space.config.tasks
@@ -44,9 +65,23 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
     return .active
   }
 
-  /// Returns the status of `space` with its activity read from the disk, see `lastActivity(of:)`.
+  /// Returns the status of `space` with its activity and files read from the disk, see `lastActivity(of:)` and
+  /// `holdsFiles(_:)`.
   public static func of(_ space: Space, settings: SpacesSettings, now: Date = Date()) -> SpaceStatus {
-    return of(space, lastActivity: lastActivity(of: space), staleDays: settings.staleDays, now: now)
+    return of(
+      space, lastActivity: lastActivity(of: space), staleDays: settings.staleDays, holdsFiles: holdsFiles(space),
+      now: now)
+  }
+
+  /// Returns whether `space` holds something of its own: a visible entry besides the generated ones (`space.yaml`,
+  /// `AGENTS.md`, `CLAUDE.md`, `contexts/`, ...), e.g. a repo folder or a note, or a `NOTES.md` that is not blank.
+  public static func holdsFiles(_ space: Space) -> Bool {
+    let entries = (try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []
+    if entries.contains(where: { !$0.hasPrefix(".") && !SpaceSync.reserved.contains($0) }) {
+      return true
+    }
+    let notes = (try? String(contentsOfFile: space.path + "/" + SpaceAgentsFile.notesName, encoding: .utf8)) ?? ""
+    return !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
   /// Returns the last time `space` was worked on: its creation, the latest change of `NOTES.md`, its worktree folders
