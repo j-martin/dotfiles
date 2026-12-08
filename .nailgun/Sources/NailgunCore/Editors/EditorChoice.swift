@@ -1,14 +1,27 @@
 import Foundation
+import MinigunCore
 
-/// How to open a file in an editor: its command, with `{path}`, `{line}` and `{column}` placeholders, and the app to
-/// bring to the front after it.
+/// How to open a file in an editor: its command, with `{path}`, `{line}` and `{column}` placeholders, the app to
+/// bring to the front after it, and for a project based editor (GoLand, IntelliJ) the command opening, or focusing, a
+/// project folder, `{path}`, run first with the space holding the file, so the file opens in that space's window.
 public struct EditorCommand: Codable, Equatable, Sendable {
   public var app: String?
   public var command: [String]
+  public var project: [String]?
 
-  public init(app: String? = nil, command: [String]) {
+  /// Returns the command of an editor.
+  public init(app: String? = nil, command: [String], project: [String]? = nil) {
     self.app = app
     self.command = command
+    self.project = project
+  }
+
+  /// Returns the command of a JetBrains IDE whose launcher is `launcher`, opening its files at their line and column,
+  /// and the projects (folders) it opens before them.
+  public static func jetBrains(app: String, launcher: String) -> EditorCommand {
+    return EditorCommand(
+      app: app, command: [launcher, "--line", "{line}", "--column", "{column}", "{path}"],
+      project: [launcher, "{path}"])
   }
 }
 
@@ -18,9 +31,8 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
   /// Editors known without configuration.
   public static let builtInEditors: [String: EditorCommand] = [
     "emacs": EditorCommand(app: "Emacs", command: ["emacsclient", "--no-wait", "+{line}:{column}", "{path}"]),
-    "goland": EditorCommand(
-      app: "GoLand",
-      command: ["/Applications/GoLand.app/Contents/MacOS/goland", "--line", "{line}", "--column", "{column}", "{path}"]),
+    "goland": .jetBrains(app: "GoLand", launcher: "/Applications/GoLand.app/Contents/MacOS/goland"),
+    "intellij": .jetBrains(app: "IntelliJ IDEA", launcher: "/Applications/IntelliJ IDEA.app/Contents/MacOS/idea"),
     "sublime": EditorCommand(
       app: "Sublime Text",
       command: ["/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl", "{path}:{line}:{column}"]),
@@ -71,6 +83,17 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
 
 /// Builds the command opening a file in an editor.
 public enum EditorChoice {
+  /// Returns the project folder a project based editor opens before the file of `match`, and the path to open in it:
+  /// the space folder, and the file's path through it (e.g. `<space>/infra/x.go` for a file of a symlinked repo), so
+  /// the IDE opens it in the space's window. Nil without a space, or for one standing for another folder (`root:`),
+  /// which has no project (see `SpaceIDEProject`).
+  public static func project(of match: HerdrSpaceMatch?) -> (folder: String, path: String)? {
+    guard let match, match.space.root == match.space.path else {
+      return nil
+    }
+    return (match.space.path, match.path)
+  }
+
   /// Raised for an editor name without command.
   public struct UnknownEditor: Error, Equatable, CustomStringConvertible {
     public var name: String

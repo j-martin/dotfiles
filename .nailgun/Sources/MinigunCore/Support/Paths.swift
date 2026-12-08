@@ -16,6 +16,21 @@ public enum Paths {
     return (base as NSString).appendingPathComponent(expanded)
   }
 
+  /// Returns the current folder as the shell gives it, `$PWD` with its symlinks (e.g. a repo symlinked in a space),
+  /// when it is the current folder, else the resolved current folder, `current`.
+  public static func currentDirectory(
+    environment: [String: String] = ProcessInfo.processInfo.environment,
+    current: String = FileManager.default.currentDirectoryPath
+  ) -> String {
+    guard let logical = environment["PWD"], logical.hasPrefix("/"),
+      URL(fileURLWithPath: logical).resolvingSymlinksInPath().path
+        == URL(fileURLWithPath: current).resolvingSymlinksInPath().path
+    else {
+      return current
+    }
+    return logical
+  }
+
   /// Returns `path` with the home directory replaced by `~`.
   public static func abbreviate(_ path: String, home: String = NSHomeDirectory()) -> String {
     if path == home {

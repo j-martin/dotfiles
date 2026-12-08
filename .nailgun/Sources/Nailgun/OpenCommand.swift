@@ -1,4 +1,5 @@
 import AppKit
+import MinigunCore
 import NailgunCore
 
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
@@ -8,7 +9,9 @@ enum OpenCommand {
       Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
       of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin
       in a temporary file. When the editor command fails, e.g. emacsclient while Emacs is not running, its app is
-      started and the command retried until the app is ready.
+      started and the command retried until the app is ready. A project based editor (GoLand, IntelliJ) first opens
+      the project of the space holding the file (the one shown in Herdr when several do, else the first), then the
+      file through the space folder. Paths keep their symlinks, a relative one being taken from $PWD.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -50,10 +53,15 @@ enum OpenCommand {
   }
 
   private static func open(_ path: String, line: Int?, column: Int?, editor name: String?, config: EditorConfig) {
-    let absolute = URL(fileURLWithPath: Paths.expand(path)).standardizedFileURL.path
+    let absolute = URL(fileURLWithPath: Paths.resolve(path, base: Paths.currentDirectory())).standardizedFileURL.path
     do {
       let editor = try name.map(config.editor(named:)) ?? config.editor(for: absolute).command
-      let command = EditorChoice.arguments(editor.command, path: absolute, line: line, column: column)
+      var target = absolute
+      if let projectCommand = editor.project, let project = EditorChoice.project(of: spaceMatch(absolute)) {
+        try launch(EditorChoice.arguments(projectCommand, path: project.folder, line: nil, column: nil))
+        target = project.path
+      }
+      let command = EditorChoice.arguments(editor.command, path: target, line: line, column: column)
       guard let app = editor.app else {
         try launch(command)
         return
@@ -70,6 +78,12 @@ enum OpenCommand {
     } catch {
       fail("\(error)")
     }
+  }
+
+  /// Returns the space holding `path`, the one shown in Herdr when several do.
+  private static func spaceMatch(_ path: String) -> HerdrSpaceMatch? {
+    let layout = HerdrClient(log: { _, _ in }).layout()
+    return HerdrSpaceFinder.find(path, store: SpaceStore(root: SpacesSettings.load().root), layout: layout)
   }
 
   /// Launches or brings forward the app named `app`, like `open -a`, waiting for it to be.
