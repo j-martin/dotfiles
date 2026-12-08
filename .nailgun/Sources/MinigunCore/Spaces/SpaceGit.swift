@@ -52,9 +52,40 @@ public enum SpaceGit {
   /// whose name, or a folder of it, differs from `branch`'s only by case, e.g. `fix/PLT-1/a` for `fix/plt-1/b`; nil
   /// for none.
   public static func caseClash(_ branch: String, in repo: String) -> String? {
+    return caseClash(branch, among: localBranches(in: repo))
+  }
+
+  /// Returns the local branches of `repo`, e.g. `feat/PLT-1/fix`.
+  public static func localBranches(in repo: String) -> [String] {
     let output = (try? git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], in: repo)) ?? ""
-    let branches = output.split(separator: "\n").map(String.init)
-    return caseClash(branch, among: branches)
+    return output.split(separator: "\n").map(String.init)
+  }
+
+  /// Returns a name close to `branch` that git can create next to `branches`, `conflict` standing in its way: under a
+  /// branch it is a folder of, the part below it joined with `-` (`feat/login-x` for `feat/login/x` next to
+  /// `feat/login`), then `-2`, `-3`… until none conflicts.
+  public static func freeRefName(_ branch: String, conflict: String, among branches: [String]) -> String {
+    var base = branch
+    if branch.hasPrefix(conflict + "/") {
+      base = conflict + "-" + branch.dropFirst(conflict.count + 1).replacingOccurrences(of: "/", with: "-")
+    }
+    var candidate = base
+    var number = 2
+    while branches.contains(candidate) || refConflict(candidate, among: branches) != nil {
+      candidate = "\(base)-\(number)"
+      number += 1
+    }
+    return candidate
+  }
+
+  /// Returns the branch of `branches` that keeps git from creating `branch`: one it is a folder of, or that is a
+  /// folder of it, e.g. `feat/login/allow-x` for `feat/login` (git's `cannot lock ref`), else one clashing by case
+  /// (see `caseClash(_:among:)`); nil for none, `branch` itself included.
+  public static func refConflict(_ branch: String, among branches: [String]) -> String? {
+    let conflict = branches.first { existing in
+      existing.hasPrefix(branch + "/") || branch.hasPrefix(existing + "/")
+    }
+    return conflict ?? caseClash(branch, among: branches)
   }
 
   /// Returns the branch of `branches` a new `branch` would clash with on a case-insensitive disk, see

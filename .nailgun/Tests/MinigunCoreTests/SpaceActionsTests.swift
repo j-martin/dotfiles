@@ -107,6 +107,41 @@ struct Workspace {
     #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
+  @Test func offersAFreeNameWhenABranchUnderItExists() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1/fix-login/allow-x"])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let space = try workspace.actions(prompter).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login-2"])
+    #expect(prompter.asked.last?.contains("the branch fix/PLT-1/fix-login/allow-x exists") == true)
+  }
+
+  @Test func reusesTheBranchStandingInTheWay() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1"])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    let space = try workspace.actions(prompter).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1"])
+  }
+
+  @Test func skipsTheRepoWhenAsked() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1"])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[3]]
+    #expect(throws: SpaceStore.Failure.self) {
+      try workspace.actions(prompter).create(
+        typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    }
+  }
+
   @Test func asksTheBranchTypeOnce() throws {
     let workspace = try Workspace()
     let prompter = ScriptedPrompter()
