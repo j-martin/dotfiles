@@ -53,6 +53,15 @@ import Testing
     #expect(SpaceAgentsFile.render(space).contains("--label jm.space=\(space.path)"))
   }
 
+  @Test func tellsToAddAMissingRepoWithSpaceAdd() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    #expect(
+      SpaceAgentsFile.render(space).contains("`minigun space add --space \(space.folder) --repo <org/repo> --folders`"))
+    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repos: [])
+    #expect(SpaceAgentsFile.render(empty).contains("minigun space add --space \(empty.folder) --repo"))
+  }
+
   @Test func makesNotesTheOutputOfAScratchSpace() throws {
     let workspace = try Workspace()
     let scratch = try workspace.actions(ScriptedPrompter()).create(typed: "scratch ask", date: date, repos: [])
