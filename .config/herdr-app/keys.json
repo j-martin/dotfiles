@@ -69,7 +69,16 @@
     "alt-6": "jm-pane.6",
     "alt-7": "jm-pane.7",
     "alt-8": "jm-pane.8",
-    "alt-9": "jm-pane.9"
+    "alt-9": "jm-pane.9",
+    "cmd-shift-1": "jm-spaces.1",
+    "cmd-shift-2": "jm-spaces.2",
+    "cmd-shift-3": "jm-spaces.3",
+    "cmd-shift-4": "jm-spaces.4",
+    "cmd-shift-5": "jm-spaces.5",
+    "cmd-shift-6": "jm-spaces.6",
+    "cmd-shift-7": "jm-spaces.7",
+    "cmd-shift-8": "jm-spaces.8",
+    "cmd-shift-9": "jm-spaces.9"
   },
   "terminal": {
     "cmd-f": "terminal.search",

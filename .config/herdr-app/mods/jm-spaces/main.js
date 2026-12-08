@@ -4,8 +4,8 @@
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
 // see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
 // a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
-// tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its first pull request's number
-// follows its name.
+// tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its cmd+shift+N number (keys.json's
+// `jm-spaces.N` goes to the Nth repo as a click does), then its first pull request's number, follow its name.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -23,6 +23,7 @@ import {
   setShared,
   window,
   layout,
+  nextCommand,
 } from "herdr";
 import { panesIn, spaceRepos, tabName } from "./repos.js";
 
@@ -98,6 +99,12 @@ export default class Spaces extends View {
     this.refreshMachines(cx);
     cx.timer.every(15000, (cx) => this.refreshMachines(cx));
     cx.timer.every(250, (cx) => this.checkNew(cx));
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.openNthRepo(await nextCommand());
+        cx.notify();
+      }
+    });
   }
 
   checkNew(cx) {
@@ -559,13 +566,39 @@ export default class Spaces extends View {
     });
   }
 
+  // The panes of a space in a repo of it.
+  panesOf(w, home, repo) {
+    const tabs = new Set(w.tabs.map((tab) => tab.id));
+    const mine = panes().filter((p) => tabs.has(p.tab) && p.terminal);
+    return panesIn(repo, home.list, home.path, mine);
+  }
+
+  // Goes to a repo of a space: its first pane, else a new tab of the space in it (named repo/branch/#PR).
+  openRepo(w, repo, inside) {
+    const first = inside[0];
+    if (first) {
+      run("tab.select", { id: first.tab });
+      run("pane.focus", { pane: first.pane });
+    } else {
+      run("tab.new", { space: w.id, folder: repo.folder, name: tabName(repo) });
+    }
+  }
+
+  // keys.json's `jm-spaces.N` (cmd+shift+N): the Nth repo of the shown space's tree, as a click on it.
+  openNthRepo(command) {
+    const n = Number(command);
+    if (!Number.isInteger(n) || n < 1) return;
+    const w = spaces().find((s) => s.active);
+    const home = w?.folder ? this.homes[w.folder] : null;
+    const repo = home?.list?.[n - 1];
+    if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
+  }
+
   // Under the shown space, its repos as a tree: each with the count of the space's panes in it.
   repoRows({ w, home }, t) {
     if (!w.active || !home?.list?.length) return [];
-    const tabs = new Set(w.tabs.map((tab) => tab.id));
-    const mine = panes().filter((p) => tabs.has(p.tab) && p.terminal);
     return home.list.map((repo, n) => {
-      const inside = panesIn(repo, home.list, home.path, mine);
+      const inside = this.panesOf(w, home, repo);
       const last = n === home.list.length - 1;
       return h_flex()
         .id(`space-repo-${w.id}-${n}`)
@@ -579,15 +612,7 @@ export default class Spaces extends View {
         .text_size(12)
         .cursor_pointer()
         .hover((s) => s.bg(t.hover))
-        .on_click(() => {
-          const first = inside[0];
-          if (first) {
-            run("tab.select", { id: first.tab });
-            run("pane.focus", { pane: first.pane });
-          } else {
-            run("tab.new", { space: w.id, folder: repo.folder, name: tabName(repo) });
-          }
-        })
+        .on_click(() => this.openRepo(w, repo, inside))
         .on_mouse_down("right", () => this.repoMenu(w, repo, inside[0]))
         .child(
           div()
@@ -602,6 +627,15 @@ export default class Spaces extends View {
             .truncate()
             .text_color(inside.length ? t.foreground : t.muted)
             .child(repo.name),
+        )
+        .when(n < 9, (el) =>
+          el.child(
+            div()
+              .flex_none()
+              .text_size(11)
+              .text_color(t.dim)
+              .child(String(n + 1)),
+          ),
         )
         .when(repo.prs.length > 0, (el) =>
           el.child(div().flex_none().text_size(11).text_color(t.dim).child(`#${repo.prs[0].number}`)),
