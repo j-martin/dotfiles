@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 
 _MISE_UNLOCK_MARKER='# mise-unlocked: run _mise_lock to restore'
+# Packages `_mise_bootstrap_migrate` never offers, one `brew:<formula>` or `brew-cask:<cask>` per line.
+__MISE_BOOTSTRAP_IGNORED="${HOME}/.config/mise/bootstrap-ignored.txt"
+# Where `_mise_bootstrap_migrate` declares the packages it moves to mise.
+__MISE_BOOTSTRAP_CONFIG="${HOME}/.config/mise/conf.d/bootstrap.toml"
 
 # Real paths of the mise config files active in the current directory
 __mise_config_files() {
@@ -86,13 +90,64 @@ _mise_brew_casks() {
 }
 
 # Uninstall the bootstrap packages no config declares: formulae, then casks mise installed, with `--force` since mise
-# cannot prove self-updating casks unchanged. Each prune asks before removing. Extra args (e.g. --yes, --zap) are passed
+# cannot prove self-updating casks unchanged, then the casks whose app was deleted by hand (see
+# `__mise_bootstrap_purge_missing_casks`). Each step asks before removing. Extra args (e.g. --yes, --zap) are passed
 # to both prunes.
 _mise_bootstrap_prune() {
   _info 'Pruning brew formulae'
   mise bootstrap packages prune --manager brew "$@" || return
   _info 'Pruning brew casks'
-  mise bootstrap packages prune --manager brew-cask --force "$@"
+  mise bootstrap packages prune --manager brew-cask --force "$@" || return
+  _info 'Purging the casks whose app was deleted'
+  __mise_bootstrap_purge_missing_casks
+}
+
+# Prints the installed casks whose apps are all gone from `/Applications` and `~/Applications`, e.g. deleted by hand,
+# one per line.
+__mise_bootstrap_missing_casks() {
+  local token app
+  brew info --cask --json=v2 --installed 2> /dev/null | jq --raw-output '
+    .casks[] | .token as $token
+    | .artifacts[] | select(has("app")) | .app | flatten[]
+    | if type == "string" then . else .target // empty end
+    | [$token, split("/")[-1]] | @tsv' \
+    | while IFS=$'\t' read -r token app; do
+      if [[ -e "/Applications/${app}" || -e "${HOME}/Applications/${app}" ]]; then
+        printf '%s\t1\n' "${token}"
+      else
+        printf '%s\t0\n' "${token}"
+      fi
+    done \
+    | awk -F '\t' '{ found[$1] += $2 } END { for (token in found) if (found[token] == 0) print token }' | sort
+}
+
+# Uninstalls, after asking, the casks whose app was deleted by hand, leaving the ones mise declares, which
+# `mise bootstrap packages apply` would install again: those are listed to drop from the config or reinstall.
+__mise_bootstrap_purge_missing_casks() {
+  local declared missing=() kept=() token answer
+  declared="$(mise bootstrap packages status --json 2> /dev/null \
+    | jq --raw-output '.["brew-cask"].packages[]?.package | split("/")[-1]')"
+  while IFS= read -r token; do
+    if grep --quiet --line-regexp --fixed-strings "${token}" <<< "${declared}"; then
+      kept+=("${token}")
+    else
+      missing+=("${token}")
+    fi
+  done < <(__mise_bootstrap_missing_casks)
+  if [[ ${#kept[@]} -gt 0 ]]; then
+    _warn "Declared in mise but their app is gone (drop them from the config or reinstall them): ${kept[*]}"
+  fi
+  if [[ ${#missing[@]} -eq 0 ]]; then
+    _info 'No cask lost its app'
+    return 0
+  fi
+  printf '%s\n' "${missing[@]}"
+  printf 'Uninstall these %d casks whose app is gone? [y/N] ' "${#missing[@]}"
+  read -r answer
+  if [[ "${answer}" != [yY]* ]]; then
+    return 0
+  fi
+  brew uninstall --cask "${missing[@]}"
 }
 
 # Lists the installed Homebrew formulae (installed on request) and casks with who installed them: `mise` (declared in
@@ -116,6 +171,63 @@ _mise_bootstrap_origins() {
         elif $pruned | index($name) then "mise, undeclared" else "brew" end), "cask"]
       | @tsv'
   } | sort --field-separator=$'\t' --key=2,2 --key=3,3 --key=1,1 | column -t -s $'\t'
+}
+
+# Picks Homebrew packages not managed by mise (`brew` and `brew, declared` in `_mise_bootstrap_origins`), several at
+# once, and moves each to mise: declares it in `conf.d/bootstrap.toml`, and for a cask Homebrew installed, reinstalls it
+# with mise (`brew uninstall --cask`, then `mise bootstrap packages apply`), putting the Homebrew one back if mise
+# fails. ⌃X ignores the picked ones permanently instead (`~/.config/mise/bootstrap-ignored.txt`).
+_mise_bootstrap_migrate() {
+  local rows picked key line package
+  rows="$(_mise_bootstrap_origins | awk '{
+      origin = $2; for (i = 3; i < NF; i++) origin = origin " " $i
+      if (origin == "brew" || origin == "brew, declared") {
+        print ($NF == "cask" ? "brew-cask:" : "brew:") $1 "\t" (origin == "brew" ? "brew" : "declared")
+      }
+    }')" || return
+  if [[ -f "${__MISE_BOOTSTRAP_IGNORED}" ]]; then
+    rows="$(grep --invert-match --fixed-strings --file=<(grep --invert-match '^#' "${__MISE_BOOTSTRAP_IGNORED}" \
+      | sed '/^$/d; s/$/\t/') <<< "${rows}")"
+  fi
+  if [[ -z "${rows}" ]]; then
+    _info 'Every Homebrew package is managed by mise or ignored'
+    return 0
+  fi
+  picked="$(column -t -s $'\t' <<< "${rows}" | __fzf --multi --no-select-1 --expect=ctrl-x --query "$*" \
+    --header 'Move to mise: ⏎ migrate · ⌃X ignore permanently · ⇥ select several')" || return 1
+  key="$(head -n 1 <<< "${picked}")"
+  while IFS= read -r line; do
+    package="${line%% *}"
+    if [[ -z "${package}" ]]; then
+      continue
+    fi
+    if [[ "${key}" == 'ctrl-x' ]]; then
+      echo "${package}" >> "${__MISE_BOOTSTRAP_IGNORED}"
+      _info "Ignoring ${package} in ${__MISE_BOOTSTRAP_IGNORED}"
+    else
+      __mise_bootstrap_migrate_package "${package}" "${line}"
+    fi
+  done < <(tail -n +2 <<< "${picked}")
+}
+
+# Moves `$1` (`brew:<formula>` or `brew-cask:<cask>`) to mise, `$2` being its picker row (`declared` when it is).
+__mise_bootstrap_migrate_package() {
+  local package="$1" row="$2" cask
+  if [[ "${row}" != *declared* ]]; then
+    _info "Declaring ${package} in ${__MISE_BOOTSTRAP_CONFIG}"
+    mise bootstrap packages use --path "${__MISE_BOOTSTRAP_CONFIG}" "${package}" || return
+  fi
+  if [[ "${package}" != brew-cask:* ]]; then
+    return 0
+  fi
+  cask="${package#brew-cask:}"
+  _info "Reinstalling ${cask} with mise"
+  brew uninstall --cask "${cask}" || return
+  if ! mise bootstrap packages apply --yes "${package}"; then
+    _warn "mise could not install ${cask}: putting the Homebrew one back"
+    brew install --cask "${cask}"
+    return 1
+  fi
 }
 
 # Upgrade everything mise manages: tools, then bootstrap packages.
