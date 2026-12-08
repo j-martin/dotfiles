@@ -27,6 +27,33 @@ import Testing
     #expect(SpaceRename.proposal(for: space) == nil)
   }
 
+  private func titled(_ folder: String) -> Space {
+    var config = SpaceConfig()
+    config.tasks = [SpaceTask(key: "PLT-1", title: "Fix the login")]
+    return Space(path: "/spaces/20261205-" + folder, config: config)
+  }
+
+  @Test func proposesTheTicketTitleForASpaceNamedBeforeItsTicket() {
+    #expect(SpaceRename.proposal(for: titled("login-bug")) == "PLT-1-fix-the-login")
+  }
+
+  @Test func proposesNothingForASpaceNamedAfterItsTicketAndMore() {
+    #expect(SpaceRename.proposal(for: titled("PLT-1-my-take")) == nil)
+  }
+
+  @Test func proposesNothingForASpaceAlreadyNamedAfterItsTicketTitle() {
+    #expect(SpaceRename.proposal(for: titled("PLT-1-fix-the-login")) == nil)
+  }
+
+  @Test func suggestsTheTicketTitleForAnyNamedSpace() {
+    #expect(SpaceRename.suggestion(for: titled("PLT-1-my-take")) == "PLT-1-fix-the-login")
+  }
+
+  @Test func suggestsItsNameWithoutATicketTitle() {
+    let space = Space(path: "/spaces/20261205-my-thing", config: SpaceConfig())
+    #expect(SpaceRename.suggestion(for: space) == "my-thing")
+  }
+
   @Test func renamesTheFolderKeepingItsWorktreesTerminalsAndSessions() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/api")

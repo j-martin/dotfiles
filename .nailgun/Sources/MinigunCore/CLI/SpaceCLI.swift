@@ -97,7 +97,8 @@ public enum SpaceCLI {
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy), offering to rename a space named only after its
-                                                 ticket after the ticket's title, and renames its Herdr space after
+                                                 ticket, or after none, after the ticket's title (<ticket>-<title>),
+                                                 and renames its Herdr space after
                                                  it; prints its path; --all syncs every space, unattended (nailgun
                                                  does it every 30 minutes), renames their Herdr spaces, then prints
                                                  the ones to close: done (tasks done, PRs merged or closed), empty,
@@ -114,9 +115,11 @@ public enum SpaceCLI {
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
         rename [name] [--space <space>]          Rename the space's folder, keeping its date, and its name and Herdr
                                                  space, its worktrees, terminals and Claude sessions following; asks
-                                                 the name (its ticket's title offered) when not given; prints its
+                                                 the name (inferred from its ticket's title, <ticket>-<title>,
+                                                 offered) when not given; prints its
                                                  path (alias msn)
-        rename --all                             Rename every dated space after the name rename offers
+        rename --all                             Rename every dated space after the name sync offers, the others
+                                                 keeping their name (their space.yaml name and Herdr space following)
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
         rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
