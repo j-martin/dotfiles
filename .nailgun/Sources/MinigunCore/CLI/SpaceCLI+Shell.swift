@@ -3,29 +3,52 @@ import Foundation
 /// `space show`, `space close`, `space label`, `space holding`, `space ticket` and `space git`: what the shell
 /// wrappers (`msc`, `msr`, `msg`, `gnc`, `gw`, `git`...) need of a space and its Herdr space, so they only `cd`.
 extension SpaceCLI {
-  /// Runs `space show <space> [folder]`: selects the Herdr space of the space, else opens one named after it with a
-  /// shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is installed.
-  /// Prints the folder first, for the shell to `cd` to even when Herdr fails.
+  /// Runs `space show <space> [folder] [--focus]`: selects the Herdr space of the space, else opens one named after it
+  /// with a shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is
+  /// installed. A main checkout one of its repos links is taken through the link. With `--focus`, a shown Herdr space
+  /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. Prints the
+  /// folder first, for the shell to `cd` to even when Herdr fails.
   static func show(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
     guard let name = arguments.positionals.first else {
       throw SpaceStore.Failure(description: "space show needs a space")
     }
-    guard let space = SpaceStore(root: settings.root).find(name) else {
+    let store = SpaceStore(root: settings.root)
+    guard let space = store.find(name) else {
       throw SpaceStore.Failure(description: "No space \(name)")
     }
-    let folder = arguments.positionals.dropFirst().first.map(Paths.expand) ?? space.start
+    let folder =
+      arguments.positionals.dropFirst().first.map { inside(space, Paths.expand($0), store: store) }
+      ?? space.start
     print(folder)
     if HerdrSocket.isAvailable {
       let herdr = LiveHerdr()
       let window = try herdr.layout()
       if let shown = window.space(of: space, labeled: []) {
-        try herdr.select(shown.id)
+        if !arguments.flag("focus") {
+          try herdr.select(shown.id)
+        } else if let terminal = shown.terminal(in: folder, folders: try herdr.terminalFolders()) {
+          try herdr.focus(terminal: terminal)
+        } else {
+          try herdr.select(shown.id)
+          _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
+        }
       } else {
         printError("Opening the Herdr space \(space.displayName)")
         _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
       }
     }
     return 0
+  }
+
+  /// Returns `folder` through the space folder (see `SpaceStore.which`), e.g. a main checkout through the link of
+  /// the space to it, when that path exists; else `folder`.
+  private static func inside(_ space: Space, _ folder: String, store: SpaceStore) -> String {
+    guard let path = store.which(folder, homeRoot: false, among: [space]).first?.path,
+      FileManager.default.fileExists(atPath: path)
+    else {
+      return folder
+    }
+    return path
   }
 
   /// Runs `space close <space>`: closes the Herdr space of the space, when the Herdr app is installed. The space may

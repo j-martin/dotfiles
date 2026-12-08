@@ -411,8 +411,9 @@ __git_detach_worktree() {
 }
 
 # Checks out a branch, or when it is already checked out in another worktree, prompts to switch to that worktree (or
-# show its space in Herdr, unless the second argument is `false`), detach it (when clean, confirming when it is a main
-# checkout a space links) or remove it, and from its space, and check out the branch here.
+# show its space in Herdr, on a terminal in that worktree, unless the second argument is `false`), detach it (when
+# clean, confirming when it is a main checkout a space links) or remove it, and from its space, and check out the
+# branch here.
 _git_checkout_branch_or_worktree() {
   local branch="$1"
   local offer_space="${2:-true}"
@@ -434,7 +435,7 @@ _git_checkout_branch_or_worktree() {
   local space_name="${space#*$'\t'}"
   local space_entry=''
   if [[ "${offer_space}" == true && -n "${space_path}" ]] && _herdr_in_app; then
-    space_entry="Show the space '${space_name}' in Herdr"
+    space_entry="Show the space '${space_name}' in Herdr, in '${worktree}'"
   fi
   local switch_entry="Switch to worktree '${worktree}'"
   local detach_entry="Detach worktree '${worktree}' and checkout here"
@@ -453,7 +454,7 @@ _git_checkout_branch_or_worktree() {
   if [[ -z "${selected}" ]]; then
     return
   elif [[ "${selected}" == "${space_entry}" ]]; then
-    _space show "${space_path}" "${space_path}" > /dev/null
+    _space show "${space_path}" "${worktree}" --focus > /dev/null
   elif [[ "${selected}" == "${switch_entry}" ]]; then
     cd "${worktree}" || _error "Failed to switch to '${worktree}'"
   elif [[ "${selected}" == "${detach_entry}" ]]; then
