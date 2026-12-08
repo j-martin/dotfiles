@@ -3,6 +3,10 @@
 # Herdr's shown layout, kept per machine in its untracked shared.json; jm-pane's zoom styling needs jm-main.
 __HERDR_LAYOUT='jm-main'
 __HERDR_SHARED="$HOME/.config/herdr-app/shared.json"
+# Where each Herdr terminal's output is logged, escape sequences stripped, as `<space>/<terminal>.log`, and for how
+# many days a log is kept after its last write.
+__HERDR_LOGS="$HOME/.local/share/herdr/logs"
+__HERDR_LOGS_DAYS=14
 
 # Labels the Herdr terminal with the command about to run, for Herdr mods (`jm-goto`) to show, dropping the exit code
 # of the previous one, and with the time, `jm.active`, which jm-tidy's "Close idle shells" counts from.
@@ -24,6 +28,119 @@ if [[ -n "${ZSH_VERSION:-}" && -n "${HC_TERMINAL_ID:-}" ]] && command -v hc > /d
   zmodload zsh/datetime
   add-zsh-hook preexec __herdr_label_last_command
   add-zsh-hook precmd __herdr_label_exit_code
+fi
+
+# Strips a terminal's output read on stdin down to its text: escape sequences and control characters go, what
+# full-screen programs (vim, less) draw on the alternate screen is dropped, a line keeps what follows its last carriage
+# return (progress bars) and runs of blank lines become one.
+__herdr_log_strip() {
+  # shellcheck disable=SC2016
+  perl -ne '
+    BEGIN { $| = 1; $alt = 0; $blank = 0 }
+    $text = "";
+    for $part (split /(\e\[\?(?:1049|1047|47)[hl])/) {
+      if ($part =~ /^\e\[\?\d+([hl])$/) { $alt = $1 eq "h"; next }
+      $text .= $part unless $alt;
+    }
+    $_ = $text;
+    s/\e\][^\a\e]*(?:\a|\e\\)//g;
+    s/\e[P_^X].*?\e\\//g;
+    s/\e\[[0-?]*[ -\/]*[@-~]//g;
+    s/\e[ -\/]*[0-~]//g;
+    1 while s/[^\x08\n]\x08//;
+    s/\r+\n/\n/;
+    s/^.*\r//;
+    s/[\x00-\x09\x0b-\x1f\x7f]//g;
+    next if $_ eq "";
+    if (/^\s*$/) { next if $blank; $blank = 1 } else { $blank = 0 }
+    print;
+  '
+}
+
+# Prints the space of a Herdr terminal for its log's folder: the Herdr space of its `where` label (`<space> / <tab>`,
+# the tab possibly holding slashes), else the folder of its `jm.space` label (a space's path), else `none`.
+__herdr_log_space() {
+  hc get "$1" --json 2> /dev/null | jq --raw-output '
+    ((.labels.where // "") | split(" / ")[0] | select(. != ""))
+      // ((.labels["jm.space"] // "") | rtrimstr("/") | split("/")[-1] | select(. != ""))
+      // "none"
+    | gsub("/"; "-") | .[0:100]' 2> /dev/null || printf 'none\n'
+}
+
+# Logs a Herdr terminal's output to `__HERDR_LOGS` (labelling the terminal `jm.log` with the file) until it ends, with a
+# watch-only `hc attach` rather than a `script` between Herdr and the shell, which would hide its programs from Herdr.
+# The attach ends when herdr-core restarts, so it attaches again while the terminal lives; each attach first logs the
+# screen as it is. Also deletes the logs not written for `__HERDR_LOGS_DAYS` days.
+__herdr_log_run() {
+  local terminal="$1" lock="${__HERDR_LOGS}/.locks/$1" file fifo
+  # Herdr labels a new terminal's space just after its shell starts.
+  sleep 2
+  mkdir -p "${lock%/*}"
+  if ! mkdir "${lock}" 2> /dev/null; then
+    if kill -0 "$(cat "${lock}/pid" 2> /dev/null)" 2> /dev/null; then
+      return 0
+    fi
+    command rm -rf "${lock}"
+    mkdir "${lock}" 2> /dev/null || return 0
+  fi
+  # zsh's `$$` is the shell's in a subshell, so the subshell's own pid comes from a child's parent.
+  sh -c 'printf "%s\n" "${PPID}"' > "${lock}/pid"
+  find "${__HERDR_LOGS}" -type f -name '*.log' -mtime "+${__HERDR_LOGS_DAYS}" -delete 2> /dev/null
+  find "${__HERDR_LOGS}" -mindepth 1 -type d -empty -mmin +60 -not -path '*/.locks*' -delete 2> /dev/null
+  file="${__HERDR_LOGS}/$(__herdr_log_space "${terminal}")/${terminal}.log"
+  mkdir -p "${file%/*}"
+  hc label "${terminal}" "jm.log=${file}" > /dev/null 2>&1
+  # `hc attach` busy-loops once its stdin ends, so it reads a FIFO this function holds open for writing too.
+  fifo="$(mktemp -u)"
+  if ! mkfifo "${fifo}"; then
+    command rm -rf "${lock}"
+    return 1
+  fi
+  exec 3<> "${fifo}"
+  command rm -f "${fifo}"
+  while [[ "$(hc get "${terminal}" --json 2> /dev/null | jq --raw-output '.state')" == 'live' ]]; do
+    printf '\n=== %s attached to %s\n' "$(date '+%F %T')" "${terminal}" >> "${file}"
+    HC_TERMINAL_ID='' hc attach --observe "${terminal}" <&3 2> /dev/null | __herdr_log_strip >> "${file}"
+    sleep 5
+  done
+  exec 3<&-
+  command rm -rf "${lock}"
+}
+
+# Starts logging this Herdr terminal's output in the background, once per terminal: a nested shell inherits
+# `__HERDR_LOG_TERMINAL`, and `__herdr_log_run` skips a terminal whose logger runs.
+_herdr_log() {
+  if [[ -z "${HC_TERMINAL_ID:-}" || "${__HERDR_LOG_TERMINAL:-}" == "${HC_TERMINAL_ID}" ]]; then
+    return 0
+  fi
+  # The functions are sourced before `~/.config/shell/base` puts `~/.local/bin`, where Herdr installs `hc`, on PATH.
+  if ! PATH="$HOME/.local/bin:$PATH" command -v hc > /dev/null 2>&1 || ! command -v perl > /dev/null 2>&1; then
+    return 0
+  fi
+  export __HERDR_LOG_TERMINAL="${HC_TERMINAL_ID}"
+  (PATH="$HOME/.local/bin:$PATH" __herdr_log_run "${HC_TERMINAL_ID}" > /dev/null 2>&1 < /dev/null &)
+}
+
+# Opens the output log of a Herdr terminal, this one by default, in `less` at its end.
+_herdr_log_open() {
+  local terminal="${1:-${HC_TERMINAL_ID:-}}" file
+  if [[ -z "${terminal}" ]]; then
+    _error 'Not in a Herdr terminal, give one, e.g. t7'
+    return 1
+  fi
+  file="$(hc get "${terminal}" --json 2> /dev/null | jq --raw-output '.labels["jm.log"] // empty')"
+  if [[ -z "${file}" ]]; then
+    file="$(find "${__HERDR_LOGS}" -type f -name "${terminal}.log" 2> /dev/null | head -1)"
+  fi
+  if [[ ! -f "${file}" ]]; then
+    _error "No output log for ${terminal}"
+    return 1
+  fi
+  less -i +G "${file}"
+}
+
+if [[ $- == *i* ]]; then
+  _herdr_log
 fi
 
 # Clears the screen and the scrollback; Herdr's `cmd-k` sends `^L`.

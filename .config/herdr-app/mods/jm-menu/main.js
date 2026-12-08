@@ -1,4 +1,5 @@
-// Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, and, on a space standing for
+// Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, "Open output log" on a
+// terminal the shell logs (its `jm.log` label) in a new tab, and, on a space standing for
 // a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, msr), each run in a new tab of it.
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
@@ -68,6 +69,16 @@ function items(p, home) {
             ]
           : []),
         ...(term?.selection ? [["Open file", "jm-open-file", { terminal: term.address }]] : []),
+        // The shell logs a terminal's output to the file of its `jm.log` label (`_herdr_log`).
+        ...(term?.labels?.["jm.log"]
+          ? [
+              [
+                "Open output log",
+                "tab.new",
+                { name: `log ${term.name || term.address}`, argv: ["less", "-i", "+G", term.labels["jm.log"]] },
+              ],
+            ]
+          : []),
         ...(term
           ? [
               toProgram
