@@ -46,8 +46,8 @@ public struct FuzzyMatch: Equatable, Sendable {
 }
 
 /// A query in fzf's extended syntax: space-separated terms all matching, `|` between alternatives, `'exact`,
-/// `'boundary'`, `^prefix`, `suffix$`, `^equal$`, `!negated`, smart case and accents ignored, with typos tolerated in
-/// fuzzy terms when fzf finds no match.
+/// `'boundary'`, `^prefix`, `suffix$`, `^equal$`, `!negated`, case and accents ignored, with typos tolerated in fuzzy
+/// terms when fzf finds no match.
 public struct FuzzyQuery: Sendable {
   enum Kind: Sendable {
     case fuzzy, exact, exactBoundary, prefix, suffix, equal
@@ -57,14 +57,14 @@ public struct FuzzyQuery: Sendable {
     var kind: Kind
     var inverse: Bool
     var text: [Unicode.Scalar]
-    var caseSensitive: Bool
     var normalize: Bool
   }
 
   let sets: [[Term]]
   public let tolerance: TypoTolerance
 
-  /// Parses `text` like fzf's `parseTerms` with smart case and normalization.
+  /// Parses `text` like fzf's `parseTerms` with `--ignore-case` and normalization: unlike fzf's smart case, an
+  /// uppercase letter does not make a term case-sensitive.
   public init(_ text: String, typos tolerance: TypoTolerance = .standard) {
     self.tolerance = tolerance
     var trimmed = Substring(text.drop { $0 == " " })
@@ -77,13 +77,8 @@ public struct FuzzyQuery: Sendable {
     var switchSet = false
     var afterBar = false
     for token in tokens {
-      var text = token.replacingOccurrences(of: "\t", with: " ")
-      let lowered = text.lowercased()
-      let caseSensitive = text != lowered
-      let normalize = lowered.unicodeScalars.map(FzfAlgorithm.normalize) == Array(lowered.unicodeScalars)
-      if !caseSensitive {
-        text = lowered
-      }
+      var text = token.replacingOccurrences(of: "\t", with: " ").lowercased()
+      let normalize = text.unicodeScalars.map(FzfAlgorithm.normalize) == Array(text.unicodeScalars)
       if !set.isEmpty && !afterBar && text == "|" {
         switchSet = false
         afterBar = true
@@ -123,7 +118,7 @@ public struct FuzzyQuery: Sendable {
         scalars = scalars.map(FzfAlgorithm.normalize)
       }
       set.append(
-        Term(kind: kind, inverse: inverse, text: scalars, caseSensitive: caseSensitive, normalize: normalize))
+        Term(kind: kind, inverse: inverse, text: scalars, normalize: normalize))
       switchSet = true
     }
     if !set.isEmpty {
@@ -174,24 +169,23 @@ public struct FuzzyQuery: Sendable {
   }
 
   static func run(_ term: Term, on text: [Unicode.Scalar]) -> FzfAlgorithm.Result {
-    let caseSensitive = term.caseSensitive
     let normalize = term.normalize
     switch term.kind {
     case .fuzzy:
       return FzfAlgorithm.fuzzyMatchV2(
-        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+        caseSensitive: false, normalize: normalize, text: text, pattern: term.text)
     case .exact, .exactBoundary:
       return FzfAlgorithm.exactMatch(
-        caseSensitive: caseSensitive, normalize: normalize, boundary: term.kind == .exactBoundary, text: text,
+        caseSensitive: false, normalize: normalize, boundary: term.kind == .exactBoundary, text: text,
         pattern: term.text)
     case .prefix:
       return FzfAlgorithm.prefixMatch(
-        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+        caseSensitive: false, normalize: normalize, text: text, pattern: term.text)
     case .suffix:
       return FzfAlgorithm.suffixMatch(
-        caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+        caseSensitive: false, normalize: normalize, text: text, pattern: term.text)
     case .equal:
-      return FzfAlgorithm.equalMatch(caseSensitive: caseSensitive, normalize: normalize, text: text, pattern: term.text)
+      return FzfAlgorithm.equalMatch(caseSensitive: false, normalize: normalize, text: text, pattern: term.text)
     }
   }
 
@@ -212,7 +206,7 @@ public struct FuzzyQuery: Sendable {
       }
       for word in Typos.words(in: text) {
         let candidate = word.map {
-          let char = term.caseSensitive ? text[$0] : FzfAlgorithm.lower(text[$0])
+          let char = FzfAlgorithm.lower(text[$0])
           return term.normalize ? FzfAlgorithm.normalize(char) : char
         }
         guard let (distance, length) = Typos.prefixDistance(term.text, candidate, limit: allowed) else {

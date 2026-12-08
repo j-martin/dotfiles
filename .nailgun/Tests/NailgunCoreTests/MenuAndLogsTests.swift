@@ -45,6 +45,10 @@ import Testing
     #expect(LogFilter(query: "loaded SNIPPETS").matches(entry))
     #expect(!LogFilter(query: "loaded jira").matches(entry))
   }
+
+  @Test func matchesFuzzily() {
+    #expect(LogFilter(query: "snip ld1592").matches(entry))
+  }
 }
 
 @Suite struct LineSplitterTests {

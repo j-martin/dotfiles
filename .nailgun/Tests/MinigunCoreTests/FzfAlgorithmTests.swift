@@ -164,9 +164,11 @@ private func check(
   @Test func equalMatch() {
     let query = FuzzyQuery("^AbC$")
     let term = query.sets[0][0]
-    for (text, start, end) in [("ABC", -1, -1), ("AbC", 0, 3), ("AbC  ", 0, 3), (" AbC ", 1, 4), ("  AbC", 2, 5)] {
+    for (text, start, end) in [
+      ("ABC", 0, 3), ("abc", 0, 3), ("AbD", -1, -1), ("AbC", 0, 3), ("AbC  ", 0, 3), (" AbC ", 1, 4), ("  AbC", 2, 5),
+    ] {
       let result = A.equalMatch(
-        caseSensitive: term.caseSensitive, normalize: term.normalize, text: Array(text.unicodeScalars),
+        caseSensitive: false, normalize: term.normalize, text: Array(text.unicodeScalars),
         pattern: term.text)
       #expect((result.start, result.end) == (start, end), "\(text)")
     }
@@ -175,7 +177,7 @@ private func check(
   @Test func exactTermMatchesTheBoundaryOccurrence() {
     let term = FuzzyQuery("'abc").sets[0][0]
     let result = A.exactMatch(
-      caseSensitive: term.caseSensitive, normalize: term.normalize, boundary: false,
+      caseSensitive: false, normalize: term.normalize, boundary: false,
       text: Array("aabbcc abc".unicodeScalars), pattern: term.text)
     #expect((result.start, result.end) == (7, 10))
   }
@@ -197,9 +199,8 @@ private func check(
     #expect(FuzzyQuery("' ^ !' !^").isEmpty)
   }
 
-  @Test func isSmartCase() {
-    #expect(FuzzyQuery("abc").sets[0][0].caseSensitive == false)
-    #expect(FuzzyQuery("Abc").sets[0][0].caseSensitive == true)
+  @Test func lowercasesEveryTerm() {
+    #expect(String(String.UnicodeScalarView(FuzzyQuery("AbC").sets[0][0].text)) == "abc")
   }
 
   @Test func keepsEscapedSpaces() {
