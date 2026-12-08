@@ -294,6 +294,21 @@ Wrapping, skipping and every other ACTION go through ORIG unchanged."
 
      (with-eval-after-load 'markdown-mode
        (define-key markdown-mode-map (kbd "RET") #'jm/markdown-task-return))
+
+     (defun jm/markdown-mdlive ()
+       "Show the current file live in `mdlive', saving it first. `mdlive' runs detached, like `_agent_scratch' starts it."
+       (interactive)
+       (unless buffer-file-name
+         (user-error "The buffer has no file"))
+       (save-buffer)
+       (let ((mdlive (or (executable-find "mdlive") (expand-file-name "~/.local/bin/mdlive"))))
+         (unless (file-executable-p mdlive)
+           (user-error "mdlive is not installed"))
+         (call-process mdlive nil 0 nil buffer-file-name)
+         (message "Showing %s in mdlive" (file-name-nondirectory buffer-file-name))))
+
+     (dolist (mode '(markdown-mode gfm-mode))
+       (spacemacs/set-leader-keys-for-major-mode mode "cl" 'jm/markdown-mdlive))
    #+end_src
 
 ** Aggresive Indent
