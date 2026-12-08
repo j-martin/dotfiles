@@ -70,7 +70,7 @@ public struct LogFilter: Equatable, Sendable {
   public var level: LogLevel = .verbose
   /// Logger shown, nil for all of them.
   public var logger: String? = nil
-  /// Words that must all appear in the logger or message, ignoring case.
+  /// Query the logger and message must match with the shared fuzzy matcher.
   public var query: String = ""
 
   public init(level: LogLevel = .verbose, logger: String? = nil, query: String = "") {
@@ -87,8 +87,7 @@ public struct LogFilter: Equatable, Sendable {
     if let logger, entry.logger != logger {
       return false
     }
-    let text = (entry.logger + " " + entry.message).lowercased()
-    return query.lowercased().split(separator: " ").allSatisfy { text.contains($0) }
+    return FuzzyMatcher.matches(entry.logger + " " + entry.message, query: query)
   }
 }
 

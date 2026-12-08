@@ -29,6 +29,26 @@ import Testing
     #expect(ranked(["infra-tools", "tools-infra"], "infra$") == ["tools-infra"])
   }
 
+  @Test func ignoresTheCaseOfAnUppercaseQuery() {
+    #expect(ranked(["jira-ticket", "slack"], "JIRA") == ["jira-ticket"])
+  }
+
+  @Test func ignoresTheCaseOfAMixedCaseFuzzyQuery() {
+    #expect(ranked(["github pull request"], "GhPr") == ["github pull request"])
+  }
+
+  @Test func ignoresTheCaseOfExactPrefixAndSuffixTerms() {
+    #expect(ranked(["Infra-Tools"], "'TOOLS ^iNFRA tools$") == ["Infra-Tools"])
+  }
+
+  @Test func ignoresTheCaseOfATypoMatch() {
+    #expect(ranked(["reminders"], "REMIDNERS") == ["reminders"])
+  }
+
+  @Test func matchesIgnoreCase() {
+    #expect(FuzzyMatcher.matches("my clipboard entry", query: "Clip Entry"))
+  }
+
   @Test func toleratesASwappedLetter() {
     #expect(ranked(["Reminders", "Messages"], "remidners") == ["Reminders"])
   }

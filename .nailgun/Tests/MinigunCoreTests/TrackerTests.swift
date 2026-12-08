@@ -78,7 +78,7 @@ class FakeTracker: Tracker {
       TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done),
     ]
     let done = try SpaceTransitions(trackers: tracker.trackers, prompter: ScriptedPrompter(), report: { _ in })
-      .transition("AB-1", tracker: nil, filter: "progress")
+      .transition("AB-1", tracker: nil, filter: "PROGRESS")
     #expect(done?.id == "11")
   }
 

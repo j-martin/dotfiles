@@ -14,7 +14,7 @@ public struct SpaceTransitions {
     self.report = report
   }
 
-  /// Picks one of the transitions the task offers now, those matching `filter` (case ignored) when given, the only
+  /// Picks one of the transitions the task offers now, those matching `filter` (fuzzy, case ignored) when given, the only
   /// match picking itself, then applies it. Returns it, nil when none is offered.
   @discardableResult
   public func transition(_ key: String, tracker name: String?, filter: String?) throws -> TrackerTransition? {
@@ -22,7 +22,7 @@ public struct SpaceTransitions {
     report("Fetching the transitions of \(key)…")
     var offered = try tracker.transitions(key)
     if let filter, !filter.isEmpty {
-      offered = offered.filter { $0.label.lowercased().contains(filter.lowercased()) }
+      offered = offered.filter { FuzzyMatcher.matches($0.label, query: filter) }
     }
     guard !offered.isEmpty else {
       report("\(key) offers no transition" + (filter.map { " matching \($0)" } ?? ""))
