@@ -49,7 +49,9 @@ public enum SpaceCLI {
                                                  too, the emptied Herdr spaces closed, then a Herdr space opened for
                                                  each space without one, each named after its space; the unmanaged
                                                  ones left get a ⚠️, or close with their terminals with
-                                                 --close-unmanaged
+                                                 --close-unmanaged; last, the Herdr spaces are ordered by the
+                                                 spaces' latest activity, dated spaces first, then the undated ones
+                                                 (dotfiles, catchall), then the others
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in

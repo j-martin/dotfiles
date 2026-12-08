@@ -5,7 +5,8 @@ import Foundation
 /// spaces the moves emptied close; then each space without a Herdr space gets one, named after it, with a shell in its
 /// start folder, and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
 /// (standing for no space, or a second one for a space, see `SpacePlan.unmanaged`) close when empty, else are marked
-/// with `warning` before their name, or closed with their terminals with `closeUnmanaged`.
+/// with `warning` before their name, or closed with their terminals with `closeUnmanaged`. Last, the Herdr spaces are
+/// ordered latest activity first (see `order`).
 public struct SpaceArrange {
   /// What starts the name of a Herdr space still unmanaged.
   public static let warning = "⚠️ "
@@ -87,6 +88,70 @@ public struct SpaceArrange {
     }
   }
 
+  /// Returns the ids of this machine's Herdr spaces of `window` in the order `arrange` gives them: those of dated
+  /// spaces first, latest `activity` first (see `SpaceStatus.lastActivity(of:)`), then those of undated spaces (e.g.
+  /// `dotfiles`, `catchall`), then the others, e.g. unmanaged ones, as they are. Each Herdr space stands for a space
+  /// as in `HerdrWindow.space(of:labeled:)`, from the terminals' `jm.space` `labels`.
+  public static func order(
+    _ spaces: [Space], in window: HerdrWindow, labels: [String: String], activity: (Space) -> Date?
+  ) -> [String] {
+    var dated: [(id: String, at: Date, folder: String)] = []
+    var undated: [String] = []
+    for space in spaces {
+      let labeled = Set(labels.filter { $0.value == space.path }.keys)
+      guard let shown = window.space(of: space, labeled: labeled),
+        !dated.contains(where: { $0.id == shown.id }), !undated.contains(shown.id)
+      else {
+        continue
+      }
+      if SpaceName.date(of: space.folder) == nil {
+        undated.append(shown.id)
+      } else {
+        dated.append((shown.id, activity(space) ?? .distantPast, space.folder))
+      }
+    }
+    dated.sort { $0.at != $1.at ? $0.at > $1.at : $0.folder > $1.folder }
+    let placed = dated.map(\.id) + undated
+    let others = window.spaces.filter { $0.machine == nil && !placed.contains($0.id) }.map(\.id)
+    return placed + others
+  }
+
+  /// Returns the `space.move` calls, as (id, 1-based index), turning the order `current` into `target`, each made
+  /// after the ones before it.
+  public static func moves(from current: [String], to target: [String]) -> [(id: String, index: Int)] {
+    var order = current
+    var moves: [(id: String, index: Int)] = []
+    for (index, id) in target.enumerated() {
+      guard let from = order.firstIndex(of: id), from != index else {
+        continue
+      }
+      order.insert(order.remove(at: from), at: index)
+      moves.append((id, index + 1))
+    }
+    return moves
+  }
+
+  /// Orders this machine's Herdr spaces as `order` says, latest activity first, only telling with `dryRun`.
+  private func orderHerdrSpaces(dryRun: Bool, herdr: LiveHerdr) throws {
+    let spaces = store.list()
+    let window = try herdr.layout()
+    let target = Self.order(
+      spaces, in: window, labels: try herdr.facts(spaces: spaces.map(\.path)).labels,
+      activity: SpaceStatus.lastActivity(of:))
+    let moves = Self.moves(from: window.spaces.filter { $0.machine == nil }.map(\.id), to: target)
+    guard !moves.isEmpty else {
+      return
+    }
+    guard !dryRun else {
+      report("Would order the Herdr spaces, the latest activity first")
+      return
+    }
+    for move in moves {
+      try HerdrSocket.run("space.move", arguments: ["id": move.id, "index": move.index])
+    }
+    report("Ordered the Herdr spaces, the latest activity first")
+  }
+
   /// Arranges Herdr, see `SpaceArrange`, only telling what it would do with `dryRun`, unmanaged Herdr spaces closed
   /// with their terminals with `closeUnmanaged`.
   public func arrange(dryRun: Bool = false, closeUnmanaged: Bool = false) throws {
@@ -143,6 +208,7 @@ public struct SpaceArrange {
     }
     try Self.followNames(of: spaces, dryRun: dryRun, report: report)
     try tidyUnmanaged(dryRun: dryRun, closeUnmanaged: closeUnmanaged, herdr: herdr)
+    try orderHerdrSpaces(dryRun: dryRun, herdr: herdr)
     if !dryRun, let caller = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !caller.isEmpty {
       try? herdr.focus(terminal: caller)
     }

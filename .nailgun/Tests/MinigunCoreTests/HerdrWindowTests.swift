@@ -93,6 +93,31 @@ import Testing
     #expect(SpaceArrange.marked("⚠️ PLT-1-fix", unmanaged: false) == "PLT-1-fix")
   }
 
+  @Test func ordersTheHerdrSpacesLatestActivityFirst() {
+    let older = Space(path: "/spaces/20261201-old", config: SpaceConfig())
+    let dotfiles = Space(path: "/spaces/dotfiles", config: SpaceConfig())
+    let window = HerdrWindow(spaces: [
+      herdr("misc"), herdr("d", folder: dotfiles.path), herdr("o", folder: older.path), herdr("p", folder: space.path),
+      herdr("remote", folder: older.path, machine: "box"),
+    ])
+    let activity: [String: Date] = [
+      older.path: Date(timeIntervalSince1970: 200), space.path: Date(timeIntervalSince1970: 100),
+    ]
+    #expect(
+      SpaceArrange.order([dotfiles, space, older], in: window, labels: [:], activity: { activity[$0.path] })
+        == ["o", "p", "d", "misc"])
+  }
+
+  @Test func movesEachHerdrSpaceToItsPlace() {
+    let moves = SpaceArrange.moves(from: ["a", "b", "c", "d"], to: ["c", "a", "b", "d"])
+    #expect(moves.map(\.id) == ["c"])
+    #expect(moves.map(\.index) == [1])
+  }
+
+  @Test func movesNothingInOrder() {
+    #expect(SpaceArrange.moves(from: ["a", "b"], to: ["a", "b"]).isEmpty)
+  }
+
   @Test func renamesAHerdrSpaceAfterItsSpace() {
     let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1", "t1")])
     #expect(
