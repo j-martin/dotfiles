@@ -74,7 +74,8 @@ private struct ReviewRepo {
     #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.contains("Author: dev"))
-    #expect(space.config.type == .review)
+    #expect(space.config.type == .ephemeral)
+    #expect(space.config.subtype == .review)
   }
 
   @Test func syncRecordsTheTypeOfAReviewSpaceNamedSo() throws {
@@ -84,7 +85,19 @@ private struct ReviewRepo {
     let actions = workspace.actions(ScriptedPrompter())
     _ = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
       actions.store.load(path), store: actions.store)
-    #expect(actions.store.load(path).config.type == .review)
+    #expect(actions.store.load(path).config.type == .ephemeral)
+    #expect(actions.store.load(path).config.subtype == .review)
+  }
+
+  @Test func syncMigratesTheOldReviewType() throws {
+    let workspace = try Workspace()
+    let path = try workspace.temp.folder("spaces/20261205-a-review")
+    try "type: review\nprs: []\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
+    let actions = workspace.actions(ScriptedPrompter())
+    _ = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
+      actions.store.load(path), store: actions.store)
+    let text = try String(contentsOfFile: path + "/space.yaml", encoding: .utf8)
+    #expect(text.hasPrefix("type: ephemeral\nsubtype: review\nprs: []\n"))
   }
 
   @Test func findsTheReviewSpaceByItsFirstPR() throws {

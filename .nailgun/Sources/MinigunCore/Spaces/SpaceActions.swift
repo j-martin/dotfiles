@@ -49,18 +49,21 @@ public struct SpaceActions {
     self.tracking = tracking
   }
 
-  /// The `space.yaml` of a new space, its ticket as its first task.
-  public static func template(ticket: String?, type: SpaceType = .work) -> String {
+  /// The `space.yaml` of a new space, its ticket as its first task, `subtype` following `type` when given.
+  public static func template(ticket: String?, type: SpaceType = .work, subtype: SpaceSubtype? = nil) -> String {
     var text = """
       ---
       # Space settings, every key optional: see `minigun space help`.
       # name: Herdr space name, the folder name without its date by default
       # branch: "{type}/{ticket}/{title}"
-      # type: work (the default) or review
+      # type: work (the default) or ephemeral, with subtype: review or scratch
 
       type: \(type.rawValue)
 
       """
+    if let subtype {
+      text += "subtype: \(subtype.rawValue)\n"
+    }
     if let ticket {
       text += "tasks:\n  - \(ticket)\n"
     } else {
@@ -87,7 +90,9 @@ public struct SpaceActions {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
     }
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-    try Self.template(ticket: ticket).write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+    let ephemeral = Space(path: path).ephemeralType
+    try Self.template(ticket: ticket, type: ephemeral?.type ?? .work, subtype: ephemeral?.subtype).write(
+      toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     report("Created \(Paths.abbreviate(path))")
     return try add(to: store.load(path), repos: repos, type: type)
   }

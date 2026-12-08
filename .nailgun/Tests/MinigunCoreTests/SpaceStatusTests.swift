@@ -53,6 +53,33 @@ import Testing
     #expect(status(space()) == .active)
   }
 
+  @Test func anEphemeralSpaceIsStaleAfterEphemeralDays() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spaces-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    let scratch = folder + "/20261201-scratch-x"
+    let work = folder + "/20261201-PLT-1-x"
+    for path in [scratch, work] {
+      try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
+      try "x".write(toFile: path + "/NOTES.md", atomically: true, encoding: .utf8)
+    }
+    let later = Date().addingTimeInterval(5 * 86400)
+    let settings = SpacesSettings(root: folder, staleDays: 14, ephemeralDays: 3)
+    let spaces = [Space(path: work), Space(path: scratch)]
+    #expect(SpaceStatus.of(spaces[1], settings: settings, now: later) == .stale)
+    #expect(SpaceStatus.of(spaces[0], settings: settings, now: later) == .active)
+    #expect(SpaceStatus.closable(spaces, settings: settings, now: later).map(\.path) == [scratch])
+  }
+
+  @Test func closableListsTheEphemeralSpacesFirst() {
+    let done = [SpaceTask(key: "PLT-1", status: "Done")]
+    let work = space(tasks: done)
+    var review = space("20261201-review-api-7-x", prs: [SpacePullRequest(url: "u", state: "merged")])
+    review.config.type = .ephemeral
+    let settings = SpacesSettings(root: "/nowhere")
+    #expect(
+      SpaceStatus.closable([work, review], settings: settings, now: now).map(\.folder) == [review.folder, work.folder])
+  }
+
   @Test func isEmptyWithoutReposTasksPRsContextsOrFiles() {
     let empty = SpaceStatus.of(
       space(), lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)

@@ -140,19 +140,32 @@ public struct SpacePullRequest: Equatable, Sendable, Codable {
   }
 }
 
-/// The `type` of a space in its `space.yaml`: `work` (the default when missing) or `review`.
+/// The `type` of a space in its `space.yaml`: `work` (the default when missing) or `ephemeral` (with a `subtype`).
 public enum SpaceType: String, Equatable, Sendable, Codable, CaseIterable {
   /// A space to work in, e.g. on a ticket.
   case work
+  /// A short-lived space, its `subtype` telling which: done or stale sooner (`spaces.ephemeralDays`).
+  case ephemeral
+  /// The type of review spaces before `ephemeral`, still read; sync rewrites it as `ephemeral` with
+  /// `subtype: review`.
+  case review
+}
+
+/// The `subtype` of an ephemeral space in its `space.yaml`.
+public enum SpaceSubtype: String, Equatable, Sendable, Codable, CaseIterable {
   /// A space reviewing a PR, kept on its head by sync.
   case review
+  /// A scratch space (`space scratch`), e.g. an agent answering a prompt.
+  case scratch
 }
 
 /// The content of a `space.yaml`, every key optional.
 public struct SpaceConfig: Equatable, Sendable, Codable {
   public var name: String?
-  /// `work` or `review`, nil when missing (another value is read as missing).
+  /// `work` or `ephemeral` (`review` from before), nil when missing (another value is read as missing).
   public var type: SpaceType?
+  /// What an `ephemeral` space is, nil when missing or unknown.
+  public var subtype: SpaceSubtype?
   public var root: String?
   public var branch: String?
   public var groups: [String]
@@ -163,18 +176,19 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var prs: [SpacePullRequest]
 
   enum CodingKeys: String, CodingKey {
-    case name, type, root, branch, groups, tasks, contexts, repos, prs
+    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs
     case contextsIgnored = "contexts_ignored"
   }
 
   /// Returns a configuration.
   public init(
-    name: String? = nil, type: SpaceType? = nil, root: String? = nil, branch: String? = nil, groups: [String] = [],
-    tasks: [SpaceTask] = [], contexts: [SpaceContext] = [], contextsIgnored: [String] = [], repos: [SpaceRepo] = [],
-    prs: [SpacePullRequest] = []
+    name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
+    branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
+    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = []
   ) {
     self.name = name
     self.type = type
+    self.subtype = subtype
     self.root = root
     self.branch = branch
     self.groups = groups
@@ -192,6 +206,9 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.init(
       name: try container.decodeIfPresent(String.self, forKey: .name),
       type: (try? container.decodeIfPresent(String.self, forKey: .type)).flatMap { $0.flatMap(SpaceType.init) },
+      subtype: (try? container.decodeIfPresent(String.self, forKey: .subtype)).flatMap {
+        $0.flatMap(SpaceSubtype.init)
+      },
       root: homeRoot ? "~" : try container.decodeIfPresent(String.self, forKey: .root),
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
       groups: try container.decodeIfPresent([String].self, forKey: .groups) ?? [],

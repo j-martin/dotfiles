@@ -122,9 +122,14 @@ public struct SpaceSync {
       try syncContexts(of: current)
       let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
       var edited = text
-      if current.config.type == nil, current.kind == .review {
-        edited = SpaceYAML.replace(key: "type", with: .scalar(SpaceType.review.rawValue), in: edited)
-        current.config.type = .review
+      if let wanted = current.ephemeralType,
+        current.config.type != wanted.type || current.config.subtype != wanted.subtype
+      {
+        edited = SpaceYAML.replace(key: "type", with: .scalar(wanted.type.rawValue), in: edited)
+        edited = SpaceYAML.replace(
+          key: "subtype", with: .scalar(wanted.subtype.rawValue), in: edited, after: "type")
+        current.config.type = wanted.type
+        current.config.subtype = wanted.subtype
       }
       let repos = repos(of: current)
       if repos != current.config.repos {

@@ -19,7 +19,7 @@ public enum SpaceCLI {
                                                  path (alias msc); a ticket's URL is its key, its title fetched; a PR
                                                  URL names it after the PR's ticket and title, the PR checked out,
                                                  filled as a review space is (type: work); --review <url> makes a
-                                                 review space instead (type: review)
+                                                 review space instead (type: ephemeral)
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -60,8 +60,9 @@ public enum SpaceCLI {
         list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
                                                  machines hc reaches, as <machine>:<folder> (alias msl); marked done,
                                                  PRs closed (a ticket open), stale (untouched for
-                                                 spaces.staleDays) or empty (no repos, tasks, PRs, contexts nor
-                                                 files, NOTES.md blank), as the space pickers are
+                                                 spaces.staleDays, spaces.ephemeralDays for an ephemeral review or
+                                                 scratch space) or empty (no repos, tasks, PRs, contexts nor files,
+                                                 NOTES.md blank), as the space pickers are
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
@@ -70,8 +71,10 @@ public enum SpaceCLI {
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket after the ticket's title; prints its path; --all syncs every
                                                  space, unattended (nailgun does it every 30 minutes), then prints
-                                                 the done ones (tasks done, PRs merged or closed) and the empty ones
-                                                 to close
+                                                 the ones to close: done (tasks done, PRs merged or closed), empty,
+                                                 or ephemeral and stale, the ephemeral ones first; migrates type:
+                                                 review to type: ephemeral, subtype: review (scratch spaces get
+                                                 subtype: scratch)
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
                                                  archives older than spaces.archiveDays, and print the scratch
@@ -90,7 +93,7 @@ public enum SpaceCLI {
         rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
                                                  symlinks, offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
-                                                 msr); --done picks one of the done or empty spaces
+                                                 msr); --done picks one of the spaces to close (see sync --all)
         restore [space]                          Move an archived space back with its worktrees and symlinks,
                                                  printing its path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
@@ -687,12 +690,16 @@ public enum SpaceCLI {
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space: Space
     if arguments.flag("done") {
-      let done = SpaceStore(root: settings.root).list().filter { SpaceStatus.of($0, settings: settings).isClosable }
+      let done = SpaceStatus.closable(SpaceStore(root: settings.root).list(), settings: settings)
       guard !done.isEmpty else {
         throw SpaceStore.Failure(
-          description: "No done or empty space: every one has a task or a PR open, or holds something")
+          description: "No space to close: none is done, empty, or ephemeral and stale")
       }
-      space = done[try prompter.pickOne("Remove the done or empty space", items: done.map(\.folder))]
+      space =
+        done[
+          try prompter.pickOne(
+            "Remove the space to close",
+            items: done.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) })]
     } else {
       space = try currentSpace(arguments, settings: settings, prompter: prompter)
     }
@@ -740,7 +747,7 @@ public enum SpaceCLI {
         printError("Could not sync \(space.folder): \(error)")
       }
     }
-    for space in store.list() where SpaceStatus.of(space, settings: settings).isClosable {
+    for space in SpaceStatus.closable(store.list(), settings: settings) {
       print(space.path)
     }
     return failed.withLock { $0 } == 0 ? 0 : 1

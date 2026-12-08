@@ -28,13 +28,15 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var scratchIdleDays: Int
   /// The days without activity after which the space pickers mark a space not done as stale.
   public var staleDays: Int
+  /// `staleDays` for an ephemeral space (a review or scratch one), stale and offered to close sooner.
+  public var ephemeralDays: Int
 
   /// The context sources every space knows.
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
     case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources, ideProject
-    case archiveDays, scratchIdleDays, staleDays
+    case archiveDays, scratchIdleDays, staleDays, ephemeralDays
   }
 
   /// Returns the settings, defaults filling what is not set.
@@ -42,7 +44,8 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
     repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
-    ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7, staleDays: Int = 14
+    ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7, staleDays: Int = 14,
+    ephemeralDays: Int = 3
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -56,6 +59,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.archiveDays = archiveDays
     self.scratchIdleDays = scratchIdleDays
     self.staleDays = staleDays
+    self.ephemeralDays = ephemeralDays
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -73,7 +77,8 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true,
       archiveDays: try container.decodeIfPresent(Int.self, forKey: .archiveDays) ?? 30,
       scratchIdleDays: try container.decodeIfPresent(Int.self, forKey: .scratchIdleDays) ?? 7,
-      staleDays: try container.decodeIfPresent(Int.self, forKey: .staleDays) ?? 14)
+      staleDays: try container.decodeIfPresent(Int.self, forKey: .staleDays) ?? 14,
+      ephemeralDays: try container.decodeIfPresent(Int.self, forKey: .ephemeralDays) ?? 3)
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except

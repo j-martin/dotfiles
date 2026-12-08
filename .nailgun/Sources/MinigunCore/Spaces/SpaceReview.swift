@@ -1,8 +1,9 @@
 import Foundation
 
-/// Spaces of a GitHub PR: review spaces (`type: review`, `<date>-review-<repo>-<number>-<title>`), holding a worktree
-/// of its head, filled with its tickets, links, related PRs, the other PRs of its tickets and a summary in `NOTES.md`,
-/// and kept on the PR's head by sync; and work spaces (`type: work`) filled the same way, named after its ticket.
+/// Spaces of a GitHub PR: review spaces (`type: ephemeral`, `subtype: review`,
+/// `<date>-review-<repo>-<number>-<title>`), holding a worktree of its head, filled with its tickets, links, related
+/// PRs, the other PRs of its tickets and a summary in `NOTES.md`, and kept on the PR's head by sync; and work spaces
+/// (`type: work`) filled the same way, named after its ticket.
 public struct SpaceReview {
   public var actions: SpaceActions
   public var pullRequests: PullRequestSource
@@ -91,7 +92,7 @@ public struct SpaceReview {
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
     let config = SpaceYAML.replace(
       key: "name", with: .scalar(SpaceRename.suggestion(for: Space(path: path))),
-      in: SpaceActions.template(ticket: nil, type: .review))
+      in: SpaceActions.template(ticket: nil, type: .ephemeral, subtype: .review))
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     let worktree = path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: [])
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
