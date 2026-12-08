@@ -2,7 +2,7 @@
   "id": "root",
   "cloned_from": {
     "name": "main",
-    "version": "0.1.20"
+    "version": "0.1.21"
   },
   "type": "row",
   "options": {
@@ -363,7 +363,8 @@
                         "content": {
                           "mod": "jm-pane"
                         },
-                        "height": 36
+                        "program_background": true,
+                        "height": 32
                       }
                     }
                   }
@@ -381,13 +382,13 @@
                     {
                       "id": "panel-body",
                       "type": "stack",
-                      "active": "changes",
+                      "active": "files",
                       "children": [
                         {
                           "id": "files",
                           "type": "block",
                           "content": {
-                            "mod": "jm-files",
+                            "mod": "files",
                             "props": {
                               "bare": true
                             }
@@ -397,7 +398,7 @@
                           "id": "changes",
                           "type": "block",
                           "content": {
-                            "mod": "jm-changes",
+                            "mod": "changes",
                             "props": {
                               "bare": true
                             }
@@ -438,13 +439,6 @@
       ]
     }
   ],
-  "theme": {
-    "light": "paper",
-    "dark": "graphite"
-  },
-  "link_handlers": [
-    "jm-open-file"
-  ],
   "floating": [
     {
       "id": "auto-balance",
@@ -457,5 +451,8 @@
       "edge": "bottom",
       "align": "end"
     }
+  ],
+  "link_handlers": [
+    "jm-open-file"
   ]
 }

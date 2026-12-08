@@ -453,14 +453,6 @@ _home_sync_status() {
   (_home_sync_check > /dev/null 2>&1 &)
 }
 
-# Defines the git filters `~/.gitattributes` uses in the dotfiles repo, in its untracked config: `herdr-layout`
-# drops the zoom look jm-pane saves in the Herdr layout, so toggling zoom leaves it unchanged.
-_home_git_filters() {
-  _info 'Setting the dotfiles git filters.'
-  _home_git config filter.herdr-layout.clean "jq --from-file \"\$HOME/.config/herdr-app/layouts/jm-main.clean.jq\""
-  _home_git config filter.herdr-layout.smudge cat
-}
-
 # Points the include of ~/.gitconfig (untracked, copied from `~/.config/git/gitconfig.ref`) at `~/.config/git/base`,
 # moved there from `~/.gitconfig.base`.
 _home_gitconfig_include() {

@@ -84,49 +84,13 @@ function publishSummaries() {
   if (sorted(shared(SUMMARIES)) !== sorted(summaries)) setShared(SUMMARIES, summaries);
 }
 
-// While the shown tab is zoomed over hidden panes, the layout's pane frame turns red and thick.
-// The normal look is kept in shared.json so it survives a restart mid-zoom.
-const FRAME = "jm-pane.frame";
 // The text size of the whole header: the program, its summary and every pill.
 const TEXT_SIZE = 14;
-const ZOOM_WIDTH = 2;
+// While the shown tab is zoomed over hidden panes, its header is tinted with this alpha of the zoom color.
 const ZOOM_ALPHA = "80";
 
 function zoomColor(t) {
   return (t.ansi3 ?? "#e5c07b").slice(0, 7);
-}
-const NORMAL_LOOK = { border: { width: 1, color: "background" }, focus: { width: 1, color: "accent" } };
-let frameWanted = null;
-
-function isZoomLook(look) {
-  return look?.width === ZOOM_WIDTH && /^#[0-9a-f]{6}/i.test(look?.color ?? "") && look.color.endsWith(ZOOM_ALPHA);
-}
-
-function syncFrame() {
-  const tab = focused()?.tab;
-  const inTab = panes().filter((p) => p.tab === tab);
-  const zoomed = inTab.length > 1 && inTab.some((p) => p.zoomed);
-  const tree = JSON.parse(JSON.stringify(layout()));
-  const frame = paneFrame(tree);
-  if (!frame) return;
-  const showing = isZoomLook(frame.focus);
-  if (showing === zoomed) {
-    frameWanted = null;
-    return;
-  }
-  if (frameWanted === zoomed) return;
-  frameWanted = zoomed;
-  if (zoomed) {
-    setShared(FRAME, { border: frame.border, focus: frame.focus });
-    const look = { width: ZOOM_WIDTH, color: zoomColor(theme()) + ZOOM_ALPHA };
-    frame.border = { ...look };
-    frame.focus = { ...look };
-  } else {
-    const normal = shared(FRAME) ?? NORMAL_LOOK;
-    frame.border = normal.border ?? NORMAL_LOOK.border;
-    frame.focus = normal.focus ?? NORMAL_LOOK.focus;
-  }
-  run("layout.set", { layout: tree });
 }
 
 // keys.json binds "jm-pane.split-right" / "jm-pane.split-down"; the focused pane's header handles it.
@@ -713,7 +677,6 @@ export default class Pane extends View {
     const name = ((p.program?.agent || p.program?.shell) && p.program.name) || p.title || p.program?.name || "shell";
     const about = summary(p, name);
     publishSummaries();
-    syncFrame();
     recordFocusOf(p.pane);
     const pic = icon(p.program, 16, t.dim);
     const st = p.status;

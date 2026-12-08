@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Herdr's shown layout, kept per machine in its untracked shared.json; jm-pane's zoom styling needs jm-main.
+# Herdr's shown layout, kept per machine in its untracked shared.json; jm-main has the jm-* mods (spaces, tabs, pane header).
 __HERDR_LAYOUT='jm-main'
 __HERDR_SHARED="$HOME/.config/herdr-app/shared.json"
 # Where each Herdr terminal's output is logged, escape sequences stripped, as `<space>/<terminal>.log`, and for how

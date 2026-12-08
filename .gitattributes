@@ -24,6 +24,3 @@
 *.rs    diff=rust
 *.lisp  diff=lisp
 *.el    diff=lisp
-
-# Zoom toggles of the Herdr layout are noise, see ~/.config/herdr-app/layouts/jm-main.clean.jq.
-.config/herdr-app/layouts/jm-main.json filter=herdr-layout
