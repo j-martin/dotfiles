@@ -3,8 +3,13 @@ import Foundation
 /// `space arrange`: lays Herdr out after the spaces of `~/src/spaces`. Every terminal goes to its space (`space plan`:
 /// its `jm.space` label, else its folder, else catchall) with `space adopt`, a whole tab keeping its name; the Herdr
 /// spaces the moves emptied close; then each space without a Herdr space gets one, named after it, with a shell in its
-/// start folder.
+/// start folder. The Herdr spaces still unmanaged after it (standing for no space, or a second one for a space, see
+/// `SpacePlan.unmanaged`) close when empty, else are marked with `warning` before their name, or closed with their
+/// terminals with `closeUnmanaged`.
 public struct SpaceArrange {
+  /// What starts the name of a Herdr space still unmanaged.
+  public static let warning = "⚠️ "
+
   public var store: SpaceStore
   public var report: (String) -> Void
 
@@ -27,8 +32,15 @@ public struct SpaceArrange {
     return window.spaces.filter { sources.contains($0.id) && $0.tabs.allSatisfy(\.terminals.isEmpty) }.map(\.id)
   }
 
-  /// Arranges Herdr, see `SpaceArrange`, only telling what it would do with `dryRun`.
-  public func arrange(dryRun: Bool = false) throws {
+  /// Returns the name of a Herdr space named `name`, `unmanaged` or not: marked with `warning`, else without it.
+  public static func marked(_ name: String, unmanaged: Bool) -> String {
+    let bare = name.hasPrefix(warning) ? String(name.dropFirst(warning.count)) : name
+    return unmanaged ? warning + bare : bare
+  }
+
+  /// Arranges Herdr, see `SpaceArrange`, only telling what it would do with `dryRun`, unmanaged Herdr spaces closed
+  /// with their terminals with `closeUnmanaged`.
+  public func arrange(dryRun: Bool = false, closeUnmanaged: Bool = false) throws {
     let herdr = LiveHerdr()
     var spaces = store.list()
     let plan = SpacePlan.make(
@@ -54,7 +66,9 @@ public struct SpaceArrange {
         continue
       }
       let named = !move.from.tabName.allSatisfy(\.isNumber)
-      try SpaceAdopt().adopt(move.terminals, into: target, name: move.whole && named ? move.from.tabName : "")
+      try SpaceAdopt().adopt(
+        move.terminals, into: target, name: move.whole && named ? move.from.tabName : "",
+        herdrSpace: move.to.herdrSpace)
       sources.insert(move.from.space)
       report("Moved " + what)
     }
@@ -78,11 +92,48 @@ public struct SpaceArrange {
       _ = try herdr.open(space, folder: space.start, argv: [], tabName: nil, window: try herdr.layout())
       report("Opened the Herdr space \(space.displayName)")
     }
+    try tidyUnmanaged(dryRun: dryRun, closeUnmanaged: closeUnmanaged, herdr: herdr)
     if !dryRun, let caller = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !caller.isEmpty {
       try? herdr.focus(terminal: caller)
     }
     if plan.moves.isEmpty && missing.isEmpty {
       report("Every terminal is in its space, every space has its Herdr space")
+    }
+  }
+
+  /// Closes the unmanaged Herdr spaces left empty, all of them with `closeUnmanaged`, and marks the others with
+  /// `warning`, taking it off the managed ones.
+  private func tidyUnmanaged(dryRun: Bool, closeUnmanaged: Bool, herdr: LiveHerdr) throws {
+    let window = try herdr.layout()
+    let plan = SpacePlan.make(
+      layout: window, facts: try herdr.facts(spaces: store.list().map(\.path)), store: store)
+    let unmanaged = Set(plan.unmanaged)
+    let moving = Set(plan.moves.flatMap(\.terminals))
+    for space in window.spaces where space.machine == nil {
+      let bare = Self.marked(space.name, unmanaged: false)
+      guard unmanaged.contains(space.id) else {
+        if bare != space.name, !dryRun {
+          try HerdrSocket.run("space.rename", arguments: ["id": space.id, "name": bare])
+        }
+        continue
+      }
+      let count = space.tabs.flatMap(\.terminals).filter { !moving.contains($0.terminal) }.count
+      if count == 0 || closeUnmanaged {
+        let what = "the unmanaged Herdr space \(bare)" + (count == 0 ? ", empty" : ", with its \(count) terminal(s)")
+        if dryRun {
+          report("Would close " + what)
+        } else {
+          try HerdrSocket.run("space.close", arguments: ["id": space.id, "confirmed": true])
+          report("Closed " + what)
+        }
+        continue
+      }
+      report(
+        "\(Self.warning)\(bare) is no space's Herdr space: \(count) terminal(s) stay (--close-unmanaged closes it)")
+      let name = Self.marked(space.name, unmanaged: true)
+      if name != space.name, !dryRun {
+        try HerdrSocket.run("space.rename", arguments: ["id": space.id, "name": name])
+      }
     }
   }
 }

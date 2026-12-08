@@ -35,14 +35,21 @@ public struct SpaceAdopt {
 
   /// Moves `terminals` into the tab `tab`, else a new tab of the Herdr space of `space` (opened, named after it, when
   /// there is none) named `name` ("" giving it its number), shows the first one, and labels them with the space.
-  public func adopt(_ terminals: [String], into space: Space, tab: String? = nil, name: String? = nil) throws -> Result
-  {
+  /// `herdrSpace` names its Herdr space when known, e.g. from `space plan`.
+  public func adopt(
+    _ terminals: [String], into space: Space, tab: String? = nil, name: String? = nil, herdrSpace: String? = nil
+  ) throws -> Result {
     guard let first = terminals.first else {
       throw SpaceStore.Failure(description: "space adopt needs terminals")
     }
     let herdr = LiveHerdr()
     let labeled = Set(try HcSocket.terminals(labels: ["jm.space": space.path]).map(\.address))
-    let shown = tab == nil ? Self.target(in: try herdr.layout(), of: space, labeled: labeled, moving: terminals) : nil
+    let window = try herdr.layout()
+    let shown =
+      tab != nil
+      ? nil
+      : window.spaces.first { $0.id == herdrSpace && $0.machine == nil }
+        ?? Self.target(in: window, of: space, labeled: labeled, moving: terminals)
     for terminal in terminals {
       try HerdrSocket.run("terminal.park", arguments: ["terminal": terminal])
     }
