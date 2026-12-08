@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# `brew` shim, ahead of Homebrew on the PATH: `brew install` (formulae and casks) goes through mise instead, declaring
+# the packages in `~/.config/mise/conf.d/bootstrap.toml` and installing them (`mise bootstrap packages use`), so a
+# script or a habit installing with Homebrew keeps the mise config complete. Every other command, and every call from
+# mise itself, runs the real Homebrew. `MISE_BREW_SHIM_OFF=1` turns the shim off.
+
+MISE_BREW_SHIM_CONFIG="${HOME}/.config/mise/conf.d/bootstrap.toml"
+
+# Prints the real Homebrew: the first `brew` on the PATH that is not this shim.
+__brew_shim_real() {
+  local self dir
+  self="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/$(basename "${BASH_SOURCE[0]}")"
+  IFS=':' read -r -a dirs <<< "${PATH}"
+  for dir in "${dirs[@]}" /opt/homebrew/bin /usr/local/bin; do
+    if [[ -x "${dir}/brew" && "$(cd "${dir}" && pwd -P)/brew" != "${self}" ]]; then
+      echo "${dir}/brew"
+      return 0
+    fi
+  done
+  echo 'brew shim: Homebrew not found' >&2
+  return 1
+}
+
+# Whether mise is among the callers, which runs Homebrew itself to install the packages.
+__brew_shim_called_by_mise() {
+  local pid="${PPID}" command depth
+  for depth in 1 2 3 4 5; do
+    if [[ -z "${pid}" || "${pid}" -le 1 ]]; then
+      return 1
+    fi
+    command="$(ps -o comm= -p "${pid}" 2> /dev/null)"
+    if [[ "$(basename "${command}")" == mise* ]]; then
+      return 0
+    fi
+    pid="$(ps -o ppid= -p "${pid}" 2> /dev/null | tr -d ' ')"
+    : "${depth}"
+  done
+  return 1
+}
+
+# Prints `brew-cask` when `$2` is only a cask for the real Homebrew `$1`, else `brew`.
+__brew_shim_manager() {
+  local real="$1" package="$2" kind
+  kind="$(HOMEBREW_NO_AUTO_UPDATE=1 "${real}" info --json=v2 "${package}" 2> /dev/null \
+    | jq --raw-output 'if (.formulae | length) == 0 and (.casks | length) > 0 then "brew-cask" else "brew" end')"
+  echo "${kind:-brew}"
+}
+
+# Installs the packages of `brew install [--cask|--formula] [options] <package>...` with mise.
+__brew_shim_install() {
+  local real="$1" forced='' argument packages=() ignored=() options=()
+  shift
+  for argument in "$@"; do
+    case "${argument}" in
+      --cask | --casks) forced='brew-cask' ;;
+      --formula | --formulae) forced='brew' ;;
+      -n | --dry-run) options+=(--dry-run) ;;
+      -*) ignored+=("${argument}") ;;
+      *) packages+=("${argument}") ;;
+    esac
+  done
+  if [[ ${#packages[@]} -eq 0 ]]; then
+    exec "${real}" install "$@"
+  fi
+  if [[ ${#ignored[@]} -gt 0 ]]; then
+    echo "brew shim: ignoring ${ignored[*]} (installing with mise)" >&2
+  fi
+  local declared=() package
+  for package in "${packages[@]}"; do
+    declared+=("${forced:-$(__brew_shim_manager "${real}" "${package}")}:${package}")
+  done
+  echo "brew shim: installing ${declared[*]} with mise, declared in ${MISE_BREW_SHIM_CONFIG}" >&2
+  MISE_BREW_SHIM_OFF=1 exec mise bootstrap packages use "${options[@]}" --path "${MISE_BREW_SHIM_CONFIG}" "${declared[@]}"
+}
+
+__brew_shim() {
+  local real
+  real="$(__brew_shim_real)" || return
+  if [[ "$1" != 'install' || -n "${MISE_BREW_SHIM_OFF:-}" ]] || __brew_shim_called_by_mise; then
+    exec "${real}" "$@"
+  fi
+  shift
+  __brew_shim_install "${real}" "$@"
+}
+
+__brew_shim "$@"

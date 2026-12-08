@@ -11,9 +11,9 @@ alias mrm='_mise_which_delete'
 mub() { mise bootstrap packages use brew:"$1"; }
 mubc() { mise bootstrap packages use brew-cask:"$1"; }
 
-# Brew
-alias bdump="mise bootstrap packages import --global"
-alias bcleanup="_mise_bootstrap_prune"
-alias borigin="_mise_bootstrap_origins"
-alias bmig="_mise_bootstrap_migrate"
-alias bi="mise bootstrap packages use --global" # bi brew:<formula> or bi brew-cask:<cask>
+# Bootstrap packages (Homebrew formulae and casks through mise, `~/bin/brew` sending `brew install` there too)
+alias mbd="mise bootstrap packages import --global"
+alias mbc="_mise_bootstrap_prune"
+alias mbo="_mise_bootstrap_origins"
+alias mbm="_mise_bootstrap_migrate"
+alias mbu="mise bootstrap packages use --global" # mbu brew:<formula> or mbu brew-cask:<cask>

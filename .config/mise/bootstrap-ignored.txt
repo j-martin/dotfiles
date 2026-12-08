@@ -1,2 +1,2 @@
-# Packages `bmig` (`_mise_bootstrap_migrate`) never offers to move to mise, one `brew:<formula>` or
+# Packages `mbm` (`_mise_bootstrap_migrate`) never offers to move to mise, one `brew:<formula>` or
 # `brew-cask:<cask>` per line. ⌃X in its picker appends to it.

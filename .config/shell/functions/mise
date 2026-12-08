@@ -84,7 +84,7 @@ _mise_unlocked() {
 }
 
 # Installed `brew-cask:` packages declared in `[bootstrap.packages]`
-_mise_brew_casks() {
+__mise_bootstrap_casks() {
   mise bootstrap packages status --json 2> /dev/null \
     | jq --raw-output '.["brew-cask"].packages[]? | select(.state == "installed") | .package'
 }
@@ -152,8 +152,8 @@ __mise_bootstrap_purge_missing_casks() {
 
 # Lists the installed Homebrew formulae (installed on request) and casks with who installed them: `mise` (declared in
 # `[bootstrap.packages]` and installed by mise), `mise, undeclared` (a cask mise installed that no config declares any
-# more, which `bcleanup` removes), `brew, declared` (declared, but Homebrew installed it) or `brew` (installed with
-# `brew install` and declared nowhere, which `bcleanup` removes for formulae).
+# more, which `mbc` removes), `brew, declared` (declared, but Homebrew installed it) or `brew` (installed with
+# `brew install` and declared nowhere, which `mbc` removes for formulae).
 _mise_bootstrap_origins() {
   local packages pruned
   packages="$(mise bootstrap packages status --json 2> /dev/null)" || return
@@ -263,7 +263,7 @@ __mise_bootstrap_migrate_package() {
   __mise_bootstrap_brew_uninstall "${package}"
   if ! mise bootstrap packages apply --yes "${package}"; then
     _warn "mise could not install ${cask}: putting the Homebrew one back"
-    brew install --cask "${cask}"
+    MISE_BREW_SHIM_OFF=1 brew install --cask "${cask}"
     return 1
   fi
 }
@@ -285,7 +285,7 @@ _mise_upgrade() {
 
   while IFS= read -r cask; do
     casks+=("$cask")
-  done < <(_mise_brew_casks)
+  done < <(__mise_bootstrap_casks)
   [[ ${#casks[@]} -eq 0 ]] && return
 
   while IFS= read -r cask; do
