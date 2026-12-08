@@ -49,6 +49,9 @@ public enum SpaceCommands {
   /// Every command, in the Spaces menu's order.
   public static let all: [SpaceCommand] = [
     SpaceCommand(id: "create", title: "Create Space…", kind: .cli(["create"]), needsSpace: false),
+    SpaceCommand(
+      id: "create-from-checkout", title: "Create a Space from a Checkout…", kind: .cli(["create", "--from-checkout"]),
+      needsSpace: false),
     SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
     SpaceCommand(
       id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
