@@ -2,7 +2,7 @@ import Foundation
 
 /// `space rename`: renames a space's folder, keeping its date, with its worktrees repaired, its Claude Code sessions
 /// re-keyed, its `space.yaml` `name` and Herdr space renamed and its terminals labeled with and moved to the new
-/// folder; offered by sync for a space named only after its ticket once the ticket's title is known.
+/// folder; offered by sync, after its ticket's title, for a space named only after its ticket or after none.
 public struct SpaceRename {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -18,16 +18,29 @@ public struct SpaceRename {
     self.claudeProjects = claudeProjects
   }
 
-  /// Returns the name of a task space named only after its ticket, e.g. `PLT-1234`, from the ticket's title, e.g.
-  /// `PLT-1234-fix-the-login`; nil for another space or without a title.
-  public static func proposal(for space: Space) -> String? {
-    guard space.kind == .task, let ticket = space.ticket, SpaceName.undated(space.folder) == ticket,
-      let title = space.config.tasks.first(where: { $0.key == ticket })?.title
+  /// Returns the name of a task space inferred from its ticket and the ticket's title, e.g. `PLT-1234-fix-the-login`;
+  /// nil for another space, or without a ticket or its title.
+  public static func inferred(for space: Space) -> String? {
+    guard space.kind == .task, let ticket = space.ticket,
+      let title = space.config.tasks.first(where: { $0.key == ticket })?.title,
+      !title.trimmingCharacters(in: .whitespaces).isEmpty
     else {
       return nil
     }
-    let name = SpaceName.name(typed: ticket, title: title)
-    return name == ticket ? nil : name
+    return SpaceName.name(typed: ticket, title: title)
+  }
+
+  /// Returns the name sync offers for a task space named only after its ticket, e.g. `PLT-1234`, or after no ticket,
+  /// e.g. `fix-login` made before its ticket was added: `inferred(for:)`, e.g. `PLT-1234-fix-the-login`; nil for a
+  /// space named after its ticket and more, kept as named, or without a title.
+  public static func proposal(for space: Space) -> String? {
+    let current = SpaceName.undated(space.folder)
+    guard let name = inferred(for: space), name != current,
+      current == space.ticket || SpaceName.ticket(in: current) == nil
+    else {
+      return nil
+    }
+    return name
   }
 
   /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`), keeping its date; its folder's name typed
@@ -81,20 +94,27 @@ public struct SpaceRename {
     return renamed
   }
 
-  /// Returns the name offered for `space`: `proposal(for:)`, else its folder's name without its date.
+  /// Returns the name `space rename` offers for `space`: `inferred(for:)` from its ticket's title, else its folder's
+  /// name without its date.
   public static func suggestion(for space: Space) -> String {
+    return inferred(for: space) ?? SpaceName.undated(space.folder)
+  }
+
+  /// Returns the name `renameAll` gives `space`: `proposal(for:)`, else its folder's name without its date, so a space
+  /// named after its ticket and more keeps its name.
+  static func renameAllName(for space: Space) -> String {
     return proposal(for: space) ?? SpaceName.undated(space.folder)
   }
 
-  /// Renames every dated space after its suggestion, so its `name` and Herdr space follow its folder, reporting those
-  /// that fail. Returns whether all were renamed.
+  /// Renames every dated space after `renameAllName(for:)`, so its `name` and Herdr space follow its folder, reporting
+  /// those that fail. Returns whether all were renamed.
   public func renameAll() -> Bool {
     let spaces = actions.store.list().filter { SpaceName.date(of: $0.folder) != nil }
     let renaming = Concurrent.Shared(self)
     let renamed =
       (try? Concurrent.map(spaces, workers: Self.workers) { space -> Bool in
         do {
-          return try renaming.value.rename(space, to: Self.suggestion(for: space)) != nil
+          return try renaming.value.rename(space, to: Self.renameAllName(for: space)) != nil
         } catch {
           renaming.value.actions.report("Could not rename \(space.folder): \(error)")
           return false
