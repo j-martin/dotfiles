@@ -229,7 +229,7 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Tells how `command` went, then shows the space it made or moved to in Herdr, or closes the one it removed.
+  /// Tells how `command` went, then shows the space it made or moved to in Herdr.
   private func finish(_ command: SpaceCommand, space: Space?, result: SpaceCommandResult) {
     let last = result.reports.last { !$0.hasSuffix("…") } ?? ""
     guard result.status == 0 else {
@@ -253,14 +253,10 @@ final class SpacesModule: Module {
         Alert.show(last.isEmpty ? "Space sync: done" : last)
       }
     case "rm":
-      if let space {
-        closeInHerdr(space)
-      }
       Alert.show("Archived \(space?.displayName ?? "the space")")
     case "rm-done":
       if let archived = result.path {
         let removed = Space(path: Self.store().root + "/" + URL(fileURLWithPath: archived).lastPathComponent)
-        closeInHerdr(removed)
         Alert.show("Archived \(removed.displayName)")
       }
     default:
@@ -558,16 +554,6 @@ final class SpacesModule: Module {
       DispatchQueue.main.async { [self] in
         Alert.show("Renamed \(space.displayName) to \(renamed.displayName)")
         showInHerdr(path)
-      }
-    }
-  }
-
-  private func closeInHerdr(_ space: Space) {
-    let progress = SpaceProgress("Closing the Herdr space of \(space.displayName)…")
-    queue.async { [self] in
-      defer { DispatchQueue.main.async { progress.close() } }
-      if let id = HerdrSpaceFinder.herdrSpace(of: space, in: herdr.layout())?.id {
-        herdr.doCommand("space.close", arguments: ["id": id, "confirmed": true])
       }
     }
   }

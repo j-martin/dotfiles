@@ -65,6 +65,8 @@ public protocol SpaceTerminals {
   func herdrSpace(of space: Space) -> String?
   /// Renames the Herdr space `id` to `name`.
   func renameHerdrSpace(_ id: String, to name: String) throws
+  /// Closes the Herdr space `id` with its tabs and terminals, without asking.
+  func closeHerdrSpace(_ id: String) throws
 }
 
 extension SpaceTerminals {
@@ -153,6 +155,10 @@ public struct HerdrTerminals: SpaceTerminals {
   public func renameHerdrSpace(_ id: String, to name: String) throws {
     try HerdrSocket.run("space.rename", arguments: ["id": id, "name": name])
   }
+
+  public func closeHerdrSpace(_ id: String) throws {
+    try HerdrSocket.run("space.close", arguments: ["id": id, "confirmed": true])
+  }
 }
 
 /// `space rm` and `space restore`: archiving a space to `<root>/.archive/` once its terminals, worktrees and
@@ -168,11 +174,12 @@ public struct SpaceRemoval {
   }
 
   /// Removes `space`: its terminals (asking first while an agent is busy), its worktrees (asking about dirty ones)
-  /// and symlinks, then offers Done for its tickets and archives its folder. Returns the archived folder, nil when
-  /// aborted.
+  /// and symlinks, then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs.
+  /// Returns the archived folder, nil when aborted.
   @discardableResult
   public func remove(_ space: Space) throws -> String? {
     let prompter = actions.prompter
+    let herdr = terminals.herdrSpace(of: space)
     let running = try terminals.terminals(of: space)
     if !running.isEmpty {
       let busy = running.filter(\.isBusy)
@@ -237,6 +244,14 @@ public struct SpaceRemoval {
     try ISO8601DateFormatter().string(from: Date()).write(
       toFile: target + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
     actions.report("Archived \(space.folder) to \(Paths.abbreviate(target))")
+    if let herdr {
+      do {
+        try terminals.closeHerdrSpace(herdr)
+        actions.report("Closed its Herdr space")
+      } catch {
+        actions.report("Could not close its Herdr space: \(error)")
+      }
+    }
     return target
   }
 

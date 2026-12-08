@@ -13,6 +13,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
   var restarted: [String: String] = [:]
   var herdr: String?
   var herdrNames: [String: String] = [:]
+  var closedHerdr: [String] = []
 
   func herdrSpace(of space: Space) -> String? {
     return herdr
@@ -20,6 +21,10 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   func renameHerdrSpace(_ id: String, to name: String) throws {
     lock.withLock { herdrNames[id] = name }
+  }
+
+  func closeHerdrSpace(_ id: String) throws {
+    lock.withLock { closedHerdr.append(id) }
   }
 
   func label(_ terminal: SpaceTerminal, space: Space) throws {
@@ -70,6 +75,15 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(SpaceGit.hasBranch("feat/PLT-1/fix", in: api))
     #expect(try SpaceGit.git(["worktree", "list"], in: api).split(separator: "\n").count == 1)
     #expect(FileManager.default.fileExists(atPath: workspace.temp.path + "/src/github.com/org/docs"))
+  }
+
+  @Test func closesItsHerdrSpace() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let terminals = FakeTerminals()
+    terminals.herdr = "s3"
+    try SpaceRemoval(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).remove(space)
+    #expect(terminals.closedHerdr == ["s3"])
   }
 
   @Test func keepsTheSpaceWhenABusyAgentIsKept() throws {
