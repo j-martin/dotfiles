@@ -1,4 +1,5 @@
 import AppKit
+import NailgunCore
 
 /// Music, scripted with Apple Events on a serial background queue so the main thread never waits on them.
 /// Nothing is sent to an app that is not running, so it is never launched.
@@ -52,6 +53,24 @@ struct PlayerApp {
   /// Plays, even when the app is not running.
   func play() {
     Self.queue.async { sendBlocking("play") }
+  }
+
+  /// Favorites the current track and calls `completion` on the main thread with the alert to show, nil when there is
+  /// no current track. Never launches the app.
+  func favoriteCurrentTrack(completion: @escaping (String?) -> Void) {
+    guard isRunning else {
+      completion(nil)
+      return
+    }
+    Self.queue.async {
+      var message: String?
+      do {
+        message = (try AppleScript.run(MusicFavorite.script(app: name)) as? [Any?]).flatMap(MusicFavorite.message)
+      } catch {
+        Output.log("\(name) favorite failed: \(error)", level: "warning", logger: "audio")
+      }
+      DispatchQueue.main.async { completion(message) }
+    }
   }
 
   /// Calls `completion` on the main thread with the artist, album and name of the current track, nil when none.
