@@ -4,11 +4,14 @@ import Foundation
 public struct RepoRequest: Equatable, Sendable {
   public var repo: LocalRepo
   public var kind: SpaceRepoKind
+  /// The existing branch a worktree checks out, instead of a new one named from the branch template.
+  public var branch: String?
 
   /// Returns a request.
-  public init(repo: LocalRepo, kind: SpaceRepoKind = .worktree) {
+  public init(repo: LocalRepo, kind: SpaceRepoKind = .worktree, branch: String? = nil) {
     self.repo = repo
     self.kind = kind
+    self.branch = branch
   }
 }
 
@@ -148,7 +151,8 @@ public struct SpaceActions {
     for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
       report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
     }
-    let choices = try pickChildren(of: try branchChoices(for: worktrees, in: space, givenType: type), in: space)
+    let named = worktrees.filter { $0.branch == nil }
+    let choices = try pickChildren(of: try branchChoices(for: named, in: space, givenType: type), in: space)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
     let names = Set(
       space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") }
@@ -173,6 +177,14 @@ public struct SpaceActions {
           failures.append("\(request.repo.name): \(error)")
         }
       case .worktree:
+        if let branch = request.branch {
+          let folder = WorktreeName.folder(
+            repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+          taken.insert(folder)
+          branches[request.repo.path, default: []].insert(branch)
+          planned.append((request.repo.path, folder, branch))
+          continue
+        }
         let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
         let wanted = SpaceGit.freeBranch(
           branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
@@ -193,7 +205,7 @@ public struct SpaceActions {
     failures += addWorktrees(planned, in: space)
     report("Updating \(space.folder)…")
     let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
-    let branchTickets = worktrees.compactMap { choices[$0.repo.name]?.ticket }
+    let branchTickets = named.compactMap { choices[$0.repo.name]?.ticket }
     startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
     guard failures.isEmpty else {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))

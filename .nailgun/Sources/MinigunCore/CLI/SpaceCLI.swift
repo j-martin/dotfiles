@@ -12,14 +12,19 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket|url> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
-               [--type <type>] [--no-repos] [--pick-child]
+               [--type <type>] [--no-repos] [--pick-child] [--from <folder>] [--from-checkout]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
                                                  path (alias msc); a ticket's URL is its key, its title fetched; a PR
                                                  URL names it after the PR's ticket and title, the PR checked out,
                                                  filled as a review space is (type: work); --review <url> makes a
-                                                 review space instead (type: ephemeral)
+                                                 review space instead (type: ephemeral); in a checkout on a branch
+                                                 other than its default one, asks to create it from that repo and
+                                                 branch (--from <folder> without asking, --from-checkout picks a
+                                                 clone): the branch moves to the space's worktree and the checkout
+                                                 is detached, its uncommitted changes moved along (or the repo
+                                                 linked instead)
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -166,7 +171,9 @@ public enum SpaceCLI {
       }
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
-        valued: ["repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root"])
+        valued: [
+          "repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
+        ])
       switch command {
       case "create":
         if let url = parsed.value("review") {
@@ -349,11 +356,20 @@ public enum SpaceCLI {
 
   private static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     var typed = arguments.positionals.joined(separator: " ")
-    if typed.isEmpty {
+    let checkout = try checkoutToCreateFrom(arguments, typed: typed, settings: settings, prompter: prompter)
+    if typed.isEmpty, let checkout {
+      typed = try prompter.text(
+        "Space name or ticket", initial: SpaceFromCheckout.suggestedName(branch: checkout.branch))
+    } else if typed.isEmpty {
       typed = try prompter.text("Space name, ticket or PR URL", initial: "")
     }
     typed = SpaceName.typed(typed)
     let actions = trackedActions(settings: settings, prompter: prompter)
+    if let checkout {
+      let space = try actions.create(typed: typed, from: checkout, type: arguments.value("type"))
+      print(space.path)
+      return 0
+    }
     if SpaceReview.reference(typed) != nil {
       return try createFromPullRequest(typed, arguments, actions: actions, settings: settings, prompter: prompter)
     }
@@ -365,6 +381,41 @@ public enum SpaceCLI {
     try actions.record(groups: selection.groups, in: space)
     print(space.path)
     return 0
+  }
+
+  /// Returns the checkout `create` takes the repo and branch of: `--from`'s, the one picked among the clones on a
+  /// branch with `--from-checkout`, else the current folder's when it is on a branch other than its default one and
+  /// the answer to using it is yes; none with repos given or a PR URL typed, or in the spaces folder.
+  private static func checkoutToCreateFrom(
+    _ arguments: Arguments, typed: String, settings: SpacesSettings, prompter: Prompter
+  ) throws -> SpaceCheckout? {
+    let clones = LocalRepos.list(checkouts: settings.checkouts)
+    if let from = arguments.value("from") {
+      let folder = Paths.resolve(from, base: FileManager.default.currentDirectoryPath)
+      guard let checkout = SpaceFromCheckout.checkout(at: folder, clones: clones) else {
+        throw SpaceStore.Failure(description: "\(from) is not a checkout on a branch other than its default one")
+      }
+      return checkout
+    }
+    if arguments.flag("from-checkout") {
+      let candidates = SpaceFromCheckout.candidates(clones)
+      guard !candidates.isEmpty else {
+        throw SpaceStore.Failure(description: "No clone in \(settings.checkouts) is on a branch other than its default")
+      }
+      let picked = try prompter.pickOne(
+        "Checkout to create the space from", items: candidates.map { "\($0.repo.name) on \($0.branch)" })
+      return candidates[picked]
+    }
+    let given = ["repo", "symlink", "group"].contains { !arguments.values($0).isEmpty } || arguments.flag("no-repos")
+    let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
+    let root = SpaceStore.normalize(Paths.expand(settings.root))
+    guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil, current != root,
+      !current.hasPrefix(root + "/"), let checkout = SpaceFromCheckout.checkout(at: current, clones: clones)
+    else {
+      return nil
+    }
+    let question = "Create it from \(checkout.repo.name) on \(checkout.branch), moving the branch to its worktree?"
+    return try prompter.confirm(question, default: true) ? checkout : nil
   }
 
   /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo`, `--symlink` and
