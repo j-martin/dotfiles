@@ -85,6 +85,16 @@ _mise_brew_casks() {
     | jq --raw-output '.["brew-cask"].packages[]? | select(.state == "installed") | .package'
 }
 
+# Uninstall the bootstrap packages no config declares: formulae, then casks mise installed, with `--force` since mise
+# cannot prove self-updating casks unchanged. Each prune asks before removing. Extra args (e.g. --yes, --zap) are passed
+# to both prunes.
+_mise_bootstrap_prune() {
+  _info 'Pruning brew formulae'
+  mise bootstrap packages prune --manager brew "$@" || return
+  _info 'Pruning brew casks'
+  mise bootstrap packages prune --manager brew-cask --force "$@"
+}
+
 # Upgrade everything mise manages: tools, then bootstrap packages.
 # `mise bootstrap packages upgrade` leaves casks that self-update (e.g. goland)
 # unchanged, so those are upgraded with `brew upgrade --greedy`.
