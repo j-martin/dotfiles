@@ -46,16 +46,83 @@ public struct AppRecency: Equatable, Sendable {
   }
 }
 
-/// A window in the switcher's stack.
+/// Whether the app and window activations count for the switcher's order: not while it is open, its preview focusing
+/// the app being picked, nor shortly after, when the late notifications of those activations arrive.
+public struct SwitcherPause: Equatable, Sendable {
+  private var until: Date?
+
+  public init() {}
+
+  /// Leaves out the activations until `resume`.
+  public mutating func pause() {
+    until = .distantFuture
+  }
+
+  /// Counts the activations again once `quiet` seconds after `now` passed.
+  public mutating func resume(at now: Date = Date(), quiet: TimeInterval = 1) {
+    until = now.addingTimeInterval(quiet)
+  }
+
+  /// Whether the activations at `now` are left out.
+  public func isPaused(at now: Date = Date()) -> Bool {
+    guard let until else {
+      return false
+    }
+    return now < until
+  }
+}
+
+/// When each window was last focused, by window ID.
+public struct WindowRecency: Equatable, Sendable {
+  private var dates: [UInt32: Date] = [:]
+
+  public init() {}
+
+  /// Records that the window `id` got the focus at `now`.
+  public mutating func focused(_ id: UInt32, at now: Date = Date()) {
+    dates[id] = now
+  }
+
+  /// When the window `id` was last focused, nil when not since nailgun started.
+  public func lastFocused(_ id: UInt32) -> Date? {
+    return dates[id]
+  }
+
+  /// Forgets the windows not in `ids`, e.g. closed ones.
+  public mutating func keep(_ ids: Set<UInt32>) {
+    dates = dates.filter { ids.contains($0.key) }
+  }
+
+  /// How long ago `date` was, as the switcher shows it: "just now", "5 min ago", "3 h ago", "2 d ago".
+  public static func ago(_ date: Date, now: Date = Date()) -> String {
+    let seconds = max(0, Int(now.timeIntervalSince(date)))
+    switch seconds {
+    case ..<60: return "just now"
+    case ..<3600: return "\(seconds / 60) min ago"
+    case ..<86400: return "\(seconds / 3600) h ago"
+    default: return "\(seconds / 86400) d ago"
+    }
+  }
+}
+
+/// A window in the switcher's stack, with when it was last focused.
 public struct SwitcherWindow: Equatable, Sendable {
   public var id: UInt32
   public var title: String
   public var isMinimized: Bool
+  public var lastFocused: Date?
 
-  public init(id: UInt32, title: String, isMinimized: Bool = false) {
+  public init(id: UInt32, title: String, isMinimized: Bool = false, lastFocused: Date? = nil) {
     self.id = id
     self.title = title
     self.isMinimized = isMinimized
+    self.lastFocused = lastFocused
+  }
+
+  /// What the switcher shows under its title: when it was last switched to, and whether it is minimized.
+  public func detail(now: Date = Date()) -> String {
+    let switched = lastFocused.map { "switched to " + WindowRecency.ago($0, now: now) } ?? "not switched to yet"
+    return isMinimized ? switched + " · minimized" : switched
   }
 }
 

@@ -4,8 +4,8 @@ import ScreenCaptureKit
 
 /// The ⌘Tab switcher's two overlays, crossing like the XrossMediaBar: the app row, horizontal and centered on the
 /// screen, its apps numbered for ⌘1 to ⌘9, and the selected app's windows, a vertical column crossing the row at that
-/// app, the selected window just below the row and the ones passed above it. None takes the keyboard: the event tap
-/// does.
+/// app, the selected window just below the row and the ones passed above it, each with when it was last switched to,
+/// and the selected window's screenshot, large on the left of the screen. None takes the keyboard: the event tap does.
 final class WindowSwitcherPanel {
   private static let iconSize: CGFloat = 72
   private static let iconSpacing: CGFloat = 96
@@ -16,12 +16,15 @@ final class WindowSwitcherPanel {
   private static let thumbnail = CGSize(width: 120, height: 75)
   private static let gap: CGFloat = 12
   private static let columnWidth: CGFloat = 560
+  private static let margin: CGFloat = 24
 
   private let row = WindowSwitcherPanel.overlay()
   private let column = WindowSwitcherPanel.overlay()
+  private let large = WindowSwitcherPanel.overlay()
 
-  /// Shows `state` on the screen under the pointer, with the thumbnails `thumbnail` has.
-  func show(_ state: WindowSwitcherState, thumbnail: (UInt32) -> NSImage?) {
+  /// Shows `state` on the screen under the pointer, with the thumbnails `thumbnail` has and the selected window's
+  /// `screenshot`.
+  func show(_ state: WindowSwitcherState, thumbnail: (UInt32) -> NSImage?, screenshot: NSImage?) {
     let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
     guard let screen else {
       return
@@ -29,14 +32,39 @@ final class WindowSwitcherPanel {
     let visible = screen.visibleFrame
     let iconX = showRow(state, visible: visible)
     showColumn(state, iconX: iconX, rowFrame: row.frame, visible: visible, thumbnail: thumbnail)
+    showScreenshot(screenshot, visible: visible)
     column.orderFrontRegardless()
     row.orderFrontRegardless()
   }
 
   /// Hides the overlays.
   func hide() {
+    large.orderOut(nil)
     column.orderOut(nil)
     row.orderOut(nil)
+  }
+
+  /// Shows `image` on the left of `visible`, up to a third of its width, centered vertically; the row and column stay
+  /// above it.
+  private func showScreenshot(_ image: NSImage?, visible: CGRect) {
+    guard let image, image.size.width > 0, image.size.height > 0 else {
+      large.orderOut(nil)
+      return
+    }
+    let maxWidth = visible.width / 3
+    let maxHeight = visible.height - 2 * Self.margin
+    let scale = min(maxWidth / image.size.width, maxHeight / image.size.height)
+    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+    let frame = NSRect(
+      x: visible.minX + Self.margin, y: visible.midY - size.height / 2 - Self.padding,
+      width: size.width + 2 * Self.padding, height: size.height + 2 * Self.padding)
+    large.setFrame(frame, display: false)
+    let content = Self.clear(large)
+    let view = NSImageView(frame: NSRect(x: Self.padding, y: Self.padding, width: size.width, height: size.height))
+    view.image = image
+    view.imageScaling = .scaleProportionallyUpOrDown
+    content.addSubview(view)
+    large.orderFrontRegardless()
   }
 
   /// Shows the app row centered in `visible`, the apps around the selected one when they do not all fit, and returns
@@ -155,13 +183,17 @@ final class WindowSwitcherPanel {
     image.alphaValue = selected ? 1 : (window.isMinimized ? 0.4 : 0.7)
     content.addSubview(image)
     let titleX = centerX + Self.selectedThumbnail.width / 2 + 12
+    let width = content.bounds.width - titleX - Self.padding
     let label = Self.label(
-      (window.title.isEmpty ? "Untitled" : window.title) + (window.isMinimized ? "  (minimized)" : ""),
-      size: selected ? 16 : 13, weight: selected ? .medium : .regular,
-      frame: NSRect(
-        x: titleX, y: y + size.height / 2 - 10, width: content.bounds.width - titleX - Self.padding, height: 22))
+      window.title.isEmpty ? "Untitled" : window.title, size: selected ? 16 : 13,
+      weight: selected ? .medium : .regular, frame: NSRect(x: titleX, y: y + size.height / 2, width: width, height: 22))
     label.textColor = selected ? .labelColor : .secondaryLabelColor
     content.addSubview(label)
+    let detail = Self.label(
+      window.detail(), size: 11, weight: .regular,
+      frame: NSRect(x: titleX, y: y + size.height / 2 - 18, width: width, height: 16))
+    detail.textColor = .tertiaryLabelColor
+    content.addSubview(detail)
   }
 
   private static func overlay() -> NSPanel {
@@ -216,10 +248,15 @@ final class WindowSwitcherPanel {
 /// Thumbnails of windows, captured with ScreenCaptureKit, which needs the Screen Recording permission; each opening
 /// of the switcher captures them again, the last capture showing until then, e.g. for a hidden app's windows.
 final class WindowThumbnails {
-  private static let width = 320
+  private let width: Int
   private var images: [UInt32: NSImage] = [:]
   private var requested: Set<UInt32> = []
   private var askedPermission = false
+
+  /// Captures the windows `width` points wide.
+  init(width: Int) {
+    self.width = width
+  }
 
   /// Forgets which windows were captured, so the next `load` captures them again.
   func reset() {
@@ -243,6 +280,7 @@ final class WindowThumbnails {
       return
     }
     requested.formUnion(missing)
+    let width = self.width
     Task.detached {
       guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else {
         return
@@ -252,8 +290,8 @@ final class WindowThumbnails {
           continue
         }
         let configuration = SCStreamConfiguration()
-        configuration.width = Self.width
-        configuration.height = Int(CGFloat(Self.width) * window.frame.height / window.frame.width)
+        configuration.width = width
+        configuration.height = Int(CGFloat(width) * window.frame.height / window.frame.width)
         configuration.showsCursor = false
         let filter = SCContentFilter(desktopIndependentWindow: window)
         guard
