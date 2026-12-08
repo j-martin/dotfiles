@@ -240,6 +240,14 @@ public struct WindowSwitcherState: Equatable, Sendable {
     windowIndex = nil
   }
 
+  /// Selects the window at `index` of the selected app's visible windows, e.g. a clicked one, ignored when out of range.
+  public mutating func selectWindow(at index: Int) {
+    guard selectedApp?.windows.indices.contains(index) == true else {
+      return
+    }
+    windowIndex = index
+  }
+
   /// Selects the next window of the column (↓), from the app to its front window first.
   public mutating func nextWindow() {
     let count = selectedApp?.windows.count ?? 0

@@ -4,8 +4,18 @@ import NailgunCore
 /// The ⌘Tab switcher's two overlays, crossing like the XrossMediaBar: the app row, horizontal and centered on the
 /// screen, its apps numbered for ⌘1 to ⌘9, and the selected app's windows, a vertical column crossing the row at that
 /// app, the selected window just below the row and the ones passed above it, each with when it was last switched to.
-/// The selected window itself is focused while picking, so the column only lists titles. None takes the keyboard: the event tap does.
+/// The selected window itself is focused while picking, so the column only lists titles. None takes the keyboard: the event tap does;
+/// clicking an app or a window calls `onClick`.
 final class WindowSwitcherPanel {
+  /// What was clicked: the app at an index of `visibleApps`, or the window at an index of the selected app's windows.
+  enum Click {
+    case app(Int)
+    case window(Int)
+  }
+
+  /// Called on a click on an app of the row or a window of the column.
+  var onClick: ((Click) -> Void)?
+
   private static let iconSize: CGFloat = 72
   private static let iconSpacing: CGFloat = 96
   private static let padding: CGFloat = 14
@@ -72,6 +82,10 @@ final class WindowSwitcherPanel {
         number.textColor = .secondaryLabelColor
         content.addSubview(number)
       }
+      content.addSubview(
+        ClickArea(frame: NSRect(x: centerX - Self.iconSpacing / 2, y: 0, width: Self.iconSpacing, height: height)) {
+          [weak self] in self?.onClick?(.app(index))
+        })
     }
     let name = Self.label(
       state.selectedApp?.name ?? "No match", size: 14, weight: .medium,
@@ -110,13 +124,13 @@ final class WindowSwitcherPanel {
 
     var y = below + rowFrame.height + Self.gap
     for index in split.above {
-      addWindow(windows[index], selected: false, y: y, in: content)
+      addWindow(windows[index], at: index, selected: false, y: y, in: content)
       y += step
     }
     y = below
     for index in split.below {
       y -= step
-      addWindow(windows[index], selected: index == state.windowIndex, y: y, in: content)
+      addWindow(windows[index], at: index, selected: index == state.windowIndex, y: y, in: content)
     }
     let hidden = windows.count - split.above.count - split.below.count
     if hidden > 0 {
@@ -127,7 +141,7 @@ final class WindowSwitcherPanel {
     }
   }
 
-  private func addWindow(_ window: SwitcherWindow, selected: Bool, y: CGFloat, in content: NSView) {
+  private func addWindow(_ window: SwitcherWindow, at index: Int, selected: Bool, y: CGFloat, in content: NSView) {
     let frame = NSRect(
       x: Self.padding, y: y, width: content.bounds.width - 2 * Self.padding, height: Self.windowHeight)
     if selected {
@@ -144,6 +158,7 @@ final class WindowSwitcherPanel {
       frame: NSRect(x: frame.minX + 10, y: y + 3, width: frame.width - 20, height: 14))
     detail.textColor = .tertiaryLabelColor
     content.addSubview(detail)
+    content.addSubview(ClickArea(frame: frame) { [weak self] in self?.onClick?(.window(index)) })
   }
 
   private static func overlay() -> NSPanel {
@@ -153,7 +168,7 @@ final class WindowSwitcherPanel {
     panel.hasShadow = true
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    panel.ignoresMouseEvents = true
+    panel.ignoresMouseEvents = false
     panel.hidesOnDeactivate = false
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
     panel.appearance = NSAppearance(named: .darkAqua)
@@ -192,5 +207,27 @@ final class WindowSwitcherPanel {
     label.lineBreakMode = .byTruncatingTail
     label.frame = frame
     return label
+  }
+}
+
+/// A transparent area calling `action` on a click, even on the first click into the non-activating overlay.
+private final class ClickArea: NSView {
+  private let action: () -> Void
+
+  init(frame: NSRect, action: @escaping () -> Void) {
+    self.action = action
+    super.init(frame: frame)
+  }
+
+  required init?(coder: NSCoder) {
+    return nil
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+    return true
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    action()
   }
 }
