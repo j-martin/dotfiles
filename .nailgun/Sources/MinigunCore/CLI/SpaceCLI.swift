@@ -131,8 +131,14 @@ public enum SpaceCLI {
                                                  (what gcof uses)
         close <space>                            Close the Herdr space of the space, its folder possibly gone (what
                                                  msr uses)
-        label [folder]                           Label this Herdr terminal with the one space holding the folder
-                                                 (jm.space), the current one by default (what msg uses)
+        adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
+                                                 Move running terminals to the tab, else a new tab (named --name) of
+                                                 the Herdr space of the space, else a new Herdr space named after it,
+                                                 labeled jm.space, printing {space, tab, opened} (what jm-tidy uses)
+        label [folder] [--terminal <address>]... [--clear]
+                                                 Label this Herdr terminal (or each --terminal) with the one space
+                                                 holding the folder (jm.space), the current one by default (what msg
+                                                 uses); --clear removes the label (jm-tidy moving out of a space)
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
@@ -175,6 +181,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "symlink", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
+          "tab", "name", "terminal",
         ])
       switch command {
       case "create":
@@ -260,6 +267,8 @@ public enum SpaceCLI {
         return try openInHerdr(parsed, settings: settings)
       case "scratch":
         return try scratch(parsed, settings: settings, prompter: prompter)
+      case "adopt":
+        return try adopt(parsed, settings: settings)
       case "show":
         return try show(parsed, settings: settings)
       case "close":

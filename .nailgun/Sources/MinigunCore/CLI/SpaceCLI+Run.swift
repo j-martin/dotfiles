@@ -78,6 +78,22 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Runs `space adopt <space> <terminal>... [--tab <id>] [--name <tab name>]`: moves the running terminals into the
+  /// Herdr space of the space (see `SpaceAdopt`) and prints where they went as JSON, `{"space", "tab", "opened"}`.
+  static func adopt(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    guard arguments.positionals.count >= 2 else {
+      throw SpaceStore.Failure(description: "space adopt needs a space and terminals")
+    }
+    let store = SpaceStore(root: settings.root)
+    guard let space = store.find(arguments.positionals[0]) else {
+      throw SpaceStore.Failure(description: "No space \(arguments.positionals[0])")
+    }
+    let result = try SpaceAdopt().adopt(
+      Array(arguments.positionals.dropFirst()), into: space, tab: arguments.value("tab"), name: arguments.value("name"))
+    print(String(decoding: try JSONEncoder().encode(result), as: UTF8.self))
+    return 0
+  }
+
   /// Runs `space scratch [--] <prompt...>`: asks the title of a new scratch space, prefilled with the prompt's first
   /// words (`SpaceScratch.title`), creates `scratch <title>` without repos, the time naming it when the title is
   /// empty, then opens a tab of its Herdr space starting an agent on the prompt (`SpaceScratch.program`), and prints its

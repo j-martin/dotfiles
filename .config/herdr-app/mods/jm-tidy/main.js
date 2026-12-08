@@ -4,18 +4,19 @@
 // to move (skipped when there is nothing to pick between), then a space, then a tab; type to
 // filter, ↑/↓ and Enter to choose, Esc to go back, then leave. The first space offered is
 // the space holding what moves' folder (`space which`), its Herdr space or a new one for it.
-// Herdr has no command for it, so each terminal is parked (no pane, its herdr.space/herdr.tab
-// labels dropped), then given a pane where it goes: `terminal.keep` below the focused pane
-// (focus follows the new pane, so they stack at the bottom in their order), as a new tab of
-// the shown space, or, for a new space, labelled with ids Herdr adopts. A moved tab keeps its
-// name when it becomes a new tab; mod panes stay behind. A terminal moved to a space gets its
-// `jm.space` label, so it stays there whatever its folder; moved elsewhere, it loses it.
+// A move to that space goes through `space adopt` (on this machine), which also labels the
+// terminals `jm.space`, so they stay there whatever their folder; moved elsewhere, `space label
+// --clear` drops it. Herdr has no command for other moves, so each terminal is parked (no pane,
+// its herdr.space/herdr.tab labels dropped), then given a pane where it goes: `terminal.keep`
+// below the focused pane (focus follows the new pane, so they stack at the bottom in their
+// order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
+// A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
 // "Sort out spaces" (also props { sort: true }) goes through `space plan` (nailgun on macOS, else
 // minigun): every terminal, one by one, to its space (its label, else its folder, else catchall; a catchall
 // label gives way to a space holding its folder), a whole tab together when none of it stays, else as a new
-// tab. It shows each move's first pane and asks: to its space (a Herdr space is made for one without), or,
-// when no space holds its folder, to a new space (`space create` linking its repo, then the rest is planned
-// again, so its other terminals follow) or catchall; or skip it, carry out the rest as planned, or stop.
+// tab. It shows each move's first pane and asks: to its space (`space adopt`, opening a Herdr space for one
+// without), or, when no space holds its folder, to a new space (`space create` linking its repo, then the rest
+// is planned again, so its other terminals follow) or catchall; or skip it, carry out the rest as planned, or stop.
 // Emptied spaces are closed. Terminals several spaces hold stay, and catchall terminals sharing a repo
 // are pointed out.
 // "Close idle shells" first picks how long a shell must have been idle (no command started or ended in it,
@@ -140,20 +141,6 @@ const homeOf = async (cwd, machine) => {
 const herdrSpaceOf = (all, home, machine) => {
   const mine = all.filter((s) => (s.machine ?? null) === machine);
   return mine.find((s) => s.folder === home.path) ?? mine.find((s) => s.name === home.name) ?? null;
-};
-
-/**
- * Sets the `jm.space` label of terminals to a space's folder, or removes it (null).
- * @param {string[]} terminals
- * @param {string | null} path
- */
-const labelSpace = async (terminals, path) => {
-  for (const terminal of terminals) {
-    const r = await hc(["label", terminal, `jm.space=${path ?? ""}`]);
-    if (r.code !== 0) {
-      throw new Error(`hc label ${terminal}: ${r.stderr.trim()}`);
-    }
-  }
 };
 
 /**
@@ -357,26 +344,25 @@ const unspotlight = (zoomed) => {
 };
 
 /**
- * Carries out one move of `space plan`: its terminals to their space's Herdr space (made once per space without one,
- * remembered in `made`), labelled with it. A space's new Herdr space is named after it.
- * @param {any} cx
+ * Carries out one move of `space plan` with `space adopt`: its terminals to their space's Herdr space, opened, named
+ * after it, for a space without one (remembered in `made`), labelled with it.
  * @param {PlanMove} move
- * @param {Map<string, string>} made Herdr spaces made, by space folder
+ * @param {Map<string, string>} made Herdr spaces opened, by space folder
  */
-const carryOut = async (cx, move, made) => {
-  const id = move.to.herdrSpace ?? made.get(move.to.path);
-  const space = id ? spaces().find((s) => s.id === id) : null;
-  const tab = await moveTerminals(cx, move.terminals, space ? { kind: "new-tab", space } : { kind: "new-space" });
+const carryOut = async (move, made) => {
   const named = !/^\d+$/.test(move.from.tabName);
-  run("tab.rename", { id: tab, name: move.whole && named ? move.from.tabName : "" });
-  if (!space) {
-    const now = spaces().find((s) => s.tabs.some((t) => t.id === tab));
-    if (now) {
-      run("space.rename", { id: now.id, name: move.to.name });
-      made.set(move.to.path, now.id);
-    }
+  /** @type {{ space: string, tab: string, opened: boolean }} */
+  const placed = JSON.parse(
+    await spaceCommand([
+      "adopt",
+      move.to.path,
+      ...move.terminals,
+      `--name=${move.whole && named ? move.from.tabName : ""}`,
+    ]),
+  );
+  if (placed.opened) {
+    made.set(move.to.path, placed.space);
   }
-  await labelSpace(move.terminals, move.to.path);
 };
 
 /**
@@ -642,7 +628,7 @@ export default class Move extends View {
       try {
         if (row.kind === "sort-new") {
           const created = await createSpace(/** @type {string} */ (sorting.folder));
-          await carryOut(cx, { ...move, to: { ...created, herdrSpace: null } }, sorting.made);
+          await carryOut({ ...move, to: { ...created, herdrSpace: null } }, sorting.made);
           sorting.created += 1;
           sorting.made.delete(created.path);
           // The new space may hold the folders of moves planned to catchall: plan the rest again.
@@ -651,14 +637,14 @@ export default class Move extends View {
           sorting.plan = { ...fresh, moves: pendingMoves(fresh.moves, sorting.skipped) };
           sorting.at = 0;
         } else {
-          await carryOut(cx, move, sorting.made);
+          await carryOut(move, sorting.made);
         }
         sorting.moved += 1;
         sorting.sources.add(move.from.space);
         if (row.kind === "sort-rest") {
           for (const next of sorting.plan.moves.slice(sorting.at)) {
             if (next.terminals.every((t) => panes().some((p) => p.terminal === t))) {
-              await carryOut(cx, next, sorting.made);
+              await carryOut(next, sorting.made);
               sorting.moved += 1;
               sorting.sources.add(next.from.space);
             }
@@ -906,22 +892,39 @@ export default class Move extends View {
     }
     // terminal.keep names a new tab after its terminal ("t67"); "" gives it its number back.
     const name = row.kind === "tab" ? null : this.what === "tab" && this.tab.named ? this.tab.name : "";
+    const home = this.homes[this.what];
+    const machine = this.source.machine ?? null;
+    const there = home ? herdrSpaceOf(spaces(), home, machine) : null;
+    const intoHome = Boolean(
+      home &&
+      ((row.kind === "new-space" && row.folder === home.path) ||
+        (row.kind === "new-tab" && row.space.id === there?.id) ||
+        (row.kind === "tab" && Boolean(there?.tabs.some((/** @type {any} */ t) => t.id === row.tab.id)))),
+    );
     cx.spawn(async (cx) => {
       try {
-        const tab = await moveTerminals(cx, this.terminals(), row);
-        if (name !== null) {
-          run("tab.rename", { id: tab, name });
+        const moving = this.terminals();
+        if (home && intoHome && !machine) {
+          await spaceCommand([
+            "adopt",
+            home.path,
+            ...moving,
+            row.kind === "tab" ? `--tab=${row.tab.id}` : `--name=${name ?? ""}`,
+          ]);
+        } else {
+          const tab = await moveTerminals(cx, moving, row);
+          if (name !== null) {
+            run("tab.rename", { id: tab, name });
+          }
+          const now = spaces().find((s) => s.tabs.some((t) => t.id === tab));
+          if (row.kind === "new-space" && row.name && now) {
+            run("space.rename", { id: now.id, name: row.name });
+          }
+          await spaceCommand(
+            ["label", ...(home && intoHome ? [home.path] : ["--clear"]), ...moving.flatMap((t) => ["--terminal", t])],
+            machine,
+          );
         }
-        const home = this.homes[this.what];
-        const now = spaces().find((s) => s.tabs.some((t) => t.id === tab));
-        if (row.kind === "new-space" && row.name && now) {
-          run("space.rename", { id: now.id, name: row.name });
-        }
-        const intoHome =
-          home &&
-          ((row.kind === "new-space" && row.folder === home.path) ||
-            now?.id === herdrSpaceOf(spaces(), home, this.source.machine ?? null)?.id);
-        await labelSpace(this.terminals(), intoHome ? home.path : null);
         if (this.what === "tab" && this.modPanes) {
           notify({
             title: TITLE,
