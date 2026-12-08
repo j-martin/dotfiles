@@ -6,6 +6,18 @@ public enum SpaceCLI {
   public static let version = "0.1.0"
 
   /// Returns the usage text of `program`, e.g. `minigun` or `nailgun space`.
+  /// The commands' short aliases (`nailgun s a` runs `space arrange`) and their `--help`.
+  public static let commandHelp = CommandHelp(
+    aliases: [
+      "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
+      "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "g": "git", "h": "holding", "l": "list",
+      "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
+      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sw": "swap", "sy": "sync",
+      "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
+      "wt": "worktree",
+    ],
+    passThrough: ["git", "run", "open"])
+
   public static func usage(program: String) -> String {
     return """
       Usage: \(program) <command> [options]
@@ -157,6 +169,8 @@ public enum SpaceCLI {
         version                                  Print the version
         help                                     Show this help
 
+      Aliases: \(commandHelp.listing). `<command> --help` (or `help <command>`) shows one command.
+
       --prompts json sends each prompt as a JSON line on stderr and reads its answer on stdin (what nailgun's UI uses).
 
       A space is a folder name, a folder name without its date, or a path. Branch types: \
@@ -174,6 +188,15 @@ public enum SpaceCLI {
         prompter = JSONPrompter()
       }
       arguments.removeSubrange(index...(index + 1))
+    }
+    arguments = commandHelp.expand(arguments)
+    if let topic = commandHelp.helpTopic(arguments) {
+      guard let entries = commandHelp.entries(of: topic, in: usage(program: program)) else {
+        printError("No command \(topic)\n\n" + usage(program: program))
+        return 2
+      }
+      print("Usage: \(program) " + entries.trimmingCharacters(in: .whitespaces))
+      return 0
     }
     let settings = SpacesSettings.load { path, error in
       printError("Could not read \(path): \(error)")

@@ -200,7 +200,7 @@ When multiple valid approaches exist, choose based on:
 
 # Spaces
 
-Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs. `nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands, `s` their alias (`n s …`); below, `space` is either.
+Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs. `nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands, `s` their alias (`n s …`), each with a short alias (`n s a` for `space arrange`, listed by `space help`) and its own `--help` (or `space help <command>`); below, `space` is either.
 
 - What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space holds, `dotfiles` standing for `~`), and review spaces `<date>-review-<repo>-<number>-<title>` for a PR to review (the other PRs of its tickets, merged and closed included, checked out next to it as picked in a multi-select picker, all preselected; filled unattended in a background Herdr terminal, they are only listed, `space pr checkout <url>` checking each out). It holds:
   - Worktrees, one branch each, and symlinks to the user's main checkouts.
