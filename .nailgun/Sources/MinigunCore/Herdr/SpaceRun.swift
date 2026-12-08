@@ -128,6 +128,20 @@ extension HerdrWindow.HerdrSpace {
   public func shows(_ terminal: String) -> Bool {
     return tabs.contains { $0.terminals.contains { $0.terminal == terminal } }
   }
+
+  /// Returns the terminal of its tabs in `folder` or below, symlinks resolved, a shell before an agent, from each
+  /// terminal's `folders` (its live one first, see `HcDetails.folders`); nil when none is.
+  public func terminal(in folder: String, folders: [String: [String]]) -> String? {
+    let resolve = { (path: String) in URL(fileURLWithPath: SpaceStore.normalize(path)).resolvingSymlinksInPath().path }
+    let target = resolve(folder)
+    let inside = tabs.flatMap(\.terminals).filter { terminal in
+      guard let current = folders[terminal.terminal]?.first.map(resolve) else {
+        return false
+      }
+      return current == target || current.hasPrefix(target + "/")
+    }
+    return (inside.first { $0.app == nil } ?? inside.first)?.terminal
+  }
 }
 
 extension LiveHerdr {
@@ -169,6 +183,20 @@ extension LiveHerdr {
   /// Selects the Herdr space `id`.
   public func select(_ id: String) throws {
     try HerdrSocket.run("space.select", arguments: ["id": id])
+  }
+
+  /// Focuses the pane of `terminal`, selecting its Herdr space and tab.
+  public func focus(terminal: String) throws {
+    try HerdrSocket.run("pane.focus", arguments: ["terminal": terminal])
+  }
+
+  /// Returns each terminal's folders, its live one first (see `HcDetails.folders`).
+  public func terminalFolders() throws -> [String: [String]] {
+    var folders: [String: [String]] = [:]
+    for terminal in try HcSocket.terminals() {
+      folders[terminal.address] = terminal.details.folders
+    }
+    return folders
   }
 
   /// Closes the Herdr space `id`, its terminals with it, without asking.

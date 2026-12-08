@@ -31,6 +31,25 @@ import Testing
     #expect(window.space(of: space, labeled: [])?.id == "b")
   }
 
+  @Test func findsItsShellInAFolderBeforeAnAgent() {
+    let tab = HerdrWindow.Tab(
+      id: "tab", name: "",
+      terminals: [
+        HerdrWindow.Terminal(terminal: "root"), HerdrWindow.Terminal(terminal: "agent", app: "claude"),
+        HerdrWindow.Terminal(terminal: "shell"),
+      ])
+    let shown = HerdrWindow.HerdrSpace(id: "a", name: "PLT-1-fix", tabs: [tab])
+    let folders = [
+      "root": [space.path], "agent": [space.path + "/api"], "shell": [space.path + "/api/cmd", space.path],
+    ]
+    #expect(shown.terminal(in: space.path + "/api", folders: folders) == "shell")
+  }
+
+  @Test func findsNoTerminalOutsideTheFolder() {
+    let shown = herdr("a", name: "PLT-1-fix", "t1")
+    #expect(shown.terminal(in: space.path + "/api", folders: ["t1": [space.path + "/api-2"]]) == nil)
+  }
+
   @Test func skipsTheSpacesOfOtherMachines() {
     let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path, machine: "jmbp")])
     #expect(window.space(of: space, labeled: []) == nil)

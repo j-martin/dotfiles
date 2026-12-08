@@ -124,9 +124,11 @@ public enum SpaceCLI {
         open <space> <folder> [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
                                                  Herdr space of the space ($__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
-        show <space> [folder]                    Select the Herdr space of the space, else open one with a shell in
+        show <space> [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
                                                  the folder, its start by default (a review space's PR worktree),
-                                                 printing the folder for the shell to cd to (what msc and msm use)
+                                                 printing the folder for the shell to cd to (what msc and msm use);
+                                                 --focus focuses its terminal in the folder, else opens a tab there
+                                                 (what gcof uses)
         close <space>                            Close the Herdr space of the space, its folder possibly gone (what
                                                  msr uses)
         label [folder]                           Label this Herdr terminal with the one space holding the folder
