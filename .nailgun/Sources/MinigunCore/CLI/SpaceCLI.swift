@@ -86,9 +86,9 @@ public enum SpaceCLI {
         swap [folder] [--space <space>]          Swap a repo of the space between worktree and symlink to its main
                                                  checkout, the folder keeping its name (alias mss)
         rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
-                                                 symlinks, offer Done for its tickets, then archive it to
-                                                 .archive/, printing where (alias msr); --done picks one of the done
-                                                 spaces
+                                                 symlinks, offer Done for its tickets, archive it to .archive/,
+                                                 printing where, then close its Herdr space with its tabs (alias
+                                                 msr); --done picks one of the done spaces
         restore [space]                          Move an archived space back with its worktrees and symlinks,
                                                  printing its path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
