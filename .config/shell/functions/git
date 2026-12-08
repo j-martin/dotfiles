@@ -392,9 +392,27 @@ __git_branch_worktree() {
       $0 == "branch " ref {print path; exit}'
 }
 
+# Detaches the HEAD of a worktree, refusing when it has uncommitted changes, and asking first when it is a main
+# checkout the space `space_path` links rather than one of its worktrees.
+__git_detach_worktree() {
+  local worktree="$1"
+  local space_path="$2"
+  local space_name="$3"
+  if [[ -n "$(git -C "${worktree}" status --porcelain)" ]]; then
+    _error "'${worktree}' has uncommitted changes: commit or stash them before detaching it"
+    return 1
+  fi
+  if [[ -n "${space_path}" && "${worktree}" != "${space_path}"/* ]]; then
+    if ! __git_confirm "'${worktree}' is the main checkout the space '${space_name}' links: detach it?"; then
+      return 1
+    fi
+  fi
+  git -C "${worktree}" switch --detach
+}
+
 # Checks out a branch, or when it is already checked out in another worktree, prompts to switch to that worktree (or
-# show its space in Herdr, unless the second argument is `false`) or remove it, and from its space, and check out the
-# branch here.
+# show its space in Herdr, unless the second argument is `false`), detach it (when clean, confirming when it is a main
+# checkout a space links) or remove it, and from its space, and check out the branch here.
 _git_checkout_branch_or_worktree() {
   local branch="$1"
   local offer_space="${2:-true}"
@@ -419,6 +437,7 @@ _git_checkout_branch_or_worktree() {
     space_entry="Show the space '${space_name}' in Herdr"
   fi
   local switch_entry="Switch to worktree '${worktree}'"
+  local detach_entry="Detach worktree '${worktree}' and checkout here"
   local remove_entry="Remove worktree '${worktree}' and checkout here"
   if [[ -n "${space_path}" ]]; then
     remove_entry="Remove worktree '${worktree}' from the space '${space_name}' and checkout here"
@@ -427,7 +446,7 @@ _git_checkout_branch_or_worktree() {
   if [[ -n "${space_entry}" ]]; then
     entries+=("${space_entry}")
   fi
-  entries+=("${switch_entry}" "${remove_entry}")
+  entries+=("${switch_entry}" "${detach_entry}" "${remove_entry}")
   local selected
   selected="$(printf '%s\n' "${entries[@]}" \
     | fzf --height 20% --reverse --header "'${branch}' is checked out in another worktree")"
@@ -437,6 +456,9 @@ _git_checkout_branch_or_worktree() {
     _space show "${space_path}" "${space_path}" > /dev/null
   elif [[ "${selected}" == "${switch_entry}" ]]; then
     cd "${worktree}" || _error "Failed to switch to '${worktree}'"
+  elif [[ "${selected}" == "${detach_entry}" ]]; then
+    __git_detach_worktree "${worktree}" "${space_path}" "${space_name}" || return 1
+    git checkout "${branch}"
   elif [[ "${selected}" == "${remove_entry}" ]]; then
     git worktree remove "${worktree}" || return 1
     if [[ -n "${space_path}" ]]; then
