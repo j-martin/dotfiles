@@ -1,6 +1,7 @@
 // Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, "Open output log" on a
 // terminal the shell logs (its `jm.log` label) in a new tab, and, on a space standing for
-// a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, msr), each run in a new tab of it.
+// a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, and msr: "Delete space", archiving it with
+// `space rm` and closing its Herdr space), each run in a new tab of it.
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
 // and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
@@ -23,11 +24,13 @@ function place(s) {
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
 
-// The space of ~/src/spaces a folder is, through nailgun (macOS) else minigun, null when it is none: its path and tasks.
+// The space of ~/src/spaces holding a folder (its root, or a repo in it, as a space opened in its only repo is),
+// through nailgun (macOS) else minigun, null when none or several do: its path and tasks.
 async function spaceAt(folder, on) {
   try {
     const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
-    const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
+    const found = r.code === 0 ? JSON.parse(r.stdout) : [];
+    const space = (found.length === 1 ? found[0] : found.find((m) => m.space.path === folder))?.space;
     return space ? { path: space.path, tasks: space.config.tasks ?? [] } : null;
   } catch {
     return null;
@@ -120,7 +123,7 @@ function items(p, home) {
             ]
           : []),
         ["Close", "space.close", { id: tg.id }],
-        ...(home ? [spaceCommand("Remove space", "msr", tg.id, home.path)] : []),
+        ...(home ? [spaceCommand("Delete space (space rm)", "msr", tg.id, home.path)] : []),
         ...(home ? ticketItems(home.tasks) : []),
       ];
     default:
