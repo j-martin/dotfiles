@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# System cleanup run by hand from time to time (`sysclean`): each step lists what it would do, then asks.
+
+__SYSTEM_HOME_ALIASES="$HOME/.config/shell/aliases/home"
+__SYSTEM_JETBRAINS_SUBDIRS='Application Support/JetBrains
+Caches/JetBrains
+Logs/JetBrains'
+
+# Asks the question with `[y/N]`, and returns whether the answer is yes.
+__system_confirm() {
+  local answer
+  printf '%s [y/N] ' "$1" >&2
+  read -r answer
+  [[ "${answer}" == [yY]* ]]
+}
+
+# Runs every cleanup step, each asking before changing anything.
+# Usage: _system_cleanup
+_system_cleanup() {
+  _system_cleanup_history
+  _system_cleanup_jetbrains
+}
+
+# Prints the names of the todo aliases (`hto`, `htos`, `htel`, ...): the aliases of `aliases/home` running a
+# `_home_todo` function.
+__system_todo_aliases() {
+  sed -n -E "s/^[[:space:]]*alias ([A-Za-z0-9_-]+)=['\"]?(noglob )?_home_todo.*/\1/p" "${__SYSTEM_HOME_ALIASES}" | sort -u
+}
+
+# Filters a zsh history file (extended `: <start>:<elapsed>;<command>` entries, a multi-line command continuing on
+# the lines ending with `\`), dropping the entries whose command starts with one of the words (one per line). The
+# kept entries go to stdout, the dropped ones to the dropped file.
+# Usage: __system_history_filter <history file> <dropped file> <words>
+__system_history_filter() {
+  local history_file="$1" dropped_file="$2" words
+  words="$(paste -s -d '|' - <<< "$3")"
+  # zsh metafies non-ASCII bytes in its history file: C locale keeps awk from choking on them.
+  LC_ALL=C awk -v pattern="^[[:space:]]*(${words})([[:space:]]|$)" -v dropped="${dropped_file}" '
+    {
+      if (!continued) {
+        command = $0
+        sub(/^: [0-9]+:[0-9]+;/, "", command)
+        drop = (command ~ pattern)
+      }
+      if (drop) {
+        print > dropped
+      } else {
+        print
+      }
+      continued = ($0 ~ /\\$/)
+    }
+  ' "${history_file}"
+}
+
+# Removes the todo commands (`hto`, `htos`, ... see `__system_todo_aliases`) from the zsh history file, after
+# showing them and asking, keeping a backup next to it. The file is rewritten to a temporary file then moved over
+# it, so a shell appending at the same time never sees it half written.
+# Usage: _system_cleanup_history [history file]
+_system_cleanup_history() {
+  local history_file="${1:-${HISTFILE:-$HOME/.zsh_history}}"
+  local aliases names kept dropped backup count
+  if [[ ! -f "${history_file}" ]]; then
+    _warn "No history file: ${history_file}"
+    return 1
+  fi
+  aliases="$(__system_todo_aliases)"
+  if [[ -z "${aliases}" ]]; then
+    _error "No todo alias found in ${__SYSTEM_HOME_ALIASES}"
+    return 1
+  fi
+  names="$(paste -s -d ',' - <<< "${aliases}")"
+  kept="$(mktemp "${history_file}.XXXXXX")" || return 1
+  dropped="$(mktemp)" || return 1
+  if ! __system_history_filter "${history_file}" "${dropped}" "${aliases}" > "${kept}"; then
+    command rm -f "${kept}" "${dropped}"
+    _error "Could not filter ${history_file}"
+    return 1
+  fi
+  count="$(LC_ALL=C grep -c -E '^: [0-9]+:[0-9]+;' "${dropped}")"
+  if [[ ! -s "${dropped}" ]]; then
+    _info "History: no ${names} command in ${history_file}"
+    command rm -f "${kept}" "${dropped}"
+    return 0
+  fi
+  _info "History: ${count} entries of ${names} in ${history_file}, the last ones:"
+  LC_ALL=C tail -n 10 "${dropped}" | LC_ALL=C sed -E 's/^: [0-9]+:[0-9]+;/  /' >&2
+  if ! __system_confirm "Remove them from ${history_file}?"; then
+    _info 'Kept the history'
+    command rm -f "${kept}" "${dropped}"
+    return 0
+  fi
+  backup="${history_file}.$(date +%Y%m%d-%H%M%S).bak"
+  command cp -p "${history_file}" "${backup}" || return 1
+  chmod 600 "${kept}"
+  command mv -f "${kept}" "${history_file}" || return 1
+  command rm -f "${dropped}"
+  _info "Removed ${count} entries, backup: ${backup}"
+  _info 'Open shells still hold them in memory (up arrow, autosuggestions) and may write them back when they rewrite'
+  _info 'the whole file: restart them (exec zsh). fc -R only adds the file to their history, it does not drop any.'
+}
+
+# Prints the versioned JetBrains IDE folder names (e.g. `GoLand2025.2`) in the folders on stdin that are not the
+# newest version of their IDE. Non-versioned folders (`Toolbox`, `Daemon`, `consentOptions`, ...) never match.
+__system_jetbrains_old_versions() {
+  LC_ALL=C awk '
+    match($0, /[0-9][0-9][0-9][0-9]\.[0-9]+(\.[0-9]+)?$/) && RSTART > 1 {
+      product = substr($0, 1, RSTART - 1)
+      if (product !~ /^[A-Za-z][A-Za-z-]*$/) {
+        next
+      }
+      split(substr($0, RSTART), version, ".")
+      rank = version[1] * 1000000 + version[2] * 1000 + version[3]
+      names[$0] = product
+      ranks[$0] = rank
+      if (!(product in newest) || rank > newest[product]) {
+        newest[product] = rank
+      }
+    }
+    END {
+      for (name in names) {
+        if (ranks[name] < newest[names[name]]) {
+          print name
+        }
+      }
+    }
+  ' | sort
+}
+
+# Deletes the config, caches and logs of the older JetBrains IDE versions (`<IDE><version>` in `Application Support`,
+# `Caches` and `Logs`), keeping the newest version of each IDE, after showing them with their sizes and asking.
+# macOS only.
+# Usage: _system_cleanup_jetbrains [library dir]
+_system_cleanup_jetbrains() {
+  local library="${1:-$HOME/Library}"
+  local subdir name old_names folders folder total
+  if [[ -z "${1:-}" ]] && [[ "$(uname)" != 'Darwin' ]]; then
+    _info 'JetBrains: macOS only, skipped'
+    return 0
+  fi
+  old_names="$(
+    while IFS= read -r subdir; do
+      if [[ -d "${library}/${subdir}" ]]; then
+        find "${library}/${subdir}" -mindepth 1 -maxdepth 1 -type d -exec basename {} \;
+      fi
+    done <<< "${__SYSTEM_JETBRAINS_SUBDIRS}" | sort -u | __system_jetbrains_old_versions
+  )"
+  if [[ -z "${old_names}" ]]; then
+    _info 'JetBrains: no older IDE version'
+    return 0
+  fi
+  folders="$(
+    while IFS= read -r name; do
+      while IFS= read -r subdir; do
+        if [[ -d "${library}/${subdir}/${name}" ]]; then
+          echo "${library}/${subdir}/${name}"
+        fi
+      done <<< "${__SYSTEM_JETBRAINS_SUBDIRS}"
+    done <<< "${old_names}"
+  )"
+  _info "JetBrains: older IDE versions ($(paste -s -d ',' - <<< "${old_names}")), the newest ones are kept:"
+  while IFS= read -r folder; do
+    du -sh "${folder}" >&2
+  done <<< "${folders}"
+  total="$(tr '\n' '\0' <<< "${folders}" | xargs -0 du -sck | tail -n 1 | cut -f 1)"
+  if ! __system_confirm "Delete them ($((total / 1024)) MB)?"; then
+    _info 'Kept the JetBrains folders'
+    return 0
+  fi
+  while IFS= read -r folder; do
+    command rm -rf "${folder}"
+    _info "Deleted ${folder}"
+  done <<< "${folders}"
+}
