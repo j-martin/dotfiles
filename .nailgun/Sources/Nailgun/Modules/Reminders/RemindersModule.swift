@@ -53,8 +53,8 @@ final class RemindersModule: Module {
     var waiter: (() -> Void)?
   }
 
-  /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, then for more context,
-  /// put in its notes with what the focused window shows, then for the list to add it to.
+  /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, its notes keeping what the
+  /// focused window shows, then for the list to add it to.
   private func add() {
     let clipboard = Pasteboard.text()
     guard let window = Window.focused() else {
@@ -85,20 +85,13 @@ final class RemindersModule: Module {
       lists.waiter?()
     }
     promptReminder(draft) { [weak self] text, noNote in
-      let proceed: (String) -> Void = { extra in
-        let waiting: () -> Void = {
-          self?.promptList(lists, draft: draft, text: text, extra: extra, noNote: noNote)
-        }
-        if lists.result != nil {
-          waiting()
-        } else {
-          lists.waiter = waiting
-        }
+      let waiting: () -> Void = {
+        self?.promptList(lists, draft: draft, text: text, noNote: noNote)
       }
-      if noNote {
-        proceed("")
+      if lists.result != nil {
+        waiting()
       } else {
-        self?.promptContext(draft, title: NlpDate.parse(text).title, onText: proceed)
+        lists.waiter = waiting
       }
     }
   }
@@ -124,25 +117,7 @@ final class RemindersModule: Module {
         }))
   }
 
-  /// Prompts for more context, put at the top of the notes, then calls `onText` with it, empty when skipped.
-  private func promptContext(_ draft: Draft, title: String, onText: @escaping (String) -> Void) {
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "More context for the notes… ⏎ to skip",
-        rows: { query in
-          let added = query.trimmingCharacters(in: .whitespaces)
-          return [PickerRow(text: title, subText: added.isEmpty ? "No more context" : "📝 " + added, id: 0)]
-        },
-        onChoose: { row, query in
-          guard row != nil else {
-            draft.window?.focus()
-            return
-          }
-          onText(query.trimmingCharacters(in: .whitespaces))
-        }))
-  }
-
-  private func promptList(_ lists: Lists, draft: Draft, text: String, extra: String, noNote: Bool) {
+  private func promptList(_ lists: Lists, draft: Draft, text: String, noNote: Bool) {
     let names: [String]
     switch lists.result {
     case .success(let found) where !found.isEmpty:
@@ -159,7 +134,7 @@ final class RemindersModule: Module {
     }
     if names.count == 1 {
       draft.window?.focus()
-      submit(text: text, extra: extra, noNote: noNote, draft: draft, list: names[0])
+      submit(text: text, noNote: noNote, draft: draft, list: names[0])
       return
     }
     Picker.shared.show(
@@ -172,19 +147,19 @@ final class RemindersModule: Module {
         onChoose: { [weak self] row, _ in
           draft.window?.focus()
           if let row {
-            self?.submit(text: text, extra: extra, noNote: noNote, draft: draft, list: names[row.id])
+            self?.submit(text: text, noNote: noNote, draft: draft, list: names[row.id])
           }
         }))
   }
 
-  /// Creates the reminder from the typed text, keeping the extra context, the selection and the window in its notes.
-  private func submit(text: String, extra: String, noNote: Bool, draft: Draft, list: String) {
+  /// Creates the reminder from the typed text, keeping the selection and the window in its notes.
+  private func submit(text: String, noNote: Bool, draft: Draft, list: String) {
     let parsed = NlpDate.parse(text)
     let notes =
       noNote
       ? nil
       : ReminderPrompt.notes(
-        extra: extra, raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
+        raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
         context: draft.context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) })
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
