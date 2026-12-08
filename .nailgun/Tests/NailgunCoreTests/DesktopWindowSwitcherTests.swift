@@ -213,9 +213,4 @@ import Yams
   @Test func turnsEverythingOnByDefault() throws {
     #expect(try YAMLDecoder().decode(WindowSwitcherSettings.self, from: "{}") == WindowSwitcherSettings())
   }
-
-  @Test func readsTheThumbnailsSwitch() throws {
-    let settings = try YAMLDecoder().decode(WindowSwitcherSettings.self, from: "thumbnails: false")
-    #expect(!settings.thumbnails)
-  }
 }

@@ -7,8 +7,7 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
-/// the row at the selected app, like the XrossMediaBar, each with when it was last switched to, and the selected one's
-/// screenshot large on the left; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
+/// the row at the selected app, like the XrossMediaBar, each with when it was last switched to; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
 /// apps and windows, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
 /// without counting in the order of the next ⌘Tab: only the app it ends on does. The macOS switcher is turned off
 /// while it is on.
@@ -40,9 +39,6 @@ final class WindowSwitcherModule: Module {
   /// Increased on every opening, so the windows read for an earlier one are dropped.
   private var generation = 0
   private let panel = WindowSwitcherPanel()
-  private let thumbnails = WindowThumbnails(width: 320)
-  /// The selected window's screenshot, shown large.
-  private let screenshots = WindowThumbnails(width: 1600)
   /// Raises the previewed windows off the main thread, in order.
   private let previewQueue = DispatchQueue(label: "nailgun.windowSwitcher.preview", qos: .userInteractive)
   /// What was focused for the selection, so it is focused once.
@@ -229,8 +225,6 @@ final class WindowSwitcherModule: Module {
     }
     windows = [:]
     generation += 1
-    thumbnails.reset()
-    screenshots.reset()
     render()
     readWindows(of: apps.map(\.pid), generation: generation)
   }
@@ -275,17 +269,7 @@ final class WindowSwitcherModule: Module {
     guard let state else {
       return
     }
-    let selected = state.selectedApp
-    let shown = Self.shownWindow(state)
-    if settings.thumbnails, let selected {
-      thumbnails.load(selected.windows.map(\.id)) { [weak self] in self?.render() }
-      if let shown {
-        screenshots.load([shown]) { [weak self] in self?.render() }
-      }
-    }
-    panel.show(
-      state, thumbnail: { [thumbnails] id in thumbnails.image(of: id) },
-      screenshot: shown.flatMap { screenshots.image(of: $0) ?? thumbnails.image(of: $0) })
+    panel.show(state)
     preview(state)
   }
 
@@ -370,7 +354,6 @@ final class WindowSwitcherModule: Module {
   }
 
   private func close() {
-    thumbnails.keep(Set(windows.keys))
     state = nil
     windows = [:]
     pause.resume()
