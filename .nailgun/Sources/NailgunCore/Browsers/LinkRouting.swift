@@ -4,6 +4,8 @@ import Foundation
 public enum GoogleMeetLinks {
   /// Chrome app ID of the Google Meet PWA.
   public static let appID = "kjgfgldnnfoeklkmfkjfagphfepbbdan"
+  /// The Meet home page, where a new meeting starts.
+  public static let homeURL = "https://meet.google.com/"
 
   /// Returns whether `url` is an http(s) URL on `meet.google.com`, ignoring the case of the host.
   public static func isMeetURL(_ url: String) -> Bool {

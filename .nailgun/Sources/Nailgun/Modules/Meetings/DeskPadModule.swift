@@ -5,7 +5,7 @@ import NailgunCore
 /// the front focuses the app of its display, a click on its window bringing it to the front is clicked again there,
 /// an app of its display coming to the front raises its window, and the pointer leaving its display comes back next to
 /// its window. Also `meetings.cycle`, focusing the next open
-/// meeting app, DeskPad included.
+/// meeting app, DeskPad included, or bringing up Google Meet when none is.
 final class DeskPadModule: Module {
   static let name = "deskpad"
 
@@ -367,13 +367,25 @@ final class DeskPadModule: Module {
         let next = MeetingCycle.next(cycle: settings.cycle, open: Set(targets.keys), current: current)
         DispatchQueue.main.async {
           guard let next, let target = targets[next] else {
-            Alert.show("No meeting open")
+            Self.bringUpGoogleMeet()
             return
           }
           self.focus(target)
         }
       }
     }
+  }
+
+  /// Brings up the Google Meet app when no meeting is open: focuses it when it runs, opens it at its home page
+  /// otherwise.
+  private static func bringUpGoogleMeet() {
+    let running = NSWorkspace.shared.runningApplications.first { $0.localizedName == GoogleMeet.appName }
+    if let running {
+      running.activate()
+      return
+    }
+    Alert.show("No meeting open, opening Google Meet")
+    GoogleMeet.open(GoogleMeetLinks.homeURL)
   }
 
   /// Whether the frontmost window of `app` is on the DeskPad display, or `app` is DeskPad.
