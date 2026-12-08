@@ -92,6 +92,8 @@ Try to read `~/.private`, if you need information or to write something. Tell me
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`). Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`. Update the private file when adding a private setting to the public code.
 - Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu. `logs.jsonl.migrated` is the JSON Lines log from before. Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
 - All command line commands should have the equivalent in the menubar.
+- All commands need a --help section.
+- We want aliases for all commands. ex: n s a => nailgun space arrange
 
 # Meetings
 

@@ -57,11 +57,27 @@ func takeOption(_ name: String, from arguments: inout [String]) -> String? {
   return value
 }
 
-let arguments = Array(CommandLine.arguments.dropFirst())
+let commandHelp = CommandHelp(
+  aliases: [
+    "a": "action", "ah": "activity-hours", "br": "browser", "cb": "clipboard", "d": "daemon", "di": "display",
+    "f": "finder", "j": "jobs", "l": "logs", "msg": "messages", "o": "open", "q": "quit", "rem": "reminders",
+    "rl": "reload", "s": "space", "sc": "scene", "si": "secure-input", "sn": "send", "sp": "snippets", "st": "start",
+    "sy": "sync",
+  ],
+  passThrough: ["send", "action", "open"])
+
+let arguments = commandHelp.expand(Array(CommandLine.arguments.dropFirst()))
+if arguments.first != "space", let topic = commandHelp.helpTopic(arguments) {
+  guard let entries = commandHelp.entries(of: topic, in: usage) else {
+    fail("No command \(topic)\n\n" + usage)
+  }
+  print("Usage: nailgun " + entries.trimmingCharacters(in: .whitespaces))
+  exit(0)
+}
 let configPath = SnippetsConfig.defaultPath
 
 switch arguments.first {
-case "space", "s":
+case "space":
   exit(SpaceCLI.run(Array(arguments.dropFirst()), program: "nailgun space"))
 case "daemon":
   Daemon.run(configPath: configPath, standalone: arguments.contains("--standalone"))
@@ -130,7 +146,7 @@ case "secure-input":
 case "open":
   OpenCommand.run(Array(arguments.dropFirst()))
 case nil, "help", "--help":
-  print(usage)
+  print(usage + "\n\nAliases: \(commandHelp.listing). `<command> --help` (or `help <command>`) shows one command.")
 default:
   fail(usage)
 }
