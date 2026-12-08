@@ -176,7 +176,8 @@ _mise_bootstrap_origins() {
 # Picks Homebrew packages not managed by mise (`brew` and `brew, declared` in `_mise_bootstrap_origins`), several at
 # once, and moves each to mise: declares it in `conf.d/bootstrap.toml`, and for a cask Homebrew installed, reinstalls it
 # with mise (`brew uninstall --cask`, then `mise bootstrap packages apply`), putting the Homebrew one back if mise
-# fails. ⌃X ignores the picked ones permanently instead (`~/.config/mise/bootstrap-ignored.txt`).
+# fails. ⌃X ignores the picked ones permanently instead (`~/.config/mise/bootstrap-ignored.txt`), and ⌃D uninstalls them
+# from Homebrew.
 _mise_bootstrap_migrate() {
   local rows picked key line package
   rows="$(_mise_bootstrap_origins | awk '{
@@ -193,8 +194,8 @@ _mise_bootstrap_migrate() {
     _info 'Every Homebrew package is managed by mise or ignored'
     return 0
   fi
-  picked="$(column -t -s $'\t' <<< "${rows}" | __fzf --multi --no-select-1 --expect=ctrl-x --query "$*" \
-    --header 'Move to mise: ⏎ migrate · ⌃X ignore permanently · ⇥ select several')" || return 1
+  picked="$(column -t -s $'\t' <<< "${rows}" | __fzf --multi --no-select-1 --expect=ctrl-x,ctrl-d --query "$*" \
+    --header 'Move to mise: ⏎ migrate · ⌃X ignore permanently · ⌃D uninstall · ⇥ select several')" || return 1
   key="$(head -n 1 <<< "${picked}")"
   while IFS= read -r line; do
     package="${line%% *}"
@@ -204,10 +205,27 @@ _mise_bootstrap_migrate() {
     if [[ "${key}" == 'ctrl-x' ]]; then
       echo "${package}" >> "${__MISE_BOOTSTRAP_IGNORED}"
       _info "Ignoring ${package} in ${__MISE_BOOTSTRAP_IGNORED}"
+    elif [[ "${key}" == 'ctrl-d' ]]; then
+      __mise_bootstrap_uninstall_package "${package}" "${line}"
     else
       __mise_bootstrap_migrate_package "${package}" "${line}"
     fi
   done < <(tail -n +2 <<< "${picked}")
+}
+
+# Uninstalls `$1` (`brew:<formula>` or `brew-cask:<cask>`) from Homebrew, `$2` being its picker row (`declared` when
+# mise declares it, which `mise bootstrap packages apply` would install again).
+__mise_bootstrap_uninstall_package() {
+  local package="$1" row="$2"
+  _info "Uninstalling ${package}"
+  if [[ "${package}" == brew-cask:* ]]; then
+    brew uninstall --cask "${package#brew-cask:}" || return
+  else
+    brew uninstall "${package#brew:}" || return
+  fi
+  if [[ "${row}" == *declared* ]]; then
+    _warn "${package} is still declared in the mise config: drop it there, or mise installs it again"
+  fi
 }
 
 # Moves `$1` (`brew:<formula>` or `brew-cask:<cask>`) to mise, `$2` being its picker row (`declared` when it is).
