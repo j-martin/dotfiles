@@ -92,4 +92,22 @@ import Testing
   @Test func unmarksAHerdrSpaceManagedAgain() {
     #expect(SpaceArrange.marked("⚠️ PLT-1-fix", unmanaged: false) == "PLT-1-fix")
   }
+
+  @Test func renamesAHerdrSpaceAfterItsSpace() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1", "t1")])
+    #expect(
+      SpaceArrange.renames([space], in: window, labels: ["t1": space.path])
+        == [SpaceArrange.Rename(id: "a", from: "PLT-1", to: "PLT-1-fix")])
+  }
+
+  @Test func leavesAHerdrSpaceNamedAfterItsSpace() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path)])
+    #expect(SpaceArrange.renames([space], in: window, labels: [:]).isEmpty)
+  }
+
+  @Test func renamesAHerdrSpaceStandingForSeveralSpacesOnce() {
+    let nested = Space(path: space.path + "/inner", config: SpaceConfig())
+    let window = HerdrWindow(spaces: [herdr("a", name: "old", folder: space.path + "/inner")])
+    #expect(SpaceArrange.renames([space, nested], in: window, labels: [:]).map(\.to) == ["PLT-1-fix"])
+  }
 }

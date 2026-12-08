@@ -3,9 +3,9 @@ import Foundation
 /// `space arrange`: lays Herdr out after the spaces of `~/src/spaces`. Every terminal goes to its space (`space plan`:
 /// its `jm.space` label, else its folder, else catchall) with `space adopt`, a whole tab keeping its name; the Herdr
 /// spaces the moves emptied close; then each space without a Herdr space gets one, named after it, with a shell in its
-/// start folder. The Herdr spaces still unmanaged after it (standing for no space, or a second one for a space, see
-/// `SpacePlan.unmanaged`) close when empty, else are marked with `warning` before their name, or closed with their
-/// terminals with `closeUnmanaged`.
+/// start folder, and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
+/// (standing for no space, or a second one for a space, see `SpacePlan.unmanaged`) close when empty, else are marked
+/// with `warning` before their name, or closed with their terminals with `closeUnmanaged`.
 public struct SpaceArrange {
   /// What starts the name of a Herdr space still unmanaged.
   public static let warning = "⚠️ "
@@ -36,6 +36,55 @@ public struct SpaceArrange {
   public static func marked(_ name: String, unmanaged: Bool) -> String {
     let bare = name.hasPrefix(warning) ? String(name.dropFirst(warning.count)) : name
     return unmanaged ? warning + bare : bare
+  }
+
+  /// A Herdr space to rename after the space it stands for.
+  public struct Rename: Equatable, Sendable {
+    public var id: String
+    public var from: String
+    public var to: String
+
+    public init(id: String, from: String, to: String) {
+      self.id = id
+      self.from = from
+      self.to = to
+    }
+  }
+
+  /// Returns the renames giving each Herdr space of `window` standing for one of `spaces` (see
+  /// `HerdrWindow.space(of:labeled:)`, from the terminals' `jm.space` `labels`) its space's `displayName`, a Herdr
+  /// space standing for several taking the first one's.
+  public static func renames(_ spaces: [Space], in window: HerdrWindow, labels: [String: String]) -> [Rename] {
+    var seen = Set<String>()
+    var renames: [Rename] = []
+    for space in spaces {
+      let labeled = Set(labels.filter { $0.value == space.path }.keys)
+      guard let shown = window.space(of: space, labeled: labeled), seen.insert(shown.id).inserted else {
+        continue
+      }
+      if marked(shown.name, unmanaged: false) != space.displayName {
+        renames.append(Rename(id: shown.id, from: shown.name, to: space.displayName))
+      }
+    }
+    return renames
+  }
+
+  /// Renames the Herdr spaces of `spaces` after them (see `renames`), telling each to `report`, only telling with
+  /// `dryRun`; nothing without the Herdr app.
+  public static func followNames(of spaces: [Space], dryRun: Bool = false, report: (String) -> Void) throws {
+    guard HerdrSocket.isAvailable else {
+      return
+    }
+    let herdr = LiveHerdr()
+    let labels = try herdr.facts(spaces: spaces.map(\.path)).labels
+    for rename in renames(spaces, in: try herdr.layout(), labels: labels) {
+      guard !dryRun else {
+        report("Would rename the Herdr space \(rename.from) to \(rename.to)")
+        continue
+      }
+      try HerdrSocket.run("space.rename", arguments: ["id": rename.id, "name": rename.to])
+      report("Renamed the Herdr space \(rename.from) to \(rename.to)")
+    }
   }
 
   /// Arranges Herdr, see `SpaceArrange`, only telling what it would do with `dryRun`, unmanaged Herdr spaces closed
@@ -92,6 +141,7 @@ public struct SpaceArrange {
       _ = try herdr.open(space, folder: space.start, argv: [], tabName: nil, window: try herdr.layout())
       report("Opened the Herdr space \(space.displayName)")
     }
+    try Self.followNames(of: spaces, dryRun: dryRun, report: report)
     try tidyUnmanaged(dryRun: dryRun, closeUnmanaged: closeUnmanaged, herdr: herdr)
     if !dryRun, let caller = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !caller.isEmpty {
       try? herdr.focus(terminal: caller)
