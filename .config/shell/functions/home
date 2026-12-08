@@ -286,6 +286,21 @@ _home_todo_edit() {
   "${EDITOR:-vi}" "${files[@]}"
 }
 
+# Opens the latest open task of the TODO folder with `$EDITOR`, the last by its `<timestamp>-<slug>.md` name.
+_home_todo_edit_latest() {
+  local file latest=''
+  for file in "$HOME/${__HOME_TODO_DIR}"/*.md; do
+    if [[ -f "${file}" && "${file##*/}" != 'CONCLUSIONS.md' ]]; then
+      latest="${file}"
+    fi
+  done
+  if [[ -z "${latest}" ]]; then
+    _info 'No open task'
+    return 1
+  fi
+  "${EDITOR:-vi}" "${latest}"
+}
+
 # Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and tells the
 # dotfiles agent to work on those only (`__home_todo_agent`).
 _home_todo_agent_pick() {
