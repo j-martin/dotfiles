@@ -145,9 +145,10 @@ public struct SpaceIDEProject {
     lines += [
       "  <component name=\"NewModuleRootManager\" inherit-compiler-output=\"true\">",
       "    <exclude-output />",
-      "    <content url=\"file://$MODULE_DIR$/..\">",
+      // A module file in `.idea/` has `$MODULE_DIR$` standing for the project folder, not `.idea/`.
+      "    <content url=\"file://$MODULE_DIR$\">",
     ]
-    lines += excluded.map { "      <excludeFolder url=\"file://$MODULE_DIR$/../\(Self.escape($0))\" />" }
+    lines += excluded.map { "      <excludeFolder url=\"file://$MODULE_DIR$/\(Self.escape($0))\" />" }
     lines += [
       "    </content>",
       "    <orderEntry type=\"inheritedJdk\" />",

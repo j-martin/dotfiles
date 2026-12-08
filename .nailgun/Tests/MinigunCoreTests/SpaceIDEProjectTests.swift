@@ -58,7 +58,8 @@ import Testing
     try SpaceIDEProject(installs: workspace.temp.path + "/installs", install: { _ in }, report: { _ in }).write(space)
     let idea = space.path + "/.idea/"
     let module = try String(contentsOfFile: idea + "space.iml", encoding: .utf8)
-    #expect(module.contains("<excludeFolder url=\"file://$MODULE_DIR$/../contexts\" />"))
+    #expect(module.contains("<content url=\"file://$MODULE_DIR$\">"))
+    #expect(module.contains("<excludeFolder url=\"file://$MODULE_DIR$/contexts\" />"))
     #expect(module.contains("<component name=\"Go\" enabled=\"true\" />"))
     #expect(try String(contentsOfFile: idea + "vcs.xml", encoding: .utf8).contains("$PROJECT_DIR$/api\""))
     #expect(try String(contentsOfFile: idea + "workspace.xml", encoding: .utf8).contains("file://\(go)\""))
