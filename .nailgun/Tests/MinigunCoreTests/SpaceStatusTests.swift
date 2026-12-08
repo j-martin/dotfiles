@@ -53,6 +53,49 @@ import Testing
     #expect(status(space()) == .active)
   }
 
+  @Test func isEmptyWithoutReposTasksPRsContextsOrFiles() {
+    let empty = SpaceStatus.of(
+      space(), lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)
+    #expect(empty == .empty)
+    #expect(empty.isClosable)
+  }
+
+  @Test func isNotEmptyWhileNew() {
+    let new = SpaceStatus.of(
+      space(), lastActivity: now.addingTimeInterval(-60), staleDays: 14, holdsFiles: false, now: now)
+    #expect(new == .active)
+  }
+
+  @Test func isNotEmptyWithARepo() {
+    var held = space()
+    held.config.repos = [SpaceRepo(path: "api-feat-x", repo: "~/src/github.com/org/api", kind: .worktree)]
+    let status = SpaceStatus.of(
+      held, lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)
+    #expect(status == .active)
+  }
+
+  @Test func undatedSpacesAreNeverEmpty() {
+    let status = SpaceStatus.of(space("catchall"), lastActivity: nil, staleDays: 14, holdsFiles: false, now: now)
+    #expect(status == .active)
+  }
+
+  @Test func holdsFilesWithANoteOrANonBlankNotes() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("space-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: folder) }
+    let held = Space(path: folder)
+    try "".write(toFile: folder + "/space.yaml", atomically: true, encoding: .utf8)
+    try "".write(toFile: folder + "/AGENTS.md", atomically: true, encoding: .utf8)
+    try FileManager.default.createDirectory(atPath: folder + "/.idea", withIntermediateDirectories: true)
+    try " \n".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
+    #expect(!SpaceStatus.holdsFiles(held))
+    try "# Findings".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
+    #expect(SpaceStatus.holdsFiles(held))
+    try "".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
+    try "x".write(toFile: folder + "/meeting.md", atomically: true, encoding: .utf8)
+    #expect(SpaceStatus.holdsFiles(held))
+  }
+
   @Test func ignoresTheTicketsOfAReviewSpace() {
     let review = space(
       "20261201-review-api-7-fix", tasks: [SpaceTask(key: "PLT-1", status: "In Progress")],
