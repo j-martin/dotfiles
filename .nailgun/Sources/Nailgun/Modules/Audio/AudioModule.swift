@@ -71,7 +71,7 @@ final class AudioModule: Module {
     automation.register("audio.previous") { _ in
       PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
     }
-    automation.register("audio.favorite") { _ in Self.favoriteCurrentTrack() }
+    automation.register("audio.favorite") { [weak self] _ in self?.favoriteCurrentSong() }
     automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
     automation.register("audio.pauseAll") { [weak self] _ in
       self?.media.pauseAll { paused, _ in
@@ -229,9 +229,29 @@ final class AudioModule: Module {
 
   // MARK: Music
 
-  private static func favoriteCurrentTrack() {
-    PlayerApp.music.favoriteCurrentTrack { message in
-      Alert.show(message ?? "Music is not playing", seconds: 1.75)
+  /// Favorites Music's current track when Music plays, else likes the song of the Brave tab playing one.
+  private func favoriteCurrentSong() {
+    let music = PlayerApp.music
+    let showBrave = { [weak self] in
+      self?.media.favoriteInBrave { message in
+        Alert.show(message ?? "Nothing playing to favorite", seconds: 1.75)
+      }
+    }
+    guard music.isRunning else {
+      showBrave()
+      return
+    }
+    PlayerApp.queue.async {
+      let playing = music.isPlayingBlocking()
+      DispatchQueue.main.async {
+        guard playing else {
+          showBrave()
+          return
+        }
+        music.favoriteCurrentTrack { message in
+          Alert.show(message ?? "Music is not playing", seconds: 1.75)
+        }
+      }
     }
   }
 
