@@ -1,0 +1,102 @@
+#!/usr/bin/env bash
+
+__PROMPT_SPACES_DIR="$HOME/src/spaces"
+__PROMPT_SPACE_MAX=20
+__PROMPT_BRANCH_MAX=30
+
+# Shortens the theme's prompt (oh-my-zsh `robbyrussell`) in a space (`~/src/spaces/<date>-<name>/<worktree>`): the
+# space name without its date, cut to 20 characters, then `›` and the repo of the worktree, and the git branch cut to
+# 30 characters, e.g. `➜ PLT-7741-failed-buil… › actions git:(fix/PLT-7741/failed-builds-in-…)`. Elsewhere the
+# prompt is the theme's. Runs before `_herdr_prompt`, which turns the folder outside spaces into the full path.
+_prompt_setup() {
+  if [[ -z "${ZSH_VERSION:-}" ]]; then
+    return
+  fi
+  if [[ -z "${__PROMPT_GIT_PREFIX+set}" ]]; then
+    typeset -gA __PROMPT_REPOS
+    __PROMPT_GIT_PREFIX="${ZSH_THEME_GIT_PROMPT_PREFIX}"
+    __PROMPT_GIT_DIRTY="${ZSH_THEME_GIT_PROMPT_DIRTY}"
+    __PROMPT_GIT_CLEAN="${ZSH_THEME_GIT_PROMPT_CLEAN}"
+  fi
+  # Prompt escapes are expanded after the parameters, so the `%c` fallback still shows the folder.
+  # shellcheck disable=SC2016 # Expanded by the prompt.
+  local folder='${__PROMPT_FOLDER:-%c}'
+  if [[ "${PROMPT}" != *__PROMPT_FOLDER* ]]; then
+    PROMPT="${PROMPT//'%c'/${folder}}"
+  fi
+  autoload -Uz add-zsh-hook
+  add-zsh-hook chpwd __prompt_update
+  __prompt_update
+}
+
+# Sets the folder and git branch parts of the prompt for the current folder (`_prompt_setup`).
+__prompt_update() {
+  __prompt_space_folder "${PWD}"
+  if [[ -n "${__PROMPT_FOLDER}" ]]; then
+    ZSH_THEME_GIT_PROMPT_PREFIX="${__PROMPT_GIT_PREFIX}%${__PROMPT_BRANCH_MAX}>…>"
+    ZSH_THEME_GIT_PROMPT_DIRTY="%<<${__PROMPT_GIT_DIRTY}"
+    ZSH_THEME_GIT_PROMPT_CLEAN="%<<${__PROMPT_GIT_CLEAN}"
+  else
+    ZSH_THEME_GIT_PROMPT_PREFIX="${__PROMPT_GIT_PREFIX}"
+    ZSH_THEME_GIT_PROMPT_DIRTY="${__PROMPT_GIT_DIRTY}"
+    ZSH_THEME_GIT_PROMPT_CLEAN="${__PROMPT_GIT_CLEAN}"
+  fi
+}
+
+# Sets `__PROMPT_FOLDER` to the short prompt folder of a folder in a space, `<space> › <repo>[/…]/<folder>`, empty
+# outside spaces, the space name without its date and cut to `__PROMPT_SPACE_MAX` characters. Sets it rather than
+# printing it, so the repo cache (`__prompt_repo_name`) is not lost in a subshell.
+__prompt_space_folder() {
+  local folder="$1"
+  local relative="${folder#"${__PROMPT_SPACES_DIR}"/}"
+  __PROMPT_FOLDER=''
+  if [[ "${relative}" == "${folder}" ]]; then
+    return
+  fi
+  local space="${relative%%/*}"
+  local rest=''
+  if [[ "${relative}" == */* ]]; then
+    rest="${relative#*/}"
+  fi
+  if [[ "${space}" =~ ^[0-9]{8}- ]]; then
+    space="${space:9}"
+  fi
+  if [[ "${#space}" -gt "${__PROMPT_SPACE_MAX}" ]]; then
+    space="${space:0:${__PROMPT_SPACE_MAX}}…"
+  fi
+  if [[ -z "${rest}" ]]; then
+    __PROMPT_FOLDER="${space//\%/%%}"
+    return
+  fi
+  local worktree="${rest%%/*}"
+  local inside=''
+  if [[ "${rest}" == */* ]]; then
+    inside="${rest#*/}"
+  fi
+  local worktree_dir="${__PROMPT_SPACES_DIR}/${relative%%/*}/${worktree}"
+  __prompt_repo_name "${worktree_dir}"
+  local name="${__PROMPT_REPOS[${worktree_dir}]}"
+  if [[ "${inside}" == */* ]]; then
+    name+="/…/${inside##*/}"
+  elif [[ -n "${inside}" ]]; then
+    name+="/${inside}"
+  fi
+  name="${space} › ${name}"
+  __PROMPT_FOLDER="${name//\%/%%}"
+}
+
+# Caches in `__PROMPT_REPOS` the repo name of a worktree of a space, the folder holding its git common dir, so `git`
+# runs once per worktree and shell. The worktree's own name when it is not a repo.
+__prompt_repo_name() {
+  local worktree="$1"
+  local common
+  if [[ -z "${__PROMPT_REPOS[${worktree}]:-}" ]]; then
+    if common="$(command git -C "${worktree}" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)"; then
+      common="${common%/.git}"
+      common="${common%.git}"
+      __PROMPT_REPOS[${worktree}]="${common##*/}"
+    else
+      __PROMPT_REPOS[${worktree}]="${worktree##*/}"
+    fi
+  fi
+}
