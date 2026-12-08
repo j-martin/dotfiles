@@ -83,4 +83,13 @@ import Testing
     let window = HerdrWindow(spaces: [herdr("a", "t1"), empty, untouched])
     #expect(SpaceArrange.emptied(["a", "b"], in: window) == ["b"])
   }
+
+  @Test func marksAnUnmanagedHerdrSpaceOnce() {
+    let marked = SpaceArrange.marked("misc", unmanaged: true)
+    #expect([marked, SpaceArrange.marked(marked, unmanaged: true)] == ["⚠️ misc", "⚠️ misc"])
+  }
+
+  @Test func unmarksAHerdrSpaceManagedAgain() {
+    #expect(SpaceArrange.marked("⚠️ PLT-1-fix", unmanaged: false) == "PLT-1-fix")
+  }
 }

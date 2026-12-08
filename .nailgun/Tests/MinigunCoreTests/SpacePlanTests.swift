@@ -223,4 +223,30 @@ import Testing
     let layout = try JSONDecoder().decode(HerdrWindow.self, from: Data(json.utf8))
     #expect(layout.spaces.first?.tabs.first?.terminals.map(\.terminal) == ["t1"])
   }
+
+  @Test func listsTheHerdrSpacesStandingForNoSpaceOrADuplicate() throws {
+    let fixture = try fixture()
+    let one = fixture.one
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s2", name: "x", folder: one.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s3", name: "misc", folder: "/tmp", tabs: []),
+      HerdrWindow.HerdrSpace(id: "s4", name: "misc", folder: "/tmp", machine: "jmbp", tabs: []),
+    ])
+    let plan = SpacePlan.make(layout: layout, facts: HerdrTerminalFacts(), store: fixture.store)
+    #expect(plan.unmanaged == ["s2", "s3"])
+  }
+
+  @Test func movesTheTerminalsOfADuplicateHerdrSpaceToTheFirstOne() throws {
+    let fixture = try fixture()
+    let one = fixture.one
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "x", folder: one.path, tabs: [tab("b", "t2")]),
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": one.path, "t2": one.path])
+    let moves = SpacePlan.make(layout: layout, facts: facts, store: fixture.store).moves
+    #expect(moves.map(\.terminals) == [["t2"]])
+    #expect(moves.first?.to.herdrSpace == "s1")
+  }
 }

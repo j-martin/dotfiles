@@ -29,10 +29,12 @@ public enum SpaceCLI {
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-tidy
-        arrange [--dry-run]                      Lay Herdr out after the spaces: every terminal to its space (as
-                                                 plan says, its jm.space label, else its folder) with adopt, the
-                                                 emptied Herdr spaces closed, then a Herdr space opened for each
-                                                 space without one
+        arrange [--dry-run] [--close-unmanaged]  Lay Herdr out after the spaces: every terminal to its space (as
+                                                 plan says, its jm.space label, else its folder) with adopt, from
+                                                 unmanaged Herdr spaces (no space's, or a second one of a space)
+                                                 too, the emptied Herdr spaces closed, then a Herdr space opened for
+                                                 each space without one; the unmanaged ones left get a ⚠️, or close
+                                                 with their terminals with --close-unmanaged
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in
@@ -203,7 +205,7 @@ public enum SpaceCLI {
         return try plan(parsed, settings: settings)
       case "arrange":
         try SpaceArrange(store: SpaceStore(root: settings.root), report: { print($0) }).arrange(
-          dryRun: parsed.flag("dry-run"))
+          dryRun: parsed.flag("dry-run"), closeUnmanaged: parsed.flag("close-unmanaged"))
         return 0
       case "review":
         guard let url = parsed.positionals.first else {

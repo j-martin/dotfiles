@@ -120,6 +120,9 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
   public var moves: [Move]
   public var ambiguous: [Ambiguous]
   public var suggestions: [Suggestion]
+  /// The Herdr spaces of this machine standing for no space, or for one another Herdr space already stands for: what
+  /// their terminals' moves leave there stays unmanaged.
+  public var unmanaged: [String] = []
 
   /// Returns the plan for `layout`, its terminals' `facts` and the spaces of `store`.
   public static func make(layout: HerdrWindow, facts: HerdrTerminalFacts, store: SpaceStore) -> SpacePlan {
@@ -161,9 +164,10 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
       }
     }
     var plan = SpacePlan(moves: [], ambiguous: [], suggestions: [])
+    plan.unmanaged = local.filter { space in path(ofHerdr: space).map { herdrOf[$0] != space.id } ?? true }.map(\.id)
     var inCatchall: [(terminal: String, cwd: String)] = []
     for space in local {
-      let current = path(ofHerdr: space)
+      let current = path(ofHerdr: space).flatMap { herdrOf[$0] == space.id ? $0 : nil }
       for tab in space.tabs {
         let source = Source(space: space.id, tab: tab.id, tabName: tab.name)
         var groups: [String: [String]] = [:]
