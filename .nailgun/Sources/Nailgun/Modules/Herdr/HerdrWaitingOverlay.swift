@@ -1,19 +1,31 @@
 import AppKit
 import NailgunCore
 
-/// A screen-wide overlay listing the Herdr agents that need the user, shown once nothing was typed or clicked for
-/// `threshold` seconds while one waits, and closed as soon as the user is back. Checks every few seconds; `hc ls`
-/// runs on a background queue.
+/// Shows the Herdr agents that need the user: a small toast in the top right corner while the user works, once per
+/// agent, and a screen-wide overlay once nothing was typed or clicked for `threshold` seconds. Neither takes the focus
+/// nor the clicks. The toast closes as soon as the mouse moves (after `HerdrWaiting.Display.grace`), the overlay on any
+/// input, and both once no agent waits. Checks every few seconds; `hc ls` runs on a background queue.
 final class HerdrWaitingOverlay {
   /// Seconds between checks.
   private static let interval: TimeInterval = 5
-  /// Idle seconds under which the user is back, closing the overlay.
-  private static let backSeconds: Double = 2
+  /// What closes the toast: moving the mouse.
+  private static let toastCloseEvents: NSEvent.EventTypeMask = [
+    .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+  ]
+  /// What closes the screen-wide overlay: any input.
+  private static let screenCloseEvents: NSEvent.EventTypeMask = toastCloseEvents.union([
+    .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel,
+  ])
 
   private let client: HerdrClient
   private let threshold: Double
   private var timer: Timer?
   private var panel: NSPanel?
+  private var display: HerdrWaiting.Display?
+  private var shownAt = Date.distantPast
+  private var monitor: Any?
+  /// The waiting agents already in a toast or the overlay, not toasted again while they wait.
+  private var shownAgents: Set<String> = []
   private var checking = false
 
   init(client: HerdrClient, threshold: Double) {
@@ -36,49 +48,125 @@ final class HerdrWaitingOverlay {
   }
 
   private func check() {
-    let idle = Self.idleSeconds()
-    if panel != nil {
-      if idle < Self.backSeconds {
-        close()
-      }
-      return
-    }
-    guard idle >= threshold, !checking else {
+    guard !checking else {
       return
     }
     checking = true
     DispatchQueue.global(qos: .utility).async { [weak self, client] in
       let waiting = HerdrWaiting.lines(client.hcTerminals() ?? [])
       DispatchQueue.main.async {
-        guard let self else {
-          return
-        }
-        self.checking = false
-        if HerdrWaiting.shows(waiting: waiting, idleSeconds: Self.idleSeconds(), threshold: self.threshold) {
-          self.show(waiting)
-        }
+        self?.checking = false
+        self?.update(waiting)
       }
     }
   }
 
-  private func show(_ waiting: [String]) {
+  private func update(_ waiting: [String]) {
+    shownAgents.formIntersection(waiting)
+    if waiting.isEmpty {
+      close()
+      return
+    }
+    guard display != .screen else {
+      return
+    }
+    let next = HerdrWaiting.display(
+      waiting: waiting, shown: shownAgents, idleSeconds: Self.idleSeconds(), threshold: threshold)
+    guard let next, next != display else {
+      return
+    }
+    close()
+    show(next, waiting: waiting)
+  }
+
+  private func show(_ display: HerdrWaiting.Display, waiting: [String]) {
     guard let screen = NSScreen.main else {
       return
     }
-    let frame = screen.frame
+    let panel =
+      switch display {
+      case .toast: Self.toast(waiting, on: screen)
+      case .screen: Self.screen(waiting, on: screen)
+      }
+    panel.orderFrontRegardless()
+    self.panel = panel
+    self.display = display
+    shownAt = Date()
+    shownAgents.formUnion(waiting)
+    let events = display == .toast ? Self.toastCloseEvents : Self.screenCloseEvents
+    monitor = NSEvent.addGlobalMonitorForEvents(matching: events) { [weak self] _ in self?.input() }
+  }
+
+  private func input() {
+    guard let display, display.closes(shownFor: Date().timeIntervalSince(shownAt)) else {
+      return
+    }
+    close()
+  }
+
+  private func close() {
+    if let monitor {
+      NSEvent.removeMonitor(monitor)
+    }
+    monitor = nil
+    panel?.orderOut(nil)
+    panel = nil
+    display = nil
+  }
+
+  private static func title(_ waiting: [String]) -> String {
+    return waiting.count == 1 ? "🤖 An agent needs you" : "🤖 \(waiting.count) agents need you"
+  }
+
+  private static func panel(frame: NSRect, level: NSWindow.Level) -> NSPanel {
     let panel = NSPanel(
       contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-    panel.level = .screenSaver
+    panel.level = level
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.ignoresMouseEvents = true
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    return panel
+  }
+
+  /// A small box in the top right corner of `screen`, under the menu bar.
+  private static func toast(_ waiting: [String], on screen: NSScreen) -> NSPanel {
+    let title = label(title(waiting), size: 16, weight: .bold, alignment: .left)
+    let list = label(waiting.joined(separator: "\n"), size: 13, weight: .regular, alignment: .left)
+    for label in [title, list] {
+      label.preferredMaxLayoutWidth = 420
+    }
+    let stack = NSStackView(views: [title, list])
+    stack.orientation = .vertical
+    stack.alignment = .leading
+    stack.spacing = 4
+    stack.edgeInsets = NSEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
+    let size = stack.fittingSize
+    let margin: CGFloat = 12
+    let visible = screen.visibleFrame
+    let frame = NSRect(
+      x: visible.maxX - size.width - margin, y: visible.maxY - size.height - margin, width: size.width,
+      height: size.height)
+    let panel = panel(frame: frame, level: .statusBar)
+    let box = NSView(frame: NSRect(origin: .zero, size: size))
+    box.wantsLayer = true
+    box.layer?.backgroundColor = NSColor.systemRed.withAlphaComponent(0.85).cgColor
+    box.layer?.cornerRadius = 10
+    stack.frame = box.bounds
+    box.addSubview(stack)
+    panel.contentView = box
+    return panel
+  }
+
+  /// A red overlay over the whole of `screen`.
+  private static func screen(_ waiting: [String], on screen: NSScreen) -> NSPanel {
+    let frame = screen.frame
+    let panel = panel(frame: frame, level: .screenSaver)
     let box = NSView(frame: NSRect(origin: .zero, size: frame.size))
     box.wantsLayer = true
     box.layer?.backgroundColor = NSColor.systemRed.withAlphaComponent(0.55).cgColor
-    let title = Self.label(
-      waiting.count == 1 ? "🤖 An agent needs you" : "🤖 \(waiting.count) agents need you", size: 120, weight: .bold)
-    let list = Self.label(waiting.joined(separator: "\n"), size: 48, weight: .medium)
+    let title = label(title(waiting), size: 120, weight: .bold, alignment: .center)
+    let list = label(waiting.joined(separator: "\n"), size: 48, weight: .medium, alignment: .center)
     let stack = NSStackView(views: [title, list])
     stack.orientation = .vertical
     stack.alignment = .centerX
@@ -91,20 +179,16 @@ final class HerdrWaitingOverlay {
       stack.widthAnchor.constraint(lessThanOrEqualTo: box.widthAnchor, constant: -160),
     ])
     panel.contentView = box
-    panel.orderFrontRegardless()
-    self.panel = panel
+    return panel
   }
 
-  private func close() {
-    panel?.orderOut(nil)
-    panel = nil
-  }
-
-  private static func label(_ text: String, size: CGFloat, weight: NSFont.Weight) -> NSTextField {
+  private static func label(_ text: String, size: CGFloat, weight: NSFont.Weight, alignment: NSTextAlignment)
+    -> NSTextField
+  {
     let label = NSTextField(wrappingLabelWithString: text)
     label.font = .systemFont(ofSize: size, weight: weight)
     label.textColor = .white
-    label.alignment = .center
+    label.alignment = alignment
     return label
   }
 }

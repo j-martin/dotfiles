@@ -19,9 +19,10 @@ audioOutputMutedCheckSeconds: 60
 audioPauseWhileHeldKeys:
   - 99
 
-# Seconds without typing or clicking after which a Herdr agent that needs you (blocked) shows a screen-wide overlay,
-# closed when you are back; 0 turns it off. Read when the daemon starts.
-herdrWaitingAlertSeconds: 60
+# A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
+# closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
+# any input; 0 turns both off. Read when the daemon starts.
+herdrWaitingAlertSeconds: 30
 
 # Editor of `nailgun open`, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
 # of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces
