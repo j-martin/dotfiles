@@ -14,6 +14,11 @@
 // (7 by default, 0 to skip), see `GitHubMentions`: a reminder per comment, its note starting with
 // "github-mention-reminders <comment URL>", created once and completed once I commented on the pull request after it
 // or it was closed.
+//
+// It then syncs my own open pull requests, see `GitHubOwnPullRequests`, unless `-skip-own` is set: a "Merge" reminder
+// once approved, an "Address the review" one once reviewed without approval, its note starting with
+// "github-pr-reminders <pull request URL> <merge|address>", created once and completed once the pull request is merged
+// or closed, or moves on to the other action.
 import EventKit
 import Foundation
 import MinigunCore
@@ -21,7 +26,8 @@ import NailgunCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {
-  /// Runs the sync with `arguments`, `-list`, `-query`, `-mention-days`, `-dry-run` and `-clipboard`, printing the URLs of the pull
+  /// Runs the sync with `arguments`, `-list`, `-query`, `-mention-days`, `-skip-own`, `-dry-run` and `-clipboard`,
+  /// printing the URLs of the pull
   /// requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on failure.
   static func run(_ arguments: [String]) {
     do {
@@ -34,7 +40,7 @@ enum GitHubReviewsSync {
 
   /// Searches the pull requests to review, plans the Reminders changes and applies them unless `-dry-run` is set.
   static func sync(_ arguments: [String]) throws {
-    let options = try Options(arguments, boolean: ["dry-run", "clipboard"])
+    let options = try Options(arguments, boolean: ["dry-run", "clipboard", "skip-own"])
     let list = options.value("list")
     let query = options.value("query", default: GitHubReviews.defaultQuery)
 
@@ -97,6 +103,46 @@ enum GitHubReviewsSync {
     if days > 0 {
       try syncMentions(
         api: api, store: store, list: list, ignored: ignored, days: days, dryRun: options.flag("dry-run"))
+    }
+    if !options.flag("skip-own") {
+      try syncOwn(api: api, store: store, list: list, ignored: ignored, dryRun: options.flag("dry-run"))
+    }
+  }
+
+  /// Creates a reminder to merge my approved pull requests and to address the reviews of the others reviewed, and
+  /// completes the ones of the pull requests merged, closed or on another action.
+  static func syncOwn(api: GitHubAPI, store: EKEventStore, list: String, ignored: String, dryRun: Bool) throws {
+    let pullRequests: [OwnPullRequest]
+    do {
+      let query = GitHubOwnPullRequests.searchQuery(ignoredRepositories: ignored)
+      guard let page = try api.graphql(GitHubOwnPullRequests.query, variables: ["q": query]).first else {
+        return
+      }
+      pullRequests = try GitHubOwnPullRequests.decode(page)
+    } catch {
+      throw SyncFailure(message: "failed to search my pull requests: \(error)")
+    }
+    var changes: ReminderChanges
+    do {
+      let reminders = try RemindersCommand.fetch(GitHubOwnPullRequests.reminderQuery(list: list), store: store)
+      changes = GitHubOwnPullRequests.plan(pullRequests: pullRequests, reminders: reminders)
+    } catch {
+      throw SyncFailure(message: "failed to read the reminders of my pull requests: \(error)")
+    }
+    changes.list = list
+    let create = changes.create ?? []
+    let complete = changes.complete ?? []
+    for reminder in create {
+      log("create: \(reminder.title)")
+    }
+    log("\(pullRequests.count) own pull requests, \(create.count) created, \(complete.count) completed")
+    if dryRun || create.count + complete.count == 0 {
+      return
+    }
+    do {
+      try RemindersCommand.apply(changes, store: store)
+    } catch {
+      throw SyncFailure(message: "failed to update the reminders of my pull requests: \(error)")
     }
   }
 
