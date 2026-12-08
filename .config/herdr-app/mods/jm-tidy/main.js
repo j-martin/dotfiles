@@ -15,10 +15,10 @@
 // minigun): every terminal, one by one, to its space (its label, else its folder, else catchall; a catchall
 // label gives way to a space holding its folder), a whole tab together when none of it stays, else as a new
 // tab. It shows each move's first pane and asks: to its space (`space adopt`, opening a Herdr space for one
-// without), or, when no space holds its folder, to a new space (`space create` linking its repo, then the rest
-// is planned again, so its other terminals follow) or catchall; or skip it, carry out the rest as planned, or stop.
-// Emptied spaces are closed. Terminals several spaces hold stay, and catchall terminals sharing a repo
-// are pointed out.
+// without), or, when no space holds its folder, to a new space (`space create` with a worktree of its repo, the
+// move's terminals labelled with it, then the rest is planned again) or catchall; or skip it, carry out the
+// rest as planned, or stop. Emptied spaces are closed. Terminals several spaces hold stay, and catchall
+// terminals sharing a repo are pointed out.
 // "Close idle shells" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
@@ -366,13 +366,15 @@ const carryOut = async (move, made) => {
 };
 
 /**
- * Creates a space (`space create`) linking `folder`, named after it, and returns its path and name.
+ * Creates a space (`space create`) named after `folder`, with a worktree of it when it is a repo, and returns its path
+ * and name.
  * @param {string} folder
  * @returns {Promise<{ path: string, name: string }>}
  */
 const createSpace = async (folder) => {
   const name = baseName(folder);
-  const out = await spaceCommand(["create", name, "--symlink", folder]);
+  const repos = (await isRepoRoot(folder)) ? ["--repo", folder, "--type", "feat"] : ["--no-repos"];
+  const out = await spaceCommand(["create", name, ...repos]);
   const path = out.trim().split("\n").at(-1) ?? "";
   if (!path.startsWith("/")) {
     throw new Error(`space create ${name} printed no folder.`);
@@ -381,7 +383,21 @@ const createSpace = async (folder) => {
 };
 
 /**
- * The folder a new space for a terminal links: its repo, else its folder, see `newSpaceFolder`.
+ * Whether `folder` is the top folder of a git repo.
+ * @param {string} folder
+ * @returns {Promise<boolean>}
+ */
+const isRepoRoot = async (folder) => {
+  try {
+    const r = await exec("git", ["-C", folder, "rev-parse", "--show-toplevel"]);
+    return r.code === 0 && r.stdout.trim() === folder;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The folder a new space for a terminal is made from: its repo, else its folder, see `newSpaceFolder`.
  * @param {string} cwd
  * @returns {Promise<string>}
  */

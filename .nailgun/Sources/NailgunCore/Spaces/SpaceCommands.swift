@@ -75,7 +75,7 @@ public enum SpaceCommands {
     SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
     SpaceCommand(id: "rename", title: "Rename the Space…", kind: .cli(["rename"]), needsSpace: true),
     SpaceCommand(id: "move", title: "Move Repos…", kind: .cli(["move"]), needsSpace: true),
-    SpaceCommand(id: "swap", title: "Swap a Worktree and Symlink…", kind: .cli(["swap"]), needsSpace: true),
+    SpaceCommand(id: "swap", title: "Swap a Symlinked Repo to a Worktree…", kind: .cli(["swap"]), needsSpace: true),
     SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
   ]
 

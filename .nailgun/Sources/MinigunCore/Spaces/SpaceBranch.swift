@@ -51,7 +51,7 @@ public struct SpaceBranch {
     guard let location = locate(path), !location.space.tickets.isEmpty else {
       return nil
     }
-    let request = RepoRequest(repo: location.repo, kind: .worktree)
+    let request = RepoRequest(repo: location.repo)
     let choices = try actions.branchChoices(for: [request], in: location.space, givenType: givenType)
     guard let choice = choices[location.repo.name] else {
       return nil

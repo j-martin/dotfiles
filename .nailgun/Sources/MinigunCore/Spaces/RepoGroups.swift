@@ -3,31 +3,27 @@ import Yams
 
 /// A predefined set of repos for a kind of task, e.g. `Infrastructure`.
 public struct RepoGroup: Equatable, Sendable, Decodable {
-  /// A repo of a group, with how it is added by default.
+  /// A repo of a group, added as a worktree.
   public struct Member: Equatable, Sendable, Decodable {
     public var repo: String
-    public var kind: SpaceRepoKind
 
     /// Returns a member.
-    public init(repo: String, kind: SpaceRepoKind = .worktree) {
+    public init(repo: String) {
       self.repo = repo
-      self.kind = kind
     }
 
     enum CodingKeys: String, CodingKey {
-      case repo, kind
+      case repo
     }
 
-    /// Decodes `<org>/<repo>` or `{repo, kind}`.
+    /// Decodes `<org>/<repo>` or `{repo}`, the `kind` of older settings ignored: repos are always worktrees.
     public init(from decoder: Decoder) throws {
       if let repo = try? decoder.singleValueContainer().decode(String.self) {
         self.init(repo: repo)
         return
       }
       let container = try decoder.container(keyedBy: CodingKeys.self)
-      self.init(
-        repo: try container.decode(String.self, forKey: .repo),
-        kind: try container.decodeIfPresent(SpaceRepoKind.self, forKey: .kind) ?? .worktree)
+      self.init(repo: try container.decode(String.self, forKey: .repo))
     }
   }
 
@@ -62,7 +58,6 @@ public enum RepoGroups {
   /// A repo of the expanded groups, with the group that brought it.
   public struct Expanded: Equatable, Sendable {
     public var repo: String
-    public var kind: SpaceRepoKind
     public var group: String
   }
 
@@ -90,7 +85,7 @@ public enum RepoGroups {
       }
       visited.insert(title)
       for member in group.repos where !result.contains(where: { $0.repo == member.repo }) {
-        result.append(Expanded(repo: member.repo, kind: member.kind, group: shown))
+        result.append(Expanded(repo: member.repo, group: shown))
       }
       for included in group.groups {
         visit(included, as: shown)
@@ -110,11 +105,7 @@ public enum RepoGroups {
       if !group.repos.isEmpty {
         block.append(pad + "  repos:")
         for member in group.repos {
-          if member.kind == .worktree {
-            block.append(pad + "    - " + SpaceYAML.quote(member.repo))
-          } else {
-            block.append(pad + "    - {repo: \(SpaceYAML.quote(member.repo)), kind: \(member.kind.rawValue)}")
-          }
+          block.append(pad + "    - " + SpaceYAML.quote(member.repo))
         }
       }
       if !group.groups.isEmpty {

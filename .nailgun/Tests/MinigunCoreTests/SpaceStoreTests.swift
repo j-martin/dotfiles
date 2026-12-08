@@ -240,10 +240,6 @@ final class TemporaryFolder {
       taken: ["infra-feat-plt-1-x", "infra-feat-plt-1-x-2"])
     #expect(name == "infra-feat-plt-1-x-3")
   }
-
-  @Test func numbersATakenSymlink() {
-    #expect(WorktreeName.symlink(repo: "org/infra", orgPrefix: false, taken: ["infra"]) == "infra-2")
-  }
 }
 
 @Suite struct EnsureUndatedTests {

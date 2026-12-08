@@ -149,7 +149,7 @@ export const sortAnswers = (to, more) => [
 ];
 
 /**
- * The folder a new space for a terminal links: its repo, else its own folder (the home folder's repo is no repo).
+ * The folder a new space for a terminal is made from: its repo, else its own folder (the home folder's repo is no repo).
  * @param {string} cwd
  * @param {string | null} repo `git rev-parse --show-toplevel` of it, null outside a repo
  * @param {string} homeFolder

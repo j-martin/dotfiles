@@ -19,13 +19,11 @@ import Testing
   private func space(_ workspace: Workspace) throws -> Space {
     let notes = try workspace.temp.folder("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(
-      typed: "PLT-1 fix login", date: date,
-      repos: [
-        RepoRequest(repo: try workspace.repo("org/api")),
-        RepoRequest(repo: try workspace.repo("org/docs"), kind: .symlink),
-      ],
-      type: "feat")
+    let space = try workspace.link(
+      try workspace.repo("org/docs"),
+      in: try actions.create(
+        typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))],
+        type: "feat"))
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
       .replacingOccurrences(
         of: "contexts: []",

@@ -118,7 +118,7 @@ function items(p, home) {
         ...(home
           ? [
               spaceCommand("Add repo", "msa", tg.id, home.path),
-              spaceCommand("Swap worktree/symlink", "mss", tg.id, home.path),
+              spaceCommand("Swap symlink to worktree", "mss", tg.id, home.path),
               spaceCommand("Start agent", "msg", tg.id, home.path),
             ]
           : []),

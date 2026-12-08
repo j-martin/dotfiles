@@ -904,8 +904,8 @@ final class HerdrModule: Module {
         preview: { _ in .text(preview(typed), title: "Its first prompt") }))
   }
 
-  /// Asks the title of a new space, prefilled with the first words of `prompt`, creates it (`space create`) with
-  /// `root` as a symlink, and calls `completion` off the main thread with it; `cancel` on escape.
+  /// Asks the title of a new space, prefilled with the first words of `prompt`, creates it (`space create`) with a
+  /// worktree of `root`, and calls `completion` off the main thread with it; `cancel` on escape.
   private func askNewSpace(
     prompt: String, root: String?, cancel: @escaping () -> Void, completion: @escaping (Space) -> Void
   ) {
@@ -922,7 +922,7 @@ final class HerdrModule: Module {
           }
           queue.async { [self] in
             do {
-              let repos = root.map { ["--symlink", $0] } ?? ["--no-repos"]
+              let repos = root.map { ["--repo", $0, "--type", "feat"] } ?? ["--no-repos"]
               let output = try Shell.run(binary, ["space", "create", title] + repos)
               let path = String(decoding: output, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
               completion(Self.spaceStore().load(path))
@@ -934,7 +934,7 @@ final class HerdrModule: Module {
         }))
   }
 
-  /// Picks a space of `~/src/spaces`, adds `root` to it as a symlink unless it holds it, and calls `completion` off the
+  /// Picks a space of `~/src/spaces`, adds a worktree of `root` to it unless it holds it, and calls `completion` off the
   /// main thread with it; `cancel` on escape.
   private func pickSpace(root: String?, cancel: @escaping () -> Void, completion: @escaping (Space) -> Void) {
     let store = Self.spaceStore()
@@ -955,7 +955,7 @@ final class HerdrModule: Module {
               let binary = Bundle.main.executablePath
             {
               do {
-                _ = try Shell.run(binary, ["space", "add", "--space", space.path, "--symlink", root])
+                _ = try Shell.run(binary, ["space", "add", "--space", space.path, "--repo", root, "--type", "feat"])
               } catch {
                 log("Could not add \(root) to \(space.path): \(error)", level: "error")
               }
@@ -1073,8 +1073,8 @@ final class HerdrModule: Module {
     }
   }
 
-  /// Asks where a new agent for a repo in no space runs: in `catchall`, or in a space the repo is added to as a
-  /// symlink. Calls `completion` off the main thread with the space, not at all when cancelled or failing.
+  /// Asks where a new agent for a repo in no space runs: in `catchall`, or in a space a worktree of the repo is added
+  /// to. Calls `completion` off the main thread with the space, not at all when cancelled or failing.
   private func askSpace(for root: String?, folder: String?, completion: @escaping (Space) -> Void) {
     let store = Self.spaceStore()
     let spaces = root != nil ? store.list().filter { $0.folder != SpaceName.catchall } : []
@@ -1100,7 +1100,8 @@ final class HerdrModule: Module {
                 guard let root, let binary = Bundle.main.executablePath else {
                   return
                 }
-                _ = try Shell.run(binary, ["space", "add", "--space", spaces[row.id].path, "--symlink", root])
+                _ = try Shell.run(
+                  binary, ["space", "add", "--space", spaces[row.id].path, "--repo", root, "--type", "feat"])
                 completion(store.load(spaces[row.id].path))
               } catch {
                 log("Could not place \(root ?? folder ?? "") in a space: \(error)", level: "error")

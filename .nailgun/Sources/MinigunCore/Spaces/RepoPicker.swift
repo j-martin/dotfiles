@@ -14,16 +14,14 @@ public struct RepoPicker {
   /// A row of the multiselect.
   public struct Row: Equatable, Sendable {
     public var repo: String
-    public var kind: SpaceRepoKind
     /// Why it is listed: its group, `cloned`, or nil for a GitHub repo.
     public var source: String?
     /// The checkout, when given as a path, e.g. a repo outside the checkouts folder.
     public var path: String?
 
     /// Returns a row.
-    public init(repo: String, kind: SpaceRepoKind, source: String?, path: String? = nil) {
+    public init(repo: String, source: String?, path: String? = nil) {
       self.repo = repo
-      self.kind = kind
       self.source = source
       self.path = path
     }
@@ -67,13 +65,13 @@ public struct RepoPicker {
       }
     }
     for expanded in picked + offered {
-      add(Row(repo: expanded.repo, kind: expanded.kind, source: expanded.group))
+      add(Row(repo: expanded.repo, source: expanded.group))
     }
     for clone in clones {
-      add(Row(repo: clone.name, kind: .worktree, source: "cloned"))
+      add(Row(repo: clone.name, source: "cloned"))
     }
     for repo in gitHubRepos {
-      add(Row(repo: repo, kind: .worktree, source: nil))
+      add(Row(repo: repo, source: nil))
     }
     return rows
   }
@@ -108,7 +106,7 @@ public struct RepoPicker {
     {
       let title = try prompter.text("Group title", initial: "")
       if !title.isEmpty {
-        try saveGroup(RepoGroup(title: title, repos: chosen.map { RepoGroup.Member(repo: $0.repo, kind: $0.kind) }))
+        try saveGroup(RepoGroup(title: title, repos: chosen.map { RepoGroup.Member(repo: $0.repo) }))
         report("Saved the group \(title)")
       }
     }
@@ -133,7 +131,7 @@ public struct RepoPicker {
     }
     return rows.compactMap { row in
       let path = row.path ?? clones.first { $0.name == row.repo }?.path ?? cloned[row.repo]
-      return path.map { RepoRequest(repo: LocalRepo(path: $0, name: row.repo), kind: row.kind) }
+      return path.map { RepoRequest(repo: LocalRepo(path: $0, name: row.repo)) }
     }
   }
 }

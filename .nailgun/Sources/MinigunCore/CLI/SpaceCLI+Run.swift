@@ -118,7 +118,8 @@ extension SpaceCLI {
   }
 
   /// Returns the space to run in a folder and the folder through it: `$__SPACE_PATH` when set, else the one space
-  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repo is added to as a symlink.
+  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repo is added to as a worktree,
+  /// the folder then taken in that worktree.
   static func spaceTarget(of folder: String, settings: SpacesSettings, prompter: Prompter) throws -> (Space, String) {
     let store = SpaceStore(root: settings.root)
     if let path = ProcessInfo.processInfo.environment["__SPACE_PATH"], !path.isEmpty {
@@ -142,12 +143,17 @@ extension SpaceCLI {
     }
     let spaces = store.list()
     let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.folder))]
-    let request = try Arguments(["--symlink", root], valued: ["symlink"])
+    let request = try Arguments(["--repo", root], valued: ["repo"])
     let selection = try requestedRepos(request, settings: settings, prompter: prompter)
     let added = try trackedActions(settings: settings, prompter: prompter).add(
       to: picked, repos: selection.requests, type: nil)
-    let through = store.which(folder).first { $0.space.path == added.path }?.path ?? folder
-    return (added, through)
+    let before = Set(picked.config.repos.map(\.path))
+    guard let worktree = added.config.repos.first(where: { !before.contains($0.path) }) else {
+      return (added, added.path)
+    }
+    let (folderPath, rootPath) = (SpaceStore.normalize(folder), SpaceStore.normalize(root))
+    let inside = folderPath.hasPrefix(rootPath + "/") ? String(folderPath.dropFirst(rootPath.count)) : ""
+    return (added, added.path + "/" + worktree.path + inside)
   }
 
   /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repo (see

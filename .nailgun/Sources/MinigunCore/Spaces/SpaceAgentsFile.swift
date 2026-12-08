@@ -63,7 +63,7 @@ public enum SpaceAgentsFile {
         + "or `\(notesName)` instead.")
     lines.append("")
     lines.append(
-      "This folder is a space: one project or task, holding a git worktree per branch and symlinks to main checkouts. "
+      "This folder is a space: one project or task, holding a git worktree per branch. "
         + "`minigun space which .` tells where you are.")
     lines.append("")
     lines.append(contentsOf: repoLines(space))
@@ -101,9 +101,8 @@ public enum SpaceAgentsFile {
     var lines = ["## Repos", ""]
     let adding =
       "To work in a repo that is not here, add it to this space first: `minigun space add --space \(space.folder) "
-      + "--repo <org/repo> --folders` adds a worktree on a new branch and prints its folder (`--symlink <org/repo>` "
-      + "links the main checkout instead, to read it), then work in that folder. Never clone it, work in its main "
-      + "checkout or `git worktree add` it elsewhere."
+      + "--repo <org/repo> --folders` adds a worktree on a new branch and prints its folder, then work in that "
+      + "folder. Never clone it, work in its main checkout or `git worktree add` it elsewhere."
     guard !space.config.repos.isEmpty else {
       return lines + ["None yet.", "", adding, ""]
     }
@@ -115,7 +114,7 @@ public enum SpaceAgentsFile {
       case .symlink:
         lines.append(
           "- `\(repo.path)/`: symlink to the main checkout `\(Paths.abbreviate(Paths.expand(repo.repo)))`: never switch "
-            + "its branch")
+            + "its branch (`minigun space swap \(repo.path)` turns it into a worktree)")
       }
     }
     lines.append("")

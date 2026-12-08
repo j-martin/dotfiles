@@ -37,8 +37,8 @@ import Testing
     let workspace = try Workspace()
     let repo = try workspace.repo("org/docs")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try actions.create(typed: "one", date: date, repos: [RepoRequest(repo: repo, kind: .symlink)])
-    let target = try actions.create(typed: "two", date: date, repos: [RepoRequest(repo: repo, kind: .symlink)])
+    let source = try workspace.link(repo, in: try actions.create(typed: "one", date: date, repos: []))
+    let target = try workspace.link(repo, in: try actions.create(typed: "two", date: date, repos: []))
     let moved = try #require(
       try SpaceMove(actions: actions, terminals: FakeTerminals(), claudeProjects: workspace.temp.path).move(
         ["docs"], from: source, to: target))
