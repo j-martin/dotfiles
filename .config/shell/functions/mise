@@ -95,6 +95,29 @@ _mise_bootstrap_prune() {
   mise bootstrap packages prune --manager brew-cask --force "$@"
 }
 
+# Lists the installed Homebrew formulae (installed on request) and casks with who installed them: `mise` (declared in
+# `[bootstrap.packages]` and installed by mise), `mise, undeclared` (a cask mise installed that no config declares any
+# more, which `bcleanup` removes), `brew, declared` (declared, but Homebrew installed it) or `brew` (installed with
+# `brew install` and declared nowhere, which `bcleanup` removes for formulae).
+_mise_bootstrap_origins() {
+  local packages pruned
+  packages="$(mise bootstrap packages status --json 2> /dev/null)" || return
+  pruned="$(mise bootstrap packages prune --manager brew-cask --force --dry-run 2> /dev/null \
+    | sed -n 's/^remove brew-cask:\([^@]*\)@.*/\1/p' | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')"
+  {
+    brew list --formula --installed-on-request -1 | jq --raw-input --raw-output --slurp --argjson status "${packages}" '
+      ($status.brew.packages // [] | map(.package | split("@")[0] | split("/")[-1])) as $declared
+      | split("\n")[] | select(. != "") | . as $name
+      | [$name, (if $declared | index($name) then "mise" else "brew" end), "formula"] | @tsv'
+    brew list --cask -1 | jq --raw-input --raw-output --slurp --argjson status "${packages}" --argjson pruned "${pruned}" '
+      ($status["brew-cask"].packages // [] | map({key: (.package | split("/")[-1]), value: .managed_by}) | from_entries) as $declared
+      | split("\n")[] | select(. != "") | . as $name
+      | [$name, (if $declared[$name] == "mise" then "mise" elif $declared | has($name) then "brew, declared"
+        elif $pruned | index($name) then "mise, undeclared" else "brew" end), "cask"]
+      | @tsv'
+  } | sort --field-separator=$'\t' --key=2,2 --key=3,3 --key=1,1 | column -t -s $'\t'
+}
+
 # Upgrade everything mise manages: tools, then bootstrap packages.
 # `mise bootstrap packages upgrade` leaves casks that self-update (e.g. goland)
 # unchanged, so those are upgraded with `brew upgrade --greedy`.
