@@ -73,7 +73,7 @@ public enum TerminalPicker {
       let text = highlight(model.items[index], positions: Set(match.positions), width: columns - 4, current: current)
       lines.append(pointer + mark + text)
     }
-    let keys = model.multiple ? "⇥ mark · ⇧⇥ unmark · ⌃A all · ⏎ done · esc cancel" : "⏎ pick · esc cancel"
+    let keys = model.multiple ? "⇥ toggle · ⇧⇥ toggle up · ⌃A all · ⏎ done · esc cancel" : "⏎ pick · esc cancel"
     var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
     screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
     return screen
