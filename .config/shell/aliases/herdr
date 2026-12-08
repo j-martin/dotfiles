@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 
+alias herdr-log=_herdr_log_open
 alias herdr-reap=_herdr_reap_stale
 alias hrun=_herdr_run
 alias hdm=_herdr_machine_toggle
