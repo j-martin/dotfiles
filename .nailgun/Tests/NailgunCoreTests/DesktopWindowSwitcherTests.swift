@@ -61,6 +61,18 @@ import Yams
     #expect(state.target == .window(pid: 2, id: 21))
   }
 
+  @Test func selectsAClickedWindow() {
+    var state = WindowSwitcherState(apps: apps)
+    state.selectWindow(at: 1)
+    #expect(state.target == .window(pid: 2, id: 21))
+  }
+
+  @Test func ignoresAClickPastTheLastWindow() {
+    var state = WindowSwitcherState(apps: apps)
+    state.selectWindow(at: 5)
+    #expect(state.target == .app(pid: 2))
+  }
+
   @Test func goesBackUpTheColumnToTheApp() {
     var state = WindowSwitcherState(apps: apps)
     state.nextWindow()

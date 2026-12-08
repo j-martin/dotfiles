@@ -54,6 +54,7 @@ final class WindowSwitcherModule: Module {
 
   /// Follows the app activations and installs the ⌘Tab event tap when on.
   func start() {
+    panel.onClick = { [weak self] click in self?.clicked(click) }
     if let front = NSWorkspace.shared.frontmostApplication {
       recency.activated(front.processIdentifier)
       focusWatcher.activated(front.processIdentifier)
@@ -303,6 +304,20 @@ final class WindowSwitcherModule: Module {
         running.activate()
       }
     }
+  }
+
+  /// Goes to the clicked app, or window of the selected app, as releasing ⌘ on it would.
+  private func clicked(_ click: WindowSwitcherPanel.Click) {
+    guard state != nil else {
+      return
+    }
+    update { state in
+      switch click {
+      case .app(let index): state.selectApp(at: index)
+      case .window(let index): state.selectWindow(at: index)
+      }
+    }
+    commit()
   }
 
   /// Closes the switcher without switching, focusing back the window, or app, that was in front.
