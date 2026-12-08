@@ -1,0 +1,66 @@
+import Foundation
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct ClipKeyActionTests {
+  private let date = Date(timeIntervalSince1970: 0)
+
+  private func pullRequest(_ text: String = "https://github.com/o/r/pull/1") -> ClipboardEntry {
+    return ClipboardEntry(
+      text: text, date: date,
+      pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
+  }
+
+  @Test func shortcutsAreUnique() {
+    let shortcuts = ClipKeyAction.allCases.map(\.shortcut)
+    #expect(Set(shortcuts).count == shortcuts.count)
+  }
+
+  @Test func shortcutsShowTheirModifiers() {
+    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘M", "⌘O", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
+  }
+
+  @Test func aPullRequestWithSeveralCopiesPicksOneOfThem() {
+    #expect(ClipKeyAction.applying(to: pullRequest(), copies: 3) == [.pickCopies, .space, .pasteAs, .open, .save])
+  }
+
+  @Test func aSingleCopyHasNoCopiesToPick() {
+    #expect(!ClipKeyAction.pickCopies.applies(to: pullRequest()))
+  }
+
+  @Test func hintsFollowTheTable() {
+    #expect(
+      ClipKeyAction.hints(for: pullRequest(), copies: 2) == [
+        "⌘⏎ picks one of its 2 copies", "⌘S space…", "⌘M pastes as…", "⌘O opens in the browser",
+        "⇧⌘S saves as a snippet",
+      ])
+  }
+
+  @Test func anImageOpensInPreviewAndCopiesItsPath() {
+    let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
+    #expect(ClipKeyAction.hints(for: entry) == ["⌘O opens in Preview", "⇧⌘C copies the paths"])
+  }
+
+  @Test func filesOpenAndCopyTheirPaths() {
+    let entry = ClipboardEntry(text: "a", date: date, files: ["/a", "/b"])
+    #expect(ClipKeyAction.hints(for: entry) == ["⌘O opens", "⇧⌘C copies the paths"])
+  }
+
+  @Test func aSecretDeletesAllTheSecretsWhereverItIsListed() {
+    var entry = ClipboardEntry(text: "token", date: date)
+    entry.secret = ["generic-api-key"]
+    #expect(ClipKeyAction.deleteSecrets.applies(to: entry))
+  }
+
+  @Test func aRedactedClipHasNoAction() {
+    #expect(ClipKeyAction.applying(to: ClipboardEntry(text: "x", date: date, redacted: true)).isEmpty)
+  }
+
+  @Test func copiesGroupThePagesOfTheSamePullRequest() {
+    let entries = [
+      pullRequest(), ClipboardEntry(text: "hello", date: date), pullRequest("https://github.com/o/r/pull/1/changes"),
+    ]
+    #expect(ClipKeyAction.copies(in: entries)["github:o/r#1"]?.map(\.text) == [entries[0].text, entries[2].text])
+  }
+}
