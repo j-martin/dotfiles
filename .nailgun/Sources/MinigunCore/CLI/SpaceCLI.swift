@@ -47,8 +47,9 @@ public enum SpaceCLI {
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
                                                  too, the emptied Herdr spaces closed, then a Herdr space opened for
-                                                 each space without one; the unmanaged ones left get a ⚠️, or close
-                                                 with their terminals with --close-unmanaged
+                                                 each space without one, each named after its space; the unmanaged
+                                                 ones left get a ⚠️, or close with their terminals with
+                                                 --close-unmanaged
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in
@@ -96,8 +97,9 @@ public enum SpaceCLI {
         sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy), offering to rename a space named only after its
-                                                 ticket after the ticket's title; prints its path; --all syncs every
-                                                 space, unattended (nailgun does it every 30 minutes), then prints
+                                                 ticket after the ticket's title, and renames its Herdr space after
+                                                 it; prints its path; --all syncs every space, unattended (nailgun
+                                                 does it every 30 minutes), renames their Herdr spaces, then prints
                                                  the ones to close: done (tasks done, PRs merged or closed), empty,
                                                  or ephemeral and stale, the ephemeral ones first; migrates type:
                                                  review to type: ephemeral, subtype: review (scratch spaces get
@@ -261,6 +263,7 @@ public enum SpaceCLI {
           let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
           synced = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(synced, to: name) ?? synced
         }
+        followHerdrNames(of: [synced])
         print(synced.path)
         return 0
       case "context":
@@ -861,10 +864,20 @@ public enum SpaceCLI {
         printError("Could not sync \(space.folder): \(error)")
       }
     }
+    followHerdrNames(of: store.list())
     for space in SpaceStatus.closable(store.list(), settings: settings) {
       print(space.path)
     }
     return failed.withLock { $0 } == 0 ? 0 : 1
+  }
+
+  /// Renames the Herdr spaces of `spaces` after them, see `SpaceArrange.followNames`, a failure only reported.
+  private static func followHerdrNames(of spaces: [Space]) {
+    do {
+      try SpaceArrange.followNames(of: spaces, report: printError)
+    } catch {
+      printError("Could not rename their Herdr spaces: \(error)")
+    }
   }
 
   /// Spaces `sync --all` syncs at once, each sending up to `SpaceNetworkSync.workers` requests.
