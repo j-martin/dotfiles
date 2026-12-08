@@ -153,7 +153,8 @@ __mise_bootstrap_purge_missing_casks() {
 # Lists the installed Homebrew formulae (installed on request) and casks with who installed them: `mise` (declared in
 # `[bootstrap.packages]` and installed by mise), `mise, undeclared` (a cask mise installed that no config declares any
 # more, which `mbc` removes), `brew, declared` (declared, but Homebrew installed it) or `brew` (installed with
-# `brew install` and declared nowhere, which `mbc` removes for formulae).
+# `brew install` and declared nowhere, which `mbc` removes for formulae). Also lists the libraries: the formulae
+# installed as dependencies that no declared package needs, which `mbc` removes.
 _mise_bootstrap_origins() {
   local packages pruned
   packages="$(mise bootstrap packages status --json 2> /dev/null)" || return
@@ -170,10 +171,16 @@ _mise_bootstrap_origins() {
       | [$name, (if $declared[$name] == "mise" then "mise" elif $declared | has($name) then "brew, declared"
         elif $pruned | index($name) then "mise, undeclared" else "brew" end), "cask"]
       | @tsv'
+    # Libraries: formulae installed as dependencies that no declared package needs any more.
+    comm -23 \
+      <(mise bootstrap packages prune --manager brew --dry-run 2> /dev/null \
+        | sed -n 's/^remove brew:\([^@]*\)@.*/\1/p' | sort --unique) \
+      <(brew list --formula --installed-on-request -1 | sort --unique) \
+      | sed 's/$/\tbrew\tlibrary/'
   } | sort --field-separator=$'\t' --key=2,2 --key=3,3 --key=1,1 | column -t -s $'\t'
 }
 
-# Picks Homebrew packages not managed by mise (`brew` and `brew, declared` in `_mise_bootstrap_origins`), several at
+# Picks Homebrew packages not managed by mise (`brew` and `brew, declared` in `_mise_bootstrap_origins`, libraries included), several at
 # once, and moves each to mise: declares it in `conf.d/bootstrap.toml`, and for a cask Homebrew installed, reinstalls it
 # with mise (`brew uninstall --cask`, then `mise bootstrap packages apply`), putting the Homebrew one back if mise
 # fails. ⌃X ignores the picked ones permanently instead (`~/.config/mise/bootstrap-ignored.txt`), and ⌃D uninstalls them
@@ -183,7 +190,7 @@ _mise_bootstrap_migrate() {
   rows="$(_mise_bootstrap_origins | awk '{
       origin = $2; for (i = 3; i < NF; i++) origin = origin " " $i
       if (origin == "brew" || origin == "brew, declared") {
-        print ($NF == "cask" ? "brew-cask:" : "brew:") $1 "\t" (origin == "brew" ? "brew" : "declared")
+        print ($NF == "cask" ? "brew-cask:" : "brew:") $1 "\t" (origin == "brew" ? ($NF == "library" ? "library" : "brew") : "declared")
       }
     }')" || return
   if [[ -f "${__MISE_BOOTSTRAP_IGNORED}" ]]; then
@@ -215,12 +222,12 @@ _mise_bootstrap_migrate() {
 }
 
 # Uninstalls `$1` (`brew:<formula>` or `brew-cask:<cask>`) from Homebrew. When Homebrew refuses, e.g. a cask it lists
-# but says is not installed, it retries with `--force`, then deletes what is left in the `Caskroom` or `Cellar`; a
-# failure is only a warning, never an error, so the caller goes on.
+# but says is not installed, it retries with `--force`, then deletes what is left of a cask in the `Caskroom` (never a
+# formula's `Cellar`, which other formulae may need); a failure is only a warning, never an error, so the caller goes
+# on.
 __mise_bootstrap_brew_uninstall() {
   local package="$1" name kind=() folder
   name="${package#*:}"
-  folder="$(brew --prefix)/Cellar/${name}"
   if [[ "${package}" == brew-cask:* ]]; then
     kind=(--cask)
     folder="$(brew --prefix)/Caskroom/${name}"
@@ -229,7 +236,7 @@ __mise_bootstrap_brew_uninstall() {
     || brew uninstall "${kind[@]}" --force "${name}" 2> /dev/null; then
     return 0
   fi
-  if [[ -d "${folder}" ]]; then
+  if [[ -n "${folder}" && -d "${folder}" ]]; then
     _warn "Deleting what is left of ${package}: ${folder}"
     command rm -rf "${folder}"
   else
