@@ -272,6 +272,19 @@ final class MediaController {
     }
   }
 
+  /// Likes the song of the Brave tab playing one (Spotify, YouTube Music, YouTube), calling `completion` on the main
+  /// thread with the alert to show, nil when no tab plays one or Brave is not running. Never launches Brave.
+  func favoriteInBrave(completion: @escaping (String?) -> Void) {
+    guard !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID).isEmpty else {
+      completion(nil)
+      return
+    }
+    onBraveQueue { [weak self] in
+      let count = self?.runInBrave(MusicFavorite.braveScript) ?? 0
+      DispatchQueue.main.async { completion(MusicFavorite.braveMessage(count: count)) }
+    }
+  }
+
   /// Runs `work` on `braveQueue`, counted in `braveJobs` until done. Call on the main thread.
   private func onBraveQueue(_ work: @escaping () -> Void) {
     braveJobs += 1

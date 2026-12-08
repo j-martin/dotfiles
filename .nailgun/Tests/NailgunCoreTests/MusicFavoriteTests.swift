@@ -23,4 +23,22 @@ import Testing
   @Test func messageIsNilForAnUnexpectedResult() {
     #expect(MusicFavorite.message(result: ["Song"]) == nil)
   }
+
+  @Test func braveMessageSaysTheSongWasLiked() {
+    #expect(MusicFavorite.braveMessage(count: 1) == "★ Liked in Brave")
+  }
+
+  @Test func braveMessageSaysTheSongWasAlreadyLiked() {
+    #expect(MusicFavorite.braveMessage(count: MusicFavorite.braveAlreadyFavorite) == "★ Already liked in Brave")
+  }
+
+  @Test func braveMessageIsNilWhenNoTabPlaysASong() {
+    #expect(MusicFavorite.braveMessage(count: 0) == nil)
+  }
+
+  @Test func braveScriptLikesSpotifyYouTubeMusicAndYouTube() {
+    for host in ["open.spotify.com", "music.youtube.com", "www.youtube.com"] {
+      #expect(MusicFavorite.braveScript.contains("'\(host)'"))
+    }
+  }
 }
