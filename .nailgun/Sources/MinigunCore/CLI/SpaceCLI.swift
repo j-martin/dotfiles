@@ -29,6 +29,10 @@ public enum SpaceCLI {
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-tidy
+        arrange [--dry-run]                      Lay Herdr out after the spaces: every terminal to its space (as
+                                                 plan says, its jm.space label, else its folder) with adopt, the
+                                                 emptied Herdr spaces closed, then a Herdr space opened for each
+                                                 space without one
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in
@@ -197,6 +201,10 @@ public enum SpaceCLI {
         return 0
       case "plan":
         return try plan(parsed, settings: settings)
+      case "arrange":
+        try SpaceArrange(store: SpaceStore(root: settings.root), report: { print($0) }).arrange(
+          dryRun: parsed.flag("dry-run"))
+        return 0
       case "review":
         guard let url = parsed.positionals.first else {
           throw SpaceStore.Failure(description: "space review needs a PR URL")
