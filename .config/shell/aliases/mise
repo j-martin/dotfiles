@@ -15,4 +15,5 @@ mubc() { mise bootstrap packages use brew-cask:"$1"; }
 alias bdump="mise bootstrap packages import --global"
 alias bcleanup="_mise_bootstrap_prune"
 alias borigin="_mise_bootstrap_origins"
+alias bmig="_mise_bootstrap_migrate"
 alias bi="mise bootstrap packages use --global" # bi brew:<formula> or bi brew-cask:<cask>
