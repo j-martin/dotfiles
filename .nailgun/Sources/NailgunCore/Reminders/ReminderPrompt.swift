@@ -41,11 +41,10 @@ public enum ReminderPrompt {
     return ([title] + (url.map { [$0] } ?? []) + details).joined(separator: "\n")
   }
 
-  /// Returns the notes of the reminder titled `title`: the `extra` context typed, the selection `raw` unless it is the
-  /// title, then the `context` of the window, nil without any. `oneLine` is `raw` on one line.
-  public static func notes(extra: String = "", raw: String, oneLine: String, title: String, context: String?) -> String?
-  {
-    var parts: [String] = extra.isEmpty ? [] : [extra]
+  /// Returns the notes of the reminder titled `title`: the selection `raw` unless it is the title, then the `context`
+  /// of the window, nil without any. `oneLine` is `raw` on one line.
+  public static func notes(raw: String, oneLine: String, title: String, context: String?) -> String? {
+    var parts: [String] = []
     if !raw.isEmpty && SlackText.replace(#"\s+"#, in: title, with: " ") != oneLine {
       parts.append(raw)
     }

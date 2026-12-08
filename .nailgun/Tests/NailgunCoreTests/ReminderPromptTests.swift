@@ -33,9 +33,4 @@ private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 
   @Test func notesSkipTheSelectionWhenItIsTheTitle() {
     #expect(ReminderPrompt.notes(raw: "a\nb", oneLine: "a b", title: "a  b", context: nil) == nil)
   }
-
-  @Test func theTypedContextLeadsTheNotes() {
-    #expect(
-      ReminderPrompt.notes(extra: "why", raw: "a", oneLine: "a", title: "a", context: "Page") == "why\n\nPage")
-  }
 }
