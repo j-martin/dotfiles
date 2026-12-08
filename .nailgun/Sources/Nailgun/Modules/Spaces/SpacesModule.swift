@@ -120,9 +120,9 @@ final class SpacesModule: Module {
     }
     doneSuggestedAt = Date()
     let names = paths.map { SpaceName.undated(URL(fileURLWithPath: $0).lastPathComponent) }
-    context.log("Done spaces to close: \(names.joined(separator: ", "))", logger: Self.name)
+    context.log("Spaces to close: \(names.joined(separator: ", "))", logger: Self.name)
     Alert.show(
-      "\(paths.count) done space\(paths.count == 1 ? "" : "s") (\(names.joined(separator: ", "))): hyper + x, "
+      "\(paths.count) space\(paths.count == 1 ? "" : "s") to close (\(names.joined(separator: ", "))): hyper + x, "
         + "Remove a Done Space…", seconds: 6)
   }
 

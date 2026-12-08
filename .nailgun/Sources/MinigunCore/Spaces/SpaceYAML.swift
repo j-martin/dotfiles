@@ -15,8 +15,9 @@ public enum SpaceYAML {
   }
 
   /// Returns `text` with the top-level `key` set to `value`: its block (the key line and the indented or `- ` lines
-  /// after it) replaced in place, or appended at the end when missing.
-  public static func replace(key: String, with value: Value, in text: String) -> String {
+  /// after it) replaced in place, or when missing inserted after the block of the `after` key if there is one, else
+  /// appended at the end.
+  public static func replace(key: String, with value: Value, in text: String, after: String? = nil) -> String {
     var lines = text.components(separatedBy: "\n")
     let hadNewline = text.hasSuffix("\n")
     if hadNewline {
@@ -25,6 +26,8 @@ public enum SpaceYAML {
     let block = render(key: key, value: value)
     if let range = blockRange(of: key, in: lines) {
       lines.replaceSubrange(range, with: block)
+    } else if let after, let range = blockRange(of: after, in: lines) {
+      lines.insert(contentsOf: block, at: range.upperBound)
     } else {
       while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty || last == "..." {
         lines.removeLast()

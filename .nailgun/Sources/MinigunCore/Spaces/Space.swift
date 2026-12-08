@@ -28,14 +28,36 @@ public struct Space: Equatable, Sendable {
     return SpaceName.undated(folder)
   }
 
-  /// The kind of the space: its folder's, `review` for `type: review`, and a task for `type: work` even in a folder
-  /// named like a review space.
+  /// The kind of the space: its folder's, its `subtype` for `type: ephemeral` (`review` for the old `type: review`),
+  /// and a task for `type: work` even in a folder named like a review space.
   public var kind: SpaceKind {
     let named = SpaceName.kind(of: folder)
     switch config.type {
     case .review: return .review
+    case .ephemeral:
+      switch config.subtype {
+      case .review: return .review
+      case .scratch: return .scratch
+      case nil: return named
+      }
     case .work: return named == .review ? .task : named
     case nil: return named
+    }
+  }
+
+  /// Whether the space is short-lived: `type: ephemeral`, or a review or scratch space. It counts as stale sooner,
+  /// after `spaces.ephemeralDays`, and the daily upkeep offers to close it first.
+  public var isEphemeral: Bool {
+    return config.type == .ephemeral || kind == .review || kind == .scratch
+  }
+
+  /// The `type` and `subtype` the space should have in its `space.yaml`: `ephemeral` with the subtype of a review or
+  /// scratch space, nil for other spaces, left as they are.
+  public var ephemeralType: (type: SpaceType, subtype: SpaceSubtype)? {
+    switch kind {
+    case .review: return (.ephemeral, .review)
+    case .scratch: return (.ephemeral, .scratch)
+    case .task, .undated: return nil
     }
   }
 

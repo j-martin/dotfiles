@@ -25,6 +25,29 @@ import Yams
     #expect(Space(path: "/s/20261205-review-api-7-x", config: SpaceConfig(type: .work)).kind == .task)
   }
 
+  @Test func readsTheSubtype() throws {
+    let config = try SpaceConfig.parse("type: ephemeral\nsubtype: scratch\n")
+    #expect(config.type == .ephemeral && config.subtype == .scratch)
+  }
+
+  @Test func ephemeralSubtypeMakesTheKind() {
+    let space = Space(path: "/s/20261205-PLT-1-x", config: SpaceConfig(type: .ephemeral, subtype: .review))
+    #expect(space.kind == .review)
+    #expect(space.isEphemeral)
+  }
+
+  @Test func oldReviewTypeIsEphemeral() {
+    #expect(Space(path: "/s/20261205-PLT-1-x", config: SpaceConfig(type: .review)).isEphemeral)
+  }
+
+  @Test func scratchFolderIsEphemeral() {
+    #expect(Space(path: "/s/20261205-scratch-x").ephemeralType! == (.ephemeral, .scratch))
+  }
+
+  @Test func workSpaceIsNotEphemeral() {
+    #expect(!Space(path: "/s/20261205-review-api-7-x", config: SpaceConfig(type: .work)).isEphemeral)
+  }
+
   @Test func withoutTypeTheFolderTellsTheKind() {
     #expect(Space(path: "/s/20261205-review-api-7-x").kind == .review)
   }

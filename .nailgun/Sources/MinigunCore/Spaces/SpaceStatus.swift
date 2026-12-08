@@ -9,7 +9,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   case done
   /// Every PR merged or closed but a task not done, e.g. a ticket left in review.
   case prsClosed = "prs-closed"
-  /// Not done and untouched for `spaces.staleDays`.
+  /// Not done and untouched for `spaces.staleDays` (`spaces.ephemeralDays` for an ephemeral space).
   case stale
   /// Nothing in it: no repos, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, untouched for
   /// `emptyGrace`. It can be closed like a done one.
@@ -66,11 +66,23 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   }
 
   /// Returns the status of `space` with its activity and files read from the disk, see `lastActivity(of:)` and
-  /// `holdsFiles(_:)`.
+  /// `holdsFiles(_:)`, stale after `spaces.ephemeralDays` when ephemeral.
   public static func of(_ space: Space, settings: SpacesSettings, now: Date = Date()) -> SpaceStatus {
     return of(
-      space, lastActivity: lastActivity(of: space), staleDays: settings.staleDays, holdsFiles: holdsFiles(space),
+      space, lastActivity: lastActivity(of: space),
+      staleDays: space.isEphemeral ? settings.ephemeralDays : settings.staleDays, holdsFiles: holdsFiles(space),
       now: now)
+  }
+
+  /// Returns whether `space` with `status` can be closed: done or empty, or ephemeral and stale.
+  public static func isClosable(_ space: Space, status: SpaceStatus) -> Bool {
+    return status.isClosable || (space.isEphemeral && status == .stale)
+  }
+
+  /// Returns the spaces of `spaces` that can be closed (see `isClosable`), the ephemeral ones first.
+  public static func closable(_ spaces: [Space], settings: SpacesSettings, now: Date = Date()) -> [Space] {
+    let found = spaces.filter { isClosable($0, status: of($0, settings: settings, now: now)) }
+    return found.filter(\.isEphemeral) + found.filter { !$0.isEphemeral }
   }
 
   /// Returns whether `space` holds something of its own: a visible entry besides the generated ones (`space.yaml`,

@@ -1,12 +1,12 @@
 import Foundation
 
-/// The kinds of spaces, told apart by their folder name, `review` also by `type: review` (see `Space.kind`).
+/// The kinds of spaces, told apart by their folder name, or by the `subtype` of `type: ephemeral` (see `Space.kind`).
 public enum SpaceKind: String, Sendable, Codable {
   /// `<date>-<name>`, e.g. `20261205-PLT-1234-fix-login-redirect`.
   case task
   /// `<date>-scratch-<title>`.
   case scratch
-  /// `type: review`, or `<date>-review-<repo>-<number>-<title>` without a `type`.
+  /// `subtype: review` (`type: review` before), or `<date>-review-<repo>-<number>-<title>` without a `type`.
   case review
   /// Undated, e.g. `dotfiles` or `catchall`.
   case undated
