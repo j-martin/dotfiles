@@ -53,6 +53,20 @@ import Testing
     #expect(SpaceAgentsFile.render(space).contains("--label jm.space=\(space.path)"))
   }
 
+  @Test func makesNotesTheOutputOfAScratchSpace() throws {
+    let workspace = try Workspace()
+    let scratch = try workspace.actions(ScriptedPrompter()).create(typed: "scratch ask", date: date, repos: [])
+    #expect(SpaceAgentsFile.render(scratch).contains("`NOTES.md` is the output of this space"))
+  }
+
+  @Test func makesNotesTheOutputOfASpaceWithNotes() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    #expect(!SpaceAgentsFile.render(space).contains("is the output of this space"))
+    try "# Notes".write(toFile: space.path + "/NOTES.md", atomically: true, encoding: .utf8)
+    #expect(SpaceAgentsFile.render(space).contains("`NOTES.md` is the output of this space"))
+  }
+
   @Test func syncWritesItWithClaudeLinkingToIt() throws {
     let workspace = try Workspace()
     let space = try space(workspace)

@@ -70,14 +70,31 @@ public enum SpaceAgentsFile {
     lines.append(contentsOf: taskLines(space))
     lines.append(contentsOf: pullRequestLines(space))
     lines.append(contentsOf: contextLines(space))
-    lines.append("## Notes")
-    lines.append("")
-    lines.append(
-      "The user's notes for this space go in `\(notesName)`: read it before starting when it exists, and write there "
-        + "when asked to take notes.")
-    lines.append("")
+    lines.append(contentsOf: notesLines(space))
     lines.append(contentsOf: coordinatorLines(space))
     return lines.joined(separator: "\n")
+  }
+
+  /// Returns the `Notes` section: for a scratch space, or one with a `NOTES.md`, that file is the agent's output, kept
+  /// up to date as the user talks with it.
+  private static func notesLines(_ space: Space) -> [String] {
+    let hasNotes = FileManager.default.fileExists(atPath: space.path + "/" + notesName)
+    guard space.kind == .scratch || hasNotes else {
+      return [
+        "## Notes", "",
+        "The user's notes for this space go in `\(notesName)`: read it before starting when it exists, and write there "
+          + "when asked to take notes.",
+        "",
+      ]
+    }
+    return [
+      "## Notes", "",
+      "`\(notesName)` is the output of this space: read it before starting\(hasNotes ? "" : " (create it when missing)"), "
+        + "and keep it up to date as the user talks with you, not only at the end: what was asked, findings, "
+        + "decisions, answers, open questions and next steps, so it stands on its own without this conversation. "
+        + "Edit it in place rather than appending a log, and tell the user when it changed.",
+      "",
+    ]
   }
 
   private static func repoLines(_ space: Space) -> [String] {
