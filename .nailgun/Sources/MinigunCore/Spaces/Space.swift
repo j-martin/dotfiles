@@ -70,13 +70,16 @@ public struct Space: Equatable, Sendable {
   }
 
   /// The folder its terminals start in: for a review space, the worktree of the PR it reviews (its first PR), else
-  /// its root.
+  /// the folder of its only repo for a dated space with one repo, else its root.
   public var start: String {
     guard kind == .review, let url = config.prs.first?.url, let reference = SpaceReview.reference(url),
       let repo = config.repos.first(where: {
         $0.kind == .worktree && ($0.repo as NSString).lastPathComponent.lowercased() == reference.repo.lowercased()
       })
     else {
+      if kind != .undated, config.repos.count == 1, let only = config.repos.first {
+        return path + "/" + only.path
+      }
       return root
     }
     return path + "/" + repo.path

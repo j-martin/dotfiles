@@ -24,11 +24,13 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket|url> [--repo <org/repo|path>]... [--symlink <org/repo|path>]... [--group <title>]...
-               [--type <type>] [--no-repos] [--pick-child] [--from <folder>] [--from-checkout]
+               [--type <type>] [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches (or symlinks), cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
-                                                 path (alias msc); a ticket's URL is its key, its title fetched; a PR
+                                                 path (alias msc), then, in a Herdr terminal unless --no-show, shows
+                                                 its Herdr space, opened with a shell in its only repo (else its
+                                                 root); a ticket's URL is its key, its title fetched; a PR
                                                  URL names it after the PR's ticket and title, the PR checked out,
                                                  filled as a review space is (type: work); --review <url> makes a
                                                  review space instead (type: ephemeral); in a checkout on a branch
@@ -143,7 +145,8 @@ public enum SpaceCLI {
                                                  Herdr space of the space ($__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
         show <space> [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
-                                                 the folder, its start by default (a review space's PR worktree),
+                                                 the folder, its start by default (a review space's PR worktree, the
+                                                 only repo of a space with one),
                                                  printing the folder for the shell to cd to (what msc and msm use);
                                                  --focus focuses its terminal in the folder, else opens a tab there
                                                  (what gcof uses)
@@ -412,8 +415,7 @@ public enum SpaceCLI {
     let actions = trackedActions(settings: settings, prompter: prompter)
     if let checkout {
       let space = try actions.create(typed: typed, from: checkout, type: arguments.value("type"))
-      print(space.path)
-      return 0
+      return created(space, arguments)
     }
     if SpaceReview.reference(typed) != nil {
       return try createFromPullRequest(typed, arguments, actions: actions, settings: settings, prompter: prompter)
@@ -424,7 +426,22 @@ public enum SpaceCLI {
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
+    return created(space, arguments)
+  }
+
+  /// Prints the path of the space `create` made, then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
+  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported.
+  private static func created(_ space: Space, _ arguments: Arguments) -> Int32 {
     print(space.path)
+    let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
+    guard inHerdr, !arguments.flag("no-show") else {
+      return 0
+    }
+    do {
+      try showInHerdr(space, folder: space.start, focus: false)
+    } catch {
+      printError("Could not show \(space.displayName) in Herdr: \(error)")
+    }
     return 0
   }
 
@@ -485,8 +502,7 @@ public enum SpaceCLI {
       return 1
     }
     try actions.record(groups: selection.groups, in: space)
-    print(space.path)
-    return 0
+    return created(space, arguments)
   }
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
