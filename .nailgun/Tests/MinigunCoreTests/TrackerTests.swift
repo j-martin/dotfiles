@@ -180,7 +180,7 @@ struct FakePullRequests: PullRequestSource {
     let synced = try SpaceNetworkSync(
       settings: workspace.settings, trackers: tracker.trackers, pullRequests: source, report: { _ in }
     ).sync(space, store: actions.store)
-    #expect(synced.config.prs == [SpacePullRequest(url: url, state: "open")])
+    #expect(synced.config.prs == [SpacePullRequest(url: url, state: "open", title: "PLT-2 Add the logout")])
     #expect(
       synced.config.tasks == [
         SpaceTask(tracker: "jira", key: "PLT-1", title: "Fix login", status: "To Do", url: "u1"),
