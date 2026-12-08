@@ -1,4 +1,5 @@
 import Foundation
+import MinigunCore
 import Testing
 import Yams
 
@@ -82,5 +83,28 @@ import Yams
     #expect(throws: EditorChoice.UnknownEditor(name: "vim")) {
       try config.editor(for: "/a")
     }
+  }
+
+  @Test func opensTheProjectOfAJetBrainsIDEBeforeItsFiles() throws {
+    let goland = try EditorConfig().editor(named: "goland")
+    #expect(goland.project == ["/Applications/GoLand.app/Contents/MacOS/goland", "{path}"])
+    #expect(try EditorConfig().editor(named: "intellij").app == "IntelliJ IDEA")
+    #expect(try EditorConfig().editor(named: "emacs").project == nil)
+  }
+
+  @Test func theProjectIsTheSpaceHoldingTheFileThroughItsFolder() {
+    let match = HerdrSpaceMatch(
+      space: Space(path: "/spaces/20261205-a"), path: "/spaces/20261205-a/infra/x.go", folders: [], herdr: nil)
+    let project = EditorChoice.project(of: match)
+    #expect(project?.folder == "/spaces/20261205-a")
+    #expect(project?.path == "/spaces/20261205-a/infra/x.go")
+  }
+
+  @Test func thereIsNoProjectOutsideASpaceOrForARootSpace() {
+    let root = HerdrSpaceMatch(
+      space: Space(path: "/spaces/dotfiles", config: SpaceConfig(root: "/home")), path: "/spaces/dotfiles/x",
+      folders: [], herdr: nil)
+    #expect(EditorChoice.project(of: root) == nil)
+    #expect(EditorChoice.project(of: nil) == nil)
   }
 }

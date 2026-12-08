@@ -1396,11 +1396,6 @@ It does when it has several repos, or when DIRECTORY is not in one of them (the 
       (basic-save-buffer-1)
       (shell-command (concat app " \"" buffer-file-name ":" (jm/get-line-number) ":" (jm/get-column) "\""))))
 
-  (defun jm/open-with-line-column-idea (app)
-    (when buffer-file-name
-      (basic-save-buffer-1)
-      (shell-command (concat app " --line " (jm/get-line-number) " --column " (number-to-string (current-column)) " \"" buffer-file-name "\""))))
-
   (defun jm/open-with-line-column-vim (app)
     (when buffer-file-name
       (shell-command (concat app " \"" buffer-file-name "\" \"+normal " (jm/get-line-number) "G" (jm/get-column) "|\""))))
@@ -1451,10 +1446,32 @@ Otherwise it goes in the Herdr space for DIRECTORY or its closest parent, else i
     (require 'vc-git)
     (jm/open-herdr (or (vc-git-root default-directory) default-directory)))
 
+  (defun jm/open-with-nailgun-sentinel (process _event)
+    "Report the failure of the `nailgun open' PROCESS of `jm/open-with-nailgun' once it exits."
+    (unless (process-live-p process)
+      (let ((buffer (process-buffer process)))
+        (unless (eq 0 (process-exit-status process))
+          (message "nailgun open failed: %s" (string-trim (with-current-buffer buffer (buffer-string)))))
+        (kill-buffer buffer))))
+
+  (defun jm/open-with-nailgun (editor)
+    "Open the current file at point in EDITOR, a name of the `editor' setting of nailgun, with `nailgun open'.
+For GoLand or IntelliJ it opens the project of the space holding the file first, so the file lands in that space's
+window. The file name is given as visited, its symlinks kept. A pipe, not a pty, so the IDE it may start survives it."
+    (when buffer-file-name
+      (basic-save-buffer-1)
+      (make-process
+       :name "jm-nailgun-open"
+       :buffer (generate-new-buffer " *jm-nailgun-open*")
+       :connection-type 'pipe
+       :command (list (or (jm/space--nailgun) "nailgun") "open" "--editor" editor
+                      buffer-file-name (jm/get-line-number) (jm/get-column))
+       :sentinel #'jm/open-with-nailgun-sentinel)))
+
   (defun jm/open-with-idea ()
+    "Open the current file at point in GoLand, in the window of the space holding it."
     (interactive)
-    (jm/open-with-reveal "GoLand")
-    (jm/open-with-line-column-idea "/Applications/GoLand.app/Contents/MacOS/goland"))
+    (jm/open-with-nailgun "goland"))
 
   (defun jm/obsidian-vault-for-file (file)
     "Return (NAME . PATH) of the Obsidian vault containing FILE, or nil."
