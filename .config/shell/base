@@ -58,6 +58,7 @@ __source "$HOME/.config/shell/keybindings"
 
 if [[ $- == *i* ]]; then
   _home_sync_status
+  _prompt_setup
   _herdr_prompt
 fi
 
