@@ -54,4 +54,20 @@ import Testing
     let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path, machine: "jmbp")])
     #expect(window.space(of: space, labeled: []) == nil)
   }
+
+  @Test func adoptsIntoTheSpaceOfTheOtherLabeledTerminals() {
+    let window = HerdrWindow(spaces: [herdr("a", "moving"), herdr("b", "staying")])
+    let found = SpaceAdopt.target(in: window, of: space, labeled: ["moving", "staying"], moving: ["moving"])
+    #expect(found?.id == "b")
+  }
+
+  @Test func opensASpaceWhenOnlyTheMovingTerminalsAreLabeled() {
+    let window = HerdrWindow(spaces: [herdr("a", "moving")])
+    #expect(SpaceAdopt.target(in: window, of: space, labeled: ["moving"], moving: ["moving"]) == nil)
+  }
+
+  @Test func findsTheTabShowingATerminal() {
+    let window = HerdrWindow(spaces: [herdr("a", "t1"), herdr("b", "t2")])
+    #expect(window.place(of: "t2").map { [$0.space, $0.tab] } == ["b", "b-tab"])
+  }
 }

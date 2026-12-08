@@ -69,22 +69,35 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space label [folder]`: labels this Herdr terminal (`$HC_TERMINAL_ID`) `jm.space=<space>` with the one
-  /// space holding the folder, the current one by default, so jm-tidy keeps it there. Does nothing outside Herdr or
-  /// when no single space holds it.
+  /// Runs `space label [folder] [--terminal <address>]... [--clear]`: labels this Herdr terminal (`$HC_TERMINAL_ID`),
+  /// or each `--terminal`, `jm.space=<space>` with the one space holding the folder, the current one by default, so
+  /// jm-tidy keeps it there; `--clear` removes the label. Does nothing outside Herdr or when no single space holds it.
   static func label(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
-    guard let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !terminal.isEmpty,
-      HcSocket.isAvailable,
-      let space = SpaceStore(root: settings.root).holding(folder(arguments))
-    else {
+    let terminals =
+      arguments.values("terminal").isEmpty
+      ? [ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? ""].filter { !$0.isEmpty }
+      : arguments.values("terminal")
+    guard !terminals.isEmpty, HcSocket.isAvailable else {
       return 0
     }
-    do {
-      try HcSocket.label(terminal, ["jm.space": space.path])
-    } catch {
-      printError("Could not label \(terminal) with its space: \(error)")
+    let path: String
+    if arguments.flag("clear") {
+      path = ""
+    } else if let space = SpaceStore(root: settings.root).holding(folder(arguments)) {
+      path = space.path
+    } else {
+      return 0
     }
-    return 0
+    var failed = false
+    for terminal in terminals {
+      do {
+        try HcSocket.label(terminal, ["jm.space": path])
+      } catch {
+        printError("Could not label \(terminal) with its space: \(error)")
+        failed = true
+      }
+    }
+    return failed && !arguments.values("terminal").isEmpty ? 1 : 0
   }
 
   /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
