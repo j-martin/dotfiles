@@ -42,7 +42,7 @@ struct PickerKeyAction {
 
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
-  /// Makes it a multiselect: ⇥ marks the highlighted row, ⇧⇥ unmarks it, and ⏎ calls it with the marked rows, in
+  /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row (⇧⇥ too, going up), and ⏎ calls it with the marked rows, in
   /// their order, else the highlighted one, instead of `onChoose`, which still gets a cancel.
   var onChooseMany: (([PickerRow]) -> Void)? = nil
   /// The ids of the rows a multiselect starts with marked.
@@ -609,18 +609,18 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     close(with: highlighted, modifiers: flags)
   }
 
-  /// Marks, or unmarks, the highlighted row of a multiselect, then highlights the next one.
-  private func mark(_ on: Bool) -> Bool {
+  /// Marks the highlighted row of a multiselect, or unmarks it when marked, then highlights the row `offset` away.
+  private func toggleMark(moving offset: Int) -> Bool {
     guard request?.onChooseMany != nil, queryBeforeTabSearch == nil, let row = highlighted else {
       return false
     }
-    if on {
-      marked.insert(row.id)
-    } else {
+    if marked.contains(row.id) {
       marked.remove(row.id)
+    } else {
+      marked.insert(row.id)
     }
     table.reloadData(forRowIndexes: IndexSet(integer: table.selectedRow), columnIndexes: IndexSet(integer: 0))
-    move(by: 1)
+    move(by: offset)
     return true
   }
 
@@ -713,8 +713,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
-    case #selector(NSResponder.insertTab(_:)) where request?.onChooseMany != nil: return mark(true)
-    case #selector(NSResponder.insertBacktab(_:)) where request?.onChooseMany != nil: return mark(false)
+    case #selector(NSResponder.insertTab(_:)) where request?.onChooseMany != nil: return toggleMark(moving: 1)
+    case #selector(NSResponder.insertBacktab(_:)) where request?.onChooseMany != nil: return toggleMark(moving: -1)
     case #selector(NSResponder.insertTab(_:)) where !tabButtons.isEmpty:
       if queryBeforeTabSearch == nil {
         searchTabs()

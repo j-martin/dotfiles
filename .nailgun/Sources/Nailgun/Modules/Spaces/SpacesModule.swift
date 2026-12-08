@@ -371,7 +371,7 @@ final class SpacesModule: Module {
       if request.multiple == true {
         picker.onChooseMany = { picked in completion(PromptAnswer(picked: picked.map(\.id))) }
         picker.marked = marked
-        picker.message = (message.map { $0 + "\n" } ?? "") + "⇥ marks, ⇧⇥ unmarks, ⏎ picks the marked ones"
+        picker.message = (message.map { $0 + "\n" } ?? "") + "⇥ marks or unmarks, ⏎ picks the marked ones"
       }
       Picker.shared.show(picker)
     case .text:

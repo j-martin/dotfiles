@@ -42,6 +42,18 @@ import Testing
     #expect(model.handle(.enter) == .done([0, 1]))
   }
 
+  @Test func tabUnmarksAMarkedRow() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+    _ = model.handle(.tab)
+    #expect(model.marked.isEmpty)
+  }
+
+  @Test func shiftTabMarksAnUnmarkedRow() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    _ = model.handle(.shiftTab)
+    #expect(model.marked == [0])
+  }
+
   @Test func shiftTabUnmarks() {
     var model = PickerModel(items: repos, multiple: true, preselected: [0])
     _ = model.handle(.shiftTab)

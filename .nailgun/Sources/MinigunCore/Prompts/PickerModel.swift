@@ -87,15 +87,11 @@ public struct PickerModel {
     case .home: cursor = 0
     case .end: cursor = max(rows.count - 1, 0)
     case .tab where multiple:
-      if let item = highlighted, !marked.contains(item) {
-        marked.append(item)
-      }
+      toggleHighlighted()
       move(by: 1)
     case .shiftTab where multiple:
-      if let item = highlighted {
-        marked.removeAll { $0 == item }
-      }
-      move(by: 1)
+      toggleHighlighted()
+      move(by: -1)
     case .control("a") where multiple:
       let shown = rows.map(\.index)
       if shown.allSatisfy(marked.contains) {
@@ -114,6 +110,17 @@ public struct PickerModel {
       break
     }
     return .none
+  }
+
+  private mutating func toggleHighlighted() {
+    guard let item = highlighted else {
+      return
+    }
+    if marked.contains(item) {
+      marked.removeAll { $0 == item }
+    } else {
+      marked.append(item)
+    }
   }
 
   private mutating func move(by offset: Int) {
