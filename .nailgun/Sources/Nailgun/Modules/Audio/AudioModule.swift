@@ -71,6 +71,7 @@ final class AudioModule: Module {
     automation.register("audio.previous") { _ in
       PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
     }
+    automation.register("audio.favorite") { _ in Self.favoriteCurrentTrack() }
     automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
     automation.register("audio.pauseAll") { [weak self] _ in
       self?.media.pauseAll { paused, _ in
@@ -227,6 +228,12 @@ final class AudioModule: Module {
   }
 
   // MARK: Music
+
+  private static func favoriteCurrentTrack() {
+    PlayerApp.music.favoriteCurrentTrack { message in
+      Alert.show(message ?? "Music is not playing", seconds: 1.75)
+    }
+  }
 
   private static func displayCurrentTrack() {
     PlayerApp.music.currentTrack { track in

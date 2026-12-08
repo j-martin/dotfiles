@@ -292,6 +292,9 @@ modes:
       - key: w
         action: home.pick
         description: Home automation - Pick a scene
+      - key: f
+        action: audio.favorite
+        description: Favorite the current song
       - key: h
         action: audio.current
         description: Current song
