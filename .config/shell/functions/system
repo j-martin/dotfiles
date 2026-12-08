@@ -5,6 +5,18 @@ __SYSTEM_HOME_ALIASES="$HOME/.config/shell/aliases/home"
 __SYSTEM_JETBRAINS_SUBDIRS='Application Support/JetBrains
 Caches/JetBrains
 Logs/JetBrains'
+# The git commands taking a one-off commit message or branch name, never worth recalling.
+__SYSTEM_HISTORY_GIT_COMMANDS='gco
+gmc
+gms
+gmss
+gmsm
+gn
+gns
+gnc
+gncp
+gnh
+gnewic'
 
 # Asks the question with `[y/N]`, and returns whether the answer is yes.
 __system_confirm() {
@@ -21,10 +33,26 @@ _system_cleanup() {
   _system_cleanup_jetbrains
 }
 
-# Prints the names of the todo aliases (`hto`, `htos`, `htel`, ...): the aliases of `aliases/home` running a
-# `_home_todo` function.
-__system_todo_aliases() {
-  sed -n -E "s/^[[:space:]]*alias ([A-Za-z0-9_-]+)=['\"]?(noglob )?_home_todo.*/\1/p" "${__SYSTEM_HOME_ALIASES}" | sort -u
+# Prints the commands to drop from the history, one per line: the todo aliases of `aliases/home` running a
+# `_home_todo` function (`hto`, `htos`, `htel`, ...), the git commands of `__SYSTEM_HISTORY_GIT_COMMANDS` and their
+# dotfiles `h` aliases (`gms` -> `hms`, see `_home_aliases_from_git`), unless that name means something else here.
+__system_history_commands() {
+  local name home_name definition
+  {
+    sed -n -E "s/^[[:space:]]*alias ([A-Za-z0-9_-]+)=['\"]?(noglob )?_home_todo.*/\1/p" "${__SYSTEM_HOME_ALIASES}"
+    while IFS= read -r name; do
+      echo "${name}"
+      home_name="h${name#g}"
+      definition="$(alias "${home_name}" 2> /dev/null)"
+      if [[ -n "${definition}" ]] && [[ "${definition}" != *"__home_run ${name}'" ]]; then
+        continue
+      fi
+      if [[ -z "${definition}" ]] && command -v "${home_name}" > /dev/null 2>&1; then
+        continue
+      fi
+      echo "${home_name}"
+    done <<< "${__SYSTEM_HISTORY_GIT_COMMANDS}"
+  } | sort -u
 }
 
 # Filters a zsh history file (extended `: <start>:<elapsed>;<command>` entries, a multi-line command continuing on
@@ -52,37 +80,45 @@ __system_history_filter() {
   ' "${history_file}"
 }
 
-# Removes the todo commands (`hto`, `htos`, ... see `__system_todo_aliases`) from the zsh history file, after
-# showing them and asking, keeping a backup next to it. The file is rewritten to a temporary file then moved over
+# Prints the command name of each entry of a zsh history file, one per line, in the extended and the plain format.
+__system_history_entry_commands() {
+  LC_ALL=C awk '
+    !continued {
+      command = $0
+      sub(/^: [0-9]+:[0-9]+;/, "", command)
+      split(command, words, /[[:space:]]+/)
+      print (words[1] == "" ? words[2] : words[1])
+    }
+    { continued = ($0 ~ /\\$/) }
+  ' "$1"
+}
+
+# Removes the one-off commands (`hto`, `gms`, `hms`, `gnc`, ... see `__system_history_commands`) from the zsh history
+# file, after showing them and asking, keeping a backup next to it. The file is rewritten to a temporary file then moved over
 # it, so a shell appending at the same time never sees it half written.
 # Usage: _system_cleanup_history [history file]
 _system_cleanup_history() {
   local history_file="${1:-${HISTFILE:-$HOME/.zsh_history}}"
-  local aliases names kept dropped backup count
+  local commands kept dropped backup count
   if [[ ! -f "${history_file}" ]]; then
     _warn "No history file: ${history_file}"
     return 1
   fi
-  aliases="$(__system_todo_aliases)"
-  if [[ -z "${aliases}" ]]; then
-    _error "No todo alias found in ${__SYSTEM_HOME_ALIASES}"
-    return 1
-  fi
-  names="$(paste -s -d ',' - <<< "${aliases}")"
+  commands="$(__system_history_commands)"
   kept="$(mktemp "${history_file}.XXXXXX")" || return 1
   dropped="$(mktemp)" || return 1
-  if ! __system_history_filter "${history_file}" "${dropped}" "${aliases}" > "${kept}"; then
+  if ! __system_history_filter "${history_file}" "${dropped}" "${commands}" > "${kept}"; then
     command rm -f "${kept}" "${dropped}"
     _error "Could not filter ${history_file}"
     return 1
   fi
-  count="$(LC_ALL=C grep -c -E '^: [0-9]+:[0-9]+;' "${dropped}")"
+  count="$(__system_history_entry_commands "${dropped}" | wc -l | tr -d ' ')"
   if [[ ! -s "${dropped}" ]]; then
-    _info "History: no ${names} command in ${history_file}"
+    _info "History: none of $(paste -s -d ',' - <<< "${commands}") in ${history_file}"
     command rm -f "${kept}" "${dropped}"
     return 0
   fi
-  _info "History: ${count} entries of ${names} in ${history_file}, the last ones:"
+  _info "History: ${count} entries in ${history_file}: $(__system_history_entry_commands "${dropped}" | sort | uniq -c | sort -r -n | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }'), the last ones:"
   LC_ALL=C tail -n 10 "${dropped}" | LC_ALL=C sed -E 's/^: [0-9]+:[0-9]+;/  /' >&2
   if ! __system_confirm "Remove them from ${history_file}?"; then
     _info 'Kept the history'
