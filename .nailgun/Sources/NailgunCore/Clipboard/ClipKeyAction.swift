@@ -1,0 +1,92 @@
+import Foundation
+
+/// A key action of the pickers listing clips, one table for every picker and tab: a key does the same thing on the
+/// same kind of clip wherever it is listed, e.g. ⌘⏎ on a pull request in the `All` tab as in the `GitHub` tab.
+public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
+  case pickCopies
+  case space
+  case pasteAs
+  case open
+  case copyPaths
+  case save
+  case deleteSecrets
+
+  /// Its key, as typed without modifiers, ⏎ being `\r`.
+  public var key: String {
+    switch self {
+    case .pickCopies: return "\r"
+    case .space, .save: return "s"
+    case .pasteAs: return "m"
+    case .open: return "o"
+    case .copyPaths: return "c"
+    case .deleteSecrets: return "d"
+    }
+  }
+
+  /// Whether its key is pressed with shift, besides command.
+  public var shift: Bool {
+    return self == .copyPaths || self == .save || self == .deleteSecrets
+  }
+
+  /// Its shortcut as shown in its hint, e.g. `⇧⌘S`.
+  public var shortcut: String {
+    return (shift ? "⇧⌘" : "⌘") + (self == .pickCopies ? "⏎" : key.uppercased())
+  }
+
+  /// Whether it acts on `entry`, one of `copies` copies of the same item (see `ClipboardEntry.groupKey`).
+  public func applies(to entry: ClipboardEntry, copies: Int = 1) -> Bool {
+    switch self {
+    case .pickCopies: return copies > 1
+    case .space: return !ClipSpaceAction.applying(to: entry).isEmpty
+    case .pasteAs: return !ClipPasteAction.applying(to: entry).isEmpty
+    case .open: return !entry.paths.isEmpty || entry.webURL != nil
+    case .copyPaths: return !entry.paths.isEmpty
+    case .save: return entry.isText && !entry.redacted
+    case .deleteSecrets: return entry.secret != nil
+    }
+  }
+
+  /// Returns its hint for `entry`, one of `copies` copies of the same item, e.g. `⌘O opens in Preview`.
+  public func hint(for entry: ClipboardEntry, copies: Int = 1) -> String {
+    let description: String
+    switch self {
+    case .pickCopies: description = "picks one of its \(copies) copies"
+    case .space: description = "space…"
+    case .pasteAs: description = "pastes as…"
+    case .open:
+      description = entry.image != nil ? "opens in Preview" : entry.files != nil ? "opens" : "opens in the browser"
+    case .copyPaths: description = "copies the paths"
+    case .save: description = "saves as a snippet"
+    case .deleteSecrets: description = "deletes all the secrets"
+    }
+    return shortcut + " " + description
+  }
+
+  /// Returns the actions acting on `entry`, one of `copies` copies of the same item, in the order of their hints.
+  public static func applying(to entry: ClipboardEntry, copies: Int = 1) -> [ClipKeyAction] {
+    return allCases.filter { $0.applies(to: entry, copies: copies) }
+  }
+
+  /// Returns the hints of the actions acting on `entry`, one of `copies` copies of the same item.
+  public static func hints(for entry: ClipboardEntry, copies: Int = 1) -> [String] {
+    return applying(to: entry, copies: copies).map { $0.hint(for: entry, copies: copies) }
+  }
+
+  /// Returns the copies of each item of `entries` by `ClipboardEntry.groupKey`, in the order of `entries`.
+  public static func copies(in entries: [ClipboardEntry]) -> [String: [ClipboardEntry]] {
+    var copies: [String: [ClipboardEntry]] = [:]
+    for entry in entries {
+      if let key = entry.groupKey {
+        copies[key, default: []].append(entry)
+      }
+    }
+    return copies
+  }
+}
+
+extension ClipboardEntry {
+  /// Paths of an image clip, its saved PNG, or of a files clip, empty for a text.
+  public var paths: [String] {
+    return image.map { [$0] } ?? files ?? []
+  }
+}

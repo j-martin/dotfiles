@@ -557,8 +557,12 @@ final class Daemon {
     let clips = clipboard.history.entries
     let formatter = Self.clipDateFormatter()
     let config = store.config
+    let copiesByKey = ClipKeyAction.copies(in: clips)
     func clip(_ row: PickerRow) -> ClipboardEntry? {
       return row.id < 0 ? clips[-row.id - 1] : nil
+    }
+    func copies(_ entry: ClipboardEntry) -> [ClipboardEntry] {
+      return entry.groupKey.flatMap { copiesByKey[$0] } ?? [entry]
     }
     Picker.shared.show(
       PickerRequest(
@@ -575,7 +579,7 @@ final class Daemon {
               FuzzyMatcher.matches(entry.searchText, query: query)
                 ? self.clipRow(
                   entry, id: -index - 1, formatter: formatter,
-                  group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil) : nil
+                  group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count) : nil
             }
           }
           return rows
@@ -597,6 +601,13 @@ final class Daemon {
             self?.copy(snippets[row.id])
           }
         },
+        onModifiedChoose: { [weak self] row, modifiers in
+          if let entry = clip(row) {
+            self?.chooseClip(entry, modifiers: modifiers, copies: copies(entry))
+          } else {
+            self?.paste(snippets[row.id])
+          }
+        },
         onDelete: { [weak self] row in
           if let entry = clip(row) {
             self?.clipboard.remove(entry)
@@ -616,12 +627,13 @@ final class Daemon {
           tab = tabs[index]
           snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
         },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil },
+        keyActions: clipKeyActions(clip, copies: copies) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil },
         shortcuts: { row in
           let entry = row.flatMap(clip)
           let snippet = row.flatMap { $0.id >= 0 ? snippets[$0.id] : nil }
           return PickerShortcuts.text(
-            row: entry.map(Self.clipShortcuts) ?? snippet.map { Self.snippetShortcuts($0, config: config) } ?? [],
+            row: entry.map { ClipKeyAction.hints(for: $0, copies: copies($0).count) }
+              ?? snippet.map { Self.snippetShortcuts($0, config: config) } ?? [],
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) }))
@@ -661,8 +673,11 @@ final class Daemon {
     func snippet(_ row: PickerRow) -> Snippet? {
       return row.id < 0 ? snippets[-row.id - 1] : nil
     }
-    // The copies of the item of each row of a grouped tab, by the position of its latest copy.
-    var copies: [Int: [ClipboardEntry]] = [:]
+    // The copies of each item in the whole history, whichever tab lists it.
+    var copiesByKey: [String: [ClipboardEntry]] = [:]
+    func copies(_ entry: ClipboardEntry) -> [ClipboardEntry] {
+      return entry.groupKey.flatMap { copiesByKey[$0] } ?? [entry]
+    }
     func choose(_ row: PickerRow) {
       if let entry = clip(row) {
         pasteClip(entry)
@@ -674,19 +689,17 @@ final class Daemon {
       PickerRequest(
         placeholder: "Clipboard, then snippets",
         rows: { [weak self] query in
-          entries = (self?.clipboard.history.entries ?? entries).filter { $0.isListed(in: kind) }
-          copies = [:]
+          let history = self?.clipboard.history.entries ?? entries
+          copiesByKey = ClipKeyAction.copies(in: history)
+          entries = history.filter { $0.isListed(in: kind) }
           var listed = Array(entries.indices)
           if kind?.isGrouped == true {
-            listed = ClipboardKind.groups(entries).map { group in
-              copies[group[0]] = group.map { entries[$0] }
-              return group[0]
-            }
+            listed = ClipboardKind.groups(entries).map { $0[0] }
           }
           var rows: [PickerRow] = listed.compactMap { index in
             let entry = entries[index]
             return FuzzyMatcher.matches(entry.searchText, query: query)
-              ? self?.clipRow(entry, id: index, formatter: formatter, copies: copies[index]?.count ?? 1) : nil
+              ? self?.clipRow(entry, id: index, formatter: formatter, copies: copies(entry).count) : nil
           }
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             rows += snippets.enumerated().compactMap { index, snippet in
@@ -709,8 +722,8 @@ final class Daemon {
           }
         },
         onModifiedChoose: { [weak self] row, modifiers in
-          if modifiers.contains(.command), let group = copies[row.id], group.count > 1 {
-            DispatchQueue.main.async { self?.pickCopies(group, formatter: formatter) }
+          if let entry = clip(row) {
+            self?.chooseClip(entry, modifiers: modifiers, copies: copies(entry))
           } else {
             choose(row)
           }
@@ -722,12 +735,6 @@ final class Daemon {
             self?.confirmDelete(snippet)
           }
         },
-        onSave: { [weak self] row in
-          guard let self, let entry = clip(row), !self.alertIfRedacted(entry), entry.isText else {
-            return
-          }
-          self.add(text: entry.text, source: "clipboard")
-        },
         preview: { [weak self] row in
           clip(row).flatMap { self?.clipPreview($0) } ?? snippet(row).flatMap(Self.snippetPreview)
         },
@@ -737,21 +744,12 @@ final class Daemon {
         },
         tabs: ClipboardKind.tabs,
         onTab: { index in kind = ClipboardKind.ofTab(index) },
-        keyActions: Self.clipKeyActions(clip) + snippetKeyActions(snippet) + [
-          PickerKeyAction(
-            key: "d", modifiers: [.command, .shift], applies: { _ in kind == .secret },
-            run: { [weak self] _ in self?.deleteSecrets() })
-        ],
+        keyActions: clipKeyActions(clip, copies: copies) + snippetKeyActions(snippet),
         shortcuts: { row in
           let clipped = row.flatMap(clip)
           let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
-          let saving = clipped.map { $0.isText && !$0.redacted } == true ? ["⇧⌘S saves as a snippet"] : []
-          let count = row.flatMap { copies[$0.id]?.count } ?? 1
-          let picking =
-            (count > 1 ? ["⌘⏎ picks one of its \(count) copies"] : [])
-            + (kind == .secret ? ["⇧⌘D deletes all the secrets"] : [])
           return PickerShortcuts.text(
-            row: picking + (clipped.map(Self.clipShortcuts) ?? snippetShortcuts ?? []) + saving,
+            row: clipped.map { ClipKeyAction.hints(for: $0, copies: copies($0).count) } ?? snippetShortcuts ?? [],
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
@@ -761,6 +759,7 @@ final class Daemon {
 
   /// Shows the `copies` of the same item, e.g. a pull request's pages, latest first, ⏎ pasting the one picked.
   private func pickCopies(_ copies: [ClipboardEntry], formatter: RelativeDateTimeFormatter) {
+    var copies = copies
     func clip(_ row: PickerRow) -> ClipboardEntry? {
       return copies.indices.contains(row.id) ? copies[row.id] : nil
     }
@@ -788,11 +787,18 @@ final class Daemon {
             self?.copyClip(entry)
           }
         },
+        onDelete: { [weak self] row in
+          if let entry = clip(row) {
+            self?.clipboard.remove(entry)
+            copies.remove(at: row.id)
+          }
+        },
         preview: { [weak self] row in clip(row).flatMap { self?.clipPreview($0) } },
         details: { [weak self] row in clip(row).map { self?.clipDetails($0) ?? [] } ?? [] },
-        keyActions: Self.clipKeyActions(clip),
+        keyActions: clipKeyActions(clip) { [$0] },
         shortcuts: { row in
-          PickerShortcuts.text(row: row.flatMap(clip).map(Self.clipShortcuts) ?? [], picker: Self.pickerShortcuts)
+          PickerShortcuts.text(
+            row: row.flatMap(clip).map { ClipKeyAction.hints(for: $0) } ?? [], picker: Self.snippetPickerShortcuts)
         }))
   }
 
@@ -809,52 +815,55 @@ final class Daemon {
     }
   }
 
-  /// Paths of an image clip, its saved PNG, or of a files clip, empty for a text.
-  private static func clipPaths(_ entry: ClipboardEntry) -> [String] {
-    return entry.image.map { [$0] } ?? entry.files ?? []
+  /// The picker shortcuts of clips, see `ClipKeyAction`, `clip` returning the clip of a row, nil for another row, and
+  /// `copies` the copies of the item of a clip. ⌘⏎ is the picker's `onModifiedChoose`, see `chooseClip`.
+  private func clipKeyActions(
+    _ clip: @escaping (PickerRow) -> ClipboardEntry?, copies: @escaping (ClipboardEntry) -> [ClipboardEntry]
+  ) -> [PickerKeyAction] {
+    return ClipKeyAction.allCases.filter { $0 != .pickCopies }.map { action in
+      PickerKeyAction(
+        key: action.key, modifiers: action.shift ? [.command, .shift] : .command,
+        applies: { row in clip(row).map { action.applies(to: $0, copies: copies($0).count) } ?? false },
+        run: { [weak self] row in
+          if let entry = clip(row) {
+            self?.run(action, on: entry, copies: copies(entry))
+          }
+        })
+    }
   }
 
-  /// The picker shortcuts of clips, `clip` returning the clip of a row, nil for another row: ⌘S picks what to do with
-  /// it in the spaces (`ClipSpaceAction`), ⌘M how to paste it (`ClipPasteAction`), ⇧⌘C copies the paths of images and
-  /// files, ⌘O opens them, an image in Preview, files with their default app, and opens a URL, a Jira issue or a
-  /// commit in the browser.
-  private static func clipKeyActions(_ clip: @escaping (PickerRow) -> ClipboardEntry?) -> [PickerKeyAction] {
-    let hasPaths = { (row: PickerRow) in clip(row).map { !clipPaths($0).isEmpty } ?? false }
-    let canOpen = { (row: PickerRow) in hasPaths(row) || clip(row)?.webURL != nil }
-    return [
-      PickerKeyAction(
-        key: "s", modifiers: .command, applies: { clip($0).map { !ClipSpaceAction.applying(to: $0).isEmpty } ?? false },
-        run: { row in
-          if let entry = clip(row) {
-            pickSpaceAction(entry)
-          }
-        }),
-      PickerKeyAction(
-        key: "m", modifiers: .command, applies: { clip($0).map { !ClipPasteAction.applying(to: $0).isEmpty } ?? false },
-        run: { row in
-          if let entry = clip(row) {
-            pickPasteAction(entry)
-          }
-        }),
-      PickerKeyAction(key: "c", modifiers: [.command, .shift], applies: hasPaths) { row in
-        guard let entry = clip(row) else {
-          return
-        }
-        let paths = clipPaths(entry).joined(separator: "\n")
-        Pasteboard.write(paths, record: true)
-        Alert.show("Copied: " + Picker.singleLine(paths, limit: 100))
-      },
-      PickerKeyAction(key: "o", modifiers: .command, applies: canOpen) { row in
-        guard let entry = clip(row) else {
-          return
-        }
-        if let page = entry.webURL.flatMap(URL.init(string:)) {
-          NSWorkspace.shared.open(page)
-        } else {
-          openClip(entry)
-        }
-      },
-    ]
+  /// Pastes the clip `entry` chosen with ⏎ and `modifiers`, ⌘⏎ picking one of its `copies` when it has several.
+  private func chooseClip(_ entry: ClipboardEntry, modifiers: NSEvent.ModifierFlags, copies: [ClipboardEntry]) {
+    if modifiers.contains(.command), ClipKeyAction.pickCopies.applies(to: entry, copies: copies.count) {
+      run(.pickCopies, on: entry, copies: copies)
+    } else {
+      pasteClip(entry)
+    }
+  }
+
+  /// Runs the key `action` on the clip `entry`, one of the `copies` of its item.
+  private func run(_ action: ClipKeyAction, on entry: ClipboardEntry, copies: [ClipboardEntry]) {
+    switch action {
+    case .pickCopies:
+      DispatchQueue.main.async { [weak self] in self?.pickCopies(copies, formatter: Self.clipDateFormatter()) }
+    case .space: Self.pickSpaceAction(entry)
+    case .pasteAs: Self.pickPasteAction(entry)
+    case .open:
+      if let page = entry.webURL.flatMap(URL.init(string:)) {
+        NSWorkspace.shared.open(page)
+      } else {
+        Self.openClip(entry)
+      }
+    case .copyPaths:
+      let paths = entry.paths.joined(separator: "\n")
+      Pasteboard.write(paths, record: true)
+      Alert.show("Copied: " + Picker.singleLine(paths, limit: 100))
+    case .save:
+      if !alertIfRedacted(entry) {
+        add(text: entry.text, source: "clipboard")
+      }
+    case .deleteSecrets: deleteSecrets()
+    }
   }
 
   /// Shows a picker of `actions` for the clip, each row its title, running the one picked; shown once the picker it
@@ -916,7 +925,7 @@ final class Daemon {
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
   private static func openClip(_ entry: ClipboardEntry) {
-    let urls = clipPaths(entry).map { URL(fileURLWithPath: $0) }
+    let urls = entry.paths.map { URL(fileURLWithPath: $0) }
     guard entry.image != nil,
       let preview = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview")
     else {
@@ -991,24 +1000,6 @@ final class Daemon {
       details.append(.text(metadata, title: "Metadata"))
     }
     return details
-  }
-
-  /// Returns the hints of the shortcuts of a clip, among `clipKeyActions`.
-  private static func clipShortcuts(_ entry: ClipboardEntry) -> [String] {
-    var hints: [String] = []
-    if !ClipSpaceAction.applying(to: entry).isEmpty {
-      hints.append("⌘S space…")
-    }
-    if !ClipPasteAction.applying(to: entry).isEmpty {
-      hints.append("⌘M pastes as…")
-    }
-    if !clipPaths(entry).isEmpty {
-      hints.append(entry.image != nil ? "⌘O opens in Preview" : "⌘O opens")
-      hints.append("⇧⌘C copies the paths")
-    } else if entry.webURL != nil {
-      hints.append("⌘O opens in the browser")
-    }
-    return hints
   }
 
   /// Returns the copied text of a clip with metadata, e.g. a Jira or GitHub URL, whose preview shows what is known
