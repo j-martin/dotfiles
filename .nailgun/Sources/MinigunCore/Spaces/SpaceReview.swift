@@ -8,12 +8,18 @@ public struct SpaceReview {
   public var actions: SpaceActions
   public var pullRequests: PullRequestSource
   public var contexts: SpaceContextFinder?
+  /// Whether someone answers prompts: unattended, the other PRs of the tickets are listed, none checked out.
+  public var interactive: Bool
 
   /// Returns the review helper.
-  public init(actions: SpaceActions, pullRequests: PullRequestSource, contexts: SpaceContextFinder? = nil) {
+  public init(
+    actions: SpaceActions, pullRequests: PullRequestSource, contexts: SpaceContextFinder? = nil,
+    interactive: Bool = true
+  ) {
     self.actions = actions
     self.pullRequests = pullRequests
     self.contexts = contexts
+    self.interactive = interactive
   }
 
   /// The parts of a PR URL.
@@ -272,7 +278,7 @@ public struct SpaceReview {
   }
 
   /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, the other PRs of its tickets
-  /// (merged and closed included) checked out, and `NOTES.md`.
+  /// (merged and closed included) picked to check out, and `NOTES.md`.
   func populate(_ space: Space, pr: PullRequestInfo, reference: Reference, worktree: String) throws -> Space {
     var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
     if let base = pr.base {
@@ -299,7 +305,8 @@ public struct SpaceReview {
   }
 
   /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included)
-  /// of `owner`'s repos mentioning one of `tickets`, but the reviewed one; a failing one is reported and skipped.
+  /// of `owner`'s repos mentioning one of `tickets`, but the reviewed one, that are picked (see `pick(_:of:)`); a
+  /// failing one is reported and skipped, the others left out are reported with the command checking them out.
   private func checkOutPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, into space: Space
   )
@@ -331,8 +338,12 @@ public struct SpaceReview {
         others.append(url)
       }
     }
+    let picked = try pick(others, of: tickets)
+    for url in others where !picked.contains(url) {
+      actions.report("Left \(Self.label(url)) out: `space pr checkout \(url)` checks it out")
+    }
     let added = Concurrent.Locked([String: (String, PullRequestInfo)]())
-    let groups = Self.byRepo(others)
+    let groups = Self.byRepo(picked)
     Concurrent.perform(groups.count) { index in
       for url in groups[index] {
         do {
@@ -345,12 +356,40 @@ public struct SpaceReview {
       }
     }
     let checkedOut = added.withLock { $0 }
-    for url in others {
+    for url in picked {
       if let (worktree, pr) = checkedOut[url] {
         try actions.addPullRequest(url, state: pr.state, to: space)
         actions.report("Checked \(Self.label(url)) out in \(Paths.abbreviate(worktree))")
       }
     }
+  }
+
+  /// Returns the PRs of `urls` to check out, picked among them all preselected; none when not `interactive` or when
+  /// the pick is cancelled.
+  private func pick(_ urls: [String], of tickets: [String]) throws -> [String] {
+    guard interactive, !urls.isEmpty else {
+      return []
+    }
+    let source = Concurrent.Shared(pullRequests)
+    let infos = (try? Concurrent.map(urls) { try? source.value.pullRequest(url: $0) }) ?? []
+    let items = urls.indices.map { Self.pickItem(urls[$0], info: $0 < infos.count ? infos[$0] : nil) }
+    do {
+      let picked = try actions.prompter.pick(
+        "Other PRs of \(tickets.joined(separator: ", ")) to check out", items: items, multiple: true,
+        preselected: Set(urls.indices))
+      return picked.sorted().map { urls[$0] }
+    } catch is PromptCancelled {
+      return []
+    }
+  }
+
+  /// Returns the line of the PR at `url` in the pick of the PRs to check out: `<owner>/<repo>#<number>`, its state
+  /// and title when known.
+  static func pickItem(_ url: String, info: PullRequestInfo?) -> String {
+    guard let info else {
+      return label(url)
+    }
+    return "\(label(url)) (\(info.state))" + (info.title.isEmpty ? "" : " \(info.title)")
   }
 
   /// Returns the tickets of `text`, but the examples of the PR templates of the repo checked out in `worktree`.
