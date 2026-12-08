@@ -65,17 +65,22 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
   public var cwds: [String: String]
   /// Each labeled terminal's `jm.space` path.
   public var labels: [String: String]
+  /// The top-level entries of the home folder its own repo tracks (`.config`, `bin`, ...); nil when unknown, every
+  /// entry then counting.
+  public var homeEntries: Set<String>?
 
-  public init(cwds: [String: String] = [:], labels: [String: String] = [:]) {
+  public init(cwds: [String: String] = [:], labels: [String: String] = [:], homeEntries: Set<String>? = nil) {
     self.cwds = cwds
     self.labels = labels
+    self.homeEntries = homeEntries
   }
 }
 
 /// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
-/// `jm.space` label wins; an unlabeled one goes where its folder is (`space which`, a `root: ~` space not counting),
-/// else to the `root: ~` space (dotfiles) when its folder is in the home folder's own repo, else to `catchall`, and is
-/// left alone when several spaces hold it (ambiguous).
+/// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its folder is
+/// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its folder is the home
+/// folder or under an entry the home folder's own repo tracks, else to `catchall`, and is left alone when several
+/// spaces hold it (ambiguous).
 public struct SpacePlan: Encodable, Equatable, Sendable {
   /// A Herdr space and tab terminals leave.
   public struct Source: Encodable, Equatable, Sendable {
@@ -125,10 +130,16 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     }
     let home = SpaceStore.normalize(Paths.expand("~"))
     let homeSpaces = spaces.filter { SpaceStore.normalize($0.root) == home }
-    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repo, not of a repo under it.
+    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repo, not of a repo under it nor of an
+    /// entry it does not track (e.g. `~/src`).
     func homeSpace(of cwd: String) -> String? {
       let folder = SpaceStore.normalize(cwd)
       guard homeSpaces.count == 1, folder == home || folder.hasPrefix(home + "/") else {
+        return nil
+      }
+      if folder != home, let entries = facts.homeEntries,
+        !entries.contains(String(folder.dropFirst(home.count + 1).split(separator: "/").first ?? ""))
+      {
         return nil
       }
       let repo = GitRepository.root(of: folder, exists: { FileManager.default.fileExists(atPath: $0) })
@@ -159,7 +170,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
         var order: [String] = []
         for terminal in tab.terminals.map(\.terminal) {
           let target: String
-          if let label = facts.labels[terminal], label == catchall || spaces.contains(where: { $0.path == label }) {
+          if let label = facts.labels[terminal], label != catchall, spaces.contains(where: { $0.path == label }) {
             target = label
           } else if let cwd = facts.cwds[terminal] {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
@@ -223,10 +234,11 @@ public struct LiveHerdr {
     return try JSONDecoder().decode(HerdrWindow.self, from: HerdrSocket.layout())
   }
 
-  /// Returns the terminals' folders, and the `jm.space` label of those carrying one of the `spaces`' paths.
+  /// Returns the terminals' folders, the `jm.space` label of those carrying one of the `spaces`' paths, and the
+  /// top-level entries the home folder's own repo tracks.
   public func facts(spaces: [String]) throws -> HerdrTerminalFacts {
     let wanted = Set(spaces)
-    var facts = HerdrTerminalFacts()
+    var facts = HerdrTerminalFacts(homeEntries: homeEntries())
     for terminal in try HcSocket.terminals() {
       facts.cwds[terminal.address] = terminal.details.cwd
       if let label = terminal.details.labels?["jm.space"], wanted.contains(label) {
@@ -234,5 +246,16 @@ public struct LiveHerdr {
       }
     }
     return facts
+  }
+
+  /// The top-level entries the home folder's own repo tracks, nil when it is no repo or git cannot list them.
+  private func homeEntries() -> Set<String>? {
+    let home = SpaceStore.normalize(Paths.expand("~"))
+    guard GitRepository.root(of: home, exists: { FileManager.default.fileExists(atPath: $0) }) == home,
+      let listing = try? Shell.run("git", ["-C", home, "ls-tree", "--name-only", "HEAD"])
+    else {
+      return nil
+    }
+    return Set(String(decoding: listing, as: UTF8.self).split(separator: "\n").map(String.init))
   }
 }

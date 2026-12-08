@@ -95,6 +95,56 @@ import Testing
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == two.path)
   }
 
+  @Test func aCatchallLabelGivesWayToTheSpaceNowHoldingTheFolder() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let two = fixture.two
+    let catchall = store.root + "/catchall"
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", folder: "/elsewhere", tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": two.path + "/web"], labels: ["t1": catchall])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == two.path)
+  }
+
+  @Test func aCatchallLabelKeepsAFolderNoSpaceHoldsInCatchall() throws {
+    let fixture = try fixture()
+    let workspace = fixture.workspace
+    let store = fixture.store
+    let catchall = store.root + "/catchall"
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", folder: "/elsewhere", tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": workspace.temp.path], labels: ["t1": catchall])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
+  }
+
+  @Test func sendsAHomeFolderTheHomeRepoDoesNotTrackToCatchall() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let dotfiles = store.root + "/dotfiles"
+    try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
+    try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", folder: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~/src/github.com")], homeEntries: [".config"])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == store.root + "/catchall")
+  }
+
+  @Test func keepsTheHomeFolderItselfInTheHomeRootSpace() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let dotfiles = store.root + "/dotfiles"
+    try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
+    try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", folder: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~")], homeEntries: [".config"])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
+  }
+
   @Test func sendsTerminalsNoSpaceHoldsToCatchallSuggestingASpacePerRepo() throws {
     let fixture = try fixture()
     let workspace = fixture.workspace

@@ -11,10 +11,11 @@
 // name when it becomes a new tab; mod panes stay behind. A terminal moved to a space gets its
 // `jm.space` label, so it stays there whatever its folder; moved elsewhere, it loses it.
 // "Sort out spaces" (also props { sort: true }) goes through `space plan` (nailgun on macOS, else
-// minigun): every terminal to its space (its label, else its folder, else catchall), a whole tab
-// together when none of it stays, else as a new tab. It shows each move's first pane and asks: to its
-// space (a Herdr space is made for one without), or, when no space holds its folder, to a new space
-// (`space create` linking its repo) or catchall; or skip it, carry out the rest as planned, or stop.
+// minigun): every terminal, one by one, to its space (its label, else its folder, else catchall; a catchall
+// label gives way to a space holding its folder), a whole tab together when none of it stays, else as a new
+// tab. It shows each move's first pane and asks: to its space (a Herdr space is made for one without), or,
+// when no space holds its folder, to a new space (`space create` linking its repo, then the rest is planned
+// again, so its other terminals follow) or catchall; or skip it, carry out the rest as planned, or stop.
 // Emptied spaces are closed. Terminals several spaces hold stay, and catchall terminals sharing a repo
 // are pointed out.
 // "Close idle shells" first picks how long a shell must have been idle (no command started or ended in it,
@@ -52,6 +53,7 @@ import {
   matches,
   newSpaceFolder,
   offersNewTab,
+  pendingMoves,
   idleSeconds,
   shellsIdleFor,
   sortAnswers,
@@ -72,7 +74,7 @@ const WAIT_MS = 5000;
  * @typedef {{ kind: "sort-go" | "sort-new" | "sort-skip" | "sort-rest" | "sort-stop" }} SortAnswer
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
- * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
+ * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
  * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
@@ -625,6 +627,7 @@ export default class Move extends View {
       return;
     }
     if (row.kind === "sort-skip") {
+      move.terminals.forEach((t) => sorting.skipped.add(t));
       this.nextMove(cx);
       return;
     }
@@ -642,6 +645,11 @@ export default class Move extends View {
           await carryOut(cx, { ...move, to: { ...created, herdrSpace: null } }, sorting.made);
           sorting.created += 1;
           sorting.made.delete(created.path);
+          // The new space may hold the folders of moves planned to catchall: plan the rest again.
+          /** @type {Plan} */
+          const fresh = JSON.parse(await spaceCommand(["plan", "--json"]));
+          sorting.plan = { ...fresh, moves: pendingMoves(fresh.moves, sorting.skipped) };
+          sorting.at = 0;
         } else {
           await carryOut(cx, move, sorting.made);
         }
@@ -881,6 +889,7 @@ export default class Move extends View {
             made: new Map(),
             moved: 0,
             created: 0,
+            skipped: new Set(),
             sources: new Set(),
             shown: spaces().find((s) => s.active),
             was: focused(),
