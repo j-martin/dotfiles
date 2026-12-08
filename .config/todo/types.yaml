@@ -1,18 +1,20 @@
 # Change types `hto` offers, most common first.
-- 'nailgun, space/herdr'
-- 'nailgun, clipboard'
+- nailgun, space/herdr
+- nailgun, clipboard
 - shell
 - herdr
-- 'nailgun'
-- 'nailgun, editors'
-- 'nailgun, hotkeys'
-- 'nailgun, launcher'
-- 'nailgun, menu bar'
-- 'nailgun, picker'
-- 'nailgun, snippets'
-- 'nailgun, windows'
+- nailgun
+- nailgun, sync
+- nailgun, editors
+- nailgun, hotkeys
+- nailgun, launcher
+- nailgun, menu bar
+- nailgun, picker
+- nailgun, snippets
+- nailgun, windows
 - emacs
 - git
 - mise
 - system
 - obsidian
+- nailgun, reminders
