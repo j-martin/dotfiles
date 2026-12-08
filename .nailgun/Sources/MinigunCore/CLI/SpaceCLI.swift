@@ -324,7 +324,8 @@ public enum SpaceCLI {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
-      contexts: SpaceContextFinder(actions: actions, interactive: !populateOnly, trustHost: trustPrivateSource))
+      contexts: SpaceContextFinder(actions: actions, interactive: !populateOnly, trustHost: trustPrivateSource),
+      interactive: !populateOnly)
     if populateOnly {
       print(try review.populate(url: url).path)
       return 0

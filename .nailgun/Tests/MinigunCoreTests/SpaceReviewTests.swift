@@ -119,8 +119,10 @@ private struct ReviewRepo {
     otherInfo.head = "feat/PLT-5/other"
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
     let space = try #require(
-      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).createSpace(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
         url: review.url, date: date))
     #expect(space.config.type == .work)
     #expect(space.config.prs.map(\.url) == [review.url, other])
@@ -139,13 +141,58 @@ private struct ReviewRepo {
     otherInfo.head = "feat/PLT-5/other"
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
     let space = try #require(
-      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
     #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
     #expect(space.start == space.path + "/api-feat-plt-5-fix")
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
+    #expect(prompter.asked == ["Other PRs of PLT-5 to check out"])
+  }
+
+  @Test func leavesOutTheOtherPRsOfItsTicketNotPicked() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    otherInfo.head = "feat/PLT-5/other"
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[]]
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+  }
+
+  @Test func checksOutNoOtherPRUnattended() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source, interactive: false).create(
+        url: review.url, date: date))
+    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(prompter.asked.isEmpty)
+  }
+
+  @Test func listsAnotherPRWithItsStateAndTitle() {
+    let url = "https://github.com/org/web/pull/3"
+    let info = PullRequestInfo(url: url, state: "merged", title: "Add the form")
+    #expect(SpaceReview.pickItem(url, info: info) == "org/web#3 (merged) Add the form")
+    #expect(SpaceReview.pickItem(url, info: nil) == "org/web#3")
   }
 
   @Test func leavesOutTheExampleTicketsOfThePRTemplates() throws {
@@ -177,8 +224,10 @@ private struct ReviewRepo {
     otherInfo.head = "feat/PLT-5/other"
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
     let space = try #require(
-      try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == nil)
