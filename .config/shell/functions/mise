@@ -214,28 +214,35 @@ _mise_bootstrap_migrate() {
   return 0
 }
 
-# Uninstalls `$1` (`brew:<formula>` or `brew-cask:<cask>`) from Homebrew, `$2` being its picker row (`declared` when
-# mise declares it, which `mise bootstrap packages apply` would install again). When Homebrew refuses, e.g. a cask it
-# lists but says is not installed, it retries with `--force`, then deletes what is left in the `Caskroom` or `Cellar`;
-# a failure is only reported, never an error, so the other picks go on.
-__mise_bootstrap_uninstall_package() {
-  local package="$1" row="$2" name kind=() folder
+# Uninstalls `$1` (`brew:<formula>` or `brew-cask:<cask>`) from Homebrew. When Homebrew refuses, e.g. a cask it lists
+# but says is not installed, it retries with `--force`, then deletes what is left in the `Caskroom` or `Cellar`; a
+# failure is only a warning, never an error, so the caller goes on.
+__mise_bootstrap_brew_uninstall() {
+  local package="$1" name kind=() folder
   name="${package#*:}"
   folder="$(brew --prefix)/Cellar/${name}"
   if [[ "${package}" == brew-cask:* ]]; then
     kind=(--cask)
     folder="$(brew --prefix)/Caskroom/${name}"
   fi
-  _info "Uninstalling ${package}"
-  if ! brew uninstall "${kind[@]}" "${name}" 2> /dev/null \
-    && ! brew uninstall "${kind[@]}" --force "${name}" 2> /dev/null; then
-    if [[ -d "${folder}" ]]; then
-      _warn "Deleting what is left of ${package}: ${folder}"
-      command rm -rf "${folder}"
-    else
-      _warn "Could not uninstall ${package}, skipping it"
-    fi
+  if brew uninstall "${kind[@]}" "${name}" 2> /dev/null \
+    || brew uninstall "${kind[@]}" --force "${name}" 2> /dev/null; then
+    return 0
   fi
+  if [[ -d "${folder}" ]]; then
+    _warn "Deleting what is left of ${package}: ${folder}"
+    command rm -rf "${folder}"
+  else
+    _warn "Homebrew could not uninstall ${package}, going on"
+  fi
+}
+
+# Uninstalls `$1` from Homebrew (see `__mise_bootstrap_brew_uninstall`), `$2` being its picker row (`declared` when
+# mise declares it, which `mise bootstrap packages apply` would install again).
+__mise_bootstrap_uninstall_package() {
+  local package="$1" row="$2"
+  _info "Uninstalling ${package}"
+  __mise_bootstrap_brew_uninstall "${package}"
   if [[ "${row}" == *declared* ]]; then
     _warn "${package} is still declared in the mise config: drop it there, or mise installs it again"
   fi
@@ -253,7 +260,7 @@ __mise_bootstrap_migrate_package() {
   fi
   cask="${package#brew-cask:}"
   _info "Reinstalling ${cask} with mise"
-  brew uninstall --cask "${cask}" || return
+  __mise_bootstrap_brew_uninstall "${package}"
   if ! mise bootstrap packages apply --yes "${package}"; then
     _warn "mise could not install ${cask}: putting the Homebrew one back"
     brew install --cask "${cask}"
