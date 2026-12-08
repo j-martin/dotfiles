@@ -4,19 +4,16 @@ import Foundation
 public struct WindowSwitcherSettings: Decodable, Equatable, Sendable {
   /// Whether ⌘Tab opens nailgun's switcher instead of the macOS one.
   public var enabled = true
-  /// Whether the window stack shows thumbnails, which needs the Screen Recording permission.
-  public var thumbnails = true
 
   public init() {}
 
   enum CodingKeys: String, CodingKey {
-    case enabled, thumbnails
+    case enabled
   }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-    thumbnails = try container.decodeIfPresent(Bool.self, forKey: .thumbnails) ?? true
   }
 }
 

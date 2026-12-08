@@ -1,70 +1,40 @@
 import AppKit
 import NailgunCore
-import ScreenCaptureKit
 
 /// The ⌘Tab switcher's two overlays, crossing like the XrossMediaBar: the app row, horizontal and centered on the
 /// screen, its apps numbered for ⌘1 to ⌘9, and the selected app's windows, a vertical column crossing the row at that
-/// app, the selected window just below the row and the ones passed above it, each with when it was last switched to,
-/// and the selected window's screenshot, large on the left of the screen. None takes the keyboard: the event tap does.
+/// app, the selected window just below the row and the ones passed above it, each with when it was last switched to.
+/// The selected window itself is focused while picking, so the column only lists titles. None takes the keyboard: the event tap does.
 final class WindowSwitcherPanel {
   private static let iconSize: CGFloat = 72
   private static let iconSpacing: CGFloat = 96
   private static let padding: CGFloat = 14
   private static let nameHeight: CGFloat = 22
   private static let queryHeight: CGFloat = 30
-  private static let selectedThumbnail = CGSize(width: 200, height: 125)
-  private static let thumbnail = CGSize(width: 120, height: 75)
-  private static let gap: CGFloat = 12
-  private static let columnWidth: CGFloat = 560
-  private static let margin: CGFloat = 24
+  private static let windowHeight: CGFloat = 40
+  private static let gap: CGFloat = 4
+  private static let columnWidth: CGFloat = 420
 
   private let row = WindowSwitcherPanel.overlay()
   private let column = WindowSwitcherPanel.overlay()
-  private let large = WindowSwitcherPanel.overlay()
 
-  /// Shows `state` on the screen under the pointer, with the thumbnails `thumbnail` has and the selected window's
-  /// `screenshot`.
-  func show(_ state: WindowSwitcherState, thumbnail: (UInt32) -> NSImage?, screenshot: NSImage?) {
+  /// Shows `state` on the screen under the pointer.
+  func show(_ state: WindowSwitcherState) {
     let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
     guard let screen else {
       return
     }
     let visible = screen.visibleFrame
     let iconX = showRow(state, visible: visible)
-    showColumn(state, iconX: iconX, rowFrame: row.frame, visible: visible, thumbnail: thumbnail)
-    showScreenshot(screenshot, visible: visible)
+    showColumn(state, iconX: iconX, rowFrame: row.frame, visible: visible)
     column.orderFrontRegardless()
     row.orderFrontRegardless()
   }
 
   /// Hides the overlays.
   func hide() {
-    large.orderOut(nil)
     column.orderOut(nil)
     row.orderOut(nil)
-  }
-
-  /// Shows `image` on the left of `visible`, up to a third of its width, centered vertically; the row and column stay
-  /// above it.
-  private func showScreenshot(_ image: NSImage?, visible: CGRect) {
-    guard let image, image.size.width > 0, image.size.height > 0 else {
-      large.orderOut(nil)
-      return
-    }
-    let maxWidth = visible.width / 3
-    let maxHeight = visible.height - 2 * Self.margin
-    let scale = min(maxWidth / image.size.width, maxHeight / image.size.height)
-    let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-    let frame = NSRect(
-      x: visible.minX + Self.margin, y: visible.midY - size.height / 2 - Self.padding,
-      width: size.width + 2 * Self.padding, height: size.height + 2 * Self.padding)
-    large.setFrame(frame, display: false)
-    let content = Self.clear(large)
-    let view = NSImageView(frame: NSRect(x: Self.padding, y: Self.padding, width: size.width, height: size.height))
-    view.image = image
-    view.imageScaling = .scaleProportionallyUpOrDown
-    content.addSubview(view)
-    large.orderFrontRegardless()
   }
 
   /// Shows the app row centered in `visible`, the apps around the selected one when they do not all fit, and returns
@@ -119,79 +89,59 @@ final class WindowSwitcherPanel {
 
   /// Shows the selected app's windows as a column centered on `iconX`, crossing the row: the passed ones above it,
   /// the selected one and the next ones below it.
-  private func showColumn(
-    _ state: WindowSwitcherState, iconX: CGFloat, rowFrame: NSRect, visible: CGRect, thumbnail: (UInt32) -> NSImage?
-  ) {
+  private func showColumn(_ state: WindowSwitcherState, iconX: CGFloat, rowFrame: NSRect, visible: CGRect) {
     let windows = state.selectedApp?.windows ?? []
     guard !windows.isEmpty else {
       column.orderOut(nil)
       return
     }
-    let step = Self.thumbnail.height + Self.gap
+    let step = Self.windowHeight + Self.gap
     let split = SwitcherColumn(
       count: windows.count, selected: state.windowIndex,
       aboveLimit: Int((visible.maxY - rowFrame.maxY - Self.padding) / step),
-      belowLimit: Int((rowFrame.minY - visible.minY - Self.selectedThumbnail.height - Self.padding) / step) + 1)
-    let heights = split.below.map { $0 == state.windowIndex ? Self.selectedThumbnail.height : Self.thumbnail.height }
-    let below = heights.reduce(0) { $0 + $1 + Self.gap } + Self.padding
-    let above = split.above.isEmpty ? Self.padding : CGFloat(split.above.count) * step + Self.padding
-    let x = min(
-      max(iconX - Self.selectedThumbnail.width / 2 - Self.padding, visible.minX), visible.maxX - Self.columnWidth)
+      belowLimit: Int((rowFrame.minY - visible.minY - Self.padding) / step))
+    let below = CGFloat(split.below.count) * step + Self.padding
+    let above = CGFloat(split.above.count) * step + Self.padding
+    let x = min(max(iconX - Self.columnWidth / 2, visible.minX), visible.maxX - Self.columnWidth)
     let frame = NSRect(
       x: x, y: rowFrame.minY - below, width: Self.columnWidth, height: below + rowFrame.height + above)
     column.setFrame(frame, display: false)
     let content = Self.clear(column)
-    let centerX = iconX - x
-    let fallback = state.selectedApp.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
 
     var y = below + rowFrame.height + Self.gap
     for index in split.above {
-      addWindow(
-        windows[index], selected: false, centerX: centerX, y: y, in: content, thumbnail: thumbnail, fallback: fallback)
+      addWindow(windows[index], selected: false, y: y, in: content)
       y += step
     }
-    y = below - Self.gap
+    y = below
     for index in split.below {
-      let selected = index == state.windowIndex
-      y -= selected ? Self.selectedThumbnail.height : Self.thumbnail.height
-      addWindow(
-        windows[index], selected: selected, centerX: centerX, y: y, in: content, thumbnail: thumbnail,
-        fallback: fallback)
-      y -= Self.gap
+      y -= step
+      addWindow(windows[index], selected: index == state.windowIndex, y: y, in: content)
     }
     let hidden = windows.count - split.above.count - split.below.count
     if hidden > 0 {
       content.addSubview(
         Self.label(
           "+\(hidden) more", size: 11, weight: .regular,
-          frame: NSRect(x: Self.columnWidth - 100, y: 4, width: 90, height: 14)))
+          frame: NSRect(x: Self.columnWidth - 100, y: 2, width: 90, height: 12)))
     }
   }
 
-  private func addWindow(
-    _ window: SwitcherWindow, selected: Bool, centerX: CGFloat, y: CGFloat, in content: NSView,
-    thumbnail: (UInt32) -> NSImage?, fallback: NSImage?
-  ) {
-    let size = selected ? Self.selectedThumbnail : Self.thumbnail
-    let frame = NSRect(x: centerX - size.width / 2, y: y, width: size.width, height: size.height)
+  private func addWindow(_ window: SwitcherWindow, selected: Bool, y: CGFloat, in content: NSView) {
+    let frame = NSRect(
+      x: Self.padding, y: y, width: content.bounds.width - 2 * Self.padding, height: Self.windowHeight)
     if selected {
-      content.addSubview(Self.highlight(frame.insetBy(dx: -6, dy: -6)))
+      content.addSubview(Self.highlight(frame))
     }
-    let image = NSImageView(frame: frame)
-    image.image = thumbnail(window.id) ?? fallback
-    image.imageScaling = .scaleProportionallyUpOrDown
-    image.alphaValue = selected ? 1 : (window.isMinimized ? 0.4 : 0.7)
-    content.addSubview(image)
-    let titleX = centerX + Self.selectedThumbnail.width / 2 + 12
-    let width = content.bounds.width - titleX - Self.padding
     let label = Self.label(
-      window.title.isEmpty ? "Untitled" : window.title, size: selected ? 16 : 13,
-      weight: selected ? .medium : .regular, frame: NSRect(x: titleX, y: y + size.height / 2, width: width, height: 22))
+      window.title.isEmpty ? "Untitled" : window.title, size: 14, weight: selected ? .medium : .regular,
+      frame: NSRect(x: frame.minX + 10, y: y + 18, width: frame.width - 20, height: 18))
     label.textColor = selected ? .labelColor : .secondaryLabelColor
+    label.alphaValue = window.isMinimized && !selected ? 0.5 : 1
     content.addSubview(label)
     let detail = Self.label(
       window.detail(), size: 11, weight: .regular,
-      frame: NSRect(x: titleX, y: y + size.height / 2 - 18, width: width, height: 16))
+      frame: NSRect(x: frame.minX + 10, y: y + 3, width: frame.width - 20, height: 14))
     detail.textColor = .tertiaryLabelColor
     content.addSubview(detail)
   }
@@ -242,81 +192,5 @@ final class WindowSwitcherPanel {
     label.lineBreakMode = .byTruncatingTail
     label.frame = frame
     return label
-  }
-}
-
-/// Thumbnails of windows, captured with ScreenCaptureKit, which needs the Screen Recording permission; each opening
-/// of the switcher captures them again, the last capture showing until then, e.g. for a hidden app's windows.
-final class WindowThumbnails {
-  private let width: Int
-  private var images: [UInt32: NSImage] = [:]
-  private var requested: Set<UInt32> = []
-  private var askedPermission = false
-
-  /// Captures the windows `width` points wide.
-  init(width: Int) {
-    self.width = width
-  }
-
-  /// Forgets which windows were captured, so the next `load` captures them again.
-  func reset() {
-    requested = []
-  }
-
-  /// Drops the thumbnails of the windows not in `ids`, e.g. closed ones.
-  func keep(_ ids: Set<UInt32>) {
-    images = images.filter { ids.contains($0.key) }
-  }
-
-  /// Returns the last thumbnail of the window `id`.
-  func image(of id: UInt32) -> NSImage? {
-    return images[id]
-  }
-
-  /// Captures the windows of `ids` not captured since `reset`, calling `loaded` on the main queue after each.
-  func load(_ ids: [UInt32], loaded: @escaping () -> Void) {
-    let missing = ids.filter { !requested.contains($0) }
-    guard !missing.isEmpty, hasPermission() else {
-      return
-    }
-    requested.formUnion(missing)
-    let width = self.width
-    Task.detached {
-      guard let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false) else {
-        return
-      }
-      for id in missing {
-        guard let window = content.windows.first(where: { $0.windowID == id }), window.frame.width > 0 else {
-          continue
-        }
-        let configuration = SCStreamConfiguration()
-        configuration.width = width
-        configuration.height = Int(CGFloat(width) * window.frame.height / window.frame.width)
-        configuration.showsCursor = false
-        let filter = SCContentFilter(desktopIndependentWindow: window)
-        guard
-          let image = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-        else {
-          continue
-        }
-        DispatchQueue.main.async { [weak self] in
-          self?.images[id] = NSImage(cgImage: image, size: .zero)
-          loaded()
-        }
-      }
-    }
-  }
-
-  private func hasPermission() -> Bool {
-    if CGPreflightScreenCaptureAccess() {
-      return true
-    }
-    if !askedPermission {
-      askedPermission = true
-      Output.log(
-        "The ⌘Tab thumbnails need the Screen Recording permission", level: "warning", logger: "windowSwitcher")
-      CGRequestScreenCaptureAccess()
-    }
-    return false
   }
 }

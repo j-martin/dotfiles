@@ -166,5 +166,3 @@ deskpad:
 # macOS switcher.
 windowSwitcher:
   enabled: true
-  # Window thumbnails in the stack, which needs the Screen Recording permission.
-  thumbnails: true
