@@ -156,3 +156,12 @@ export const sortAnswers = (to, more) => [
  * @returns {string}
  */
 export const newSpaceFolder = (cwd, repo, homeFolder) => (repo && repo !== homeFolder ? repo : cwd);
+
+/**
+ * The moves of a fresh `space plan` still to ask about: those of terminals the user did not all skip already.
+ * @template {{ terminals: string[] }} M
+ * @param {M[]} moves
+ * @param {Set<string>} skipped
+ * @returns {M[]}
+ */
+export const pendingMoves = (moves, skipped) => moves.filter((m) => !m.terminals.every((t) => skipped.has(t)));

@@ -9,6 +9,7 @@ import {
   localId,
   idleSeconds,
   newSpaceFolder,
+  pendingMoves,
   sortAnswers,
   toCatchall,
   shellsIdleFor,
@@ -176,4 +177,9 @@ test("newSpaceFolder: the repo, else the folder", () => {
   assert.equal(newSpaceFolder("/h/src/x/y", "/h/src/x", "/h"), "/h/src/x");
   assert.equal(newSpaceFolder("/h/notes", null, "/h"), "/h/notes");
   assert.equal(newSpaceFolder("/h/.config", "/h", "/h"), "/h/.config");
+});
+
+test("pendingMoves: leaves out the moves whose terminals were all skipped", () => {
+  const moves = [{ terminals: ["a"] }, { terminals: ["b", "c"] }, { terminals: ["d"] }];
+  assert.deepEqual(pendingMoves(moves, new Set(["a", "b"])), [{ terminals: ["b", "c"] }, { terminals: ["d"] }]);
 });
