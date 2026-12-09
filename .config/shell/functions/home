@@ -183,6 +183,37 @@ _home_todo_add_sync() {
   __home_todo_add true "$@"
 }
 
+# Prints the change type picked for `task` among `types.yaml`'s, or a new one typed after `new type…`, added there.
+# A query matching no type, or an empty new type, asks again; only esc gives up, returning 1.
+__home_todo_pick_type() {
+  local task="$1"
+  local header="${task}"
+  local output status query type
+  while true; do
+    output="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --print-query --prompt 'Type> ' \
+      --header "${header}" --header-first)"
+    status=$?
+    if [[ "${status}" -eq 130 ]]; then
+      return 1
+    fi
+    query="$(sed -n 1p <<< "${output}")"
+    type="$(sed -n 2p <<< "${output}")"
+    if [[ "${type}" == 'new type…' ]]; then
+      type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker' "${query}")"
+      if [[ -z "${type}" ]]; then
+        header="${task}"$'\n''No type given: pick one, or new type…'
+        continue
+      fi
+      T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_DIR}/types.yaml" || return 1
+    fi
+    if [[ -n "${type}" ]]; then
+      printf '%s\n' "${type}"
+      return 0
+    fi
+    header="${task}"$'\n'"No type matches \`${query}\`: pick one, or new type… (esc gives up)"
+  done
+}
+
 __home_todo_add() {
   local synchronous="$1"
   shift
@@ -195,19 +226,9 @@ __home_todo_add() {
     _error 'No task given'
     return 1
   fi
-  type="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --prompt 'Type> ' --header "${task}" \
-    --header-first)"
-  if [[ -z "${type}" ]]; then
-    _error 'No type picked'
+  if ! type="$(__home_todo_pick_type "${task}")"; then
+    _error "No type picked, the task was not added: ${task}"
     return 1
-  fi
-  if [[ "${type}" == 'new type…' ]]; then
-    type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker')"
-    if [[ -z "${type}" ]]; then
-      _error 'No type given'
-      return 1
-    fi
-    T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_DIR}/types.yaml" || return 1
   fi
   slug="$(__home_todo_slug "${task}")"
   file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
