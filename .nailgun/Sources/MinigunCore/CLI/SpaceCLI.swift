@@ -42,15 +42,18 @@ public enum SpaceCLI {
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-tidy
-        arrange [--dry-run] [--close-unmanaged]  Lay Herdr out after the spaces: every terminal to its space (as
+        arrange [--dry-run] [--close-unmanaged] [--open-missing]
+                                                 Lay Herdr out after the spaces: every terminal to its space (as
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
-                                                 too, the emptied Herdr spaces closed, then a Herdr space opened for
-                                                 each space without one, each named after its space; the unmanaged
-                                                 ones left get a ⚠️, or close with their terminals with
-                                                 --close-unmanaged; last, the Herdr spaces are ordered by the
-                                                 spaces' latest activity, dated spaces first, then the undated ones
-                                                 (dotfiles, catchall), then the others
+                                                 too, the emptied Herdr spaces closed, then for each dated space
+                                                 without a Herdr space, asks: open one, remove the space (rm), skip
+                                                 it, open or skip every remaining one (--open-missing opens them all
+                                                 without asking, as for undated ones), each Herdr space named after
+                                                 its space; the unmanaged ones left get a ⚠️, or close with their
+                                                 terminals with --close-unmanaged; last, the Herdr spaces are
+                                                 ordered by the spaces' latest activity, dated spaces first, then
+                                                 the undated ones (dotfiles, catchall), then the others
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md, filled by a background hc terminal in
@@ -237,9 +240,7 @@ public enum SpaceCLI {
       case "plan":
         return try plan(parsed, settings: settings)
       case "arrange":
-        try SpaceArrange(store: SpaceStore(root: settings.root), report: { print($0) }).arrange(
-          dryRun: parsed.flag("dry-run"), closeUnmanaged: parsed.flag("close-unmanaged"))
-        return 0
+        return try arrange(parsed, settings: settings, prompter: prompter)
       case "review":
         guard let url = parsed.positionals.first else {
           throw SpaceStore.Failure(description: "space review needs a PR URL")
@@ -788,6 +789,17 @@ public enum SpaceCLI {
   private static func renameAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll() ? 0 : 1
+  }
+
+  /// Arranges Herdr, asking what to do with each space without a Herdr space unless `--open-missing` opens them all.
+  private static func arrange(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let removal = SpaceRemoval(
+      actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
+    try SpaceArrange(
+      store: SpaceStore(root: settings.root), report: { print($0) },
+      prompter: arguments.flag("open-missing") ? nil : prompter, remove: removal.remove
+    ).arrange(dryRun: arguments.flag("dry-run"), closeUnmanaged: arguments.flag("close-unmanaged"))
+    return 0
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {

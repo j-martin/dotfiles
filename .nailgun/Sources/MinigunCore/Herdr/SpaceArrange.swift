@@ -2,8 +2,9 @@ import Foundation
 
 /// `space arrange`: lays Herdr out after the spaces of `~/src/spaces`. Every terminal goes to its space (`space plan`:
 /// its `jm.space` label, else its folder, else catchall) with `space adopt`, a whole tab keeping its name; the Herdr
-/// spaces the moves emptied close; then each space without a Herdr space gets one, named after it, with a shell in its
-/// start folder, and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
+/// spaces the moves emptied close; then, for each space without a Herdr space, `prompter` is asked whether to open one
+/// (named after it, with a shell in its start folder), remove the space or skip it (see `decide`), every one opened
+/// without a `prompter`; and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
 /// (standing for no space, or a second one for a space, see `SpacePlan.unmanaged`) close when empty, else are marked
 /// with `warning` before their name, or closed with their terminals with `closeUnmanaged`. Last, the Herdr spaces are
 /// ordered latest activity first (see `order`).
@@ -13,11 +14,77 @@ public struct SpaceArrange {
 
   public var store: SpaceStore
   public var report: (String) -> Void
+  /// Asks what to do with each space without a Herdr space, nil to open them all.
+  public var prompter: Prompter?
+  /// Removes a space (`space rm`), returning nil when aborted.
+  public var remove: (Space) throws -> String?
 
-  /// Returns the arranger of the spaces of `store`, telling what it does to `report`.
-  public init(store: SpaceStore, report: @escaping (String) -> Void) {
+  /// Returns the arranger of the spaces of `store`, telling what it does to `report`, asking `prompter` what to do with
+  /// each space without a Herdr space (opening them all without one), removing those it says with `remove`.
+  public init(
+    store: SpaceStore, report: @escaping (String) -> Void, prompter: Prompter? = nil,
+    remove: @escaping (Space) throws -> String? = { _ in nil }
+  ) {
     self.store = store
     self.report = report
+    self.prompter = prompter
+    self.remove = remove
+  }
+
+  /// What to do with a space without a Herdr space.
+  public enum MissingAction: Equatable, Sendable {
+    case open
+    case remove
+    case skip
+  }
+
+  /// The choices asked for each space without a Herdr space, in the order `decide` reads the answer.
+  public static let missingChoices = [
+    "Open it in Herdr", "Remove the space (space rm, archiving it)", "Skip it", "Open it and every remaining one",
+    "Skip it and every remaining one",
+  ]
+
+  /// Returns what to do with each space of `missing`: an undated one (e.g. `catchall`, `dotfiles`) opened without
+  /// asking, the others as `ask` answers with the index of one of `missingChoices`, given the space and how many are
+  /// left to ask about; an answer for every remaining one stops the asking, and so does a cancelled prompt, skipping
+  /// the rest.
+  public static func decide(_ missing: [Space], ask: (Space, Int) throws -> Int) throws -> [(
+    space: Space, action: MissingAction
+  )] {
+    var remaining: MissingAction?
+    var left = missing.filter { SpaceName.date(of: $0.folder) != nil }.count
+    var result: [(space: Space, action: MissingAction)] = []
+    for space in missing {
+      guard SpaceName.date(of: space.folder) != nil else {
+        result.append((space, .open))
+        continue
+      }
+      defer { left -= 1 }
+      if let remaining {
+        result.append((space, remaining))
+        continue
+      }
+      let answer: Int
+      do {
+        answer = try ask(space, left)
+      } catch is PromptCancelled {
+        remaining = .skip
+        result.append((space, .skip))
+        continue
+      }
+      switch answer {
+      case 0: result.append((space, .open))
+      case 1: result.append((space, .remove))
+      case 3:
+        remaining = .open
+        result.append((space, .open))
+      case 4:
+        remaining = .skip
+        result.append((space, .skip))
+      default: result.append((space, .skip))
+      }
+    }
+    return result
   }
 
   /// Returns the spaces of `spaces` without a Herdr space in `window`, see `HerdrWindow.space(of:labeled:)`, from the
@@ -198,14 +265,7 @@ public struct SpaceArrange {
     let missing = Self.missing(
       spaces, in: try herdr.layout(), labels: try herdr.facts(spaces: spaces.map(\.path)).labels
     ).filter { !dryRun || !moved.contains($0.path) }
-    for space in missing {
-      guard !dryRun else {
-        report("Would open the Herdr space \(space.displayName)")
-        continue
-      }
-      _ = try herdr.open(space, folder: space.start, argv: [], tabName: nil, window: try herdr.layout())
-      report("Opened the Herdr space \(space.displayName)")
-    }
+    try handleMissing(missing, dryRun: dryRun, herdr: herdr)
     try Self.followNames(of: spaces, dryRun: dryRun, report: report)
     try tidyUnmanaged(dryRun: dryRun, closeUnmanaged: closeUnmanaged, herdr: herdr)
     try orderHerdrSpaces(dryRun: dryRun, herdr: herdr)
@@ -215,6 +275,49 @@ public struct SpaceArrange {
     if plan.moves.isEmpty && missing.isEmpty {
       report("Every terminal is in its space, every space has its Herdr space")
     }
+  }
+
+  /// Opens a Herdr space for each of `missing`, removes or skips it, as `decide` says from `prompter`'s answers, every
+  /// one opened without a `prompter`; only telling with `dryRun`.
+  private func handleMissing(_ missing: [Space], dryRun: Bool, herdr: LiveHerdr) throws {
+    if dryRun {
+      for space in missing {
+        if prompter != nil, SpaceName.date(of: space.folder) != nil {
+          report("Would ask what to do with \(space.displayName), which has no Herdr space")
+        } else {
+          report("Would open the Herdr space \(space.displayName)")
+        }
+      }
+      return
+    }
+    guard let prompter else {
+      for space in missing {
+        try open(space, herdr: herdr)
+      }
+      return
+    }
+    let decided = try Self.decide(missing) { space, left in
+      try prompter.pickOne(
+        "\(space.displayName) has no Herdr space" + (left > 1 ? " (\(left) to go)" : ""),
+        items: Self.missingChoices, preselected: 0)
+    }
+    for (space, action) in decided {
+      switch action {
+      case .open:
+        try open(space, herdr: herdr)
+      case .remove:
+        if try remove(space) == nil {
+          report("Kept \(space.displayName): its removal was aborted")
+        }
+      case .skip:
+        report("Skipped \(space.displayName): no Herdr space")
+      }
+    }
+  }
+
+  private func open(_ space: Space, herdr: LiveHerdr) throws {
+    _ = try herdr.open(space, folder: space.start, argv: [], tabName: nil, window: try herdr.layout())
+    report("Opened the Herdr space \(space.displayName)")
   }
 
   /// Closes the unmanaged Herdr spaces left empty, all of them with `closeUnmanaged`, and marks the others with
