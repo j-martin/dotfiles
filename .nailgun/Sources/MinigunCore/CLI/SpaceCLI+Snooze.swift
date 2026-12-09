@@ -5,7 +5,8 @@ extension SpaceCLI {
   /// of its PRs, its tickets changing or the day, see `SpaceSnooze`, closes its Herdr space and prints its path.
   static func snooze(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
-    let space = try snoozeTarget(arguments, settings: settings, prompter: prompter)
+    let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
+    recordSessions([space], store: store)
     let snoozed = try SpaceSnoozes.snooze(space, until: arguments.value("until"), store: store)
     if HerdrSocket.isAvailable {
       let herdr = LiveHerdr()
@@ -23,7 +24,8 @@ extension SpaceCLI {
   /// Runs `space wake [space]`: wakes the space (the current one by default) by hand and prints its path.
   static func wake(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let woken = try SpaceSnoozes.wake(
-      try snoozeTarget(arguments, settings: settings, prompter: prompter), store: SpaceStore(root: settings.root))
+      try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter), store: SpaceStore(root: settings.root)
+    )
     printError("Woke \(woken.displayName)")
     print(woken.path)
     return 0
@@ -56,7 +58,8 @@ extension SpaceCLI {
     return 0
   }
 
-  private static func snoozeTarget(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
+  /// Returns the space named by the first argument, else the current one.
+  static func givenOrCurrentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
   {
     guard let given = arguments.positionals.first else {

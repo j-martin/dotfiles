@@ -54,6 +54,8 @@ public enum SpaceCommands {
       needsSpace: false),
     SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
     SpaceCommand(
+      id: "resume-all", title: "Resume Any Session…", kind: .cli(["resume", "--all"]), needsSpace: false),
+    SpaceCommand(
       id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
     ),
     SpaceCommand(
@@ -73,6 +75,9 @@ public enum SpaceCommands {
     SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),
     SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
     SpaceCommand(id: "handoff", title: "Hand Off to an Agent", kind: .cli(["handoff"]), needsSpace: true),
+    SpaceCommand(id: "resume", title: "Resume a Session…", kind: .cli(["resume"]), needsSpace: true),
+    SpaceCommand(
+      id: "resume-last", title: "Reopen Its Last Sessions", kind: .cli(["resume", "--last"]), needsSpace: true),
     SpaceCommand(
       id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),

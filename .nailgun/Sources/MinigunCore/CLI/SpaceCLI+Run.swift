@@ -164,16 +164,7 @@ extension SpaceCLI {
   /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `intake`
   /// agent's. `--dry-run` prints the space, the folder and the program instead.
   static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    let store = SpaceStore(root: settings.root)
-    let space: Space
-    if let given = arguments.positionals.first {
-      guard let found = store.find(given) else {
-        throw SpaceStore.Failure(description: "No space \(given) in \(settings.root)")
-      }
-      space = found
-    } else {
-      space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    }
+    let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
     let argv = SpaceIntake.handoffProgram()
     if arguments.flag("dry-run") {
       print(space.path)
@@ -202,7 +193,7 @@ extension SpaceCLI {
   }
 
   /// Throws unless Herdr's app socket is there, `command` naming what needs it.
-  private static func requireHerdr(_ command: String) throws {
+  static func requireHerdr(_ command: String) throws {
     guard HerdrSocket.isAvailable else {
       throw SpaceStore.Failure(description: "\(command) runs its agent in Herdr, and Herdr is not running")
     }

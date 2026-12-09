@@ -202,9 +202,11 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var snoozed: SpaceSnooze?
   /// Set once the sync woke it, until reported, see `SpaceWake`.
   public var woke: SpaceWake?
+  /// The agent sessions run in it, latest first, kept until it is removed, see `AgentSession`.
+  public var sessions: [AgentSession]
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin, snoozed, woke
+    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin, snoozed, woke, sessions
     case contextsIgnored = "contexts_ignored"
   }
 
@@ -213,7 +215,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
     contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil,
-    snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil
+    snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil, sessions: [AgentSession] = []
   ) {
     self.name = name
     self.type = type
@@ -229,6 +231,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.origin = origin
     self.snoozed = snoozed
     self.woke = woke
+    self.sessions = sessions
   }
 
   /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
@@ -251,7 +254,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
       origin: try container.decodeIfPresent(String.self, forKey: .origin),
       snoozed: try? container.decodeIfPresent(SpaceSnooze.self, forKey: .snoozed),
-      woke: try? container.decodeIfPresent(SpaceWake.self, forKey: .woke))
+      woke: try? container.decodeIfPresent(SpaceWake.self, forKey: .woke),
+      sessions: (try? container.decodeIfPresent([AgentSession].self, forKey: .sessions)) ?? [])
   }
 
   /// Returns the configuration in `text`, empty for an empty document.

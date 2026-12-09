@@ -13,7 +13,8 @@ public enum SpaceCLI {
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
-      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sn": "snooze", "sy": "sync",
+      "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "se": "sessions",
+      "sn": "snooze", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
@@ -214,6 +215,14 @@ public enum SpaceCLI {
         wake [space]                             Wake the space (the current one by default) by hand
         woken [--json] [--ack]                   Print the spaces the sync woke, not reported yet, with why;
                                                  --ack forgets them (what nailgun turns into reminders)
+        resume [space] [--last] [--all]          Resume an agent session (Claude, Copilot, OpenCode) recorded in the
+                                                 space (the current one by default): picked latest first, reopened in
+                                                 its folder in a new tab of the space's Herdr space, labeled jm.session
+                                                 and focused, one still running focused instead; --last reopens the
+                                                 sessions open when agents last ran in it; --all picks among every
+                                                 space's (what msu and msua use)
+        sessions [space] [--all] [--json]        Print the agent sessions recorded in the space (every space's with
+                                                 --all), latest first: tool, id, open or closed, folder and title
         version                                  Print the version
         help                                     Show this help
 
@@ -301,6 +310,7 @@ public enum SpaceCLI {
           parsed.flag("local")
           ? try SpaceSync(settings: settings).syncLocal(space, store: store)
           : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
+        synced = recordSessions([synced], store: store).first ?? synced
         if !parsed.flag("local"), let name = SpaceRename.proposal(for: synced),
           try prompter.confirm("Rename \(synced.displayName) after its ticket's title, as \(name)?", default: true)
         {
@@ -358,6 +368,10 @@ public enum SpaceCLI {
         return try wake(parsed, settings: settings, prompter: prompter)
       case "woken":
         return try woken(parsed, settings: settings)
+      case "resume":
+        return try resume(parsed, settings: settings, prompter: prompter)
+      case "sessions":
+        return try sessions(parsed, settings: settings, prompter: prompter)
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":
@@ -961,11 +975,25 @@ public enum SpaceCLI {
         printError("Could not sync \(space.folder): \(error)")
       }
     }
+    recordSessions(store.list(), store: store)
     followHerdrNames(of: store.list())
     for space in SpaceStatus.closable(store.list(), settings: settings) {
       print(space.path)
     }
     return failed.withLock { $0 } == 0 ? 0 : 1
+  }
+
+  /// Records the agent sessions of `spaces`, see `SpaceSessions.record`, a failure only reported; returns the spaces as
+  /// written, as given on a failure.
+  @discardableResult
+  static func recordSessions(_ spaces: [Space], store: SpaceStore) -> [Space] {
+    do {
+      return try SpaceSessions.record(
+        spaces, store: store, finder: AgentSessionFinder(), terminals: SpaceSessions.liveTerminals())
+    } catch {
+      printError("Could not record the agent sessions: \(error)")
+      return spaces
+    }
   }
 
   /// Renames the Herdr spaces of `spaces` after them, see `SpaceArrange.followNames`, a failure only reported.

@@ -1,0 +1,112 @@
+import Foundation
+
+/// `space resume` and `space sessions`: the agent sessions recorded in the spaces, see `AgentSession`.
+extension SpaceCLI {
+  /// Runs `space resume [space] [--last] [--all]`: records the sessions of the space (the current one by default), then
+  /// picks one, latest first, and reopens it in a new tab of the space's Herdr space, in its folder, labeled with it
+  /// (`jm.session`) and focused; one a terminal still runs is focused instead. `--last` reopens, without asking, the
+  /// sessions open when agents last ran in the space; `--all` picks among every space's sessions.
+  static func resume(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    try requireHerdr("space resume")
+    let store = SpaceStore(root: settings.root)
+    let all = arguments.flag("all")
+    if all, arguments.flag("last") {
+      throw SpaceStore.Failure(description: "space resume takes --last or --all, not both")
+    }
+    let terminals = SpaceSessions.liveTerminals() ?? []
+    let spaces = try SpaceSessions.record(
+      all ? store.list() : [try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)], store: store,
+      finder: AgentSessionFinder(), terminals: terminals)
+    let running = SpaceResume.running(terminals)
+    let herdr = LiveHerdr()
+    if arguments.flag("last"), let space = spaces.first {
+      let sessions = SpaceResume.last(of: space, running: running)
+      guard !sessions.isEmpty else {
+        throw SpaceStore.Failure(description: "No session to reopen in \(space.displayName)")
+      }
+      var opened: String?
+      for session in sessions {
+        opened = try reopen(session, in: space, herdr: herdr) ?? opened
+      }
+      if let opened {
+        focus(terminal: opened, herdr: herdr)
+      }
+      printError("Reopened \(sessions.count) session\(sessions.count == 1 ? "" : "s") in \(space.displayName)")
+      return 0
+    }
+    let entries = SpaceResume.entries(spaces)
+    guard !entries.isEmpty else {
+      throw SpaceStore.Failure(
+        description: all ? "No agent session recorded" : "No agent session recorded in \(spaces[0].displayName)")
+    }
+    let labels = entries.map {
+      SpaceResume.label($0, withSpace: all, running: running[$0.session.key] != nil)
+    }
+    let picked = entries[try prompter.pickOne("Resume a session", items: labels)]
+    if let address = running[picked.session.key] {
+      focus(terminal: address, herdr: herdr)
+      printError("\(picked.session.shown) already runs: focused it")
+      return 0
+    }
+    if let opened = try reopen(picked.session, in: picked.space, herdr: herdr) {
+      focus(terminal: opened, herdr: herdr)
+    }
+    printError("Resumed \(picked.session.shown) in \(picked.space.displayName)")
+    return 0
+  }
+
+  /// Runs `space sessions [space] [--all] [--json]`: records then prints the sessions of the space (the current one by
+  /// default, every space's with `--all`), latest first: tool, id, state, folder and title, tab separated, or as JSON.
+  static func sessions(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let spaces = recordSessions(
+      arguments.flag("all")
+        ? store.list() : [try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)],
+      store: store)
+    let entries = SpaceResume.entries(spaces)
+    if arguments.flag("json") {
+      let rows = entries.map { entry -> [String: String] in
+        [
+          "space": entry.space.path, "tool": entry.session.tool, "id": entry.session.id,
+          "title": entry.session.title ?? "", "cwd": entry.session.cwd, "state": entry.session.open ? "open" : "closed",
+          "updated": entry.session.updated.map { ISO8601DateFormatter().string(from: $0) } ?? "",
+        ]
+      }
+      let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
+      print(String(decoding: data, as: UTF8.self))
+      return 0
+    }
+    for entry in entries {
+      let session = entry.session
+      print(
+        [session.tool, session.id, session.open ? "open" : "closed", session.cwd, session.title ?? ""]
+          .joined(separator: "\t"))
+    }
+    return 0
+  }
+
+  /// Opens a tab of the Herdr space of `space` resuming `session`, labels its terminal with it and returns the terminal.
+  private static func reopen(_ session: AgentSession, in space: Space, herdr: LiveHerdr) throws -> String? {
+    let folder = SpaceResume.folder(of: session, in: space) { FileManager.default.fileExists(atPath: $0) }
+    let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
+    let reply = try herdr.open(
+      space, folder: folder, argv: SpaceResume.program(session, shell: shell), tabName: nil, window: nil)
+    guard let terminal = SpaceRun.terminal(inReply: reply) else {
+      return nil
+    }
+    do {
+      try HcSocket.label(terminal, ["jm.session": session.key])
+    } catch {
+      printError("Could not label \(terminal) with \(session.key): \(error)")
+    }
+    return terminal
+  }
+
+  private static func focus(terminal: String, herdr: LiveHerdr) {
+    do {
+      try herdr.focus(terminal: terminal)
+    } catch {
+      printError("Could not focus \(terminal): \(error)")
+    }
+  }
+}

@@ -7,13 +7,15 @@ struct SpaceCommandsTests {
     #expect(
       SpaceCommands.offered(inSpace: true).map(\.id)
         == [
-          "add", "agent", "handoff", "context", "transition", "snooze", "wake", "browse", "sync", "rename",
+          "add", "agent", "handoff", "resume", "resume-last", "context", "transition", "snooze", "wake", "browse",
+          "sync", "rename",
           "rename-folder",
           "move", "rm",
         ])
     #expect(
       SpaceCommands.offered(inSpace: false).map(\.id) == [
-        "create", "create-from-checkout", "open", "review", "checkout", "intake", "restore", "prune", "rename-all",
+        "create", "create-from-checkout", "open", "resume-all", "review", "checkout", "intake", "restore", "prune",
+        "rename-all",
         "sync-all",
         "arrange", "rm-done", "rm-pick",
       ])
