@@ -41,6 +41,16 @@ struct PickerKeyAction {
   var run: (PickerRow) -> Void
 }
 
+/// The search of a typed query, run off the main thread so typing never waits for it, see `PickerRequest.search`.
+struct PickerSearch {
+  /// Returns the matching rows on a background queue, reading only what it captured, e.g. a copy of the clipboard
+  /// history.
+  var rows: () -> [PickerRow]
+  /// Called on the main thread with them, returning the rows shown, e.g. keeping what the rows' ids point to, or with
+  /// icons from a cache only the main thread touches.
+  var finish: ([PickerRow]) -> [PickerRow] = { $0 }
+}
+
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
   /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row, ⇧⇥ marks every shown row or, when all are
@@ -54,8 +64,11 @@ struct PickerRequest {
   var placeholder: String
   /// Text the query starts with, editable, e.g. the clipboard to remind about.
   var query: String = ""
-  /// Returns the rows matching the typed query.
-  var rows: (String) -> [PickerRow]
+  /// Returns the rows matching the typed query. Not read when `search` is set, except by a multiselect.
+  var rows: (String) -> [PickerRow] = { _ in [] }
+  /// Returns, on the main thread, the search of the typed query, run on a background queue instead of `rows`: typing
+  /// never waits for it, a newer query's result replacing it, and ⏎ waits for the last one.
+  var search: ((String) -> PickerSearch)? = nil
   /// Called once the picker is closed, with the picked row and the query, or nil when cancelled.
   var onChoose: (PickerRow?, String) -> Void
   /// Called with the highlighted row on command + C, once the picker is closed. Copying is disabled when nil.
@@ -204,6 +217,13 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   /// The ids of the rows marked in a multiselect.
   private var marked: Set<Int> = []
   private var closing = false
+  /// The number of searches started, telling a search's result whether a newer one replaces it.
+  private var searches = 0
+  /// Whether a search started with `PickerRequest.search` has not shown its rows yet.
+  private var searching = false
+  /// The modifiers of a ⏎ that came while searching, choosing once the rows are shown; nil without one.
+  private var chooseOnceSearched: NSEvent.ModifierFlags?
+  private let searchQueue = DispatchQueue(label: "nailgun.picker.search", qos: .userInteractive)
 
   private override init() {
     panel = PickerPanel(
@@ -256,7 +276,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     table.dataSource = self
     table.delegate = self
     table.target = self
-    table.doubleAction = #selector(choose)
+    table.doubleAction = #selector(choose as () -> Void)
     table.refusesFirstResponder = true
 
     scroll.documentView = table
@@ -322,6 +342,9 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     messageLabel.stringValue = request.message ?? ""
     messageLabel.isHidden = request.message == nil
     queryBeforeTabSearch = nil
+    chooseOnceSearched = nil
+    rows = []
+    table.reloadData()
     showTabs(request.tabs)
     position()
     panel.makeKeyAndOrderFront(nil)
@@ -341,13 +364,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     messageLabel.stringValue = message ?? ""
     messageLabel.isHidden = message == nil
     position()
-    let index = table.selectedRow
-    update()
-    if index > 0 && !rows.isEmpty {
-      let kept = min(index, rows.count - 1)
-      table.selectRowIndexes(IndexSet(integer: kept), byExtendingSelection: false)
-      table.scrollRowToVisible(kept)
-    }
+    update(keeping: table.selectedRow)
   }
 
   private func position() {
@@ -445,17 +462,44 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel.makeFirstResponder(field)
   }
 
-  private func update() {
+  /// Reads the rows of the query again, highlighting the row at `index` when set, else the first one.
+  private func update(keeping index: Int? = nil) {
+    searches += 1
+    searching = false
     if queryBeforeTabSearch != nil {
-      rows = PickerTabs.matching(tabTitles, query: field.stringValue).map { PickerRow(text: tabTitles[$0], id: $0) }
+      show(
+        rows: PickerTabs.matching(tabTitles, query: field.stringValue).map { PickerRow(text: tabTitles[$0], id: $0) })
+    } else if let request, let search = request.search {
+      searching = true
+      let started = searches
+      let work = search(field.stringValue)
+      searchQueue.async {
+        let found = work.rows()
+        DispatchQueue.main.async { [weak self] in
+          guard let self, self.searches == started, self.request?.id == request.id, !self.closing else {
+            return
+          }
+          self.searching = false
+          self.show(rows: work.finish(found), keeping: index)
+          if let modifiers = self.chooseOnceSearched {
+            self.chooseOnceSearched = nil
+            self.choose(modifiers: modifiers)
+          }
+        }
+      }
     } else {
-      rows = request?.rows(field.stringValue) ?? []
+      show(rows: request?.rows(field.stringValue) ?? [], keeping: index)
     }
+  }
+
+  private func show(rows: [PickerRow], keeping index: Int? = nil) {
+    self.rows = rows
     table.reloadData()
     if !rows.isEmpty {
       let first = rows.firstIndex { !$0.isContext } ?? 0
-      table.selectRowIndexes(IndexSet(integer: first), byExtendingSelection: false)
-      table.scrollRowToVisible(first)
+      let highlighted = index.map { $0 > 0 ? min($0, rows.count - 1) : first } ?? first
+      table.selectRowIndexes(IndexSet(integer: highlighted), byExtendingSelection: false)
+      table.scrollRowToVisible(highlighted)
     }
     updatePreview()
   }
@@ -593,6 +637,14 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   @objc private func choose() {
+    choose(modifiers: NSApp.currentEvent?.modifierFlags.intersection([.command, .option]) ?? [])
+  }
+
+  private func choose(modifiers: NSEvent.ModifierFlags) {
+    if searching {
+      chooseOnceSearched = modifiers
+      return
+    }
     if queryBeforeTabSearch != nil {
       endTabSearch(choosing: highlighted?.id)
       return
@@ -607,8 +659,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       close(with: first) { _ in onChooseMany(picked) }
       return
     }
-    let flags = NSApp.currentEvent?.modifierFlags.intersection([.command, .option]) ?? []
-    close(with: highlighted, modifiers: flags)
+    close(with: highlighted, modifiers: modifiers)
   }
 
   /// Marks the highlighted row of a multiselect, or unmarks it when marked, then highlights the row `offset` away.

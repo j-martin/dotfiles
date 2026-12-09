@@ -569,23 +569,33 @@ final class Daemon {
     Picker.shared.show(
       PickerRequest(
         placeholder: "Snippets and clipboard",
-        rows: { [weak self] query in
-          var rows: [PickerRow] = snippets.enumerated().compactMap { index, snippet in
-            guard SnippetMatcher.matchesQuery(snippet, query: query) else {
-              return nil
-            }
-            return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab, config: config)
-          }
-          if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
-            rows += FuzzyMatcher.exactFirst(Array(clips.indices), query: query) { clips[$0].searchText }.map {
-              index in
-              let entry = clips[index]
-              return self.clipRow(
-                entry, id: -index - 1, formatter: formatter,
-                group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count)
-            }
-          }
-          return rows
+        search: { [weak self] query in
+          let searched = tab
+          let listed = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
+          return PickerSearch(
+            rows: {
+              var rows: [PickerRow] = listed.enumerated().compactMap { index, snippet in
+                guard SnippetMatcher.matchesQuery(snippet, query: query) else {
+                  return nil
+                }
+                return Self.snippetRow(
+                  snippet, id: index, withoutGroup: searched != SnippetMatcher.allTab, config: config)
+              }
+              if searched == SnippetMatcher.allTab || searched == Self.clipboardTab {
+                rows += FuzzyMatcher.exactFirst(Array(clips.indices), query: query) { clips[$0].searchText }.map {
+                  index in
+                  let entry = clips[index]
+                  return Self.clipRow(
+                    entry, id: -index - 1, formatter: formatter,
+                    group: searched == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count)
+                }
+              }
+              return rows
+            },
+            finish: { rows in
+              snippets = listed
+              return self?.withClipIcons(rows, clip: clip) ?? rows
+            })
         },
         onChoose: { [weak self] row, _ in
           guard let row else {
@@ -626,10 +636,7 @@ final class Daemon {
             ?? (row.id >= 0 ? Self.snippetDetails(snippets[row.id], config: config) : [])
         },
         tabs: tabs,
-        onTab: { index in
-          tab = tabs[index]
-          snippets = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
-        },
+        onTab: { index in tab = tabs[index] },
         keyActions: clipKeyActions(clip, copies: copies) + snippetKeyActions { $0.id >= 0 ? snippets[$0.id] : nil },
         shortcuts: { row in
           let entry = row.flatMap(clip)
@@ -691,26 +698,38 @@ final class Daemon {
     let request =
       PickerRequest(
         placeholder: "Clipboard, then snippets",
-        rows: { [weak self] query in
+        search: { [weak self] query in
           let history = self?.clipboard.history.entries ?? entries
-          copiesByKey = ClipKeyAction.copies(in: history)
-          entries = history.filter { $0.isListed(in: kind) }
-          var listed = Array(entries.indices)
-          if kind?.isGrouped == true {
-            listed = ClipboardKind.groups(entries).map { $0[0] }
-          }
-          var rows: [PickerRow] = FuzzyMatcher.exactFirst(listed, query: query) { entries[$0].searchText }.compactMap {
-            index in
-            let entry = entries[index]
-            return self?.clipRow(entry, id: index, formatter: formatter, copies: copies(entry).count)
-          }
-          if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
-            rows += snippets.enumerated().compactMap { index, snippet in
-              SnippetMatcher.matchesQuery(snippet, query: query)
-                ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false, config: config) : nil
-            }
-          }
-          return rows
+          let searched = kind
+          var found: [ClipboardEntry] = []
+          var foundCopies: [String: [ClipboardEntry]] = [:]
+          return PickerSearch(
+            rows: {
+              foundCopies = ClipKeyAction.copies(in: history)
+              found = history.filter { $0.isListed(in: searched) }
+              var listed = Array(found.indices)
+              if searched?.isGrouped == true {
+                listed = ClipboardKind.groups(found).map { $0[0] }
+              }
+              var rows: [PickerRow] = FuzzyMatcher.exactFirst(listed, query: query) { found[$0].searchText }.map {
+                index in
+                let entry = found[index]
+                let count = entry.groupKey.flatMap { foundCopies[$0]?.count } ?? 1
+                return Self.clipRow(entry, id: index, formatter: formatter, copies: count)
+              }
+              if searched == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                rows += snippets.enumerated().compactMap { index, snippet in
+                  SnippetMatcher.matchesQuery(snippet, query: query)
+                    ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false, config: config) : nil
+                }
+              }
+              return rows
+            },
+            finish: { rows in
+              entries = found
+              copiesByKey = foundCopies
+              return self?.withClipIcons(rows, clip: clip) ?? rows
+            })
         },
         onChoose: { row, _ in
           if let row {
@@ -769,15 +788,19 @@ final class Daemon {
     Picker.shared.show(
       PickerRequest(
         placeholder: "Copies of " + (copies.first.map(Self.clipTitle) ?? ""),
-        rows: { [weak self] query in
-          FuzzyMatcher.exactFirst(Array(copies.indices), query: query) { copies[$0].text }.compactMap { index in
-            let entry = copies[index]
-            return self.map {
-              PickerRow(
-                text: entry.text, subText: Self.clipMetadata(entry, formatter: formatter), id: index,
-                icon: $0.clipIcon(entry))
-            }
-          }
+        search: { [weak self] query in
+          let searched = copies
+          return PickerSearch(
+            rows: {
+              FuzzyMatcher.exactFirst(Array(searched.indices), query: query) { searched[$0].text }.map { index in
+                let entry = searched[index]
+                return PickerRow(text: entry.text, subText: Self.clipMetadata(entry, formatter: formatter), id: index)
+              }
+            },
+            finish: { rows in
+              copies = searched
+              return self?.withClipIcons(rows, clip: clip) ?? rows
+            })
         },
         onChoose: { [weak self] row, _ in
           if let entry = row.flatMap(clip) {
@@ -958,14 +981,21 @@ final class Daemon {
 
   /// Returns the picker row of a clip: its `clipTitle`, prefixed `<group> - ` like a snippet of a group when `group`
   /// is set, then its `clipMetadata`, its shortcuts being in the picker's shortcuts overlay.
-  private func clipRow(
+  private static func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil, copies: Int = 1
   ) -> PickerRow {
-    let shown = Self.clipTitle(entry)
+    let shown = clipTitle(entry)
     let text = group.map { $0 + " - " + shown } ?? shown
-    return PickerRow(
-      text: text, subText: Self.clipMetadata(entry, formatter: formatter, copies: copies), id: id, icon: clipIcon(entry)
-    )
+    return PickerRow(text: text, subText: clipMetadata(entry, formatter: formatter, copies: copies), id: id)
+  }
+
+  /// Returns `rows` with the icon of the clip of each, see `clip`, on the main thread, which keeps the icon cache.
+  private func withClipIcons(_ rows: [PickerRow], clip: (PickerRow) -> ClipboardEntry?) -> [PickerRow] {
+    return rows.map { row in
+      var row = row
+      row.icon = clip(row).flatMap(clipIcon)
+      return row
+    }
   }
 
   /// Returns what the picker rows of a clip show as its text: the title of its comment, pull request, commit, Jira
