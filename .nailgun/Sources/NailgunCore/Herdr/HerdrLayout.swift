@@ -130,12 +130,46 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
     }
   }
 
+  /// Focus follows the mouse: the pane under the pointer is focused once it rests there, see `HerdrPaneGeometry`.
+  /// Cell sizes left out are measured from Herdr's font settings.
+  public struct FollowMouse: Decodable, Equatable, Sendable {
+    public var enabled: Bool = false
+    /// Seconds the pointer rests on a pane before it is focused.
+    public var delaySeconds: Double = 0.15
+    public var cellWidth: Double?
+    public var cellHeight: Double?
+    /// Padding around a terminal's grid, `[x, y]`, as the layout's `terminal_padding` `[y, x]` draws it.
+    public var padding: [Double] = [18, 6]
+    /// Space between two panes.
+    public var gap: Double = 1
+    /// Distance from the bottom right of the window to the bottom right of the panes, `[right, bottom]`.
+    public var inset: [Double] = [0, 0]
+
+    public init() {}
+
+    enum CodingKeys: String, CodingKey {
+      case enabled, delaySeconds, cellWidth, cellHeight, padding, gap, inset
+    }
+
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      enabled = try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? enabled
+      delaySeconds = try container.decodeIfPresent(Double.self, forKey: .delaySeconds) ?? delaySeconds
+      cellWidth = try container.decodeIfPresent(Double.self, forKey: .cellWidth)
+      cellHeight = try container.decodeIfPresent(Double.self, forKey: .cellHeight)
+      padding = try container.decodeIfPresent([Double].self, forKey: .padding) ?? padding
+      gap = try container.decodeIfPresent(Double.self, forKey: .gap) ?? gap
+      inset = try container.decodeIfPresent([Double].self, forKey: .inset) ?? inset
+    }
+  }
+
   /// Matched against the agent `herdr-app ls` detects in each terminal.
   public var agentPatterns: [String]
   /// Interval of the focus polling while Herdr is frontmost.
   public var pollSeconds: Double
   /// Agent `sendFileReference` can start in the repo and space of what it prompts about.
   public var newAgent: NewAgent
+  public var followMouse = FollowMouse()
 
   public static let defaults = HerdrSettings(
     agentPatterns: ["claude", "copilot"], pollSeconds: 1,
@@ -148,7 +182,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   }
 
   enum CodingKeys: String, CodingKey {
-    case agentPatterns, pollSeconds, newAgent
+    case agentPatterns, pollSeconds, newAgent, followMouse
   }
 
   public init(from decoder: Decoder) throws {
@@ -157,5 +191,6 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
     agentPatterns = try container.decodeIfPresent([String].self, forKey: .agentPatterns) ?? defaults.agentPatterns
     pollSeconds = try container.decodeIfPresent(Double.self, forKey: .pollSeconds) ?? defaults.pollSeconds
     newAgent = try container.decodeIfPresent(NewAgent.self, forKey: .newAgent) ?? defaults.newAgent
+    followMouse = try container.decodeIfPresent(FollowMouse.self, forKey: .followMouse) ?? FollowMouse()
   }
 }
