@@ -220,6 +220,20 @@ import Testing
     #expect(SpaceCLI.commandHelp.expand(["i"]) == ["intake"])
   }
 
+  @Test func aTicketKeyOrURLIsATicket() {
+    #expect(SpaceIntake.ticket(of: " PLT-12 ") == "PLT-12")
+    #expect(SpaceIntake.ticket(of: "https://acme.atlassian.net/browse/PLT-12") == "PLT-12")
+    #expect(SpaceIntake.ticket(of: "fix PLT-12") == nil)
+  }
+
+  @Test func briefOfATicketDraftsNoTicketAndStartsItsSpace() {
+    let brief = SpaceIntake.brief(input: "https://acme.atlassian.net/browse/PLT-12", command: "nailgun space")
+    #expect(!brief.contains(SpaceIntake.ticketSkill))
+    #expect(brief.contains("`nailgun space create PLT-12-<short-title-slug> --type <type>"))
+    #expect(brief.contains("then STOP and wait for the user to confirm or change them"))
+    #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
+  }
+
   @Test func briefOfTextCreatesTheSpaceWithoutOrigin() {
     #expect(!SpaceIntake.brief(input: "fix the login", command: "minigun space").contains("--origin"))
   }

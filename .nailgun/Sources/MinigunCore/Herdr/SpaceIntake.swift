@@ -44,8 +44,17 @@ public enum SpaceIntake {
   /// Returns the brief of the agent reading the request `input`, quoted verbatim, with the `details` the user added,
   /// `command` being how it runs `space` (e.g. `nailgun space`). Without `input` (nil or blank), the agent first asks
   /// the user to write the request.
+  /// Returns the Jira ticket the input is, its key or its URL (`…/browse/PLT-1`), nil for another input.
+  public static func ticket(of input: String?) -> String? {
+    let typed = SpaceName.typed(input ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return typed.wholeMatch(of: /[A-Z][A-Z0-9]+-[0-9]+/) != nil ? typed : nil
+  }
+
   public static func brief(input: String?, details: String? = nil, command: String) -> String {
     let trimmed = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if let ticket = ticket(of: trimmed) {
+      return ticketBrief(ticket, input: trimmed, details: details, command: command)
+    }
     let urlReading =
       "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
       + "weighs most, it says what they want. Another URL: read it through its MCP (Atlassian for Jira and "
@@ -103,6 +112,46 @@ public enum SpaceIntake {
       will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
       acceptance criteria, the open questions, \(originLink).
       6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      terminal, so it is your last action: sum up what you did in a few lines before running it.
+      """
+  }
+
+  /// Returns the brief of an intake of the Jira `ticket`: no ticket to draft, the space started on it once its repos
+  /// are confirmed.
+  static func ticketBrief(_ ticket: String, input: String, details: String?, command: String) -> String {
+    let added = details?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let detailsSection =
+      added.isEmpty
+      ? ""
+      : "\n\n## Details\n\nWhat the user added about the ticket; it weighs most when it differs:\n\n````\n\(added)\n````"
+    return """
+      # Start work from a ticket
+
+      You start a new piece of work from the Jira ticket \(ticket), run by `\(command) intake` in your own folder of \
+      the `intake` space (`~/src/spaces/intake`), where you may keep notes. The ticket exists: do not draft or create \
+      one. Your job ends once the work has its space: another agent does the work there. Do not change any code \
+      yourself.
+
+      ## Input
+
+      ````
+      \(input)
+      ````\(detailsSection)
+
+      ## Steps
+
+      1. Read \(ticket) with the Atlassian MCP (`getJiraIssue`, its description, comments and links), and the Slack \
+      thread it links when it has one (Slack MCP, `slack_read_thread`).
+      2. Find the repos involved: search the clones in `~/src` (`rg`, `git log`) for what the ticket names, and the \
+      repos it mentions. Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the user to \
+      confirm or change them.
+      3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repo <org/repo>... \
+      [--origin <slack thread url>] --no-show </dev/null`, one `--repo` per confirmed repo, `--origin` only when the \
+      ticket links a Slack thread. It prints the space's path.
+      4. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
+      will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
+      acceptance criteria, the open questions, and the ticket.
+      5. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """
   }
