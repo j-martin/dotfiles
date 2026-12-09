@@ -194,6 +194,20 @@ import Yams
   @Test func hasNoLinkWithoutMetadata() {
     #expect(ClipMarkdown.link(ClipboardEntry(text: "https://e.com/a", date: date)) == nil)
   }
+
+  @Test func linksATextFromAnOlderCopyKnowingItsTitle() {
+    let entries = [
+      ClipboardEntry(text: "https://e.com/a", date: date), ClipboardEntry(text: "other", date: date),
+      ClipboardEntry(text: "https://e.com/a\n", date: date, source: page),
+    ]
+    #expect(ClipMarkdown.link(forText: "https://e.com/a", in: entries) == "[A page](https://e.com/a)")
+  }
+
+  @Test func hasNoLinkForATextNoCopyKnows() {
+    let entries = [ClipboardEntry(text: "https://e.com/a", date: date)]
+    #expect(ClipMarkdown.link(forText: "https://e.com/a", in: entries) == nil)
+    #expect(ClipMarkdown.link(forText: "https://e.com/b", in: entries) == nil)
+  }
 }
 
 @Suite struct ClipDetailsTests {

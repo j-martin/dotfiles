@@ -297,6 +297,20 @@ public enum ClipMarkdown {
     return nil
   }
 
+  /// Returns the link of `text` (see `link(_:)`) from the first of `entries` holding it, surrounding whitespace aside,
+  /// that knows what it is: a newer copy may not know the title an older one does, e.g. a page visited before.
+  public static func link(forText text: String, in entries: [ClipboardEntry]) -> String? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+      return nil
+    }
+    return
+      entries.lazy.filter {
+        !$0.redacted && $0.isText && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed
+      }
+      .compactMap(link).first
+  }
+
   /// Returns a link to a pull request titled after it and its reference: `[Title (owner/name#42)](url)`.
   public static func pullRequestLink(_ pullRequest: ClipPullRequest, url: String) -> String {
     return Markdown.link(

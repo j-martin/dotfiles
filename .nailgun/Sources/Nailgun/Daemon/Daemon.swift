@@ -300,13 +300,12 @@ final class Daemon {
   }
 
   /// Returns the placeholder values of a snippet rendered now, with the latest text clips of the clipboard history and
-  /// the Markdown link of the clipboard when the history knows it.
+  /// the Markdown link of the clipboard when a copy of it in the history knows what it is.
   private func snippetValues() -> SnippetValues {
     let text = Pasteboard.text()
-    let latest = clipboard.history.entries.first { $0.isText && !$0.redacted }
     return .current(
       clipboard: text, clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders),
-      clipboardLink: latest.flatMap { $0.text == text ? ClipMarkdown.link($0) : nil })
+      clipboardLink: ClipMarkdown.link(forText: text, in: clipboard.history.entries))
   }
 
   /// Highest `N` of the `{clipboard:N}` placeholders.
