@@ -95,17 +95,27 @@ __space_follow_rename() {
   fi
 }
 
-# Removes the current space, else the one picked (`msr`, see `space rm`), leaving its folder first and closing its
-# Herdr space (`space close`).
+# Removes the space named, else the current one, else the one picked (`msr [space] [flags]`, see `space rm`),
+# leaving its folder first and closing its Herdr space (`space close`).
 _space_rm() {
-  local space archived
-  space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
+  local space='' archived argument named=''
+  for argument in "$@"; do
+    if [[ "${argument}" != -* ]]; then
+      named="${argument}"
+    fi
+  done
+  if [[ -z "${named}" ]]; then
+    space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
+  fi
   if [[ -n "${space}" ]]; then
     cd "${HOME}" || return 1
-    archived="$(_space rm --space "${space}")" || return
+    archived="$(_space rm --space "${space}" "$@")" || return
   else
-    archived="$(_space rm)" || return
+    archived="$(_space rm "$@")" || return
     space="${archived%/.archive/*}/${archived##*/}"
+  fi
+  if [[ ! -d "${PWD}" ]]; then
+    cd "${HOME}" || return 1
   fi
   _space close "${space}"
 }
