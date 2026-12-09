@@ -588,7 +588,7 @@ export default class Pane extends View {
   }
 
   /**
-   * The pill naming the pane's folder, kept whole before the summary; a click copies its full path and says so for a
+   * The pill naming the pane's folder, kept whole (never truncated) before the summary; a click copies its full path and says so for a
    * moment.
    * @param {any} t theme
    * @param {string} pane
@@ -599,7 +599,6 @@ export default class Pane extends View {
     return h_flex()
       .id(`ph-cwd-${pane}`)
       .flex_none()
-      .max_w(320)
       .gap(4)
       .px(6)
       .h(18)
@@ -621,15 +620,11 @@ export default class Pane extends View {
           .size(11)
           .flex_none(),
       )
-      .child(
-        div()
-          .truncate()
-          .child(copied ? "Copied" : folder(cwd)),
-      );
+      .child(copied ? "Copied" : folder(cwd));
   }
 
   /**
-   * The pill naming the pane's git branch, in the accent color and kept whole before the summary; a click copies it and
+   * The pill naming the pane's git branch, in the accent color and kept whole (never truncated) before the summary; a click copies it and
    * says so for a moment.
    * @param {any} t theme
    * @param {string} pane
@@ -640,7 +635,6 @@ export default class Pane extends View {
     return h_flex()
       .id(`ph-branch-${pane}`)
       .flex_none()
-      .max_w(280)
       .gap(4)
       .px(6)
       .h(18)
@@ -662,11 +656,7 @@ export default class Pane extends View {
           .size(11)
           .flex_none(),
       )
-      .child(
-        div()
-          .truncate()
-          .child(copied ? "Copied" : branch),
-      );
+      .child(copied ? "Copied" : branch);
   }
 
   render(cx) {
