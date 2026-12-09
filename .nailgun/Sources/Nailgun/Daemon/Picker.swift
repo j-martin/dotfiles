@@ -1,4 +1,5 @@
 import AppKit
+import MinigunCore
 import NailgunCore
 
 /// A row of the picker; `id` identifies it for the caller.
@@ -42,7 +43,8 @@ struct PickerKeyAction {
 
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
-  /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row (⇧⇥ too, going up), and ⏎ calls it with the marked rows, in
+  /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row, ⇧⇥ marks every shown row or, when all are
+  /// marked, unmarks them, and ⏎ calls it with the marked rows, in
   /// their order, else the highlighted one, instead of `onChoose`, which still gets a cancel.
   var onChooseMany: (([PickerRow]) -> Void)? = nil
   /// The ids of the rows a multiselect starts with marked.
@@ -624,6 +626,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return true
   }
 
+  /// Marks every shown row of a multiselect, or unmarks them when all are marked.
+  private func toggleAllMarks() -> Bool {
+    guard request?.onChooseMany != nil, queryBeforeTabSearch == nil else {
+      return false
+    }
+    marked = Set(PickerModel.toggledAll(shown: rows.map(\.id), marked: Array(marked)))
+    table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<rows.count), columnIndexes: IndexSet(integer: 0))
+    return true
+  }
+
   private func copyHighlighted() -> Bool {
     if queryBeforeTabSearch != nil {
       return false
@@ -714,7 +726,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
     case #selector(NSResponder.insertTab(_:)) where request?.onChooseMany != nil: return toggleMark(moving: 1)
-    case #selector(NSResponder.insertBacktab(_:)) where request?.onChooseMany != nil: return toggleMark(moving: -1)
+    case #selector(NSResponder.insertBacktab(_:)) where request?.onChooseMany != nil: return toggleAllMarks()
     case #selector(NSResponder.insertTab(_:)) where !tabButtons.isEmpty:
       if queryBeforeTabSearch == nil {
         searchTabs()

@@ -89,16 +89,8 @@ public struct PickerModel {
     case .tab where multiple:
       toggleHighlighted()
       move(by: 1)
-    case .shiftTab where multiple:
-      toggleHighlighted()
-      move(by: -1)
-    case .control("a") where multiple:
-      let shown = rows.map(\.index)
-      if shown.allSatisfy(marked.contains) {
-        marked.removeAll { shown.contains($0) }
-      } else {
-        marked += shown.filter { !marked.contains($0) }
-      }
+    case .shiftTab where multiple, .control("a") where multiple:
+      marked = Self.toggledAll(shown: rows.map(\.index), marked: marked)
     case .enter:
       if multiple && !marked.isEmpty {
         return .done(marked)
@@ -110,6 +102,15 @@ public struct PickerModel {
       break
     }
     return .none
+  }
+
+  /// Returns `marked` with every `shown` item unmarked when all of them are marked, else with them all marked, the
+  /// newly marked ones after the others: what ⇧⇥ and ⌃A do in a multiselect.
+  public static func toggledAll(shown: [Int], marked: [Int]) -> [Int] {
+    if shown.allSatisfy(marked.contains) {
+      return marked.filter { !shown.contains($0) }
+    }
+    return marked + shown.filter { !marked.contains($0) }
   }
 
   private mutating func toggleHighlighted() {

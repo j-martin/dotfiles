@@ -48,16 +48,22 @@ import Testing
     #expect(model.marked.isEmpty)
   }
 
-  @Test func shiftTabMarksAnUnmarkedRow() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [])
+  @Test func shiftTabMarksEveryShownRow() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [2])
+    type("infra", into: &model)
     _ = model.handle(.shiftTab)
-    #expect(model.marked == [0])
+    #expect(model.marked == [2, 1, 3])
   }
 
-  @Test func shiftTabUnmarks() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+  @Test func shiftTabUnmarksEveryShownRowWhenAllAreMarked() {
+    var model = PickerModel(items: repos, multiple: true, preselected: Set(repos.indices))
     _ = model.handle(.shiftTab)
     #expect(model.marked.isEmpty)
+  }
+
+  @Test func togglesAllTheShownRows() {
+    #expect(PickerModel.toggledAll(shown: [1, 3], marked: [3, 0]) == [3, 0, 1])
+    #expect(PickerModel.toggledAll(shown: [1, 3], marked: [3, 1, 0]) == [0])
   }
 
   @Test func marksSurviveFiltering() {
