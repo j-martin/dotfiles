@@ -41,6 +41,16 @@ public struct SpaceGitEach {
     return Shell.quote(text)
   }
 
+  /// Returns the environment each repo's git runs with: `LESS` (when set: git sets its own `FRX` otherwise) gains `-F`
+  /// and `-X`, so each repo's pager quits when its output fits and leaves it on screen under its header, instead of
+  /// clearing it.
+  public static func environment(less: String?) -> [String: String] {
+    guard let less, !less.isEmpty else {
+      return [:]
+    }
+    return ["LESS": less + " -F -X"]
+  }
+
   /// The line heading the output of the repo `target`.
   public static func header(_ target: Target, color: Bool) -> String {
     let text = "==> \(target.name)"

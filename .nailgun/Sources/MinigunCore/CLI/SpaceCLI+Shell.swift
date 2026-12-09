@@ -147,7 +147,9 @@ extension SpaceCLI {
     for (index, target) in targets.enumerated() {
       let separator = index == 0 ? "" : "\n"
       FileHandle.standardOutput.write(Data((separator + SpaceGitEach.header(target, color: color) + "\n").utf8))
-      let code = try Shell.runAttached("git", arguments, in: target.path)
+      let code = try Shell.runAttached(
+        "git", arguments, in: target.path,
+        environment: SpaceGitEach.environment(less: ProcessInfo.processInfo.environment["LESS"]))
       if code != 0 {
         status = code
       }
