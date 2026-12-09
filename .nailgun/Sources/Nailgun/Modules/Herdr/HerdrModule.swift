@@ -37,7 +37,7 @@ private struct HerdrChoice {
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
 private enum HerdrDelivery: Int {
-  case paste, send, buffer, pasteBuffer, sendBuffer, emacs
+  case paste, send, buffer, pasteBuffer, sendBuffer, emacs, emacsQuoted
 }
 
 /// Herdr: focuses its agents and panes, prompts agents about what the focused window shows, and
@@ -614,6 +614,13 @@ final class HerdrModule: Module {
           }
           return replacement + " " + query
         }
+        let unquotedClip = path == nil && !quoted && selected?.contains(where: { !$0.isWhitespace }) == true
+        let finishQuoted: ((String) -> String)? =
+          unquotedClip
+          ? { query in
+            let promptContext = shown.map { HerdrPromptContext(title: $0.title, url: $0.url, details: $0.details) }
+            return HerdrFinder.withContext(prompt: query, context: promptContext, selected: selected, quoted: true)
+          } : nil
         let rows = choices.enumerated().map { PickerRow(text: $1.text, subText: $1.subText, id: $0, tree: $1.tree) }
         let searched = choices.map { $0.text + " " + $0.subText }
         let parents = Self.treeParents(choices)
@@ -672,7 +679,8 @@ final class HerdrModule: Module {
               }
             } else if let address = choice.address, let agent = promptAgents[address] {
               deliver(
-                initial: initial, finish: { finish($0, references[address] ?? "") }, to: agent,
+                initial: initial, finish: { finish($0, references[address] ?? "") }, finishQuoted: finishQuoted,
+                to: agent,
                 named: choiceText(of: address, among: related + others), note: note,
                 buffered: pending.first { $0.agent.address == address }, source: source,
                 details: agentDetails[address], layout: layout, cancel: restore)
@@ -806,9 +814,11 @@ final class HerdrModule: Module {
   /// Asks how `prompt` reaches `agent`: pasted into its prompt line to finish in Herdr, sent with Enter, or added to
   /// its buffer in the `prompts.yaml` of its space. When it already holds `buffered` unsent prompts, appending to them,
   /// pasting them or sending them, as one message ending with the prompt when one is typed, come first. The overlay
-  /// beside the picker shows what the highlighted row sends. Calls `cancel` on escape.
+  /// beside the picker shows what the highlighted row sends. With `finishQuoted` (a clip sent as is), it also offers to
+  /// edit the prompt it makes, the clip quoted line by line, in Emacs before sending it. Calls `cancel` on escape.
   private func deliver(
-    initial: String, finish: @escaping (String) -> String, to agent: PromptAgent, named: String, note: String?,
+    initial: String, finish: @escaping (String) -> String, finishQuoted: ((String) -> String)? = nil,
+    to agent: PromptAgent, named: String, note: String?,
     buffered group: HerdrPendingPrompts?, source: [String: String], details: HcDetails?, layout: HerdrLayout?,
     cancel: @escaping () -> Void
   ) {
@@ -821,13 +831,23 @@ final class HerdrModule: Module {
     let emacsRow = PickerRow(
       text: "Edit in Emacs, then send", subText: "Sent once its buffer is done (C-x #), not when emptied",
       id: HerdrDelivery.emacs.rawValue)
+    let quotedRows =
+      finishQuoted == nil
+      ? []
+      : [
+        PickerRow(
+          text: "Quote it, edit in Emacs, then send",
+          subText: "Each line quoted (> ) to comment on, sent once its buffer is done (C-x #)",
+          id: HerdrDelivery.emacsQuoted.rawValue)
+      ]
     let ordered =
       group == nil
       ? [
         pasteRow, sendRow, emacsRow,
+      ] + quotedRows + [
         PickerRow(
           text: "Add to the buffered prompts", subText: "Sent together later, from this menu",
-          id: HerdrDelivery.buffer.rawValue),
+          id: HerdrDelivery.buffer.rawValue)
       ]
       : [
         PickerRow(
@@ -841,7 +861,7 @@ final class HerdrModule: Module {
           text: "Send buffer", subText: "Its \(buffered) prompt\(plural), then this one when typed, as one message",
           id: HerdrDelivery.sendBuffer.rawValue),
         pasteRow, sendRow, emacsRow,
-      ]
+      ] + quotedRows
     var current = initial
     let isTyped = { (query: String) in
       query.trimmingCharacters(in: .whitespaces) != initial.trimmingCharacters(in: .whitespaces)
@@ -879,6 +899,8 @@ final class HerdrModule: Module {
             paste(into: agent.address, prompt: prompt)
           case .emacs:
             editInEmacs(prompt, for: agent.address)
+          case .emacsQuoted:
+            editInEmacs(finishQuoted?(query) ?? prompt, for: agent.address)
           case .send:
             queue.async { [self] in
               let sent = promptBuffers().send(prompt, to: agent.address)
@@ -911,6 +933,8 @@ final class HerdrModule: Module {
             return .text(message + finish(current), title: "The buffer once appended to")
           case .pasteBuffer, .sendBuffer:
             return .text(bufferMessage(current), title: "The buffer, as one message")
+          case .emacsQuoted:
+            return .text(finishQuoted?(current) ?? finish(current), title: "The prompt, edited in Emacs next")
           default:
             return .text(finish(current), title: "The prompt")
           }
