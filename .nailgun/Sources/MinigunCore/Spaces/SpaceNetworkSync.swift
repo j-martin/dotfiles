@@ -259,7 +259,7 @@ public struct SpaceNetworkSync {
         return PullRequestInfo(url: pr.url, state: pr.state ?? "open")
       }
     }
-    let worktrees = space.config.repos.filter { $0.kind == .worktree && $0.branch != nil }
+    let worktrees = space.config.repos.filter { $0.branch != nil }
     let ofBranches = each(worktrees) { sync, repo -> [PullRequestInfo] in
       guard let branch = repo.branch, let name = Self.gitHubRepo(at: space.path + "/" + repo.path) else {
         return []

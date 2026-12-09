@@ -1,8 +1,8 @@
 import Foundation
 
-/// `space move`: moves repos of a space to another space, worktrees with `git worktree move` and symlinks recreated,
-/// with their tickets and PRs, their Claude Code sessions re-keyed to the new paths, and their terminals labeled with
-/// the target, so jm-tidy moves their tabs there.
+/// `space move`: moves worktrees of a space to another space with `git worktree move`, with their tickets and PRs,
+/// their Claude Code sessions re-keyed to the new paths, and their terminals labeled with the target, so jm-tidy moves
+/// their tabs there.
 public struct SpaceMove {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -51,15 +51,8 @@ public struct SpaceMove {
       }
       let to = target.path + "/" + name
       actions.report("Moving \(repo.path) to \(target.folder)…")
-      switch repo.kind {
-      case .worktree:
-        let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
-        try SpaceGit.git(["worktree", "move", from, to], in: checkout)
-      case .symlink:
-        let destination = try FileManager.default.destinationOfSymbolicLink(atPath: from)
-        try FileManager.default.removeItem(atPath: from)
-        try FileManager.default.createSymbolicLink(atPath: to, withDestinationPath: destination)
-      }
+      let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
+      try SpaceGit.git(["worktree", "move", from, to], in: checkout)
       taken.insert(name)
       moved.append((from, to))
       rekeySessions(from: from, to: to)

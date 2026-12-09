@@ -10,8 +10,8 @@ import Testing
     _ = try temp.folder("space/a")
     var config = SpaceConfig()
     config.repos = [
-      SpaceRepo(path: "b", repo: "~/src/b", kind: .worktree), SpaceRepo(path: "gone", repo: "~/src/c", kind: .symlink),
-      SpaceRepo(path: "a", repo: "~/src/a", kind: .symlink),
+      SpaceRepo(path: "b", repo: "~/src/b"), SpaceRepo(path: "gone", repo: "~/src/c"),
+      SpaceRepo(path: "a", repo: "~/src/a"),
     ]
     let each = SpaceGitEach(space: Space(path: temp.path + "/space", config: config))
     #expect(each.targets.map(\.name) == ["b", "a"])

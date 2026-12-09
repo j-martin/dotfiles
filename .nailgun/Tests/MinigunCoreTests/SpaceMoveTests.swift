@@ -33,16 +33,16 @@ import Testing
         atPath: projects + "/" + SpaceMove.claudeProjectName(target.path + "/api-feat-plt-1-fix")))
   }
 
-  @Test func recreatesASymlinkUnderAFreeName() throws {
+  @Test func movesAWorktreeUnderAFreeName() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/docs")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try workspace.link(repo, in: try actions.create(typed: "one", date: date, repos: []))
-    let target = try workspace.link(repo, in: try actions.create(typed: "two", date: date, repos: []))
+    let source = try workspace.worktree(repo, in: try actions.create(typed: "one", date: date, repos: []))
+    let target = try workspace.worktree(repo, in: try actions.create(typed: "two", date: date, repos: []))
     let moved = try #require(
       try SpaceMove(actions: actions, terminals: FakeTerminals(), claudeProjects: workspace.temp.path).move(
         ["docs"], from: source, to: target))
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: target.path + "/docs-2") == repo.path)
+    #expect(SpaceGit.branch(at: target.path + "/docs-2") == source.folder + "/docs")
     #expect(Set(moved.config.repos.map(\.path)) == ["docs", "docs-2"])
   }
 

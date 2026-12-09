@@ -136,13 +136,20 @@ import Yams
   }
 
   @Test func writesObjectsLeavingNilKeysOut() {
-    let repo = SpaceRepo(
-      path: "infra-PLT-1", repo: "~/src/github.com/org/infra", kind: .worktree, branch: "feat/PLT-1/x")
+    let repo = SpaceRepo(path: "infra-PLT-1", repo: "~/src/github.com/org/infra", branch: "feat/PLT-1/x")
     let edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: [repo]), in: "repos: []\n")
-    #expect(
-      edited
-        == "repos:\n  - path: infra-PLT-1\n    repo: ~/src/github.com/org/infra\n    kind: worktree\n    branch: feat/PLT-1/x\n"
-    )
+    #expect(edited == "repos:\n  - path: infra-PLT-1\n    repo: ~/src/github.com/org/infra\n    branch: feat/PLT-1/x\n")
+  }
+
+  @Test func readsAWorktreeKind() throws {
+    let config = try SpaceConfig.parse("repos:\n  - path: api\n    repo: org/api\n    kind: worktree\n")
+    #expect(config.repos == [SpaceRepo(path: "api", repo: "org/api")])
+  }
+
+  @Test func rejectsASymlinkedRepo() {
+    #expect(throws: SpaceStore.Failure.self) {
+      try SpaceConfig.parse("repos:\n  - path: api\n    repo: org/api\n    kind: symlink\n")
+    }
   }
 
   @Test func doesNotMatchALongerKey() {
@@ -157,7 +164,7 @@ import Yams
   @Test func roundTrips() throws {
     let config = SpaceConfig(
       tasks: [SpaceTask(tracker: "jira", key: "PLT-1", title: "Fix: the thing", status: "To Do")],
-      repos: [SpaceRepo(path: "api-123", repo: "~/src/x/api", kind: .symlink, ticket: "123")],
+      repos: [SpaceRepo(path: "api-123", repo: "~/src/x/api", ticket: "123")],
       prs: [SpacePullRequest(url: "https://github.com/o/r/pull/1", state: "merged")])
     var edited = SpaceYAML.replace(key: "tasks", with: SpaceYAML.value(of: config.tasks), in: "")
     edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: config.repos), in: edited)

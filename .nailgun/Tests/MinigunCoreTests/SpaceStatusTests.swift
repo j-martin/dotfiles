@@ -95,7 +95,7 @@ import Testing
 
   @Test func isNotEmptyWithARepo() {
     var held = space()
-    held.config.repos = [SpaceRepo(path: "api-feat-x", repo: "~/src/github.com/org/api", kind: .worktree)]
+    held.config.repos = [SpaceRepo(path: "api-feat-x", repo: "~/src/github.com/org/api")]
     let status = SpaceStatus.of(
       held, lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)
     #expect(status == .active)

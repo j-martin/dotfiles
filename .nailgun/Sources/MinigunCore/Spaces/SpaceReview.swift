@@ -490,7 +490,7 @@ public struct SpaceReview {
         actions.report("\(reference.repo)#\(reference.number) is \(pr.state): `msr` archives \(space.folder)")
         return
       }
-      for repo in space.config.repos where repo.kind == .worktree {
+      for repo in space.config.repos {
         try fastForward(space.path + "/" + repo.path, to: reference, base: pr.base, in: space)
       }
     } catch {

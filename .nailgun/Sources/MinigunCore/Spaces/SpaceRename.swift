@@ -71,7 +71,7 @@ public struct SpaceRename {
     }
     let herdr = terminals.herdrSpace(of: space)
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
-    for repo in space.config.repos where repo.kind == .worktree {
+    for repo in space.config.repos {
       let folder = target + "/" + repo.path
       if FileManager.default.fileExists(atPath: folder) {
         try SpaceGit.git(["worktree", "repair"], in: folder)

@@ -161,8 +161,8 @@ public struct HerdrTerminals: SpaceTerminals {
   }
 }
 
-/// `space rm` and `space restore`: archiving a space to `<root>/.archive/` once its terminals, worktrees and
-/// symlinks are gone (local branches kept), and bringing it back.
+/// `space rm` and `space restore`: archiving a space to `<root>/.archive/` once its terminals and worktrees are
+/// gone (local branches kept), and bringing it back.
 public struct SpaceRemoval {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -173,8 +173,8 @@ public struct SpaceRemoval {
     self.terminals = terminals
   }
 
-  /// Removes `space`: its terminals (asking first while an agent is busy), its worktrees (asking about dirty ones)
-  /// and symlinks, then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs.
+  /// Removes `space`: its terminals (asking first while an agent is busy), its worktrees (asking about dirty ones),
+  /// then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs.
   /// Returns the archived folder, nil when aborted.
   @discardableResult
   public func remove(_ space: Space) throws -> String? {
@@ -208,28 +208,21 @@ public struct SpaceRemoval {
     }
     for repo in space.config.repos {
       let folder = space.path + "/" + repo.path
-      switch repo.kind {
-      case .symlink:
-        if (try? FileManager.default.destinationOfSymbolicLink(atPath: folder)) != nil {
-          try FileManager.default.removeItem(atPath: folder)
-        }
-      case .worktree:
-        guard FileManager.default.fileExists(atPath: folder) else {
-          continue
-        }
-        let dirty = !((try? SpaceGit.git(["status", "--porcelain"], in: folder)) ?? "").isEmpty
-        if dirty {
-          let choice = try prompter.pickOne(
-            "\(repo.path) has uncommitted changes", items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
-          guard choice == 0 else {
-            return nil
-          }
-        }
-        let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repo.repo)
-        actions.report("Removing \(repo.path)…")
-        try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
-        actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
+      guard FileManager.default.fileExists(atPath: folder) else {
+        continue
       }
+      let dirty = !((try? SpaceGit.git(["status", "--porcelain"], in: folder)) ?? "").isEmpty
+      if dirty {
+        let choice = try prompter.pickOne(
+          "\(repo.path) has uncommitted changes", items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
+        guard choice == 0 else {
+          return nil
+        }
+      }
+      let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repo.repo)
+      actions.report("Removing \(repo.path)…")
+      try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
+      actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
     }
     try offerDone(space)
     let archive = actions.store.root + "/" + SpaceStore.archiveFolder
@@ -280,9 +273,9 @@ public struct SpaceRemoval {
     }
   }
 
-  /// Moves the archived `space` back, recreating its worktrees on their kept branches and its symlinks. Returns the
-  /// space.
+  /// Moves the archived `space` back, recreating its worktrees on their kept branches. Returns the space.
   public func restore(_ space: Space) throws -> Space {
+    _ = try actions.store.loadChecked(space.path)
     let target = actions.store.root + "/" + space.folder
     guard !FileManager.default.fileExists(atPath: target) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(target)) already exists")
@@ -294,16 +287,11 @@ public struct SpaceRemoval {
       let folder = target + "/" + repo.path
       let checkout = Paths.expand(repo.repo)
       do {
-        switch repo.kind {
-        case .symlink:
-          try FileManager.default.createSymbolicLink(atPath: folder, withDestinationPath: checkout)
-        case .worktree:
-          guard let branch = repo.branch else {
-            failures.append("\(repo.path): no branch recorded")
-            continue
-          }
-          try SpaceGit.addWorktree(repo: checkout, path: folder, branch: branch)
+        guard let branch = repo.branch else {
+          failures.append("\(repo.path): no branch recorded")
+          continue
         }
+        try SpaceGit.addWorktree(repo: checkout, path: folder, branch: branch)
         actions.report("Restored \(repo.path)")
       } catch {
         failures.append("\(repo.path): \(error)")

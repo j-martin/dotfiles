@@ -41,7 +41,6 @@ import Testing
     let space = try space(workspace, typed: "PLT-1 fix login")
     let location = SpaceBranch(actions: workspace.actions(ScriptedPrompter())).locate(
       space.path + "/api-feat-plt-1-fix-login/src")
-    #expect(location?.kind == .worktree)
     #expect(location?.repo.name == "org/api")
     #expect(location?.folder == space.path + "/api-feat-plt-1-fix-login")
   }

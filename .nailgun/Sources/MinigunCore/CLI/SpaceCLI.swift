@@ -12,7 +12,7 @@ public enum SpaceCLI {
       "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "g": "git", "h": "holding", "l": "list",
       "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
-      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sw": "swap", "sy": "sync",
+      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wt": "worktree",
     ],
@@ -121,15 +121,12 @@ public enum SpaceCLI {
                                                  path (alias msn)
         rename --all                             Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following)
-        swap [folder] [--space <space>]          Swap a repo of the space symlinked to its main checkout (from
-                                                 before spaces only made worktrees) to a worktree on its branch, the
-                                                 folder keeping its name (alias mss)
-        rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept) and
-                                                 symlinks, offer Done for its tickets, archive it to .archive/,
+        rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept),
+                                                 offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
                                                  msr); --done picks one of the spaces to close (see sync --all)
-        restore [space]                          Move an archived space back with its worktrees and symlinks,
-                                                 printing its path
+        restore [space]                          Move an archived space back with its worktrees, printing its
+                                                 path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
                                                  asking for the fields its screen requires (alias mst)
         browse [--space <space>]                 Open the ticket or one of the space's PRs (alias msb)
@@ -222,6 +219,9 @@ public enum SpaceCLI {
           "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
           "tab", "name", "terminal",
         ])
+      if parsed.flag("symlink") {
+        throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
+      }
       switch command {
       case "create":
         if let url = parsed.value("review") {
@@ -279,8 +279,6 @@ public enum SpaceCLI {
         return try task(parsed, settings: settings, prompter: prompter)
       case "move":
         return try move(parsed, settings: settings, prompter: prompter)
-      case "swap":
-        return try swap(parsed, settings: settings, prompter: prompter)
       case "rename":
         return try rename(parsed, settings: settings, prompter: prompter)
       case "rm":
@@ -737,7 +735,7 @@ public enum SpaceCLI {
     var paths = arguments.positionals
     if paths.isEmpty {
       let picked = try prompter.pick(
-        "Repos to move", items: repos.map { "\($0.path) (\($0.kind.rawValue))" }, multiple: true, preselected: [])
+        "Repos to move", items: repos.map(\.path), multiple: true, preselected: [])
       paths = picked.map { repos[$0].path }
     }
     guard !paths.isEmpty else {
@@ -790,22 +788,6 @@ public enum SpaceCLI {
   private static func renameAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll() ? 0 : 1
-  }
-
-  private static func swap(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let repos = space.config.repos.filter { $0.kind == .symlink }
-    let path: String
-    if let given = arguments.positionals.first {
-      path = given
-    } else {
-      guard !repos.isEmpty else {
-        throw SpaceStore.Failure(description: "\(space.folder) has no symlinked repo")
-      }
-      path = repos[try prompter.pickOne("Swap to a worktree", items: repos.map(\.path))].path
-    }
-    let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    return try SpaceSwap(actions: actions, terminals: HerdrTerminals()).swap(space, path: path) == nil ? 1 : 0
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -939,7 +921,7 @@ public enum SpaceCLI {
   /// the space's tickets, the folder's preselected, the only one picking itself.
   private static func chosenTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) throws -> SpaceTask {
     let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
-    if let location = helper.locate(FileManager.default.currentDirectoryPath), location.kind == .worktree,
+    if let location = helper.locate(FileManager.default.currentDirectoryPath),
       let branch = SpaceGit.branch(at: location.folder),
       let key = settings.branchTemplate(space: space.config, repo: location.repo.name).ticket(in: branch)
     {

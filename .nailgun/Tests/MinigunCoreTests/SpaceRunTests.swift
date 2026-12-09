@@ -64,7 +64,7 @@ import Testing
 
   @Test func foldersAreTheRootThenTheRepos() {
     var config = SpaceConfig()
-    config.repos = [SpaceRepo(path: "infra", repo: "org/infra", kind: .worktree)]
+    config.repos = [SpaceRepo(path: "infra", repo: "org/infra")]
     let space = Space(path: "/spaces/20261206-a", config: config)
     #expect(
       SpaceRun.folders(of: space) == [

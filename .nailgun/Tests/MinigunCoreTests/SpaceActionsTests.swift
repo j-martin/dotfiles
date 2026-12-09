@@ -58,11 +58,11 @@ struct Workspace {
     return SpaceActions(settings: settings, prompter: prompter, report: { _ in })
   }
 
-  /// Symlinks `repo` in `space` as `folder` (its basename by default), as spaces did before they only held worktrees,
-  /// and returns the space once synced.
-  func link(_ repo: LocalRepo, in space: Space, as folder: String? = nil) throws -> Space {
+  /// Adds a worktree of `repo` in `space` as `folder` (its basename by default), on a branch named after the space
+  /// and the folder, and returns the space once synced.
+  func worktree(_ repo: LocalRepo, in space: Space, as folder: String? = nil) throws -> Space {
     let name = folder ?? (repo.name as NSString).lastPathComponent
-    try FileManager.default.createSymbolicLink(atPath: space.path + "/" + name, withDestinationPath: repo.path)
+    try SpaceGit.addWorktree(repo: repo.path, path: space.path + "/" + name, branch: space.folder + "/" + name)
     return try SpaceSync(settings: settings, report: { _ in }).syncLocal(space, store: SpaceStore(root: settings.root))
   }
 }
@@ -91,7 +91,7 @@ struct Workspace {
     #expect(
       space.config.repos == [
         SpaceRepo(
-          path: "infra-fix-plt-1-fix-login", repo: Paths.abbreviate(infra.path), kind: .worktree,
+          path: "infra-fix-plt-1-fix-login", repo: Paths.abbreviate(infra.path),
           branch: "fix/PLT-1/fix-login",
           ticket: "PLT-1")
       ])
@@ -232,13 +232,14 @@ struct Workspace {
     #expect(try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8).contains("pull/1> (open)"))
   }
 
-  @Test func syncListsASymlinkedRepo() throws {
+  @Test func syncSkipsASymlinkedRepo() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
     let created = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
-    let space = try workspace.link(infra, in: created)
-    #expect(space.config.repos.map(\.kind) == [.symlink])
-    #expect(space.config.repos.map(\.branch) == ["main"])
+    try FileManager.default.createSymbolicLink(atPath: created.path + "/infra", withDestinationPath: infra.path)
+    let space = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
+      created, store: SpaceStore(root: workspace.settings.root))
+    #expect(space.config.repos.isEmpty)
   }
 
   @Test func prefixesTheOrgOfReposSharingABasename() throws {

@@ -1,9 +1,8 @@
 import Foundation
 
 /// The JetBrains (GoLand, IntelliJ) project of a space, `<space>/.idea/`: one module rooted at the space, `contexts/`
-/// and the spaces folder seen through a symlinked repo (e.g. `~`) excluded, a git mapping per repo, and the repos'
-/// toolchains. Files nailgun does not own (workspace, run configurations) are kept, only the `GOROOT` of
-/// `workspace.xml` being set.
+/// excluded, a git mapping per repo, and the repos' toolchains. Files nailgun does not own (workspace, run
+/// configurations) are kept, only the `GOROOT` of `workspace.xml` being set.
 public struct SpaceIDEProject {
   public static let folder = ".idea"
   public static let moduleName = "space"
@@ -113,24 +112,9 @@ public struct SpaceIDEProject {
     ])
   }
 
-  /// The folders of `space`, relative to it, the module excludes: `contexts`, and the spaces folder inside a symlinked
-  /// repo holding it (e.g. `jm/src/spaces` for `jm -> ~`), so the project does not index every space.
+  /// The folders of `space`, relative to it, the module excludes.
   static func excluded(_ space: Space) -> [String] {
-    let spaces = resolved((space.path as NSString).deletingLastPathComponent)
-    var result = ["contexts"]
-    for repo in space.config.repos where repo.kind == .symlink {
-      let target = resolved(space.path + "/" + repo.path)
-      if spaces == target {
-        result.append(repo.path)
-      } else if spaces.hasPrefix(target.hasSuffix("/") ? target : target + "/") {
-        result.append(repo.path + "/" + String(spaces.dropFirst(target.count)).trimmingCharacters(in: ["/"]))
-      }
-    }
-    return result
-  }
-
-  private static func resolved(_ path: String) -> String {
-    return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    return ["contexts"]
   }
 
   private func module(_ chains: [Toolchain], excluded: [String]) -> String {

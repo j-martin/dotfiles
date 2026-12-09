@@ -84,9 +84,9 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
 /// Builds the command opening a file in an editor.
 public enum EditorChoice {
   /// Returns the project folder a project based editor opens before the file of `match`, and the path to open in it:
-  /// the space folder, and the file's path through it (e.g. `<space>/infra/x.go` for a file of a symlinked repo), so
-  /// the IDE opens it in the space's window. Nil without a space, or for one standing for another folder (`root:`),
-  /// which has no project (see `SpaceIDEProject`).
+  /// the space folder, and the file's path through it (e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/`
+  /// folder), so the IDE opens it in the space's window. Nil without a space, or for one standing for another folder
+  /// (`root:`), which has no project (see `SpaceIDEProject`).
   public static func project(of match: HerdrSpaceMatch?) -> (folder: String, path: String)? {
     guard let match, match.space.root == match.space.path else {
       return nil

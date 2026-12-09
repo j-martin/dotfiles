@@ -1,13 +1,12 @@
 import Foundation
 
-/// The repo of a space a path is in.
+/// The worktree of a space a path is in.
 public struct SpaceLocation: Equatable, Sendable {
   public var space: Space
-  /// The repo's folder in the space, e.g. `<space>/infra-feat-plt-1234-fix-login`.
+  /// The worktree's folder in the space, e.g. `<space>/infra-feat-plt-1234-fix-login`.
   public var folder: String
   /// The main checkout.
   public var repo: LocalRepo
-  public var kind: SpaceRepoKind
 }
 
 /// What `gnc` asks of a space: the branch name of a commit and a worktree for it.
@@ -19,7 +18,7 @@ public struct SpaceBranch {
     self.actions = actions
   }
 
-  /// Returns the repo of a space holding `path`, nil outside a space's repos.
+  /// Returns the worktree of a space holding `path`, nil outside a space's worktrees.
   public func locate(_ path: String) -> SpaceLocation? {
     guard let match = actions.store.which(path, homeRoot: false).first else {
       return nil
@@ -30,14 +29,10 @@ public struct SpaceBranch {
       return nil
     }
     let folder = space.path + "/" + entry
-    if let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: folder) {
-      let checkout = SpaceStore.normalize(Paths.resolve(destination, base: space.path))
-      return SpaceLocation(space: space, folder: folder, repo: Self.repo(at: checkout), kind: .symlink)
-    }
     guard let checkout = SpaceGit.mainCheckout(ofWorktree: folder) else {
       return nil
     }
-    return SpaceLocation(space: space, folder: folder, repo: Self.repo(at: checkout), kind: .worktree)
+    return SpaceLocation(space: space, folder: folder, repo: Self.repo(at: checkout))
   }
 
   static func repo(at checkout: String) -> LocalRepo {
@@ -67,7 +62,7 @@ public struct SpaceBranch {
   /// Adds a worktree of the space worktree holding `path`'s repo on the new `branch`, from `origin/HEAD` once fetched,
   /// and returns its folder.
   public func addWorktree(branch: String, at path: String) throws -> String {
-    guard let location = locate(path), location.kind == .worktree else {
+    guard let location = locate(path) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) is not in a worktree of a space")
     }
     if let failure = SpaceGit.fetch([location.repo.path])[location.repo.path] {

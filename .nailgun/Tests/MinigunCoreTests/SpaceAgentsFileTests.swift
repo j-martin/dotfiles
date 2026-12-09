@@ -19,7 +19,7 @@ import Testing
   private func space(_ workspace: Workspace) throws -> Space {
     let notes = try workspace.temp.folder("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try workspace.link(
+    let space = try workspace.worktree(
       try workspace.repo("org/docs"),
       in: try actions.create(
         typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))],
@@ -37,7 +37,7 @@ import Testing
     let text = SpaceAgentsFile.render(try space(workspace))
     #expect(text.contains("- `api-feat-plt-1-fix-login/`: worktree of"))
     #expect(text.contains("on `feat/PLT-1/fix-login`"))
-    #expect(text.contains("- `docs/`: symlink to the main checkout"))
+    #expect(text.contains("- `docs/`: worktree of"))
     #expect(text.contains("- PLT-1\n"))
     #expect(text.contains("- `contexts/projectx` -> "))
     #expect(text.contains("Slack, read through the Slack MCP"))
@@ -91,12 +91,9 @@ import Testing
     #expect(try String(contentsOfFile: space.path + "/CLAUDE.md", encoding: .utf8) == "mine")
   }
 
-  @Test func needsTheSymlinkTargetsAndContextFolders() throws {
+  @Test func needsTheContextFolders() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    #expect(
-      SpaceAgentsFile.extraFolders(space) == [
-        workspace.temp.path + "/src/github.com/org/docs", workspace.temp.path + "/notes/projectx",
-      ])
+    #expect(SpaceAgentsFile.extraFolders(space) == [workspace.temp.path + "/notes/projectx"])
   }
 }

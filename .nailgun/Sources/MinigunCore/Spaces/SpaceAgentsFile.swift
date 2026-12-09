@@ -39,18 +39,12 @@ public enum SpaceAgentsFile {
     return URLKind(title: "Links", how: "a web fetch")
   }
 
-  /// Returns the folders an agent in `space` must be allowed to read beyond it (`--add-dir`): the targets of its
-  /// symlinked repos and its folder contexts.
+  /// Returns the folders an agent in `space` must be allowed to read beyond it (`--add-dir`): its folder contexts.
   public static func extraFolders(_ space: Space) -> [String] {
-    var folders: [String] = []
-    for repo in space.config.repos where repo.kind == .symlink {
-      folders.append(Paths.expand(repo.repo))
-    }
-    for link in SpaceSync.contextLinks(space.config.contexts, base: space.path) {
-      folders.append(link.target)
-    }
     var seen: Set<String> = []
-    return folders.filter { seen.insert($0).inserted }
+    return SpaceSync.contextLinks(space.config.contexts, base: space.path).map(\.target).filter {
+      seen.insert($0).inserted
+    }
   }
 
   /// Returns the text of `space`'s `AGENTS.md`.
@@ -107,15 +101,8 @@ public enum SpaceAgentsFile {
       return lines + ["None yet.", "", adding, ""]
     }
     for repo in space.config.repos {
-      switch repo.kind {
-      case .worktree:
-        let branch = repo.branch.map { " on `\($0)`" } ?? ""
-        lines.append("- `\(repo.path)/`: worktree of `\(Paths.abbreviate(Paths.expand(repo.repo)))`\(branch)")
-      case .symlink:
-        lines.append(
-          "- `\(repo.path)/`: symlink to the main checkout `\(Paths.abbreviate(Paths.expand(repo.repo)))`: never switch "
-            + "its branch (`minigun space swap \(repo.path)` turns it into a worktree)")
-      }
+      let branch = repo.branch.map { " on `\($0)`" } ?? ""
+      lines.append("- `\(repo.path)/`: worktree of `\(Paths.abbreviate(Paths.expand(repo.repo)))`\(branch)")
     }
     lines.append("")
     lines.append(
@@ -171,7 +158,6 @@ public enum SpaceAgentsFile {
   private static func contextLines(_ space: Space) -> [String] {
     let links = SpaceSync.contextLinks(space.config.contexts, base: space.path)
     let urls = space.config.contexts.filter { $0.url != nil }
-    let symlinked = space.config.repos.contains { $0.kind == .symlink }
     var lines: [String] = []
     if !links.isEmpty || !urls.isEmpty {
       lines += ["## Contexts", ""]
@@ -208,9 +194,8 @@ public enum SpaceAgentsFile {
       lines += kind.items
       lines.append("")
     }
-    if !links.isEmpty || symlinked {
-      lines.append(
-        "`contexts/` and symlinked repos are symlinks: searches must follow them, e.g. `rg --follow`, `find -L`.")
+    if !links.isEmpty {
+      lines.append("`contexts/` holds symlinks: searches must follow them, e.g. `rg --follow`, `find -L`.")
       lines.append("")
     }
     return lines

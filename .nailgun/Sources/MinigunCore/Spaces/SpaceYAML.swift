@@ -131,8 +131,7 @@ public enum SpaceYAML {
     return .list(
       repos.map {
         .object([
-          ("path", $0.path), ("repo", $0.repo), ("kind", $0.kind.rawValue), ("branch", $0.branch),
-          ("ticket", $0.ticket),
+          ("path", $0.path), ("repo", $0.repo), ("branch", $0.branch), ("ticket", $0.ticket),
         ])
       })
   }

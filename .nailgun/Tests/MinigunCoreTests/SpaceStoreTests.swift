@@ -109,8 +109,8 @@ final class TemporaryFolder {
 
   @Test func whichCanLeaveOutAHomeSymlink() throws {
     let temp = try TemporaryFolder()
-    try temp.folder("spaces/20261206-scratch")
-    try temp.link("spaces/20261206-scratch/jm", to: Paths.expand("~"))
+    try temp.folder("spaces/20261206-scratch/contexts")
+    try temp.link("spaces/20261206-scratch/contexts/jm", to: Paths.expand("~"))
     let store = SpaceStore(root: temp.path + "/spaces")
     let repo = Paths.expand("~/src/github.com/org/x")
     #expect(store.which(repo).map(\.space.folder) == ["20261206-scratch"])
@@ -130,20 +130,38 @@ final class TemporaryFolder {
     #expect(store.holding(Paths.expand("~/src/github.com/org/x")) == nil)
   }
 
-  @Test func whichMapsARealPathThroughASymlink() throws {
+  @Test func whichMapsARealPathThroughAContextLink() throws {
+    let temp = try TemporaryFolder()
+    let repo = try temp.folder("src/org/infra")
+    try temp.folder("spaces/20261205-a/contexts")
+    try temp.link("spaces/20261205-a/contexts/infra", to: repo)
+    let matches = SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go")
+    #expect(matches.map(\.path) == [temp.path + "/spaces/20261205-a/contexts/infra/x.go"])
+  }
+
+  @Test func whichIgnoresATopLevelSymlink() throws {
     let temp = try TemporaryFolder()
     let repo = try temp.folder("src/org/infra")
     try temp.folder("spaces/20261205-a")
     try temp.link("spaces/20261205-a/infra", to: repo)
-    let matches = SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go")
-    #expect(matches.map(\.path) == [temp.path + "/spaces/20261205-a/infra/x.go"])
+    #expect(SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go").isEmpty)
+  }
+
+  @Test func loadCheckedFailsOnASymlinkedRepo() throws {
+    let temp = try TemporaryFolder()
+    let path = try temp.folder("spaces/20261205-a")
+    try temp.file("spaces/20261205-a/space.yaml", "repos:\n  - path: infra\n    repo: org/infra\n    kind: symlink\n")
+    #expect(throws: SpaceStore.Failure.self) {
+      try SpaceStore(root: temp.path + "/spaces").loadChecked(path)
+    }
   }
 
   @Test func foldersOfASpaceAreItsFolderRootAndLinkTargets() throws {
     let temp = try TemporaryFolder()
     let repo = try temp.folder("src/org/infra")
     let path = try temp.folder("spaces/20261205-a")
-    try temp.link("spaces/20261205-a/infra", to: repo)
+    try temp.folder("spaces/20261205-a/contexts")
+    try temp.link("spaces/20261205-a/contexts/infra", to: repo)
     try "root: \"~\"\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
     let store = SpaceStore(root: temp.path + "/spaces")
     let space = store.load(path)
@@ -155,8 +173,8 @@ final class TemporaryFolder {
     let temp = try TemporaryFolder()
     let repo = try temp.folder("src/org/infra")
     for space in ["20261205-a", "20261204-b"] {
-      try temp.folder("spaces/" + space)
-      try temp.link("spaces/\(space)/infra", to: repo)
+      try temp.folder("spaces/\(space)/contexts")
+      try temp.link("spaces/\(space)/contexts/infra", to: repo)
     }
     let matches = SpaceStore(root: temp.path + "/spaces").which(repo)
     #expect(Set(matches.map(\.space.folder)) == ["20261205-a", "20261204-b"])
@@ -201,7 +219,7 @@ final class TemporaryFolder {
 
   @Test func startsASpaceWithOneRepoInIt() {
     var config = SpaceConfig()
-    config.repos = [SpaceRepo(path: "api", repo: "org/api", kind: .symlink)]
+    config.repos = [SpaceRepo(path: "api", repo: "org/api")]
     let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
     #expect(space.start == "/spaces/20261205-PLT-1-fix/api")
   }
@@ -209,7 +227,7 @@ final class TemporaryFolder {
   @Test func startsASpaceWithSeveralReposAtItsRoot() {
     var config = SpaceConfig()
     config.repos = [
-      SpaceRepo(path: "api", repo: "org/api", kind: .symlink), SpaceRepo(path: "web", repo: "org/web", kind: .worktree),
+      SpaceRepo(path: "api", repo: "org/api"), SpaceRepo(path: "web", repo: "org/web"),
     ]
     let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
     #expect(space.start == space.path)
