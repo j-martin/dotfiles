@@ -74,7 +74,7 @@ export PAGER='less -SRi'
 export HOSTNAME="$HOST"
 
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep"
-export FZF_DEFAULT_COMMAND="rg --files --hidden --glob='!{.git,node_modules,out}' 2> /dev/null"
+export FZF_DEFAULT_COMMAND='fzf-files'
 
 if [[ -z "$DISPLAY" ]] && [[ -n "$XDG_VTNR" ]] && [[ "$XDG_VTNR" -eq 1 ]]; then
   exec startx

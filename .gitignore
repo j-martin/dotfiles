@@ -15,6 +15,7 @@
 !/bin/AGENTS.md
 !/bin/git-sync
 !/bin/kctl
+!/bin/fzf-files
 !/.nailgun/
 !/.nailgun/**
 /.nailgun/.build/
