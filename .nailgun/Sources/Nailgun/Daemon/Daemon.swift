@@ -931,7 +931,8 @@ final class Daemon {
       case .review: pullRequest.map { space(["review", $0]) }
       case .checkOut: pullRequest.map { space(["pr", "checkout", $0]) }
       case .addContext: entry.webURL.map { space(["context", "add", $0]) }
-      case .from: space(["from", pullRequest ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
+      case .intake:
+        space(["intake", "--", pullRequest ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
       case .scratch: space(["scratch", "--", entry.text])
       }
     }

@@ -10,7 +10,7 @@ import Testing
     let entry = ClipboardEntry(
       text: "ABC-1", date: date,
       jiraIssue: ClipJiraIssue(key: "ABC-1", url: "https://example.atlassian.net/browse/ABC-1"))
-    #expect(ClipSpaceAction.applying(to: entry) == [.createSpace, .addTask, .from, .scratch])
+    #expect(ClipSpaceAction.applying(to: entry) == [.createSpace, .addTask, .intake, .scratch])
   }
 
   @Test func aPullRequestIsAddedReviewedOrCheckedOut() {
@@ -18,13 +18,13 @@ import Testing
       text: "https://github.com/o/r/pull/1", date: date,
       pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
     #expect(
-      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .from, .scratch])
+      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .intake, .scratch])
   }
 
   @Test func aPullRequestURLNotFetchedYetIsAPullRequest() {
     let entry = ClipboardEntry(text: "https://github.com/o/r/pull/1/files", date: date)
     #expect(
-      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .from, .scratch])
+      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .intake, .scratch])
     #expect(entry.pullRequestURL == "https://github.com/o/r/pull/1")
   }
 
@@ -37,16 +37,16 @@ import Testing
 
   @Test func anotherURLIsAContext() {
     let entry = ClipboardEntry(text: "https://example.com/a", date: date)
-    #expect(ClipSpaceAction.applying(to: entry) == [.addContext, .from, .scratch])
+    #expect(ClipSpaceAction.applying(to: entry) == [.addContext, .intake, .scratch])
   }
 
   @Test func anyTextStartsWorkFromIt() {
-    #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "fix the login", date: date)) == [.from, .scratch])
+    #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "fix the login", date: date)) == [.intake, .scratch])
   }
 
   @Test func aSlackLinkIsAContextOrStartsWork() {
     let entry = ClipboardEntry(text: "https://acme.slack.com/archives/C1/p1700000000000100", date: date)
-    #expect(ClipSpaceAction.applying(to: entry) == [.addContext, .from, .scratch])
+    #expect(ClipSpaceAction.applying(to: entry) == [.addContext, .intake, .scratch])
   }
 
   @Test func aRedactedOrImageClipHasNoSpaceAction() {

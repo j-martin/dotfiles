@@ -8,7 +8,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
   case review
   case checkOut
   case addContext
-  case from
+  case intake
   case scratch
 
   /// The row of the action in the picker.
@@ -20,7 +20,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
     case .review: return "Make its review space"
     case .checkOut: return "Check it out in a space or a new one"
     case .addContext: return "Add it to a space's contexts"
-    case .from: return "Start work from it: ticket, space and agent (space from)"
+    case .intake: return "Start work from it: ticket, space and agent (space intake)"
     case .scratch: return "Start an agent on it in a new scratch space"
     }
   }
@@ -39,7 +39,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
       case .addTask: return entry.jiraIssue != nil
       case .addPullRequest, .review, .checkOut: return entry.pullRequestURL != nil
       case .addContext: return entry.webURL != nil && entry.jiraIssue == nil && entry.pullRequestURL == nil
-      case .from, .scratch: return true
+      case .intake, .scratch: return true
       }
     }
   }

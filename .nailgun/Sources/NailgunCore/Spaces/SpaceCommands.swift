@@ -60,7 +60,8 @@ public enum SpaceCommands {
       id: "checkout", title: "Check Out a Pull Request…", kind: .cli(["pr", "checkout"]), needsSpace: false,
       asks: "Pull request URL"),
     SpaceCommand(
-      id: "from", title: "Start Work From…", kind: .cli(["from"]), needsSpace: false, asks: "Slack URL, URL or text"),
+      id: "intake", title: "Start Work From a Request (Intake)…", kind: .cli(["intake"]), needsSpace: false,
+      asks: "Slack URL, URL or text"),
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
       id: "prune", title: "Archive Idle Scratch Spaces…", kind: .cli(["prune", "--archive"]), needsSpace: false),

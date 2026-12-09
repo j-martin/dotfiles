@@ -114,31 +114,40 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space from [--dry-run] [--] [slack url|url|text...]`: opens a tab named `from` in the Herdr space of
-  /// `catchall`, in the spaces folder, running Claude on the brief of the request (`SpaceFromRequest.brief`), and
-  /// focuses it; without a request, Claude asks for it first. `--dry-run` prints the brief instead.
-  static func fromRequest(_ arguments: Arguments, settings: SpacesSettings, program: String) throws -> Int32 {
+  /// Runs `space intake [--details <text>] [--dry-run] [input...]` (`space from` before): opens a tab named `intake`
+  /// in the Herdr space of the `intake` space, in a new folder of it (`SpaceIntake.folder`), running Claude on the
+  /// brief of the request (`SpaceIntake.brief`), and focuses it. Nailgun's UI (`--prompts json`) is asked for the
+  /// details, empty for none, unless given. `--dry-run` prints the brief instead.
+  static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String, prompter: Prompter) throws
+    -> Int32
+  {
     let input = arguments.positionals.joined(separator: " ")
-    let brief = SpaceFromRequest.brief(input: input, command: program)
+    var details = arguments.value("details")
+    if details == nil, prompter is JSONPrompter, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      details = try prompter.text("Details for the intake agent (optional)", initial: "")
+    }
+    let brief = SpaceIntake.brief(input: input, details: details, command: program)
     if arguments.flag("dry-run") {
       print(brief)
       return 0
     }
-    try requireHerdr("space from")
+    try requireHerdr("space intake")
     let store = SpaceStore(root: settings.root)
-    let catchall = try store.ensureCatchall()
+    let space = try store.ensureUndated(
+      SpaceIntake.space, text: "# The intake agents (`space intake`), each in its own folder.\n")
+    let folder = space.path + "/" + SpaceIntake.folder(input: input, date: Date())
+    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
     let herdr = LiveHerdr()
     let reply = try herdr.open(
-      catchall, folder: store.root, argv: SpaceFromRequest.program(brief: brief), tabName: SpaceFromRequest.tabName,
-      window: nil)
+      space, folder: folder, argv: SpaceIntake.program(brief: brief), tabName: SpaceIntake.tabName, window: nil)
     focus(reply, herdr: herdr)
-    printError("Started the agent reading the request in the \(catchall.displayName) space")
+    printError("Started the intake agent in \(Paths.abbreviate(folder))")
     return 0
   }
 
   /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the
-  /// space (the current one by default) running Claude at its root on `SpaceFromRequest.handoffPrompt`, focuses it, and
-  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `from`
+  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, focuses it, and
+  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `intake`
   /// agent's. `--dry-run` prints the space, the folder and the program instead.
   static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
@@ -151,7 +160,7 @@ extension SpaceCLI {
     } else {
       space = try currentSpace(arguments, settings: settings, prompter: prompter)
     }
-    let argv = SpaceFromRequest.handoffProgram()
+    let argv = SpaceIntake.handoffProgram()
     if arguments.flag("dry-run") {
       print(space.path)
       print(space.root)

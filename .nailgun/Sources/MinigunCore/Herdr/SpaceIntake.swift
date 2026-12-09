@@ -1,10 +1,13 @@
 import Foundation
 
-/// What `space from` and `space handoff` run: an agent in the `catchall` space reading a request (a Slack thread, a
-/// URL or text), then making its ticket and its space, and the agent it hands the work to in that space.
-public enum SpaceFromRequest {
+/// What `space intake` (`space from` before) and `space handoff` run: an agent in its own folder of the `intake` space
+/// reading a request (a Slack thread, a URL or text), then making its ticket and its space, and the agent it hands the
+/// work to in that space.
+public enum SpaceIntake {
+  /// The folder name of the undated space holding the intake agents, each in its own folder.
+  public static let space = "intake"
   /// The name of the tab of the agent reading the request.
-  public static let tabName = "from"
+  public static let tabName = "intake"
   /// Where the `jc` skill (a PLT ticket from a Slack thread) is synced.
   public static let ticketSkill = "~/.claude/plugins/synced/*/jc/skills/jc/SKILL.md"
   /// The first prompt of the agent `space handoff` starts.
@@ -21,9 +24,27 @@ public enum SpaceFromRequest {
     return trimmed
   }
 
-  /// Returns the brief of the agent reading the request `input`, quoted verbatim, `command` being how it runs `space` (e.g.
-  /// `nailgun space`). Without `input` (nil or blank), the agent first asks the user to write the request.
-  public static func brief(input: String?, command: String) -> String {
+  /// Returns the folder of the intake agent of `input` in the `intake` space, started at `date`:
+  /// `<YYYYMMDD-HHmmss>-<slug>`, the slug of the text's first words, of a URL's host and last path part, else
+  /// `request`.
+  public static func folder(input: String?, date: Date, timeZone: TimeZone = .current) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = timeZone
+    formatter.dateFormat = "yyyyMMdd-HHmmss"
+    let trimmed = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    var words = trimmed
+    if let origin = origin(of: trimmed), let url = URL(string: origin) {
+      words = (url.host?.split(separator: ".").first.map(String.init) ?? "") + " " + url.lastPathComponent
+    }
+    let slug = Slug.make(words, maxLength: 40)
+    return formatter.string(from: date) + "-" + (slug.isEmpty ? "request" : slug)
+  }
+
+  /// Returns the brief of the agent reading the request `input`, quoted verbatim, with the `details` the user added,
+  /// `command` being how it runs `space` (e.g. `nailgun space`). Without `input` (nil or blank), the agent first asks
+  /// the user to write the request.
+  public static func brief(input: String?, details: String? = nil, command: String) -> String {
     let trimmed = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let urlReading =
       "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
@@ -48,18 +69,24 @@ public enum SpaceFromRequest {
       originOption = origin.map { " --origin \($0)" } ?? ""
       originLink = origin.map { "and the origin link (\($0))" } ?? "and that the work came from text, without origin"
     }
+    let added = details?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let detailsSection =
+      added.isEmpty
+      ? ""
+      : "\n\n## Details\n\nWhat the user added about the request; it weighs most when it differs:\n\n````\n\(added)\n````"
+
     let originNote =
       trimmed.isEmpty ? " Pass `--origin <url>` only when the request is a single URL." : ""
     return """
       # Start work from a request
 
-      You start a new piece of work from the request below, run by `\(command) from` in `~/src/spaces` (the \
-      `catchall` space). Your job ends once the work has its ticket and its space: another agent does the work there. \
+      You start a new piece of work from the request below, run by `\(command) intake` in your own folder of the \
+      `intake` space (`~/src/spaces/intake`), where you may keep notes. Your job ends once the work has its ticket and its space: another agent does the work there. \
       Do not change any code yourself.
 
       ## Input
 
-      \(inputSection)
+      \(inputSection)\(detailsSection)
 
       ## Steps
 
@@ -80,7 +107,7 @@ public enum SpaceFromRequest {
       """
   }
 
-  /// Returns the program of the `from` tab: an interactive zsh starting Claude here on `brief` (`_agent_run`, no agent
+  /// Returns the program of the `intake` tab: an interactive zsh starting Claude here on `brief` (`_agent_run`, no agent
   /// picked nor prompt edited), its folder trusted, then a zsh. The brief is an argument, never parsed as shell.
   public static func program(brief: String) -> [String] {
     return [

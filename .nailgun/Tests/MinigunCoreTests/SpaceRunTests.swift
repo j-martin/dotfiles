@@ -128,55 +128,94 @@ import Testing
   }
 }
 
-@Suite struct SpaceFromRequestTests {
+@Suite struct SpaceIntakeTests {
   let slack = "https://team.slack.com/archives/C1/p1700000000000100"
 
   @Test func originOfASingleURLIsTheURL() {
-    #expect(SpaceFromRequest.origin(of: " \(slack)\n") == slack)
+    #expect(SpaceIntake.origin(of: " \(slack)\n") == slack)
   }
 
   @Test func textHasNoOrigin() {
-    #expect(SpaceFromRequest.origin(of: "fix the login, see \(slack)") == nil)
+    #expect(SpaceIntake.origin(of: "fix the login, see \(slack)") == nil)
   }
 
   @Test func briefQuotesTheInputVerbatim() {
     let input = "The login breaks when `x` is \"empty\"\nsecond line"
-    #expect(SpaceFromRequest.brief(input: input, command: "nailgun space").contains("````\n\(input)\n````"))
+    #expect(SpaceIntake.brief(input: input, command: "nailgun space").contains("````\n\(input)\n````"))
   }
 
   @Test func briefWaitsForTheUserOnTheReposAndTheTicket() {
-    let brief = SpaceFromRequest.brief(input: slack, command: "nailgun space")
+    let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
     #expect(brief.contains("then STOP and wait for the user to confirm or change them"))
     #expect(brief.contains("wait for the user's OK before creating it"))
-    #expect(brief.contains(SpaceFromRequest.ticketSkill))
+    #expect(brief.contains(SpaceIntake.ticketSkill))
   }
 
   @Test func briefCreatesTheSpaceWithItsOriginThenHandsOff() {
-    let brief = SpaceFromRequest.brief(input: slack, command: "nailgun space")
+    let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
     #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>... --origin \(slack) --no-show`"))
     #expect(brief.contains("`## Handoff` section"))
     #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
   }
 
+  @Test func briefQuotesTheDetailsTheUserAdded() {
+    let brief = SpaceIntake.brief(input: slack, details: "only the login page", command: "nailgun space")
+    #expect(brief.contains("## Details"))
+    #expect(brief.contains("````\nonly the login page\n````"))
+  }
+
+  @Test func briefWithBlankDetailsHasNoDetailsSection() {
+    #expect(!SpaceIntake.brief(input: slack, details: " \n", command: "nailgun space").contains("## Details"))
+  }
+
+  @Test func briefRunsInTheIntakeSpace() {
+    #expect(SpaceIntake.brief(input: slack, command: "nailgun space").contains("`nailgun space intake`"))
+  }
+
+  @Test func folderOfTextIsTheTimeThenItsFirstWords() {
+    let date = Date(timeIntervalSince1970: 0)
+    #expect(
+      SpaceIntake.folder(input: "Fix the login redirect", date: date, timeZone: TimeZone(identifier: "UTC")!)
+        == "19700101-000000-fix-the-login-redirect")
+  }
+
+  @Test func folderOfAURLIsItsHostAndLastPathPart() {
+    let folder = SpaceIntake.folder(
+      input: slack, date: Date(timeIntervalSince1970: 0), timeZone: TimeZone(identifier: "UTC")!)
+    #expect(folder == "19700101-000000-team-p1700000000000100")
+  }
+
+  @Test func folderWithoutInputIsARequest() {
+    let folder = SpaceIntake.folder(
+      input: nil, date: Date(timeIntervalSince1970: 0), timeZone: TimeZone(identifier: "UTC")!)
+    #expect(folder == "19700101-000000-request")
+  }
+
+  @Test func fromAndItsAliasRunIntake() {
+    #expect(SpaceCLI.commandHelp.expand(["from", "x"]) == ["intake", "x"])
+    #expect(SpaceCLI.commandHelp.expand(["f"]) == ["intake"])
+    #expect(SpaceCLI.commandHelp.expand(["i"]) == ["intake"])
+  }
+
   @Test func briefOfTextCreatesTheSpaceWithoutOrigin() {
-    #expect(!SpaceFromRequest.brief(input: "fix the login", command: "minigun space").contains("--origin"))
+    #expect(!SpaceIntake.brief(input: "fix the login", command: "minigun space").contains("--origin"))
   }
 
   @Test func briefWithoutInputAsksTheUserForTheRequestFirst() {
-    let brief = SpaceFromRequest.brief(input: nil, command: "nailgun space")
+    let brief = SpaceIntake.brief(input: nil, command: "nailgun space")
     #expect(brief.contains("ask the user to write the request"))
     #expect(!brief.contains("````"))
   }
 
   @Test func briefWithoutInputAddsTheOriginOnlyForASingleURL() {
-    let brief = SpaceFromRequest.brief(input: " \n", command: "nailgun space")
+    let brief = SpaceIntake.brief(input: " \n", command: "nailgun space")
     #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>...[ --origin <url>] --no-show`"))
     #expect(brief.contains("`--origin <url>` only when the request is a single URL"))
   }
 
   @Test func programStartsClaudeHereOnTheBriefThenStaysInZsh() {
     #expect(
-      SpaceFromRequest.program(brief: "it's a brief")
+      SpaceIntake.program(brief: "it's a brief")
         == [
           "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
           #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh",
@@ -186,7 +225,7 @@ import Testing
 
   @Test func handoffProgramStartsClaudeAtTheSpaceRootOnTheHandoff() {
     #expect(
-      SpaceFromRequest.handoffProgram()
+      SpaceIntake.handoffProgram()
         == [
           "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
           #"__space_agent_start claude here "$1"; exec zsh -i"#, "zsh",
