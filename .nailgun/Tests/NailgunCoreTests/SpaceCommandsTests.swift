@@ -17,7 +17,7 @@ struct SpaceCommandsTests {
       SpaceCommands.offered(inSpace: false).map(\.id) == [
         "create", "create-from-checkout", "open", "resume-all", "review", "checkout", "intake", "restore", "prune",
         "rename-all",
-        "sync-all",
+        "sync-all", "status",
         "arrange", "rm-done", "rm-pick",
       ])
   }

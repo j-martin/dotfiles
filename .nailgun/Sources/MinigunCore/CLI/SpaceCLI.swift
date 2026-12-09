@@ -16,7 +16,7 @@ public enum SpaceCLI {
       "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
       "se": "sessions",
-      "sn": "snooze", "sy": "sync",
+      "sn": "snooze", "st": "status", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
@@ -120,6 +120,12 @@ public enum SpaceCLI {
                                                  or ephemeral and stale, the ephemeral ones first; migrates type:
                                                  review to type: ephemeral, subtype: review (scratch spaces get
                                                  subtype: scratch)
+        status [--no-sync] [--json] [--remove]   Sync every space (as sync --all, unless --no-sync), then print a
+                                                 table of their tasks done, PRs merged, closed and open, status, and
+                                                 what to do next: remove the closable ones, move the tickets of
+                                                 merged PRs to Done, merge the PRs of done tasks (alias msst);
+                                                 --remove then offers removing spaces as rm --pick does, these rows
+                                                 as the picker's items
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
                                                  archives older than spaces.archiveDays, and print the scratch
@@ -322,6 +328,8 @@ public enum SpaceCLI {
         return which(parsed, settings: settings)
       case "sync" where parsed.flag("all"):
         return syncAll(settings: settings, prompter: prompter)
+      case "status":
+        return try status(parsed, settings: settings, prompter: prompter)
       case "prune":
         return try prune(parsed, settings: settings, prompter: prompter)
       case "sync":
@@ -973,17 +981,19 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed.
-  private static func removePicked(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
-    -> Int32
-  {
+  /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed,
+  /// each shown with `label` (its folder and mark by default).
+  private static func removePicked(
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, label: ((Space) -> String)? = nil
+  ) throws -> Int32 {
     let offered = SpaceRemoval.offered(SpaceStore(root: settings.root).list(), settings: settings)
     guard !offered.spaces.isEmpty else {
       throw SpaceStore.Failure(description: "No space to remove")
     }
     let picked = try prompter.pick(
       "Spaces to remove (the done, empty and stale ephemeral ones picked)",
-      items: offered.spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }, multiple: true,
+      items: offered.spaces.map { label?($0) ?? SpaceStatus.label(of: $0, status: .of($0, settings: settings)) },
+      multiple: true,
       preselected: offered.preselected
     ).map { offered.spaces[$0] }
     guard !picked.isEmpty else {
@@ -1035,6 +1045,42 @@ public enum SpaceCLI {
   /// not stop the others.
   private static func syncAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
     let store = SpaceStore(root: settings.root)
+    let failed = syncEverySpace(store: store, settings: settings, prompter: prompter)
+    for space in SpaceStatus.closable(store.list(), settings: settings) {
+      print(space.path)
+    }
+    return failed == 0 ? 0 : 1
+  }
+
+  /// Runs `space status [--no-sync] [--json] [--remove]`, see the usage.
+  private static func status(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    var failed = 0
+    if !arguments.flag("no-sync") {
+      printError("Syncing every space…")
+      failed = syncEverySpace(store: store, settings: settings, prompter: prompter)
+    }
+    let rows = store.list().map { space in
+      let status = SpaceStatus.of(space, settings: settings)
+      return SpaceStatusReport.row(space, status: status, closable: SpaceStatus.isClosable(space, status: status))
+    }
+    if arguments.flag("json") {
+      printJSON(rows)
+    } else if !(prompter is JSONPrompter) {
+      for line in SpaceStatusReport.table(rows) {
+        print(line)
+      }
+    }
+    if arguments.flag("remove") {
+      let labels = Dictionary(rows.map { ($0.path, SpaceStatusReport.label($0)) }) { first, _ in first }
+      return try removePicked(arguments, settings: settings, prompter: prompter) { labels[$0.path] ?? $0.folder }
+    }
+    return failed == 0 ? 0 : 1
+  }
+
+  /// Syncs every space of `store` unattended, records their agent sessions and renames their Herdr spaces; returns
+  /// how many failed, each reported.
+  private static func syncEverySpace(store: SpaceStore, settings: SpacesSettings, prompter: Prompter) -> Int {
     let sync = Concurrent.Shared(networkSync(settings: settings, prompter: prompter, interactive: false))
     let failed = Concurrent.Locked(0)
     _ = try? Concurrent.map(store.list(), workers: syncWorkers) { space in
@@ -1047,10 +1093,7 @@ public enum SpaceCLI {
     }
     recordSessions(store.list(), store: store)
     followHerdrNames(of: store.list())
-    for space in SpaceStatus.closable(store.list(), settings: settings) {
-      print(space.path)
-    }
-    return failed.withLock { $0 } == 0 ? 0 : 1
+    return failed.withLock { $0 }
   }
 
   /// Records the agent sessions of `spaces`, see `SpaceSessions.record`, a failure only reported; returns the spaces as
