@@ -98,6 +98,11 @@ public struct SpaceActions {
     return try add(to: store.load(path), repos: repos, type: type)
   }
 
+  /// Returns the URL of `ticket` in its tracker (see `SpaceTransitions.link`), `ticket` itself without trackers.
+  public func link(_ ticket: String) -> String {
+    return tracking?.link(ticket) ?? ticket
+  }
+
   /// Returns the title of a space typed as a bare ticket, fetched from its tracker and editable; nil when more was
   /// typed, without trackers, or when the tracker cannot tell.
   private func ticketTitle(typed: String, ticket: String?) throws -> String? {
@@ -108,13 +113,13 @@ public struct SpaceActions {
       return nil
     }
     do {
-      report("Fetching \(ticket)…")
+      report("Fetching \(tracking.link(ticket))…")
       let task = try tracking.trackers.tracker(nil).task(ticket)
       return try prompter.text("Title of \(ticket)", initial: task.title)
     } catch let cancelled as PromptCancelled {
       throw cancelled
     } catch {
-      report("Could not fetch \(ticket): \(error)")
+      report("Could not fetch \(tracking.link(ticket)): \(error)")
       return nil
     }
   }
@@ -361,7 +366,7 @@ public struct SpaceActions {
       tracker = try tracking.trackers.tracker(nil)
       task = try tracker.task(ticket)
     } catch {
-      report("Could not fetch \(ticket): \(error)")
+      report("Could not fetch \(tracking.link(ticket)): \(error)")
       return ticket
     }
     guard task.isEpic else {
@@ -390,7 +395,7 @@ public struct SpaceActions {
         tracker = try tracking.trackers.tracker(name)
         task = try tracker.task(ticket)
       } catch {
-        report("Could not fetch \(ticket): \(error)")
+        report("Could not fetch \(tracking.link(ticket)): \(error)")
         continue
       }
       guard task.isEpic else {
@@ -398,7 +403,7 @@ public struct SpaceActions {
       }
       let children = try tracker.children(of: ticket).filter { $0.stage != .done }
       guard !children.isEmpty else {
-        report("\(ticket) is an epic without open issues: branching on it")
+        report("\(tracker.url(of: ticket)) is an epic without open issues: branching on it")
         continue
       }
       let index = try prompter.pickOne(
@@ -461,12 +466,12 @@ public struct SpaceActions {
     }
     for ticket in tickets {
       let name = space.config.tasks.first { $0.key == ticket }?.tracker
-      report("Starting \(ticket)…")
+      report("Starting \(tracking.link(ticket, tracker: name))…")
       do {
         try tracking.move(ticket, tracker: name, from: .toDo, to: .inProgress, preferred: "In Progress")
         try tracking.claim(ticket, tracker: name)
       } catch {
-        report("Could not start \(ticket): \(error)")
+        report("Could not start \(tracking.link(ticket, tracker: name)): \(error)")
       }
     }
   }

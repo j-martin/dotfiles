@@ -828,7 +828,7 @@ public enum SpaceCLI {
       keys = try keys.map { try actions.pickEpicOrChild($0) }
     }
     try actions.record(tasks: keys, in: space)
-    printError("Added \(keys.joined(separator: ", ")) to \(space.folder)")
+    printError("Added \(keys.map(actions.link).joined(separator: ", ")) to \(space.folder)")
     print(space.path)
     return 0
   }

@@ -339,14 +339,14 @@ public struct SpaceReview {
     guard !tickets.isEmpty else {
       return
     }
-    actions.report("Looking for the other PRs of \(tickets.joined(separator: ", "))…")
+    actions.report("Looking for the other PRs of \(tickets.map(actions.link).joined(separator: ", "))…")
     let search = Concurrent.Shared(self)
     let found =
       (try? Concurrent.map(tickets) { ticket -> [String] in
         do {
           return try search.value.pullRequests.pullRequests(mentioning: ticket, owner: owner)
         } catch {
-          search.value.actions.report("Could not search the PRs of \(ticket): \(error)")
+          search.value.actions.report("Could not search the PRs of \(search.value.actions.link(ticket)): \(error)")
           return []
         }
       }) ?? []

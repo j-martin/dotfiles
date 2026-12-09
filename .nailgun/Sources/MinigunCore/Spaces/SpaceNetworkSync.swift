@@ -306,6 +306,11 @@ public struct SpaceNetworkSync {
     }.flatMap { $0 }
   }
 
+  /// Returns the URL of `task` in its tracker, its key when the tracker cannot be made.
+  func link(_ task: SpaceTask) -> String {
+    return task.url ?? (try? trackers.tracker(task.tracker).url(of: task.key)) ?? task.key
+  }
+
   /// Returns the links of the space's tickets; a ticket its tracker cannot read is reported and skipped.
   func ticketLinks(of space: Space) -> [FoundLink] {
     return each(space.config.tasks) { sync, task in
@@ -313,7 +318,7 @@ public struct SpaceNetworkSync {
         let urls = try sync.trackers.tracker(task.tracker).links(of: task.key)
         return urls.map { FoundLink(url: $0, note: "from \(task.key)") }
       } catch {
-        sync.report("Could not read the links of \(task.key): \(error)")
+        sync.report("Could not read the links of \(sync.link(task)): \(error)")
         return []
       }
     }.flatMap { $0 }
@@ -373,7 +378,7 @@ public struct SpaceNetworkSync {
           tracker: tracker.name, key: task.key, title: fetched.title, status: fetched.status, url: fetched.url,
           done: fetched.stage == .done ? true : nil)
       } catch {
-        sync.report("Could not refresh \(task.key): \(error)")
+        sync.report("Could not refresh \(sync.link(task)): \(error)")
         return task
       }
     }

@@ -14,18 +14,24 @@ public struct SpaceTransitions {
     self.report = report
   }
 
+  /// Returns the URL of the task `key` in its tracker, what reports and questions name it by so it can be clicked;
+  /// `key` itself when the tracker cannot be made.
+  public func link(_ key: String, tracker name: String? = nil) -> String {
+    return (try? trackers.tracker(name).url(of: key)) ?? key
+  }
+
   /// Picks one of the transitions the task offers now, those matching `filter` (fuzzy, case ignored) when given, the only
   /// match picking itself, then applies it. Returns it, nil when none is offered.
   @discardableResult
   public func transition(_ key: String, tracker name: String?, filter: String?) throws -> TrackerTransition? {
     let tracker = try trackers.tracker(name)
-    report("Fetching the transitions of \(key)…")
+    report("Fetching the transitions of \(tracker.url(of: key))…")
     var offered = try tracker.transitions(key)
     if let filter, !filter.isEmpty {
       offered = offered.filter { FuzzyMatcher.matches($0.label, query: filter) }
     }
     guard !offered.isEmpty else {
-      report("\(key) offers no transition" + (filter.map { " matching \($0)" } ?? ""))
+      report("\(tracker.url(of: key)) offers no transition" + (filter.map { " matching \($0)" } ?? ""))
       return nil
     }
     let picked = try offered.count == 1 ? 0 : prompter.pickOne("Transition \(key)", items: offered.map(\.label))
@@ -49,7 +55,7 @@ public struct SpaceTransitions {
     let offered = try tracker.transitions(key).filter { $0.stage == stage }
     guard let transition = offered.first(where: { $0.to.lowercased() == preferred.lowercased() }) ?? offered.first
     else {
-      report("\(key) offers no transition to \(preferred)")
+      report("\(tracker.url(of: key)) offers no transition to \(preferred)")
       return false
     }
     try apply(transition, to: key, tracker: tracker)
@@ -68,13 +74,13 @@ public struct SpaceTransitions {
       return
     }
     try tracker.assignToMe(key)
-    report("Assigned \(key) to you")
+    report("Assigned \(tracker.url(of: key)) to you")
   }
 
   /// Applies `transition`, asking for its required fields, then once more for the fields the tracker still asks for.
   func apply(_ transition: TrackerTransition, to key: String, tracker: Tracker) throws {
     var values = try ask(transition.requiredFields, of: key)
-    report("Moving \(key) to \(transition.to)…")
+    report("Moving \(tracker.url(of: key)) to \(transition.to)…")
     do {
       try tracker.transition(key, transition, values: values)
     } catch let missing as TrackerMissingFields {
@@ -83,7 +89,7 @@ public struct SpaceTransitions {
       }
       try tracker.transition(key, transition, values: values)
     }
-    report("Moved \(key) to \(transition.to)")
+    report("Moved \(tracker.url(of: key)) to \(transition.to)")
   }
 
   /// Asks a value for each field: a pick among its options, several for a list, else a text.

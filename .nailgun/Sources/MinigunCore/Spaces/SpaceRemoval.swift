@@ -346,23 +346,24 @@ public struct SpaceRemoval {
       }
       let holders = others.filter { $0.tickets.contains(ticket) }.map(\.folder)
       let also = holders.isEmpty ? "" : " (also in \(holders.joined(separator: ", ")))"
+      let name = space.config.tasks.first { $0.key == ticket }?.tracker
+      let link = tracking.link(ticket, tracker: name)
       let choice = try actions.prompter.pickOne(
-        "Move \(ticket) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
+        "Move \(link) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
       if choice == 2 {
         questions.leaveAll = true
       }
       guard choice == 0 else {
         continue
       }
-      let name = space.config.tasks.first { $0.key == ticket }?.tracker
       do {
         if try !tracking.move(ticket, tracker: name, from: nil, to: .done, preferred: "Done") {
-          actions.report("\(ticket) is already done")
+          actions.report("\(link) is already done")
         }
       } catch let cancelled as PromptCancelled {
         throw cancelled
       } catch {
-        actions.report("Could not move \(ticket) to Done: \(error)")
+        actions.report("Could not move \(link) to Done: \(error)")
       }
     }
   }

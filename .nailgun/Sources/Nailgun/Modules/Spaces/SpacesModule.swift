@@ -378,7 +378,8 @@ final class SpacesModule: Module {
   private func answer(_ request: PromptRequest, completion: @escaping (PromptAnswer) -> Void) {
     let lines = request.title.split(separator: "\n", maxSplits: 1).map(String.init)
     let placeholder = lines.first ?? request.title
-    let message = lines.count > 1 ? lines[1] : nil
+    let message =
+      lines.count > 1 ? lines[1] : ContextLinks.urls(in: placeholder).isEmpty ? nil : placeholder
     switch request.kind {
     case .pick:
       let items = request.items ?? []

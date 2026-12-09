@@ -105,7 +105,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let removed = SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
       .remove([first, second], force: false)
     #expect(removed.archived.count == 2)
-    #expect(prompter.asked == ["Move PLT-1 to Done?"])
+    #expect(prompter.asked == ["Move https://x.atlassian.net/browse/PLT-1 to Done?"])
   }
 
   @Test func aTicketTheSyncSawDoneIsNotOffered() throws {

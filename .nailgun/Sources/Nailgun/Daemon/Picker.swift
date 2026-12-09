@@ -268,6 +268,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     messageLabel.font = .systemFont(ofSize: 12)
     messageLabel.textColor = .secondaryLabelColor
     messageLabel.maximumNumberOfLines = 6
+    messageLabel.isSelectable = true
+    messageLabel.allowsEditingTextAttributes = true
 
     let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("row"))
     table.addTableColumn(column)
@@ -343,7 +345,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     closing = false
     field.stringValue = request.query
     field.placeholderString = request.placeholder
-    messageLabel.stringValue = request.message ?? ""
+    messageLabel.attributedStringValue = Self.linked(request.message ?? "", font: messageLabel.font)
     messageLabel.isHidden = request.message == nil
     queryBeforeTabSearch = nil
     chooseOnceSearched = nil
@@ -637,6 +639,24 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       }
       request.onChoose(row, query)
     }
+  }
+
+  /// Returns `text` in the message's color, its URLs made links that open on a click, e.g. a ticket to look at before
+  /// answering.
+  private static func linked(_ text: String, font: NSFont?) -> NSAttributedString {
+    let attributed = NSMutableAttributedString(
+      string: text, attributes: [.font: font ?? .systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor])
+    for url in ContextLinks.urls(in: text) {
+      guard let link = URL(string: url) else {
+        continue
+      }
+      var start = text.startIndex
+      while let range = text.range(of: url, range: start..<text.endIndex) {
+        attributed.addAttribute(.link, value: link, range: NSRange(range, in: text))
+        start = range.upperBound
+      }
+    }
+    return attributed
   }
 
   /// The id of the row `onHighlight` was last called with.

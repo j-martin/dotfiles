@@ -115,7 +115,7 @@ final class ClipboardEnricher {
           self.monitor.annotate(text: text) { $0.jiraIssue = found }
         }
       } catch {
-        Output.log("Could not look up the Jira issue \(issue.key): \(error)", level: "info", logger: "clipboard")
+        Output.log("Could not look up the Jira issue \(issue.url): \(error)", level: "info", logger: "clipboard")
       }
     }
   }
