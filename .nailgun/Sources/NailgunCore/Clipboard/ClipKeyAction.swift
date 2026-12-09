@@ -5,6 +5,7 @@ import Foundation
 public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case pickCopies
   case space
+  case intake
   case pasteAs
   case open
   case copyPaths
@@ -16,6 +17,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     switch self {
     case .pickCopies: return "\r"
     case .space, .save: return "s"
+    case .intake: return "i"
     case .pasteAs: return "m"
     case .open: return "o"
     case .copyPaths: return "c"
@@ -38,6 +40,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     switch self {
     case .pickCopies: return copies > 1
     case .space: return !ClipSpaceAction.applying(to: entry).isEmpty
+    case .intake: return ClipSpaceAction.applying(to: entry).contains(.intake)
     case .pasteAs: return !ClipPasteAction.applying(to: entry).isEmpty
     case .open: return !entry.paths.isEmpty || entry.webURL != nil
     case .copyPaths: return !entry.paths.isEmpty
@@ -52,6 +55,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     switch self {
     case .pickCopies: description = "picks one of its \(copies) copies"
     case .space: description = "space…"
+    case .intake: description = "starts work from it (intake)"
     case .pasteAs: description = "pastes as…"
     case .open:
       description = entry.image != nil ? "opens in Preview" : entry.files != nil ? "opens" : "opens in the browser"
@@ -74,7 +78,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
 
   /// Returns the actions whose key works from any app while the alert of the copy `entry` shows.
   public static func alertActions(for entry: ClipboardEntry) -> [ClipKeyAction] {
-    return [.space].filter { $0.applies(to: entry) }
+    return [.space, .intake].filter { $0.applies(to: entry) }
   }
 
   /// The apps whose ⌘ keys the alert's actions take while it shows: Slack and the Chromium browsers, where ⌘S saves

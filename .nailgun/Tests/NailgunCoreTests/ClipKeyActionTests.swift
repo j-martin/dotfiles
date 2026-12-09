@@ -18,11 +18,12 @@ import Testing
   }
 
   @Test func shortcutsShowTheirModifiers() {
-    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘M", "⌘O", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
+    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘O", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
   }
 
   @Test func aPullRequestWithSeveralCopiesPicksOneOfThem() {
-    #expect(ClipKeyAction.applying(to: pullRequest(), copies: 3) == [.pickCopies, .space, .pasteAs, .open, .save])
+    #expect(
+      ClipKeyAction.applying(to: pullRequest(), copies: 3) == [.pickCopies, .space, .intake, .pasteAs, .open, .save])
   }
 
   @Test func aSingleCopyHasNoCopiesToPick() {
@@ -32,13 +33,14 @@ import Testing
   @Test func hintsFollowTheTable() {
     #expect(
       ClipKeyAction.hints(for: pullRequest(), copies: 2) == [
-        "⌘⏎ picks one of its 2 copies", "⌘S space…", "⌘M pastes as…", "⌘O opens in the browser",
+        "⌘⏎ picks one of its 2 copies", "⌘S space…", "⌘I starts work from it (intake)", "⌘M pastes as…",
+        "⌘O opens in the browser",
         "⇧⌘S saves as a snippet",
       ])
   }
 
-  @Test func theAlertOfATextCopyOffersTheSpaceAction() {
-    #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space])
+  @Test func theAlertOfATextCopyOffersTheSpaceAndIntakeActions() {
+    #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space, .intake])
   }
 
   @Test func theAlertKeysWorkInSlackAndChromiumBrowsersOnly() {
@@ -55,7 +57,9 @@ import Testing
   }
 
   @Test func theAlertMessageShowsTheHintsOnTheirOwnLine() {
-    #expect(ClipKeyAction.alertMessage(for: ClipboardEntry(text: "hello", date: date)) == "Copied: hello\n⌘S space…")
+    #expect(
+      ClipKeyAction.alertMessage(for: ClipboardEntry(text: "hello", date: date))
+        == "Copied: hello\n⌘S space… · ⌘I starts work from it (intake)")
   }
 
   @Test func theAlertMessageOfASecretHasNoHint() {

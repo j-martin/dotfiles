@@ -872,6 +872,7 @@ final class Daemon {
     case .pickCopies:
       DispatchQueue.main.async { [weak self] in self?.pickCopies(copies, formatter: Self.clipDateFormatter()) }
     case .space: Self.pickSpaceAction(entry)
+    case .intake: Self.startIntake(entry)
     case .pasteAs: Self.pickPasteAction(entry)
     case .open:
       if let page = entry.webURL.flatMap(URL.init(string:)) {
@@ -912,6 +913,13 @@ final class Daemon {
     }
   }
 
+  /// Starts work from the clip (`space intake`): its pull request, else its text, a link included.
+  private static func startIntake(_ entry: ClipboardEntry) {
+    Daemon.postAction(
+      "spaces.run",
+      arguments: ["intake", "--", entry.pullRequestURL ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
+  }
+
   /// Asks what to do with the clip in the spaces, see `ClipSpaceAction`, then does it through `spaces.run`.
   private static func pickSpaceAction(_ entry: ClipboardEntry) {
     let space = { (arguments: [String]) in Daemon.postAction("spaces.run", arguments: arguments) }
@@ -931,8 +939,7 @@ final class Daemon {
       case .review: pullRequest.map { space(["review", $0]) }
       case .checkOut: pullRequest.map { space(["pr", "checkout", $0]) }
       case .addContext: entry.webURL.map { space(["context", "add", $0]) }
-      case .intake:
-        space(["intake", "--", pullRequest ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
+      case .intake: startIntake(entry)
       case .promptAgent: Daemon.postAction("herdr.promptWith", arguments: [entry.text])
       case .scratch: space(["scratch", "--", entry.text])
       }
