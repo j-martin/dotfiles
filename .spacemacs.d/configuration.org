@@ -1134,8 +1134,8 @@ It does when it has several repos, or when DIRECTORY is not in one of them (the 
     (funcall helm-do-ag basedir repos default-input))
 
   (defun jm/space-rg (repos root)
-    "Search the REPOS of the space ROOT with `spacemacs/helm-files-do-rg', symlinked repos followed.
-`rg' follows the symlinks given as its targets, so REPOS are its targets instead of ROOT."
+    "Search the REPOS of the space ROOT with `spacemacs/helm-files-do-rg'.
+REPOS are given as `rg' targets instead of ROOT, so the rest of the space folder is left out."
     (cl-letf (((symbol-function 'helm-do-ag)
                (apply-partially #'jm/space--helm-do-ag (symbol-function 'helm-do-ag) repos)))
       (spacemacs/helm-files-do-rg root)))

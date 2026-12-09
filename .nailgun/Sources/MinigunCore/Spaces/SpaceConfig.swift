@@ -82,29 +82,50 @@ public struct SpaceContext: Equatable, Sendable, Codable {
   }
 }
 
-/// How a repo is in a space.
-public enum SpaceRepoKind: String, Equatable, Sendable, Codable {
-  case worktree
-  case symlink
-}
-
-/// A repo of a space, as sync lists it.
+/// A repo of a space, a worktree of its main checkout, as sync lists it.
 public struct SpaceRepo: Equatable, Sendable, Codable {
   /// The folder in the space, e.g. `infra-feat-plt-1234-fix-login`.
   public var path: String
   /// The main checkout, e.g. `~/src/github.com/org/infra`.
   public var repo: String
-  public var kind: SpaceRepoKind
   public var branch: String?
   public var ticket: String?
 
   /// Returns a repo.
-  public init(path: String, repo: String, kind: SpaceRepoKind, branch: String? = nil, ticket: String? = nil) {
+  public init(path: String, repo: String, branch: String? = nil, ticket: String? = nil) {
     self.path = path
     self.repo = repo
-    self.kind = kind
     self.branch = branch
     self.ticket = ticket
+  }
+
+  enum CodingKeys: String, CodingKey {
+    case path, repo, kind, branch, ticket
+  }
+
+  /// Decodes a repo, failing on a `kind` other than `worktree` (e.g. the `symlink` of spaces made before they only
+  /// held worktrees).
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    let path = try container.decode(String.self, forKey: .path)
+    if let kind = try container.decodeIfPresent(String.self, forKey: .kind), kind != "worktree" {
+      throw SpaceStore.Failure(
+        description: "repo \(path) has `kind: \(kind)`: spaces only hold worktrees, symlinked repos are no longer "
+          + "supported: remove the link and its entry, then add a worktree with `space add`")
+    }
+    self.init(
+      path: path, repo: try container.decode(String.self, forKey: .repo),
+      branch: try container.decodeIfPresent(String.self, forKey: .branch),
+      ticket: try container.decodeIfPresent(String.self, forKey: .ticket))
+  }
+
+  /// Encodes the repo without its `kind`.
+  public func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(path, forKey: .path)
+    try container.encode(repo, forKey: .repo)
+    try container.encodeIfPresent(branch, forKey: .branch)
+    try container.encodeIfPresent(ticket, forKey: .ticket)
   }
 }
 

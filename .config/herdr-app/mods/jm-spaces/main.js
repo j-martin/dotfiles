@@ -17,7 +17,6 @@ import {
   openOverlay,
   exec,
   hc,
-  home as homeFolder,
   theme,
   shared,
   setShared,
@@ -194,13 +193,7 @@ export default class Spaces extends View {
                 ticket: match.space.ticket ?? null,
                 repos: repos.length,
                 path: match.space.path,
-                list: spaceRepos(
-                  match.space.path,
-                  repos,
-                  homeFolder(),
-                  match.space.config.prs ?? [],
-                  match.space.config.tasks ?? [],
-                ),
+                list: spaceRepos(match.space.path, repos, match.space.config.prs ?? [], match.space.config.tasks ?? []),
               }
             : null;
         }
@@ -570,7 +563,7 @@ export default class Spaces extends View {
   panesOf(w, home, repo) {
     const tabs = new Set(w.tabs.map((tab) => tab.id));
     const mine = panes().filter((p) => tabs.has(p.tab) && p.terminal);
-    return panesIn(repo, home.list, home.path, mine);
+    return panesIn(repo, mine);
   }
 
   // Goes to a repo of a space: its first pane, else a new tab of the space in it (named repo/branch/#PR).

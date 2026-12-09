@@ -74,7 +74,7 @@ public struct Space: Equatable, Sendable {
   public var start: String {
     guard kind == .review, let url = config.prs.first?.url, let reference = SpaceReview.reference(url),
       let repo = config.repos.first(where: {
-        $0.kind == .worktree && ($0.repo as NSString).lastPathComponent.lowercased() == reference.repo.lowercased()
+        ($0.repo as NSString).lastPathComponent.lowercased() == reference.repo.lowercased()
       })
     else {
       if kind != .undated, config.repos.count == 1, let only = config.repos.first {

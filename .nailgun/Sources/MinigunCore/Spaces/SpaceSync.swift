@@ -22,8 +22,8 @@ public struct SpaceSync {
     self.report = report
   }
 
-  /// Returns the repos found in `space`'s folder: worktrees and symlinked repos, those already listed keeping their
-  /// place, new ones appended by folder name.
+  /// Returns the worktrees found in `space`'s folder, those already listed keeping their place, new ones appended by
+  /// folder name.
   public func repos(of space: Space) -> [SpaceRepo] {
     let manager = FileManager.default
     let names = ((try? manager.contentsOfDirectory(atPath: space.path)) ?? []).filter {
@@ -32,31 +32,22 @@ public struct SpaceSync {
     var found: [String: SpaceRepo] = [:]
     for name in names {
       let path = space.path + "/" + name
-      let repo: SpaceRepo
-      if let destination = try? manager.destinationOfSymbolicLink(atPath: path) {
-        let target = Paths.resolve(destination, base: space.path)
-        guard manager.fileExists(atPath: target + "/.git") else {
-          continue
-        }
-        repo = entry(folder: name, checkout: target, kind: .symlink, branch: SpaceGit.branch(at: target), in: space)
-      } else if let main = SpaceGit.mainCheckout(ofWorktree: path) {
-        repo = entry(folder: name, checkout: main, kind: .worktree, branch: SpaceGit.branch(at: path), in: space)
-      } else {
+      guard (try? manager.destinationOfSymbolicLink(atPath: path)) == nil,
+        let main = SpaceGit.mainCheckout(ofWorktree: path)
+      else {
         continue
       }
-      found[name] = repo
+      found[name] = entry(folder: name, checkout: main, branch: SpaceGit.branch(at: path), in: space)
     }
     var result = space.config.repos.compactMap { found.removeValue(forKey: $0.path) }
     result += found.values.sorted { $0.path < $1.path }
     return result
   }
 
-  private func entry(folder: String, checkout: String, kind: SpaceRepoKind, branch: String?, in space: Space)
-    -> SpaceRepo
-  {
+  private func entry(folder: String, checkout: String, branch: String?, in space: Space) -> SpaceRepo {
     let name = checkout.split(separator: "/").suffix(2).joined(separator: "/")
     let ticket = branch.flatMap { settings.branchTemplate(space: space.config, repo: name).ticket(in: $0) }
-    return SpaceRepo(path: folder, repo: Paths.abbreviate(checkout), kind: kind, branch: branch, ticket: ticket)
+    return SpaceRepo(path: folder, repo: Paths.abbreviate(checkout), branch: branch, ticket: ticket)
   }
 
   /// Returns the `contexts/` link name of each folder context, by its expanded path: its basename, with its parent's
@@ -118,7 +109,7 @@ public struct SpaceSync {
   @discardableResult
   public func syncLocal(_ space: Space, store: SpaceStore) throws -> Space {
     let synced = try SpaceLock.with(space: space.path) {
-      var current = store.load(space.path)
+      var current = try store.loadChecked(space.path)
       try syncContexts(of: current)
       let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
       var edited = text

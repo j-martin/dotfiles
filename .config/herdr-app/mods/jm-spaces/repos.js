@@ -2,16 +2,15 @@
 // The repos of a space of ~/src/spaces, for the space tree; no Herdr imports, so node can test it.
 
 /**
- * @typedef {{ path: string, repo?: string, kind?: string, branch?: string, ticket?: string }} RepoConfig a `repos`
- *   entry of space.yaml
+ * @typedef {{ path: string, repo?: string, branch?: string, ticket?: string }} RepoConfig a `repos` entry of
+ *   space.yaml
  * @typedef {{ url: string, state?: string, title?: string, branch?: string }} PrConfig a `prs` entry of space.yaml
  * @typedef {{ key: string, title?: string, url?: string }} TaskConfig a `tasks` entry of space.yaml
  * @typedef {{ url: string, number: string, state: string, title: string }} Pr a pull request of a repo
  * @typedef {{ key: string, title: string, url: string }} Ticket a ticket of a repo, with its link
- * @typedef {{ name: string, branch: string, folder: string, folders: string[], prs: Pr[], tickets: Ticket[] }} Repo
- *   a repo of a space: its branch (space.yaml's, empty when unknown), where it opens, every folder a terminal in it
- *   can report (a symlink's target too: a terminal's folder is its resolved path), its pull requests (the open ones
- *   first) and tickets
+ * @typedef {{ name: string, branch: string, folder: string, prs: Pr[], tickets: Ticket[] }} Repo a worktree of a
+ *   space: its branch (space.yaml's, empty when unknown), its folder, its pull requests (the open ones first) and
+ *   tickets
  */
 
 /** A ticket key in a branch or text, e.g. PLT-7720. */
@@ -77,36 +76,21 @@ export const ticketsOf = (r, tasks) => {
 };
 
 /**
- * `~` and `~/…` as the home folder.
- * @param {string} path
- * @param {string} homeFolder
- * @returns {string}
- */
-export const expand = (path, homeFolder) =>
-  path === "~" ? homeFolder : path.startsWith("~/") ? homeFolder + path.slice(1) : path;
-
-/**
  * The repos of the space at `spacePath`, from its space.yaml `repos`, `prs` and `tasks`.
  * @param {string} spacePath
  * @param {RepoConfig[]} repos
- * @param {string} homeFolder
  * @param {PrConfig[]} [prs]
  * @param {TaskConfig[]} [tasks]
  * @returns {Repo[]}
  */
-export const spaceRepos = (spacePath, repos, homeFolder, prs = [], tasks = []) =>
-  repos.map((r) => {
-    const folder = `${spacePath}/${r.path}`;
-    const target = r.kind === "symlink" && r.repo ? expand(r.repo, homeFolder) : null;
-    return {
-      name: r.path,
-      branch: r.branch ?? "",
-      folder,
-      folders: target && target !== folder ? [folder, target] : [folder],
-      prs: prsOf(r, prs),
-      tickets: ticketsOf(r, tasks),
-    };
-  });
+export const spaceRepos = (spacePath, repos, prs = [], tasks = []) =>
+  repos.map((r) => ({
+    name: r.path,
+    branch: r.branch ?? "",
+    folder: `${spacePath}/${r.path}`,
+    prs: prsOf(r, prs),
+    tickets: ticketsOf(r, tasks),
+  }));
 
 /**
  * The name of a tab opened in a repo: `repo/branch/#PR`, leaving out what it lacks.
@@ -125,23 +109,10 @@ export const tabName = (repo) =>
 const within = (cwd, folder) => cwd === folder || cwd.startsWith(folder + "/");
 
 /**
- * The panes in a repo: those whose folder is in one of its folders, the deepest repo winning, so a repo linking the
- * home folder holds only the panes no other repo of the space holds. In the space's folder, only its own links count.
+ * The panes in a repo: those whose folder is in its folder or under it.
  * @template {{ cwd?: string | null }} P
  * @param {Repo} repo
- * @param {Repo[]} all the space's repos
- * @param {string} spacePath
  * @param {P[]} panes
  * @returns {P[]}
  */
-export const panesIn = (repo, all, spacePath, panes) => {
-  const deepest = (/** @type {string} */ cwd) =>
-    all
-      .flatMap((r) =>
-        r.folders
-          .filter((f) => within(cwd, f) && (!within(cwd, spacePath) || within(f, spacePath)))
-          .map((f) => ({ r, depth: f.length })),
-      )
-      .sort((a, b) => b.depth - a.depth)[0]?.r;
-  return panes.filter((p) => p.cwd && deepest(p.cwd) === repo);
-};
+export const panesIn = (repo, panes) => panes.filter((p) => p.cwd && within(p.cwd, repo.folder));

@@ -102,7 +102,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   public static func lastActivity(of space: Space) -> Date? {
     let created = (try? FileManager.default.attributesOfItem(atPath: space.path))?[.creationDate] as? Date
     var paths = [space.path + "/NOTES.md"]
-    for repo in space.config.repos where repo.kind == .worktree {
+    for repo in space.config.repos {
       let folder = space.path + "/" + repo.path
       paths.append(folder)
       if let gitDirectory = gitDirectory(of: folder) {

@@ -4,9 +4,9 @@ import MinigunCore
 /// Where a path is among the spaces of `~/src/spaces`, for Herdr.
 public struct HerdrSpaceMatch: Equatable, Sendable {
   public var space: Space
-  /// The path through the space folder, e.g. `<space>/infra/x.go` for a file of a symlinked repo.
+  /// The path through the space folder, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` folder.
   public var path: String
-  /// The folders whose terminals belong to the space: its folder, its `root:` and the targets of its symlinks.
+  /// The folders whose terminals belong to the space: its folder, its `root:` and the targets of its `contexts/` links.
   public var folders: [String]
   /// The Herdr space showing the space, nil when none does.
   public var herdr: HerdrSpace?

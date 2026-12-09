@@ -49,7 +49,7 @@ import Testing
     settings.ideProject = false
     let space = try SpaceActions(settings: settings, prompter: ScriptedPrompter(), report: { _ in }).create(
       typed: "thing", date: date, repos: [])
-    return try workspace.link(repo, in: space)
+    return try workspace.worktree(repo, in: space)
   }
 
   @Test func writesAModuleRootedAtTheSpaceWithTheRepoMappingsAndGoroot() throws {
@@ -65,16 +65,6 @@ import Testing
     #expect(try String(contentsOfFile: idea + "vcs.xml", encoding: .utf8).contains("$PROJECT_DIR$/api\""))
     #expect(try String(contentsOfFile: idea + "workspace.xml", encoding: .utf8).contains("file://\(go)\""))
     #expect(try String(contentsOfFile: idea + "modules.xml", encoding: .utf8).contains("space.iml"))
-  }
-
-  @Test func excludesTheOtherSpacesSeenThroughASymlinkedRepo() throws {
-    let workspace = try Workspace()
-    let space = try SpaceActions(settings: workspace.settings, prompter: ScriptedPrompter(), report: { _ in }).create(
-      typed: "thing", date: date, repos: [])
-    try FileManager.default.createSymbolicLink(atPath: space.path + "/home", withDestinationPath: workspace.temp.path)
-    var linked = space
-    linked.config.repos = [SpaceRepo(path: "home", repo: workspace.temp.path, kind: .symlink)]
-    #expect(SpaceIDEProject.excluded(linked) == ["contexts", "home/spaces"])
   }
 
   @Test func keepsTheRestOfWorkspaceXml() throws {

@@ -54,7 +54,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
   private func space(_ workspace: Workspace) throws -> Space {
     let created = try workspace.actions(ScriptedPrompter()).create(
       typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
-    return try workspace.link(try workspace.repo("org/docs"), in: created)
+    return try workspace.worktree(try workspace.repo("org/docs"), in: created)
   }
 
   @Test func archivesKeepingTheBranches() throws {
@@ -126,7 +126,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(tracker.applied.map(\.id) == ["31"])
   }
 
-  @Test func restoresTheWorktreesAndSymlinks() throws {
+  @Test func restoresTheWorktrees() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
     let actions = workspace.actions(ScriptedPrompter())
@@ -135,7 +135,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let restored = try removal.restore(actions.store.load(archived))
     #expect(restored.path == space.path)
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-1-fix") == "feat/PLT-1/fix")
-    #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/docs").hasSuffix("org/docs"))
+    #expect(SpaceGit.branch(at: space.path + "/docs") == space.folder + "/docs")
     #expect(restored.config.repos.count == 2)
   }
 

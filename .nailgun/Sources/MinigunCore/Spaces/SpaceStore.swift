@@ -58,15 +58,29 @@ public struct SpaceStore: Sendable {
     return load(path)
   }
 
-  /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing or invalid.
+  /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing or invalid, telling
+  /// why it is invalid on stderr.
   public func load(_ path: String) -> Space {
+    do {
+      return try loadChecked(path)
+    } catch {
+      FileHandle.standardError.write(Data("\(error)\n".utf8))
+      return Space(path: path)
+    }
+  }
+
+  /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing, failing when it is
+  /// invalid (e.g. a repo of `kind: symlink`).
+  public func loadChecked(_ path: String) throws -> Space {
     let space = Space(path: path)
-    guard let text = try? String(contentsOfFile: space.configPath, encoding: .utf8),
-      let config = try? SpaceConfig.parse(text)
-    else {
+    guard let text = try? String(contentsOfFile: space.configPath, encoding: .utf8) else {
       return space
     }
-    return Space(path: path, config: config)
+    do {
+      return Space(path: path, config: try SpaceConfig.parse(text))
+    } catch {
+      throw Failure(description: "\(Paths.abbreviate(space.configPath)) is invalid: \(error)")
+    }
   }
 
   /// Sets the space's `name` in `space.yaml` under its lock, e.g. when its Herdr space is renamed, and returns it.
@@ -93,7 +107,7 @@ public struct SpaceStore: Sendable {
   /// A space holding a path, and where the path is in it.
   public struct Match: Equatable, Sendable {
     public var space: Space
-    /// The path through the space folder, e.g. `<space>/infra/x.go` for a file of a symlinked repo.
+    /// The path through the space folder, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` folder.
     public var path: String
 
     /// Returns a match.
@@ -104,10 +118,10 @@ public struct SpaceStore: Sendable {
   }
 
   /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
-  /// symlinks (repos and `contexts/`) that hold it. Paths are compared as given, not resolved, so a path through a
-  /// symlinked repo still matches its space. Several spaces sharing the deepest match (a repo symlinked into each) are
-  /// all returned. Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) or a symlink to it holds
-  /// nothing, so a repo of the home folder is not taken as one of its repos.
+  /// `contexts/` links that hold it. Paths are compared as given, not resolved, so a path through a `contexts/` link
+  /// still matches its space. Several spaces sharing the deepest match (a folder linked into each) are all returned.
+  /// Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) or a link to it holds nothing, so a repo
+  /// of the home folder is not taken as one of its repos.
   public func which(_ path: String, homeRoot: Bool = true) -> [Match] {
     return which(path, homeRoot: homeRoot, among: list())
   }
@@ -144,7 +158,7 @@ public struct SpaceStore: Sendable {
       if space.root != space.path, homeRoot || Self.normalize(space.root) != home {
         consider(space, holder: Self.normalize(space.root), through: space.path)
       }
-      for (link, destination) in symlinks(of: space) where homeRoot || destination != home {
+      for (link, destination) in contextLinks(of: space) where homeRoot || destination != home {
         consider(space, holder: destination, through: link)
       }
     }
@@ -152,27 +166,26 @@ public struct SpaceStore: Sendable {
   }
 
   /// Returns the folders whose files belong to `space`: its folder, its `root:` (unless the home folder without
-  /// `homeRoot`) and the targets of its symlinks.
+  /// `homeRoot`) and the targets of its `contexts/` links.
   public func folders(of space: Space, homeRoot: Bool = true) -> [String] {
     var folders = [space.path]
     let root = Self.normalize(space.root)
     if root != space.path, homeRoot || root != Self.normalize(Paths.expand("~")) {
       folders.append(root)
     }
-    return folders + symlinks(of: space).map(\.destination)
+    return folders + contextLinks(of: space).map(\.destination)
   }
 
-  /// Returns the symlinks of `space` (its top-level entries and those of `contexts/`) with their resolved targets.
-  func symlinks(of space: Space) -> [(link: String, destination: String)] {
+  /// Returns the `contexts/` links of `space` with their resolved targets.
+  func contextLinks(of space: Space) -> [(link: String, destination: String)] {
+    let folder = space.path + "/" + SpaceSync.contextsFolder
     var links: [(String, String)] = []
-    for folder in [space.path, space.path + "/contexts"] {
-      for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
-        let link = folder + "/" + name
-        guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else {
-          continue
-        }
-        links.append((link, Self.normalize(Paths.resolve(destination, base: folder))))
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
+      let link = folder + "/" + name
+      guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else {
+        continue
       }
+      links.append((link, Self.normalize(Paths.resolve(destination, base: folder))))
     }
     return links
   }

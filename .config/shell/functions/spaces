@@ -107,8 +107,8 @@ _space_restore() {
 }
 
 # Starts an agent at the root of a space (`msg [claude|copilot|local] [prompt]`): the current space, else the one
-# picked. The space's AGENTS.md is regenerated first, and its symlinked repos and context folders are added with
-# --add-dir. The agent is the argument, else `$AGENT`, else picked; inside Herdr, it starts in this pane or a new tab.
+# picked. The space's AGENTS.md is regenerated first, and its context folders are added with --add-dir. The agent is
+# the argument, else `$AGENT`, else picked; inside Herdr, it starts in this pane or a new tab.
 _space_agent() {
   local tool=''
   case "${1:-}" in

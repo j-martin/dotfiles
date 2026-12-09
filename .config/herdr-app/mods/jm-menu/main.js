@@ -1,6 +1,6 @@
 // Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, "Open output log" on a
 // terminal the shell logs (its `jm.log` label) in a new tab, and, on a space standing for
-// a space of ~/src/spaces (`space which`), its commands (msa, mss, msg, and msr: "Delete space", archiving it with
+// a space of ~/src/spaces (`space which`), its commands (msa, msg, and msr: "Delete space", archiving it with
 // `space rm` and closing its Herdr space), each run in a new tab of it.
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
@@ -116,11 +116,7 @@ function items(p, home) {
       return [
         ["Rename", "space.rename", { id: tg.id }],
         ...(home
-          ? [
-              spaceCommand("Add repo", "msa", tg.id, home.path),
-              spaceCommand("Swap symlink to worktree", "mss", tg.id, home.path),
-              spaceCommand("Start agent", "msg", tg.id, home.path),
-            ]
+          ? [spaceCommand("Add repo", "msa", tg.id, home.path), spaceCommand("Start agent", "msg", tg.id, home.path)]
           : []),
         ["Close", "space.close", { id: tg.id }],
         ...(home ? [spaceCommand("Delete space (space rm)", "msr", tg.id, home.path)] : []),

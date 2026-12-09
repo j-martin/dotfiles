@@ -6,7 +6,7 @@ import Testing
 @Suite struct SpacePlanTests {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
-  /// A workspace with the spaces `one` (worktree of `org/api`) and `two` (symlink to `org/web`).
+  /// A workspace with the spaces `one` (worktree of `org/api`) and `two` (worktree of `org/web`).
   /// Keeps the workspace, so its temporary folder, alive with the spaces.
   struct Fixture {
     let workspace: Workspace
@@ -21,7 +21,7 @@ import Testing
     let web = try workspace.repo("org/web")
     let actions = workspace.actions(ScriptedPrompter())
     let one = try actions.create(typed: "PLT-1 one", date: date, repos: [RepoRequest(repo: api)], type: "feat")
-    let two = try workspace.link(web, in: try actions.create(typed: "two", date: date, repos: []))
+    let two = try workspace.worktree(web, in: try actions.create(typed: "two", date: date, repos: []))
     return Fixture(workspace: workspace, store: actions.store, one: one, two: two)
   }
 
@@ -177,16 +177,17 @@ import Testing
     let fixture = try fixture()
     let workspace = fixture.workspace
     let store = fixture.store
-    let two = fixture.two
-    let web = try #require(store.list().first { $0.path == two.path }?.config.repos.first)
+    let notes = try workspace.temp.folder("notes")
     let actions = workspace.actions(ScriptedPrompter())
-    _ = try workspace.link(
-      LocalRepo(path: Paths.expand(web.repo), name: "org/web"),
-      in: try actions.create(typed: "three", date: date, repos: []))
+    let three = try actions.create(typed: "three", date: date, repos: [])
+    for space in [fixture.two, three] {
+      _ = try workspace.temp.folder("spaces/\(space.folder)/contexts")
+      try workspace.temp.link("spaces/\(space.folder)/contexts/notes", to: notes)
+    }
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "web", folder: Paths.expand(web.repo), tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "notes", folder: notes, tabs: [tab("a", "t1")])
     ])
-    let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand(web.repo)])
+    let facts = HerdrTerminalFacts(cwds: ["t1": notes])
     let plan = SpacePlan.make(layout: layout, facts: facts, store: store)
     #expect(plan.moves.isEmpty)
     #expect(plan.ambiguous.first?.candidates.count == 2)
