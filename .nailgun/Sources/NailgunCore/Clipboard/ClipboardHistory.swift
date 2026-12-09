@@ -152,7 +152,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   /// Whether it is a text made only of email addresses, e.g. a Google Groups address, never deleted by the history's
   /// size and age limits nor flagged by the secrets scan.
   public var isEmailAddress: Bool {
-    guard isText && !redacted else {
+    guard isText && !redacted && text.contains("@") else {
       return false
     }
     let addresses = text.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" })
@@ -230,7 +230,8 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
       return false
     }
     return jiraIssue != nil
-      || text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: Self.urlPattern) != nil
+      || text.utf8.count <= Self.linkLimit
+        && text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: Self.urlPattern) != nil
   }
 
   nonisolated(unsafe) private static let urlPattern = /https?:\/\/\S+/
@@ -256,9 +257,17 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     guard isText, !redacted else {
       return nil
     }
+    guard text.utf8.count <= Self.linkLimit, text.contains(".slack.com/archives/") else {
+      return nil
+    }
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-    return trimmed.wholeMatch(of: #/https://[A-Za-z0-9-]+\.slack\.com/archives/[A-Za-z0-9]+\S*/#) == nil ? nil : trimmed
+    return trimmed.wholeMatch(of: Self.slackPattern) == nil ? nil : trimmed
   }
+
+  /// Texts longer than this are never a lone link, sparing every picker keystroke a regex over long clips.
+  static let linkLimit = 2048
+
+  nonisolated(unsafe) private static let slackPattern = #/https://[A-Za-z0-9-]+\.slack\.com/archives/[A-Za-z0-9]+\S*/#
 
   /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, and the URLs tab for a
   /// pull request, a Jira issue or another URL.

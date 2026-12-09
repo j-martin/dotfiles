@@ -93,6 +93,11 @@ import Testing
     #expect(ClipboardEntry(text: "see " + link, date: date).kind == .text)
   }
 
+  @Test func aLinkLongerThanTheLinkLimitIsText() {
+    let link = "https://acme.slack.com/archives/C123/p1?" + String(repeating: "a", count: ClipboardEntry.linkLimit)
+    #expect(ClipboardEntry(text: link, date: date).kind == .text)
+  }
+
   @Test func tabsStartWithAllThenEachKind() {
     #expect(
       ClipboardKind.tabs == [
