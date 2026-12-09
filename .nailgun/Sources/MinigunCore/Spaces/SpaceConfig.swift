@@ -195,9 +195,12 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var contextsIgnored: [String]
   public var repos: [SpaceRepo]
   public var prs: [SpacePullRequest]
+  /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
+  /// ready and asks its participants to review.
+  public var origin: String?
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs
+    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin
     case contextsIgnored = "contexts_ignored"
   }
 
@@ -205,7 +208,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public init(
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
-    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = []
+    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil
   ) {
     self.name = name
     self.type = type
@@ -218,6 +221,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.contextsIgnored = contextsIgnored
     self.repos = repos
     self.prs = prs
+    self.origin = origin
   }
 
   /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
@@ -237,7 +241,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       contexts: try container.decodeIfPresent([SpaceContext].self, forKey: .contexts) ?? [],
       contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
       repos: try container.decodeIfPresent([SpaceRepo].self, forKey: .repos) ?? [],
-      prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [])
+      prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
+      origin: try container.decodeIfPresent(String.self, forKey: .origin))
   }
 
   /// Returns the configuration in `text`, empty for an empty document.

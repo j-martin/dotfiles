@@ -127,3 +127,63 @@ import Testing
         ])
   }
 }
+
+@Suite struct SpaceIntakeTests {
+  let slack = "https://team.slack.com/archives/C1/p1700000000000100"
+
+  @Test func originOfASingleURLIsTheURL() {
+    #expect(SpaceIntake.origin(of: " \(slack)\n") == slack)
+  }
+
+  @Test func textHasNoOrigin() {
+    #expect(SpaceIntake.origin(of: "fix the login, see \(slack)") == nil)
+  }
+
+  @Test func briefQuotesTheInputVerbatim() {
+    let input = "The login breaks when `x` is \"empty\"\nsecond line"
+    #expect(SpaceIntake.brief(input: input, command: "nailgun space").contains("````\n\(input)\n````"))
+  }
+
+  @Test func briefWaitsForTheUserOnTheReposAndTheTicket() {
+    let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
+    #expect(brief.contains("then STOP and wait for the user to confirm or change them"))
+    #expect(brief.contains("wait for the user's OK before creating it"))
+    #expect(brief.contains(SpaceIntake.ticketSkill))
+  }
+
+  @Test func briefCreatesTheSpaceWithItsOriginThenHandsOff() {
+    let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
+    #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>... --origin \(slack) --no-show`"))
+    #expect(brief.contains("`## Handoff` section"))
+    #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
+  }
+
+  @Test func briefOfTextCreatesTheSpaceWithoutOrigin() {
+    #expect(!SpaceIntake.brief(input: "fix the login", command: "minigun space").contains("--origin"))
+  }
+
+  @Test func programStartsClaudeHereOnTheBriefThenStaysInZsh() {
+    #expect(
+      SpaceIntake.program(brief: "it's a brief")
+        == [
+          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+          #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh",
+          "it's a brief",
+        ])
+  }
+
+  @Test func handoffProgramStartsClaudeAtTheSpaceRootOnTheHandoff() {
+    #expect(
+      SpaceIntake.handoffProgram()
+        == [
+          "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+          #"__space_agent_start claude here "$1"; exec zsh -i"#, "zsh",
+          "Read the Handoff in NOTES.md and do the work, following AGENTS.md",
+        ])
+  }
+
+  @Test func terminalOfAReplyIsItsTerminalField() {
+    #expect(SpaceRun.terminal(inReply: #"{"space":"s","tab":"t","terminal":"w1"}"#) == "w1")
+    #expect(SpaceRun.terminal(inReply: "nope") == nil)
+  }
+}
