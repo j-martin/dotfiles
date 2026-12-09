@@ -188,12 +188,12 @@ _home_todo_add_sync() {
 __home_todo_pick_type() {
   local task="$1"
   local header="${task}"
-  local output status query type
+  local output fzf_status query type
   while true; do
     output="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --print-query --prompt 'Type> ' \
       --header "${header}" --header-first)"
-    status=$?
-    if [[ "${status}" -eq 130 ]]; then
+    fzf_status=$?
+    if [[ "${fzf_status}" -eq 130 ]]; then
       return 1
     fi
     query="$(sed -n 1p <<< "${output}")"
@@ -254,21 +254,24 @@ _home_todo_agent() {
   __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
-# Prints the open tasks of the TODO folder (not the agents' `CONCLUSIONS.md`), one per line, as their file, type and
-# task, tab separated, `(sync)` after the type of a synchronous one.
+# Prints the paths of the open task files of the TODO folder, `<timestamp>-<slug>.md`, oldest first: not the agents'
+# `CONCLUSIONS.md` nor `QUESTIONS.md`.
+__home_todo_files() {
+  find "$HOME/${__HOME_TODO_DIR}" -maxdepth 1 -type f -name '[0-9]*-*.md' | sort
+}
+
+# Prints the open tasks of the TODO folder (`__home_todo_files`), one per line, as their file, type and task, tab
+# separated, `(sync)` after the type of a synchronous one.
 __home_todo_rows() {
   local file type task
-  for file in "$HOME/${__HOME_TODO_DIR}"/*.md; do
-    if [[ ! -f "${file}" || "${file##*/}" == 'CONCLUSIONS.md' ]]; then
-      continue
-    fi
+  while IFS= read -r file; do
     type="$(sed -n 's/^type: //p' "${file}" | head -n 1)"
     if command grep --quiet '^synchronous: true' "${file}"; then
       type+=' (sync)'
     fi
     task="$(__home_todo_task "${file}")"
     printf '%s\t%s\t%s\n' "${file##*/}" "${type}" "${task}"
-  done
+  done < <(__home_todo_files)
 }
 
 # Lists the open tasks of the TODO folder: their file, type and task.
@@ -309,12 +312,8 @@ _home_todo_edit() {
 
 # Opens the latest open task of the TODO folder with `$EDITOR`, the last by its `<timestamp>-<slug>.md` name.
 _home_todo_edit_latest() {
-  local file latest=''
-  for file in "$HOME/${__HOME_TODO_DIR}"/*.md; do
-    if [[ -f "${file}" && "${file##*/}" != 'CONCLUSIONS.md' ]]; then
-      latest="${file}"
-    fi
-  done
+  local latest
+  latest="$(__home_todo_files | tail -n 1)"
   if [[ -z "${latest}" ]]; then
     _info 'No open task'
     return 1
