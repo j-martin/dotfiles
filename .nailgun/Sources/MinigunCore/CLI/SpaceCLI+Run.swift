@@ -93,8 +93,8 @@ extension SpaceCLI {
 
   /// Runs `space scratch [--] <prompt...>`: asks the title of a new scratch space, prefilled with the prompt's first
   /// words (`SpaceScratch.title`), creates `scratch <title>` without repos, the time naming it when the title is
-  /// empty, then opens a tab of its Herdr space starting an agent on the prompt (`SpaceScratch.program`), and prints its
-  /// folder. What the clipboard picker's scratch agent runs.
+  /// empty, then opens a tab of its Herdr space starting an agent on the prompt (`SpaceScratch.program`), focused once
+  /// started, and prints its folder. What the clipboard picker's scratch agent runs.
   static func scratch(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let prompt = arguments.positionals.joined(separator: " ")
     guard !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -108,8 +108,10 @@ extension SpaceCLI {
       title = formatter.string(from: Date())
     }
     let space = try trackedActions(settings: settings, prompter: prompter).create(typed: "scratch " + title, repos: [])
-    _ = try LiveHerdr().open(
+    let herdr = LiveHerdr()
+    let reply = try herdr.open(
       space, folder: space.path, argv: SpaceScratch.program(prompt: prompt), tabName: nil, window: nil)
+    focus(reply, herdr: herdr)
     print(space.path)
     return 0
   }

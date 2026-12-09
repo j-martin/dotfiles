@@ -46,8 +46,9 @@ public enum SpaceCLI {
                                                  the space.yaml origin (where the work came from, e.g. the Slack
                                                  thread space intake read), also added as a context, and its AGENTS.md
                                                  then tells the agent to update it and ask its participants to
-                                                 review once the PR is ready; once shown, asks to start an agent
-                                                 ($AGENT, else claude) at its root in a new tab, unless --no-agent
+                                                 review once the PR is ready; asks first (before making it) to
+                                                 start an agent ($AGENT, else claude) at its root in a new tab once
+                                                 shown, focused, unless --no-agent
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -507,8 +508,9 @@ public enum SpaceCLI {
     typed = SpaceName.typed(typed)
     let actions = trackedActions(settings: settings, prompter: prompter)
     if let checkout {
+      let agent = try agentToStart(arguments, name: typed, prompter: prompter)
       let space = try actions.create(typed: typed, from: checkout, type: arguments.value("type"))
-      return try created(space, arguments, actions: actions)
+      return try created(space, arguments, actions: actions, agent: agent)
     }
     if SpaceReview.reference(typed) != nil {
       return try createFromPullRequest(typed, arguments, actions: actions, settings: settings, prompter: prompter)
@@ -517,16 +519,31 @@ public enum SpaceCLI {
       typed = try actions.pickEpicOrChild(typed)
     }
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
+    let agent = try agentToStart(arguments, name: typed, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
-    return try created(space, arguments, actions: actions)
+    return try created(space, arguments, actions: actions, agent: agent)
+  }
+
+  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), asked before the space
+  /// is made, so the question shows in the terminal that ran `create` before Herdr switches to the new space; nil when
+  /// declined, with `--no-agent` or `--no-show`, or outside Herdr.
+  private static func agentToStart(_ arguments: Arguments, name: String, prompter: Prompter) throws -> String? {
+    let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
+    guard inHerdr, !arguments.flag("no-show"), !arguments.flag("no-agent") else {
+      return nil
+    }
+    let tool = SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
+    return try prompter.confirm("Start \(tool) at the root of \(name) once it is made?", default: true) ? tool : nil
   }
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
   /// then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
-  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported, and asks to
-  /// start an agent (`$AGENT`, else Claude) at its root in a new tab, focused, unless `--no-agent`.
-  private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions) throws -> Int32 {
+  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported, and starts
+  /// `agent` (see `agentToStart`) at its root in a new tab, focused.
+  private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions, agent: String?) throws
+    -> Int32
+  {
     if let origin = arguments.value("origin") {
       try actions.record(origin: origin, in: space)
     }
@@ -540,10 +557,7 @@ public enum SpaceCLI {
     } catch {
       printError("Could not show \(space.displayName) in Herdr: \(error)")
     }
-    let tool = SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
-    guard !arguments.flag("no-agent"),
-      try actions.prompter.confirm("Start \(tool) at the root of \(space.displayName)?", default: true)
-    else {
+    guard let tool = agent else {
       return 0
     }
     do {
@@ -607,6 +621,7 @@ public enum SpaceCLI {
       named
       ? try requestedRepos(arguments, settings: settings, prompter: prompter)
       : RepoPicker.Selection(requests: [], groups: [])
+    let agent = try agentToStart(arguments, name: url, prompter: prompter)
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
       contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
@@ -616,7 +631,7 @@ public enum SpaceCLI {
       return 1
     }
     try actions.record(groups: selection.groups, in: space)
-    return try created(space, arguments, actions: actions)
+    return try created(space, arguments, actions: actions, agent: agent)
   }
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
