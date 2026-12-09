@@ -26,6 +26,17 @@ import Testing
     #expect(drawn(rows) == ["s (a,b)", "├ a", "│ ├ a1", "│ └ a2", "└ b", "  └ b1"])
   }
 
+  @Test func collapsesASpaceOfASingleAgentIntoItsRow() {
+    let spaces = ["a": "dotfiles", "b": "api", "c": "dotfiles"]
+    let rows = HerdrAgentTree.rows(["a", "b", "c"], space: { spaces[$0] }, collapsing: true)
+    #expect(drawn(rows) == ["dotfiles (a,c)", "├ a", "└ c", "api (b)"])
+  }
+
+  @Test func keepsASingleAgentWithChildrenUnderItsSpace() {
+    let rows = HerdrAgentTree.rows(["a"], space: { _ in "s" }, collapsing: true, children: { _ in ["a1"] })
+    #expect(drawn(rows) == ["s (a)", "└ a", "  └ a1"])
+  }
+
   @Test func putsTheAgentsInNoSpaceInTheirOwnGroup() {
     let rows = HerdrAgentTree.rows(["a"]) { _ in nil }
     #expect(drawn(rows) == ["no space (a)", "└ a"])

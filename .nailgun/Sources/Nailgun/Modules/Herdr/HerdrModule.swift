@@ -736,10 +736,14 @@ final class HerdrModule: Module {
   }
 
   /// Returns the agent rows grouped by space like `tree`: a row for each space, picking its first agent, then its
-  /// agents indented.
+  /// agents indented; a space of a single agent is one row, `<space>  ·  <agent>`.
   private static func treeChoices(_ agents: [HerdrChoice]) -> [HerdrChoice] {
-    return HerdrAgentTree.rows(agents, space: \.space) { _ in [] }.map { row in
+    return HerdrAgentTree.rows(agents, space: \.space, collapsing: true) { _ in [] }.map { row in
       switch row {
+      case .space(let name, let items) where items.count == 1:
+        var only = items[0]
+        only.text = name + "  ·  " + only.text
+        return only
       case .space(let name, let items):
         var first = items[0]
         first.text = name

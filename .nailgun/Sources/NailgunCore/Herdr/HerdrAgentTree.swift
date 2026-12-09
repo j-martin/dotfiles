@@ -30,8 +30,9 @@ public enum HerdrAgentTree {
 
   /// Returns the rows of `items` grouped by `space`, the groups and the items in each in the order they come first in
   /// `items`, the items in no space (nil) in a group named `noSpace`, each item followed by its `children`, nested.
+  /// `collapsing`, a space holding a single item without children is its row alone, the item not repeated under it.
   public static func rows<Item>(
-    _ items: [Item], space: (Item) -> String?, children: (Item) -> [Item] = { _ in [] }
+    _ items: [Item], space: (Item) -> String?, collapsing: Bool = false, children: (Item) -> [Item] = { _ in [] }
   ) -> [HerdrTreeRow<Item>] {
     var order: [String] = []
     var groups: [String: [Item]] = [:]
@@ -44,6 +45,9 @@ public enum HerdrAgentTree {
     }
     return order.flatMap { name -> [HerdrTreeRow<Item>] in
       let members = groups[name] ?? []
+      if collapsing, members.count == 1, children(members[0]).isEmpty {
+        return [.space(name: name, items: members)]
+      }
       let nested = members.enumerated().flatMap { index, item -> [HerdrTreeRow<Item>] in
         let last = index == members.count - 1
         let below = children(item)
