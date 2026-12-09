@@ -166,13 +166,13 @@ _agent_run() {
   esac
 }
 
-# Reviewer is `ollama` or an $AGENT value.
+# Reviewer is `ollama`, running the local model `name`, or an $AGENT value.
 _leak_run() {
-  local reviewer="$1" diff="$2"
+  local reviewer="$1" name="$2" diff="$3"
   local prompt
   prompt="$(_leak_prompt)"
   if [[ "$reviewer" == 'ollama' ]]; then
-    timeout "$_LEAK_OLLAMA_TIMEOUT" ollama run --format json --hidethinking --nowordwrap "$_LEAK_OLLAMA_MODEL" "$prompt" <<< "$diff"
+    timeout "$_LEAK_OLLAMA_TIMEOUT" ollama run --format json --hidethinking --nowordwrap "$name" "$prompt" <<< "$diff"
   else
     _agent_run "$reviewer" "$prompt" "$diff"
   fi
@@ -230,7 +230,7 @@ _chunks() {
 _leak_check_chunk() {
   local reviewer="$1" name="$2" chunk="$3"
   local result findings status
-  if result="$(_leak_run "$reviewer" "$chunk")"; then
+  if result="$(_leak_run "$reviewer" "$name" "$chunk")"; then
     status=0
   else
     status=$?
