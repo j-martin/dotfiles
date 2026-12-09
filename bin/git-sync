@@ -194,26 +194,35 @@ _leak_commit_messages() {
   git --no-pager log --format='%B' '@{upstream}..HEAD' | sed 's/^/+/'
 }
 
-# Prints `diff` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header when possible; a file
-# longer than that is cut between its lines, its header repeated at the top of the next part.
-_leak_chunks() {
-  local diff="$1" max_bytes="$2"
+# Prints `input` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header (`diff --git`), or before
+# a commit header (`=== commit`) when it has them. A commit or file longer than that is cut between its lines, its
+# headers repeated at the top of the next part, the commit's as `=== continued commit`, without its message.
+_chunks() {
+  local input="$1" max_bytes="$2"
   LC_ALL=C awk -v max="$max_bytes" '
     function flush() {
       if (size > 0) { printf "%s%c", chunk, 0 }
       chunk = ""; size = 0
     }
+    /^=== commit / { commits = 1 }
     {
       line = $0 "\n"
+      cut = commits ? ($0 ~ /^=== commit /) : ($0 ~ /^diff --git /)
       if (size > 0 && size + length(line) > max) {
         flush()
-        if ($0 !~ /^diff --git /) { chunk = header; size = length(header) }
+        if (!cut) {
+          continued = commit != "" ? "=== continued " substr(commit, 5) "--- added lines\n" : ""
+          chunk = continued header
+          if ($0 ~ /^diff --git /) { chunk = continued }
+          size = length(chunk)
+        }
       }
+      if ($0 ~ /^=== commit /) { commit = line; header = "" }
       if ($0 ~ /^diff --git /) { header = line }
       chunk = chunk line; size += length(line)
     }
     END { flush() }
-  ' <<< "$diff"
+  ' <<< "$input"
 }
 
 # Runs the leak check of `reviewer` on one part of the diff, appending its findings to `_LEAK_FINDINGS` (not printed, as
@@ -251,7 +260,7 @@ _leak_check_with() {
   local chunks=() chunk findings part
   while IFS= read -r -d '' chunk; do
     chunks+=("$chunk")
-  done < <(_leak_chunks "$diff" "$max_bytes")
+  done < <(_chunks "$diff" "$max_bytes")
 
   _LEAK_FINDINGS=''
   echo "Checking diff for secrets and machine specific paths with $name (${#chunks[@]} part(s))..."
@@ -331,7 +340,8 @@ _check_leaks() {
 _typos_prompt() {
   cat << 'EOF'
 You are a proofreader. The input lists the commits about to be pushed, oldest first: each has its hash, its full
-message, then the file headers and the lines it adds.
+message, then the file headers and the lines it adds. A `=== continued commit` has only more of its added lines: never
+fix its message, you do not see it.
 Fix only typos, spelling and grammar errors, in the commit messages and in the added lines' comments, strings and
 documentation. Never change code identifiers, code behavior, paths, URLs, backticked text, the `<component>, ` prefix
 of a message, its trailers (e.g. Co-Authored-By) or its formatting. Never rephrase what is correct.
@@ -455,21 +465,33 @@ _typos_rewrite() {
 _fix_typos() {
   local agent="${AGENT:-copilot}"
   local name="$agent ($_LEAK_AGENT_MODEL)"
-  local result messages commit message file old new index found=0
-  local fixed=()
+  local result messages commit message file old new index found=0 part
+  local fixed=() parts=() replies=()
   if [[ -n "$(git rev-list --merges '@{upstream}..HEAD')" ]]; then
     echo 'Unpushed merge commits, skipping the typo fixes.'
     return 0
   fi
-  echo "Checking the unpushed commits for typos with ${name}..."
-  if ! result="$(_agent_run "$agent" "$(_typos_prompt)" "$(_typos_input)")"; then
-    _fail "Typo check failed to run (${name})."
-  fi
-  result="${result#*\{}"
-  result="{${result%\}*}}"
-  if ! jq --exit-status '(.messages | type == "array") and (.lines | type == "array")' <<< "$result" > /dev/null 2>&1; then
-    _fail "Typo check returned invalid output (${name}): ${result}"
-  fi
+  while IFS= read -r -d '' part; do
+    parts+=("$part")
+  done < <(_chunks "$(_typos_input)" "$_LEAK_AGENT_CHUNK_BYTES")
+  echo "Checking the unpushed commits for typos with ${name} (${#parts[@]} part(s))..."
+  for index in "${!parts[@]}"; do
+    if [[ "${#parts[@]}" -gt 1 ]]; then
+      echo "  part $((index + 1))/${#parts[@]}"
+    fi
+    if ! result="$(_agent_run "$agent" "$(_typos_prompt)" "${parts[$index]}")"; then
+      _fail "Typo check failed to run (${name}), part $((index + 1))/${#parts[@]}."
+    fi
+    result="${result#*\{}"
+    result="{${result%\}*}}"
+    if ! jq --exit-status '(.messages | type == "array") and (.lines | type == "array")' <<< "$result" > /dev/null 2>&1; then
+      _fail "Typo check returned invalid output (${name}): ${result}"
+    fi
+    # Only the part with a commit's message may fix it, the others never saw it.
+    replies+=("$(jq --arg part $'\n'"${parts[$index]}" \
+      '.messages |= map(select(.commit as $commit | $part | contains("\n=== commit " + $commit)))' <<< "$result")")
+  done
+  result="$(printf '%s\n' "${replies[@]}" | jq --slurp '{messages: (map(.messages) | add // []), lines: (map(.lines) | add // [])}')"
   messages="$(mktemp -d)"
   for ((index = 0; index < $(jq '.messages | length' <<< "$result"); index++)); do
     commit="$(jq --raw-output ".messages[${index}].commit" <<< "$result")"
