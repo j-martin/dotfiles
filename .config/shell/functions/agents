@@ -466,6 +466,7 @@ _agent_home() {
     cd "${HOME}/.config" || return 1
     if _space_available; then
       __SPACE_PATH="$(_space ensure dotfiles --root '~')" || return 1
+      export __SPACE_PATH
     fi
     _agent_run "$tool" "$@" "${args[@]}"
   )
