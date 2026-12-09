@@ -219,6 +219,19 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(SnippetMatcher.render("{clipboard:quote}", values: values).text == "> a\n>\n> b")
   }
 
+  @Test func wrapsTheClipboardInCode() {
+    let values = SnippetValues(date: "", time: "", clipboard: "a`b")
+    #expect(SnippetMatcher.render("{clipboard:code}", values: values).text == "```\na`b\n```")
+    #expect(SnippetMatcher.render("{clipboard:inline}", values: values).text == "``a`b``")
+  }
+
+  @Test func collapsesTheClipboardItsSummaryAtTheCursor() {
+    let rendered = SnippetMatcher.render(
+      "{clipboard:details}", values: SnippetValues(date: "", time: "", clipboard: "a"))
+    #expect(rendered.text == "<details>\n<summary></summary>\n\na\n\n</details>")
+    #expect(rendered.cursorBack == "</summary>\n\na\n\n</details>".count)
+  }
+
   @Test func replacesTheClipboardLinkWithItsMetadata() {
     let values = SnippetValues(date: "", time: "", clipboard: "https://e.com", clipboardLink: "[A page](https://e.com)")
     #expect(SnippetMatcher.render("{clipboard:link}", values: values).text == "[A page](https://e.com)")

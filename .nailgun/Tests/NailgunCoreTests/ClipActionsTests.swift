@@ -5,6 +5,8 @@ import Testing
 
 @Suite struct ClipActionsTests {
   private let date = Date(timeIntervalSince1970: 0)
+  private let oneLine: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .inlineCode, .details]
+  private let lines: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .details]
 
   @Test func aJiraIssueMakesOrJoinsASpaceOrStartsAScratchAgent() {
     let entry = ClipboardEntry(
@@ -54,25 +56,36 @@ import Testing
     #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "", date: date, image: "/a.png")).isEmpty)
   }
 
-  @Test func plainTextHasNothingToPasteAs() {
-    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "hello", date: date)).isEmpty)
+  @Test func anyTextIsQuotedCodeOrDetails() {
+    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "hello", date: date)) == oneLine)
+  }
+
+  @Test func onlyOneLineIsInlineCode() {
+    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "a\nb", date: date)) == lines)
+  }
+
+  @Test func plainActionsAreMarkdown() {
+    #expect(ClipPasteAction.plainQuote.plainText("a\nb") == "> a\n> b")
+    #expect(ClipPasteAction.inlineCode.plainText("a`b") == "``a`b``")
+    #expect(ClipPasteAction.link.plainText("a") == nil)
   }
 
   @Test func richTextOrATableIsMarkdown() {
-    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "a", date: date, html: "/a.html")) == [.markdown])
-    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "a\tb\nc\td", date: date)) == [.markdown, .csv])
+    #expect(
+      ClipPasteAction.applying(to: ClipboardEntry(text: "a", date: date, html: "/a.html")) == [.markdown] + oneLine)
+    #expect(ClipPasteAction.applying(to: ClipboardEntry(text: "a\tb\nc\td", date: date)) == [.markdown, .csv] + lines)
   }
 
   @Test func aTerminalTextIsACodeBlockOrUnwrapped() {
     let wrapped = String(repeating: "word ", count: 10) + "\nmore words\n"
     let entry = ClipboardEntry(text: wrapped, date: date, app: "dev.herdr.app")
-    #expect(ClipPasteAction.applying(to: entry) == [.codeBlock, .unwrapped])
+    #expect(ClipPasteAction.applying(to: entry) == [.codeBlock, .unwrapped] + lines)
   }
 
   @Test func aTextFromAPageIsQuotedOrQuotedAsCode() {
     let entry = ClipboardEntry(
       text: "some words", date: date, source: ClipSource(title: "Docs", url: "https://x.dev"))
-    #expect(ClipPasteAction.applying(to: entry) == [.quote, .quoteAsCode])
+    #expect(ClipPasteAction.applying(to: entry) == [.quote, .quoteAsCode] + oneLine)
     #expect(ClipPasteAction.quote.title(for: entry) == "Quote under its page link")
   }
 
@@ -80,6 +93,6 @@ import Testing
     let entry = ClipboardEntry(
       text: "https://github.com/o/r/pull/1", date: date,
       pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
-    #expect(ClipPasteAction.applying(to: entry) == [.link])
+    #expect(ClipPasteAction.applying(to: entry) == [.link] + oneLine)
   }
 }

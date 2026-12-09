@@ -54,22 +54,48 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
   case quoteAsCode
   case unwrapped
   case csv
+  case plainQuote
+  case plainCodeBlock
+  case inlineCode
+  case details
 
   /// Returns the row of the action in the picker for `entry`.
   public func title(for entry: ClipboardEntry) -> String {
     switch self {
     case .link: return "Markdown link"
     case .markdown: return "Markdown"
-    case .codeBlock: return "Code block"
+    case .codeBlock: return "Terminal output as a code block"
     case .quote: return entry.comment != nil ? "Quote the comment" : "Quote under its page link"
     case .quoteAsCode: return "Quote as code under its page link"
     case .unwrapped: return "Unwrapped, the terminal's line breaks joined"
     case .csv: return "CSV"
+    case .plainQuote: return "Quote"
+    case .plainCodeBlock: return "Code block"
+    case .inlineCode: return "Inline code"
+    case .details: return "Collapsible details"
+    }
+  }
+
+  /// Whether it is a plain Markdown action, see `plainText`.
+  public var isPlain: Bool {
+    return plainText("x") != nil
+  }
+
+  /// Returns the text of the plain Markdown actions, every text clip's whatever it knows about it, nil for the others
+  /// (they need the clip's metadata or files).
+  public func plainText(_ text: String) -> String? {
+    switch self {
+    case .plainQuote: return Markdown.quote(text)
+    case .plainCodeBlock: return Markdown.codeBlock(text)
+    case .inlineCode: return Markdown.inlineCode(text)
+    case .details: return Markdown.details(text)
+    default: return nil
     }
   }
 
   /// Returns the actions that apply to `entry`, in the order the picker lists them: a link to what it refers to, its
-  /// HTML or table as Markdown, a terminal's text as a code block or unwrapped, a quote under its page, a table as CSV.
+  /// HTML or table as Markdown, a terminal's text as a code block or unwrapped, a quote under its page, a table as CSV,
+  /// then, for any text, a quote, a code block, inline code (one line) and collapsible details.
   public static func applying(to entry: ClipboardEntry) -> [ClipPasteAction] {
     guard entry.isText, !entry.redacted else {
       return []
@@ -83,6 +109,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
       case .quoteAsCode: return entry.canQuote && entry.comment == nil
       case .unwrapped: return TerminalLog.isTerminal(entry) && TerminalLog.unwrapped(entry.text) != nil
       case .csv: return entry.hasTable
+      case .plainQuote, .plainCodeBlock, .inlineCode, .details: return action.plainText(entry.text) != nil
       }
     }
   }

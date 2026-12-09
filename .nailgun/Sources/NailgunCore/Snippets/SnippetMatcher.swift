@@ -6,8 +6,9 @@ public struct SnippetValues: Sendable {
   public var date: String
   /// Replaces `{time:short}`.
   public var time: String
-  /// Replaces `{clipboard}`, `{clipboard:quote}` as a Markdown quote, and `{clipboard:link}` as a link to it without
-  /// `clipboardLink`.
+  /// Replaces `{clipboard}`, `{clipboard:quote}` as a Markdown quote, `{clipboard:code}` as a code block,
+  /// `{clipboard:inline}` as inline code (as is over several lines), `{clipboard:details}` in a collapsible block, its
+  /// summary at the cursor, and `{clipboard:link}` as a link to it without `clipboardLink`.
   public var clipboard: String
   /// The text clips of the clipboard history, the latest first: `{clipboard:1}` is the first, `{clipboard:2}` the next.
   public var clips: [String]
@@ -370,6 +371,9 @@ public enum SnippetMatcher {
       "{time:short}": values.time,
       "{clipboard}": values.clipboard,
       "{clipboard:quote}": markdownQuote(values.clipboard),
+      "{clipboard:code}": Markdown.codeBlock(values.clipboard),
+      "{clipboard:inline}": Markdown.inlineCode(values.clipboard) ?? values.clipboard,
+      "{clipboard:details}": Markdown.details(values.clipboard, summary: "{cursor}"),
       "{clipboard:link}": values.clipboardLink ?? "[{cursor}](\(values.clipboard))",
     ]
     var rendered = text.replacing(placeholderPattern) { match in

@@ -55,13 +55,13 @@ snippets:
     text: '{clipboard:quote}'
   - trigger: '1'
     description: Code - Single
-    text: '`{clipboard}`'
+    text: '{clipboard:inline}'
   - trigger: '3'
     description: Code - Triple
-    text: |-
-      ```
-      {clipboard}
-      ```
+    text: '{clipboard:code}'
+  - trigger: d
+    description: 'Details - Collapsible, its summary typed'
+    text: '{clipboard:details}'
   - description: LGTM - I have no idea what I am doing
     text: |-
       LGTM

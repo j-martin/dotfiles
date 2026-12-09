@@ -425,13 +425,14 @@ public struct ClipOption: Equatable, Sendable {
 }
 
 /// The ways to paste a clip, shown under its preview: the rows of the clipboard picker's ⌘M picker
-/// (`ClipPasteAction`), each with the text it pastes.
+/// (`ClipPasteAction`) knowing something about it, not the plain Markdown ones every text gets, each with the text it
+/// pastes.
 public enum ClipOptions {
   /// Returns the options of the text clip `entry`, `html` being the content of its HTML file, those without a text
   /// left out. Parses HTML: not on the main thread for large ones.
   public static func options(for entry: ClipboardEntry, html: String?) -> [ClipOption] {
     let markdown = html.flatMap(HTMLMarkdown.markdown(html:))
-    return ClipPasteAction.applying(to: entry).compactMap { action in
+    return ClipPasteAction.applying(to: entry).filter { !$0.isPlain }.compactMap { action in
       text(of: action, entry: entry, html: html, markdown: markdown).map {
         ClipOption(title: action.title(for: entry), text: $0)
       }
@@ -461,6 +462,7 @@ public enum ClipOptions {
     case .quoteAsCode: return entry.source.map { ClipMarkdown.codeQuote(entry.text, source: $0) }
     case .unwrapped: return TerminalLog.unwrapped(entry.text)
     case .csv: return CSVTable.csv(html: html, text: entry.text)
+    case .plainQuote, .plainCodeBlock, .inlineCode, .details: return action.plainText(entry.text)
     }
   }
 }

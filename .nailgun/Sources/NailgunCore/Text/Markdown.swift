@@ -31,6 +31,25 @@ public enum Markdown {
     return fence + "\n" + body + "\n" + fence
   }
 
+  /// Returns the one line `text` as inline code, its backticks longer than its backtick runs and padded with a space
+  /// when it starts or ends with one; nil when it spans several lines: `a`b` -> ``a`b``.
+  public static func inlineCode(_ text: String) -> String? {
+    let line = text.trimmingCharacters(in: .newlines)
+    guard !line.isEmpty, !line.contains(where: \.isNewline) else {
+      return nil
+    }
+    let longest = line.matches(of: #/`+/#).map { $0.output.count }.max() ?? 0
+    let ticks = String(repeating: "`", count: longest + 1)
+    let padding = line.hasPrefix("`") || line.hasSuffix("`") ? " " : ""
+    return ticks + padding + line + padding + ticks
+  }
+
+  /// Returns `text` in a collapsible `<details>` block titled `summary`, its trailing newlines dropped.
+  public static func details(_ text: String, summary: String = "Details") -> String {
+    return "<details>\n<summary>\(summary)</summary>\n\n" + text.trimmingCharacters(in: .newlines)
+      + "\n\n</details>"
+  }
+
   /// Returns `text` as a quote, without its trailing newlines: `a\n\nb\n` -> `> a\n>\n> b`.
   public static func quote(_ text: String) -> String {
     return SnippetMatcher.markdownQuote(text)

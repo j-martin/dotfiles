@@ -951,6 +951,7 @@ final class Daemon {
         case .quoteAsCode: pasteQuote(entry, asCode: true)
         case .unwrapped: TerminalLog.unwrapped(entry.text).map(pasteText)
         case .csv: pasteCSV(entry)
+        case .plainQuote, .plainCodeBlock, .inlineCode, .details: action.plainText(entry.text).map(pasteText)
         }
       })
   }
