@@ -18,7 +18,7 @@ import Testing
     prompter.picks = [[1]]
     let helper = SpaceBranch(actions: workspace.actions(prompter))
     let name = try helper.name(
-      title: "PLT-1 Handle the expired token", at: space.path + "/api-feat-plt-1-fix-login", givenType: nil)
+      title: "PLT-1 Handle the expired token", at: space.path + "/api-plt-1", givenType: nil)
     #expect(name == "fix/PLT-1/handle-the-expired-token")
   }
 
@@ -40,17 +40,17 @@ import Testing
     let workspace = try Workspace()
     let space = try space(workspace, typed: "PLT-1 fix login")
     let location = SpaceBranch(actions: workspace.actions(ScriptedPrompter())).locate(
-      space.path + "/api-feat-plt-1-fix-login/src")
+      space.path + "/api-plt-1/src")
     #expect(location?.repo.name == "org/api")
-    #expect(location?.folder == space.path + "/api-feat-plt-1-fix-login")
+    #expect(location?.folder == space.path + "/api-plt-1")
   }
 
   @Test func addsAWorktreeBesideTheCurrentOne() throws {
     let workspace = try Workspace()
     let space = try space(workspace, typed: "PLT-1 fix login")
     let helper = SpaceBranch(actions: workspace.actions(ScriptedPrompter()))
-    let folder = try helper.addWorktree(branch: "fix/PLT-1/handle-token", at: space.path + "/api-feat-plt-1-fix-login")
-    #expect(folder == space.path + "/api-fix-plt-1-handle-token")
+    let folder = try helper.addWorktree(branch: "fix/PLT-1/handle-token", at: space.path + "/api-plt-1")
+    #expect(folder == space.path + "/api-plt-1-handle")
     #expect(SpaceGit.branch(at: folder) == "fix/PLT-1/handle-token")
     #expect(SpaceStore(root: workspace.settings.root).load(space.path).config.repos.count == 2)
   }

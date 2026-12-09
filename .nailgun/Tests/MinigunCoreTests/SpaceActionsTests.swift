@@ -93,7 +93,7 @@ struct Workspace {
     #expect(
       space.config.repos == [
         SpaceRepo(
-          path: "infra-fix-plt-1-fix-login", repo: Paths.abbreviate(infra.path),
+          path: "infra-plt-1", repo: Paths.abbreviate(infra.path),
           branch: "fix/PLT-1/fix-login",
           ticket: "PLT-1")
       ])
@@ -105,7 +105,7 @@ struct Workspace {
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
     let added = try actions.add(to: space, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(added.config.repos.map(\.path) == ["infra-fix-plt-1-fix-login", "infra-fix-plt-1-fix-login-2"])
+    #expect(added.config.repos.map(\.path) == ["infra-plt-1", "infra-plt-1-fix"])
     #expect(added.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
@@ -172,7 +172,7 @@ struct Workspace {
     let added = try workspace.actions(prompter).add(
       to: space, repos: [RepoRequest(repo: try workspace.repo("org/api"))])
     #expect(added.config.repos.map(\.branch) == ["feat/PLT-2/add-the-logout"])
-    #expect(added.config.repos.map(\.path) == ["api-feat-plt-2-add-the-logout"])
+    #expect(added.config.repos.map(\.path) == ["api-plt-2"])
   }
 
   @Test func asksTheTicketOfEachRepo() throws {
@@ -249,7 +249,7 @@ struct Workspace {
     let repos = [try workspace.repo("a/infra"), try workspace.repo("b/infra")].map { RepoRequest(repo: $0) }
     let space = try workspace.actions(ScriptedPrompter()).create(
       typed: "PLT-2", date: date, repos: repos, type: "feat")
-    #expect(space.config.repos.map(\.path) == ["a-infra-feat-plt-2-plt-2", "b-infra-feat-plt-2-plt-2"])
+    #expect(space.config.repos.map(\.path) == ["a-infra-plt-2", "b-infra-plt-2"])
   }
 
   @Test func createsTheSpaceOfATicketURLAsOfItsKey() throws {
@@ -278,7 +278,7 @@ struct Workspace {
     try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
     _ = try actions.add(to: space, repos: [RepoRequest(repo: infra)], type: "feat")
     let written = try String(contentsOfFile: space.configPath, encoding: .utf8)
-    #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepos:\n  - path: infra-feat-thing\n"))
+    #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepos:\n  - path: infra-thing\n"))
   }
 
   @Test func syncLinksFolderContexts() throws {

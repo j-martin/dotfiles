@@ -80,15 +80,50 @@ public enum SpaceName {
     return keys
   }
 
+  /// The words a short name leaves out: the type of a conventional commit or branch at its start, and fillers.
+  static let branchTypes: Set<String> = [
+    "feat", "feature", "fix", "bugfix", "hotfix", "chore", "refactor", "docs", "test", "ci", "perf", "build", "style",
+    "revert",
+  ]
+  static let fillers: Set<String> = [
+    "a", "an", "the", "to", "of", "in", "on", "for", "and", "or", "with", "from", "into", "at", "by", "is", "be", "its",
+    "it", "that", "this", "when", "due", "nojira", "no-jira", "no-jira-ticket", "no-ticket",
+  ]
+
+  /// Returns the words naming something in short, slugged: the first `count` of `text`, without the issue keys, a
+  /// branch or commit type at the start (`fix(PLT-1): …`, `feat/…`), filler words or a no-ticket placeholder, e.g.
+  /// `Fix the login redirect when the session expires` → `fix-login-redirect-session`.
+  public static func shortWords(_ text: String, count: Int = 4) -> [String] {
+    var cleaned = text
+    for key in tickets(in: text) {
+      cleaned = cleaned.replacingOccurrences(of: key, with: " ")
+    }
+    var slug = Slug.make(cleaned)
+    for placeholder in ["no-jira-ticket", "no-jira", "no-ticket"] {
+      slug = ("-" + slug + "-").replacingOccurrences(of: "-" + placeholder + "-", with: "-")
+      slug = slug.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+    }
+    var words = slug.split(separator: "-").map(String.init)
+    let typed = text.trimmingCharacters(in: .whitespaces).lowercased()
+    if let first = words.first, branchTypes.contains(first), words.count > 1,
+      typed.hasPrefix(first + "/") || typed.hasPrefix(first + "(") || typed.hasPrefix(first + ":")
+    {
+      words.removeFirst()
+    }
+    return Array(words.filter { !fillers.contains($0) }.prefix(count))
+  }
+
   /// Returns the name of a new space from what was typed and the ticket's title when known: an issue key at the start
-  /// is kept as is, followed by the slug of the rest, else of `title`, e.g. `PLT-1234` and `Fix the login` →
-  /// `PLT-1234-fix-the-login`; anything else is slugged, e.g. `My thing` → `my-thing`.
+  /// is kept as is, followed by the slug of the words typed after it, else of a few words of `title`
+  /// (`shortWords`), e.g. `PLT-1234` and `Fix the login redirect when the session expires` →
+  /// `PLT-1234-fix-login-redirect-session`; anything else is slugged, e.g. `My thing` → `my-thing`.
   public static func name(typed: String, title: String? = nil, maxLength: Int = 60) -> String {
     let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
     if let key = ticket(in: trimmed), trimmed.hasPrefix(key) {
       let rest = String(trimmed.dropFirst(key.count))
-      let words = Slug.make(rest).isEmpty ? (title ?? "") : rest
-      let slug = Slug.make(words, maxLength: maxLength)
+      let slug =
+        Slug.make(rest).isEmpty
+        ? shortWords(title ?? "").joined(separator: "-") : Slug.make(rest, maxLength: maxLength)
       return slug.isEmpty ? key : key + "-" + slug
     }
     return Slug.make(trimmed, maxLength: maxLength)
@@ -107,11 +142,12 @@ public enum SpaceName {
   }
 
   /// Returns the name of a new space for a pull request: the ticket of its title, else of its head branch, followed by
-  /// the slug of its title without the ticket, e.g. `PLT-1234-fix-the-login`, else `<repo>-<number>-<title slug>`.
+  /// a few words of its title (`shortWords`), e.g. `PLT-1234-fix-login`, else `<repo>-<number>-<words>`.
   public static func name(repo: String, number: Int, title: String, head: String?, maxLength: Int = 60) -> String {
+    let words = shortWords(title)
     guard let key = ticket(in: title) ?? head.flatMap({ ticket(in: $0) }) else {
-      return Slug.make("\(repo)-\(number)-\(title)", maxLength: maxLength)
+      return Slug.make(([repo, String(number)] + words).joined(separator: "-"), maxLength: maxLength)
     }
-    return name(typed: key + " " + title.replacingOccurrences(of: key, with: " "), maxLength: maxLength)
+    return ([key] + words).joined(separator: "-")
   }
 }

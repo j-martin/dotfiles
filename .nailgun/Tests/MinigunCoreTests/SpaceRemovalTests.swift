@@ -148,30 +148,30 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let space = try space(workspace)
     let terminals = FakeTerminals()
     terminals.running = [
-      SpaceTerminal(address: "t1", cwd: space.path + "/api-feat-plt-1-fix", agent: "claude-code", status: "working")
+      SpaceTerminal(address: "t1", cwd: space.path + "/api-plt-1", agent: "claude-code", status: "working")
     ]
     let prompter = ScriptedPrompter()
     prompter.confirms = [false]
     #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(space) == nil)
     #expect(terminals.ended.isEmpty)
-    #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix"))
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-plt-1"))
     #expect(prompter.asked.first?.hasPrefix("1 agent(s) still busy") == true)
   }
 
   @Test func asksAboutADirtyWorktree() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: space.path + "/api-plt-1/new.txt", atomically: true, encoding: .utf8)
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     #expect(try SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals()).remove(space) == nil)
-    #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix/new.txt"))
+    #expect(FileManager.default.fileExists(atPath: space.path + "/api-plt-1/new.txt"))
   }
 
   @Test func listsTheUncommittedFilesOfADirtyWorktree() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: space.path + "/api-plt-1/new.txt", atomically: true, encoding: .utf8)
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     _ = try SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals()).remove(space)
@@ -188,10 +188,10 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
   @Test func forceEndsBusyAgentsAndRemovesDirtyWorktreesWithoutAsking() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: space.path + "/api-plt-1/new.txt", atomically: true, encoding: .utf8)
     let terminals = FakeTerminals()
     terminals.running = [
-      SpaceTerminal(address: "t1", cwd: space.path + "/api-feat-plt-1-fix", agent: "claude-code", status: "working")
+      SpaceTerminal(address: "t1", cwd: space.path + "/api-plt-1", agent: "claude-code", status: "working")
     ]
     let prompter = ScriptedPrompter()
     let archived = try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(
@@ -231,7 +231,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
   @Test func keepsRemovingAfterASpaceIsKept() throws {
     let workspace = try Workspace()
     let first = try space(workspace)
-    try "x".write(toFile: first.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    try "x".write(toFile: first.path + "/api-plt-1/new.txt", atomically: true, encoding: .utf8)
     let second = try workspace.actions(ScriptedPrompter()).create(
       typed: "PLT-2 other", date: date.addingTimeInterval(86400), repos: [])
     let prompter = ScriptedPrompter()
@@ -280,7 +280,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let archived = try #require(try removal.remove(space))
     let restored = try removal.restore(actions.store.load(archived))
     #expect(restored.path == space.path)
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-1-fix") == "feat/PLT-1/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-1") == "feat/PLT-1/fix")
     #expect(SpaceGit.branch(at: space.path + "/docs") == space.folder + "/docs")
     #expect(restored.config.repos.count == 2)
   }

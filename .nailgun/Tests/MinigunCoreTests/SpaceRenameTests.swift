@@ -18,7 +18,7 @@ import Testing
 
   @Test func proposesTheTicketTitleForATicketOnlySpace() throws {
     let space = try ticketOnly(try Workspace())
-    #expect(SpaceRename.proposal(for: space) == "PLT-1-fix-the-login")
+    #expect(SpaceRename.proposal(for: space) == "PLT-1-fix-login")
   }
 
   @Test func proposesNothingForANamedSpace() throws {
@@ -34,7 +34,7 @@ import Testing
   }
 
   @Test func proposesTheTicketTitleForASpaceNamedBeforeItsTicket() {
-    #expect(SpaceRename.proposal(for: titled("login-bug")) == "PLT-1-fix-the-login")
+    #expect(SpaceRename.proposal(for: titled("login-bug")) == "PLT-1-fix-login")
   }
 
   @Test func proposesNothingForASpaceNamedAfterItsTicketAndMore() {
@@ -42,11 +42,11 @@ import Testing
   }
 
   @Test func proposesNothingForASpaceAlreadyNamedAfterItsTicketTitle() {
-    #expect(SpaceRename.proposal(for: titled("PLT-1-fix-the-login")) == nil)
+    #expect(SpaceRename.proposal(for: titled("PLT-1-fix-login")) == nil)
   }
 
   @Test func suggestsTheTicketTitleForAnyNamedSpace() {
-    #expect(SpaceRename.suggestion(for: titled("PLT-1-my-take")) == "PLT-1-fix-the-login")
+    #expect(SpaceRename.suggestion(for: titled("PLT-1-my-take")) == "PLT-1-fix-login")
   }
 
   @Test func suggestsItsNameWithoutATicketTitle() {
@@ -59,7 +59,7 @@ import Testing
     let repo = try workspace.repo("org/api")
     let space = try ticketOnly(workspace, repos: [RepoRequest(repo: repo)])
     let projects = try workspace.temp.folder("claude-projects")
-    let old = space.path + "/api-feat-plt-1-plt-1"
+    let old = space.path + "/api-plt-1"
     try FileManager.default.createDirectory(
       atPath: projects + "/" + SpaceMove.claudeProjectName(old), withIntermediateDirectories: true)
     let terminals = FakeTerminals()
@@ -70,12 +70,12 @@ import Testing
         space, to: "PLT-1 fix the login", folder: true))
     #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
     #expect(!FileManager.default.fileExists(atPath: space.path))
-    #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-feat-plt-1-plt-1").isEmpty)
-    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-feat-plt-1-plt-1"))
+    #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-plt-1").isEmpty)
+    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-plt-1"))
     #expect(terminals.labels["t1"] == renamed.path)
     #expect(
       FileManager.default.fileExists(
-        atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-feat-plt-1-plt-1")))
+        atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-plt-1")))
   }
 
   @Test func keepsItsFolderUnlessAskedTo() throws {
@@ -94,7 +94,7 @@ import Testing
   @Test func proposesNothingOnceNamedAfterItsTicketTitle() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).store.rename(
-      try ticketOnly(workspace), to: "PLT-1-fix-the-login")
+      try ticketOnly(workspace), to: "PLT-1-fix-login")
     #expect(SpaceRename.proposal(for: space) == nil)
   }
 
@@ -145,7 +145,7 @@ import Testing
       try actions.create(typed: "review api 1", date: date, repos: []), to: "review api#1")
     let catchall = try actions.store.ensureUndated("catchall")
     #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll())
-    #expect(actions.store.load(ticket.path).config.name == "PLT-1-fix-the-login")
+    #expect(actions.store.load(ticket.path).config.name == "PLT-1-fix-login")
     #expect(actions.store.load(review.path).config.name == "review-api-1")
     #expect(actions.store.load(catchall.path).config.name == nil)
   }
@@ -156,7 +156,7 @@ import Testing
     let ticket = try ticketOnly(workspace)
     #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll(folders: true))
     #expect(!FileManager.default.fileExists(atPath: ticket.path))
-    #expect(actions.store.find("PLT-1-fix-the-login")?.config.name == "PLT-1-fix-the-login")
+    #expect(actions.store.find("PLT-1-fix-login")?.config.name == "PLT-1-fix-login")
   }
 
   @Test func refusesWhileAnAgentIsBusy() throws {

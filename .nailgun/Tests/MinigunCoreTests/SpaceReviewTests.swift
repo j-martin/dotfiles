@@ -89,10 +89,10 @@ private struct ReviewRepo {
       actions: actions, interactive: false, ignoredHostsPath: review.workspace.temp.path + "/hosts")
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
-    #expect(SpaceName.undated(space.folder) == "PLT-5-fix-the-login")
-    #expect(space.displayName == "PLT-5-fix-the-login")
+    #expect(SpaceName.undated(space.folder) == "PLT-5-fix-login")
+    #expect(space.displayName == "PLT-5-fix-login")
     #expect(space.kind == .review)
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5") == "feat/PLT-5/fix")
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
     #expect(space.config.contexts.map(\.url) == ["https://t.slack.com/archives/C1/p2"])
@@ -150,7 +150,7 @@ private struct ReviewRepo {
         url: review.url, date: date))
     #expect(space.config.type == .work)
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
+    #expect(space.config.repos.map(\.path) == ["api-plt-5", "api-plt-5-other"])
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.hasPrefix("# api#7: Fix the login"))
   }
@@ -171,9 +171,9 @@ private struct ReviewRepo {
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix", "api-feat-plt-5-other"])
-    #expect(space.start == space.path + "/api-feat-plt-5-fix")
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == "feat/PLT-5/other")
+    #expect(space.config.repos.map(\.path) == ["api-plt-5", "api-plt-5-other"])
+    #expect(space.start == space.path + "/api-plt-5")
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5-other") == "feat/PLT-5/other")
     #expect(prompter.asked == ["Other PRs of PLT-5 to check out"])
   }
 
@@ -192,7 +192,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(space.config.repos.map(\.path) == ["api-plt-5"])
   }
 
   @Test func checksOutNoOtherPRUnattended() throws {
@@ -208,7 +208,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source, interactive: false).create(
         url: review.url, date: date))
-    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(space.config.repos.map(\.path) == ["api-plt-5"])
     #expect(prompter.asked.isEmpty)
   }
 
@@ -286,7 +286,7 @@ private struct ReviewRepo {
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-other") == nil)
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5-other") == nil)
   }
 
   @Test func detachesWhenTheBranchClashesByCaseWithALocalOne() throws {
@@ -296,7 +296,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5") == nil)
     #expect(!SpaceGit.hasBranch("feat/PLT-5/fix", in: review.checkout.path))
   }
 
@@ -310,7 +310,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5") == "feat/PLT-5/fix")
     #expect(SpaceGit.branch(at: review.checkout.path) == nil)
   }
 
@@ -324,7 +324,7 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5") == nil)
     #expect(SpaceGit.branch(at: review.checkout.path) == "feat/PLT-5/fix")
   }
 
@@ -367,10 +367,10 @@ private struct ReviewRepo {
     let actions = review.workspace.actions(ScriptedPrompter())
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source).createSpace(url: review.url, date: date))
-    #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-the-login", date: date))
+    #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-login", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(space.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(space.config.repos.map(\.path) == ["api-plt-5"])
   }
 
   @Test func opensTheSpaceAlreadyHoldingThePR() throws {
@@ -384,7 +384,7 @@ private struct ReviewRepo {
     let second = try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
       url: review.url, date: date)
     #expect(second?.path == first.path)
-    #expect(second?.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(second?.config.repos.map(\.path) == ["api-plt-5"])
   }
 
   @Test func checksAPROutAsAWorktreeOfASpace() throws {
@@ -393,11 +393,11 @@ private struct ReviewRepo {
     let actions = review.workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "my thing", date: date, repos: [])
     let worktree = try SpaceReview(actions: actions, pullRequests: source).checkOut(url: review.url, into: space)
-    #expect(worktree == space.path + "/api-feat-plt-5-fix")
-    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
+    #expect(worktree == space.path + "/api-plt-5")
+    #expect(SpaceGit.branch(at: space.path + "/api-plt-5") == "feat/PLT-5/fix")
     let updated = actions.store.load(space.path)
     #expect(updated.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(updated.config.repos.map(\.path) == ["api-feat-plt-5-fix"])
+    #expect(updated.config.repos.map(\.path) == ["api-plt-5"])
   }
 
   @Test func findsTheReviewSpaceOfAPRInAStore() throws {
@@ -423,7 +423,7 @@ private struct ReviewRepo {
     #expect(reports.last?.contains("new head") == true)
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.contains("Address the review"))
-    let head = try SpaceGit.git(["log", "-1", "--format=%s"], in: space.path + "/api-feat-plt-5-fix")
+    let head = try SpaceGit.git(["log", "-1", "--format=%s"], in: space.path + "/api-plt-5")
     #expect(head.contains("Address the review"))
   }
 

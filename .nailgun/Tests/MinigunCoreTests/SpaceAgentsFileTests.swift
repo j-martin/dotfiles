@@ -35,7 +35,7 @@ import Testing
   @Test func listsTheReposTasksAndContexts() throws {
     let workspace = try Workspace()
     let text = SpaceAgentsFile.render(try space(workspace))
-    #expect(text.contains("- `api-feat-plt-1-fix-login/`: worktree of"))
+    #expect(text.contains("- `api-plt-1/`: worktree of"))
     #expect(text.contains("on `feat/PLT-1/fix-login`"))
     #expect(text.contains("- `docs/`: worktree of"))
     #expect(text.contains("- PLT-1\n"))

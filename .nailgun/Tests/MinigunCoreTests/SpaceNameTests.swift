@@ -55,7 +55,13 @@ import Testing
   }
 
   @Test func keepsTheTypedKeyAndSlugsTheTitle() {
-    #expect(SpaceName.name(typed: "PLT-1234", title: "Fix the login") == "PLT-1234-fix-the-login")
+    #expect(SpaceName.name(typed: "PLT-1234", title: "Fix the login") == "PLT-1234-fix-login")
+  }
+
+  @Test func keepsAFewWordsOfALongTitle() {
+    #expect(
+      SpaceName.name(typed: "PLT-1234", title: "Fix the login redirect when the session expires on Safari")
+        == "PLT-1234-fix-login-redirect-session")
   }
 
   @Test func prefersTheTypedWordsOverTheTitle() {
@@ -82,7 +88,7 @@ import Testing
   @Test func namesAPullRequestAfterTheTicketOfItsTitle() {
     #expect(
       SpaceName.name(repo: "infra", number: 7, title: "fix(PLT-7775): codify SOAR admin", head: "main")
-        == "PLT-7775-fix-codify-soar-admin")
+        == "PLT-7775-codify-soar-admin")
   }
 
   @Test func namesAPullRequestAfterTheTicketOfItsBranch() {
@@ -95,6 +101,12 @@ import Testing
     #expect(
       SpaceName.name(repo: "Infra", number: 7, title: "Codify SOAR admin", head: "soar")
         == "infra-7-codify-soar-admin")
+  }
+
+  @Test func shortWordsLeaveOutTheTypeAndTheNoTicketPlaceholder() {
+    #expect(
+      SpaceName.shortWords("fix/no-jira-ticket/prevent-login-failures-due-to-tabs")
+        == ["prevent", "login", "failures", "tabs"])
   }
 }
 

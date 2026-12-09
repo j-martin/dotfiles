@@ -298,7 +298,7 @@ struct FakePullRequests: PullRequestSource {
     let prompter = ScriptedPrompter()
     prompter.texts = ["Fix the login"]
     let space = try actions(workspace, tracker, prompter).create(typed: "PLT-1", date: date, repos: [])
-    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-the-login")
+    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
   }
 
   @Test func startsTheTicketOfANewBranch() throws {
