@@ -45,7 +45,7 @@ private enum HerdrDelivery: Int {
 final class HerdrModule: Module {
   static let name = "herdr"
 
-  static let appName = "Herdr"
+  private static let appName = "Herdr"
   private static let bundleID = "dev.herdr.app"
   private static let lastAgentKey = "herdr.lastAgent"
   /// Marks an agent holding buffered prompts in the `sendFileReference` picker, before their count.
@@ -54,7 +54,6 @@ final class HerdrModule: Module {
   private let context: ModuleContext
   private let client: HerdrClient
   private let clickTap: HerdrClickTap
-  private let followMouse: HerdrFollowMouse
   private let queue = DispatchQueue(label: "nailgun.herdr")
   /// Shown while `sendFileReference` loads the agents, closed once its picker shows.
   private var loadingAlert: Alert?
@@ -76,7 +75,6 @@ final class HerdrModule: Module {
     }
     client = HerdrClient(log: log)
     clickTap = HerdrClickTap(log: log)
-    followMouse = HerdrFollowMouse(client: client, log: log)
   }
 
   func start() {
@@ -90,7 +88,6 @@ final class HerdrModule: Module {
     context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
     context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
     context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
-    context.automation.register("herdr.showPaneGeometry") { [weak self] _ in self?.followMouse.showGeometry() }
     context.contexts.register(bundleID: Self.bundleID) { [weak self] _, _, completion in
       guard let self else {
         completion(nil)
@@ -116,7 +113,6 @@ final class HerdrModule: Module {
 
   private func loadSettings() {
     settings = context.settings.value("herdr", as: HerdrSettings.self) ?? .defaults
-    followMouse.update(settings: settings.followMouse, active: frontmost)
   }
 
   private func log(_ message: String, level: String = "info") {
@@ -133,7 +129,6 @@ final class HerdrModule: Module {
     self.frontmost = frontmost
     poll(frontmost)
     clickTap.setActive(frontmost)
-    followMouse.update(settings: settings.followMouse, active: frontmost)
   }
 
   private func poll(_ frontmost: Bool) {

@@ -24,17 +24,6 @@ audioPauseWhileHeldKeys:
 # any input; 0 turns both off. Read when the daemon starts.
 herdrWaitingAlertSeconds: 30
 
-# Herdr: focus follows the mouse (prototype): the pane under the pointer is focused once it rests `delaySeconds`. Herdr
-# does not say where its panes are, so they are guessed from each terminal's size; `nailgun action
-# herdr.showPaneGeometry` outlines the guess (green: the focused pane). When it is off, set `cellWidth`/`cellHeight`
-# (measured from Herdr's font otherwise), `padding` (`[x, y]`), `gap` or `inset` (`[right, bottom]`).
-herdr:
-  followMouse:
-    enabled: true
-    delaySeconds: 0.15
-    # Herdr draws its rows taller than the font ascent + descent nailgun measures.
-    cellHeight: 17.25
-
 # Editor of `nailgun open`, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
 # of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces
 # the built-in emacs, goland, intellij and sublime. In `command`, a missing column drops `:{column}`; a missing line drops
