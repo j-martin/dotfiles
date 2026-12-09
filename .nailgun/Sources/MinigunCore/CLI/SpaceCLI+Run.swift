@@ -114,34 +114,34 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space intake [--dry-run] [--] <slack url|url|text...>`: opens a tab named `intake` in the Herdr space of
-  /// `catchall`, in the spaces folder, running Claude on the intake brief of the input (`SpaceIntake.brief`), and
+  /// Runs `space from [--dry-run] [--] <slack url|url|text...>`: opens a tab named `from` in the Herdr space of
+  /// `catchall`, in the spaces folder, running Claude on the brief of the request (`SpaceFromRequest.brief`), and
   /// focuses it; `--dry-run` prints the brief instead.
-  static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String) throws -> Int32 {
+  static func fromRequest(_ arguments: Arguments, settings: SpacesSettings, program: String) throws -> Int32 {
     let input = arguments.positionals.joined(separator: " ")
     guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw SpaceStore.Failure(description: "space intake needs a Slack URL, a URL or text")
+      throw SpaceStore.Failure(description: "space from needs a Slack URL, a URL or text")
     }
-    let brief = SpaceIntake.brief(input: input, command: program)
+    let brief = SpaceFromRequest.brief(input: input, command: program)
     if arguments.flag("dry-run") {
       print(brief)
       return 0
     }
-    try requireHerdr("space intake")
+    try requireHerdr("space from")
     let store = SpaceStore(root: settings.root)
     let catchall = try store.ensureCatchall()
     let herdr = LiveHerdr()
     let reply = try herdr.open(
-      catchall, folder: store.root, argv: SpaceIntake.program(brief: brief), tabName: SpaceIntake.tabName,
+      catchall, folder: store.root, argv: SpaceFromRequest.program(brief: brief), tabName: SpaceFromRequest.tabName,
       window: nil)
     focus(reply, herdr: herdr)
-    printError("Started the intake agent in the \(catchall.displayName) space")
+    printError("Started the agent reading the request in the \(catchall.displayName) space")
     return 0
   }
 
   /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the
-  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, focuses it, and
-  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the intake
+  /// space (the current one by default) running Claude at its root on `SpaceFromRequest.handoffPrompt`, focuses it, and
+  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `from`
   /// agent's. `--dry-run` prints the space, the folder and the program instead.
   static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
@@ -154,7 +154,7 @@ extension SpaceCLI {
     } else {
       space = try currentSpace(arguments, settings: settings, prompter: prompter)
     }
-    let argv = SpaceIntake.handoffProgram()
+    let argv = SpaceFromRequest.handoffProgram()
     if arguments.flag("dry-run") {
       print(space.path)
       print(space.root)

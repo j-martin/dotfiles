@@ -195,7 +195,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var contextsIgnored: [String]
   public var repos: [SpaceRepo]
   public var prs: [SpacePullRequest]
-  /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
+  /// Where the work came from, e.g. the Slack thread `space from` read: the space's agent updates it when the PR is
   /// ready and asks its participants to review.
   public var origin: String?
 
