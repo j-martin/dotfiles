@@ -7,7 +7,9 @@ struct SpaceCommandsTests {
     #expect(
       SpaceCommands.offered(inSpace: true).map(\.id)
         == [
-          "add", "agent", "handoff", "context", "transition", "browse", "sync", "rename", "rename-folder", "move", "rm",
+          "add", "agent", "handoff", "context", "transition", "snooze", "wake", "browse", "sync", "rename",
+          "rename-folder",
+          "move", "rm",
         ])
     #expect(
       SpaceCommands.offered(inSpace: false).map(\.id) == [

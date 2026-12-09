@@ -161,8 +161,6 @@ public enum GitHubReviews {
 
   /// Starts the line of the notes, after the first, naming the review space of the pull request.
   public static let spaceLinePrefix = "space: "
-  /// Starts each line the sync prints for a pull request newly requested, followed by its URL, a tab and its title.
-  public static let newRequestPrefix = "new review request: "
 
   /// Returns `body` with its space line naming `space`, or without one when `space` is nil; the first line, the
   /// reminder's identity, is kept.
@@ -188,25 +186,6 @@ public enum GitHubReviews {
       let updated = notes(reminder.body, space: space(url))
       return updated == reminder.body ? nil : ReminderUpdate(id: reminder.id, notes: updated)
     }
-  }
-
-  /// Returns the line printed for a pull request newly requested.
-  public static func newRequestLine(_ pullRequest: PullRequest) -> String {
-    let title = pullRequest.title.replacingOccurrences(of: "\t", with: " ").replacingOccurrences(of: "\n", with: " ")
-    return newRequestPrefix + pullRequest.url + "\t"
-      + "\(pullRequest.repository.nameWithOwner)#\(pullRequest.number) \(title)"
-  }
-
-  /// Returns the URL and title of a line printed for a pull request newly requested, nil for another line.
-  public static func newRequest(in line: String) -> (url: String, title: String)? {
-    guard line.hasPrefix(newRequestPrefix) else {
-      return nil
-    }
-    let parts = line.dropFirst(newRequestPrefix.count).split(separator: "\t", maxSplits: 1).map(String.init)
-    guard let url = parts.first, !url.isEmpty else {
-      return nil
-    }
-    return (url, parts.count > 1 ? parts[1] : url)
   }
 
   /// Returns the reminder of `pullRequest`.

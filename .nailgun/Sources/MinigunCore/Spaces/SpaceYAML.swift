@@ -37,6 +37,16 @@ public enum SpaceYAML {
     return lines.joined(separator: "\n") + "\n"
   }
 
+  /// Returns `text` without the top-level `key`'s block, as it was when the key is missing.
+  public static func remove(key: String, in text: String) -> String {
+    var lines = text.components(separatedBy: "\n")
+    guard let range = blockRange(of: key, in: lines) else {
+      return text
+    }
+    lines.removeSubrange(range)
+    return lines.joined(separator: "\n")
+  }
+
   /// Returns the lines of the top-level `key`'s block, trailing blank and unindented comment lines left out, nil when
   /// the key is missing.
   static func blockRange(of key: String, in lines: [String]) -> Range<Int>? {

@@ -77,10 +77,6 @@ enum GitHubReviewsSync {
       SpaceReview.reference(url).flatMap { SpaceReview.existing($0, in: spaces) }.map { Paths.abbreviate($0.path) }
     }
     changes.update = updates.isEmpty ? nil : updates
-    let newURLs = Set((changes.create ?? []).compactMap { GitHubReviews.noteURL($0.notes ?? "") })
-    for pullRequest in requested where newURLs.contains(pullRequest.url) {
-      print(GitHubReviews.newRequestLine(pullRequest))
-    }
 
     let create = changes.create ?? []
     let complete = changes.complete ?? []

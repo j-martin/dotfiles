@@ -142,6 +142,7 @@ struct FakePullRequests: PullRequestSource {
   var byBranch: [String: [PullRequestInfo]] = [:]
   var byURL: [String: PullRequestInfo] = [:]
   var byMention: [String: [String]] = [:]
+  var reviewsByURL: [String: [PullRequestReview]] = [:]
 
   func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo] {
     return byBranch[repo + " " + branch] ?? []
@@ -156,6 +157,10 @@ struct FakePullRequests: PullRequestSource {
 
   func pullRequests(mentioning text: String, owner: String) throws -> [String] {
     return byMention[text] ?? []
+  }
+
+  func reviews(url: String) throws -> [PullRequestReview] {
+    return reviewsByURL[url] ?? []
   }
 }
 
@@ -199,6 +204,48 @@ struct FakePullRequests: PullRequestSource {
     ).sync(space, store: actions.store)
     #expect(synced.config.prs == [SpacePullRequest(url: "https://github.com/org/api/pull/7", state: "draft")])
     #expect(synced.config.tasks == [SpaceTask(key: "PLT-1")])
+  }
+
+  /// Returns the space `PLT-1 fix login` with the open PR `url` by `me`, snoozed at `date`.
+  private func snoozedSpace(_ workspace: Workspace, url: String) throws -> (Space, SpaceStore) {
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    try actions.addPullRequest(url, state: "open", to: space)
+    let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
+    try SpaceYAML.replace(key: "snoozed", with: SpaceSnooze(since: date).value, in: text).write(
+      toFile: space.configPath, atomically: true, encoding: .utf8)
+    return (actions.store.load(space.path), actions.store)
+  }
+
+  @Test func wakesASnoozedSpaceOnAReview() throws {
+    let workspace = try Workspace()
+    let url = "https://github.com/org/api/pull/7"
+    let (space, store) = try snoozedSpace(workspace, url: url)
+    let source = FakePullRequests(
+      byURL: [url: PullRequestInfo(url: url, state: "open", title: "Fix", author: "me")],
+      reviewsByURL: [
+        url: [
+          PullRequestReview(
+            pullRequest: "org/api#7", pullRequestAuthor: nil, author: "ana", state: "APPROVED",
+            submittedAt: date.addingTimeInterval(60))
+        ]
+      ])
+    let synced = try SpaceNetworkSync(
+      settings: workspace.settings, trackers: FakeTracker().trackers, pullRequests: source, report: { _ in }
+    ).sync(space, store: store)
+    #expect(synced.config.snoozed == nil)
+    #expect(store.load(space.path).config.woke?.reason == "org/api#7 approved by ana")
+  }
+
+  @Test func keepsASpaceSnoozedWhileNothingHappened() throws {
+    let workspace = try Workspace()
+    let url = "https://github.com/org/api/pull/7"
+    let (space, store) = try snoozedSpace(workspace, url: url)
+    let source = FakePullRequests(byURL: [url: PullRequestInfo(url: url, state: "open", title: "Fix", author: "me")])
+    _ = try SpaceNetworkSync(
+      settings: workspace.settings, trackers: FakeTracker().trackers, pullRequests: source, report: { _ in }
+    ).sync(space, store: store)
+    #expect(store.load(space.path).config.snoozed == SpaceSnooze(since: date))
   }
 
   @Test func putsTheFolderTicketFirst() {

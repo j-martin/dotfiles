@@ -45,6 +45,15 @@ public protocol PullRequestSource {
   func pullRequest(url: String) throws -> PullRequestInfo
   /// Returns the URLs of the pull requests of `owner`'s repos mentioning `text`, e.g. a ticket, whatever their state.
   func pullRequests(mentioning text: String, owner: String) throws -> [String]
+  /// Returns the reviews of the pull request at `url`, its author unknown (`pullRequestAuthor` nil).
+  func reviews(url: String) throws -> [PullRequestReview]
+}
+
+extension PullRequestSource {
+  /// Returns no reviews, for a source that cannot read them.
+  public func reviews(url: String) throws -> [PullRequestReview] {
+    return []
+  }
 }
 
 /// Pull requests through the GitHub REST API.
@@ -109,6 +118,31 @@ public struct GitHubPullRequests: PullRequestSource {
     let owner = repo.split(separator: "/").first.map(String.init) ?? repo
     let head = (owner + ":" + branch).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? branch
     return try api.items(Pull.self, "repos/\(repo)/pulls?state=all&per_page=30&head=\(head)").map(\.info)
+  }
+
+  struct Review: Decodable {
+    var user: Pull.User?
+    var state: String
+    var submittedAt: String?
+
+    enum CodingKeys: String, CodingKey {
+      case user, state
+      case submittedAt = "submitted_at"
+    }
+  }
+
+  public func reviews(url: String) throws -> [PullRequestReview] {
+    guard let path = Self.apiPath(of: url) else {
+      throw GitHubAPI.Failure("not a GitHub pull request URL: \(url)")
+    }
+    let shown = SpaceReview.reference(url).map { "\($0.name)#\($0.number)" } ?? url
+    return try api.items(Review.self, path + "/reviews?per_page=100").compactMap { review in
+      guard let login = review.user?.login, let date = review.submittedAt.flatMap(ISO8601DateFormatter().date) else {
+        return nil
+      }
+      return PullRequestReview(
+        pullRequest: shown, pullRequestAuthor: nil, author: login, state: review.state, submittedAt: date)
+    }
   }
 
   public func pullRequest(url: String) throws -> PullRequestInfo {
@@ -210,6 +244,7 @@ public struct SpaceNetworkSync {
     }
     let prs = fetched.withLock { $0 }
     let tasks = fetchTasks(of: local, titles: prs.map(\.title))
+    let reviews = local.config.snoozed == nil ? [] : fetchReviews(of: prs)
     let written = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
       let mergedPRs = Self.merge(prs: current.config.prs, with: prs)
@@ -223,6 +258,13 @@ public struct SpaceNetworkSync {
         text = SpaceYAML.replace(key: "tasks", with: SpaceYAML.value(of: mergedTasks), in: text)
         current.config.tasks = mergedTasks
       }
+      if let snooze = current.config.snoozed, let reason = snooze.wakeReason(tasks: mergedTasks, reviews: reviews) {
+        let wake = SpaceWake(at: Date(), reason: reason)
+        text = SpaceYAML.replace(key: "woke", with: wake.value, in: SpaceYAML.remove(key: "snoozed", in: text))
+        current.config.snoozed = nil
+        current.config.woke = wake
+        report("\(current.displayName) woke: \(reason)")
+      }
       try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
       try SpaceAgentsFile.write(current)
       return current
@@ -231,6 +273,27 @@ public struct SpaceNetworkSync {
       return written
     }
     return try contexts.record(ticketLinks(of: written), in: written)
+  }
+
+  /// Returns the reviews of the open PRs of `prs`, each with its PR's author; a PR whose reviews cannot be read is
+  /// reported and skipped.
+  func fetchReviews(of prs: [PullRequestInfo]) -> [PullRequestReview] {
+    guard pullRequests != nil else {
+      return []
+    }
+    let open = prs.filter { $0.state == "open" || $0.state == "draft" }
+    return each(open) { sync, pr -> [PullRequestReview] in
+      do {
+        return try sync.pullRequests?.reviews(url: pr.url).map { review in
+          var review = review
+          review.pullRequestAuthor = pr.author
+          return review
+        } ?? []
+      } catch {
+        sync.report("Could not read the reviews of \(pr.url): \(error)")
+        return []
+      }
+    }.flatMap { $0 }
   }
 
   /// Returns the links of the space's tickets; a ticket its tracker cannot read is reported and skipped.

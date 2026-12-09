@@ -198,9 +198,13 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
   /// ready and asks its participants to review.
   public var origin: String?
+  /// Set while it is hidden until something happens, see `SpaceSnooze`.
+  public var snoozed: SpaceSnooze?
+  /// Set once the sync woke it, until reported, see `SpaceWake`.
+  public var woke: SpaceWake?
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin
+    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin, snoozed, woke
     case contextsIgnored = "contexts_ignored"
   }
 
@@ -208,7 +212,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public init(
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
-    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil
+    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil,
+    snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil
   ) {
     self.name = name
     self.type = type
@@ -222,6 +227,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.repos = repos
     self.prs = prs
     self.origin = origin
+    self.snoozed = snoozed
+    self.woke = woke
   }
 
   /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
@@ -242,7 +249,9 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
       repos: try container.decodeIfPresent([SpaceRepo].self, forKey: .repos) ?? [],
       prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
-      origin: try container.decodeIfPresent(String.self, forKey: .origin))
+      origin: try container.decodeIfPresent(String.self, forKey: .origin),
+      snoozed: try? container.decodeIfPresent(SpaceSnooze.self, forKey: .snoozed),
+      woke: try? container.decodeIfPresent(SpaceWake.self, forKey: .woke))
   }
 
   /// Returns the configuration in `text`, empty for an empty document.

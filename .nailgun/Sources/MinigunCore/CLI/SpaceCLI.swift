@@ -13,9 +13,9 @@ public enum SpaceCLI {
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
-      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sy": "sync",
+      "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sn": "snooze", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
-      "wt": "worktree",
+      "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
     passThrough: ["git", "run", "open"])
 
@@ -206,6 +206,14 @@ public enum SpaceCLI {
                                                  space's path; --close-caller then ends this Herdr terminal (what the
                                                  intake agent runs last); --dry-run prints the space, the folder and
                                                  the program instead
+        snooze [space] [--until <YYYY-MM-DD>]    Hide the space (the current one by default) until something happens:
+                                                 its Herdr space closed, arrange leaving it closed and the pickers
+                                                 marking it snoozed, until the sync wakes it on a review of its PRs
+                                                 by someone else, one of its tickets moving to another status (one
+                                                 moved to done marks it done instead) or the day (what msz uses)
+        wake [space]                             Wake the space (the current one by default) by hand
+        woken [--json] [--ack]                   Print the spaces the sync woke, not reported yet, with why;
+                                                 --ack forgets them (what nailgun turns into reminders)
         version                                  Print the version
         help                                     Show this help
 
@@ -250,7 +258,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "origin", "details",
+          "tab", "name", "terminal", "origin", "details", "until",
         ])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -344,6 +352,12 @@ public enum SpaceCLI {
         return try intake(parsed, settings: settings, program: program, prompter: prompter)
       case "handoff":
         return try handoff(parsed, settings: settings, prompter: prompter)
+      case "snooze":
+        return try snooze(parsed, settings: settings, prompter: prompter)
+      case "wake":
+        return try wake(parsed, settings: settings, prompter: prompter)
+      case "woken":
+        return try woken(parsed, settings: settings)
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":

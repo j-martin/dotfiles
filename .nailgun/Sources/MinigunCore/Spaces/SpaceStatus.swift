@@ -14,6 +14,8 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   /// Nothing in it: no repos, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, untouched for
   /// `emptyGrace`. It can be closed like a done one.
   case empty
+  /// Hidden until something happens (`space snooze`), unless done or empty.
+  case snoozed
 
   /// Seconds a new empty space is left alone, e.g. while its first repo is added or a scratch agent starts.
   public static let emptyGrace: TimeInterval = 3600
@@ -26,6 +28,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
     case .prsClosed: return "PRs closed, ticket open"
     case .stale: return "stale"
     case .empty: return "empty"
+    case .snoozed: return "snoozed"
     }
   }
 
@@ -35,10 +38,21 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   }
 
   /// Returns the status of `space`, stale when its `lastActivity` is older than `staleDays` before `now`, empty when
-  /// it holds nothing (see `holdsFiles`). An undated space (`catchall`, `dotfiles`) is always active; a review space
-  /// is done when its PRs are, whatever its tickets.
+  /// it holds nothing (see `holdsFiles`), snoozed while `snoozed` unless done or empty. An undated space (`catchall`,
+  /// `dotfiles`) is always active; a review space is done when its PRs are, whatever its tickets.
   public static func of(
     _ space: Space, lastActivity: Date?, staleDays: Int, holdsFiles: Bool = true, now: Date = Date()
+  ) -> SpaceStatus {
+    let status = unsnoozed(
+      space, lastActivity: lastActivity, staleDays: staleDays, holdsFiles: holdsFiles, now: now)
+    guard space.config.snoozed != nil, status != .done, status != .empty, space.kind != .undated else {
+      return status
+    }
+    return .snoozed
+  }
+
+  private static func unsnoozed(
+    _ space: Space, lastActivity: Date?, staleDays: Int, holdsFiles: Bool, now: Date
   ) -> SpaceStatus {
     guard space.kind != .undated else {
       return .active

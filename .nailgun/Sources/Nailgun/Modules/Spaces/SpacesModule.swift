@@ -87,6 +87,7 @@ final class SpacesModule: Module {
   private func upkeep() {
     runCLI(["sync", "--all"], unattended: true) { [self] result in
       suggestClosing(result.stdout.split(separator: "\n").map(String.init))
+      remindWoken()
     }
     DispatchQueue.global().async { [self] in
       let machines = SpaceMachines()
@@ -109,6 +110,26 @@ final class SpacesModule: Module {
       if result.status == 0 && idle > 0 {
         Alert.show(
           "\(idle) idle scratch space\(idle == 1 ? "" : "s"): hyper + x, Archive Idle Scratch Spaces…", seconds: 5)
+      }
+    }
+  }
+
+  /// Adds a reminder for each space the sync woke (`woken --json`, see `SpaceWakeReminders`), then forgets them
+  /// (`woken --ack`) once added.
+  private func remindWoken() {
+    runCLI(["woken", "--json"], unattended: true) { [self] result in
+      guard result.status == 0, let reminders = SpaceWakeReminders.reminders(fromJSON: result.stdout),
+        !reminders.isEmpty
+      else {
+        return
+      }
+      RemindersStore.apply(ReminderChanges(list: context.settings.remindersList, create: reminders)) { [self] outcome in
+        switch outcome {
+        case .success:
+          runCLI(["woken", "--ack"], unattended: true) { _ in }
+        case .failure(let error):
+          context.log("Could not remind the woken spaces: \(error)", level: "warning", logger: Self.name)
+        }
       }
     }
   }

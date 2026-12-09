@@ -32,16 +32,9 @@ final class SchedulesModule: Module {
     let syncInterval = context.settings.value("remindersSyncInterval", as: Double.self) ?? Self.defaultSyncInterval
     let settings = context.settings
 
-    ReviewRequestNotifier.shared.start()
     let github = scheduled(
       logger: "githubReviews", interval: syncInterval, timeout: Self.syncTimeout,
-      arguments: { ScheduleOutput.syncArguments("github-reviews", list: settings.remindersList) },
-      onSuccess: { output in
-        let requests = output.split(separator: "\n").compactMap { GitHubReviews.newRequest(in: String($0)) }
-        if !requests.isEmpty {
-          ReviewRequestNotifier.shared.notify(requests)
-        }
-      })
+      arguments: { ScheduleOutput.syncArguments("github-reviews", list: settings.remindersList) })
     let jira = scheduled(
       logger: "jiraTickets", interval: syncInterval, timeout: Self.syncTimeout,
       arguments: { ScheduleOutput.syncArguments("jira", list: settings.remindersList) })
@@ -57,12 +50,10 @@ final class SchedulesModule: Module {
   }
 
   private func scheduled(
-    logger: String, interval: TimeInterval, timeout: TimeInterval, arguments: @escaping () -> [String],
-    onSuccess: ((String) -> Void)? = nil
+    logger: String, interval: TimeInterval, timeout: TimeInterval, arguments: @escaping () -> [String]
   ) -> ScheduledCommand {
     let command = ScheduledCommand(
-      context: context, logger: logger, interval: interval, timeout: timeout, arguments: arguments,
-      onSuccess: onSuccess)
+      context: context, logger: logger, interval: interval, timeout: timeout, arguments: arguments)
     commands.append(command)
     return command
   }
@@ -82,20 +73,18 @@ extension SchedulesModule {
     private let interval: TimeInterval
     private let timeout: TimeInterval
     private let arguments: () -> [String]
-    private let onSuccess: ((String) -> Void)?
     private var timer: Timer?
     private var running = false
 
     init(
       context: ModuleContext, logger: String, interval: TimeInterval, timeout: TimeInterval,
-      arguments: @escaping () -> [String], onSuccess: ((String) -> Void)?
+      arguments: @escaping () -> [String]
     ) {
       self.context = context
       self.logger = logger
       self.interval = interval
       self.timeout = timeout
       self.arguments = arguments
-      self.onSuccess = onSuccess
     }
 
     /// Runs the command every `interval` seconds, and now when `immediately`.
@@ -131,7 +120,6 @@ extension SchedulesModule {
           return
         }
         self.context.log(output, logger: self.logger)
-        self.onSuccess?(output)
       }
     }
   }

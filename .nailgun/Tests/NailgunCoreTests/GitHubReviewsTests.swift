@@ -107,12 +107,4 @@ import Testing
     let updates = GitHubReviews.spaceUpdates(reminders) { _ in "~/s/a" }
     #expect(updates == [ReminderUpdate(id: "new", notes: "github-review-reminders <\(url)>\nspace: ~/s/a")])
   }
-
-  @Test func roundTripsTheNewRequestLine() throws {
-    let pullRequest = PullRequest(
-      url: "https://github.com/o/r/pull/1", title: "Fix\tit", number: 1, repository: "o/r", author: "a")
-    let parsed = try #require(GitHubReviews.newRequest(in: GitHubReviews.newRequestLine(pullRequest)))
-    #expect(parsed.url == pullRequest.url)
-    #expect(parsed.title == "o/r#1 Fix it")
-  }
 }

@@ -88,10 +88,11 @@ public struct SpaceArrange {
   }
 
   /// Returns the spaces of `spaces` without a Herdr space in `window`, see `HerdrWindow.space(of:labeled:)`, from the
-  /// terminals' `jm.space` `labels`.
+  /// terminals' `jm.space` `labels`; a snoozed space is left closed.
   public static func missing(_ spaces: [Space], in window: HerdrWindow, labels: [String: String]) -> [Space] {
     return spaces.filter { space in
-      window.space(of: space, labeled: Set(labels.filter { $0.value == space.path }.keys)) == nil
+      space.config.snoozed == nil
+        && window.space(of: space, labeled: Set(labels.filter { $0.value == space.path }.keys)) == nil
     }
   }
 
