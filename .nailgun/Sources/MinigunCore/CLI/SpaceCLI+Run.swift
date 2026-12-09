@@ -116,16 +116,12 @@ extension SpaceCLI {
 
   /// Runs `space intake [--details <text>] [--dry-run] [input...]` (`space from` before): opens a tab named `intake`
   /// in the Herdr space of the `intake` space, in a new folder of it (`SpaceIntake.folder`), running Claude on the
-  /// brief of the request (`SpaceIntake.brief`), and focuses it. Nailgun's UI (`--prompts json`) is asked for the
-  /// details, empty for none, unless given. `--dry-run` prints the brief instead.
+  /// brief of the request (`SpaceIntake.brief`), and focuses it; see `intakeRequest` for what it asks. `--dry-run`
+  /// prints the brief instead.
   static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String, prompter: Prompter) throws
     -> Int32
   {
-    let input = arguments.positionals.joined(separator: " ")
-    var details = arguments.value("details")
-    if details == nil, prompter is JSONPrompter, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-      details = try prompter.text("Details for the intake agent (optional)", initial: "")
-    }
+    let (input, details) = try intakeRequest(arguments, prompter: prompter)
     let brief = SpaceIntake.brief(input: input, details: details, command: program)
     if arguments.flag("dry-run") {
       print(brief)
@@ -143,6 +139,24 @@ extension SpaceCLI {
     focus(reply, herdr: herdr)
     printError("Started the intake agent in \(Paths.abbreviate(folder))")
     return 0
+  }
+
+  /// Returns the request of `space intake` and its details: without a request, it is asked first (unless
+  /// `--dry-run`), a blank answer starting nothing; nailgun's UI (`--prompts json`) is asked for the details, empty for
+  /// none, unless given.
+  static func intakeRequest(_ arguments: Arguments, prompter: Prompter) throws -> (input: String, details: String?) {
+    var input = arguments.positionals.joined(separator: " ")
+    if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !arguments.flag("dry-run") {
+      input = try prompter.text("Request: a Slack URL, a URL or text", initial: "")
+      guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        throw SpaceStore.Failure(description: "No request: nothing started")
+      }
+    }
+    var details = arguments.value("details")
+    if details == nil, prompter is JSONPrompter, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      details = try prompter.text("Details for the intake agent (optional)", initial: "")
+    }
+    return (input, details)
   }
 
   /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the

@@ -196,9 +196,9 @@ public enum SpaceCLI {
                                                  most) and the details, proposes the repos and drafts a PLT ticket
                                                  (the jc skill), each confirmed by the user, then creates the space
                                                  (create --origin), writes the Handoff of its NOTES.md and hands off
-                                                 (aliases msi, msf); nailgun's UI asks for the details (optional);
-                                                 without a request, Claude asks for it first; --dry-run prints its
-                                                 brief
+                                                 (aliases msi, msf); without a request, it asks for it before
+                                                 starting Claude; nailgun's UI asks for the details (optional);
+                                                 --dry-run prints its brief
         handoff [space] [--space <space>] [--close-caller] [--dry-run]
                                                  Start Claude at the root of the space (the current one by default)
                                                  in a new tab of its Herdr space, on "Read the Handoff in NOTES.md

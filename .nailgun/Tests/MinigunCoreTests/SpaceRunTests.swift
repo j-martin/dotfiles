@@ -191,6 +191,29 @@ import Testing
     #expect(folder == "19700101-000000-request")
   }
 
+  @Test func intakeAsksForTheRequestWhenNoneIsGiven() throws {
+    let prompter = ScriptedPrompter()
+    prompter.texts = ["fix the login"]
+    let request = try SpaceCLI.intakeRequest(try Arguments([], valued: ["details"]), prompter: prompter)
+    #expect(request.input == "fix the login")
+    #expect(prompter.asked == ["Request: a Slack URL, a URL or text"])
+  }
+
+  @Test func intakeStartsNothingWithoutARequest() throws {
+    let prompter = ScriptedPrompter()
+    prompter.texts = [" "]
+    #expect(throws: SpaceStore.Failure.self) {
+      try SpaceCLI.intakeRequest(try Arguments([], valued: ["details"]), prompter: prompter)
+    }
+  }
+
+  @Test func intakeAsksNothingInTheTerminalGivenARequest() throws {
+    let prompter = ScriptedPrompter()
+    let request = try SpaceCLI.intakeRequest(try Arguments(["fix", "it"], valued: ["details"]), prompter: prompter)
+    #expect(request.input == "fix it")
+    #expect(prompter.asked.isEmpty)
+  }
+
   @Test func fromAndItsAliasRunIntake() {
     #expect(SpaceCLI.commandHelp.expand(["from", "x"]) == ["intake", "x"])
     #expect(SpaceCLI.commandHelp.expand(["f"]) == ["intake"])
