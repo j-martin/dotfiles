@@ -92,6 +92,21 @@ import Testing
     #expect(SpaceRun.program(command: [], shell: "/bin/bash") == ["env", "__HOME_SYNC_QUIET=1", "/bin/bash", "-i"])
   }
 
+  @Test func theAgentIsTheOnePreferredElseClaude() {
+    #expect(SpaceRun.agent(preferred: "copilot") == "copilot")
+    #expect(SpaceRun.agent(preferred: "vim") == "claude")
+    #expect(SpaceRun.agent(preferred: nil) == "claude")
+  }
+
+  @Test func agentProgramStartsItAtTheRootThenStaysInZsh() {
+    #expect(
+      SpaceRun.agentProgram(tool: "claude")
+        == [
+          "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+          #"__space_agent_start "$1" here; exec zsh -i"#, "zsh", "claude",
+        ])
+  }
+
   @Test func quotedQuotesOnlyWhatNeedsIt() {
     #expect(SpaceRun.quoted(["echo", "it's", "a b", "", "~/x"]) == "echo 'it'\\''s' 'a b' '' '~/x'")
   }

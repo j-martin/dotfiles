@@ -27,7 +27,8 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket|url> [--repo <org/repo|path>]... [--group <title>]... [--type <type>]
-               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show] [--origin <url>]
+               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show] [--no-agent]
+               [--origin <url>]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches, cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
@@ -44,7 +45,8 @@ public enum SpaceCLI {
                                                  the space.yaml origin (where the work came from, e.g. the Slack
                                                  thread space intake read), also added as a context, and its AGENTS.md
                                                  then tells the agent to update it and ask its participants to
-                                                 review once the PR is ready
+                                                 review once the PR is ready; once shown, asks to start an agent
+                                                 ($AGENT, else claude) at its root in a new tab, unless --no-agent
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -508,7 +510,8 @@ public enum SpaceCLI {
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
   /// then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
-  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported.
+  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported, and asks to
+  /// start an agent (`$AGENT`, else Claude) at its root in a new tab, focused, unless `--no-agent`.
   private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions) throws -> Int32 {
     if let origin = arguments.value("origin") {
       try actions.record(origin: origin, in: space)
@@ -522,6 +525,22 @@ public enum SpaceCLI {
       try showInHerdr(space, folder: space.start, focus: false)
     } catch {
       printError("Could not show \(space.displayName) in Herdr: \(error)")
+    }
+    let tool = SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
+    guard !arguments.flag("no-agent"),
+      try actions.prompter.confirm("Start \(tool) at the root of \(space.displayName)?", default: true)
+    else {
+      return 0
+    }
+    do {
+      let herdr = LiveHerdr()
+      let reply = try herdr.open(
+        space, folder: space.root, argv: SpaceRun.agentProgram(tool: tool), tabName: nil, window: nil)
+      if let terminal = SpaceRun.terminal(inReply: reply) {
+        try herdr.focus(terminal: terminal)
+      }
+    } catch {
+      printError("Could not start \(tool) in \(space.displayName): \(error)")
     }
     return 0
   }

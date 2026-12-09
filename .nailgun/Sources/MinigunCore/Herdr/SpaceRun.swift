@@ -97,6 +97,23 @@ public enum SpaceRun {
     return ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", quoted(command) + "; exec zsh -i"]
   }
 
+  /// The agents a space starts, the first by default.
+  public static let agents = ["claude", "copilot", "opencode"]
+
+  /// Returns the agent to start: `preferred` (`$AGENT`) when it is one of `agents`, else the first.
+  public static func agent(preferred: String?) -> String {
+    return preferred.flatMap { agents.contains($0) ? $0 : nil } ?? agents[0]
+  }
+
+  /// Returns the program of a Herdr terminal starting the agent `tool` at the root of its space, as `msg` does (its
+  /// repos added, Claude trusting them), then zsh.
+  public static func agentProgram(tool: String) -> [String] {
+    return [
+      "env", "__HOME_SYNC_QUIET=1", "AGENT=\(tool)", "zsh", "-i", "-c",
+      #"__space_agent_start "$1" here; exec zsh -i"#, "zsh", tool,
+    ]
+  }
+
   /// Returns the terminal of a Herdr reply opening one, `{"space", "tab", "terminal"}`, nil when it has none.
   public static func terminal(inReply reply: String) -> String? {
     let decoded = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any]
