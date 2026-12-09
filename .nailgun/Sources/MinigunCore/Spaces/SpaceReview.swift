@@ -1,7 +1,7 @@
 import Foundation
 
-/// Spaces of a GitHub PR: review spaces (`type: ephemeral`, `subtype: review`,
-/// `<date>-review-<repo>-<number>-<title>`), holding a worktree of its head, filled with its tickets, links, related
+/// Spaces of a GitHub PR: review spaces (`type: ephemeral`, `subtype: review`, named as a work space of the PR is,
+/// e.g. `<date>-<ticket>-<title>`), holding a worktree of its head, filled with its tickets, links, related
 /// PRs, the other PRs of its tickets and a summary in `NOTES.md`, and kept on the PR's head by sync; and work spaces
 /// (`type: work`) filled the same way, named after its ticket.
 public struct SpaceReview {
@@ -48,10 +48,10 @@ public struct SpaceReview {
     return Reference(owner: String(match.1), repo: String(match.2), number: number)
   }
 
-  /// Returns the folder name of a review space: `<date>-review-<repo>-<number>-<title slug>`.
-  public static func folder(_ reference: Reference, title: String, date: Date) -> String {
-    let slug = Slug.make(title, maxLength: 40)
-    let name = "review-" + Slug.make(reference.repo) + "-\(reference.number)" + (slug.isEmpty ? "" : "-" + slug)
+  /// Returns the folder name of a review space, named as a work space of the PR is (see
+  /// `SpaceName.name(repo:number:title:head:)`), e.g. `<date>-PLT-1234-fix-the-login`.
+  public static func folder(_ reference: Reference, title: String, head: String?, date: Date) -> String {
+    let name = SpaceName.name(repo: reference.repo, number: reference.number, title: title, head: head)
     return SpaceName.folder(name: name, date: date)
   }
 
@@ -91,7 +91,7 @@ public struct SpaceReview {
     guard let mode else {
       return nil
     }
-    let path = actions.store.root + "/" + Self.folder(reference, title: pr.title, date: date)
+    let path = actions.store.root + "/" + Self.folder(reference, title: pr.title, head: pr.head, date: date)
     guard !FileManager.default.fileExists(atPath: path) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
     }
@@ -100,6 +100,7 @@ public struct SpaceReview {
       key: "name", with: .scalar(SpaceRename.suggestion(for: Space(path: path))),
       in: SpaceActions.template(ticket: nil, type: .ephemeral, subtype: .review))
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
+    _ = try actions.addPullRequest(pr.url, state: pr.state, to: actions.store.load(path))
     let worktree = path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: [])
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     actions.report("Created \(Paths.abbreviate(path))")
@@ -189,19 +190,13 @@ public struct SpaceReview {
     return Self.existing(reference, in: actions.store)
   }
 
-  /// Returns the review space of `store` the PR has, nil when none: a review space whose first PR it is, or one named
-  /// after it (its PR not recorded yet).
+  /// Returns the review space of `store` the PR has, nil when none: the review space whose first PR it is.
   public static func existing(_ reference: Reference, in store: SpaceStore) -> Space? {
-    let prefix = "review-" + Slug.make(reference.repo) + "-\(reference.number)"
     return store.list().first { space in
-      guard space.kind == .review else {
+      guard space.kind == .review, let first = space.config.prs.first.flatMap({ Self.reference($0.url) }) else {
         return false
       }
-      if let first = space.config.prs.first.flatMap({ Self.reference($0.url) }) {
-        return first.name.lowercased() == reference.name.lowercased() && first.number == reference.number
-      }
-      let name = SpaceName.undated(space.folder)
-      return name == prefix || name.hasPrefix(prefix + "-")
+      return first.name.lowercased() == reference.name.lowercased() && first.number == reference.number
     }
   }
 

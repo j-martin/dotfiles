@@ -6,7 +6,8 @@ public enum SpaceKind: String, Sendable, Codable {
   case task
   /// `<date>-scratch-<title>`.
   case scratch
-  /// `subtype: review` (`type: review` before), or `<date>-review-<repo>-<number>-<title>` without a `type`.
+  /// `subtype: review` (`type: review` before), or, for the spaces made before, `<date>-review-<repo>-<number>-<title>`
+  /// without a `type`.
   case review
   /// Undated, e.g. `dotfiles` or `catchall`.
   case undated

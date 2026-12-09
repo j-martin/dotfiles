@@ -42,11 +42,16 @@ private struct ReviewRepo {
 @Suite struct SpaceReviewTests {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
-  @Test func namesTheFolderAfterTheRepoNumberAndTitle() throws {
+  @Test func namesTheFolderAfterTheTicketAndTitle() throws {
     let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123/files"))
-    let folder = SpaceReview.folder(reference, title: "Fix login redirect", date: date)
-    #expect(SpaceName.undated(folder) == "review-infra-123-fix-login-redirect")
-    #expect(SpaceName.kind(of: folder) == .review)
+    let folder = SpaceReview.folder(reference, title: "PLT-9 Fix login redirect", head: nil, date: date)
+    #expect(SpaceName.undated(folder) == "PLT-9-fix-login-redirect")
+  }
+
+  @Test func namesTheFolderWithoutTicketAfterTheRepoNumberAndTitle() throws {
+    let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123"))
+    let folder = SpaceReview.folder(reference, title: "Fix login redirect", head: "fix", date: date)
+    #expect(SpaceName.undated(folder) == "infra-123-fix-login-redirect")
   }
 
   @Test func findsRelatedPullRequests() throws {
@@ -66,8 +71,9 @@ private struct ReviewRepo {
       actions: actions, interactive: false, ignoredHostsPath: review.workspace.temp.path + "/hosts")
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
-    #expect(SpaceName.undated(space.folder) == "review-api-7-fix-the-login")
-    #expect(space.displayName == "review-api-7-fix-the-login")
+    #expect(SpaceName.undated(space.folder) == "PLT-5-fix-the-login")
+    #expect(space.displayName == "PLT-5-fix-the-login")
+    #expect(space.kind == .review)
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
