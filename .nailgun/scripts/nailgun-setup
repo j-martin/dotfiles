@@ -5,7 +5,7 @@ set -o errexit -o nounset -o pipefail
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
 
 _main() {
-  if ! security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+  if ! grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
     echo "Run \`mise run signing\` first: without a stable signature the permissions reset on every build." >&2
     exit 1
   fi

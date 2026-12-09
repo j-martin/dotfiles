@@ -21,7 +21,7 @@ _main() {
   fi
   mkdir -p "${STAGING}/Contents/Resources"
   install -m 0644 "${ICON}" "${STAGING}/Contents/Resources/AppIcon.icns"
-  if security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+  if grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
     codesign --force --sign "${IDENTITY}" --identifier dev.nailgun "${STAGING}"
   else
     echo "No ${IDENTITY} code signing identity, signing ad hoc: permissions reset on every build." >&2

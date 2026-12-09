@@ -373,7 +373,7 @@ _typos_fix_line() {
   if [[ ! -f "$path" ]]; then
     return 1
   fi
-  if ! git --no-pager diff --unified=0 '@{upstream}' -- "$path" | grep --quiet --fixed-strings --line-regexp -- "+${old}"; then
+  if ! grep --quiet --fixed-strings --line-regexp -- "+${old}" <<< "$(git --no-pager diff --unified=0 '@{upstream}' -- "$path")"; then
     return 1
   fi
   # `cat >` keeps the file's mode and links.

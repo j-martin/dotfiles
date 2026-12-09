@@ -8,7 +8,7 @@ readonly IDENTITY="nailgun"
 readonly KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
 
 _main() {
-  if security find-identity -v -p codesigning | grep --quiet "\"${IDENTITY}\""; then
+  if grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
     echo "The ${IDENTITY} code signing identity already exists."
     return
   fi
