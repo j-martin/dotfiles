@@ -41,6 +41,15 @@ import Testing
     #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space])
   }
 
+  @Test func theAlertKeysWorkInSlackAndChromiumBrowsersOnly() {
+    for app in ["com.tinyspeck.slackmacgap", "com.brave.Browser", "com.google.Chrome", "com.brave.Browser.app.abc"] {
+      #expect(ClipKeyAction.alertKeysWork(inApp: app))
+    }
+    for app in ["org.gnu.Emacs", "com.apple.Safari", "com.brave.BrowserX", nil] {
+      #expect(!ClipKeyAction.alertKeysWork(inApp: app))
+    }
+  }
+
   @Test func theAlertOfASecretOffersNoAction() {
     #expect(ClipKeyAction.alertActions(for: .redacted(date: date, app: nil)).isEmpty)
   }

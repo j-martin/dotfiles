@@ -77,6 +77,23 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return [.space].filter { $0.applies(to: entry) }
   }
 
+  /// The apps whose ⌘ keys the alert's actions take while it shows: Slack and the Chromium browsers, where ⌘S saves
+  /// nothing worth keeping; elsewhere, e.g. in Emacs, the keys stay the app's.
+  public static let alertApps: Set<String> = [
+    "com.tinyspeck.slackmacgap", "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
+    "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium",
+    "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera",
+  ]
+
+  /// Returns whether the alert's action keys work in the app with `bundleID`: one of `alertApps`, or one of their web
+  /// apps, e.g. `com.brave.Browser.app.<id>`.
+  public static func alertKeysWork(inApp bundleID: String?) -> Bool {
+    guard let bundleID else {
+      return false
+    }
+    return alertApps.contains(bundleID) || alertApps.contains { bundleID.hasPrefix($0 + ".app.") }
+  }
+
   /// Returns the alert of the copy `entry`, with the hints of its `alertActions` on their own line.
   public static func alertMessage(for entry: ClipboardEntry) -> String {
     let hints = alertActions(for: entry).map { $0.hint(for: entry) }

@@ -18,6 +18,9 @@ final class ClipboardMonitor {
   /// Runs a key action of a copy, its key pressed in any app while its alert shows (see `ClipKeyAction.alertActions`).
   var onAlertAction: ((ClipKeyAction, ClipboardEntry) -> Void)?
   private var alertHotkeys: [UInt32] = []
+  /// The copy whose alert shows, its alert and an id telling it from a later one, while it shows.
+  private var shownAlert: (id: UUID, entry: ClipboardEntry, alert: Alert)?
+  private var activationObserver: NSObjectProtocol?
   /// Change count of the pasteboard when a double ⌘C asked to merge the next copy, nil when none is pending.
   private var mergeAfterChange: Int?
   private var mergeDeadline = Date.distantPast
@@ -134,13 +137,42 @@ final class ClipboardMonitor {
   }
 
   /// Shows what was copied, unless nailgun copied it, as it says so itself. While it shows, the keys of its
-  /// `ClipKeyAction.alertActions` run them from any app; once it is gone, they reach the app again.
+  /// `ClipKeyAction.alertActions` run them while an app of `ClipKeyAction.alertApps` is frontmost, e.g. Slack or Brave,
+  /// and reach the app otherwise, e.g. Emacs, and once it is gone.
   private func alert(_ entry: ClipboardEntry, changeCount: Int) {
     guard changeCount != Pasteboard.ownChangeCount else {
       return
     }
+    endAlertKeys()
+    let message = alertKeysWork ? ClipKeyAction.alertMessage(for: entry) : entry.alertText()
+    let alert = Alert.show(message)
+    let id = UUID()
+    shownAlert = (id, entry, alert)
+    updateAlertHotkeys()
+    activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      self?.updateAlertHotkeys()
+    }
+    alert.onClose = { [weak self] in
+      guard let self, self.shownAlert?.id == id else {
+        return
+      }
+      self.endAlertKeys()
+    }
+  }
+
+  /// Whether the alert's action keys work in the frontmost app, see `ClipKeyAction.alertKeysWork`.
+  private var alertKeysWork: Bool {
+    return ClipKeyAction.alertKeysWork(inApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+  }
+
+  /// Registers the keys of the shown alert's actions when they work in the frontmost app, else unregisters them.
+  private func updateAlertHotkeys() {
     unregisterAlertHotkeys()
-    let alert = Alert.show(ClipKeyAction.alertMessage(for: entry))
+    guard let (_, entry, alert) = shownAlert, alertKeysWork else {
+      return
+    }
     alertHotkeys = ClipKeyAction.alertActions(for: entry).compactMap { action in
       let chord = KeyChord(modifiers: action.shift ? [.cmd, .shift] : [.cmd], key: action.key)
       return HotkeyCenter.shared.register(chord) { [weak self, weak alert] in
@@ -151,13 +183,16 @@ final class ClipboardMonitor {
         self.onAlertAction?(action, self.latest(entry))
       }
     }
-    let hotkeys = alertHotkeys
-    alert.onClose = { [weak self] in
-      guard let self, self.alertHotkeys == hotkeys else {
-        return
-      }
-      self.unregisterAlertHotkeys()
+  }
+
+  /// Stops the keys of the shown alert, and following the frontmost app for them.
+  private func endAlertKeys() {
+    unregisterAlertHotkeys()
+    shownAlert = nil
+    if let activationObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
     }
+    activationObserver = nil
   }
 
   /// Returns the history's entry of `entry`'s text, with what was looked up since it was copied, e.g. its pull request
