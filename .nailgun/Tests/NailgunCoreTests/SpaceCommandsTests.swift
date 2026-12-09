@@ -9,7 +9,7 @@ struct SpaceCommandsTests {
         == ["add", "agent", "handoff", "context", "transition", "browse", "sync", "rename", "move", "rm"])
     #expect(
       SpaceCommands.offered(inSpace: false).map(\.id) == [
-        "create", "create-from-checkout", "open", "review", "checkout", "intake", "restore", "prune", "rename-all",
+        "create", "create-from-checkout", "open", "review", "checkout", "from", "restore", "prune", "rename-all",
         "sync-all",
         "arrange", "rm-done", "rm-pick",
       ])
@@ -24,7 +24,7 @@ struct SpaceCommandsTests {
       try #require(SpaceCommands.command("sync")).arguments(space: nil, answer: nil) == ["sync", "--prompts", "json"])
     #expect(try #require(SpaceCommands.command("agent")).arguments(space: "/s/a", answer: nil).isEmpty)
     #expect(
-      try #require(SpaceCommands.command("intake")).arguments(space: nil, answer: "fix the login")
-        == ["intake", "fix the login", "--prompts", "json"])
+      try #require(SpaceCommands.command("from")).arguments(space: nil, answer: "fix the login")
+        == ["from", "fix the login", "--prompts", "json"])
   }
 }

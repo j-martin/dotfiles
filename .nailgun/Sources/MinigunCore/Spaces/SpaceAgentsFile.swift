@@ -96,7 +96,7 @@ public enum SpaceAgentsFile {
   static let coworkerEmails = "~/.local/share/nailgun/snippets/coworkers-email-nestoca.yaml"
   static let coworkerLogins = "~/.local/share/nailgun/snippets/coworkers-github-nestoca.yaml"
 
-  /// Returns the `Origin` section of a space with an `origin` (made by `space intake`): the Handoff of `NOTES.md` is
+  /// Returns the `Origin` section of a space with an `origin` (made by `space from`): the Handoff of `NOTES.md` is
   /// the brief, and once the PR is ready the origin gets an update and its participants are asked to review, each
   /// only once the user approves.
   static func originLines(_ space: Space) -> [String] {
