@@ -933,6 +933,7 @@ final class Daemon {
       case .addContext: entry.webURL.map { space(["context", "add", $0]) }
       case .intake:
         space(["intake", "--", pullRequest ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
+      case .promptAgent: Daemon.postAction("herdr.promptWith", arguments: [entry.text])
       case .scratch: space(["scratch", "--", entry.text])
       }
     }

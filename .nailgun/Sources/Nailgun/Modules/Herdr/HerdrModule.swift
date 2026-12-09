@@ -37,7 +37,7 @@ private struct HerdrChoice {
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
 private enum HerdrDelivery: Int {
-  case paste, send, buffer, pasteBuffer, sendBuffer
+  case paste, send, buffer, pasteBuffer, sendBuffer, emacs
 }
 
 /// Herdr: focuses its agents and panes, prompts agents about what the focused window shows, and
@@ -88,6 +88,15 @@ final class HerdrModule: Module {
     context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
     context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
     context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
+    context.automation.register("herdr.promptWith") { [weak self] arguments in
+      let text = arguments.compactMap { argument -> String? in
+        if case .string(let text) = argument {
+          return text
+        }
+        return nil
+      }
+      self?.prompt(with: text.joined(separator: " "))
+    }
     context.contexts.register(bundleID: Self.bundleID) { [weak self] _, _, completion in
       guard let self else {
         completion(nil)
@@ -462,9 +471,24 @@ final class HerdrModule: Module {
     }
   }
 
+  /// Opens the agent picker of `sendFileReference` on `text`, e.g. a clip, as the prompt, after what is typed: what the
+  /// clipboard picker's ⌘S "Prompt an agent with it" runs.
+  private func prompt(with text: String) {
+    guard text.contains(where: { !$0.isWhitespace }) else {
+      Alert.show("Herdr: nothing to prompt with")
+      return
+    }
+    loadingAlert?.close()
+    loadingAlert = Alert.show("Herdr: loading the agents…", seconds: 10)
+    loadingSince = Date()
+    prepare(
+      file: nil, context: nil, selected: text, quoted: false, previousApp: NSWorkspace.shared.frontmostApplication,
+      window: Window.focused())
+  }
+
   private func prepare(
-    file: HerdrSource?, context shown: AppContext?, selected: String?, previousApp: NSRunningApplication?,
-    window: Window?
+    file: HerdrSource?, context shown: AppContext?, selected: String?, quoted: Bool = true,
+    previousApp: NSRunningApplication?, window: Window?
   ) {
     let patterns = settings.agentPatterns
     let newAgent = settings.newAgent
@@ -576,7 +600,8 @@ final class HerdrModule: Module {
         let finish = { (query: String, replacement: String) -> String in
           guard path != nil else {
             let promptContext = shown.map { HerdrPromptContext(title: $0.title, url: $0.url, details: $0.details) }
-            return HerdrFinder.withContext(prompt: query, context: promptContext, selected: selected)
+            return HerdrFinder.withContext(
+              prompt: query, context: promptContext, selected: selected, quoted: quoted)
           }
           if query.hasPrefix(reference) {
             return HerdrFinder.rebase(prompt: query, reference: reference, replacement: replacement)
@@ -625,7 +650,9 @@ final class HerdrModule: Module {
             return
           }
           let initial = subject
-          let note = shown.map { "📎 " + $0.title } ?? (selected?.isEmpty == false ? "📎 the selection" : nil)
+          let note =
+            shown.map { "📎 " + $0.title }
+            ?? (selected?.isEmpty == false ? (quoted ? "📎 the selection" : "📎 the clip") : nil)
           DispatchQueue.main.async { [self] in
             if choice.isNew {
               startPrompt(
@@ -757,10 +784,13 @@ final class HerdrModule: Module {
     let pasteRow = PickerRow(
       text: "Paste into the prompt line", subText: "Finish it in Herdr", id: HerdrDelivery.paste.rawValue)
     let sendRow = PickerRow(text: "Send now", subText: "Paste it and press Enter", id: HerdrDelivery.send.rawValue)
+    let emacsRow = PickerRow(
+      text: "Edit in Emacs, then send", subText: "Sent once its buffer is done (C-x #), not when emptied",
+      id: HerdrDelivery.emacs.rawValue)
     let ordered =
       group == nil
       ? [
-        pasteRow, sendRow,
+        pasteRow, sendRow, emacsRow,
         PickerRow(
           text: "Add to the buffered prompts", subText: "Sent together later, from this menu",
           id: HerdrDelivery.buffer.rawValue),
@@ -776,7 +806,7 @@ final class HerdrModule: Module {
         PickerRow(
           text: "Send buffer", subText: "Its \(buffered) prompt\(plural), then this one when typed, as one message",
           id: HerdrDelivery.sendBuffer.rawValue),
-        pasteRow, sendRow,
+        pasteRow, sendRow, emacsRow,
       ]
     var current = initial
     let isTyped = { (query: String) in
@@ -813,6 +843,8 @@ final class HerdrModule: Module {
             }
           case .paste:
             paste(into: agent.address, prompt: prompt)
+          case .emacs:
+            editInEmacs(prompt, for: agent.address)
           case .send:
             queue.async { [self] in
               let sent = promptBuffers().send(prompt, to: agent.address)
@@ -849,6 +881,40 @@ final class HerdrModule: Module {
             return .text(finish(current), title: "The prompt")
           }
         }))
+  }
+
+  /// Opens `prompt` in a new Emacs frame and, once its buffer is done (`emacsclient` returns), sends what it holds to
+  /// the agent at `address` with Enter; an emptied buffer sends nothing.
+  private func editInEmacs(_ prompt: String, for address: String) {
+    let file = NSTemporaryDirectory() + HerdrEditedPrompt.fileName(address: address, date: Date())
+    do {
+      try (prompt + "\n").write(toFile: file, atomically: true, encoding: .utf8)
+    } catch {
+      log("Could not write \(file): \(error)", level: "error")
+      Alert.show("Herdr: could not write the prompt to edit, see logs")
+      return
+    }
+    NSWorkspace.shared.runningApplications.first { $0.localizedName == "Emacs" }?.activate()
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      defer { try? FileManager.default.removeItem(atPath: file) }
+      do {
+        _ = try Shell.run("emacsclient", ["--create-frame", file])
+      } catch {
+        log("Could not edit the prompt in Emacs: \(error)", level: "error")
+        DispatchQueue.main.async { Alert.show("Herdr: could not open Emacs (is its server running?), see logs") }
+        return
+      }
+      let edited = (try? String(contentsOfFile: file, encoding: .utf8)).flatMap(HerdrEditedPrompt.prompt)
+      guard let edited else {
+        DispatchQueue.main.async { Alert.show("Herdr: the prompt was emptied, nothing sent to \(address)") }
+        return
+      }
+      UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
+      let sent = promptBuffers().send(edited, to: address)
+      DispatchQueue.main.async {
+        Alert.show(sent ? "Herdr \(address): \(edited)" : "Herdr: could not send to \(address), see logs")
+      }
+    }
   }
 
   /// Returns the message above the rows of a prompt picker: what is attached to the prompt, then what the rows do.

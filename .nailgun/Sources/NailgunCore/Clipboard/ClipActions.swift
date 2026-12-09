@@ -9,6 +9,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
   case checkOut
   case addContext
   case intake
+  case promptAgent
   case scratch
 
   /// The row of the action in the picker.
@@ -21,6 +22,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
     case .checkOut: return "Check it out in a space or a new one"
     case .addContext: return "Add it to a space's contexts"
     case .intake: return "Start work from it: ticket, space and agent (space intake)"
+    case .promptAgent: return "Prompt an agent with it, picked as with hyper+shift+i"
     case .scratch: return "Start an agent on it in a new scratch space"
     }
   }
@@ -28,7 +30,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
   /// Returns the actions that apply to `entry`, in the order the picker lists them: a Jira issue makes or joins a
   /// space, a pull request (fetched or not yet, see `ClipboardEntry.pullRequestURL`) makes its space, is added to one,
   /// reviewed or checked out, another URL (a Slack link included) is a context, and any text can start work (`space
-  /// from`) or be the prompt of a scratch agent.
+  /// intake`), prompt a running or new agent (`herdr.promptWith`), or be the prompt of a scratch agent.
   public static func applying(to entry: ClipboardEntry) -> [ClipSpaceAction] {
     guard entry.isText, !entry.redacted else {
       return []
@@ -39,7 +41,7 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
       case .addTask: return entry.jiraIssue != nil
       case .addPullRequest, .review, .checkOut: return entry.pullRequestURL != nil
       case .addContext: return entry.webURL != nil && entry.jiraIssue == nil && entry.pullRequestURL == nil
-      case .intake, .scratch: return true
+      case .intake, .promptAgent, .scratch: return true
       }
     }
   }

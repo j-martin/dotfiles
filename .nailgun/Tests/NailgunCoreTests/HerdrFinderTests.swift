@@ -278,6 +278,7 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
       HerdrFinder.withContext(prompt: "", context: HerdrPromptContext(title: "Preview — a.pdf"), selected: "  ")
         == "Preview — a.pdf")
     #expect(HerdrFinder.withContext(prompt: "why", context: nil, selected: "x") == "why\n\n> x")
+    #expect(HerdrFinder.withContext(prompt: "why", context: nil, selected: "\nx\n", quoted: false) == "why\n\nx")
   }
 
   @Test func isUnderMatchesTheFolderItselfAndWhatIsInsideItOnly() {
@@ -414,5 +415,18 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     let json = #"{"terminals":[{"address":"t1","where":"dotfiles / 1","state":"live"}]}"#
     let list = try JSONDecoder().decode(HcList.self, from: Data(json.utf8))
     #expect(list.terminals[0].location == "dotfiles / 1")
+  }
+}
+
+@Suite struct HerdrEditedPromptTests {
+  @Test func theFileIsMarkdownNamedAfterTheAgent() {
+    let name = HerdrEditedPrompt.fileName(address: "m1:w3", date: Date(timeIntervalSince1970: 0))
+    #expect(name.hasPrefix("nailgun-prompt-m1-w3-"))
+    #expect(name.hasSuffix(".md"))
+  }
+
+  @Test func anEmptiedPromptSendsNothing() {
+    #expect(HerdrEditedPrompt.prompt(" \n\n") == nil)
+    #expect(HerdrEditedPrompt.prompt("\nfix it\n") == "fix it")
   }
 }

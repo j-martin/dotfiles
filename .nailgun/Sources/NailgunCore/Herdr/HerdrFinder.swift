@@ -253,8 +253,11 @@ public enum HerdrFinder {
     return prompt
   }
 
-  /// Returns the prompt followed by what the window shows, its title, URL and details, and the selection as a quote.
-  public static func withContext(prompt: String, context: HerdrPromptContext?, selected: String?) -> String {
+  /// Returns the prompt followed by what the window shows, its title, URL and details, and the selection as a quote,
+  /// as it is when not `quoted` (e.g. a clip that is itself the prompt).
+  public static func withContext(prompt: String, context: HerdrPromptContext?, selected: String?, quoted: Bool = true)
+    -> String
+  {
     var parts: [String] = []
     var typed = prompt
     while let last = typed.last, last.isWhitespace {
@@ -272,7 +275,8 @@ public enum HerdrFinder {
       parts.append(lines.joined(separator: "\n"))
     }
     if let selected, selected.contains(where: { !$0.isWhitespace }) {
-      parts.append(Markdown.quote(dropLeadingBlankLines(selected)))
+      let text = dropLeadingBlankLines(selected)
+      parts.append(quoted ? Markdown.quote(text) : text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
     return parts.joined(separator: "\n\n")
   }
