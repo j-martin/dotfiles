@@ -91,6 +91,39 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(prompter.asked.first?.contains("1 terminal(s)") == true)
   }
 
+  private func trackedActions(_ workspace: Workspace, _ prompter: ScriptedPrompter) -> SpaceActions {
+    let tracking = SpaceTransitions(trackers: FakeTracker().trackers, prompter: prompter, report: { _ in })
+    return SpaceActions(settings: workspace.settings, prompter: prompter, report: { _ in }, tracking: tracking)
+  }
+
+  @Test func leavingEveryRemainingTicketAsksNoMore() throws {
+    let workspace = try Workspace()
+    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let second = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-2 two", date: date, repos: [])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[2]]
+    let removed = SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
+      .remove([first, second], force: false)
+    #expect(removed.archived.count == 2)
+    #expect(prompter.asked == ["Move PLT-1 to Done?"])
+  }
+
+  @Test func keepingTheTicketsAsksNothing() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let prompter = ScriptedPrompter()
+    try SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
+      .remove(space, tickets: TicketQuestions(leaveAll: true))
+    #expect(prompter.asked.isEmpty)
+  }
+
+  @Test func severalSpacesWithTicketsAreAskedAboutOnceFirst() {
+    let spaces = [Space(path: "/s/20270101-PLT-1-a"), Space(path: "/s/20270101-PLT-2-b")]
+    #expect(TicketQuestions.upFrontQuestion(spaces) == "Move the 2 ticket(s) of these spaces to Done? PLT-1, PLT-2")
+    #expect(TicketQuestions.upFrontQuestion([spaces[0]]) == nil)
+    #expect(TicketQuestions.upFrontQuestion([Space(path: "/s/20270101-a"), Space(path: "/s/20270101-b")]) == nil)
+  }
+
   @Test func closesItsHerdrSpace() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
@@ -221,7 +254,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .inProgress)]
     tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
     let prompter = ScriptedPrompter()
-    prompter.confirms = [true]
+    prompter.picks = [[0]]
     var actions = workspace.actions(prompter)
     actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
     try SpaceRemoval(actions: actions, terminals: FakeTerminals()).remove(space)

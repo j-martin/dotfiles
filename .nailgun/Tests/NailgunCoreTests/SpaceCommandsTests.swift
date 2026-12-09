@@ -11,7 +11,7 @@ struct SpaceCommandsTests {
           "browse",
           "sync", "rename",
           "rename-folder",
-          "move", "rm",
+          "move", "merge", "rm", "rm-keep",
         ])
     #expect(
       SpaceCommands.offered(inSpace: false).map(\.id) == [

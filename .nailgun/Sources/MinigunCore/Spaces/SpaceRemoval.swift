@@ -163,6 +163,31 @@ public struct HerdrTerminals: SpaceTerminals {
 
 /// `space rm` and `space restore`: archiving a space to `<root>/.archive/` once its terminals and worktrees are
 /// gone (local branches kept), and bringing it back.
+/// The answers about the tickets of the spaces one removal removes: once every remaining ticket is left alone
+/// (`space rm --keep-tickets`, "Leave them all" up front, or "Leave every remaining ticket"), Done is offered no more.
+public final class TicketQuestions: @unchecked Sendable {
+  public var leaveAll: Bool
+
+  /// Returns the answers, every ticket left alone when `leaveAll`.
+  public init(leaveAll: Bool = false) {
+    self.leaveAll = leaveAll
+  }
+
+  /// The choices offered for a ticket.
+  public static let choices = ["Move it to Done", "Leave it", "Leave every remaining ticket"]
+  /// The choices asked once before removing several spaces with tickets.
+  public static let upFront = ["Ask for each ticket", "Leave them all"]
+
+  /// Returns the question asked once before removing `spaces`, nil when fewer than two or none has a ticket.
+  public static func upFrontQuestion(_ spaces: [Space]) -> String? {
+    let tickets = spaces.flatMap(\.tickets)
+    guard spaces.count > 1, !tickets.isEmpty else {
+      return nil
+    }
+    return "Move the \(tickets.count) ticket(s) of these spaces to Done? \(tickets.joined(separator: ", "))"
+  }
+}
+
 public struct SpaceRemoval {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -185,7 +210,9 @@ public struct SpaceRemoval {
   /// nothing is asked, once confirmed elsewhere (Herdr's dialog): busy agents are ended, dirty worktrees removed
   /// losing their changes, and the tickets left alone. Returns the archived folder, nil when aborted.
   @discardableResult
-  public func remove(_ space: Space, force: Bool = false) throws -> String? {
+  public func remove(_ space: Space, force: Bool = false, tickets: TicketQuestions = TicketQuestions()) throws
+    -> String?
+  {
     let prompter = actions.prompter
     let herdr = terminals.herdrSpace(of: space)
     let running = try terminals.terminals(of: space).filter { $0.address != caller }
@@ -236,7 +263,7 @@ public struct SpaceRemoval {
       actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
     }
     if !force {
-      try offerDone(space)
+      try offerDone(space, questions: tickets)
     }
     let archive = actions.store.root + "/" + SpaceStore.archiveFolder
     try FileManager.default.createDirectory(atPath: archive, withIntermediateDirectories: true)
@@ -283,13 +310,15 @@ public struct SpaceRemoval {
 
   /// Removes each of `spaces` like `remove(_:force:)`, a space kept (aborted, cancelled or failing) not stopping the
   /// others. Returns the archived folders and the folders of the spaces kept.
-  public func remove(_ spaces: [Space], force: Bool) -> (archived: [String], failed: [String]) {
+  public func remove(_ spaces: [Space], force: Bool, tickets: TicketQuestions = TicketQuestions()) -> (
+    archived: [String], failed: [String]
+  ) {
     var archived: [String] = []
     var failed: [String] = []
     for space in spaces {
       actions.report("Removing \(space.folder)…")
       do {
-        if let target = try remove(space, force: force) {
+        if let target = try remove(space, force: force, tickets: tickets) {
           archived.append(target)
         } else {
           actions.report("Kept \(space.folder)")
@@ -303,16 +332,25 @@ public struct SpaceRemoval {
     return (archived, failed)
   }
 
-  /// Offers Done for each ticket of `space`, saying which other spaces hold it.
-  func offerDone(_ space: Space) throws {
+  /// Offers Done for each ticket of `space`, saying which other spaces hold it, unless every remaining ticket is left
+  /// alone (`questions`).
+  func offerDone(_ space: Space, questions: TicketQuestions = TicketQuestions()) throws {
     guard let tracking = actions.tracking else {
       return
     }
     let others = actions.store.list().filter { $0.path != space.path }
     for ticket in space.tickets {
+      guard !questions.leaveAll else {
+        return
+      }
       let holders = others.filter { $0.tickets.contains(ticket) }.map(\.folder)
       let also = holders.isEmpty ? "" : " (also in \(holders.joined(separator: ", ")))"
-      guard try actions.prompter.confirm("Move \(ticket) to Done?\(also)", default: holders.isEmpty) else {
+      let choice = try actions.prompter.pickOne(
+        "Move \(ticket) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
+      if choice == 2 {
+        questions.leaveAll = true
+      }
+      guard choice == 0 else {
         continue
       }
       let name = space.config.tasks.first { $0.key == ticket }?.tracker

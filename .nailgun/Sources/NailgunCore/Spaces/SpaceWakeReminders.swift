@@ -1,6 +1,7 @@
 import Foundation
 
-/// The reminders of the spaces the sync woke, read from `space woken --json`.
+/// The reminders of the spaces the sync woke (a snooze ending, or its last PR merged while a ticket is open), read from
+/// `space woken --json`.
 public enum SpaceWakeReminders {
   struct Woken: Decodable {
     var path: String
@@ -14,6 +15,6 @@ public enum SpaceWakeReminders {
     guard let woken = try? JSONDecoder().decode([Woken].self, from: Data(json.utf8)) else {
       return nil
     }
-    return woken.map { NewReminder(title: "⏰ \($0.name) woke: \($0.reason)", notes: $0.path) }
+    return woken.map { NewReminder(title: "⏰ \($0.name): \($0.reason)", notes: $0.path) }
   }
 }

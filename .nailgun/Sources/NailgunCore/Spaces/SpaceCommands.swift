@@ -93,7 +93,11 @@ public enum SpaceCommands {
       id: "rename-folder", title: "Rename the Space and Its Folder…", kind: .cli(["rename", "--folder"]),
       needsSpace: true),
     SpaceCommand(id: "move", title: "Move Repos…", kind: .cli(["move"]), needsSpace: true),
+    SpaceCommand(id: "merge", title: "Merge Its Pull Requests…", kind: .cli(["merge"]), needsSpace: true),
     SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
+    SpaceCommand(
+      id: "rm-keep", title: "Remove the Space, Keeping Its Tickets…", kind: .cli(["rm", "--keep-tickets"]),
+      needsSpace: true),
   ]
 
   /// Returns the commands hyper + x offers: those acting on the space of the focused window when it is in one, else

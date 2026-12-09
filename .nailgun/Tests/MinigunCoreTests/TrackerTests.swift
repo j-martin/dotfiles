@@ -206,6 +206,24 @@ struct FakePullRequests: PullRequestSource {
     #expect(synced.config.tasks == [SpaceTask(key: "PLT-1")])
   }
 
+  @Test func remindsToCloseTheTicketOnceTheLastPRIsMerged() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let url = "https://github.com/org/api/pull/7"
+    try actions.addPullRequest(url, state: "open", to: space)
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix login", status: "In Review", url: "u1")]
+    let source = FakePullRequests(byURL: [url: PullRequestInfo(url: url, state: "merged", title: "Fix")])
+    try SpaceNetworkSync(
+      settings: workspace.settings, trackers: tracker.trackers, pullRequests: source, report: { _ in }
+    )
+    .sync(actions.store.load(space.path), store: actions.store)
+    #expect(
+      actions.store.load(space.path).config.woke?.reason
+        == "its PRs are merged, PLT-1 is In Review: close it (space rm)")
+  }
+
   /// Returns the space `PLT-1 fix login` with the open PR `url` by `me`, snoozed at `date`.
   private func snoozedSpace(_ workspace: Workspace, url: String) throws -> (Space, SpaceStore) {
     let actions = workspace.actions(ScriptedPrompter())

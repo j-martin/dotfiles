@@ -247,6 +247,7 @@ public struct SpaceNetworkSync {
     let reviews = local.config.snoozed == nil ? [] : fetchReviews(of: prs)
     let written = try SpaceLock.with(space: space.path) {
       var current = store.load(space.path)
+      let before = current.config.prs
       let mergedPRs = Self.merge(prs: current.config.prs, with: prs)
       let mergedTasks = Self.merge(tasks: current.config.tasks, with: tasks, first: local.tickets.first)
       var text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
@@ -264,6 +265,15 @@ public struct SpaceNetworkSync {
         current.config.snoozed = nil
         current.config.woke = wake
         report("\(current.displayName) woke: \(reason)")
+      }
+      if current.config.woke == nil,
+        let reason = SpaceMerge.mergedReminder(before: before, after: mergedPRs, tasks: mergedTasks)
+      {
+        let wake = SpaceWake(at: Date(), reason: reason)
+        text = SpaceYAML.replace(key: "woke", with: wake.value, in: SpaceYAML.remove(key: "snoozed", in: text))
+        current.config.snoozed = nil
+        current.config.woke = wake
+        report("\(current.displayName): \(reason)")
       }
       try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
       try SpaceAgentsFile.write(current)

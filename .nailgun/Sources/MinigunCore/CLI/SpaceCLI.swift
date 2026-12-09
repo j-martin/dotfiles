@@ -12,7 +12,8 @@ public enum SpaceCLI {
       "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "ho": "handoff", "i": "intake", "l": "list",
-      "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
+      "lb": "label", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run",
+      "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
       "se": "sessions",
       "sn": "snooze", "sy": "sync",
@@ -135,15 +136,24 @@ public enum SpaceCLI {
         rename --all [--folder]                  Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following);
                                                  --folder renames their folders too
-        rm [--space <space>] [--done] [--pick] [--force]
-                                                 End the space's terminals, remove its worktrees (branches kept),
-                                                 offer Done for its tickets, archive it to .archive/,
+        rm [--space <space>] [--done] [--pick] [--force] [--keep-tickets]
+                                                 End the space's terminals (not the one running it), remove its
+                                                 worktrees (branches kept), offer Done for its tickets (or leave
+                                                 every remaining one; --keep-tickets never asks; --pick asks once
+                                                 first whether to leave them all), archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
                                                  msr); --done picks one of the spaces to close (see sync --all);
                                                  --pick removes several, picked among the dated spaces (the done,
                                                  empty and stale ephemeral ones preselected) once confirmed;
                                                  --force asks nothing (Herdr's Delete space confirms first): busy
                                                  agents ended, dirty worktrees removed, tickets left alone
+        merge [space]                            Sync the space (the current one by default), merge the open PRs
+                                                 picked (the drafts unpicked) with gh and the repo's method (squash
+                                                 when allowed): now when ready, else once their checks and reviews
+                                                 pass (--auto); once every PR is merged, ask to remove the space
+                                                 (offering Done for its tickets), else offer Done (alias msmr); the
+                                                 sync adds a reminder when a space's last PR is merged elsewhere
+                                                 while a ticket is open
         restore [space]                          Move an archived space back with its worktrees, printing its
                                                  path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
@@ -382,6 +392,8 @@ public enum SpaceCLI {
         return try sessions(parsed, settings: settings, prompter: prompter)
       case "send":
         return try send(parsed, settings: settings, prompter: prompter)
+      case "merge":
+        return try merge(parsed, settings: settings, prompter: prompter)
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":
@@ -926,7 +938,8 @@ public enum SpaceCLI {
     }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
-    guard let archived = try removal.remove(space, force: arguments.flag("force")) else {
+    let tickets = TicketQuestions(leaveAll: arguments.flag("keep-tickets"))
+    guard let archived = try removal.remove(space, force: arguments.flag("force"), tickets: tickets) else {
       printError("Aborted: \(space.folder) is untouched past that point")
       return 1
     }
@@ -955,9 +968,13 @@ public enum SpaceCLI {
       printError("Aborted: no space removed")
       return 1
     }
+    let tickets = TicketQuestions(leaveAll: arguments.flag("keep-tickets"))
+    if !tickets.leaveAll, !arguments.flag("force"), let question = TicketQuestions.upFrontQuestion(picked) {
+      tickets.leaveAll = try prompter.pickOne(question, items: TicketQuestions.upFront) == 1
+    }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
-    let removed = removal.remove(picked, force: arguments.flag("force"))
+    let removed = removal.remove(picked, force: arguments.flag("force"), tickets: tickets)
     for archived in removed.archived {
       print(archived)
     }
@@ -1069,7 +1086,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  private static func networkSync(
+  static func networkSync(
     settings: SpacesSettings, prompter: Prompter, interactive: Bool = true
   ) -> SpaceNetworkSync {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)

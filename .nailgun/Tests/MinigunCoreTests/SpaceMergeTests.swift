@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceMergeTests {
+  let squash = SpaceMerge.Methods(squashMergeAllowed: true, mergeCommitAllowed: true, rebaseMergeAllowed: true)
+
+  @Test func aReadyPRIsMergedNowSquashedWhenAllowed() {
+    #expect(SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "CLEAN"), methods: squash) == .merge("--squash"))
+  }
+
+  @Test func aBlockedPRMergesOnceItsChecksPass() {
+    #expect(SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "BLOCKED"), methods: squash) == .auto("--squash"))
+  }
+
+  @Test func theRepoMethodIsUsedWhenSquashIsNotAllowed() {
+    let rebase = SpaceMerge.Methods(squashMergeAllowed: false, mergeCommitAllowed: false, rebaseMergeAllowed: true)
+    #expect(SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "CLEAN"), methods: rebase) == .merge("--rebase"))
+  }
+
+  @Test func draftsConflictsAndMergedPRsAreSkipped() {
+    #expect(
+      SpaceMerge.plan(.init(state: "OPEN", isDraft: true, mergeStateStatus: "CLEAN"), methods: squash)
+        == .skip("a draft"))
+    #expect(
+      SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "DIRTY"), methods: squash) == .skip("it has conflicts"))
+    #expect(
+      SpaceMerge.plan(.init(state: "MERGED", mergeStateStatus: "UNKNOWN"), methods: squash) == .skip("already merged"))
+  }
+
+  @Test func allMergedNeedsOneMergedAndNoneOpen() {
+    #expect(
+      SpaceMerge.allMerged([SpacePullRequest(url: "a", state: "merged"), SpacePullRequest(url: "b", state: "closed")]))
+    #expect(
+      !SpaceMerge.allMerged([SpacePullRequest(url: "a", state: "merged"), SpacePullRequest(url: "b", state: "draft")]))
+    #expect(!SpaceMerge.allMerged([SpacePullRequest(url: "a", state: "closed")]))
+    #expect(!SpaceMerge.allMerged([]))
+  }
+
+  @Test func theLastPRMergedWithATicketOpenReminds() {
+    let reason = SpaceMerge.mergedReminder(
+      before: [SpacePullRequest(url: "a", state: "open")], after: [SpacePullRequest(url: "a", state: "merged")],
+      tasks: [SpaceTask(key: "PLT-1", status: "In Review"), SpaceTask(key: "PLT-2", status: "Done", done: true)])
+    #expect(reason == "its PRs are merged, PLT-1 is In Review: close it (space rm)")
+  }
+
+  @Test func noReminderOnceAlreadyMergedOrWithEveryTicketDone() {
+    let merged = [SpacePullRequest(url: "a", state: "merged")]
+    let open = [SpaceTask(key: "PLT-1", status: "In Review")]
+    #expect(SpaceMerge.mergedReminder(before: merged, after: merged, tasks: open) == nil)
+    #expect(
+      SpaceMerge.mergedReminder(
+        before: [SpacePullRequest(url: "a", state: "open")], after: merged,
+        tasks: [SpaceTask(key: "PLT-1", status: "Done", done: true)]) == nil)
+  }
+
+  @Test func mrRunsMerge() {
+    #expect(SpaceCLI.commandHelp.expand(["mr"]) == ["merge"])
+  }
+}
