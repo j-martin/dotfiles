@@ -13,7 +13,7 @@ set -o pipefail
 
 # Names the Ollama model of the leak check, under `tasks.leak-check`, like `_agent_model` reads it.
 _LEAK_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.yaml"
-_LEAK_AGENT_MODEL='claude-opus-5.5'
+_LEAK_AGENT_MODEL='claude-sonnet-5.5'
 # A local model stuck loading or generating would otherwise hang the sync.
 _LEAK_OLLAMA_TIMEOUT='3m'
 # The most bytes of diff per leak check prompt, cut at file headers, to fit the models' context: the local model's is
