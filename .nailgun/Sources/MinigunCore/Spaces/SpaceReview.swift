@@ -231,8 +231,8 @@ public struct SpaceReview {
     case newBranch, existingBranch, detached
   }
 
-  /// Returns how to check the PR's head out: on its branch, or detached when the branch is checked out elsewhere and
-  /// that is what was picked, or without asking unless `ask`; nil when aborted.
+  /// Returns how to check the PR's head out: on its branch, or, when the branch is checked out elsewhere, on it once
+  /// detached there or detached here, as picked (detached here without asking unless `ask`); nil when stopped.
   func worktreeMode(of reference: Reference, head: String?, in checkout: String, ask: Bool = true) throws
     -> WorktreeMode?
   {
@@ -259,20 +259,30 @@ public struct SpaceReview {
       return .detached
     }
     let folder = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
-    let detach = try actions.prompter.confirm(
-      Self.detachQuestion(reference, head: head, folder: Paths.abbreviate(folder)), default: true)
-    return detach ? .detached : nil
+    let shown = Paths.abbreviate(folder)
+    let choice = try actions.prompter.pickOne(
+      Self.branchQuestion(reference, head: head, folder: shown),
+      items: [
+        "Move \(head) here: detach it in \(shown), its files left as they are",
+        "Check the PR's commit out here, detached: commits there are on no branch",
+        "Stop",
+      ], preselected: 0)
+    switch choice {
+    case 0:
+      try SpaceGit.git(["switch", "--quiet", "--detach"], in: folder)
+      actions.report("Detached \(shown) from \(head)")
+      return .existingBranch
+    case 1:
+      return .detached
+    default:
+      return nil
+    }
   }
 
-  /// Returns the question asked when the PR's head branch is checked out in `folder`: whether to check it out
-  /// detached, with what that means on the lines after.
-  static func detachQuestion(_ reference: Reference, head: String, folder: String) -> String {
-    return """
-      Check \(reference.name)#\(reference.number) out without its branch?
-      Its branch \(head) is checked out in \(folder), and git checks a branch out in one worktree at a time. \
-      Without it, the review worktree holds the PR's head commit, detached: fine to read, run and test, but a commit \
-      made there is on no branch. No stops here: to get the branch, switch \(folder) to another branch, then try again.
-      """
+  /// Returns the title of the question asked when the PR's head branch is checked out in `folder`, git checking a
+  /// branch out in one worktree at a time.
+  static func branchQuestion(_ reference: Reference, head: String, folder: String) -> String {
+    return "\(reference.name)#\(reference.number): its branch \(head) is checked out in \(folder)"
   }
 
   private func addWorktree(

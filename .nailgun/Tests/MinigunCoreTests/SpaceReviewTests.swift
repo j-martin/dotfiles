@@ -300,19 +300,39 @@ private struct ReviewRepo {
     #expect(!SpaceGit.hasBranch("feat/PLT-5/fix", in: review.checkout.path))
   }
 
-  @Test func asksToDetachWhenTheBranchIsCheckedOutElsewhere() throws {
+  @Test func movesTheBranchHereWhenItIsCheckedOutElsewhere() throws {
     let review = try ReviewRepo()
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
     try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
     let prompter = ScriptedPrompter()
-    prompter.confirms = [true]
+    prompter.picks = [[0]]
+    let source = FakePullRequests(byURL: [review.url: review.info()])
+    let space = try #require(
+      try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
+        url: review.url, date: date))
+    #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == "feat/PLT-5/fix")
+    #expect(SpaceGit.branch(at: review.checkout.path) == nil)
+  }
+
+  @Test func checksOutDetachedWhenPickedWhileTheBranchIsCheckedOutElsewhere() throws {
+    let review = try ReviewRepo()
+    try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
+    try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(SpaceGit.branch(at: space.path + "/api-feat-plt-5-fix") == nil)
+    #expect(SpaceGit.branch(at: review.checkout.path) == "feat/PLT-5/fix")
+  }
+
+  @Test func asksWhereTheBranchGoesInOneLine() {
+    let reference = SpaceReview.Reference(owner: "org", repo: "api", number: 7)
     #expect(
-      prompter.asked.first?.hasPrefix("Check org/api#7 out without its branch?\nIts branch feat/PLT-5/fix") == true)
+      SpaceReview.branchQuestion(reference, head: "feat/PLT-5/fix", folder: "~/src/api")
+        == "org/api#7: its branch feat/PLT-5/fix is checked out in ~/src/api")
   }
 
   @Test func fillsTheSpaceLaterWhenAskedTo() throws {
