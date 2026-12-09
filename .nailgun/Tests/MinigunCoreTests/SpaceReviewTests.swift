@@ -54,6 +54,24 @@ private struct ReviewRepo {
     #expect(SpaceName.undated(folder) == "infra-123-fix-login-redirect")
   }
 
+  @Test func listsTheSpacesHoldingAPRFirst() {
+    let url = "https://github.com/org/api/pull/7"
+    var holding = SpaceConfig()
+    holding.prs = [SpacePullRequest(url: "https://github.com/Org/api/pull/7/files", state: "open")]
+    let spaces = [
+      Space(path: "/s/20261209-b", config: SpaceConfig()), Space(path: "/s/20261208-a", config: holding),
+      Space(path: "/s/20261207-c", config: SpaceConfig()),
+    ]
+    let ordered = SpaceReview.holdingFirst(spaces, url: url)
+    #expect(ordered.map(\.space.folder) == ["20261208-a", "20261209-b", "20261207-c"])
+    #expect(ordered.map(\.holds) == [true, false, false])
+  }
+
+  @Test func listsTheSpacesInTheirOrderForAnotherURL() {
+    let spaces = [Space(path: "/s/20261209-b"), Space(path: "/s/20261208-a")]
+    #expect(SpaceReview.holdingFirst(spaces, url: "https://x").map(\.space.folder) == ["20261209-b", "20261208-a"])
+  }
+
   @Test func findsRelatedPullRequests() throws {
     let reference = try #require(SpaceReview.reference("https://github.com/org/api/pull/7"))
     let body = "Depends on #5. See https://github.com/org/web/pull/3 and https://github.com/org/api/pull/7"

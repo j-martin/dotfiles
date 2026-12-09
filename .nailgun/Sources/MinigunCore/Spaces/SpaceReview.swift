@@ -33,6 +33,11 @@ public struct SpaceReview {
       return owner + "/" + repo
     }
 
+    /// Whether it is the same PR as `other`, the case of their repos aside.
+    public func isSamePullRequest(as other: Reference) -> Bool {
+      return name.lowercased() == other.name.lowercased() && number == other.number
+    }
+
     /// The local ref the PR's head is fetched to.
     public var ref: String {
       return "refs/remotes/origin/pr/\(number)"
@@ -196,8 +201,22 @@ public struct SpaceReview {
       guard space.kind == .review, let first = space.config.prs.first.flatMap({ Self.reference($0.url) }) else {
         return false
       }
-      return first.name.lowercased() == reference.name.lowercased() && first.number == reference.number
+      return first.isSamePullRequest(as: reference)
     }
+  }
+
+  /// Returns `spaces` with those holding the PR at `url` in their `prs` first, keeping their order otherwise, each with
+  /// whether it holds it; in their order for another URL.
+  public static func holdingFirst(_ spaces: [Space], url: String) -> [(space: Space, holds: Bool)] {
+    let marked = spaces.map { space in
+      (space: space, holds: reference(url).map { holds(space, $0) } ?? false)
+    }
+    return marked.filter(\.holds) + marked.filter { !$0.holds }
+  }
+
+  /// Returns whether the PR is one of the `prs` of `space`.
+  static func holds(_ space: Space, _ reference: Reference) -> Bool {
+    return space.config.prs.contains { Self.reference($0.url)?.isSamePullRequest(as: reference) == true }
   }
 
   private func fetch(_ reference: Reference, base: String?, in checkout: String) throws {

@@ -699,7 +699,12 @@ public enum SpaceCLI {
     guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
       throw SpaceStore.Failure(description: "usage: pr add <url> [--draft] | pr checkout <url>")
     }
-    let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    guard
+      let space = try currentSpace(
+        arguments, settings: settings, prompter: prompter, offering: nil, pullRequest: arguments.positionals[1])
+    else {
+      throw SpaceStore.Failure(description: "No space picked")
+    }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     try actions.addPullRequest(
       arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
@@ -717,7 +722,8 @@ public enum SpaceCLI {
     let newSpace = "New space for " + SpaceReview.label(url)
     let picked =
       arguments.flag("new")
-      ? nil : try currentSpace(arguments, settings: settings, prompter: prompter, offering: newSpace)
+      ? nil
+      : try currentSpace(arguments, settings: settings, prompter: prompter, offering: newSpace, pullRequest: url)
     guard let space = picked else {
       let actions = trackedActions(settings: settings, prompter: prompter)
       let review = SpaceReview(
@@ -1102,10 +1108,12 @@ public enum SpaceCLI {
     return space
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder, else the one picked, `offering` (when
-  /// set) listed first in the picker and nil when it is picked or when there is no space to pick.
+  /// Returns the space of `--space`, else the one holding the current folder, else the one picked: the spaces already
+  /// holding `pullRequest` (a PR URL) listed first and marked so, then `offering` (when set), nil when it is picked or
+  /// when there is no space to pick, then the other spaces.
   private static func currentSpace(
-    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offering: String?
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offering: String?,
+    pullRequest: String? = nil
   ) throws -> Space? {
     let store = SpaceStore(root: settings.root)
     if let name = arguments.value("space") {
@@ -1125,10 +1133,18 @@ public enum SpaceCLI {
       }
       throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
     }
-    let offered = offering.map { [$0] } ?? []
-    let labels = offered + spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-    let picked = try prompter.pickOne("Space", items: labels)
-    return picked < offered.count ? nil : spaces[picked - offered.count]
+    let ordered = pullRequest.map { SpaceReview.holdingFirst(spaces, url: $0) } ?? spaces.map { ($0, false) }
+    let holding = ordered.filter(\.holds).map(\.space)
+    let others = ordered.filter { !$0.holds }.map(\.space)
+    let label = { (space: Space) in SpaceStatus.label(of: space, status: .of(space, settings: settings)) }
+    let already = pullRequest.map { "  ← already holds " + SpaceReview.label($0) } ?? ""
+    let items = holding.map { label($0) + already } + (offering.map { [$0] } ?? []) + others.map(label)
+    let picked = try prompter.pickOne("Space", items: items)
+    if picked < holding.count {
+      return holding[picked]
+    }
+    let offered = offering == nil ? 0 : 1
+    return picked < holding.count + offered ? nil : others[picked - holding.count - offered]
   }
 
   private static func pick(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
