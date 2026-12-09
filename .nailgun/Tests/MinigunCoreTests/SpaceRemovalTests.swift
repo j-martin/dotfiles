@@ -74,6 +74,23 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(FileManager.default.fileExists(atPath: workspace.temp.path + "/src/github.com/org/docs"))
   }
 
+  @Test func leavesTheTerminalRunningItThenOffersDone() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(address: "t1", cwd: space.path, status: "done"),
+      SpaceTerminal(address: "me", cwd: space.path, status: ""),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.confirms = [true]
+    let archived = try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals, caller: "me")
+      .remove(space)
+    #expect(archived != nil)
+    #expect(terminals.ended == ["t1"])
+    #expect(prompter.asked.first?.contains("1 terminal(s)") == true)
+  }
+
   @Test func closesItsHerdrSpace() throws {
     let workspace = try Workspace()
     let space = try space(workspace)

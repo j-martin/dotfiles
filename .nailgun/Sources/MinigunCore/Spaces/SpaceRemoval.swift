@@ -166,14 +166,21 @@ public struct HerdrTerminals: SpaceTerminals {
 public struct SpaceRemoval {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
+  /// The Herdr terminal running the removal, never ended with the others: ending it would end the removal before it
+  /// offers Done for the tickets and archives the space.
+  public var caller: String?
 
-  /// Returns the removal helper.
-  public init(actions: SpaceActions, terminals: SpaceTerminals) {
+  /// Returns the removal helper, run by the Herdr terminal `caller` (`$HC_TERMINAL_ID` by default).
+  public init(
+    actions: SpaceActions, terminals: SpaceTerminals,
+    caller: String? = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"]
+  ) {
     self.actions = actions
     self.terminals = terminals
+    self.caller = caller.flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  /// Removes `space`: its terminals (asking first while an agent is busy), its worktrees (asking about dirty ones),
+  /// Removes `space`: its terminals but the `caller` (asking first while an agent is busy), its worktrees (asking about dirty ones),
   /// then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs. With `force`
   /// nothing is asked, once confirmed elsewhere (Herdr's dialog): busy agents are ended, dirty worktrees removed
   /// losing their changes, and the tickets left alone. Returns the archived folder, nil when aborted.
@@ -181,7 +188,7 @@ public struct SpaceRemoval {
   public func remove(_ space: Space, force: Bool = false) throws -> String? {
     let prompter = actions.prompter
     let herdr = terminals.herdrSpace(of: space)
-    let running = try terminals.terminals(of: space)
+    let running = try terminals.terminals(of: space).filter { $0.address != caller }
     if !running.isEmpty {
       let busy = running.filter(\.isBusy)
       let list = running.map { "  " + $0.label(in: space) }.joined(separator: "\n")
