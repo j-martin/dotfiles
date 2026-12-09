@@ -195,3 +195,28 @@ import Testing
     #expect(SpaceCLI.commandHelp.expand(["se"]) == ["sessions"])
   }
 }
+
+@Suite struct SpaceSendTests {
+  let space = Space(path: "/s/20270101-a")
+
+  @Test func theAgentsOfASpaceAreLabeledWithItOrRunInIt() {
+    let agents = [
+      SpaceAgent(address: "w1", program: "claude", cwd: "/s/20270101-a/api"),
+      SpaceAgent(address: "w2", program: "copilot", cwd: "/elsewhere", space: "/s/20270101-a"),
+      SpaceAgent(address: "w3", program: "claude", cwd: "/s/20270101-ab"),
+    ]
+    #expect(SpaceSend.agents(of: space, among: agents).map(\.address) == ["w1", "w2"])
+  }
+
+  @Test func labelShowsTheProgramFolderAndStatus() {
+    #expect(
+      SpaceSend.label(SpaceAgent(address: "w1", program: "claude", cwd: "/s/20270101-a/api", status: "idle"), in: space)
+        == "claude w1 · api · idle")
+    #expect(
+      SpaceSend.label(SpaceAgent(address: "w2", program: "opencode", cwd: "/x"), in: space) == "opencode w2 · (root)")
+  }
+
+  @Test func sdRunsSend() {
+    #expect(SpaceCLI.commandHelp.expand(["sd", "fix"]) == ["send", "fix"])
+  }
+}

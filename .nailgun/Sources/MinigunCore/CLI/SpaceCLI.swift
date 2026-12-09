@@ -13,7 +13,8 @@ public enum SpaceCLI {
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
-      "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "se": "sessions",
+      "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
+      "se": "sessions",
       "sn": "snooze", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
@@ -223,6 +224,11 @@ public enum SpaceCLI {
                                                  space's (what msu and msua use)
         sessions [space] [--all] [--json]        Print the agent sessions recorded in the space (every space's with
                                                  --all), latest first: tool, id, open or closed, folder and title
+        send [--space <space>] [--agent <address>] [--] [text...]
+                                                 Send the text (else stdin when piped, else asked) as a prompt, with
+                                                 Enter, to an agent (Claude, Copilot, OpenCode) running in the space
+                                                 (the current one by default), picked when several run, and print its
+                                                 address (what msp uses with the clipboard)
         version                                  Print the version
         help                                     Show this help
 
@@ -267,7 +273,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "origin", "details", "until",
+          "tab", "name", "terminal", "origin", "details", "until", "agent",
         ])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -372,6 +378,8 @@ public enum SpaceCLI {
         return try resume(parsed, settings: settings, prompter: prompter)
       case "sessions":
         return try sessions(parsed, settings: settings, prompter: prompter)
+      case "send":
+        return try send(parsed, settings: settings, prompter: prompter)
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":

@@ -70,6 +70,18 @@ _space_rename() {
   __space_follow_rename "${before}" "${after}"
 }
 
+# Prompts an agent running in the current space with the arguments, else the clipboard on macOS (`msp`, see
+# `space send`), the agent picked when several run.
+_space_send() {
+  if [[ $# -gt 0 ]]; then
+    _space send -- "$@"
+  elif [[ "$(uname)" == 'Darwin' ]]; then
+    pbpaste | _space send
+  else
+    _space send
+  fi
+}
+
 # Follows a space renamed from the folder `before` to `after` (`space rename` renames its Herdr space): goes to the
 # same folder under `after` when in `before`.
 __space_follow_rename() {

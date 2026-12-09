@@ -79,6 +79,8 @@ public enum SpaceCommands {
     SpaceCommand(
       id: "resume-last", title: "Reopen Its Last Sessions", kind: .cli(["resume", "--last"]), needsSpace: true),
     SpaceCommand(
+      id: "send", title: "Prompt One of Its Agents…", kind: .cli(["send"]), needsSpace: true, asks: "Prompt"),
+    SpaceCommand(
       id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),
     SpaceCommand(
