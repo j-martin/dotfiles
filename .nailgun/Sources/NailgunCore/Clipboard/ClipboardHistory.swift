@@ -5,9 +5,10 @@ import Yams
 public enum ClipboardKind: CaseIterable, Sendable {
   /// A text copied with its HTML, e.g. from Google Docs, Sheets or a web page. A URL is a text made only of a web URL
   /// that is neither a pull request, a Jira issue nor a Confluence page, its tab listing those too (see
-  /// `ClipboardEntry.isListed`). An email is a text made only of email addresses, each kept once and forever. A secret
+  /// `ClipboardEntry.isListed`). A Slack link is a text made only of the URL of a Slack channel or message (see
+  /// `ClipboardEntry.slackLink`). An email is a text made only of email addresses, each kept once and forever. A secret
   /// is a text flagged as a possible secret, see `ClipboardEntry.secret`.
-  case text, richText, url, pullRequest, jira, confluence, email, image, files, secret
+  case text, richText, url, pullRequest, jira, confluence, slack, email, image, files, secret
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -23,6 +24,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .pullRequest: return "GitHub"
     case .jira: return "Jira"
     case .confluence: return "Confluence"
+    case .slack: return "Slack"
     case .email: return "Emails"
     case .image: return "Images"
     case .files: return "Files"
@@ -38,6 +40,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .pullRequest: return "Pull Request"
     case .jira: return "Jira Issue"
     case .confluence: return "Confluence Page"
+    case .slack: return "Slack Link"
     case .email: return "Email"
     case .secret: return "Possible Secret"
     default: return title
@@ -46,7 +49,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
 
   /// Whether its tab lists the copies of the same item once, see `ClipboardEntry.groupKey`.
   public var isGrouped: Bool {
-    return self == .pullRequest || self == .jira || self == .confluence
+    return self == .pullRequest || self == .jira || self == .confluence || self == .slack
   }
 
   /// Returns the positions of `entries` grouped by `ClipboardEntry.groupKey`, each group in the order of its entries,
@@ -179,6 +182,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     if confluence != nil {
       return .confluence
     }
+    if slackLink != nil {
+      return .slack
+    }
     if isEmailAddress {
       return .email
     }
@@ -238,7 +244,20 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     if let jiraIssue {
       return "jira:" + jiraIssue.key
     }
-    return confluence?.groupKey
+    if let confluence {
+      return confluence.groupKey
+    }
+    return slackLink.map { "slack:" + SlackLinks.withoutQuery($0) }
+  }
+
+  /// Its text when only the URL of a Slack channel or message, e.g.
+  /// `https://acme.slack.com/archives/C123/p1700000000000100`; nil otherwise.
+  public var slackLink: String? {
+    guard isText, !redacted else {
+      return nil
+    }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.wholeMatch(of: #/https://[A-Za-z0-9-]+\.slack\.com/archives/[A-Za-z0-9]+\S*/#) == nil ? nil : trimmed
   }
 
   /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, and the URLs tab for a

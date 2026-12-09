@@ -51,8 +51,8 @@ import Testing
     #expect(ClipboardKind.groups(entries) == [[0, 3], [1], [2]])
   }
 
-  @Test func groupsTheGitHubJiraAndConfluenceTabs() {
-    #expect(ClipboardKind.allCases.filter(\.isGrouped) == [.pullRequest, .jira, .confluence])
+  @Test func groupsTheGitHubJiraConfluenceAndSlackTabs() {
+    #expect(ClipboardKind.allCases.filter(\.isGrouped) == [.pullRequest, .jira, .confluence, .slack])
     #expect(ClipboardKind.pullRequest.title == "GitHub")
   }
 }

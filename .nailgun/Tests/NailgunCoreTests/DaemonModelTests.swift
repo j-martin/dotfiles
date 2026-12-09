@@ -83,16 +83,27 @@ import Testing
     #expect(ClipboardEntry.redacted(date: date, app: nil).alertText() == "Copied a secret, not recorded")
   }
 
+  @Test func aSlackLinkIsListedInTheSlackTabGroupedByMessage() {
+    let link = "https://acme.slack.com/archives/C123/p1700000000000100"
+    let entry = ClipboardEntry(text: link + "?thread_ts=1700000000.000100&cid=C123", date: date)
+    #expect(entry.kind == .slack)
+    #expect(entry.isListed(in: .slack))
+    #expect(entry.isListed(in: .url))
+    #expect(entry.groupKey == "slack:" + link)
+    #expect(ClipboardEntry(text: "see " + link, date: date).kind == .text)
+  }
+
   @Test func tabsStartWithAllThenEachKind() {
     #expect(
       ClipboardKind.tabs == [
-        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Emails", "Images", "Files", "Secrets",
+        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Slack", "Emails", "Images", "Files",
+        "Secrets",
       ])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
     #expect(ClipboardKind.ofTab(3) == .url)
-    #expect(ClipboardKind.ofTab(7) == .email)
-    #expect(ClipboardKind.ofTab(11) == nil)
+    #expect(ClipboardKind.ofTab(8) == .email)
+    #expect(ClipboardKind.ofTab(12) == nil)
   }
 }
 
@@ -311,8 +322,8 @@ import Testing
   @Test func labelsOneClipOfEachKind() {
     #expect(
       ClipboardKind.allCases.map(\.label) == [
-        "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Email", "Image", "Files",
-        "Possible Secret",
+        "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Slack Link", "Email", "Image",
+        "Files", "Possible Secret",
       ])
   }
 
