@@ -22,17 +22,34 @@ public enum SpaceFromRequest {
   }
 
   /// Returns the brief of the agent reading the request `input`, quoted verbatim, `command` being how it runs `space` (e.g.
-  /// `nailgun space`).
-  public static func brief(input: String, command: String) -> String {
-    let origin = origin(of: input)
-    let originOption = origin.map { " --origin \($0)" } ?? ""
-    let originLink = origin.map { "and the origin link (\($0))" } ?? "and that the work came from text, without origin"
-    let reading =
-      origin == nil
-      ? "The input is text: it is the request itself."
-      : "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
-        + "weighs most, it says what they want. Another URL: read it through its MCP (Atlassian for Jira and "
-        + "Confluence, Granola, Google Drive or Docs, `gh` for GitHub), and ask for it when it is unavailable."
+  /// `nailgun space`). Without `input` (nil or blank), the agent first asks the user to write the request.
+  public static func brief(input: String?, command: String) -> String {
+    let trimmed = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let urlReading =
+      "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
+      + "weighs most, it says what they want. Another URL: read it through its MCP (Atlassian for Jira and "
+      + "Confluence, Granola, Google Drive or Docs, `gh` for GitHub), and ask for it when it is unavailable."
+    let inputSection: String
+    let reading: String
+    let originOption: String
+    let originLink: String
+    if trimmed.isEmpty {
+      inputSection = """
+        No input was given: first ask the user to write the request (a Slack URL, a URL, or text of any length), \
+        then STOP and wait. Their answer is the input.
+        """
+      reading = "Text is the request itself. " + urlReading
+      originOption = "[ --origin <url>]"
+      originLink = "and the origin link when there is one"
+    } else {
+      let origin = origin(of: trimmed)
+      inputSection = "````\n\(trimmed)\n````"
+      reading = origin == nil ? "The input is text: it is the request itself." : urlReading
+      originOption = origin.map { " --origin \($0)" } ?? ""
+      originLink = origin.map { "and the origin link (\($0))" } ?? "and that the work came from text, without origin"
+    }
+    let originNote =
+      trimmed.isEmpty ? " Pass `--origin <url>` only when the request is a single URL." : ""
     return """
       # Start work from a request
 
@@ -42,9 +59,7 @@ public enum SpaceFromRequest {
 
       ## Input
 
-      ````
-      \(input.trimmingCharacters(in: .whitespacesAndNewlines))
-      ````
+      \(inputSection)
 
       ## Steps
 
@@ -56,7 +71,7 @@ public enum SpaceFromRequest {
       draft (title, type, description, acceptance criteria), then STOP and wait for the user's OK before creating it. \
       Create it once approved and give its key.
       4. Create the space: `\(command) create <TICKET> --repo <org/repo>...\(originOption) --no-show`, one `--repo` per \
-      confirmed repo. It prints the space's path.
+      confirmed repo.\(originNote) It prints the space's path.
       5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
       will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
       acceptance criteria, the open questions, \(originLink).
