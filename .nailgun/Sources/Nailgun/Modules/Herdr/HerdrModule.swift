@@ -442,6 +442,7 @@ final class HerdrModule: Module {
   /// other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
   /// comes first and the new one goes in the shown space. Picking an agent pastes the prompt into it without Enter,
   /// to finish it in Herdr; picking the new one starts it with the prompt. Escape goes back to the app focused before.
+  /// With text selected in Herdr, it first asks what to do with it, see `askAboutSelection`.
   private func sendFileReference() {
     let previousApp = NSWorkspace.shared.frontmostApplication
     let window = Window.focused()
@@ -453,7 +454,17 @@ final class HerdrModule: Module {
     loadingSince = Date()
     source(of: window) { [self] file, _ in
       if let file, file.path.hasPrefix("/") {
-        prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+        guard previousApp?.localizedName == Self.appName else {
+          prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+          return
+        }
+        Selection.text { [self] selected in
+          guard selected.contains(where: { !$0.isWhitespace }) else {
+            prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+            return
+          }
+          askAboutSelection(selected, folder: file, previousApp: previousApp, window: window)
+        }
         return
       }
       let shown = window.map { self.context.contexts.windowContext(of: $0) }
@@ -469,6 +480,65 @@ final class HerdrModule: Module {
         proceed(selection)
       } else {
         Selection.text(completion: proceed)
+      }
+    }
+  }
+
+  /// Asks what to do with `selected`, text selected in Herdr: quote it, edit it in Emacs, then send it to the agent of
+  /// the focused pane (the default, when it runs one), prompt an agent picked next about it, quoted, or prompt about
+  /// `folder` without it. Escape goes back to Herdr.
+  private func askAboutSelection(
+    _ selected: String, folder: HerdrSource, previousApp: NSRunningApplication?, window: Window?
+  ) {
+    let patterns = settings.agentPatterns
+    let client = client
+    DispatchQueue.global(qos: .userInitiated).async { [self] in
+      let pane = client.status()?.focusedPane
+      let focused = pane.flatMap { pane in client.layout()?.terminals.first { $0.pane == pane } }
+      let agent = focused.flatMap { focused in patterns.contains { (focused.app ?? "").contains($0) } ? focused : nil }
+      DispatchQueue.main.async { [self] in
+        closeLoadingAlert()
+        let quote = HerdrFinder.withContext(prompt: "", context: nil, selected: selected, quoted: true)
+        let agentRows =
+          agent.map { agent in
+            [
+              PickerRow(
+                text: "Quote it, edit in Emacs, then send it to \(agent.name ?? agent.app ?? agent.terminal)",
+                subText: "The agent it comes from, sent once its buffer is done (C-x #)", id: 0)
+            ]
+          } ?? []
+        let rows =
+          agentRows + [
+            PickerRow(text: "Prompt an agent about it", subText: "Quoted, the agent picked next", id: 1),
+            PickerRow(
+              text: "Prompt an agent about the folder, without it", subText: Paths.abbreviate(folder.path), id: 2),
+          ]
+        let restore = {
+          previousApp?.activate()
+          window?.focus()
+        }
+        Picker.shared.show(
+          PickerRequest(
+            placeholder: "The selection in Herdr, ⏎ picks what to do with it",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+            onChoose: { [self] row, _ in
+              switch row?.id {
+              case 0:
+                if let agent {
+                  editInEmacs(quote, for: agent.terminal)
+                }
+              case 1:
+                prepare(file: nil, context: nil, selected: selected, previousApp: previousApp, window: window)
+              case 2:
+                prepare(file: folder, context: nil, selected: nil, previousApp: previousApp, window: window)
+              default:
+                restore()
+              }
+            },
+            message: "📎 the selection",
+            preview: { row in
+              row.id == 2 ? nil : .text(quote, title: row.id == 0 ? "Edited in Emacs next" : "Added to the prompt")
+            }))
       }
     }
   }
