@@ -124,10 +124,13 @@ public enum SpaceCLI {
                                                  path (alias msn)
         rename --all                             Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following)
-        rm [--space <space>] [--done] [--force]  End the space's terminals, remove its worktrees (branches kept),
+        rm [--space <space>] [--done] [--pick] [--force]
+                                                 End the space's terminals, remove its worktrees (branches kept),
                                                  offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
                                                  msr); --done picks one of the spaces to close (see sync --all);
+                                                 --pick removes several, picked among the dated spaces (the done,
+                                                 empty and stale ephemeral ones preselected) once confirmed;
                                                  --force asks nothing (Herdr's Delete space confirms first): busy
                                                  agents ended, dirty worktrees removed, tickets left alone
         restore [space]                          Move an archived space back with its worktrees, printing its
@@ -805,6 +808,9 @@ public enum SpaceCLI {
   }
 
   private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    if arguments.flag("pick") {
+      return try removePicked(arguments, settings: settings, prompter: prompter)
+    }
     let space: Space
     if arguments.flag("done") {
       let done = SpaceStatus.closable(SpaceStore(root: settings.root).list(), settings: settings)
@@ -827,6 +833,40 @@ public enum SpaceCLI {
       return 1
     }
     print(archived)
+    return 0
+  }
+
+  /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed.
+  private static func removePicked(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
+    -> Int32
+  {
+    let offered = SpaceRemoval.offered(SpaceStore(root: settings.root).list(), settings: settings)
+    guard !offered.spaces.isEmpty else {
+      throw SpaceStore.Failure(description: "No space to remove")
+    }
+    let picked = try prompter.pick(
+      "Spaces to remove (the done, empty and stale ephemeral ones picked)",
+      items: offered.spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }, multiple: true,
+      preselected: offered.preselected
+    ).map { offered.spaces[$0] }
+    guard !picked.isEmpty else {
+      throw PromptCancelled("No space picked")
+    }
+    let list = picked.map { "  " + $0.folder }.joined(separator: "\n")
+    guard try prompter.confirm("Remove these \(picked.count) space(s)?\n\(list)", default: false) else {
+      printError("Aborted: no space removed")
+      return 1
+    }
+    let removal = SpaceRemoval(
+      actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
+    let removed = removal.remove(picked, force: arguments.flag("force"))
+    for archived in removed.archived {
+      print(archived)
+    }
+    guard removed.failed.isEmpty else {
+      printError("Kept \(removed.failed.count) space(s): " + removed.failed.joined(separator: ", "))
+      return 1
+    }
     return 0
   }
 

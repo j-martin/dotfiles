@@ -138,6 +138,45 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(prompter.asked.isEmpty)
   }
 
+  @Test func removesSeveralSpaces() throws {
+    let workspace = try Workspace()
+    let first = try space(workspace)
+    let second = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repos: [])
+    let removed = SpaceRemoval(actions: workspace.actions(ScriptedPrompter()), terminals: FakeTerminals())
+      .remove([first, second], force: true)
+    #expect(removed.archived.count == 2)
+    #expect(removed.failed.isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: first.path))
+    #expect(!FileManager.default.fileExists(atPath: second.path))
+  }
+
+  @Test func keepsRemovingAfterASpaceIsKept() throws {
+    let workspace = try Workspace()
+    let first = try space(workspace)
+    try "x".write(toFile: first.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    let second = try workspace.actions(ScriptedPrompter()).create(
+      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repos: [])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    let removed = SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals())
+      .remove([first, second], force: false)
+    #expect(removed.failed == [first.folder])
+    #expect(removed.archived.count == 1)
+    #expect(FileManager.default.fileExists(atPath: first.path))
+  }
+
+  @Test func offersTheDatedSpacesTheClosableOnesPicked() throws {
+    let workspace = try Workspace()
+    let active = try space(workspace)
+    let empty = try workspace.actions(ScriptedPrompter()).create(
+      typed: "nothing", date: date.addingTimeInterval(86400), repos: [])
+    let offered = SpaceRemoval.offered(
+      [active, empty], settings: workspace.settings, now: Date().addingTimeInterval(86400 * 30))
+    #expect(offered.spaces.map(\.folder) == [active.folder, empty.folder])
+    #expect(offered.preselected == [1])
+  }
+
   @Test func offersDoneSayingWhoElseHasTheTicket() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
