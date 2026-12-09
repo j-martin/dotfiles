@@ -118,6 +118,34 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(prompter.asked.isEmpty)
   }
 
+  @Test func aTicketAlreadyDoneInItsTrackerIsNotOffered() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", status: "Closed", stage: .done)]
+    let prompter = ScriptedPrompter()
+    var reports: [String] = []
+    var actions = workspace.actions(prompter)
+    actions.report = { reports.append($0) }
+    actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    try SpaceRemoval(actions: actions, terminals: FakeTerminals(), caller: nil).remove(space)
+    #expect(prompter.asked.isEmpty)
+    #expect(reports.contains("https://x.atlassian.net/browse/PLT-1 “Fix” is already Closed"))
+  }
+
+  @Test func theDoneQuestionShowsTheTicketTitle() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix the login", stage: .inProgress)]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    var actions = workspace.actions(prompter)
+    actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    try SpaceRemoval(actions: actions, terminals: FakeTerminals(), caller: nil).remove(space)
+    #expect(prompter.asked == ["Move https://x.atlassian.net/browse/PLT-1 “Fix the login” to Done?"])
+  }
+
   @Test func keepingTheTicketsAsksNothing() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])

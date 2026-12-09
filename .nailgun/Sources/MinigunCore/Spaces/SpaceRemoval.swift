@@ -346,10 +346,17 @@ public struct SpaceRemoval {
       }
       let holders = others.filter { $0.tickets.contains(ticket) }.map(\.folder)
       let also = holders.isEmpty ? "" : " (also in \(holders.joined(separator: ", ")))"
-      let name = space.config.tasks.first { $0.key == ticket }?.tracker
+      let recorded = space.config.tasks.first { $0.key == ticket }
+      let name = recorded?.tracker
       let link = tracking.link(ticket, tracker: name)
+      let current = try? tracking.trackers.tracker(name).task(ticket)
+      let title = (current?.title ?? recorded?.title).flatMap { $0.isEmpty ? nil : " “\($0)”" } ?? ""
+      if let current, current.stage == .done {
+        actions.report("\(link)\(title) is already \(current.status.isEmpty ? "done" : current.status)")
+        continue
+      }
       let choice = try actions.prompter.pickOne(
-        "Move \(link) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
+        "Move \(link)\(title) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
       if choice == 2 {
         questions.leaveAll = true
       }
