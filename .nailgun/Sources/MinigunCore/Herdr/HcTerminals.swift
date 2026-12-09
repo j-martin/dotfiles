@@ -101,12 +101,9 @@ public struct HcDetails: Codable, Equatable, Sendable {
   public var pid: Int?
   public var name: String?
   public var labels: [String: String]?
-  /// Its size in cells, as the window showing it last set it.
-  public var cols: Int?
-  public var rows: Int?
 
   enum CodingKeys: String, CodingKey {
-    case cwd, foreground, pid, name, labels, cols, rows
+    case cwd, foreground, pid, name, labels
     case createdMs = "created_ms"
   }
 
