@@ -16,6 +16,13 @@ _LEAK_OLLAMA_MODELS_FILE="$HOME/.config/ollama/models.yaml"
 _LEAK_AGENT_MODEL='claude-opus-5.5'
 # A local model stuck loading or generating would otherwise hang the sync.
 _LEAK_OLLAMA_TIMEOUT='3m'
+# The most bytes of diff per leak check prompt, cut at file headers, to fit the models' context: the local model's is
+# far smaller.
+_LEAK_AGENT_CHUNK_BYTES=300000
+_LEAK_OLLAMA_CHUNK_BYTES=60000
+
+# The findings of the leak check running, gathered across the parts of the diff.
+_LEAK_FINDINGS=''
 
 # Why the sync failed, repeated in a red banner as the last thing on screen, below the long diffs.
 _FAILURE=''
@@ -187,13 +194,34 @@ _leak_commit_messages() {
   git --no-pager log --format='%B' '@{upstream}..HEAD' | sed 's/^/+/'
 }
 
-# Returns 1 and prints the findings when leaks are found, exits when the check cannot run.
-_leak_check_with() {
-  local reviewer="$1" name="$2" diff="$3"
-  local result findings status
+# Prints `diff` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header when possible; a file
+# longer than that is cut between its lines, its header repeated at the top of the next part.
+_leak_chunks() {
+  local diff="$1" max_bytes="$2"
+  LC_ALL=C awk -v max="$max_bytes" '
+    function flush() {
+      if (size > 0) { printf "%s%c", chunk, 0 }
+      chunk = ""; size = 0
+    }
+    {
+      line = $0 "\n"
+      if (size > 0 && size + length(line) > max) {
+        flush()
+        if ($0 !~ /^diff --git /) { chunk = header; size = length(header) }
+      }
+      if ($0 ~ /^diff --git /) { header = line }
+      chunk = chunk line; size += length(line)
+    }
+    END { flush() }
+  ' <<< "$diff"
+}
 
-  echo "Checking diff for secrets and machine specific paths with $name..."
-  if result="$(_leak_run "$reviewer" "$diff")"; then
+# Runs the leak check of `reviewer` on one part of the diff, appending its findings to `_LEAK_FINDINGS` (not printed, as
+# a subshell would lose the `_fail` reason), exits when it cannot run.
+_leak_check_chunk() {
+  local reviewer="$1" name="$2" chunk="$3"
+  local result findings status
+  if result="$(_leak_run "$reviewer" "$chunk")"; then
     status=0
   else
     status=$?
@@ -207,6 +235,33 @@ _leak_check_with() {
   if ! findings="$(_leak_findings "$result")"; then
     _fail "Leak check returned invalid output ($name): $result"
   fi
+  if [[ -n "$findings" ]]; then
+    _LEAK_FINDINGS+="${findings}"$'\n'
+  fi
+}
+
+# Returns 1 and prints the findings when leaks are found, exits when the check cannot run. The diff is checked in
+# parts small enough for the reviewer's context.
+_leak_check_with() {
+  local reviewer="$1" name="$2" diff="$3"
+  local max_bytes="$_LEAK_AGENT_CHUNK_BYTES"
+  if [[ "$reviewer" == 'ollama' ]]; then
+    max_bytes="$_LEAK_OLLAMA_CHUNK_BYTES"
+  fi
+  local chunks=() chunk findings part
+  while IFS= read -r -d '' chunk; do
+    chunks+=("$chunk")
+  done < <(_leak_chunks "$diff" "$max_bytes")
+
+  _LEAK_FINDINGS=''
+  echo "Checking diff for secrets and machine specific paths with $name (${#chunks[@]} part(s))..."
+  for part in "${!chunks[@]}"; do
+    if [[ "${#chunks[@]}" -gt 1 ]]; then
+      echo "  part $((part + 1))/${#chunks[@]}"
+    fi
+    _leak_check_chunk "$reviewer" "$name" "${chunks[$part]}"
+  done
+  findings="${_LEAK_FINDINGS%$'\n'}"
   if [[ -n "$findings" ]]; then
     echo "Possible secrets or machine specific paths found ($name):" >&2
     echo "$findings" >&2
