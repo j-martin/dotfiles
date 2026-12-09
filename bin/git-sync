@@ -461,7 +461,8 @@ _typos_rewrite() {
 }
 
 # Asks the $AGENT to fix the typos of the unpushed commit messages and added lines, shows the fixes, then rewrites the
-# unpushed commits with them once confirmed. Skipped with merge commits, which a rebase would drop.
+# unpushed commits with them once confirmed. Asks first whether to run it; skipped with merge commits, which a rebase
+# would drop.
 _fix_typos() {
   local agent="${AGENT:-copilot}"
   local name="$agent ($_LEAK_AGENT_MODEL)"
@@ -469,6 +470,10 @@ _fix_typos() {
   local fixed=() parts=() replies=()
   if [[ -n "$(git rev-list --merges '@{upstream}..HEAD')" ]]; then
     echo 'Unpushed merge commits, skipping the typo fixes.'
+    return 0
+  fi
+  if ! gum confirm "Check the $(git rev-list --count '@{upstream}..HEAD') unpushed commits for typos with ${name}?"; then
+    echo 'Skipped the typo fixes.'
     return 0
   fi
   while IFS= read -r -d '' part; do
