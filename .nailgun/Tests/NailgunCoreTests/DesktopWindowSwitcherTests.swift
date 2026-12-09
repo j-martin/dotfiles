@@ -36,6 +36,24 @@ import Yams
     #expect(state.selectedApp?.pid == 3)
   }
 
+  @Test func aQuitAppLeavesTheSelectionOnTheNextOne() {
+    var state = WindowSwitcherState(apps: apps)
+    state.remove(pid: 2)
+    #expect(state.selectedApp?.pid == 3)
+  }
+
+  @Test func quittingTheLastAppSelectsTheOneBefore() {
+    var state = WindowSwitcherState(apps: apps, reverse: true)
+    state.remove(pid: 3)
+    #expect(state.selectedApp?.pid == 2)
+  }
+
+  @Test func quittingTheOnlyAppLeavesNoSelection() {
+    var state = WindowSwitcherState(apps: [apps[0]])
+    state.remove(pid: 1)
+    #expect(state.selectedApp == nil)
+  }
+
   @Test func jumpsToAnAppByItsNumber() {
     var state = WindowSwitcherState(apps: apps)
     state.nextWindow()

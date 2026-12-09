@@ -283,6 +283,13 @@ public struct WindowSwitcherState: Equatable, Sendable {
     }
   }
 
+  /// Removes the app with `pid`, e.g. quit with ⌘Q, the selection going to the app after it, else the one before.
+  public mutating func remove(pid: Int32) {
+    apps.removeAll { $0.pid == pid }
+    appIndex = max(0, min(appIndex, visibleApps.count - 1))
+    windowIndex = nil
+  }
+
   private mutating func setQuery(_ newQuery: String) {
     query = newQuery
     appIndex = 0

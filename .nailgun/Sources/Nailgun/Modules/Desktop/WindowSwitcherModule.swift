@@ -8,7 +8,7 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
 /// the row at the selected app, like the XrossMediaBar, each with when it was last switched to; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
-/// apps and windows, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
+/// apps and windows, ⌘Q quits the selected app, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
 /// without counting in the order of the next ⌘Tab: only the app it ends on does. The macOS switcher is turned off
 /// while it is on.
 final class WindowSwitcherModule: Module {
@@ -17,6 +17,7 @@ final class WindowSwitcherModule: Module {
   /// The macOS symbolic hot keys of ⌘Tab and ⌘⇧Tab.
   private static let systemHotKeys: [Int32] = [1, 2]
   private static let tabKey: Int64 = 48
+  private static let qKey: Int64 = 12
   /// The key codes of 1 to 9, for ⌘1 to ⌘9.
   private static let numberKeys: [Int64] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
 
@@ -183,6 +184,7 @@ final class WindowSwitcherModule: Module {
     case 126: update { $0.previousWindow() }
     case 125: update { $0.nextWindow() }
     case 51: update { $0.deleteBackward() }
+    case Self.qKey where flags.contains(.maskCommand): quitSelected()
     case let code where Self.numberKeys.contains(code):
       let index = Self.numberKeys.firstIndex(of: code) ?? 0
       update { $0.selectApp(at: index) }
@@ -254,6 +256,18 @@ final class WindowSwitcherModule: Module {
           self.update { $0.setWindows(found.map(\.1), of: pid) }
         }
       }
+    }
+  }
+
+  /// Quits the selected app (⌘Q) like the macOS switcher, which stays open on the next app, closed once none is left.
+  private func quitSelected() {
+    guard let pid = state?.selectedApp?.pid else {
+      return
+    }
+    NSRunningApplication(processIdentifier: pid)?.terminate()
+    update { $0.remove(pid: pid) }
+    if state?.apps.isEmpty == true {
+      cancel()
     }
   }
 
