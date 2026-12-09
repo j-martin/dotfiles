@@ -96,6 +96,23 @@ import Testing
     #expect(names("s", frecency).prefix(2) == ["Slack", "Safari"])
     #expect(names("", frecency).first == "Slack")
   }
+
+  @Test func listsTheAppsInstalledWithinTheHourFirstWithoutQuery() {
+    var installed = apps
+    installed[3].installedAt = now.addingTimeInterval(-600)
+    installed[4].installedAt = now.addingTimeInterval(-60)
+    installed[1].installedAt = now.addingTimeInterval(-7200)
+    var frecency = Frecency()
+    frecency.record("/Applications/Slack.app", at: now)
+    let ranked = Launcher.rank(installed, query: "", frecency: frecency, now: now).map(\.name)
+    #expect(ranked.prefix(3) == ["Messages", "Visual Studio Code", "Slack"])
+  }
+
+  @Test func ranksTheAppsInstalledWithinTheHourByMatchWithAQuery() {
+    var installed = apps
+    installed[4].installedAt = now.addingTimeInterval(-60)
+    #expect(Launcher.rank(installed, query: "s", frecency: Frecency(), now: now).first?.name == "Safari")
+  }
 }
 
 @Suite struct SettingsPanesTests {

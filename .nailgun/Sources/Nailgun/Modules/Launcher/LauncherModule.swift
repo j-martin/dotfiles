@@ -4,7 +4,8 @@ import NailgunCore
 /// The `launcher` action, replacing Alfred: a picker of the apps, browser web apps and System Settings panes, ranked by
 /// match then frecency, with a calculator row when the query is arithmetic. Enter opens the app or copies the result,
 /// ⌘Enter reveals the app in Finder, ⌥Enter quits it, and typing `=` after a calculation replaces it with its result.
-/// Its hotkey pressed again while it shows opens Spotlight.
+/// Its hotkey pressed again while it shows opens Spotlight. The apps are scanned again each time it shows, its rows
+/// updated when one was installed or removed, and the apps installed within the hour lead it without a query.
 final class LauncherModule: Module {
   static let name = "launcher"
 
@@ -46,11 +47,20 @@ final class LauncherModule: Module {
     context.automation.register("launcher") { [weak self] _ in self?.show() }
   }
 
-  /// Scans the apps and panes in the background, so a newly installed app shows from the next launcher.
-  private func refresh() {
+  /// Scans the apps and panes in the background, then reads the rows of the launcher shown as `request` again when
+  /// they changed, so a newly installed app shows in the launcher open.
+  private func refresh(request: UUID? = nil) {
     DispatchQueue.global(qos: .utility).async { [weak self] in
       let found = Self.scanApps() + Self.scanPanes()
-      DispatchQueue.main.async { self?.entries = found }
+      DispatchQueue.main.async {
+        guard let self, found != self.entries else {
+          return
+        }
+        self.entries = found
+        if let request {
+          Picker.shared.refresh(id: request, message: nil)
+        }
+      }
     }
   }
 
@@ -61,60 +71,60 @@ final class LauncherModule: Module {
       NSWorkspace.shared.open(Self.spotlightURL)
       return
     }
-    let entries = self.entries
     let frecency = self.frecency
     var shown: [LauncherApp] = []
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: Self.placeholder,
-        rows: { [weak self] query in
-          var rows: [PickerRow] = []
-          if let value = Calculator.evaluate(query) {
-            rows.append(
-              PickerRow(
-                text: "= " + Calculator.format(value), subText: "Enter copies the result, = continues from it",
-                id: Self.calculatorRow))
-          }
-          let word = query.trimmingCharacters(in: .whitespaces).lowercased()
-          if word.count >= 3, "clear".hasPrefix(word) || word.hasPrefix("clear") {
-            rows += Self.clearRows.sorted { $0.key > $1.key }.map { PickerRow(text: $0.value.title, id: $0.key) }
-          }
-          shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
-          rows += shown.enumerated().map { index, entry in
-            PickerRow(text: entry.name, subText: Self.subText(entry), id: index, icon: self?.icon(entry))
-          }
-          return rows
-        },
-        onChoose: { [weak self] row, query in
-          guard let self, let row else {
-            return
-          }
-          if row.id == Self.calculatorRow {
-            self.copyResult(query)
-          } else if let clear = Self.clearRows[row.id] {
-            self.context.automation.run(action: "clipboard.clear", arguments: clear.minutes.map { [.number($0)] } ?? [])
-          } else {
-            self.open(shown[row.id])
-          }
-        },
-        onModifiedChoose: { row, modifiers in
-          guard row.id >= 0 else {
-            return
-          }
-          let entry = shown[row.id]
-          if modifiers.contains(.command) {
-            Self.reveal(entry)
-          } else {
-            Self.quit(entry)
-          }
-        },
-        rewriteQuery: { query in
-          guard query.count > 1, query.hasSuffix("="), let value = Calculator.evaluate(String(query.dropLast())) else {
-            return nil
-          }
-          return Calculator.format(value)
-        }))
-    refresh()
+    let request = PickerRequest(
+      placeholder: Self.placeholder,
+      rows: { [weak self] query in
+        var rows: [PickerRow] = []
+        if let value = Calculator.evaluate(query) {
+          rows.append(
+            PickerRow(
+              text: "= " + Calculator.format(value), subText: "Enter copies the result, = continues from it",
+              id: Self.calculatorRow))
+        }
+        let word = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if word.count >= 3, "clear".hasPrefix(word) || word.hasPrefix("clear") {
+          rows += Self.clearRows.sorted { $0.key > $1.key }.map { PickerRow(text: $0.value.title, id: $0.key) }
+        }
+        let entries = self?.entries ?? []
+        shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
+        rows += shown.enumerated().map { index, entry in
+          PickerRow(text: entry.name, subText: Self.subText(entry), id: index, icon: self?.icon(entry))
+        }
+        return rows
+      },
+      onChoose: { [weak self] row, query in
+        guard let self, let row else {
+          return
+        }
+        if row.id == Self.calculatorRow {
+          self.copyResult(query)
+        } else if let clear = Self.clearRows[row.id] {
+          self.context.automation.run(action: "clipboard.clear", arguments: clear.minutes.map { [.number($0)] } ?? [])
+        } else {
+          self.open(shown[row.id])
+        }
+      },
+      onModifiedChoose: { row, modifiers in
+        guard row.id >= 0 else {
+          return
+        }
+        let entry = shown[row.id]
+        if modifiers.contains(.command) {
+          Self.reveal(entry)
+        } else {
+          Self.quit(entry)
+        }
+      },
+      rewriteQuery: { query in
+        guard query.count > 1, query.hasSuffix("="), let value = Calculator.evaluate(String(query.dropLast())) else {
+          return nil
+        }
+        return Calculator.format(value)
+      })
+    Picker.shared.show(request)
+    refresh(request: request.id)
   }
 
   /// Returns the icon of `entry`, System Settings' for a pane.
@@ -206,7 +216,7 @@ final class LauncherModule: Module {
       guard seen.insert(path).inserted else {
         return nil
       }
-      return LauncherApp(name: name, path: path)
+      return LauncherApp(name: name, path: path, installedAt: installedAt(path))
     }
   }
 
@@ -223,6 +233,12 @@ final class LauncherModule: Module {
       }
       return entry
     }
+  }
+
+  /// Returns when the app at `path` was added to its folder, i.e. installed, else created.
+  private static func installedAt(_ path: String) -> Date? {
+    let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
+    return values?.addedToDirectoryDate ?? values?.creationDate
   }
 
   private static func isDirectory(_ path: String) -> Bool {

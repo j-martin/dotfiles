@@ -4,20 +4,27 @@ import Foundation
 public struct LauncherApp: Equatable, Sendable {
   public var name: String
   public var path: String
+  /// When it was installed, i.e. added to its folder, nil when unknown, e.g. for a System Settings pane.
+  public var installedAt: Date?
 
-  public init(name: String, path: String) {
+  public init(name: String, path: String, installedAt: Date? = nil) {
     self.name = name
     self.path = path
+    self.installedAt = installedAt
   }
 }
 
 /// The ranking of the launcher's results.
 public enum Launcher {
+  /// How long a newly installed app leads the launcher without a query.
+  public static let recentInstall: TimeInterval = 3600
+
   /// Returns the `apps` matching `query`, best first, with the shared picker matcher (fzf's scoring, typos ranked
-  /// last); ties go to the frecency of their path, then the name. An empty query lists every app by frecency.
+  /// last); ties go to the frecency of their path, then the name. An empty query lists the apps installed within
+  /// `recentInstall` first, the latest first, then every other app by frecency.
   public static func rank(_ apps: [LauncherApp], query: String, frecency: Frecency, now: Date) -> [LauncherApp] {
     let scores = Dictionary(apps.map { ($0.path, frecency.score($0.path, now: now)) }, uniquingKeysWith: max)
-    return FuzzyMatcher.rank(apps, query: FuzzyQuery(query), text: \.name) { left, right in
+    let ranked = FuzzyMatcher.rank(apps, query: FuzzyQuery(query), text: \.name) { left, right in
       let leftScore = scores[left.path] ?? 0
       let rightScore = scores[right.path] ?? 0
       if leftScore != rightScore {
@@ -25,6 +32,12 @@ public enum Launcher {
       }
       return left.name.localizedStandardCompare(right.name) == .orderedAscending
     }.map(\.item)
+    guard query.trimmingCharacters(in: .whitespaces).isEmpty else {
+      return ranked
+    }
+    let isRecent = { (app: LauncherApp) in app.installedAt.map { now.timeIntervalSince($0) < recentInstall } ?? false }
+    let recent = ranked.filter(isRecent).sorted { ($0.installedAt ?? now) > ($1.installedAt ?? now) }
+    return recent + ranked.filter { !isRecent($0) }
   }
 }
 
