@@ -78,6 +78,9 @@ public enum SpaceCommands {
     SpaceCommand(id: "browse", title: "Browse the Ticket or a PR…", kind: .cli(["browse"]), needsSpace: true),
     SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
     SpaceCommand(id: "rename", title: "Rename the Space…", kind: .cli(["rename"]), needsSpace: true),
+    SpaceCommand(
+      id: "rename-folder", title: "Rename the Space and Its Folder…", kind: .cli(["rename", "--folder"]),
+      needsSpace: true),
     SpaceCommand(id: "move", title: "Move Repos…", kind: .cli(["move"]), needsSpace: true),
     SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
   ]

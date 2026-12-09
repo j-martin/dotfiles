@@ -122,13 +122,15 @@ public enum SpaceCLI {
         move [folder]... [--to <space|new name>] [--space <space>]
                                                  Move repos of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
-        rename [name] [--space <space>]          Rename the space's folder, keeping its date, and its name and Herdr
-                                                 space, its worktrees, terminals and Claude sessions following; asks
-                                                 the name (inferred from its ticket's title, <ticket>-<title>,
-                                                 offered) when not given; prints its
-                                                 path (alias msn)
-        rename --all                             Rename every dated space after the name sync offers, the others
-                                                 keeping their name (their space.yaml name and Herdr space following)
+        rename [name] [--space <space>] [--folder]
+                                                 Rename the space's name and Herdr space, its folder kept so IDEs and
+                                                 the rest pointing at it keep working; --folder renames its folder
+                                                 too, keeping its date, its worktrees, terminals and Claude sessions
+                                                 following; asks the name (inferred from its ticket's title,
+                                                 <ticket>-<title>, offered) when not given; prints its path (alias msn)
+        rename --all [--folder]                  Rename every dated space after the name sync offers, the others
+                                                 keeping their name (their space.yaml name and Herdr space following);
+                                                 --folder renames their folders too
         rm [--space <space>] [--done] [--pick] [--force]
                                                  End the space's terminals, remove its worktrees (branches kept),
                                                  offer Done for its tickets, archive it to .archive/,
@@ -290,7 +292,7 @@ public enum SpaceCLI {
           ? try SpaceSync(settings: settings).syncLocal(space, store: store)
           : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
         if !parsed.flag("local"), let name = SpaceRename.proposal(for: synced),
-          try prompter.confirm("Rename \(synced.folder) after its ticket's title, as \(name)?", default: true)
+          try prompter.confirm("Rename \(synced.displayName) after its ticket's title, as \(name)?", default: true)
         {
           let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
           synced = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(synced, to: name) ?? synced
@@ -800,29 +802,33 @@ public enum SpaceCLI {
   }
 
   /// Renames the current space, else the one picked, after the positionals, else the name asked (its ticket's title
-  /// offered), printing its path.
+  /// offered), its folder too with `--folder`, printing its path.
   private static func rename(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let folder = arguments.flag("folder")
     if arguments.flag("all") {
-      return renameAll(settings: settings, prompter: prompter)
+      return renameAll(settings: settings, prompter: prompter, folders: folder)
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     var name = arguments.positionals.joined(separator: " ")
     if name.isEmpty {
       name = try prompter.text(
-        "New name of \(space.folder)", initial: SpaceRename.suggestion(for: space))
+        "New name of \(folder ? space.folder : space.displayName)", initial: SpaceRename.suggestion(for: space))
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    guard let renamed = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(space, to: name) else {
+    guard
+      let renamed = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(
+        space, to: name, folder: folder)
+    else {
       return 1
     }
     print(renamed.path)
     return 0
   }
 
-  /// Renames every dated space after the name `rename` offers.
-  private static func renameAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
+  /// Renames every dated space after the name `rename` offers, their folders too with `folders`.
+  private static func renameAll(settings: SpacesSettings, prompter: Prompter, folders: Bool) -> Int32 {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll() ? 0 : 1
+    return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll(folders: folders) ? 0 : 1
   }
 
   /// Arranges Herdr, asking what to do with each space without a Herdr space unless `--open-missing` opens them all.

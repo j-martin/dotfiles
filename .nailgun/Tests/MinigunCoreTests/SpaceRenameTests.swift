@@ -67,7 +67,7 @@ import Testing
     let actions = workspace.actions(ScriptedPrompter())
     let renamed = try #require(
       try SpaceRename(actions: actions, terminals: terminals, claudeProjects: projects).rename(
-        space, to: "PLT-1 fix the login"))
+        space, to: "PLT-1 fix the login", folder: true))
     #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
     #expect(!FileManager.default.fileExists(atPath: space.path))
     #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-feat-plt-1-plt-1").isEmpty)
@@ -76,6 +76,26 @@ import Testing
     #expect(
       FileManager.default.fileExists(
         atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-feat-plt-1-plt-1")))
+  }
+
+  @Test func keepsItsFolderUnlessAskedTo() throws {
+    let workspace = try Workspace()
+    let space = try ticketOnly(workspace)
+    let terminals = FakeTerminals()
+    terminals.herdr = "sp1"
+    let renamed = try #require(
+      try SpaceRename(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).rename(
+        space, to: "PLT-1 fix the login"))
+    #expect(renamed.path == space.path)
+    #expect(renamed.displayName == "PLT-1-fix-the-login")
+    #expect(terminals.herdrNames == ["sp1": "PLT-1-fix-the-login"])
+  }
+
+  @Test func proposesNothingOnceNamedAfterItsTicketTitle() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).store.rename(
+      try ticketOnly(workspace), to: "PLT-1-fix-the-login")
+    #expect(SpaceRename.proposal(for: space) == nil)
   }
 
   @Test func renamesTheNameOfItsSpaceYAML() throws {
@@ -125,10 +145,18 @@ import Testing
       try actions.create(typed: "review api 1", date: date, repos: []), to: "review api#1")
     let catchall = try actions.store.ensureUndated("catchall")
     #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll())
-    #expect(!FileManager.default.fileExists(atPath: ticket.path))
-    #expect(actions.store.find("PLT-1-fix-the-login")?.config.name == "PLT-1-fix-the-login")
+    #expect(actions.store.load(ticket.path).config.name == "PLT-1-fix-the-login")
     #expect(actions.store.load(review.path).config.name == "review-api-1")
     #expect(actions.store.load(catchall.path).config.name == nil)
+  }
+
+  @Test func renamesEveryDatedSpaceFolderWhenAskedTo() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let ticket = try ticketOnly(workspace)
+    #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll(folders: true))
+    #expect(!FileManager.default.fileExists(atPath: ticket.path))
+    #expect(actions.store.find("PLT-1-fix-the-login")?.config.name == "PLT-1-fix-the-login")
   }
 
   @Test func refusesWhileAnAgentIsBusy() throws {
@@ -137,7 +165,7 @@ import Testing
     let terminals = FakeTerminals()
     terminals.running = [SpaceTerminal(address: "t1", cwd: space.path, agent: "claude-code", status: "working")]
     let renamed = try SpaceRename(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).rename(
-      space, to: "PLT-1 other")
+      space, to: "PLT-1 other", folder: true)
     #expect(renamed == nil)
     #expect(FileManager.default.fileExists(atPath: space.path))
   }

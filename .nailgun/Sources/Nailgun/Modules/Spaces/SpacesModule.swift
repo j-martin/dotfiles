@@ -246,7 +246,7 @@ final class SpacesModule: Module {
       if let path = result.path {
         showInHerdr(path)
       }
-    case "rename", "sync":
+    case "rename", "rename-folder", "sync":
       if let space, let path = result.path, path != space.path {
         followRename(of: space, to: path)
       } else if command.id == "sync" {

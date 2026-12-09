@@ -1,8 +1,9 @@
 import Foundation
 
-/// `space rename`: renames a space's folder, keeping its date, with its worktrees repaired, its Claude Code sessions
-/// re-keyed, its `space.yaml` `name` and Herdr space renamed and its terminals labeled with and moved to the new
-/// folder; offered by sync, after its ticket's title, for a space named only after its ticket or after none.
+/// `space rename`: renames a space's `space.yaml` `name` and Herdr space, its folder kept so the IDEs and the rest
+/// pointing at it keep working; with `folder`, renames its folder too, keeping its date, with its worktrees repaired,
+/// its Claude Code sessions re-keyed and its terminals labeled with and moved to the new folder. Offered by sync, after
+/// its ticket's title, for a space named only after its ticket or after none.
 public struct SpaceRename {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
@@ -34,7 +35,7 @@ public struct SpaceRename {
   /// e.g. `fix-login` made before its ticket was added: `inferred(for:)`, e.g. `PLT-1234-fix-the-login`; nil for a
   /// space named after its ticket and more, kept as named, or without a title.
   public static func proposal(for space: Space) -> String? {
-    let current = SpaceName.undated(space.folder)
+    let current = space.displayName
     guard let name = inferred(for: space), name != current,
       current == space.ticket || SpaceName.ticket(in: current) == nil
     else {
@@ -43,10 +44,10 @@ public struct SpaceRename {
     return name
   }
 
-  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`), keeping its date; its folder's name typed
-  /// again still renames its `name` and Herdr space. Returns the renamed space, nil when aborted because an agent is
-  /// busy in it.
-  public func rename(_ space: Space, to typed: String) throws -> Space? {
+  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`): its `name` and Herdr space, and with `folder`
+  /// its folder too, keeping its date; its folder's name typed again still renames its `name` and Herdr space. Returns
+  /// the renamed space, nil when aborted because an agent is busy in it.
+  public func rename(_ space: Space, to typed: String, folder: Bool = false) throws -> Space? {
     guard let date = SpaceName.date(of: space.folder) else {
       throw SpaceStore.Failure(description: "\(space.folder) is undated: it keeps its name")
     }
@@ -55,10 +56,13 @@ public struct SpaceRename {
       throw SpaceStore.Failure(description: "A space needs a name")
     }
     let target = actions.store.root + "/" + date + "-" + name
-    guard target != space.path else {
+    guard folder, target != space.path else {
       let herdr = terminals.herdrSpace(of: space)
       let renamed = space.config.name == name ? space : try actions.store.rename(space, to: name)
       renameHerdrSpace(herdr, to: renamed.displayName)
+      if renamed.config.name != space.config.name {
+        actions.report("Renamed \(space.displayName) to \(renamed.displayName), its folder kept")
+      }
       return renamed
     }
     guard !FileManager.default.fileExists(atPath: target) else {
@@ -94,27 +98,26 @@ public struct SpaceRename {
     return renamed
   }
 
-  /// Returns the name `space rename` offers for `space`: `inferred(for:)` from its ticket's title, else its folder's
-  /// name without its date.
+  /// Returns the name `space rename` offers for `space`: `inferred(for:)` from its ticket's title, else its name.
   public static func suggestion(for space: Space) -> String {
-    return inferred(for: space) ?? SpaceName.undated(space.folder)
+    return inferred(for: space) ?? space.displayName
   }
 
-  /// Returns the name `renameAll` gives `space`: `proposal(for:)`, else its folder's name without its date, so a space
-  /// named after its ticket and more keeps its name.
+  /// Returns the name `renameAll` gives `space`: `proposal(for:)`, else its name, so a space named after its ticket and
+  /// more keeps its name.
   static func renameAllName(for space: Space) -> String {
-    return proposal(for: space) ?? SpaceName.undated(space.folder)
+    return proposal(for: space) ?? space.displayName
   }
 
-  /// Renames every dated space after `renameAllName(for:)`, so its `name` and Herdr space follow its folder, reporting
-  /// those that fail. Returns whether all were renamed.
-  public func renameAll() -> Bool {
+  /// Renames every dated space after `renameAllName(for:)`, its folders too with `folders`, so its `name` and Herdr
+  /// space follow, reporting those that fail. Returns whether all were renamed.
+  public func renameAll(folders: Bool = false) -> Bool {
     let spaces = actions.store.list().filter { SpaceName.date(of: $0.folder) != nil }
     let renaming = Concurrent.Shared(self)
     let renamed =
       (try? Concurrent.map(spaces, workers: Self.workers) { space -> Bool in
         do {
-          return try renaming.value.rename(space, to: Self.renameAllName(for: space)) != nil
+          return try renaming.value.rename(space, to: Self.renameAllName(for: space), folder: folders) != nil
         } catch {
           renaming.value.actions.report("Could not rename \(space.folder): \(error)")
           return false

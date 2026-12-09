@@ -6,7 +6,9 @@ struct SpaceCommandsTests {
   @Test func offersTheSpaceCommandsInASpaceElseTheOnesMakingOne() {
     #expect(
       SpaceCommands.offered(inSpace: true).map(\.id)
-        == ["add", "agent", "handoff", "context", "transition", "browse", "sync", "rename", "move", "rm"])
+        == [
+          "add", "agent", "handoff", "context", "transition", "browse", "sync", "rename", "rename-folder", "move", "rm",
+        ])
     #expect(
       SpaceCommands.offered(inSpace: false).map(\.id) == [
         "create", "create-from-checkout", "open", "review", "checkout", "from", "restore", "prune", "rename-all",
