@@ -251,6 +251,38 @@ public struct SpaceRemoval {
     return target
   }
 
+  /// Returns the spaces `space rm --pick` offers, the dated ones in the order of `spaces`, and the closable ones among
+  /// them (see `SpaceStatus.closable`) to preselect.
+  public static func offered(_ spaces: [Space], settings: SpacesSettings, now: Date = Date()) -> (
+    spaces: [Space], preselected: Set<Int>
+  ) {
+    let dated = spaces.filter { $0.kind != .undated }
+    let closable = Set(SpaceStatus.closable(dated, settings: settings, now: now).map(\.path))
+    return (dated, Set(dated.indices.filter { closable.contains(dated[$0].path) }))
+  }
+
+  /// Removes each of `spaces` like `remove(_:force:)`, a space kept (aborted, cancelled or failing) not stopping the
+  /// others. Returns the archived folders and the folders of the spaces kept.
+  public func remove(_ spaces: [Space], force: Bool) -> (archived: [String], failed: [String]) {
+    var archived: [String] = []
+    var failed: [String] = []
+    for space in spaces {
+      actions.report("Removing \(space.folder)…")
+      do {
+        if let target = try remove(space, force: force) {
+          archived.append(target)
+        } else {
+          actions.report("Kept \(space.folder)")
+          failed.append(space.folder)
+        }
+      } catch {
+        actions.report("Could not remove \(space.folder): \(error)")
+        failed.append(space.folder)
+      }
+    }
+    return (archived, failed)
+  }
+
   /// Offers Done for each ticket of `space`, saying which other spaces hold it.
   func offerDone(_ space: Space) throws {
     guard let tracking = actions.tracking else {
