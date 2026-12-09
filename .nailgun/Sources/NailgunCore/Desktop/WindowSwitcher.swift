@@ -1,4 +1,5 @@
 import Foundation
+import MinigunCore
 
 /// Settings of the ⌘Tab window switcher, under `windowSwitcher` in `nailgun.yaml`; each is on when missing.
 public struct WindowSwitcherSettings: Decodable, Equatable, Sendable {
@@ -89,17 +90,6 @@ public struct WindowRecency: Equatable, Sendable {
   public mutating func keep(_ ids: Set<UInt32>) {
     dates = dates.filter { ids.contains($0.key) }
   }
-
-  /// How long ago `date` was, as the switcher shows it: "just now", "5 min ago", "3 h ago", "2 d ago".
-  public static func ago(_ date: Date, now: Date = Date()) -> String {
-    let seconds = max(0, Int(now.timeIntervalSince(date)))
-    switch seconds {
-    case ..<60: return "just now"
-    case ..<3600: return "\(seconds / 60) min ago"
-    case ..<86400: return "\(seconds / 3600) h ago"
-    default: return "\(seconds / 86400) d ago"
-    }
-  }
 }
 
 /// A window in the switcher's stack, with when it was last focused.
@@ -118,7 +108,7 @@ public struct SwitcherWindow: Equatable, Sendable {
 
   /// What the switcher shows under its title: when it was last switched to, and whether it is minimized.
   public func detail(now: Date = Date()) -> String {
-    let switched = lastFocused.map { "switched to " + WindowRecency.ago($0, now: now) } ?? "not switched to yet"
+    let switched = lastFocused.map { "switched to " + RelativeTime.ago($0, now: now) } ?? "not switched to yet"
     return isMinimized ? switched + " · minimized" : switched
   }
 }

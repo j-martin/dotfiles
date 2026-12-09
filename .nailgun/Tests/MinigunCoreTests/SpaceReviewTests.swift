@@ -201,6 +201,38 @@ private struct ReviewRepo {
     #expect(SpaceReview.pickItem(url, info: nil) == "org/web#3")
   }
 
+  @Test func listsAnotherPRWithItsLastActivity() {
+    let url = "https://github.com/org/web/pull/3"
+    let info = PullRequestInfo(url: url, state: "open", title: "Add", updatedAt: date.addingTimeInterval(-7200))
+    #expect(SpaceReview.pickItem(url, info: info, now: date) == "org/web#3 (open, updated 2 h ago) Add")
+  }
+
+  @Test func sortsTheOtherPRsByTheirLastActivity() {
+    let info = { (url: String, seconds: TimeInterval?) in
+      PullRequestInfo(url: url, state: "open", updatedAt: seconds.map { date.addingTimeInterval($0) })
+    }
+    let prs: [(url: String, info: PullRequestInfo?)] = [
+      ("a", info("a", 10)), ("b", nil), ("c", info("c", 30)), ("d", info("d", nil)), ("e", info("e", 20)),
+    ]
+    #expect(SpaceReview.byActivity(prs).map(\.url) == ["c", "e", "a", "b", "d"])
+  }
+
+  @Test func preselectsNoneOfTheOtherPRs() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[]]
+    _ = try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
+      url: review.url, date: date)
+    #expect(prompter.preselections == [[]])
+  }
+
   @Test func leavesOutTheExampleTicketsOfThePRTemplates() throws {
     let temp = try TemporaryFolder()
     try temp.folder(".github/PULL_REQUEST_TEMPLATE")

@@ -9,9 +9,11 @@ final class ScriptedPrompter: Prompter {
   var confirms: [Bool] = []
   var texts: [String] = []
   var asked: [String] = []
+  var preselections: [Set<Int>] = []
 
   func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
     asked.append(title)
+    preselections.append(preselected)
     guard !picks.isEmpty else {
       throw PromptCancelled("unexpected pick: \(title)")
     }

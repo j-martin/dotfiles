@@ -16,10 +16,12 @@ public struct PullRequestInfo: Equatable, Sendable {
   public var body: String?
   /// The logins of the requested reviewers.
   public var reviewers: [String]
+  /// When it last changed: a commit, comment, review or state change.
+  public var updatedAt: Date?
 
   public init(
     url: String, state: String, title: String = "", number: Int? = nil, head: String? = nil, headSHA: String? = nil,
-    base: String? = nil, author: String? = nil, body: String? = nil, reviewers: [String] = []
+    base: String? = nil, author: String? = nil, body: String? = nil, reviewers: [String] = [], updatedAt: Date? = nil
   ) {
     self.url = url
     self.state = state
@@ -31,6 +33,7 @@ public struct PullRequestInfo: Equatable, Sendable {
     self.author = author
     self.body = body
     self.reviewers = reviewers
+    self.updatedAt = updatedAt
   }
 }
 
@@ -59,6 +62,7 @@ public struct GitHubPullRequests: PullRequestSource {
     var state: String?
     var draft: Bool?
     var mergedAt: String?
+    var updatedAt: String?
     var number: Int?
     var body: String?
     var head: Ref?
@@ -79,6 +83,7 @@ public struct GitHubPullRequests: PullRequestSource {
       case htmlURL = "html_url"
       case title, state, draft, number, body, head, base, user
       case mergedAt = "merged_at"
+      case updatedAt = "updated_at"
       case requestedReviewers = "requested_reviewers"
     }
 
@@ -95,7 +100,8 @@ public struct GitHubPullRequests: PullRequestSource {
       }
       return PullRequestInfo(
         url: htmlURL, state: state, title: title ?? "", number: number, head: head?.ref, headSHA: head?.sha,
-        base: base?.ref, author: user?.login, body: body, reviewers: requestedReviewers?.map(\.login) ?? [])
+        base: base?.ref, author: user?.login, body: body, reviewers: requestedReviewers?.map(\.login) ?? [],
+        updatedAt: updatedAt.flatMap { ISO8601DateFormatter().date(from: $0) })
     }
   }
 

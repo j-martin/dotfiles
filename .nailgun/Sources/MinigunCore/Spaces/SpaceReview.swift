@@ -359,32 +359,46 @@ public struct SpaceReview {
     }
   }
 
-  /// Returns the PRs of `urls` to check out, picked among them all preselected; none when not `interactive` or when
-  /// the pick is cancelled.
+  /// Returns the PRs of `urls` to check out, picked among them, none preselected, the latest updated first (see
+  /// `byActivity`); none when not `interactive` or when the pick is cancelled.
   private func pick(_ urls: [String], of tickets: [String]) throws -> [String] {
     guard interactive, !urls.isEmpty else {
       return []
     }
     let source = Concurrent.Shared(pullRequests)
     let infos = (try? Concurrent.map(urls) { try? source.value.pullRequest(url: $0) }) ?? []
-    let items = urls.indices.map { Self.pickItem(urls[$0], info: $0 < infos.count ? infos[$0] : nil) }
+    let sorted = Self.byActivity(urls.indices.map { (urls[$0], $0 < infos.count ? infos[$0] : nil) })
+    let now = Date()
     do {
       let picked = try actions.prompter.pick(
-        "Other PRs of \(tickets.joined(separator: ", ")) to check out", items: items, multiple: true,
-        preselected: Set(urls.indices))
-      return picked.sorted().map { urls[$0] }
+        "Other PRs of \(tickets.joined(separator: ", ")) to check out",
+        items: sorted.map { Self.pickItem($0.url, info: $0.info, now: now) }, multiple: true, preselected: [])
+      return picked.sorted().map { sorted[$0].url }
     } catch is PromptCancelled {
       return []
     }
   }
 
-  /// Returns the line of the PR at `url` in the pick of the PRs to check out: `<owner>/<repo>#<number>`, its state
-  /// and title when known.
-  static func pickItem(_ url: String, info: PullRequestInfo?) -> String {
+  /// Returns the PRs the latest updated first, those whose update is unknown last, each in their order otherwise.
+  static func byActivity(_ prs: [(url: String, info: PullRequestInfo?)]) -> [(url: String, info: PullRequestInfo?)] {
+    return prs.enumerated().sorted { left, right in
+      switch (left.element.info?.updatedAt, right.element.info?.updatedAt) {
+      case (let a?, let b?) where a != b: return a > b
+      case (.some, nil): return true
+      case (nil, .some): return false
+      default: return left.offset < right.offset
+      }
+    }.map(\.element)
+  }
+
+  /// Returns the line of the PR at `url` in the pick of the PRs to check out: `<owner>/<repo>#<number>`, its state and
+  /// last activity, and its title when known.
+  static func pickItem(_ url: String, info: PullRequestInfo?, now: Date = Date()) -> String {
     guard let info else {
       return label(url)
     }
-    return "\(label(url)) (\(info.state))" + (info.title.isEmpty ? "" : " \(info.title)")
+    let state = info.state + (info.updatedAt.map { ", updated " + RelativeTime.ago($0, now: now) } ?? "")
+    return "\(label(url)) (\(state))" + (info.title.isEmpty ? "" : " \(info.title)")
   }
 
   /// Returns the tickets of `text`, but the examples of the PR templates of the repo checked out in `worktree`.

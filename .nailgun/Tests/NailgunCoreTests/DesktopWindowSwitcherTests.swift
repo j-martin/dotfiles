@@ -1,4 +1,5 @@
 import Foundation
+import MinigunCore
 import Testing
 import Yams
 
@@ -202,7 +203,7 @@ import Yams
 
   @Test func saysHowLongAgo() {
     let now = Date(timeIntervalSince1970: 100_000)
-    let ago = { (seconds: TimeInterval) in WindowRecency.ago(now.addingTimeInterval(-seconds), now: now) }
+    let ago = { (seconds: TimeInterval) in RelativeTime.ago(now.addingTimeInterval(-seconds), now: now) }
     #expect([ago(10), ago(300), ago(7200), ago(180_000)] == ["just now", "5 min ago", "2 h ago", "2 d ago"])
   }
 
