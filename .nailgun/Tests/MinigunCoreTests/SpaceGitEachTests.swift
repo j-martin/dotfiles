@@ -24,11 +24,16 @@ import Testing
         == "warning: not in a repo, running `git log '--format=%h %s'` in the 2 repos of the space thing")
   }
 
-  @Test func eachPagerLeavesItsOutputOnScreen() {
-    #expect(SpaceGitEach.environment(less: "-R") == ["LESS": "-R -F -X"])
+  @Test func thePagerLeavesItsOutputOnScreenInColor() {
+    #expect(SpaceGitEach.pagerLess("-i") == "-i -F -R -X")
   }
 
-  @Test func gitPicksItsOwnLessOptionsWhenNoneAreSet() {
-    #expect(SpaceGitEach.environment(less: nil).isEmpty)
+  @Test func thePagerUsesGitsLessOptionsWhenNoneAreSet() {
+    #expect(SpaceGitEach.pagerLess(nil) == "FRX")
+  }
+
+  @Test func theCommandSkipsTheGlobalOptions() {
+    #expect(SpaceGitEach.command(["-c", "color.ui=always", "--no-pager", "diff", "HEAD"]) == "diff")
+    #expect(SpaceGitEach.command(["--version"]) == nil)
   }
 }

@@ -41,14 +41,33 @@ public struct SpaceGitEach {
     return Shell.quote(text)
   }
 
-  /// Returns the environment each repo's git runs with: `LESS` (when set: git sets its own `FRX` otherwise) gains `-F`
-  /// and `-X`, so each repo's pager quits when its output fits and leaves it on screen under its header, instead of
-  /// clearing it.
-  public static func environment(less: String?) -> [String: String] {
-    guard let less, !less.isEmpty else {
-      return [:]
+  /// The git commands whose output git pages: run in each repo, their outputs go through one pager.
+  public static let pagedCommands: Set<String> = [
+    "blame", "branch", "diff", "grep", "log", "reflog", "shortlog", "show", "tag", "whatchanged",
+  ]
+
+  /// Returns the git command of `arguments`: the first one not an option or the value of `-c` or `-C`.
+  public static func command(_ arguments: [String]) -> String? {
+    var skipValue = false
+    for argument in arguments {
+      if skipValue {
+        skipValue = false
+      } else if argument == "-c" || argument == "-C" {
+        skipValue = true
+      } else if !argument.hasPrefix("-") {
+        return argument
+      }
     }
-    return ["LESS": less + " -F -X"]
+    return nil
+  }
+
+  /// Returns the `LESS` of the one pager of every repo's output: `less` (git's own `FRX` when unset) with `-F`, `-R`
+  /// and `-X`, so it quits when the output fits, shows the colors and leaves the output on screen.
+  public static func pagerLess(_ less: String?) -> String {
+    guard let less, !less.isEmpty else {
+      return "FRX"
+    }
+    return less + " -F -R -X"
   }
 
   /// The line heading the output of the repo `target`.

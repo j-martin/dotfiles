@@ -129,7 +129,8 @@ extension SpaceCLI {
 
   /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
   /// (what the shell's `git` does at a space folder that is not itself a repo), each output under a header, after a
-  /// warning. Fails when a run fails, with the last failing status.
+  /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go
+  /// through one `less`. Fails when a run fails, with the last failing status.
   static func gitEach(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
     let cwd = FileManager.default.currentDirectoryPath
     guard let space = SpaceStore(root: settings.root).holding(cwd) else {
@@ -143,18 +144,47 @@ extension SpaceCLI {
     let warning = each.warning(arguments, count: targets.count)
     printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
     let color = isatty(STDOUT_FILENO) == 1
+    let pager =
+      color && SpaceGitEach.command(arguments).map(SpaceGitEach.pagedCommands.contains) == true
+      ? try startPager() : nil
+    let gitArguments = pager == nil ? arguments : ["-c", "color.ui=always"] + arguments
     var status: Int32 = 0
     for (index, target) in targets.enumerated() {
+      if let pager, !pager.process.isRunning {
+        break
+      }
       let separator = index == 0 ? "" : "\n"
-      FileHandle.standardOutput.write(Data((separator + SpaceGitEach.header(target, color: color) + "\n").utf8))
+      let header = Array((separator + SpaceGitEach.header(target, color: color) + "\n").utf8)
+      _ = write(pager?.input ?? STDOUT_FILENO, header, header.count)
       let code = try Shell.runAttached(
-        "git", arguments, in: target.path,
-        environment: SpaceGitEach.environment(less: ProcessInfo.processInfo.environment["LESS"]))
+        "git", gitArguments, in: target.path, environment: ["GIT_PAGER": "cat"], output: pager?.input)
       if code != 0 {
         status = code
       }
     }
+    if let pager {
+      AttachedProcess.close(pager.input)
+      pager.process.wait()
+    }
     return status
+  }
+
+  /// Starts `less` reading what is written to the returned `input`, see `SpaceGitEach.pagerLess`; nil without it.
+  private static func startPager() throws -> (process: AttachedProcess, input: Int32)? {
+    guard let path = Shell.which("less") else {
+      return nil
+    }
+    guard let ends = AttachedProcess.makePipe() else {
+      return nil
+    }
+    var environment = ProcessInfo.processInfo.environment
+    environment["LESS"] = SpaceGitEach.pagerLess(environment["LESS"])
+    signal(SIGPIPE, SIG_IGN)
+    let process = try AttachedProcess(
+      path: path, arguments: [], in: FileManager.default.currentDirectoryPath, environment: environment,
+      input: ends.read)
+    AttachedProcess.close(ends.read)
+    return (process, ends.write)
   }
 
   private static func folder(_ arguments: Arguments) -> String {

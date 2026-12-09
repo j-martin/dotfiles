@@ -90,27 +90,24 @@ public enum Shell {
     return output
   }
 
-  /// Runs `program` with `arguments` in `directory`, sharing this process's stdin, stdout and stderr, `environment`
-  /// added to this process's, and returns its exit status. Throws when it is not found.
+  /// Runs `program` with `arguments` in `directory`, sharing this process's terminal (see `AttachedProcess`), stdin,
+  /// stdout and stderr (both to the file descriptor `output` when given), `environment` added to this process's, and
+  /// returns its exit status. Throws when it is not found.
   public static func runAttached(
-    _ program: String, _ arguments: [String], in directory: String, environment added: [String: String] = [:]
+    _ program: String, _ arguments: [String], in directory: String, environment added: [String: String] = [:],
+    output: Int32? = nil
   ) throws -> Int32 {
     guard let path = which(program) else {
       throw Failure(
         command: ([program] + arguments).joined(separator: " "), status: 127,
         output: "\(program) not found in \(paths.joined(separator: ":"))")
     }
-    let process = Process()
-    process.executableURL = URL(fileURLWithPath: path)
-    process.arguments = arguments
-    process.currentDirectoryURL = URL(fileURLWithPath: directory)
     var environment = ProcessInfo.processInfo.environment
     environment["PATH"] = paths.joined(separator: ":")
     environment.merge(added) { _, new in new }
-    process.environment = environment
-    try process.run()
-    process.waitUntilExit()
-    return process.terminationStatus
+    return try AttachedProcess(
+      path: path, arguments: arguments, in: directory, environment: environment, output: output
+    ).wait()
   }
 
   /// Runs `program` like `run` and decodes its JSON output.
