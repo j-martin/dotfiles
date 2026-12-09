@@ -37,6 +37,7 @@ Living in this dir since that is `dot-agent` working dir.
 - Spell and grammar check this file.
 - Usage sub-agents when it makes sense.
 - After completing a task, commit, pull, and read for more todos to complete.
+- Keep `~/.config/todo/QUESTIONS.md` as the list of what I still need to answer or do for the tasks you completed: per task, a heading with the task and a link to its file (in `done/` once done), then its open questions and actions (e.g. a decision, a test by hand on the machine), each a `- [ ]` item. When I answer one, or it no longer applies, remove it; remove a task's heading once it has none left, and never add a task without any. Unlike `CONCLUSIONS.md`, it is committed (`add --force`), so it follows the tasks across machines.
 - Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per task, a heading with the timestamp and the task's file, then what was done (with its commits), what I need to test by hand, and what was not done or is left open. Never rewrite earlier entries. It is the short log of the todo runs; the detailed conclusions still go where `~/AGENTS.md` says.
 
 # Git
