@@ -61,6 +61,8 @@ final class HerdrModule: Module {
   private var loadingSince = Date()
   private var settings = HerdrSettings.defaults
   private var focusedAt: [String: Int] = [:]
+  /// Counts the calls of `previewFocus`, read and written on `queue` only.
+  private var previewFocusCount = 0
   private var focusCount = 0
   private var lastPane: String?
   private var pollTimer: Timer?
@@ -496,9 +498,13 @@ final class HerdrModule: Module {
     let last = UserDefaults.standard.string(forKey: Self.lastAgentKey)
     DispatchQueue.global(qos: .userInitiated).async { [self] in
       var layout: HerdrLayout?
+      var focusedPane: String?
       var core: [HcCoreTerminal] = []
       let reads = DispatchGroup()
       DispatchQueue.global(qos: .userInitiated).async(group: reads) { layout = self.client.layout() }
+      DispatchQueue.global(qos: .userInitiated).async(group: reads) {
+        focusedPane = self.client.status()?.focusedPane
+      }
       DispatchQueue.global(qos: .userInitiated).async(group: reads) { core = self.client.coreTerminals() ?? [] }
       reads.wait()
       let terminals = core.map(\.terminal)
@@ -633,6 +639,7 @@ final class HerdrModule: Module {
         }
         let choose = { [self] (row: PickerRow?) in
           guard let row else {
+            previewFocus(pane: focusedPane)
             DispatchQueue.main.async {
               previousApp?.activate()
               window?.focus()
@@ -694,7 +701,30 @@ final class HerdrModule: Module {
                 return row
               }
             },
-            onChoose: { row, _ in choose(row) }, preview: preview))
+            onChoose: { row, _ in choose(row) }, preview: preview,
+            onHighlight: { [self] row in previewFocus(terminal: choices[row.id].address) }))
+      }
+    }
+  }
+
+  /// Focuses, in Herdr's background, the pane of `terminal`, else `pane`, so the agent picker shows where a prompt
+  /// would go; only the last of quick calls runs.
+  private func previewFocus(terminal: String? = nil, pane: String? = nil) {
+    guard terminal != nil || pane != nil else {
+      return
+    }
+    queue.async { [self] in
+      previewFocusCount += 1
+      let count = previewFocusCount
+      queue.asyncAfter(deadline: .now() + 0.05) { [self] in
+        guard count == previewFocusCount else {
+          return
+        }
+        if let terminal {
+          client.doCommand("pane.focus", arguments: ["terminal": terminal])
+        } else if let pane {
+          client.doCommand("pane.focus", flags: ["--pane", pane])
+        }
       }
     }
   }

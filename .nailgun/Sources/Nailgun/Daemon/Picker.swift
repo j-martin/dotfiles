@@ -103,6 +103,9 @@ struct PickerRequest {
   /// Returns a text of the highlighted row shown in the top overlay beside the picker, above the preview, e.g. the
   /// copied text of a clip whose preview shows what is known about it, nil for none.
   var header: ((PickerRow) -> PickerPreview?)? = nil
+  /// Called with the highlighted row whenever it changes, e.g. to show it in its app behind the picker, the way ⌘⇥
+  /// shows the window it would switch to.
+  var onHighlight: ((PickerRow) -> Void)? = nil
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -335,6 +338,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       previous.onChoose(nil, field.stringValue)
     }
     self.request = request
+    lastHighlighted = nil
     marked = request.marked
     closing = false
     field.stringValue = request.query
@@ -596,6 +600,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
 
   func tableViewSelectionDidChange(_ notification: Notification) {
     updatePreview()
+    if let row = highlighted, row.id != lastHighlighted {
+      lastHighlighted = row.id
+      request?.onHighlight?(row)
+    }
   }
 
   private func close(
@@ -630,6 +638,9 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       request.onChoose(row, query)
     }
   }
+
+  /// The id of the row `onHighlight` was last called with.
+  private var lastHighlighted: Int?
 
   private var highlighted: PickerRow? {
     let index = table.selectedRow
