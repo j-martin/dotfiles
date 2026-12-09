@@ -7,18 +7,68 @@ __rg_ignore_flags() {
   fi
 }
 
+# Prints, NUL separated, the files the dotfiles repo tracks under the current folder when it is in `~` and in no repo
+# of its own; nothing elsewhere. `~/.gitignore` ignores everything, most of these files being force-added, so ripgrep
+# walking `~` finds almost none of them, and with no ignore at all it walks millions (`Library`, `src`, `.local`, ...).
+__rg_home_files() {
+  local top
+  if [[ "${PWD}" != "${HOME}" && "${PWD}" != "${HOME}/"* ]]; then
+    return 0
+  fi
+  top="$(git rev-parse --show-toplevel 2> /dev/null)"
+  if [[ -n "${top}" && "${top}" != "${HOME}" ]]; then
+    return 0
+  fi
+  git --work-tree="${HOME}" --git-dir="${HOME}/.files.git" ls-files -z -- . 2> /dev/null
+}
+
+# Whether the arguments name a path to search: an argument not starting with `-` after the first one, the pattern.
+__rg_has_path() {
+  local argument
+  local seen_pattern=false
+  for argument in "$@"; do
+    if [[ "${argument}" == -* ]]; then
+      continue
+    fi
+    if [[ "${seen_pattern}" == true ]]; then
+      return 0
+    fi
+    seen_pattern=true
+  done
+  return 1
+}
+
+# Searches with ripgrep, paged, with context: in the dotfiles repo (`__rg_home_files`), the files it tracks unless a path
+# is given; else the current folder, its git ignores skipped when git ignores the folder itself (`__rg_ignore_flags`).
+# Extra ripgrep flags, e.g. `--no-ignore`, go first.
 # Not named _rg: that would shadow ripgrep's zsh completion for rg.
 _rg_less() {
+  __rg_search '' "$@"
+}
+
+# Like `_rg_less` (`uu`), ignoring no file: no `.gitignore`, `.ignore` nor `.rgignore`, and in the dotfiles repo
+# every file of the current folder, not only the tracked ones.
+_rg_less_all() {
+  __rg_search '--no-ignore' "$@"
+}
+
+# Runs `_rg_less`'s search with the ripgrep flag `extra`, none when empty, then the arguments; with `extra`, never
+# scoped to the dotfiles repo's tracked files.
+__rg_search() {
+  local extra="$1"
+  shift
+  local flags=(--color=always --line-number --after-context=4 --before-context=2 --smart-case)
   local ignore_flags
+  if [[ -n "${extra}" ]]; then
+    flags+=("${extra}")
+  fi
+  if [[ -z "${extra}" ]] && ! __rg_has_path "$@" && [[ -n "$(__rg_home_files | head -c 1)" ]]; then
+    __rg_home_files | xargs -0 rg "${flags[@]}" "$@" | less -SRi
+    return
+  fi
   ignore_flags="$(__rg_ignore_flags)"
   # shellcheck disable=SC2086
-  rg ${ignore_flags} \
-    --color=always \
-    --line-number \
-    --after-context=4 \
-    --before-context=2 \
-    --smart-case "$@" \
-    | less -SRi
+  rg ${ignore_flags} "${flags[@]}" "$@" | less -SRi
 }
 
 _rg_cased() {
