@@ -59,6 +59,8 @@ public enum SpaceCommands {
     SpaceCommand(
       id: "checkout", title: "Check Out a Pull Request…", kind: .cli(["pr", "checkout"]), needsSpace: false,
       asks: "Pull request URL"),
+    SpaceCommand(
+      id: "intake", title: "Intake…", kind: .cli(["intake"]), needsSpace: false, asks: "Slack URL, URL or text"),
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
       id: "prune", title: "Archive Idle Scratch Spaces…", kind: .cli(["prune", "--archive"]), needsSpace: false),
@@ -69,6 +71,7 @@ public enum SpaceCommands {
     SpaceCommand(id: "rm-pick", title: "Remove Spaces…", kind: .cli(["rm", "--pick"]), needsSpace: false),
     SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),
     SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
+    SpaceCommand(id: "handoff", title: "Hand Off to an Agent", kind: .cli(["handoff"]), needsSpace: true),
     SpaceCommand(
       id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),

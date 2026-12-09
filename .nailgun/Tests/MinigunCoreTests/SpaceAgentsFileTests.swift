@@ -97,3 +97,34 @@ import Testing
     #expect(SpaceAgentsFile.extraFolders(space) == [workspace.temp.path + "/notes/projectx"])
   }
 }
+
+@Suite struct SpaceAgentsFileOriginTests {
+  let url = "https://team.slack.com/archives/C1/p1700000000000100"
+
+  private func render(origin: String?) -> String {
+    return SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: SpaceConfig(origin: origin)))
+  }
+
+  @Test func withoutOriginThereIsNoOriginSection() {
+    #expect(!render(origin: nil).contains("## Origin"))
+  }
+
+  @Test func originSectionMakesTheHandoffTheBrief() {
+    #expect(render(origin: url).contains("This work comes from <\(url)> (Slack, read through the Slack MCP)"))
+    #expect(render(origin: url).contains("The `## Handoff` section of `NOTES.md` is the brief"))
+  }
+
+  @Test func originSectionDraftsTheUpdateAsABotAndPostsItOnceApproved() {
+    let text = render(origin: url)
+    #expect(text.contains("Its first line says it is a bot, Claude Code posting on the user's behalf"))
+    #expect(text.contains("only once the user approves it"))
+  }
+
+  @Test func originSectionMapsTheParticipantsToReviewers() {
+    let text = render(origin: url)
+    #expect(text.contains("`slack_read_user_profile`"))
+    #expect(text.contains("coworkers-email-nestoca.yaml") && text.contains("coworkers-github-nestoca.yaml"))
+    #expect(text.contains("`gh pr edit <pr> --add-reviewer <login>,<login>`"))
+    #expect(text.contains("say who could not be mapped"))
+  }
+}

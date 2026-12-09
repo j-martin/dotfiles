@@ -41,10 +41,7 @@ extension SpaceCLI {
     let shell = environment["SHELL"] ?? "/bin/zsh"
     let reply = try herdr.open(
       space, folder: target, argv: SpaceRun.program(command: command, shell: shell), tabName: nil, window: window)
-    if !command.isEmpty,
-      let terminal = (try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])?["terminal"]
-        as? String
-    {
+    if !command.isEmpty, let terminal = SpaceRun.terminal(inReply: reply) {
       try herdr.splitShellBelow(terminal, shell: shell)
     }
     return 0
@@ -115,6 +112,92 @@ extension SpaceCLI {
       space, folder: space.path, argv: SpaceScratch.program(prompt: prompt), tabName: nil, window: nil)
     print(space.path)
     return 0
+  }
+
+  /// Runs `space intake [--dry-run] [--] <slack url|url|text...>`: opens a tab named `intake` in the Herdr space of
+  /// `catchall`, in the spaces folder, running Claude on the intake brief of the input (`SpaceIntake.brief`), and
+  /// focuses it; `--dry-run` prints the brief instead.
+  static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String) throws -> Int32 {
+    let input = arguments.positionals.joined(separator: " ")
+    guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      throw SpaceStore.Failure(description: "space intake needs a Slack URL, a URL or text")
+    }
+    let brief = SpaceIntake.brief(input: input, command: program)
+    if arguments.flag("dry-run") {
+      print(brief)
+      return 0
+    }
+    try requireHerdr("space intake")
+    let store = SpaceStore(root: settings.root)
+    let catchall = try store.ensureCatchall()
+    let herdr = LiveHerdr()
+    let reply = try herdr.open(
+      catchall, folder: store.root, argv: SpaceIntake.program(brief: brief), tabName: SpaceIntake.tabName,
+      window: nil)
+    focus(reply, herdr: herdr)
+    printError("Started the intake agent in the \(catchall.displayName) space")
+    return 0
+  }
+
+  /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the
+  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, focuses it, and
+  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the intake
+  /// agent's. `--dry-run` prints the space, the folder and the program instead.
+  static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let space: Space
+    if let given = arguments.positionals.first {
+      guard let found = store.find(given) else {
+        throw SpaceStore.Failure(description: "No space \(given) in \(settings.root)")
+      }
+      space = found
+    } else {
+      space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    }
+    let argv = SpaceIntake.handoffProgram()
+    if arguments.flag("dry-run") {
+      print(space.path)
+      print(space.root)
+      print(SpaceRun.quoted(argv))
+      return 0
+    }
+    try requireHerdr("space handoff")
+    let caller = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"].flatMap { $0.isEmpty ? nil : $0 }
+    if arguments.flag("close-caller"), caller == nil || !HcSocket.isAvailable {
+      throw SpaceStore.Failure(
+        description: "--close-caller ends the Herdr terminal running it: run it in one ($HC_TERMINAL_ID is not set)")
+    }
+    let herdr = LiveHerdr()
+    let reply = try herdr.open(space, folder: space.root, argv: argv, tabName: nil, window: nil)
+    focus(reply, herdr: herdr)
+    printError("Handed off to an agent in \(space.displayName)")
+    print(space.path)
+    guard arguments.flag("close-caller"), let caller else {
+      return 0
+    }
+    fflush(stdout)
+    try HcSocket.kill(caller)
+    try? HcSocket.remove(caller)
+    return 0
+  }
+
+  /// Throws unless Herdr's app socket is there, `command` naming what needs it.
+  private static func requireHerdr(_ command: String) throws {
+    guard HerdrSocket.isAvailable else {
+      throw SpaceStore.Failure(description: "\(command) runs its agent in Herdr, and Herdr is not running")
+    }
+  }
+
+  /// Focuses the terminal of a Herdr reply opening one, a failure only reported.
+  private static func focus(_ reply: String, herdr: LiveHerdr) {
+    guard let terminal = SpaceRun.terminal(inReply: reply) else {
+      return
+    }
+    do {
+      try herdr.focus(terminal: terminal)
+    } catch {
+      printError("Could not focus \(terminal): \(error)")
+    }
   }
 
   /// Returns the space to run in a folder and the folder through it: `$__SPACE_PATH` when set, else the one space

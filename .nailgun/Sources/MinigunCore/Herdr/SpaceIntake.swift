@@ -1,0 +1,85 @@
+import Foundation
+
+/// What `space intake` and `space handoff` run: an intake agent in the `catchall` space reading a Slack thread, a URL
+/// or text, then making its ticket and its space, and the agent it hands the work to in that space.
+public enum SpaceIntake {
+  /// The name of the intake agent's tab.
+  public static let tabName = "intake"
+  /// Where the `jc` skill (a PLT ticket from a Slack thread) is synced.
+  public static let ticketSkill = "~/.claude/plugins/synced/*/jc/skills/jc/SKILL.md"
+  /// The first prompt of the agent `space handoff` starts.
+  public static let handoffPrompt = "Read the Handoff in NOTES.md and do the work, following AGENTS.md"
+
+  /// Returns the origin of `input`: the input itself when it is a single URL, nil for text.
+  public static func origin(of input: String) -> String? {
+    let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard trimmed.contains("://"), !trimmed.contains(where: \.isWhitespace),
+      let url = URL(string: trimmed), url.scheme != nil, url.host != nil
+    else {
+      return nil
+    }
+    return trimmed
+  }
+
+  /// Returns the brief of the intake agent for `input`, quoted verbatim, `command` being how it runs `space` (e.g.
+  /// `nailgun space`).
+  public static func brief(input: String, command: String) -> String {
+    let origin = origin(of: input)
+    let originOption = origin.map { " --origin \($0)" } ?? ""
+    let originLink = origin.map { "and the origin link (\($0))" } ?? "and that the work came from text, without origin"
+    let reading =
+      origin == nil
+      ? "The input is text: it is the request itself."
+      : "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
+        + "weighs most, it says what they want. Another URL: read it through its MCP (Atlassian for Jira and "
+        + "Confluence, Granola, Google Drive or Docs, `gh` for GitHub), and ask for it when it is unavailable."
+    return """
+      # Intake
+
+      You are the intake agent of a new piece of work, started by `\(command) intake` in `~/src/spaces` (the \
+      `catchall` space). Your job ends once the work has its ticket and its space: another agent does the work there. \
+      Do not change any code yourself.
+
+      ## Input
+
+      ````
+      \(input.trimmingCharacters(in: .whitespacesAndNewlines))
+      ````
+
+      ## Steps
+
+      1. Read the input. \(reading)
+      2. Find the repos involved: search the clones in `~/src` (`rg`, `git log`) for what the input names, and the \
+      repos the input mentions. Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the \
+      user to confirm or change them.
+      3. Draft a PLT Jira ticket following the `jc` skill: read `\(ticketSkill)` and follow its conventions. Show the \
+      draft (title, type, description, acceptance criteria), then STOP and wait for the user's OK before creating it. \
+      Create it once approved and give its key.
+      4. Create the space: `\(command) create <TICKET> --repo <org/repo>...\(originOption) --no-show`, one `--repo` per \
+      confirmed repo. It prints the space's path.
+      5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
+      will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
+      acceptance criteria, the open questions, \(originLink).
+      6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      terminal, so it is your last action: sum up what you did in a few lines before running it.
+      """
+  }
+
+  /// Returns the program of the intake tab: an interactive zsh starting Claude here on `brief` (`_agent_run`, no agent
+  /// picked nor prompt edited), its folder trusted, then a zsh. The brief is an argument, never parsed as shell.
+  public static func program(brief: String) -> [String] {
+    return [
+      "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+      #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", brief,
+    ]
+  }
+
+  /// Returns the program of the tab `space handoff` opens at a space's root: an interactive zsh starting Claude there
+  /// with the space's context (`__space_agent_start`, as `msg` does) on `handoffPrompt`, then a zsh.
+  public static func handoffProgram() -> [String] {
+    return [
+      "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+      #"__space_agent_start claude here "$1"; exec zsh -i"#, "zsh", handoffPrompt,
+    ]
+  }
+}

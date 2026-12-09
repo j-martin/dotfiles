@@ -172,3 +172,38 @@ import Yams
     #expect(try SpaceConfig.parse(edited) == config)
   }
 }
+
+@Suite struct SpaceOriginTests {
+  let url = "https://team.slack.com/archives/C1/p1700000000000100"
+
+  @Test func readsTheOrigin() throws {
+    #expect(try SpaceConfig.parse("origin: \(url)\n").origin == url)
+  }
+
+  @Test func withoutOriginItIsNil() throws {
+    #expect(try SpaceConfig.parse("type: work\n").origin == nil)
+  }
+
+  @Test func recordingTheOriginWritesItAfterTheType() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repos: []))
+    #expect(space.config.origin == url)
+    let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
+    #expect(text.contains("type: work\norigin: \(url)\n"))
+  }
+
+  @Test func recordingTheOriginAddsItAsAContext() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repos: []))
+    #expect(space.config.contexts == [SpaceContext(url: url, note: SpaceActions.originNote)])
+  }
+
+  @Test func originMustBeAURL() throws {
+    let workspace = try Workspace()
+    let actions = workspace.actions(ScriptedPrompter())
+    let space = try actions.create(typed: "PLT-1 fix login", repos: [])
+    #expect(throws: SpaceStore.Failure.self) { try actions.record(origin: "a thread", in: space) }
+  }
+}

@@ -435,6 +435,25 @@ public struct SpaceActions {
     }
   }
 
+  /// The note of the context `record(origin:in:)` adds.
+  public static let originNote = "origin thread"
+
+  /// Sets the space's `origin` to `url` (what `space create --origin` does), under its lock, and adds it as a context
+  /// noted `origin thread`. Returns the space once synced, its `AGENTS.md` telling about the origin.
+  @discardableResult
+  public func record(origin url: String, in space: Space) throws -> Space {
+    guard url.contains("://") else {
+      throw SpaceStore.Failure(description: "The origin must be a URL, not \(url)")
+    }
+    try SpaceLock.with(space: space.path) {
+      let current = store.load(space.path)
+      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
+      try SpaceYAML.replace(key: "origin", with: .scalar(url), in: text, after: "type")
+        .write(toFile: current.configPath, atomically: true, encoding: .utf8)
+    }
+    return try addContext(url, note: Self.originNote, to: space)
+  }
+
   /// Moves each ticket that got a branch from To Do to In Progress, and claims it; failures are reported, never thrown.
   func startProgress(on tickets: [String], in space: Space) {
     guard let tracking else {

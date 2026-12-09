@@ -97,6 +97,12 @@ public enum SpaceRun {
     return ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", quoted(command) + "; exec zsh -i"]
   }
 
+  /// Returns the terminal of a Herdr reply opening one, `{"space", "tab", "terminal"}`, nil when it has none.
+  public static func terminal(inReply reply: String) -> String? {
+    let decoded = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any]
+    return decoded?["terminal"] as? String
+  }
+
   /// Returns `words` as one shell command line, each word quoted when it needs to be.
   public static func quoted(_ words: [String]) -> String {
     let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_@%+=:,./-")

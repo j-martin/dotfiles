@@ -10,7 +10,8 @@ public enum SpaceCLI {
   public static let commandHelp = CommandHelp(
     aliases: [
       "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
-      "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "g": "git", "h": "holding", "l": "list",
+      "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "g": "git", "h": "holding", "ho": "handoff",
+      "in": "intake", "l": "list",
       "lb": "label", "m": "move", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run", "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "s": "show", "sc": "scratch", "sy": "sync",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
@@ -24,7 +25,7 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket|url> [--repo <org/repo|path>]... [--group <title>]... [--type <type>]
-               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show]
+               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show] [--origin <url>]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches, cloning missing
                                                  ones; without repos or groups, picks groups then repos; prints its
@@ -37,7 +38,11 @@ public enum SpaceCLI {
                                                  other than its default one, asks to create it from that repo and
                                                  branch (--from <folder> without asking, --from-checkout picks a
                                                  clone): the branch moves to the space's worktree and the checkout
-                                                 is detached, its uncommitted changes moved along
+                                                 is detached, its uncommitted changes moved along; --origin sets
+                                                 the space.yaml origin (where the work came from, e.g. the Slack
+                                                 thread intake read), also added as a context, and its AGENTS.md
+                                                 then tells the agent to update it and ask its participants to
+                                                 review once the PR is ready
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -181,6 +186,21 @@ public enum SpaceCLI {
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
                                                  first words, and start an agent on the prompt in a tab of its Herdr
                                                  space with the shell's atmp (what the clipboard picker's ⌘S uses)
+        intake [--dry-run] [--] <slack url|url|text...>
+                                                 Start an intake agent (Claude) in a tab named intake of the Herdr
+                                                 space of catchall, in the spaces folder: it reads the input (a
+                                                 Slack thread through the Slack MCP, the user's latest message
+                                                 weighing most), proposes the repos and drafts a PLT ticket (the jc
+                                                 skill), each confirmed by the user, then creates the space (create
+                                                 --origin), writes the Handoff of its NOTES.md and hands off (alias
+                                                 msi); --dry-run prints its brief
+        handoff [space] [--space <space>] [--close-caller] [--dry-run]
+                                                 Start Claude at the root of the space (the current one by default)
+                                                 in a new tab of its Herdr space, on "Read the Handoff in NOTES.md
+                                                 and do the work, following AGENTS.md", focus it and print the
+                                                 space's path; --close-caller then ends this Herdr terminal (what the
+                                                 intake agent runs last); --dry-run prints the space, the folder and
+                                                 the program instead
         version                                  Print the version
         help                                     Show this help
 
@@ -225,7 +245,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal",
+          "tab", "name", "terminal", "origin",
         ])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -315,6 +335,10 @@ public enum SpaceCLI {
         return try openInHerdr(parsed, settings: settings)
       case "scratch":
         return try scratch(parsed, settings: settings, prompter: prompter)
+      case "intake":
+        return try intake(parsed, settings: settings, program: program)
+      case "handoff":
+        return try handoff(parsed, settings: settings, prompter: prompter)
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":
@@ -427,7 +451,7 @@ public enum SpaceCLI {
     let actions = trackedActions(settings: settings, prompter: prompter)
     if let checkout {
       let space = try actions.create(typed: typed, from: checkout, type: arguments.value("type"))
-      return created(space, arguments)
+      return try created(space, arguments, actions: actions)
     }
     if SpaceReview.reference(typed) != nil {
       return try createFromPullRequest(typed, arguments, actions: actions, settings: settings, prompter: prompter)
@@ -438,12 +462,16 @@ public enum SpaceCLI {
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
-    return created(space, arguments)
+    return try created(space, arguments, actions: actions)
   }
 
-  /// Prints the path of the space `create` made, then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
+  /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
+  /// then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
   /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported.
-  private static func created(_ space: Space, _ arguments: Arguments) -> Int32 {
+  private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions) throws -> Int32 {
+    if let origin = arguments.value("origin") {
+      try actions.record(origin: origin, in: space)
+    }
     print(space.path)
     let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
     guard inHerdr, !arguments.flag("no-show") else {
@@ -514,7 +542,7 @@ public enum SpaceCLI {
       return 1
     }
     try actions.record(groups: selection.groups, in: space)
-    return created(space, arguments)
+    return try created(space, arguments, actions: actions)
   }
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -1058,7 +1086,7 @@ public enum SpaceCLI {
 
   /// Returns the space of `--space`, else the one holding the current folder (a `root: ~` space only through
   /// `--space`), else the one picked, newest first.
-  private static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
+  static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
   {
     guard let space = try currentSpace(arguments, settings: settings, prompter: prompter, offering: nil) else {
