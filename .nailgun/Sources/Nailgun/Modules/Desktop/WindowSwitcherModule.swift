@@ -8,7 +8,7 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
 /// the row at the selected app, like the XrossMediaBar, each with when it was last switched to; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
-/// apps and windows, ⌘Q quits the selected app, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
+/// apps and windows, the pointer moving over an app or a window selects it, a click goes to it, ⌘Q quits the selected app, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
 /// without counting in the order of the next ⌘Tab: only the app it ends on does. The macOS switcher is turned off
 /// while it is on.
 final class WindowSwitcherModule: Module {
@@ -56,6 +56,7 @@ final class WindowSwitcherModule: Module {
   /// Follows the app activations and installs the ⌘Tab event tap when on.
   func start() {
     panel.onClick = { [weak self] click in self?.clicked(click) }
+    panel.onHover = { [weak self] click in self?.hovered(click) }
     if let front = NSWorkspace.shared.frontmostApplication {
       recency.activated(front.processIdentifier)
       focusWatcher.activated(front.processIdentifier)
@@ -318,6 +319,23 @@ final class WindowSwitcherModule: Module {
         running.activate()
       }
     }
+  }
+
+  /// Selects the app, or window of the selected app, under the pointer, as moving to it with the keys would.
+  private func hovered(_ click: WindowSwitcherPanel.Click) {
+    guard let current = state else {
+      return
+    }
+    var moved = current
+    switch click {
+    case .app(let index) where index != current.appIndex: moved.selectApp(at: index)
+    case .app: return
+    case .window(let index): moved.selectWindow(at: index)
+    }
+    guard moved != current else {
+      return
+    }
+    update { $0 = moved }
   }
 
   /// Goes to the clicked app, or window of the selected app, as releasing ⌘ on it would.
