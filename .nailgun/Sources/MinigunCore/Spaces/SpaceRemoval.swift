@@ -174,10 +174,11 @@ public struct SpaceRemoval {
   }
 
   /// Removes `space`: its terminals (asking first while an agent is busy), its worktrees (asking about dirty ones),
-  /// then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs.
-  /// Returns the archived folder, nil when aborted.
+  /// then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs. With `force`
+  /// nothing is asked, once confirmed elsewhere (Herdr's dialog): busy agents are ended, dirty worktrees removed
+  /// losing their changes, and the tickets left alone. Returns the archived folder, nil when aborted.
   @discardableResult
-  public func remove(_ space: Space) throws -> String? {
+  public func remove(_ space: Space, force: Bool = false) throws -> String? {
     let prompter = actions.prompter
     let herdr = terminals.herdrSpace(of: space)
     let running = try terminals.terminals(of: space)
@@ -188,7 +189,7 @@ public struct SpaceRemoval {
         busy.isEmpty
         ? "End the \(running.count) terminal(s) of \(space.folder)?\n\(list)"
         : "\(busy.count) agent(s) still busy in \(space.folder): end every terminal anyway?\n\(list)"
-      guard try prompter.confirm(question, default: busy.isEmpty) else {
+      guard try force || prompter.confirm(question, default: busy.isEmpty) else {
         return nil
       }
       actions.report("Ending the \(running.count) terminal(s) of \(space.folder)…")
@@ -212,7 +213,7 @@ public struct SpaceRemoval {
         continue
       }
       let dirty = !((try? SpaceGit.git(["status", "--porcelain"], in: folder)) ?? "").isEmpty
-      if dirty {
+      if dirty, !force {
         let choice = try prompter.pickOne(
           "\(repo.path) has uncommitted changes", items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
         guard choice == 0 else {
@@ -224,7 +225,9 @@ public struct SpaceRemoval {
       try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
       actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
     }
-    try offerDone(space)
+    if !force {
+      try offerDone(space)
+    }
     let archive = actions.store.root + "/" + SpaceStore.archiveFolder
     try FileManager.default.createDirectory(atPath: archive, withIntermediateDirectories: true)
     var target = archive + "/" + space.folder

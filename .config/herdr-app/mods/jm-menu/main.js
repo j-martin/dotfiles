@@ -1,7 +1,8 @@
 // Herdr's shipped `menu` plus "Open file" (jm-open-file) on a terminal with a selection, "Open output log" on a
 // terminal the shell logs (its `jm.log` label) in a new tab, and, on a space standing for
-// a space of ~/src/spaces (`space which`), its commands (msa, msg, and msr: "Delete space", archiving it with
-// `space rm` and closing its Herdr space), each run in a new tab of it.
+// a space of ~/src/spaces (`space which`), its commands (msa, msg), each run in a new tab of it, and "Delete space":
+// confirmed in Herdr's `confirm` dialog, then `space rm --force` (asking nothing more) in a new tab of it, archiving
+// it and closing its Herdr space.
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
 // and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
@@ -12,7 +13,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
+import { run, props, openOverlay, closeOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -40,6 +41,38 @@ async function spaceAt(folder, on) {
 // A space command: the alias run in a new tab of the space, from its folder.
 function spaceCommand(label, alias, space, folder) {
   return [label, "space-command", { space, folder, argv: ["/bin/zsh", "-ic", `${alias}; exec zsh -i`] }];
+}
+
+// Quotes a word for the shell.
+function quote(word) {
+  return `'${word.replaceAll("'", "'\\''")}'`;
+}
+
+// Asks in Herdr's dialog before deleting the space at `folder`, then runs `space rm --force` in a new tab of it:
+// that tab goes with the space, or stays with the error.
+function confirmDelete({ space, folder }) {
+  const name = folder.split("/").pop();
+  openOverlay({
+    mod: "confirm",
+    kind: "dialog",
+    width: 460,
+    height: 210,
+    props: {
+      title: `Delete ${name}?`,
+      detail:
+        "Ends its terminals, busy agents too, removes its worktrees, losing uncommitted changes (branches are kept), " +
+        "archives it to .archive/ and closes this Herdr space. Its tickets are left as they are.",
+      command: {
+        name: "tab.new",
+        args: {
+          space,
+          folder,
+          name: "delete",
+          argv: ["/bin/zsh", "-ic", `nailgun space rm --force --space ${quote(folder)}; exec zsh -i`],
+        },
+      },
+    },
+  });
 }
 
 // "Open …" items for tickets with a link, their title after the key.
@@ -119,7 +152,7 @@ function items(p, home) {
           ? [spaceCommand("Add repo", "msa", tg.id, home.path), spaceCommand("Start agent", "msg", tg.id, home.path)]
           : []),
         ["Close", "space.close", { id: tg.id }],
-        ...(home ? [spaceCommand("Delete space (space rm)", "msr", tg.id, home.path)] : []),
+        ...(home ? [["Delete space (space rm)", "space-delete", { space: tg.id, folder: home.path }]] : []),
         ...(home ? ticketItems(home.tasks) : []),
       ];
     default:
@@ -135,35 +168,36 @@ function items(p, home) {
 }
 
 function menuIcon(command) {
-  const name = command.endsWith(".close")
-    ? "x"
-    : command.endsWith(".rename")
-      ? "square-pen"
-      : command.endsWith(".new")
-        ? "plus"
-        : command === "open-url"
-          ? "git-compare"
-          : command === "reveal"
-            ? "folder"
-            : command === "copy-path"
-              ? "files"
-              : command === "focus-pane"
-                ? "square"
-                : command === "none"
-                  ? "clock"
-                  : command === "space-command"
-                    ? "git-branch"
-                    : command === "jm-open-file"
-                      ? "file-text"
-                      : command === "app.help"
-                        ? "terminal"
-                        : command === "app.theme"
-                          ? "settings"
-                          : command === "pane.split"
-                            ? "panel-right"
-                            : command === "pane.zoom"
-                              ? "square"
-                              : "terminal";
+  const name =
+    command.endsWith(".close") || command === "space-delete"
+      ? "x"
+      : command.endsWith(".rename")
+        ? "square-pen"
+        : command.endsWith(".new")
+          ? "plus"
+          : command === "open-url"
+            ? "git-compare"
+            : command === "reveal"
+              ? "folder"
+              : command === "copy-path"
+                ? "files"
+                : command === "focus-pane"
+                  ? "square"
+                  : command === "none"
+                    ? "clock"
+                    : command === "space-command"
+                      ? "git-branch"
+                      : command === "jm-open-file"
+                        ? "file-text"
+                        : command === "app.help"
+                          ? "terminal"
+                          : command === "app.theme"
+                            ? "settings"
+                            : command === "pane.split"
+                              ? "panel-right"
+                              : command === "pane.zoom"
+                                ? "square"
+                                : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -210,6 +244,7 @@ export default class Menu extends View {
       run("mod.open", { name: "jm-open-file" });
     } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
     else if (it[1] === "space-command") run("tab.new", it[2]);
+    else if (it[1] === "space-delete") confirmDelete(it[2]);
     else run(it[1], it[2]);
   }
 

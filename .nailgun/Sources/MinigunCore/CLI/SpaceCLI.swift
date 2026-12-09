@@ -124,10 +124,12 @@ public enum SpaceCLI {
                                                  path (alias msn)
         rename --all                             Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following)
-        rm [--space <space>] [--done]            End the space's terminals, remove its worktrees (branches kept),
+        rm [--space <space>] [--done] [--force]  End the space's terminals, remove its worktrees (branches kept),
                                                  offer Done for its tickets, archive it to .archive/,
                                                  printing where, then close its Herdr space with its tabs (alias
-                                                 msr); --done picks one of the spaces to close (see sync --all)
+                                                 msr); --done picks one of the spaces to close (see sync --all);
+                                                 --force asks nothing (Herdr's Delete space confirms first): busy
+                                                 agents ended, dirty worktrees removed, tickets left alone
         restore [space]                          Move an archived space back with its worktrees, printing its
                                                  path
         transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
@@ -797,7 +799,7 @@ public enum SpaceCLI {
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     try SpaceArrange(
       store: SpaceStore(root: settings.root), report: { print($0) },
-      prompter: arguments.flag("open-missing") ? nil : prompter, remove: removal.remove
+      prompter: arguments.flag("open-missing") ? nil : prompter, remove: { try removal.remove($0) }
     ).arrange(dryRun: arguments.flag("dry-run"), closeUnmanaged: arguments.flag("close-unmanaged"))
     return 0
   }
@@ -820,7 +822,7 @@ public enum SpaceCLI {
     }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
-    guard let archived = try removal.remove(space) else {
+    guard let archived = try removal.remove(space, force: arguments.flag("force")) else {
       printError("Aborted: \(space.folder) is untouched past that point")
       return 1
     }

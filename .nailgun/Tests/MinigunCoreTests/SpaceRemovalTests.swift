@@ -108,6 +108,36 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix/new.txt"))
   }
 
+  @Test func forceEndsBusyAgentsAndRemovesDirtyWorktreesWithoutAsking() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    let terminals = FakeTerminals()
+    terminals.running = [
+      SpaceTerminal(address: "t1", cwd: space.path + "/api-feat-plt-1-fix", agent: "claude-code", status: "working")
+    ]
+    let prompter = ScriptedPrompter()
+    let archived = try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(
+      space, force: true)
+    #expect(archived != nil)
+    #expect(terminals.ended == ["t1"])
+    #expect(prompter.asked.isEmpty)
+  }
+
+  @Test func forceLeavesTheTicketsAlone() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let tracker = FakeTracker()
+    tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .inProgress)]
+    tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
+    let prompter = ScriptedPrompter()
+    var actions = workspace.actions(prompter)
+    actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    try SpaceRemoval(actions: actions, terminals: FakeTerminals()).remove(space, force: true)
+    #expect(tracker.applied.isEmpty)
+    #expect(prompter.asked.isEmpty)
+  }
+
   @Test func offersDoneSayingWhoElseHasTheTicket() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
