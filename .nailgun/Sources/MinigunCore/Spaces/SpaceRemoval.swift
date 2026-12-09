@@ -212,10 +212,13 @@ public struct SpaceRemoval {
       guard FileManager.default.fileExists(atPath: folder) else {
         continue
       }
-      let dirty = !((try? SpaceGit.git(["status", "--porcelain"], in: folder)) ?? "").isEmpty
+      let status = String(
+        decoding: (try? Shell.run("git", ["-C", folder, "status", "--short"])) ?? Data(), as: UTF8.self)
+      let dirty = !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       if dirty, !force {
         let choice = try prompter.pickOne(
-          "\(repo.path) has uncommitted changes", items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
+          "\(repo.path) has uncommitted changes:\n\(Self.uncommitted(status))",
+          items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
         guard choice == 0 else {
           return nil
         }
@@ -249,6 +252,16 @@ public struct SpaceRemoval {
       }
     }
     return target
+  }
+
+  /// Most uncommitted files a question about a dirty worktree lists.
+  static let uncommittedShown = 20
+
+  /// Returns the `git status --short` lines of `status` to show, the first `uncommittedShown` then how many more.
+  static func uncommitted(_ status: String) -> String {
+    let lines = status.split(separator: "\n", omittingEmptySubsequences: true).map { "  " + $0 }
+    let more = lines.count - uncommittedShown
+    return (lines.prefix(uncommittedShown) + (more > 0 ? ["  … \(more) more"] : [])).joined(separator: "\n")
   }
 
   /// Returns the spaces `space rm --pick` offers, the dated ones in the order of `spaces`, and the closable ones among

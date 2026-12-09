@@ -108,6 +108,23 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(FileManager.default.fileExists(atPath: space.path + "/api-feat-plt-1-fix/new.txt"))
   }
 
+  @Test func listsTheUncommittedFilesOfADirtyWorktree() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    try "x".write(toFile: space.path + "/api-feat-plt-1-fix/new.txt", atomically: true, encoding: .utf8)
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    _ = try SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals()).remove(space)
+    #expect(prompter.asked.first?.contains("?? new.txt") == true)
+  }
+
+  @Test func cutsALongListOfUncommittedFiles() {
+    let lines = (1...25).map { "?? f\($0)" }.joined(separator: "\n")
+    let shown = SpaceRemoval.uncommitted(lines)
+    #expect(shown.split(separator: "\n").count == 21)
+    #expect(shown.hasSuffix("… 5 more"))
+  }
+
   @Test func forceEndsBusyAgentsAndRemovesDirtyWorktreesWithoutAsking() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
