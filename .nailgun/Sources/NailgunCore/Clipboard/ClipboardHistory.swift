@@ -250,6 +250,18 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     return self.kind == kind || (kind == .url && isURL)
   }
 
+  /// The URL of its pull request: the fetched one's, else its text's when only a pull request URL, before the fetch
+  /// ends; nil for another clip.
+  public var pullRequestURL: String? {
+    if let pullRequest {
+      return "https://github.com/\(pullRequest.repository)/pull/\(pullRequest.number)"
+    }
+    guard isText, !redacted, let url = GitHubPullRequestURL.parse(text) else {
+      return nil
+    }
+    return "https://github.com/\(url.owner)/\(url.repository)/pull/\(url.number)"
+  }
+
   /// The web page ⌘O opens in the browser: its Jira issue's, its text when only a web URL, e.g. a pull request's, else
   /// its commit's on GitHub, nil without one.
   public var webURL: String? {

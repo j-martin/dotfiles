@@ -118,6 +118,9 @@ final class Daemon {
       self?.flagSecret(entry)
       enricher.enrich(entry)
     }
+    clipboard.onAlertAction = { [weak self] action, entry in
+      self?.run(action, on: entry, copies: [entry])
+    }
     DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
       self?.scanClipboard(quiet: true)
     }
@@ -890,12 +893,17 @@ final class Daemon {
   /// Asks what to do with the clip in the spaces, see `ClipSpaceAction`, then does it through `spaces.run`.
   private static func pickSpaceAction(_ entry: ClipboardEntry) {
     let space = { (arguments: [String]) in Daemon.postAction("spaces.run", arguments: arguments) }
-    let pullRequest = entry.pullRequest.map { "https://github.com/\($0.repository)/pull/\($0.number)" }
+    let pullRequest = entry.pullRequestURL
     pickClipAction(
       entry, placeholder: "Space: what to do with it", actions: ClipSpaceAction.applying(to: entry), title: \.title
     ) { action in
       switch action {
-      case .createSpace: entry.jiraIssue.map { space(["create", $0.key, "--pick-child"]) }
+      case .createSpace:
+        if let issue = entry.jiraIssue {
+          space(["create", issue.key, "--pick-child"])
+        } else {
+          pullRequest.map { space(["create", $0]) }
+        }
       case .addTask: entry.jiraIssue.map { space(["task", "add", $0.key, "--pick-child"]) }
       case .addPullRequest: pullRequest.map { space(["pr", "add", $0]) }
       case .review: pullRequest.map { space(["review", $0]) }

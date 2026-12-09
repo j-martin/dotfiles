@@ -15,6 +15,9 @@ final class ClipboardMonitor {
   var paused = false
   /// Called with each text copy recorded, unless nailgun made it, e.g. to look up what it refers to.
   var onRecordText: ((ClipboardEntry) -> Void)?
+  /// Runs a key action of a copy, its key pressed in any app while its alert shows (see `ClipKeyAction.alertActions`).
+  var onAlertAction: ((ClipKeyAction, ClipboardEntry) -> Void)?
+  private var alertHotkeys: [UInt32] = []
   /// Change count of the pasteboard when a double ⌘C asked to merge the next copy, nil when none is pending.
   private var mergeAfterChange: Int?
   private var mergeDeadline = Date.distantPast
@@ -130,11 +133,42 @@ final class ClipboardMonitor {
     }
   }
 
-  /// Shows what was copied, unless nailgun copied it, as it says so itself.
+  /// Shows what was copied, unless nailgun copied it, as it says so itself. While it shows, the keys of its
+  /// `ClipKeyAction.alertActions` run them from any app; once it is gone, they reach the app again.
   private func alert(_ entry: ClipboardEntry, changeCount: Int) {
-    if changeCount != Pasteboard.ownChangeCount {
-      Alert.show(entry.alertText())
+    guard changeCount != Pasteboard.ownChangeCount else {
+      return
     }
+    unregisterAlertHotkeys()
+    let alert = Alert.show(ClipKeyAction.alertMessage(for: entry))
+    alertHotkeys = ClipKeyAction.alertActions(for: entry).compactMap { action in
+      let chord = KeyChord(modifiers: action.shift ? [.cmd, .shift] : [.cmd], key: action.key)
+      return HotkeyCenter.shared.register(chord) { [weak self, weak alert] in
+        alert?.close()
+        guard let self else {
+          return
+        }
+        self.onAlertAction?(action, self.latest(entry))
+      }
+    }
+    let hotkeys = alertHotkeys
+    alert.onClose = { [weak self] in
+      guard let self, self.alertHotkeys == hotkeys else {
+        return
+      }
+      self.unregisterAlertHotkeys()
+    }
+  }
+
+  /// Returns the history's entry of `entry`'s text, with what was looked up since it was copied, e.g. its pull request
+  /// or Jira issue, else `entry`.
+  private func latest(_ entry: ClipboardEntry) -> ClipboardEntry {
+    return history.entries.first { $0.text == entry.text } ?? entry
+  }
+
+  private func unregisterAlertHotkeys() {
+    HotkeyCenter.shared.unregister(alertHotkeys)
+    alertHotkeys = []
   }
 
   /// Saves a copied image as a PNG named by its content in the background, then records it.

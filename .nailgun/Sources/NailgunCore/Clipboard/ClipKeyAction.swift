@@ -72,6 +72,17 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return applying(to: entry, copies: copies).map { $0.hint(for: entry, copies: copies) }
   }
 
+  /// Returns the actions whose key works from any app while the alert of the copy `entry` shows.
+  public static func alertActions(for entry: ClipboardEntry) -> [ClipKeyAction] {
+    return [.space].filter { $0.applies(to: entry) }
+  }
+
+  /// Returns the alert of the copy `entry`, with the hints of its `alertActions` on their own line.
+  public static func alertMessage(for entry: ClipboardEntry) -> String {
+    let hints = alertActions(for: entry).map { $0.hint(for: entry) }
+    return ([entry.alertText()] + (hints.isEmpty ? [] : [hints.joined(separator: " · ")])).joined(separator: "\n")
+  }
+
   /// Returns the copies of each item of `entries` by `ClipboardEntry.groupKey`, in the order of `entries`.
   public static func copies(in entries: [ClipboardEntry]) -> [String: [ClipboardEntry]] {
     var copies: [String: [ClipboardEntry]] = [:]

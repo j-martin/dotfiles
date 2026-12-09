@@ -12,6 +12,10 @@ final class Alert {
 
   private let panel: NSPanel
   private let screen: NSScreen?
+  private var closed = false
+
+  /// Called once, when the alert closes, early or not.
+  var onClose: (() -> Void)?
 
   private init(_ message: String, screen: NSScreen?) {
     self.screen = screen
@@ -55,12 +59,18 @@ final class Alert {
 
   /// Closes the alert.
   func close() {
+    guard !closed else {
+      return
+    }
+    closed = true
     panel.orderOut(nil)
     Alert.shown.removeAll { $0 === self }
     if Alert.shown.isEmpty {
       Alert.stopWatchingTyping()
     }
     Alert.layout()
+    onClose?()
+    onClose = nil
   }
 
   private static func watchTyping() {

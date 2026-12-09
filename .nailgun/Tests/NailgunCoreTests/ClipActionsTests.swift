@@ -17,7 +17,22 @@ import Testing
     let entry = ClipboardEntry(
       text: "https://github.com/o/r/pull/1", date: date,
       pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
-    #expect(ClipSpaceAction.applying(to: entry) == [.addPullRequest, .review, .checkOut, .scratch])
+    #expect(
+      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .scratch])
+  }
+
+  @Test func aPullRequestURLNotFetchedYetIsAPullRequest() {
+    let entry = ClipboardEntry(text: "https://github.com/o/r/pull/1/files", date: date)
+    #expect(
+      ClipSpaceAction.applying(to: entry) == [.createSpace, .addPullRequest, .review, .checkOut, .scratch])
+    #expect(entry.pullRequestURL == "https://github.com/o/r/pull/1")
+  }
+
+  @Test func theURLOfAFetchedPullRequestIsItsOwn() {
+    let entry = ClipboardEntry(
+      text: "see https://github.com/o/r/pull/1", date: date,
+      pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
+    #expect(entry.pullRequestURL == "https://github.com/o/r/pull/1")
   }
 
   @Test func anotherURLIsAContext() {

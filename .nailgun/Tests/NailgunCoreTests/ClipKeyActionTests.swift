@@ -37,6 +37,22 @@ import Testing
       ])
   }
 
+  @Test func theAlertOfATextCopyOffersTheSpaceAction() {
+    #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space])
+  }
+
+  @Test func theAlertOfASecretOffersNoAction() {
+    #expect(ClipKeyAction.alertActions(for: .redacted(date: date, app: nil)).isEmpty)
+  }
+
+  @Test func theAlertMessageShowsTheHintsOnTheirOwnLine() {
+    #expect(ClipKeyAction.alertMessage(for: ClipboardEntry(text: "hello", date: date)) == "Copied: hello\n⌘S space…")
+  }
+
+  @Test func theAlertMessageOfASecretHasNoHint() {
+    #expect(ClipKeyAction.alertMessage(for: .redacted(date: date, app: nil)) == "Copied a secret, not recorded")
+  }
+
   @Test func anImageOpensInPreviewAndCopiesItsPath() {
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
     #expect(ClipKeyAction.hints(for: entry) == ["⌘O opens in Preview", "⇧⌘C copies the paths"])
