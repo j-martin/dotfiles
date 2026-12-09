@@ -186,14 +186,15 @@ public enum SpaceCLI {
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
                                                  first words, and start an agent on the prompt in a tab of its Herdr
                                                  space with the shell's atmp (what the clipboard picker's ⌘S uses)
-        from [--dry-run] [--] <slack url|url|text...>
+        from [--dry-run] [--] [slack url|url|text...]
                                                  Start work from a request: Claude in a tab named from of the Herdr
                                                  space of catchall, in the spaces folder: it reads the input (a
                                                  Slack thread through the Slack MCP, the user's latest message
                                                  weighing most), proposes the repos and drafts a PLT ticket (the jc
                                                  skill), each confirmed by the user, then creates the space (create
                                                  --origin), writes the Handoff of its NOTES.md and hands off (alias
-                                                 msf); --dry-run prints its brief
+                                                 msf); without a request, Claude asks for it first; --dry-run prints
+                                                 its brief
         handoff [space] [--space <space>] [--close-caller] [--dry-run]
                                                  Start Claude at the root of the space (the current one by default)
                                                  in a new tab of its Herdr space, on "Read the Handoff in NOTES.md

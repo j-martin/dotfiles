@@ -114,14 +114,11 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space from [--dry-run] [--] <slack url|url|text...>`: opens a tab named `from` in the Herdr space of
+  /// Runs `space from [--dry-run] [--] [slack url|url|text...]`: opens a tab named `from` in the Herdr space of
   /// `catchall`, in the spaces folder, running Claude on the brief of the request (`SpaceFromRequest.brief`), and
-  /// focuses it; `--dry-run` prints the brief instead.
+  /// focuses it; without a request, Claude asks for it first. `--dry-run` prints the brief instead.
   static func fromRequest(_ arguments: Arguments, settings: SpacesSettings, program: String) throws -> Int32 {
     let input = arguments.positionals.joined(separator: " ")
-    guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-      throw SpaceStore.Failure(description: "space from needs a Slack URL, a URL or text")
-    }
     let brief = SpaceFromRequest.brief(input: input, command: program)
     if arguments.flag("dry-run") {
       print(brief)

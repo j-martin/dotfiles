@@ -162,6 +162,18 @@ import Testing
     #expect(!SpaceFromRequest.brief(input: "fix the login", command: "minigun space").contains("--origin"))
   }
 
+  @Test func briefWithoutInputAsksTheUserForTheRequestFirst() {
+    let brief = SpaceFromRequest.brief(input: nil, command: "nailgun space")
+    #expect(brief.contains("ask the user to write the request"))
+    #expect(!brief.contains("````"))
+  }
+
+  @Test func briefWithoutInputAddsTheOriginOnlyForASingleURL() {
+    let brief = SpaceFromRequest.brief(input: " \n", command: "nailgun space")
+    #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>...[ --origin <url>] --no-show`"))
+    #expect(brief.contains("`--origin <url>` only when the request is a single URL"))
+  }
+
   @Test func programStartsClaudeHereOnTheBriefThenStaysInZsh() {
     #expect(
       SpaceFromRequest.program(brief: "it's a brief")
