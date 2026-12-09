@@ -12,6 +12,22 @@ import Testing
     #expect(ranked(["fuzzyfinder", "fuzzy-finder"], "ff") == ["fuzzy-finder", "fuzzyfinder"])
   }
 
+  @Test func ranksAnExactMatchOfTheWholeQueryFirst() {
+    let items = ["the login fix ok", "Fix the Login page"]
+    #expect(ranked(items, "fix the login") == ["Fix the Login page", "the login fix ok"])
+  }
+
+  @Test func keepsTheOrderWithTheExactMatchesFirst() {
+    let items = ["fix later the login", "a fix the login", "fixed: the login", "fix the login b"]
+    #expect(
+      FuzzyMatcher.exactFirst(items, query: "fix the login", text: { $0 })
+        == ["a fix the login", "fix the login b", "fix later the login", "fixed: the login"])
+  }
+
+  @Test func keepsEveryItemInOrderWithoutQuery() {
+    #expect(FuzzyMatcher.exactFirst(["b", "a"], query: " ", text: { $0 }) == ["b", "a"])
+  }
+
   @Test func requiresEveryTerm() {
     #expect(ranked(["org/infra", "org/api", "other/infra"], "org infra") == ["org/infra"])
   }

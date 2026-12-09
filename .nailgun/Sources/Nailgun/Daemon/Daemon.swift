@@ -578,11 +578,12 @@ final class Daemon {
             return Self.snippetRow(snippet, id: index, withoutGroup: tab != SnippetMatcher.allTab, config: config)
           }
           if tab == SnippetMatcher.allTab || tab == Self.clipboardTab, let self {
-            rows += clips.enumerated().compactMap { index, entry in
-              FuzzyMatcher.matches(entry.searchText, query: query)
-                ? self.clipRow(
-                  entry, id: -index - 1, formatter: formatter,
-                  group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count) : nil
+            rows += FuzzyMatcher.exactFirst(Array(clips.indices), query: query) { clips[$0].searchText }.map {
+              index in
+              let entry = clips[index]
+              return self.clipRow(
+                entry, id: -index - 1, formatter: formatter,
+                group: tab == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count)
             }
           }
           return rows
@@ -699,10 +700,10 @@ final class Daemon {
           if kind?.isGrouped == true {
             listed = ClipboardKind.groups(entries).map { $0[0] }
           }
-          var rows: [PickerRow] = listed.compactMap { index in
+          var rows: [PickerRow] = FuzzyMatcher.exactFirst(listed, query: query) { entries[$0].searchText }.compactMap {
+            index in
             let entry = entries[index]
-            return FuzzyMatcher.matches(entry.searchText, query: query)
-              ? self?.clipRow(entry, id: index, formatter: formatter, copies: copies(entry).count) : nil
+            return self?.clipRow(entry, id: index, formatter: formatter, copies: copies(entry).count)
           }
           if kind == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
             rows += snippets.enumerated().compactMap { index, snippet in
@@ -770,14 +771,13 @@ final class Daemon {
       PickerRequest(
         placeholder: "Copies of " + (copies.first.map(Self.clipTitle) ?? ""),
         rows: { [weak self] query in
-          copies.enumerated().compactMap { index, entry in
-            FuzzyMatcher.matches(entry.text, query: query)
-              ? self.map {
-                PickerRow(
-                  text: entry.text, subText: Self.clipMetadata(entry, formatter: formatter), id: index,
-                  icon: $0.clipIcon(entry))
-              }
-              : nil
+          FuzzyMatcher.exactFirst(Array(copies.indices), query: query) { copies[$0].text }.compactMap { index in
+            let entry = copies[index]
+            return self.map {
+              PickerRow(
+                text: entry.text, subText: Self.clipMetadata(entry, formatter: formatter), id: index,
+                icon: $0.clipIcon(entry))
+            }
           }
         },
         onChoose: { [weak self] row, _ in

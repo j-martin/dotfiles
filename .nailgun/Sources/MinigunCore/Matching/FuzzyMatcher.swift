@@ -35,9 +35,15 @@ public struct FuzzyMatch: Equatable, Sendable {
   public var typos: Int
   /// The matched Unicode scalar offsets of the item's text, ascending, for highlighting.
   public var positions: [Int]
+  /// Whether the item holds the whole query as typed, case and accents ignored (see `FuzzyQuery.matchesExactly`).
+  public var exact = false
 
-  /// Returns whether `self` ranks before `other`: fzf matches first, then fewer typos, then a higher score.
+  /// Returns whether `self` ranks before `other`: an exact match of the whole query first, then fzf matches, then fewer
+  /// typos, then a higher score.
   public func ranks(before other: FuzzyMatch) -> Bool {
+    if exact != other.exact {
+      return exact
+    }
     if typos != other.typos {
       return typos < other.typos
     }
@@ -62,11 +68,14 @@ public struct FuzzyQuery: Sendable {
 
   let sets: [[Term]]
   public let tolerance: TypoTolerance
+  /// The whole query, trimmed, lowercased and normalized, for `matchesExactly`.
+  let phrase: [Unicode.Scalar]
 
   /// Parses `text` like fzf's `parseTerms` with `--ignore-case` and normalization: unlike fzf's smart case, an
   /// uppercase letter does not make a term case-sensitive.
   public init(_ text: String, typos tolerance: TypoTolerance = .standard) {
     self.tolerance = tolerance
+    phrase = text.trimmingCharacters(in: .whitespaces).lowercased().unicodeScalars.map(FzfAlgorithm.normalize)
     var trimmed = Substring(text.drop { $0 == " " })
     while trimmed.hasSuffix(" ") && !trimmed.hasSuffix("\\ ") {
       trimmed.removeLast()
@@ -149,7 +158,17 @@ public struct FuzzyQuery: Sendable {
         return nil
       }
     }
-    return FuzzyMatch(score: total, typos: typos, positions: Array(Set(positions)).sorted())
+    return FuzzyMatch(
+      score: total, typos: typos, positions: Array(Set(positions)).sorted(), exact: matchesExactly(scalars))
+  }
+
+  /// Whether `text` holds the whole query as typed, its syntax read as text, case and accents ignored.
+  func matchesExactly(_ text: [Unicode.Scalar]) -> Bool {
+    guard !phrase.isEmpty else {
+      return false
+    }
+    return FzfAlgorithm.exactMatch(caseSensitive: false, normalize: true, boundary: false, text: text, pattern: phrase)
+      .start >= 0
   }
 
   /// fzf's `extendedMatch` of one set: its first matching term, an inverse term matching when its text is absent.
@@ -312,6 +331,29 @@ public enum FuzzyMatcher {
       return left.index < right.index
     }
     return matched.map { ($0.item, $0.match) }
+  }
+
+  /// Returns the items of `items` matching `query` in their order (e.g. clipboard recency), those holding the whole query
+  /// exactly (see `FuzzyMatch.exact`) first: a long text matches most fuzzy queries, burying the item searched for. An
+  /// empty query keeps every item.
+  public static func exactFirst<Item>(_ items: [Item], query: String, text: (Item) -> String) -> [Item] {
+    let parsed = parsed(query)
+    guard !parsed.isEmpty else {
+      return items
+    }
+    var exact: [Item] = []
+    var others: [Item] = []
+    for item in items {
+      guard let match = parsed.match(text(item)) else {
+        continue
+      }
+      if match.exact {
+        exact.append(item)
+      } else {
+        others.append(item)
+      }
+    }
+    return exact + others
   }
 
   /// Returns whether `text` matches `query`, for the pickers that keep their own order (e.g. clipboard recency). The
