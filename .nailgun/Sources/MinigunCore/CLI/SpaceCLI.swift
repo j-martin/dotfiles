@@ -143,7 +143,7 @@ public enum SpaceCLI {
         rename --all [--folder]                  Rename every dated space after the name sync offers, the others
                                                  keeping their name (their space.yaml name and Herdr space following);
                                                  --folder renames their folders too
-        rm [--space <space>] [--done] [--pick] [--force] [--keep-tickets]
+        rm [space] [--space <space>] [--done] [--pick] [--force] [--keep-tickets]
                                                  With PRs still open, first asks to merge them (space merge),
                                                  remove it anyway or abort. End the space's terminals (not the one
                                                  running it), remove its
@@ -959,7 +959,7 @@ public enum SpaceCLI {
             "Remove the space to close",
             items: done.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) })]
     } else {
-      space = try currentSpace(arguments, settings: settings, prompter: prompter)
+      space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
     }
     if !arguments.flag("force"), let question = SpaceMerge.openQuestion(space) {
       switch try prompter.pickOne(question, items: SpaceMerge.openChoices) {

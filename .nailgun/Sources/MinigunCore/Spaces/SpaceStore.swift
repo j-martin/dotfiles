@@ -94,7 +94,7 @@ public struct SpaceStore: Sendable {
     return load(space.path)
   }
 
-  /// Returns the space named `name`: a folder name, a folder name without its date, or a path.
+  /// Returns the space named `name`: a folder name, a folder name without its date, its `space.yaml` name, or a path.
   public func find(_ name: String) -> Space? {
     if name.contains("/") {
       let path = Paths.expand(name)
@@ -102,6 +102,7 @@ public struct SpaceStore: Sendable {
     }
     let spaces = list()
     return spaces.first { $0.folder == name } ?? spaces.first { SpaceName.undated($0.folder) == name }
+      ?? spaces.first { $0.config.name == name }
   }
 
   /// A space holding a path, and where the path is in it.

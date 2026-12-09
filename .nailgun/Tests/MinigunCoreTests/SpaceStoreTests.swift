@@ -192,6 +192,13 @@ final class TemporaryFolder {
     #expect(SpaceStore(root: temp.path + "/spaces").find("thing")?.folder == "20261205-thing")
   }
 
+  @Test func findsByTheNameOfItsSpaceYAML() throws {
+    let temp = try TemporaryFolder()
+    let folder = try temp.folder("spaces/20261205-thing")
+    try "name: PLT-1-renamed\n".write(toFile: folder + "/space.yaml", atomically: true, encoding: .utf8)
+    #expect(SpaceStore(root: temp.path + "/spaces").find("PLT-1-renamed")?.folder == "20261205-thing")
+  }
+
   @Test func normalizesLexicallyKeepingPrivate() {
     #expect(SpaceStore.normalize("/private/var//a/./b/../c/") == "/private/var/a/c")
   }
