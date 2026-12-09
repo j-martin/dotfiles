@@ -62,6 +62,7 @@ enum OpenCommand {
         target = project.path
       }
       let command = EditorChoice.arguments(editor.command, path: target, line: line, column: column)
+      Output.log("Opening \(target) with \(command.joined(separator: " "))", logger: "open")
       guard let app = editor.app else {
         try launch(command)
         return
@@ -76,6 +77,7 @@ enum OpenCommand {
         try launchOnceStarted(command)
       }
     } catch {
+      Output.log("Could not open \(absolute): \(error)", level: "error", logger: "open")
       fail("\(error)")
     }
   }

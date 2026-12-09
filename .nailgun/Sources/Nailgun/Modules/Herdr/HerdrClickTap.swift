@@ -83,7 +83,10 @@ final class HerdrClickTap {
       let point = event.location
       fallback?.cancel()
       let work = DispatchWorkItem { [weak self] in
-        if !FileManager.default.fileExists(atPath: Self.linkHandledFile) {
+        if FileManager.default.fileExists(atPath: Self.linkHandledFile) {
+          self?.log("Cmd-click handled by jm-open-file's link.js", "info")
+        } else {
+          self?.log("Cmd-click on what Herdr does not see as a link: opening the word under the pointer", "info")
           self?.openAt(point)
         }
       }
