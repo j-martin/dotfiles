@@ -78,6 +78,22 @@ public enum SpaceMerge {
     return !prs.contains(where: isOpen) && prs.contains { $0.state == "merged" }
   }
 
+  /// The choices `space rm` offers when PRs of the space are still open.
+  public static let openChoices = ["Merge them first (space merge)", "Remove it anyway, leaving them open", "Abort"]
+
+  /// Returns the question `space rm` asks about the PRs of `space` still open, nil when none is.
+  public static func openQuestion(_ space: Space) -> String? {
+    let open = space.config.prs.filter(isOpen)
+    guard !open.isEmpty else {
+      return nil
+    }
+    let names = open.map { pr in
+      SpaceReview.reference(pr.url).map { "\($0.repo)#\($0.number)" + (pr.state == "draft" ? " (draft)" : "") }
+        ?? pr.url
+    }
+    return "\(open.count) PR(s) of \(space.displayName) still open: \(names.joined(separator: ", "))"
+  }
+
   /// Returns why the sync reminds to close the tickets of a space: its last open PR got merged (`before` had one open,
   /// `after` none, one merged) while some of its `tasks` are not done; nil otherwise.
   public static func mergedReminder(before: [SpacePullRequest], after: [SpacePullRequest], tasks: [SpaceTask])

@@ -5,9 +5,17 @@ extension SpaceCLI {
   /// drafts preselected) with `gh pr merge` and the repo's method (`SpaceMerge.plan`: now when ready, else `--auto`),
   /// then, once every PR is merged, asks to remove the space (offering Done for its tickets), else offers Done only.
   static func merge(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    return try merge(
+      try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter), settings: settings,
+      prompter: prompter)
+  }
+
+  /// Merges the PRs of `space` then offers to remove it, see `merge(_:settings:prompter:)`; what `space rm` runs when
+  /// asked to merge its open PRs first.
+  static func merge(_ given: Space, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let sync = networkSync(settings: settings, prompter: prompter)
-    var space = try sync.sync(try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter), store: store)
+    var space = try sync.sync(given, store: store)
     let open = space.config.prs.filter(SpaceMerge.isOpen)
     if !open.isEmpty {
       let picked = try prompter.pick(

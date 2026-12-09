@@ -108,6 +108,16 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(prompter.asked == ["Move PLT-1 to Done?"])
   }
 
+  @Test func aTicketTheSyncSawDoneIsNotOffered() throws {
+    let workspace = try Workspace()
+    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    space.config.tasks = [SpaceTask(key: "PLT-1", status: "Done", done: true)]
+    let prompter = ScriptedPrompter()
+    try SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
+      .remove(space)
+    #expect(prompter.asked.isEmpty)
+  }
+
   @Test func keepingTheTicketsAsksNothing() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])

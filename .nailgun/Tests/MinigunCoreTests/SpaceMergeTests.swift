@@ -59,3 +59,18 @@ import Testing
     #expect(SpaceCLI.commandHelp.expand(["mr"]) == ["merge"])
   }
 }
+
+@Suite struct SpaceRemovalChecksTests {
+  @Test func rmAsksAboutTheOpenPRsOnly() {
+    var config = SpaceConfig()
+    config.prs = [
+      SpacePullRequest(url: "https://github.com/org/api/pull/7", state: "open"),
+      SpacePullRequest(url: "https://github.com/org/web/pull/3", state: "draft"),
+      SpacePullRequest(url: "https://github.com/org/api/pull/5", state: "merged"),
+    ]
+    #expect(
+      SpaceMerge.openQuestion(Space(path: "/s/20270101-a", config: config))
+        == "2 PR(s) of a still open: api#7, web#3 (draft)")
+    #expect(SpaceMerge.openQuestion(Space(path: "/s/20270101-a")) == nil)
+  }
+}

@@ -332,14 +332,15 @@ public struct SpaceRemoval {
     return (archived, failed)
   }
 
-  /// Offers Done for each ticket of `space`, saying which other spaces hold it, unless every remaining ticket is left
-  /// alone (`questions`).
+  /// Offers Done for each ticket of `space` the sync has not seen done, saying which other spaces hold it, unless every
+  /// remaining ticket is left alone (`questions`).
   func offerDone(_ space: Space, questions: TicketQuestions = TicketQuestions()) throws {
     guard let tracking = actions.tracking else {
       return
     }
     let others = actions.store.list().filter { $0.path != space.path }
-    for ticket in space.tickets {
+    let done = Set(space.config.tasks.filter { $0.done == true }.map(\.key))
+    for ticket in space.tickets where !done.contains(ticket) {
       guard !questions.leaveAll else {
         return
       }
