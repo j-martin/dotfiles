@@ -106,7 +106,7 @@ public struct SpaceReview {
       in: SpaceActions.template(ticket: nil, type: .ephemeral, subtype: .review))
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     _ = try actions.addPullRequest(pr.url, state: pr.state, to: actions.store.load(path))
-    let worktree = path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: [])
+    let worktree = path + "/" + Self.worktreeFolder(reference, taken: [])
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     actions.report("Created \(Paths.abbreviate(path))")
     let space = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
@@ -169,7 +169,7 @@ public struct SpaceReview {
       return nil
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
-    let worktree = space.path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: taken)
+    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: taken)
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     return (worktree, pr)
   }
@@ -180,15 +180,20 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "\(url) has no review space")
     }
     let pr = try pullRequests.pullRequest(url: url)
-    let worktree = space.path + "/" + Self.worktreeFolder(reference, head: pr.head, taken: [])
+    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: [])
     return try populate(space, pr: pr, reference: reference, worktree: worktree)
   }
 
-  /// Returns the folder of the worktree of the PR on its head branch (see `WorktreeName.folder`), `<repo>-pr-<number>`
-  /// without one.
-  static func worktreeFolder(_ reference: Reference, head: String?, taken: Set<String>) -> String {
-    let branch = head.flatMap { $0.isEmpty ? nil : $0 } ?? "pr-\(reference.number)"
-    return WorktreeName.folder(repo: reference.name, branch: branch, orgPrefix: false, taken: taken)
+  /// Returns the folder of the worktree of the PR: `<repo>-<number>`, numbered when taken.
+  static func worktreeFolder(_ reference: Reference, taken: Set<String>) -> String {
+    let base = "\(reference.repo)-\(reference.number)"
+    var folder = base
+    var number = 2
+    while taken.contains(folder) {
+      folder = base + "-\(number)"
+      number += 1
+    }
+    return folder
   }
 
   private func existing(_ reference: Reference) -> Space? {

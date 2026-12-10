@@ -82,6 +82,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
 - Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
 - Worktrees:
   - Their folders are kept short: `<repo>-<ticket>` (e.g. `infra-plt-1`), a word of the branch added at a time when taken, else `<repo>-<two words of the branch>`.
+    A checked-out PR's is `<repo>-<number>` (e.g. `api-123`).
   - Create them in the space (`space add --repo <org/repo>`, or `gnc` from a space worktree), never anywhere else.
   - Never check out another branch in a space worktree: a new branch gets its own worktree.
 - Names: `space create` takes a name, a ticket or its URL (named `<ticket>-<title>` from its tracker, the title cut to a few words, its fillers dropped), or a PR URL (named after the PR's ticket and title, the PR checked out).
