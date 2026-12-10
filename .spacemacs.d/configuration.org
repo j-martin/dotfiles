@@ -150,6 +150,9 @@ From http://akrl.sdf.org/.
      ;; black-on-yellow face, which is unreadable with this theme.
      (require 'whitespace)
      (setq whitespace-style (delq 'missing-newline-at-eof whitespace-style))
+     ;; `spaces' puts a face on every space, halving redisplay speed on long prose
+     ;; lines (markdown), for nothing visible: the mappings above only mark tabs.
+     (setq whitespace-style (cl-set-difference whitespace-style '(spaces space-mark)))
 
      (global-whitespace-mode 1)
      (setq fill-column 120)
@@ -275,6 +278,11 @@ Wrapping, skipping and every other ACTION go through ORIG unchanged."
        (company-mode -1))
 
      (add-hook 'markdown-mode-hook 'jm/markdown-disable-company t)
+
+     ;; Its post-command timer fontifies up to `window-end' after every move, slowing
+     ;; long docs for guides prose has no use for.
+     (with-eval-after-load 'indent-guide
+       (add-to-list 'indent-guide-inhibit-modes 'markdown-mode))
 
      ;; Return at the end of a task, `- [ ] text`, starts a new unchecked task with the same indent and bullet; on an
      ;; empty task it removes the bullet, ending the list. Anywhere else it is markdown's usual return.
