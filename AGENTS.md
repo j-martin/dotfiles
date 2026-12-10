@@ -2,23 +2,26 @@
 
 - Do not add comments except if the behavior of the code is unexpected.
 - When in doubt DO NOT add comments.
-- Always add comment on public method or function
-- When refactoring do not add comment in the code to describe the previous behavior of the code. This is what commit messages are there for.
-- Always read as much relevant text or code as possible before doing anything in order to avoid duplicate code. Always try to use shared code when possible.
-- Use backticks (``) any time referencing files, code, etc. Make sure to do that in commit messages.
+- Always add a comment on a public method or function.
+- When refactoring do not add comment in the code to describe the previous behavior of the code. This is what commit
+  messages are there for.
+- Always read as much relevant text or code as possible before doing anything in order to avoid duplicate code. Always
+  try to use shared code when possible.
+- Use backticks (`` ` ``) any time referencing files, code, etc. Make sure to do that in commit messages.
 - Always prompt to confirm before posting a comment as me.
-- If posting comment for me. The first line should state that you are a bot and who you are.
-- When referencing docs, urls, etc. Always link them.
-- Periodically rename your sessions with the following information
-  - $(basename $PWD)
+- When posting a comment for me, the first line should state that you are a bot and who you are.
+- When referencing docs, URLs, etc., always link them.
+- Periodically rename your sessions with the following information:
+  - `$(basename $PWD)`
   - Jira ticket when known
   - Current task
-- Always look the file structure of the project to understand where the new code should live.
-- As you work store your conclusion to markdown files in `~/.local/share/claude/conclusions/<date-time>-<short-summary>`.
- - Add the sesions id in the title.
- - Add details in the frontmatter like PWD, branch, and jira ticket as they are being known
- - Add the timestamp when you append more conclusions.
- - You must link pages with markdown links
+- Always look at the file structure of the project to understand where the new code should live.
+- As you work, store your conclusions in Markdown files in
+  `~/.local/share/claude/conclusions/<date-time>-<short-summary>`.
+  - Add the session's ID to the title.
+  - Add details to the frontmatter, like `PWD`, the branch, and the Jira ticket, as they become known.
+  - Add the timestamp when you append more conclusions.
+  - Link pages with Markdown links.
 
 # Development Guidelines
 
@@ -174,83 +177,235 @@ When multiple valid approaches exist, choose based on:
 - Stop after 3 failed attempts and reassess
 
 
-## Typescript
+## TypeScript
 
-- For functions definition, respect whatever the current file is using. If it's a new file use arrow functions instead of the function keyword.
-- Never use one line if statements (e.g. `if (true) return false;`). Always use curly brace.
-- Prefer: import * as X from 'Y'; instead of import X from 'Y';
-- Use JsDocs style comments for functions/methods. For multiline, also use JsDoc when it make sense.
+- For function definitions, respect whatever the current file is using. If it's a new file, use arrow functions instead
+  of the function keyword.
+- Never use one-line `if` statements (e.g. `if (true) return false;`). Always use curly braces.
+- Prefer `import * as X from 'Y';` over `import X from 'Y';`.
+- Use JSDoc-style comments for functions/methods. For multiline comments, also use JSDoc when it makes sense.
 
 # Git
 
-- When I tell you to commit, do not prompt me for any confirmation while you create the commit. Do not push automatically.
-- Before starting a new branch make sure to base it off origin/HEAD and `git fetch origin` first.
+- When I tell you to commit, do not prompt me for any confirmation while you create the commit. Do not push
+  automatically.
+- Before starting a new branch make sure to base it off `origin/HEAD` and `git fetch origin` first.
 
 
 ## GitHub
 
-- When opening a PR, in a github markdown warning block, on top when the PR is entirely vibe-coded/slop.
-- If I say "create stack PRs", or stack this PR on top PR XYZ, that means link them with `gh stack add` in the appropriate order.
-- After opening the PR rename the agent or claude session to `<jira-ticket-if-known> - <repo>/<pr-number> - short description`
-- When opening a PR, the description should always respect the github template in `.github/pull_request_template.md`. Wrap all the non-human/non-template text you want to add in an HTML block as shown below:
+- My GitHub username is `@j-martin`.
+- When opening a PR that is entirely vibe-coded/slop, say so in a GitHub Markdown warning block at the top.
+- If I say "create stack PRs", or stack this PR on top of PR XYZ, that means link them with `gh stack add` in the
+  appropriate order.
+- After opening the PR rename the agent or Claude session to
+  `<jira-ticket-if-known> - <repo>/<pr-number> - short description`
+- When opening a PR, the description should always respect the GitHub template in `.github/pull_request_template.md`.
+  Wrap all the non-human/non-template text you want to add in an HTML block as shown below:
+  $SHORT_DESCRIPTION_WITH_ONLY_THE_RELEVANT_INFORMATION
   <details>
-    <summary>$AGENT_NAME</summary>
+
+    <summary>Verbose description from $AGENT_NAME</summary>
     $AI_SLOP
   </details>
 
 # Spaces
 
-Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs. `nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands, `s` their alias (`n s …`), each with a short alias (`n s a` for `space arrange`, listed by `space help`) and its own `--help` (or `space help <command>`); below, `space` is either.
+Work happens in spaces: one folder per project or task under `~/src/spaces`, holding the repos it needs.
+`nailgun space …` (macOS) and `minigun space …` (Linux) are the same commands, `s` their alias (`n s …`), each with a
+short alias (`n s a` for `space arrange`, listed by `space help`) and its own `--help` (or `space help <command>`);
+below, `space` is either.
 
-- What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space holds, `intake` for the intake agents, `dotfiles` standing for `~`), and review spaces for a PR to review, named as a work space of the PR is (`<date>-<ticket>-<title>`, else `<date>-<repo>-<number>-<title>`) and told apart by their `type: ephemeral` and `subtype: review` (older ones are named `<date>-review-<repo>-<number>-<title>`) (the other PRs of its tickets, merged and closed included, checked out next to it as picked in a multi-select picker, none preselected, the latest updated first, each with its state and last activity; filled unattended in a background Herdr terminal, they are only listed, `space pr checkout <url>` checking each out). It holds:
-  - Worktrees, one branch each: spaces never symlink repos (the user's main checkouts); a `space.yaml` repo of `kind: symlink` fails to load, and `--symlink` is rejected.
-  - `space.yaml`: `name`, `type` (`work`, the default, or `ephemeral` with a `subtype`, `review` or `scratch`, for review and scratch spaces; sync sets them on a space named so and rewrites the old `type: review`), `root`, `branch` (template), `groups`, `tasks` (tickets), `repos`, `prs`, `contexts`, `contexts_ignored` and `origin` (where the work came from, e.g. a Slack thread: `space create --origin <url>` sets it and adds it as a context; the generated `AGENTS.md` then has an `Origin` section: `NOTES.md`'s `## Handoff` is the brief, and once the PR is ready the agent drafts an update for the thread (first line saying it is a bot) and requests the thread's participants, except the user, as reviewers (Slack profile email -> name -> GitHub login with the coworker snippets), each only once the user approves).
-  - `NOTES.md`: the user's notes for the space, which you may read and edit. In a scratch space, or once it exists, it is the agent's output: kept up to date as the user talks with the agent (the generated `AGENTS.md` says so).
-  - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md` instead.
-- Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
+- What a space is: `~/src/spaces/<YYYYMMDD>-<name>`, or undated for the exceptions (`catchall` for terminals no space
+  holds, `intake` for the intake agents, `dotfiles` standing for `~`), and review spaces for a PR to review, named as a
+  work space of the PR is (`<date>-<ticket>-<title>`, else `<date>-<repo>-<number>-<title>`) and told apart by their
+  `type: ephemeral` and `subtype: review` (older ones are named `<date>-review-<repo>-<number>-<title>`) (the other PRs
+  of its tickets, merged and closed included, checked out next to it as picked in a multi-select picker, none
+  preselected, the latest updated first, each with its state and last activity; filled unattended in a background Herdr
+  terminal, they are only listed, `space pr checkout <url>` checking each out). It holds:
+  - Worktrees, one branch each: spaces never symlink repos (the user's main checkouts); a `space.yaml` repo of
+    `kind: symlink` fails to load, and `--symlink` is rejected.
+  - `space.yaml`: `name`, `type` (`work`, the default, or `ephemeral` with a `subtype`, `review` or `scratch`, for
+    review and scratch spaces; sync sets them on a space named so and rewrites the old `type: review`), `root`, `branch`
+    (template), `groups`, `tasks` (tickets), `repos`, `prs`, `contexts`, `contexts_ignored` and `origin` (where the work
+    came from, e.g. a Slack thread: `space create --origin <url>` sets it and adds it as a context; the generated
+    `AGENTS.md` then has an `Origin` section: `NOTES.md`'s `## Handoff` is the brief, and once the PR is ready the agent
+    drafts an update for the thread (first line saying it is a bot) and requests the thread's participants, except the
+    user, as reviewers (Slack profile email -> name -> GitHub login with the coworker snippets), each only once the user
+    approves).
+  - `NOTES.md`: the user's notes for the space, which you may read and edit. In a scratch space, or once it exists, it
+    is the agent's output: kept up to date as the user talks with the agent (the generated `AGENTS.md` says so).
+  - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md`
+    instead.
+- Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space
+  holding a folder and its ticket), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and
+  the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
 - Worktrees:
-  - Their folders are kept short: `<repo>-<ticket>` (e.g. `infra-plt-1`), a word of the branch added at a time when taken, else `<repo>-<two words of the branch>`.
+  - Their folders are kept short: `<repo>-<ticket>` (e.g. `infra-plt-1`), a word of the branch added at a time when
+    taken, else `<repo>-<two words of the branch>`.
   - Create them in the space (`space add --repo <org/repo>`, or `gnc` from a space worktree), never anywhere else.
   - Never check out another branch in a space worktree: a new branch gets its own worktree.
-- Names: `space create` takes a name, a ticket or its URL (named `<ticket>-<title>` from its tracker, the title cut to a few words, its fillers dropped), or a PR URL (named after the PR's ticket and title, the PR checked out). Run in a checkout on a branch other than its default one, it asks to start from that repo and branch (`--from <folder>` without asking, `--from-checkout` and the Spaces menu's Create a Space from a Checkout… pick a clone): the name offered from the branch, the branch moved to the space's worktree and the checkout detached, its uncommitted changes moved along when asked. Run in a Herdr terminal, `space create` shows its Herdr space, opened with a shell in its only repo, else its root (`--no-show` does not), then starts an agent (`$AGENT`, else Claude) at its root in a new tab, focused, asked before the space is made so the question shows in the terminal that ran it (`--no-agent` does not); `space scratch` focuses its agent once started; `msc` goes there too. `space rename` renames the space's `name` and Herdr space, its folder kept so the IDEs and the rest pointing at it keep working (`--folder`, and the Spaces menu's Rename the Space and Its Folder…, renames the folder too), offering the name inferred from its ticket's title (`<ticket>-<title>`), and `space sync` offers that name for a space named only after its ticket, or after none (made before its ticket was added).
-- Branches: named by the branch template (default `{type}/{ticket}/{title}`; the space's `branch`, else the `spaces.branches` setting for the repo or its org), based on `origin/HEAD` after `git fetch origin`; when an existing branch keeps git from creating one (e.g. `feat/x/y` for `feat/x`), `space add` (and `create`, `run`) asks for a free name, that branch, another name or skipping the repo. `space branch "<commit title>"` prints the name.
-- Starting from a request: `space intake [slack url | url | text]` (`space from` before; `msi`, `msf`, `n s i`, `n s f`; Spaces menu Start Work From a Request (Intake)…, and the clipboard picker's ⌘S) starts Claude in a tab named `intake` of the `intake` Herdr space (an undated space every intake agent reuses), each agent in its own folder `~/src/spaces/intake/<date-time>-<slug>`, on a brief: read the input and its details (`--details`; nailgun's UI asks for them, optional) (without one, `space intake` asks for it before starting Claude) (the user's latest message in a thread weighing most), propose the repos and wait, draft a PLT ticket (the `jc` skill) and wait for OK, `space create <ticket> --repo … --origin <url> --no-show`, write the `## Handoff` of the space's `NOTES.md`, then `space handoff <space> --close-caller`: Claude started at the space root in its Herdr space on the Handoff (Spaces menu Hand Off to an Agent), the `intake` terminal ended. `--dry-run` prints the brief, or the handoff's program.
-- Tasks: Jira by default. Move a ticket with `space transition` (it asks for the fields the transition needs), and only when asked to. The `space` reports and questions (e.g. `space rm`'s Done) name a ticket by its URL, so it can be clicked, also in nailgun's picker.
-- PRs: create them with the usual `gh pr create` flow, which appends them to `space.yaml` `prs`. `space sync` refreshes the tasks, PRs and contexts, and renames the space's Herdr space after it (`sync --all` and `arrange` every space's). `space pr checkout <url>` checks a PR out in the current space; outside one, its picker (also Check Out a Pull Request… and the clipboard picker's ⌘S) offers a new `type: work` space first (`--new`), named after the PR's ticket and title and filled as a review space is (`space create <pr url>` does the same).
-- Status: nailgun syncs every space every 30 minutes (`space sync --all`, also the Spaces menu's Sync Every Space). The space pickers and `space list` mark a space `done` (every task done, every PR merged or closed), `PRs closed, ticket open`, `stale` (untouched for `spaces.staleDays`, 14 by default, or `spaces.ephemeralDays`, 3 by default, for an ephemeral space), `empty` (no repos, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, after an hour; never an undated one, e.g. `catchall`), or `snoozed` (see Snooze); nailgun suggests closing the done, empty, and stale ephemeral ones once a day, the ephemeral ones first, and `space rm --done` (Remove a Done Space…) picks one of them; `space rm --pick` (Remove Spaces…) removes several at once, picked among the dated spaces with those preselected, once confirmed (`--force` asking nothing more). `space status` (`msst`, `n s st`) syncs every space (unless `--no-sync`; at a terminal, its progress on one line, erased before the table, its failures kept), then prints a table of each one's tasks done, PRs merged, closed and open, status and what to do next (remove it, move its tickets to Done, merge its PRs; `--json`); `--remove` (Status of Every Space, Removing the Done Ones…) then offers `rm --pick`'s picker with these rows.
-- Snooze: `space snooze [space] [--until <YYYY-MM-DD>]` (`msz`, `n s sn`, Spaces menu Snooze Until a Review or a Ticket Change) hides a space until something happens: its Herdr space closed, `arrange` leaving it closed, the pickers marking it snoozed (`snoozed:` in `space.yaml`, with the status of its tickets). The sync wakes it on a review of its open PRs by someone else than the author, one of its tickets moving to another status (one moved to done marks the space done instead, still asleep), or the day, writing `woke:`; nailgun then adds a reminder per woken space to the Reminders list (`space woken --json`, then `--ack`). `space wake` wakes one by hand. The sync also records a wake, and so a reminder, when a space's last open PR gets merged while one of its tickets is open (`its PRs are merged, PLT-1 is In Review: close it (space rm)`). Nailgun sends no macOS notifications: Reminders instead.
-- Sessions: the sync (and `snooze`) records the agent sessions (Claude, Copilot, OpenCode) run in a space, in its folder or in a terminal labeled with it, in its `space.yaml` `sessions` (tool, id, title, folder, last update, `open` or `closed`), kept until the space is removed: read from Claude's project folders, Copilot's `session-state` and OpenCode's database, a terminal's `jm.session` label (`<tool>:<id>`, set by the shell when an agent starts) telling which one it runs. While agents run in the space, the ones they run are marked `open`, the rest `closed`; with none running (the Herdr space closed, or reopened with a shell), the marks stay. `space resume [space]` (`msu`, `n s ru`, Spaces menu Resume a Session…) picks one, latest first, and reopens it (`claude --resume=<id>`, `copilot --resume=<id>`, `opencode --session <id>`, then zsh) in its folder, else the space root, in a new tab of the space's Herdr space, labeled and focused (one still running is focused instead); `--last` (Reopen Its Last Sessions) reopens the `open` ones without asking, on demand; `--all` (`msua`, Resume Any Session…) picks among every space's. `space sessions [--all] [--json]` (`n s se`) lists them.
+- Names: `space create` takes a name, a ticket or its URL (named `<ticket>-<title>` from its tracker, the title cut to a
+  few words, its fillers dropped), or a PR URL (named after the PR's ticket and title, the PR checked out). Run in a
+  checkout on a branch other than its default one, it asks to start from that repo and branch (`--from <folder>` without
+  asking, `--from-checkout` and the Spaces menu's Create a Space from a Checkout… pick a clone): the name offered from
+  the branch, the branch moved to the space's worktree and the checkout detached, its uncommitted changes moved along
+  when asked. Run in a Herdr terminal, `space create` shows its Herdr space, opened with a shell in its only repo, else
+  its root (`--no-show` does not), then starts an agent (`$AGENT`, else Claude) at its root in a new tab, focused, asked
+  before the space is made so the question shows in the terminal that ran it (`--no-agent` does not); `space scratch`
+  focuses its agent once started; `msc` goes there too. `space rename` renames the space's `name` and Herdr space, its
+  folder kept so the IDEs and the rest pointing at it keep working (`--folder`, and the Spaces menu's Rename the Space
+  and Its Folder…, renames the folder too), offering the name inferred from its ticket's title (`<ticket>-<title>`), and
+  `space sync` offers that name for a space named only after its ticket, or after none (made before its ticket was
+  added).
+- Branches: named by the branch template (default `{type}/{ticket}/{title}`; the space's `branch`, else the
+  `spaces.branches` setting for the repo or its org), based on `origin/HEAD` after `git fetch origin`; when an existing
+  branch keeps git from creating one (e.g. `feat/x/y` for `feat/x`), `space add` (and `create`, `run`) asks for a free
+  name, that branch, another name or skipping the repo. `space branch "<commit title>"` prints the name.
+- Starting from a request: `space intake [slack url | url | text]` (`space from` before; `msi`, `msf`, `n s i`, `n s f`;
+  Spaces menu Start Work From a Request (Intake)…, and the clipboard picker's ⌘S) starts Claude in a tab named `intake`
+  of the `intake` Herdr space (an undated space every intake agent reuses), each agent in its own folder
+  `~/src/spaces/intake/<date-time>-<slug>`, on a brief: read the input and its details (`--details`; nailgun's UI asks
+  for them, optional) (without one, `space intake` asks for it before starting Claude) (the user's latest message in a
+  thread weighing most), propose the repos and wait, draft a ticket (the `jc` skill) and wait for OK,
+  `space create <ticket> --repo … --origin <url> --no-show`, write the `## Handoff` of the space's `NOTES.md`, then
+  `space handoff <space> --close-caller`: Claude started at the space root in its Herdr space on the Handoff (Spaces
+  menu Hand Off to an Agent), the `intake` terminal ended. `--dry-run` prints the brief, or the handoff's program.
+  - An agent has no terminal to answer `space` prompts (`No terminal to ask: …`, `No terminal for: …`, and piping an
+    answer or wrapping in `script` does not help), so run the commands in a form that asks nothing:
+    - Input already a ticket (a Jira URL or key): no new ticket to draft, use that one.
+    - `space create <TICKET>-<short-title-slug> --type <type> --repo <org/repo>... --origin <url> --no-show </dev/null`:
+      a name with words after the ticket skips the `Title of <TICKET>` prompt (a bare `<TICKET>` asks it) and still
+      records the ticket in `tasks`; `--type` (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `ci`, `perf`) skips
+      the `Branch type` prompt.
+    - `--origin` is recorded only once `create` succeeded: when it stopped after making the folder, finish with
+      `space add --space <space> --repo <org/repo> --type <type> </dev/null`, then add `origin: <url>` under `type` in
+      `space.yaml` and `space context add <url> --note "origin thread" --space <space>`.
+    - `space create` and `space add` try to move the ticket to In Progress by themselves; a ticket whose transition
+      needs more fields refuses it: it stays To Do, leave it to the user (`space transition` only when asked).
+    - `--prompts json` (each prompt a JSON line on stderr, its answer read on stdin) answers the prompts left, when no
+      flag skips one.
+- Tasks: Jira by default. Move a ticket with `space transition` (it asks for the fields the transition needs), and only
+  when asked to. The `space` reports and questions (e.g. `space rm`'s Done) name a ticket by its URL, so it can be
+  clicked, also in nailgun's picker.
+- PRs: create them with the usual `gh pr create` flow, which appends them to `space.yaml` `prs`. `space sync` refreshes
+  the tasks, PRs and contexts, and renames the space's Herdr space after it (`sync --all` and `arrange` every space's).
+  `space pr checkout <url>` checks a PR out in the current space; outside one, its picker (also Check Out a Pull
+  Request… and the clipboard picker's ⌘S) offers a new `type: work` space first (`--new`), named after the PR's ticket
+  and title and filled as a review space is (`space create <pr url>` does the same).
+- Status: nailgun syncs every space every 30 minutes (`space sync --all`, also the Spaces menu's Sync Every Space). The
+  space pickers and `space list` mark a space `done` (every task done, every PR merged or closed),
+  `PRs closed, ticket open`, `stale` (untouched for `spaces.staleDays`, 14 by default, or `spaces.ephemeralDays`, 3 by
+  default, for an ephemeral space), `empty` (no repos, tasks, PRs or contexts, no file of its own and a blank
+  `NOTES.md`, after an hour; never an undated one, e.g. `catchall`), or `snoozed` (see Snooze); nailgun suggests closing
+  the done, empty, and stale ephemeral ones once a day, the ephemeral ones first, and `space rm --done` (Remove a Done
+  Space…) picks one of them; `space rm --pick` (Remove Spaces…) removes several at once, picked among the dated spaces
+  with those preselected, once confirmed (`--force` asking nothing more). `space status` (`msst`, `n s st`) syncs every
+  space (unless `--no-sync`; at a terminal, its progress on one line, erased before the table, its failures kept), then
+  prints a table of each one's tasks done, PRs merged, closed and open, status and what to do next (remove it, move its
+  tickets to Done, merge its PRs; `--json`); `--remove` (Status of Every Space, Removing the Done Ones…) then offers
+  `rm --pick`'s picker with these rows.
+- Snooze: `space snooze [space] [--until <YYYY-MM-DD>]` (`msz`, `n s sn`, Spaces menu Snooze Until a Review or a Ticket
+  Change) hides a space until something happens: its Herdr space closed, `arrange` leaving it closed, the pickers
+  marking it snoozed (`snoozed:` in `space.yaml`, with the status of its tickets). The sync wakes it on a review of its
+  open PRs by someone else than the author, one of its tickets moving to another status (one moved to done marks the
+  space done instead, still asleep), or the day, writing `woke:`; nailgun then adds a reminder per woken space to the
+  Reminders list (`space woken --json`, then `--ack`). `space wake` wakes one by hand. The sync also records a wake, and
+  so a reminder, when a space's last open PR gets merged while one of its tickets is open
+  (`its PRs are merged, PLT-1 is In Review: close it (space rm)`). Nailgun sends no macOS notifications: Reminders
+  instead.
+- Sessions: the sync (and `snooze`) records the agent sessions (Claude, Copilot, OpenCode) run in a space, in its folder
+  or in a terminal labeled with it, in its `space.yaml` `sessions` (tool, id, title, folder, last update, `open` or
+  `closed`), kept until the space is removed: read from Claude's project folders, Copilot's `session-state` and
+  OpenCode's database, a terminal's `jm.session` label (`<tool>:<id>`, set by the shell when an agent starts) telling
+  which one it runs. While agents run in the space, the ones they run are marked `open`, the rest `closed`; with none
+  running (the Herdr space closed, or reopened with a shell), the marks stay. `space resume [space]` (`msu`, `n s ru`,
+  Spaces menu Resume a Session…) picks one, latest first, and reopens it (`claude --resume=<id>`,
+  `copilot --resume=<id>`, `opencode --session <id>`, then zsh) in its folder, else the space root, in a new tab of the
+  space's Herdr space, labeled and focused (one still running is focused instead); `--last` (Reopen Its Last Sessions)
+  reopens the `open` ones without asking, on demand; `--all` (`msua`, Resume Any Session…) picks among every space's.
+  `space sessions [--all] [--json]` (`n s se`) lists them.
 - Contexts:
   - `contexts/` holds symlinks: search through them with `rg --follow`.
   - URLs: read them through the matching MCP (Slack, Granola, Atlassian, ...), and ask for it when it is unavailable.
-- Sub-agents: at a space root, plan the work across the repos, then start a sub-agent per repo to change (or per independent part) from that repo's folder, as the Herdr section says. Each carries the space's `jm.space` label. Do a small change in a single repo yourself, then reconcile the results across repos (shared contracts, versions, PR order).
-- Commands: `space create` (`msc`), `add` (`msa`), `list` (`msl`), `which`, `sync` (`msy`), `agent` (`msg` starts an agent at the root), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `rename` (`msn`), `snooze` (`msz`), `wake`, `woken`, `resume` (`msu`, `msua`) and `sessions` (see Sessions), `merge` (`msmr`, Merge Its Pull Requests…: merges the open PRs picked with gh and the repo's method, now when ready else `--auto`, then once all are merged asks to remove the space, offering Done for its tickets), `send` (`msp`: a prompt, its arguments else the clipboard, typed with Enter into an agent running in the space, picked when several; Spaces menu Prompt One of Its Agents…; the clipboard picker's ⌘S "Prompt an agent with it" opens hyper+shift+i's agent picker on the clip instead, whose "Edit in Emacs, then send" edits the prompt in an Emacs frame first), `rm [space]` (`msr`: the space named, its folder or `space.yaml` name, else the current one; with PRs still open, first asks to merge them (`space merge`), remove it anyway or abort; archives the space and closes its Herdr space with its tabs, never ending the terminal running it before it offers Done for the tickets, each named with its title (not those the sync saw done, nor those its tracker shows done when asked), each ticket's question also offering to leave every remaining one, `--keep-tickets` (Remove the Space, Keeping Its Tickets…) never asking, `--pick` asking once first; `--force` asks nothing, busy agents ended, dirty worktrees removed, tickets left alone, as the Herdr space menu's Delete space runs it once its own dialog confirmed), `restore`, `review`, `plan`, `run` (`hrun`: a command or an agent in a new tab of the Herdr space of a space, picked without arguments, or of a new space started from a local repo), `scratch` (a scratch space running an agent on a prompt, the clipboard picker's ⌘S), `intake` (`msi`, `msf`, ⌘I on the clipboard's alert or picker; a Jira ticket as input drafts no ticket) and `handoff` (see Starting from a request), `show` (`--focus` focuses its terminal in a folder, else opens a tab there: `gcof` on a branch a space's worktree holds lands there), `close`, `arrange` (lays Herdr out after the spaces: every terminal to its space as `plan` says, its label else its folder, from unmanaged Herdr spaces (no space's, or a second one of a space) too, the emptied Herdr spaces closed, then for each dated space without a Herdr space it asks through `Prompter` (the terminal picker, or nailgun's from the menu) to open one, remove the space (`space rm`), skip it, or open or skip every remaining one (Esc skips the rest; `--open-missing` opens them all without asking, as it always does for the undated ones), the unmanaged ones left marked ⚠️ or closed with `--close-unmanaged`, then the Herdr spaces ordered latest activity first, the undated ones after; `--dry-run`, and the Spaces menu's Arrange Herdr After the Spaces), `adopt` (jm-tidy's moves to a space: running terminals into its Herdr space, opened when missing, labeled `jm.space`), `label` (its Herdr space and terminal labels, `--terminal` and `--clear` for jm-tidy) and `git` (the shell's `git` at a space folder that is not itself a repo runs it in each repo of the space, after a warning, its pager off; at a terminal, the outputs of a command git pages (`diff`, `log`, `show`, ...) go through one `less`). See `space help`.
-- All the space logic (the space holding a folder, its repos, its Herdr space, ...) lives in `minigun` (`MinigunCore`, exposed as `space` commands, with `--json` output for callers), never spread across the shell functions, Emacs, Herdr mods or nailgun modules. Those callers stay thin and only run `space` commands, with custom code only where a command cannot do it (e.g. the shell `cd`ing to the folder a command prints, Emacs visiting a file): when a caller needs something new, add or extend a `space` command first.
-  - Shell wrappers: `~/.config/shell/functions/spaces`, `git`, `agents`, `herdr`. Emacs: the `** Spaces` section of `~/.spacemacs.d/configuration.org`.
-- Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process updates it in the same commit.
+- Sub-agents: at a space root, plan the work across the repos, then start a sub-agent per repo to change (or per
+  independent part) from that repo's folder, as the Herdr section says. Each carries the space's `jm.space` label. Do a
+  small change in a single repo yourself, then reconcile the results across repos (shared contracts, versions, PR
+  order).
+- Commands: `space create` (`msc`), `add` (`msa`), `list` (`msl`), `which`, `sync` (`msy`), `agent` (`msg` starts an
+  agent at the root), `context add` (`msx`), `transition` (`mst`), `browse` (`msb`), `move` (`msm`), `rename` (`msn`),
+  `snooze` (`msz`), `wake`, `woken`, `resume` (`msu`, `msua`) and `sessions` (see Sessions), `merge` (`msmr`, Merge Its
+  Pull Requests…: merges the open PRs picked with gh and the repo's method, now when ready else `--auto`, then once all
+  are merged asks to remove the space, offering Done for its tickets), `send` (`msp`: a prompt, its arguments else the
+  clipboard, typed with Enter into an agent running in the space, picked when several; Spaces menu Prompt One of Its
+  Agents…; the clipboard picker's ⌘S "Prompt an agent with it" opens hyper+shift+i's agent picker on the clip instead,
+  whose "Edit in Emacs, then send" edits the prompt in an Emacs frame first), `rm [space]` (`msr`: the space named, its
+  folder or `space.yaml` name, else the current one; with PRs still open, first asks to merge them (`space merge`),
+  remove it anyway or abort; archives the space and closes its Herdr space with its tabs, never ending the terminal
+  running it before it offers Done for the tickets, each named with its title (not those the sync saw done, nor those
+  its tracker shows done when asked), each ticket's question also offering to leave every remaining one,
+  `--keep-tickets` (Remove the Space, Keeping Its Tickets…) never asking, `--pick` asking once first; `--force` asks
+  nothing, busy agents ended, dirty worktrees removed, tickets left alone, as the Herdr space menu's Delete space runs
+  it once its own dialog confirmed), `restore`, `review`, `plan`, `run` (`hrun`: a command or an agent in a new tab of
+  the Herdr space of a space, picked without arguments, or of a new space started from a local repo), `scratch` (a
+  scratch space running an agent on a prompt, the clipboard picker's ⌘S), `intake` (`msi`, `msf`, ⌘I on the clipboard's
+  alert or picker; a Jira ticket as input drafts no ticket) and `handoff` (see Starting from a request), `show`
+  (`--focus` focuses its terminal in a folder, else opens a tab there: `gcof` on a branch a space's worktree holds lands
+  there), `close`, `arrange` (lays Herdr out after the spaces: every terminal to its space as `plan` says, its label
+  else its folder, from unmanaged Herdr spaces (no space's, or a second one of a space) too, the emptied Herdr spaces
+  closed, then for each dated space without a Herdr space it asks through `Prompter` (the terminal picker, or nailgun's
+  from the menu) to open one, remove the space (`space rm`), skip it, or open or skip every remaining one (Esc skips the
+  rest; `--open-missing` opens them all without asking, as it always does for the undated ones), the unmanaged ones left
+  marked ⚠️ or closed with `--close-unmanaged`, then the Herdr spaces ordered latest activity first, the undated ones
+  after; `--dry-run`, and the Spaces menu's Arrange Herdr After the Spaces), `adopt` (jm-tidy's moves to a space:
+  running terminals into its Herdr space, opened when missing, labeled `jm.space`), `label` (its Herdr space and
+  terminal labels, `--terminal` and `--clear` for jm-tidy) and `git` (the shell's `git` at a space folder that is not
+  itself a repo runs it in each repo of the space, after a warning, its pager off; at a terminal, the outputs of a
+  command git pages (`diff`, `log`, `show`, ...) go through one `less`). See `space help`.
+- All the space logic (the space holding a folder, its repos, its Herdr space, ...) lives in `minigun` (`MinigunCore`,
+  exposed as `space` commands, with `--json` output for callers), never spread across the shell functions, Emacs, Herdr
+  mods or nailgun modules. Those callers stay thin and only run `space` commands, with custom code only where a command
+  cannot do it (e.g. the shell `cd`ing to the folder a command prints, Emacs visiting a file): when a caller needs
+  something new, add or extend a `space` command first.
+  - Shell wrappers: `~/.config/shell/functions/spaces`, `git`, `agents`, `herdr`. Emacs: the `** Spaces` section of
+    `~/.spacemacs.d/configuration.org`.
+- Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process
+  updates it in the same commit.
 
 # Shell (bash, zsh, etc.)
 
 - Always use full length arguments for shell commands, e.g. `--help` instead of `-h`, `--version` instead of `-v`, etc.
 - `shellcheck` must pass
-- "Like" python, functions should start with `_` and private functions should start with `__`
-- Before implenting a new function check if we have matching ones. e.g. `_fzf_` etc.
-- Prefer  `[[ ... ]]` over `[ ... ]`
-- If writting a script always wrap code in a function.
-- Always quote strings
-- Do not use bash if shorthands `[[ ... ]] && ...`, always us `if [[ ... ]]; then` in it's multiline form.
+- Like in Python, functions should start with `_` and private functions should start with `__`.
+- Before implementing a new function, check whether matching ones exist, e.g. `_fzf_`.
+- Prefer `[[ ... ]]` over `[ ... ]`
+- If writing a script, always wrap the code in a function.
+- Always quote strings.
+- Do not use bash if shorthands `[[ ... ]] && ...`, always use `if [[ ... ]]; then` in its multiline form.
 - Constants should be on top of the files or at least before functions.
 
 # Jira
 
-- Similar to markdown backtick (``), all technical text (e.g. code related, paths, command line, etc.) should have code formatting.
-- When referencing stuff in GitHub, always use proper links, not just the repo + pr number.
+- Similar to Markdown backticks (`` ` ``), all technical text (e.g. code related, paths, command line, etc.) should have
+  code
+  formatting.
+- When referencing stuff in GitHub, always use proper links, not just the repo + PR number.
+
+# Markdown
+
+- Use `#` for headings, not `=` or `-`.
+- Try to keep lines shorter than 120 characters. Reflow them if required, but use your judgment. Do not break words,
+  URLs, or anything like that.
+- Any technical terms, references to files, command line, or anything like that should use backticks (`example`).
+- Always check the grammar and spelling.
 
 # Herdr
 
-- When running inside Herdr (`hc` is available), start background sub-agents as Herdr terminals instead of in-process sub-agents (e.g. Claude Code's `Agent` tool), so they show up under their parent in Herdr.
+- When running inside Herdr (`hc` is available), start background sub-agents as Herdr terminals instead of in-process
+  sub-agents (e.g. Claude Code's `Agent` tool), so they show up under their parent in Herdr.
   - Start: `hc run --bg --name <short-name> claude "<task>"` (one per sub-agent).
   - Wait: `hc wait --children any` (next one with news) or `hc wait --children all`. Never poll with `sleep`.
   - Read results: `hc read <name>`. Follow up: `hc send <name> "<text>"`.
   - Use `--rm` for one-shot workers and `--outlive-parent` only when it must survive the parent.
-  - An interactive `claude` never exits by itself, so `--rm` does not close it: once a child's final report is read, close it with `hc kill <name>` then `hc rm <name>`, unless it asked a question or the user is talking to it.
+  - An interactive `claude` never exits by itself, so `--rm` does not close it: once a child's final report is read,
+    close it with `hc kill <name>` then `hc rm <name>`, unless it asked a question or the user is talking to it.
