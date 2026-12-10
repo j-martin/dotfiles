@@ -16,7 +16,7 @@ public enum SpaceCLI {
       "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
       "se": "sessions",
-      "sn": "snooze", "st": "status", "sy": "sync",
+      "sn": "snooze", "st": "status", "sy": "sync", "ti": "title",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
@@ -202,6 +202,9 @@ public enum SpaceCLI {
                                                  Label this Herdr terminal (or each --terminal) with the one space
                                                  holding the folder (jm.space), the current one by default (what msg
                                                  uses); --clear removes the label (jm-tidy moving out of a space)
+        title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
+                                                 or --terminal's: how an agent names itself, e.g. after its ticket,
+                                                 repo and task (alias ti)
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
@@ -413,6 +416,8 @@ public enum SpaceCLI {
         return try close(parsed, settings: settings)
       case "label":
         return label(parsed, settings: settings)
+      case "title":
+        return try title(parsed)
       case "holding":
         return holding(parsed, settings: settings)
       case "ticket":

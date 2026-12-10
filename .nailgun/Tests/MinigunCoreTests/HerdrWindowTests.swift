@@ -135,4 +135,46 @@ import Testing
     let window = HerdrWindow(spaces: [herdr("a", name: "old", folder: space.path + "/inner")])
     #expect(SpaceArrange.renames([space, nested], in: window, labels: [:]).map(\.to) == ["PLT-1-fix"])
   }
+
+  @Test func titlesTheTabOfItsOnlyAgentBesideShells() {
+    let window = HerdrWindow(spaces: [
+      .init(
+        id: "s1", name: "a",
+        tabs: [
+          .init(
+            id: "tb1", name: "1",
+            terminals: [.init(terminal: "t1", app: "claude-code", pane: "p1"), .init(terminal: "t2", pane: "p2")])
+        ])
+    ])
+    #expect(window.titling("t1", as: "PLT-1 fix")?.command == "tab.rename")
+    #expect(window.titling("t1", as: "PLT-1 fix")?.arguments == ["id": "tb1", "name": "PLT-1 fix"])
+  }
+
+  @Test func titlesThePaneOfAnAgentSharingItsTabWithAnother() {
+    let window = HerdrWindow(spaces: [
+      .init(
+        id: "s1", name: "a",
+        tabs: [
+          .init(
+            id: "tb1", name: "1",
+            terminals: [
+              .init(terminal: "t1", app: "claude-code", pane: "p1"),
+              .init(terminal: "t2", app: "claude-code", pane: "p2"),
+            ])
+        ])
+    ])
+    #expect(window.titling("t2", as: "x")?.arguments == ["pane": "p2", "name": "x"])
+  }
+
+  @Test func titlesNothingForATerminalOfAnotherMachine() {
+    let window = HerdrWindow(spaces: [
+      .init(
+        id: "s1", name: "a", machine: "vps", tabs: [.init(id: "tb1", name: "1", terminals: [.init(terminal: "t1")])])
+    ])
+    #expect(window.titling("t1", as: "x") == nil)
+  }
+
+  @Test func tiRunsTitle() {
+    #expect(SpaceCLI.commandHelp.expand(["ti", "x"]) == ["title", "x"])
+  }
 }

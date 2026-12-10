@@ -49,6 +49,24 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
     self.spaces = spaces
   }
 
+  /// Returns the Herdr command naming what shows `terminal`, and its arguments: its tab (`tab.rename`) when no other
+  /// agent shares it, shells not counting, the name Herdr's agent list shows; else its pane (`pane.rename`); nil when
+  /// no tab of this machine shows it.
+  public func titling(_ terminal: String, as title: String) -> (command: String, arguments: [String: String])? {
+    for space in spaces where space.machine == nil {
+      for tab in space.tabs {
+        guard let shown = tab.terminals.first(where: { $0.terminal == terminal }) else {
+          continue
+        }
+        if !tab.terminals.contains(where: { $0.terminal != terminal && $0.app != nil }) {
+          return ("tab.rename", ["id": tab.id, "name": title])
+        }
+        return shown.pane.map { ("pane.rename", ["pane": $0, "name": title]) }
+      }
+    }
+    return nil
+  }
+
   /// Returns the Herdr space of this machine standing for `space`: the one holding a terminal of `labeled` (labeled
   /// `jm.space=<space>`), else the one made in its folder or a folder under it, else the one named after it.
   public func space(of space: Space, labeled: Set<String>) -> HerdrSpace? {

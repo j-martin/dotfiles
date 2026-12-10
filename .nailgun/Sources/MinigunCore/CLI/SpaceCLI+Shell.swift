@@ -107,6 +107,28 @@ extension SpaceCLI {
     return failed && !arguments.values("terminal").isEmpty ? 1 : 0
   }
 
+  /// Runs `space title <title> [--terminal <address>]`: names what Herdr shows this terminal (`$HC_TERMINAL_ID`), or
+  /// `--terminal`, in: its tab, else its pane when the tab holds several, see `HerdrWindow.titling`. How an agent
+  /// names itself, e.g. `PLT-1 - infra/12 - Fix the login`.
+  static func title(_ arguments: Arguments) throws -> Int32 {
+    let title = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+    guard !title.isEmpty else {
+      throw SpaceStore.Failure(description: "No title given: space title <title>")
+    }
+    guard
+      let terminal = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
+      !terminal.isEmpty, HerdrSocket.isAvailable
+    else {
+      throw SpaceStore.Failure(description: "Not in a Herdr terminal: give --terminal <address>")
+    }
+    guard let titling = try LiveHerdr().layout().titling(terminal, as: title) else {
+      throw SpaceStore.Failure(description: "Herdr shows no tab of \(terminal)")
+    }
+    try HerdrSocket.run(titling.command, arguments: titling.arguments)
+    printError("Named \(terminal)'s \(titling.command == "tab.rename" ? "tab" : "pane") \(title)")
+    return 0
+  }
+
   /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
   /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.
   static func holding(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
