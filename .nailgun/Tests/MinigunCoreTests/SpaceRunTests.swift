@@ -159,6 +159,11 @@ import Testing
     #expect(SpaceIntake.brief(input: input, command: "nailgun space").contains("````\n\(input)\n````"))
   }
 
+  @Test func briefsSearchTheClonesOnOriginHead() {
+    #expect(SpaceIntake.brief(input: "fix the login", command: "space").contains("grep <pattern> origin/HEAD"))
+    #expect(SpaceIntake.brief(input: "PLT-1", command: "space").contains("grep <pattern> origin/HEAD"))
+  }
+
   @Test func briefWaitsForTheUserOnTheReposAndTheTicket() {
     let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
     #expect(brief.contains("then STOP and wait for the user to confirm or change them"))

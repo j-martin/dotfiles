@@ -8,6 +8,12 @@ public enum SpaceIntake {
   public static let space = "intake"
   /// The name of the tab of the agent reading the request.
   public static let tabName = "intake"
+  /// How the intake agent searches a clone: on `origin/HEAD` freshly fetched, never its checkout, which may be on an old
+  /// or unrelated branch.
+  static let searching =
+    "Search each clone as it is on `origin/HEAD`, never its checkout (it may be on an old or unrelated branch): "
+    + "`git -C <clone> fetch origin`, then `git -C <clone> grep <pattern> origin/HEAD` and "
+    + "`git -C <clone> log origin/HEAD`."
   /// Where the `jc` skill (a PLT ticket from a Slack thread) is synced.
   public static let ticketSkill = "~/.claude/plugins/synced/*/jc/skills/jc/SKILL.md"
   /// The first prompt of the agent `space handoff` starts.
@@ -100,8 +106,8 @@ public enum SpaceIntake {
       ## Steps
 
       1. Read the input. \(reading)
-      2. Find the repos involved: search the clones in `~/src` (`rg`, `git log`) for what the input names, and the \
-      repos the input mentions. Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the \
+      2. Find the repos involved: search the clones in `~/src` for what the input names, and the repos the input \
+      mentions. \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the \
       user to confirm or change them.
       3. Draft a PLT Jira ticket following the `jc` skill: read `\(ticketSkill)` and follow its conventions. Show the \
       draft (title, type, description, acceptance criteria), then STOP and wait for the user's OK before creating it. \
@@ -142,8 +148,8 @@ public enum SpaceIntake {
 
       1. Read \(ticket) with the Atlassian MCP (`getJiraIssue`, its description, comments and links), and the Slack \
       thread it links when it has one (Slack MCP, `slack_read_thread`).
-      2. Find the repos involved: search the clones in `~/src` (`rg`, `git log`) for what the ticket names, and the \
-      repos it mentions. Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the user to \
+      2. Find the repos involved: search the clones in `~/src` for what the ticket names, and the repos it mentions. \
+      \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the user to \
       confirm or change them.
       3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repo <org/repo>... \
       [--origin <slack thread url>] --no-show </dev/null`, one `--repo` per confirmed repo, `--origin` only when the \
