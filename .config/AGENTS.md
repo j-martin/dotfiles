@@ -5,46 +5,40 @@ It lives in this folder since it is the working folder of `dot-agent`.
 
 # ALWAYS
 
-- Add 🤖 at the end of your responses as the last word. Do not create new lines.
+- Add 🤖 at the end of your responses as the last word.
+  Do not create new lines.
 - Never write any secrets or sensitive information in files that may be committed.
 - Avoid references to machine-specific local folder and file paths as much as possible.
-- Use `mise` tasks (`mise.toml`, `mise run <task>`) for project tasks, never `Taskfile.yml`/`task` or Makefiles. Convert
-  existing `Taskfile.yml` files to `mise.toml` when touching them.
-- Iterate on the `AGENTS.md` file to add new rules and instructions, and update the snippets library accordingly based
-  on
-  the instructions you are given during regular prompting.
-- Only add a customization to `~/.config/shell/setup/setup` (high-level steps only, the logic in shared
-  `~/.config/shell/functions`) if it cannot be committed as a text file or symlink in the home dir, or if it lives
-  outside the home dir.
-- Never run `brew install`. Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to
-  `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install
-  them with `mise bootstrap packages apply`. `~/bin/brew` shims Homebrew so a `brew install` (from a script or a habit)
-  goes through mise too; the `mb*` aliases (`mbu`, `mbo`, `mbm`, `mbc`, `mbd`) manage the packages.
+- Use `mise` tasks (`mise.toml`, `mise run <task>`) for project tasks, never `Taskfile.yml`/`task` or Makefiles.
+  Convert existing `Taskfile.yml` files to `mise.toml` when touching them.
+- Iterate on the `AGENTS.md` file to add new rules and instructions, and update the snippets library accordingly based on the instructions you are given during regular prompting.
+- Only add a customization to `~/.config/shell/setup/setup` (high-level steps only, the logic in shared `~/.config/shell/functions`) if it cannot be committed as a text file or symlink in the home dir, or if it lives outside the home dir.
+- Never run `brew install`.
+  Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install them with `mise bootstrap packages apply`.
+  `~/bin/brew` shims Homebrew so a `brew install` (from a script or a habit) goes through mise too; the `mb*` aliases (`mbu`, `mbo`, `mbm`, `mbc`, `mbd`) manage the packages.
 - When refactoring or renaming code, always use `home grep` to check for previous usages.
-- Always run `mise run lint` (and fix) and `mise run fmt` after you are done. Never `mise fmt`: it is a mise built-in
-  that only formats `mise.toml` and shadows the `fmt` task.
-- If I ask you to add something, first check whether something like it already exists. Ask me if it does.
+- Always run `mise run lint` (and fix) and `mise run fmt` after you are done.
+  Never `mise fmt`: it is a mise built-in that only formats `mise.toml` and shadows the `fmt` task.
+- If I ask you to add something, first check whether something like it already exists.
+  Ask me if it does.
 
 # TODO/DONE Instructions
 
-`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on
-several machines never conflict. `hto` adds them (`htos` a synchronous one) without committing them: `git sync`
-(`hsync`) commits them, so a task file may be untracked.
+`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict.
+`hto` adds them (`htos` a synchronous one) without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
 
-- A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then the
-  task, sometimes with more notes. Older files have it as a `- [ ] <task>` item.
-- A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...):
-  only do it when I am around to answer, and skip it in unattended or background runs. Without it, the task is async: an
-  agent can do it alone, still asking when something is unclear.
+- A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then the task, sometimes with more notes.
+  Older files have it as a `- [ ] <task>` item.
+- A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
+  Without it, the task is async: an agent can do it alone, still asking when something is unclear.
 - Done tasks live in `~/.config/todo/done/`.
 - If I say `todo`, run `git pull` before.
 - Go through all of them.
 - If there is a question, answer it, give options, and ask to continue.
 - If something is unclear, or you have suggestions, ask me your questions.
-  - Do not just plow through tasks. Ask clarifying questions as needed.
-- When a task is done, add a `## Done` section with a summary of what was done at the end of its file (an older `- [ ]`
-  task: check it, `- [x]`, with an indented summary), and move the file to `~/.config/todo/done/` (`git mv`, or `mv`
-  then `add --force` when it is not committed yet).
+  - Do not just plow through tasks.
+    Ask clarifying questions as needed.
+- When a task is done, add a `## Done` section with a summary of what was done at the end of its file (an older `- [ ]` task: check it, `- [x]`, with an indented summary), and move the file to `~/.config/todo/done/` (`git mv`, or `mv` then `add --force` when it is not committed yet).
   - `~/.gitignore` ignores everything, so add new files with `add --force`.
   - I may give you feedback on a completed task by adding a `- [ ]` item in its file in `done/`.
     - Do those first (before the open tasks), checking them with a summary like the task itself.
@@ -53,52 +47,42 @@ several machines never conflict. `hto` adds them (`htos` a synchronous one) with
 - Spell and grammar check this file.
 - Use sub-agents when it makes sense.
 - After completing a task, commit, pull, and read for more todos to complete.
-- Keep `~/.config/todo/QUESTIONS.md` as the list of what I still need to answer or do for the tasks you completed: per
-  task, a heading with the task and a link to its file (in `done/` once done), then its open questions and actions (e.g.
-  a decision, a test by hand on the machine), each a `- [ ]` item. When I answer one, or it no longer applies, remove
-  it; remove a task's heading once it has none left, and never add a task without any. Unlike `CONCLUSIONS.md`, it is
-  committed (`add --force`), so it follows the tasks across machines.
-- Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per
-  task, a heading with the timestamp and the task's file, then what was done (with its commits), what I need to test by
-  hand, and what was not done or is left open. Never rewrite earlier entries. It is the short log of the todo runs; the
-  detailed conclusions still go where `~/AGENTS.md` says.
+- Keep `~/.config/todo/QUESTIONS.md` as the list of what I still need to answer or do for the tasks you completed: per task, a heading with the task and a link to its file (in `done/` once done), then its open questions and actions (e.g. a decision, a test by hand on the machine), each a `- [ ]` item.
+  When I answer one, or it no longer applies, remove it; remove a task's heading once it has none left, and never add a task without any.
+  Unlike `CONCLUSIONS.md`, it is committed (`add --force`), so it follows the tasks across machines.
+- Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per task, a heading with the timestamp and the task's file, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.
+  Never rewrite earlier entries.
+  It is the short log of the todo runs; the detailed conclusions still go where `~/AGENTS.md` says.
 
 # Git
 
-- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo. They live in the
-  bare repo `~/.files.git` with `~` as the work tree. `~/.config/shell/setup/bootstrap` creates a `~/.git` gitfile
-  pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with
-  `fatal: not a git repository`.
-  - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`,
-    `diff`, `add`, `commit`, `log`).
-  - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent
-    shells, so do not rely on it.
-  - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`). When
-    unsure, check with `git rev-parse --is-inside-work-tree` first.
+- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo.
+  They live in the bare repo `~/.files.git` with `~` as the work tree.
+  `~/.config/shell/setup/bootstrap` creates a `~/.git` gitfile pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with `fatal: not a git repository`.
+  - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
+  - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
+  - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`).
+    When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
-- When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole
-  directory if there is no private data in that directory.
+- When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.
 - Always check for secrets, private or machine-specific content before adding or committing a file change.
 
 # Never
 
-Read `~/.private`: if you need information from it or to write to it, tell me to do it. The exception is
-`~/.private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
+Read `~/.private`: if you need information from it or to write to it, tell me to do it.
+The exception is `~/.private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
 
 # Platform (OS)
 
 - Assume all machines are running macOS.
-- Except a Linux box running `minigun` (see Nailgun): the shell functions it uses (`functions/spaces`, `git`, `herdr`,
-  `agents`) must also work on Linux, guarded with `uname` where they differ.
+- Except a Linux box running `minigun` (see Nailgun): the shell functions it uses (`functions/spaces`, `git`, `herdr`, `agents`) must also work on Linux, guarded with `uname` where they differ.
 
 # Shell
 
-- Starts in `~/.zshrc`, then `~/.config/shell/base` which is the entry point into my own custom config, which loads all
-  the functions in `~/.config/shell/functions/` and then the aliases in `~/.config/shell/aliases/` (one file per
-  tool/theme, e.g. `git`, `mise`).
-- Never add functions in `~/.config/shell/aliases/` unless they are very simple, non-cryptic one-liners. Otherwise put
-  them in `~/.config/shell/functions/`.
+- Starts in `~/.zshrc`, then `~/.config/shell/base` which is the entry point into my own custom config, which loads all the functions in `~/.config/shell/functions/` and then the aliases in `~/.config/shell/aliases/` (one file per tool/theme, e.g. `git`, `mise`).
+- Never add functions in `~/.config/shell/aliases/` unless they are very simple, non-cryptic one-liners.
+  Otherwise put them in `~/.config/shell/functions/`.
 - I do not want my custom config in `~/.zshrc`.
 - There is `~/.private/profile` for config I do not want to be public.
 - Before implementing a new function, check whether matching ones exist, e.g. `_fzf_`.
@@ -108,80 +92,58 @@ Read `~/.private`: if you need information from it or to write to it, tell me to
 - If I ask for an alias and it is not a simple one-liner, then it should be a function.
 - Avoid `.sh`.
 - Always use `#!/usr/bin/env bash`.
-- Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be run and `mise run lint`
-  (`shellcheck`) must pass. Vendor code as git submodules: they are excluded from `fmt` and `lint`.
-- Avoid inlining data in shell scripts unless it needs to be compact (a single file) or having other files would be
-  impractical.
+- Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be run and `mise run lint` (`shellcheck`) must pass.
+  Vendor code as git submodules: they are excluded from `fmt` and `lint`.
+- Avoid inlining data in shell scripts unless it needs to be compact (a single file) or having other files would be impractical.
 - When making a change that may affect the startup, benchmark it before and after the change.
 
 # Nailgun
 
 - `ng` -> `nailgun`
-- `nailgun` (`~/.nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode,
-  window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi),
-  schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history. Never reintroduce
-  Hammerspoon or Lua automation.
-- It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent
-  (`nailgun quit` unloads it until `nailgun start` or the next login), and signed with the self-signed `nailgun`
-  identity so its permissions survive rebuilds. `~/bin/nailgun` links to its binary for the CLI subcommands. Never use
-  the Xcode UI.
-- In `~/.nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`,
-  `mise run fmt`, `mise run lint`. On a new machine: `mise run nailgun:install` from `~` (asks the login password to
-  trust the signing identity), then grant the permissions it opens.
-- Everything runs on the daemon's main thread: never block it. Subprocesses, HTTP, Apple Events and Accessibility tree
-  walks go on background queues with results dispatched back to main. Prefer native APIs (EventKit, CoreAudio, IOKit,
-  Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
-- A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure
-  logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests. Reuse the shared pieces: `Automation`, `Alert`,
-  `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`,
-  `AppleScript`.
-- Project/task spaces (`~/src/spaces`) live in `Sources/MinigunCore/` (Foundation and Yams only, no macOS frameworks),
-  so `minigun` builds on Linux: `nailgun space …` and `minigun space …` run the same `SpaceCLI` command table.
-  `mise run minigun:linux` builds and tests it in the `swift` Docker image; `mise run minigun:install` links it in
-  `~/bin`. Code both binaries need (`Shell`, `Paths`, `YAMLSettings`, `GitRepository`) goes there too.
-- Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket
-  (`HcSocket` and `HcRpc` in `MinigunCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's
-  `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`). One `terminal.list` gives every terminal with what `hc get` shows.
-  Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`,
-  `layout()`) and call its `hc()` only for what the kit lacks. Shell functions and agents (e.g. `hc run` sub-agents)
-  keep using the `hc` CLI.
-- A command's prompts go through `Prompter`: nailgun's picker when triggered from the UI, the terminal picker when run
-  in a terminal. Never `fzf` or a terminal prompt from the UI.
-- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space transition` or the
-  logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm
-  with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to
-  filter while keeping a picker's own order. Never `contains`, `hasPrefix` or `lowercased()` comparisons of a query;
-  improve the matcher instead.
-- A picker searching much data (e.g. the clipboard history) searches with `PickerRequest.search`, its matching and the
-  checks of each item (e.g. a clip's kind) on a background queue, so typing never waits; only what touches main-thread
-  state (e.g. the icon cache) goes in its `finish`.
-- A picker's key actions (e.g. the clipboard picker's ⌘S) always show their hint in the picker, and an action with
-  several choices opens a follow-up picker rather than taking more keys.
-- The key actions on clips come from one table, `ClipKeyAction` (`NailgunCore/Clipboard`), used by every picker and tab
-  listing clips with its hints: a key does the same thing on the same kind of clip wherever it is listed. Add a clip
-  action there, never to one view.
-- Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes,
-  actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard
-  history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`). Private settings go in
-  `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`. Update the private file when adding a private
-  setting to the public code.
-- Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON;
-  `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
-  `logs.jsonl.migrated` is the JSON Lines log from before. Drive the daemon from scripts with `nailgun send <command>`
-  and `nailgun action <name> [args...]`.
+- `nailgun` (`~/.nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history.
+  Never reintroduce Hammerspoon or Lua automation.
+- It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent (`nailgun quit` unloads it until `nailgun start` or the next login), and signed with the self-signed `nailgun` identity so its permissions survive rebuilds.
+  `~/bin/nailgun` links to its binary for the CLI subcommands.
+  Never use the Xcode UI.
+- In `~/.nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
+  On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
+- Everything runs on the daemon's main thread: never block it.
+  Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main.
+  Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
+- A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests.
+  Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
+- Project/task spaces (`~/src/spaces`) live in `Sources/MinigunCore/` (Foundation and Yams only, no macOS frameworks), so `minigun` builds on Linux: `nailgun space …` and `minigun space …` run the same `SpaceCLI` command table.
+  `mise run minigun:linux` builds and tests it in the `swift` Docker image; `mise run minigun:install` links it in `~/bin`.
+  Code both binaries need (`Shell`, `Paths`, `YAMLSettings`, `GitRepository`) goes there too.
+- Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket (`HcSocket` and `HcRpc` in `MinigunCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`).
+  One `terminal.list` gives every terminal with what `hc get` shows.
+  Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
+  Shell functions and agents (e.g. `hc run` sub-agents) keep using the `hc` CLI.
+- A command's prompts go through `Prompter`: nailgun's picker when triggered from the UI, the terminal picker when run in a terminal.
+  Never `fzf` or a terminal prompt from the UI.
+- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
+  Never `contains`, `hasPrefix` or `lowercased()` comparisons of a query; improve the matcher instead.
+- A picker searching much data (e.g. the clipboard history) searches with `PickerRequest.search`, its matching and the checks of each item (e.g. a clip's kind) on a background queue, so typing never waits; only what touches main-thread state (e.g. the icon cache) goes in its `finish`.
+- A picker's key actions (e.g. the clipboard picker's ⌘S) always show their hint in the picker, and an action with several choices opens a follow-up picker rather than taking more keys.
+- The key actions on clips come from one table, `ClipKeyAction` (`NailgunCore/Clipboard`), used by every picker and tab listing clips with its hints: a key does the same thing on the same kind of clip wherever it is listed.
+  Add a clip action there, never to one view.
+- Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`).
+  Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`.
+  Update the private file when adding a private setting to the public code.
+- Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
+  `logs.jsonl.migrated` is the JSON Lines log from before.
+  Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
 - All command line commands should have their equivalent in the menu bar.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s a` => `nailgun space arrange`.
 
 # Meetings
 
-- `meetings` (`~/.config/meetings`, Go) syncs the Granola meeting notes into the Obsidian `Work` vault and redacts their
-  personal disclosures with the local Ollama model of the `meetings-redact` task (`~/.config/ollama/models.yaml`).
-- `meetings sync` runs the Granola Sync plugin through the Obsidian CLI (`obsidian eval`), waiting for it, then
-  `meetings redact`. The plugin keeps the Granola API key and only shows its errors as Obsidian notices.
-- The shell wrappers `_meetings_sync` (`meetings-sync`) and `_meetings_redact` (`meetings-redact`) rebuild
-  `~/bin/meetings` when its sources changed. In `~/.config/meetings`: `mise run build`, `mise run test`, `mise run fmt`,
-  `mise run lint`; on a new machine, `mise run meetings:install` from `~`.
+- `meetings` (`~/.config/meetings`, Go) syncs the Granola meeting notes into the Obsidian `Work` vault and redacts their personal disclosures with the local Ollama model of the `meetings-redact` task (`~/.config/ollama/models.yaml`).
+- `meetings sync` runs the Granola Sync plugin through the Obsidian CLI (`obsidian eval`), waiting for it, then `meetings redact`.
+  The plugin keeps the Granola API key and only shows its errors as Obsidian notices.
+- The shell wrappers `_meetings_sync` (`meetings-sync`) and `_meetings_redact` (`meetings-redact`) rebuild `~/bin/meetings` when its sources changed.
+  In `~/.config/meetings`: `mise run build`, `mise run test`, `mise run fmt`, `mise run lint`; on a new machine, `mise run meetings:install` from `~`.
 
 # Emacs Config
 
