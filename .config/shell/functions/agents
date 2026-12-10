@@ -410,6 +410,12 @@ __agent_scratch_throwaway() {
   title="$(__agent_scratch_title "${1:-}")"
   dir="$(_space create "scratch ${title}" --no-repos --no-show --no-agent < /dev/null)" || return 1
   _info "Scratch space: ${dir}, archived once the agent exits"
+  if [[ -n "${HC_TERMINAL_ID:-}" ]]; then
+    # Its own Herdr space: the agent's tab archives the space, closing that Herdr space, once the agent exits.
+    (cd "${dir}" && __agent_herdr_new_tab env __HOME_SYNC_QUIET=1 zsh -i -c \
+      '__space_agent_start "$1" here "${@:2}"; _space rm "${PWD}" --force > /dev/null' zsh "${tool}" "$@")
+    return
+  fi
   (cd "${dir}" && __space_agent_start "${tool}" 'default' "$@")
   _space rm "${dir}" --force > /dev/null
 }

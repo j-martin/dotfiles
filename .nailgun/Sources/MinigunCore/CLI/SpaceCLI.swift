@@ -146,8 +146,9 @@ public enum SpaceCLI {
                                                  keeping their name (their space.yaml name and Herdr space following);
                                                  --folder renames their folders too
         rm [space] [--space <space>] [--done] [--pick] [--force] [--keep-tickets]
-                                                 With PRs still open, first asks to merge them (space merge),
-                                                 remove it anyway or abort. End the space's terminals (not the one
+                                                 Syncs it first (not with --force); with PRs still open, asks to
+                                                 merge them (space merge), remove it anyway or abort. End the
+                                                 space's terminals (not the one
                                                  running it), remove its
                                                  worktrees (branches kept), offer Done for its tickets (or leave
                                                  every remaining one; --keep-tickets never asks; --pick asks once
@@ -523,7 +524,7 @@ public enum SpaceCLI {
     typed = SpaceName.typed(typed)
     let actions = trackedActions(settings: settings, prompter: prompter)
     if let checkout {
-      let agent = try agentToStart(arguments, name: typed, prompter: prompter)
+      let agent = agentToStart(arguments)
       let space = try actions.create(typed: typed, from: checkout, type: arguments.value("type"))
       return try created(space, arguments, actions: actions, agent: agent)
     }
@@ -534,22 +535,20 @@ public enum SpaceCLI {
       typed = try actions.pickEpicOrChild(typed)
     }
     let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
-    let agent = try agentToStart(arguments, name: typed, prompter: prompter)
+    let agent = agentToStart(arguments)
     let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
     try actions.record(groups: selection.groups, in: space)
     return try created(space, arguments, actions: actions, agent: agent)
   }
 
-  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), asked before the space
-  /// is made, so the question shows in the terminal that ran `create` before Herdr switches to the new space; nil when
-  /// declined, with `--no-agent` or `--no-show`, or outside Herdr.
-  private static func agentToStart(_ arguments: Arguments, name: String, prompter: Prompter) throws -> String? {
+  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), without asking; nil
+  /// with `--no-agent` or `--no-show`, or outside Herdr.
+  private static func agentToStart(_ arguments: Arguments) -> String? {
     let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
     guard inHerdr, !arguments.flag("no-show"), !arguments.flag("no-agent") else {
       return nil
     }
-    let tool = SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
-    return try prompter.confirm("Start \(tool) at the root of \(name) once it is made?", default: true) ? tool : nil
+    return SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
   }
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
@@ -636,7 +635,7 @@ public enum SpaceCLI {
       named
       ? try requestedRepos(arguments, settings: settings, prompter: prompter)
       : RepoPicker.Selection(requests: [], groups: [])
-    let agent = try agentToStart(arguments, name: url, prompter: prompter)
+    let agent = agentToStart(arguments)
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
       contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
@@ -953,7 +952,7 @@ public enum SpaceCLI {
     if arguments.flag("pick") {
       return try removePicked(arguments, settings: settings, prompter: prompter)
     }
-    let space: Space
+    var space: Space
     if arguments.flag("done") {
       let done = SpaceStatus.closable(SpaceStore(root: settings.root).list(), settings: settings)
       guard !done.isEmpty else {
@@ -967,6 +966,9 @@ public enum SpaceCLI {
             items: done.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) })]
     } else {
       space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
+    }
+    if !arguments.flag("force") {
+      space = syncedBeforeRemoval(space, settings: settings, prompter: prompter)
     }
     if !arguments.flag("force"), let question = SpaceMerge.openQuestion(space) {
       switch try prompter.pickOne(question, items: SpaceMerge.openChoices) {
@@ -986,6 +988,18 @@ public enum SpaceCLI {
     }
     print(archived)
     return 0
+  }
+
+  /// Returns `space` synced (its PRs and tickets as GitHub and the tracker have them now), so `rm` asks about the
+  /// open PRs and tickets as they are; `space` as it was when the sync fails, reported.
+  private static func syncedBeforeRemoval(_ space: Space, settings: SpacesSettings, prompter: Prompter) -> Space {
+    do {
+      return try networkSync(settings: settings, prompter: prompter, interactive: false).sync(
+        space, store: SpaceStore(root: settings.root))
+    } catch {
+      printError("Could not sync \(space.displayName), going on with its last sync: \(error)")
+      return space
+    }
   }
 
   /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed,
