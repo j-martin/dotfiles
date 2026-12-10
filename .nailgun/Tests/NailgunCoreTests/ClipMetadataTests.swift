@@ -372,4 +372,19 @@ import Yams
     local.repository = nil
     #expect(ClipOptions.options(for: ClipboardEntry(text: "0123456", date: date, commit: local), html: nil) == [])
   }
+
+  @Test func linksThePageOfATextThenQuotesIt() {
+    let page = ClipSource(title: "A page", url: "https://e.com/a")
+    let entries = [ClipboardEntry(text: "Some text\nto quote", date: Date(), source: page)]
+    #expect(
+      ClipMarkdown.linkOrQuote(forText: "Some text\nto quote\n", in: entries)
+        == "[A page](https://e.com/a)\n\n> Some text\n> to quote")
+    #expect(ClipMarkdown.linkOrQuote(forText: "other", in: entries) == nil)
+  }
+
+  @Test func linkOrQuoteOfAPageURLIsItsLink() {
+    let page = ClipSource(title: "A page", url: "https://e.com/a")
+    let entries = [ClipboardEntry(text: "https://e.com/a", date: Date(), source: page)]
+    #expect(ClipMarkdown.linkOrQuote(forText: "https://e.com/a", in: entries) == "[A page](https://e.com/a)")
+  }
 }

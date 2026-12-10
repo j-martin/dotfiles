@@ -311,6 +311,24 @@ public enum ClipMarkdown {
       .compactMap(link).first
   }
 
+  /// Returns what `{clipboard:link}` (`ml␣␣`) writes for `text`: its link (see `link(forText:in:)`), else, for text
+  /// copied from a page, a link to that page titled after it then the text quoted below it, nil when neither is known.
+  public static func linkOrQuote(forText text: String, in entries: [ClipboardEntry]) -> String? {
+    if let link = link(forText: text, in: entries) {
+      return link
+    }
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty,
+      let source = entries.first(where: {
+        !$0.redacted && $0.isText && !$0.isPageURL && $0.source != nil
+          && $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed
+      })?.source
+    else {
+      return nil
+    }
+    return quote(trimmed, source: source)
+  }
+
   /// Returns a link to a pull request titled after it and its reference: `[Title (owner/name#42)](url)`.
   public static func pullRequestLink(_ pullRequest: ClipPullRequest, url: String) -> String {
     return Markdown.link(

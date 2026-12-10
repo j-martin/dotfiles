@@ -300,12 +300,13 @@ final class Daemon {
   }
 
   /// Returns the placeholder values of a snippet rendered now, with the latest text clips of the clipboard history and
-  /// the Markdown link of the clipboard when a copy of it in the history knows what it is.
+  /// the Markdown link of the clipboard when a copy of it in the history knows what it is, else of the page it was copied
+  /// from, quoting it.
   private func snippetValues() -> SnippetValues {
     let text = Pasteboard.text()
     return .current(
       clipboard: text, clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders),
-      clipboardLink: ClipMarkdown.link(forText: text, in: clipboard.history.entries))
+      clipboardLink: ClipMarkdown.linkOrQuote(forText: text, in: clipboard.history.entries))
   }
 
   /// Highest `N` of the `{clipboard:N}` placeholders.

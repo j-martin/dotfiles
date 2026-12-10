@@ -13,7 +13,8 @@ public struct SnippetValues: Sendable {
   /// The text clips of the clipboard history, the latest first: `{clipboard:1}` is the first, `{clipboard:2}` the next.
   public var clips: [String]
   /// Replaces `{clipboard:link}`: the Markdown link of the clipboard from its metadata, as ⌘M pastes it in the
-  /// clipboard picker, nil when unknown, then `[{cursor}](clipboard)`.
+  /// clipboard picker, or for text copied from a page, the page's link then the text quoted
+  /// (`ClipMarkdown.linkOrQuote`); nil when unknown, then `[{cursor}](clipboard)`.
   public var clipboardLink: String?
 
   public init(date: String, time: String, clipboard: String, clips: [String] = [], clipboardLink: String? = nil) {
