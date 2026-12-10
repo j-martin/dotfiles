@@ -60,3 +60,13 @@ import Testing
     #expect(SpaceCLI.commandHelp.expand(["st"]) == ["status"])
   }
 }
+
+@Suite struct StatusLineTests {
+  @Test func keepsTheFirstLineThatFits() {
+    #expect(StatusLine.fitted("\nSyncing x\nmore", width: 80) == "Syncing x")
+  }
+
+  @Test func cutsALongLineToTheWidth() {
+    #expect(StatusLine.fitted("abcdefghij", width: 6) == "abcd…")
+  }
+}

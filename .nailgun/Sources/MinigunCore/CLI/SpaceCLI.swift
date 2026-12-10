@@ -1045,20 +1045,27 @@ public enum SpaceCLI {
   /// not stop the others.
   private static func syncAll(settings: SpacesSettings, prompter: Prompter) -> Int32 {
     let store = SpaceStore(root: settings.root)
-    let failed = syncEverySpace(store: store, settings: settings, prompter: prompter)
+    let failures = syncEverySpace(store: store, settings: settings, prompter: prompter)
     for space in SpaceStatus.closable(store.list(), settings: settings) {
       print(space.path)
     }
-    return failed == 0 ? 0 : 1
+    return failures.isEmpty ? 0 : 1
   }
 
   /// Runs `space status [--no-sync] [--json] [--remove]`, see the usage.
   private static func status(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
-    var failed = 0
+    var failures: [String] = []
     if !arguments.flag("no-sync") {
+      let line = StatusLine.ofStandardError()
+      statusLine.withLock { $0 = line }
       printError("Syncing every space…")
-      failed = syncEverySpace(store: store, settings: settings, prompter: prompter)
+      failures = syncEverySpace(store: store, settings: settings, prompter: prompter)
+      statusLine.withLock { $0 = nil }
+      line?.finish()
+      if line != nil {
+        failures.forEach(printError)
+      }
     }
     let rows = store.list().map { space in
       let status = SpaceStatus.of(space, settings: settings)
@@ -1075,26 +1082,31 @@ public enum SpaceCLI {
       let labels = Dictionary(rows.map { ($0.path, SpaceStatusReport.label($0)) }) { first, _ in first }
       return try removePicked(arguments, settings: settings, prompter: prompter) { labels[$0.path] ?? $0.folder }
     }
-    return failed == 0 ? 0 : 1
+    return failures.isEmpty ? 0 : 1
   }
 
   /// Syncs every space of `store` unattended, records their agent sessions and renames their Herdr spaces; returns
-  /// how many failed, each reported.
-  private static func syncEverySpace(store: SpaceStore, settings: SpacesSettings, prompter: Prompter) -> Int {
+  /// why each that failed did, each reported.
+  private static func syncEverySpace(store: SpaceStore, settings: SpacesSettings, prompter: Prompter) -> [String] {
     let sync = Concurrent.Shared(networkSync(settings: settings, prompter: prompter, interactive: false))
-    let failed = Concurrent.Locked(0)
+    let failed = Concurrent.Locked<[String]>([])
     _ = try? Concurrent.map(store.list(), workers: syncWorkers) { space in
       do {
         try sync.value.sync(space, store: store)
       } catch {
-        failed.withLock { $0 += 1 }
-        printError("Could not sync \(space.folder): \(error)")
+        let message = "Could not sync \(space.folder): \(error)"
+        failed.withLock { $0.append(message) }
+        printError(message)
       }
     }
     recordSessions(store.list(), store: store)
     followHerdrNames(of: store.list())
     return failed.withLock { $0 }
   }
+
+  /// The status line the reports of a long run go to, one replacing the other, when set (`space status` syncing at a
+  /// terminal); nil writes them as lines.
+  static let statusLine = Concurrent.Locked<StatusLine?>(nil)
 
   /// Records the agent sessions of `spaces`, see `SpaceSessions.record`, a failure only reported; returns the spaces as
   /// written, as given on a failure.
@@ -1410,6 +1422,10 @@ public enum SpaceCLI {
 
   /// Prints `message` to stderr.
   static func printError(_ message: String) {
+    if let line = statusLine.withLock({ $0 }) {
+      line.show(message)
+      return
+    }
     FileHandle.standardError.write(Data((message + "\n").utf8))
   }
 }
