@@ -36,6 +36,7 @@
   dc = -c diff.external=difft diff --cached
   df = difftool
   dfnt = difftool ':(exclude)*test*'
+  da = diffall
   dl = -c diff.external=difft log --ext-diff --patch --pretty=fuller --date local
   dlnt = -c diff.external=difft log --ext-diff --patch --pretty=fuller --date local ':(exclude)*test*'
   ds = -c diff.external=difft show --ext-diff

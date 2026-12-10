@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# `git diffall` (`git da`): the changes of the tracked files against `origin/HEAD` with difftastic, the arguments
+# passed to that diff, then under an `Untracked files` header the untracked files as new ones, all in one pager. The
+# untracked files are added as intent-to-add to a copy of the index, so the real one is left alone.
+
+set -o errexit
+set -o pipefail
+
+_BASE='origin/HEAD'
+_HEADER=$'\n\033[1;33m━━━ Untracked files ━━━\033[0m\n'
+
+# Prints the diff of the untracked files, after the header, nothing when there are none.
+__diff_untracked() {
+  local file index
+  local -a files=()
+  while IFS= read -r -d '' file; do
+    files+=("${file}")
+  done < <(git ls-files -z --others --exclude-standard)
+  if [[ "${#files[@]}" -eq 0 ]]; then
+    return
+  fi
+  index="$(mktemp)"
+  # shellcheck disable=SC2064
+  trap "rm -f '${index}'" RETURN
+  cp "$(git rev-parse --git-path index)" "${index}"
+  GIT_INDEX_FILE="${index}" git add --intent-to-add -- "${files[@]}"
+  printf '%s\n' "${_HEADER}"
+  GIT_INDEX_FILE="${index}" git --no-pager dd -- "${files[@]}"
+}
+
+_main() {
+  export DFT_COLOR='always'
+  {
+    git --no-pager dd "${_BASE}" "$@"
+    __diff_untracked
+  } | less --RAW-CONTROL-CHARS --quit-if-one-screen
+}
+
+_main "$@"
