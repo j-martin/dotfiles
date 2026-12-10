@@ -90,6 +90,9 @@ final class HerdrModule: Module {
     context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
     context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
     context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
+    context.automation.register("herdr.sendToLastAgent") { [weak self] _ in
+      self?.sendFileReference(toLastAgent: true)
+    }
     context.automation.register("herdr.promptWith") { [weak self] arguments in
       let text = arguments.compactMap { argument -> String? in
         if case .string(let text) = argument {
@@ -442,8 +445,10 @@ final class HerdrModule: Module {
   /// other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
   /// comes first and the new one goes in the shown space. Picking an agent pastes the prompt into it without Enter,
   /// to finish it in Herdr; picking the new one starts it with the prompt. Escape goes back to the app focused before.
-  /// With text selected in Herdr, it first asks what to do with it, see `askAboutSelection`.
-  private func sendFileReference() {
+  /// With text selected in Herdr, it first asks what to do with it, see `askAboutSelection`. With `toLastAgent`
+  /// (hyper+shift+s), it skips both: the selection, quoted, goes to the agent listed first, the one prompted last while
+  /// it runs, asking only how it gets it.
+  private func sendFileReference(toLastAgent: Bool = false) {
     let previousApp = NSWorkspace.shared.frontmostApplication
     let window = Window.focused()
     if previousApp?.localizedName == Self.appName {
@@ -455,12 +460,21 @@ final class HerdrModule: Module {
     source(of: window) { [self] file, _ in
       if let file, file.path.hasPrefix("/") {
         guard previousApp?.localizedName == Self.appName else {
-          prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+          prepare(
+            file: file, context: nil, selected: nil, previousApp: previousApp, window: window,
+            toLastAgent: toLastAgent)
           return
         }
         Selection.text { [self] selected in
           guard selected.contains(where: { !$0.isWhitespace }) else {
-            prepare(file: file, context: nil, selected: nil, previousApp: previousApp, window: window)
+            prepare(
+              file: file, context: nil, selected: nil, previousApp: previousApp, window: window,
+              toLastAgent: toLastAgent)
+            return
+          }
+          guard !toLastAgent else {
+            prepare(
+              file: nil, context: nil, selected: selected, previousApp: previousApp, window: window, toLastAgent: true)
             return
           }
           askAboutSelection(selected, folder: file, previousApp: previousApp, window: window)
@@ -474,7 +488,9 @@ final class HerdrModule: Module {
           Alert.show("Herdr: nothing to prompt about in the focused window")
           return
         }
-        self.prepare(file: nil, context: shown, selected: selected, previousApp: previousApp, window: window)
+        self.prepare(
+          file: nil, context: shown, selected: selected, previousApp: previousApp, window: window,
+          toLastAgent: toLastAgent)
       }
       if let selection = shown?.selection {
         proceed(selection)
@@ -560,7 +576,7 @@ final class HerdrModule: Module {
 
   private func prepare(
     file: HerdrSource?, context shown: AppContext?, selected: String?, quoted: Bool = true,
-    previousApp: NSRunningApplication?, window: Window?
+    previousApp: NSRunningApplication?, window: Window?, toLastAgent: Bool = false
   ) {
     let patterns = settings.agentPatterns
     let newAgent = settings.newAgent
@@ -761,6 +777,11 @@ final class HerdrModule: Module {
         log("Loaded the agents in \(Int(Date().timeIntervalSince(loadingSince) * 1000)) ms", level: "info")
         if choices.count == 1, choices[0].isNew {
           choose(rows[0])
+          return
+        }
+        if toLastAgent, let first = choices.firstIndex(where: { !$0.isNew && $0.orphaned == nil && $0.address != nil })
+        {
+          choose(rows[first])
           return
         }
         Picker.shared.show(
