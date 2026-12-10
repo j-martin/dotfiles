@@ -59,9 +59,11 @@ _clear() {
 
 # Commits the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, one per line, blank
 # lines and `#` comments ignored. They are pathspecs, e.g. `dir/*.md`, and their new files are added even when
-# ignored.
+# ignored. A line starting with `!` excludes a path from the others, e.g. `!dir/notes.md`.
 _autocommit() {
   local list path
+  local paths=()
+  local excluded=()
   local changed=()
   list="$(git rev-parse --show-toplevel)/.git-sync-autocommit"
   if [[ ! -f "$list" ]]; then
@@ -71,16 +73,23 @@ _autocommit() {
     if [[ -z "$path" ]] || [[ "$path" == '#'* ]]; then
       continue
     fi
-    if [[ -n "$(git status --short -- ":(top)${path}")" ]] \
-      || [[ -n "$(git ls-files --others -- ":(top)${path}")" ]]; then
-      changed+=(":(top)${path}")
+    if [[ "$path" == '!'* ]]; then
+      excluded+=(":(top,exclude)${path#!}")
+    else
+      paths+=(":(top)${path}")
     fi
   done < "$list"
+  for path in "${paths[@]}"; do
+    if [[ -n "$(git status --short -- "${path}" "${excluded[@]}")" ]] \
+      || [[ -n "$(git ls-files --others -- "${path}" "${excluded[@]}")" ]]; then
+      changed+=("${path}")
+    fi
+  done
   if [[ ${#changed[@]} -eq 0 ]]; then
     return 0
   fi
-  git add --force -- "${changed[@]}"
-  git commit --quiet --message "sync, auto-commit ${changed[*]//:(top)/}" -- "${changed[@]}"
+  git add --force -- "${changed[@]}" "${excluded[@]}"
+  git commit --quiet --message "sync, auto-commit ${changed[*]//:(top)/}" -- "${changed[@]}" "${excluded[@]}"
   echo "Auto-committed: ${changed[*]//:(top)/}"
 }
 

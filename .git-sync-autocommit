@@ -2,4 +2,6 @@
 # adds without committing them.
 .config/herdr-app/layouts/jm-main.json
 .config/todo/*.md
+# The todo runs' log, kept on each machine.
+!.config/todo/CONCLUSIONS.md
 .config/todo/types.yaml
