@@ -5,7 +5,7 @@ alias sp='source $HOME/.config/shell/base'
 alias fza=_fzf_absolute_path
 alias sshr=_ssh_reverse
 alias ho=hostname
-alias alia='nailgun open "$HOME/.config/shell/aliases/$(ls "$HOME/.config/shell/aliases" | fzf)" && sp'
+alias alia=_shell_alias_edit
 alias aliap='nailgun open $HOME/.private/profile && sp'
 ali() {
   sp
