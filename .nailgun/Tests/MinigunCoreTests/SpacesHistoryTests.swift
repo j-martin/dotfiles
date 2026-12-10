@@ -36,7 +36,7 @@ import Testing
       try tracked(history) == [
         "20261201-a/NOTES.md", "20261201-a/notes/k.txt", "20261201-a/space.yaml", "intake/20261201-x/notes.md",
       ])
-    #expect(!FileManager.default.fileExists(atPath: temp.path + "/spaces/.git"))
+    #expect(FileManager.default.fileExists(atPath: temp.path + "/spaces/.git/HEAD"))
     #expect(!history.commit("sync --all"))
   }
 
@@ -51,5 +51,21 @@ import Testing
     try write("2026-12-01T00:00:00Z", temp.path + "/spaces/.archive/20261201-a/.archived-at")
     #expect(history.commit("rm 20261201-a"))
     #expect(try tracked(history) == [".archive/20261201-a/space.yaml"])
+  }
+
+  @Test func movesTheFormerHistoryInPlace() throws {
+    let temp = try TemporaryFolder()
+    let space = try temp.folder("spaces/20261201-a")
+    try write("name: a\n", space + "/space.yaml")
+    let root = temp.path + "/spaces"
+    let former = root + "/.history.git"
+    try Shell.run("git", ["init", "--quiet", "--bare", former])
+    try Shell.run("git", ["--git-dir", former, "config", "core.bare", "false"])
+    try Shell.run("git", ["--git-dir", former, "config", "core.worktree", root])
+    let history = SpacesHistory(root: root)
+    #expect(history.commit("sync a"))
+    #expect(!FileManager.default.fileExists(atPath: former))
+    let log = String(decoding: try Shell.run("git", ["-C", space, "log", "--format=%s"]), as: UTF8.self)
+    #expect(log == "sync a\n")
   }
 }

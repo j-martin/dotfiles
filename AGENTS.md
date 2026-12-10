@@ -121,7 +121,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   `space resume [space]` (`msu`, `n s ru`, Spaces menu Resume a Session…) picks one, latest first, and reopens it (`claude --resume=<id>`, `copilot --resume=<id>`, `opencode --session <id>`, then zsh) in its folder, else the space root, in a new tab of the space's Herdr space, labeled and focused (one still running is focused instead); `--last` (Reopen Its Last Sessions) reopens the `open` ones without asking, on demand; `--all` (`msua`, Resume Any Session…) picks among every space's.
   `space sessions [--all] [--json]` (`n s se`) lists them.
 - History: one local git repo of every space's own files (`space.yaml`, its Markdown notes and `notes/` folders, archived spaces and intake notes too; never the repos' worktrees, `contexts/` or the generated `AGENTS.md`/`CLAUDE.md`), never pushed, committed by `space sync` (`--all` included) and `space rm`.
-  Its git folder is `~/src/spaces/.history.git` and its ignores are in its `info/exclude`: there is no `.git` in `~/src/spaces`, so git in a space root still runs in each of its repos.
+  It is a regular repo at `~/src/spaces` (`~/src/spaces/.git`), its ignores in its `info/exclude`, so git anywhere under `~/src/spaces` outside the worktrees sees it; the shell's `git` at a space root still runs in each of the space's repos.
   `space history [git args]` (`n s hi`, `log --stat` by default) reads it.
 - Contexts:
   - `contexts/` holds symlinks: search through them with `rg --follow`.

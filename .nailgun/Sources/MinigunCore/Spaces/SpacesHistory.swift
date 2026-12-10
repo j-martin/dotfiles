@@ -1,12 +1,13 @@
 import Foundation
 
 /// The local history of the spaces: one git repository for every space's own files (`space.yaml`, its notes), never
-/// pushed. Its git folder is `<root>/.history.git`, the spaces root its work tree, and its ignores live in the git
-/// folder's `info/exclude`: no `.git` nor `.gitignore` in the root, so tools looking for a repository (git itself in a
-/// space root, `rg`, editors) never take the spaces root for one. `space sync` and `space rm` commit it.
+/// pushed. It is a regular repository at the spaces root (`<root>/.git`), its ignores in the git folder's
+/// `info/exclude` rather than a `.gitignore`. `space sync` and `space rm` commit it.
 public struct SpacesHistory {
   /// The git folder in the spaces root.
-  public static let gitFolder = ".history.git"
+  public static let gitFolder = ".git"
+  /// Where the history lived before it became a regular repository, moved to `gitFolder` when found.
+  static let formerGitFolder = ".history.git"
   /// The author of its commits, not the user: they record the machine's upkeep.
   static let author = ["-c", "user.name=Spaces", "-c", "user.email=spaces@localhost", "-c", "commit.gpgsign=false"]
   /// What it tracks: each space's `space.yaml` and Markdown notes (its `notes/` folders too), the archived spaces'
@@ -33,7 +34,6 @@ public struct SpacesHistory {
     /intake/*/*
     !/intake/*/*.md
     !/intake/*/notes/
-    /\(gitFolder)/
 
     """
 
@@ -61,12 +61,16 @@ public struct SpacesHistory {
     return ["--git-dir", gitDirectory, "--work-tree", root] + Self.author + arguments
   }
 
-  /// Creates the repository when missing, and writes its ignores.
+  /// Creates the repository when missing (moving the former `.history.git` one in place), and writes its ignores.
   public func ensure() throws {
-    if !FileManager.default.fileExists(atPath: gitDirectory + "/HEAD") {
-      try Shell.run("git", ["init", "--quiet", "--bare", gitDirectory])
-      try git(["config", "core.bare", "false"])
-      try git(["config", "core.worktree", root])
+    let files = FileManager.default
+    let former = root + "/" + Self.formerGitFolder
+    if !files.fileExists(atPath: gitDirectory + "/HEAD") && files.fileExists(atPath: former + "/HEAD") {
+      try files.moveItem(atPath: former, toPath: gitDirectory)
+      try git(["config", "--unset", "core.worktree"])
+    }
+    if !files.fileExists(atPath: gitDirectory + "/HEAD") {
+      try Shell.run("git", ["init", "--quiet", root])
     }
     try FileManager.default.createDirectory(atPath: gitDirectory + "/info", withIntermediateDirectories: true)
     try Self.exclude.write(toFile: gitDirectory + "/info/exclude", atomically: true, encoding: .utf8)
