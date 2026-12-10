@@ -11,7 +11,7 @@ public enum SpaceCLI {
     aliases: [
       "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
-      "h": "holding", "ho": "handoff", "i": "intake", "l": "list",
+      "h": "holding", "hi": "history", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run",
       "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
@@ -20,7 +20,7 @@ public enum SpaceCLI {
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
-    passThrough: ["git", "run", "open"])
+    passThrough: ["git", "history", "run", "open"])
 
   public static func usage(program: String) -> String {
     return """
@@ -214,6 +214,10 @@ public enum SpaceCLI {
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)
+        history [git arguments...]               Run git (log --stat by default) on the spaces' history: a local
+                                                 repo of every space's space.yaml and notes, archived ones too,
+                                                 committed by sync and rm, its git folder <root>/.history.git
+                                                 (alias hi)
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
                                                  first words, and start an agent on the prompt in a tab of its Herdr
                                                  space with the shell's atmp (what the clipboard picker's ⌘S uses)
@@ -296,6 +300,9 @@ public enum SpaceCLI {
       if command == "git" {
         return try gitEach(Array(arguments.dropFirst()), settings: settings)
       }
+      if command == "history" {
+        return try history(Array(arguments.dropFirst()), settings: settings)
+      }
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
         valued: [
@@ -353,6 +360,7 @@ public enum SpaceCLI {
           synced = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(synced, to: name) ?? synced
         }
         followHerdrNames(of: [synced])
+        SpacesHistory(root: store.root, report: printError).commit("sync \(synced.displayName)")
         print(synced.path)
         return 0
       case "context":
@@ -990,6 +998,15 @@ public enum SpaceCLI {
     return 0
   }
 
+  /// Runs `space history [git arguments...]`: git on the spaces' history (`SpacesHistory`), `log --stat` without
+  /// arguments, attached to the terminal.
+  private static func history(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
+    let history = SpacesHistory(root: SpaceStore(root: settings.root).root, report: printError)
+    try history.ensure()
+    return try Shell.runAttached(
+      "git", history.arguments(arguments.isEmpty ? ["log", "--stat"] : arguments), in: history.root)
+  }
+
   /// Returns `space` synced (its PRs and tickets as GitHub and the tracker have them now), so `rm` asks about the
   /// open PRs and tickets as they are; `space` as it was when the sync fails, reported.
   private static func syncedBeforeRemoval(_ space: Space, settings: SpacesSettings, prompter: Prompter) -> Space {
@@ -1122,6 +1139,7 @@ public enum SpaceCLI {
     }
     recordSessions(store.list(), store: store)
     followHerdrNames(of: store.list())
+    SpacesHistory(root: store.root, report: printError).commit("sync --all")
     return failed.withLock { $0 }
   }
 

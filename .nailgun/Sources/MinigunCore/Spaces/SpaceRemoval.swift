@@ -277,6 +277,7 @@ public struct SpaceRemoval {
     try ISO8601DateFormatter().string(from: Date()).write(
       toFile: target + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
     actions.report("Archived \(space.folder) to \(Paths.abbreviate(target))")
+    SpacesHistory(root: actions.store.root, report: actions.report).commit("rm \(space.folder)")
     if let herdr {
       do {
         try terminals.closeHerdrSpace(herdr)
