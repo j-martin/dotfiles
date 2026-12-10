@@ -373,9 +373,8 @@ _agent_scratch() {
     dir="${PWD}"
     file="${dir}/NOTES.md"
   elif _space_available; then
-    __agent_scratch_title "${1:-}" || return 1
-    dir="$(_space create "scratch ${REPLY}" --no-repos)" || return 1
-    file="${dir}/NOTES.md"
+    __agent_scratch_throwaway "${tool}" "$@"
+    return
   else
     dir="${SCRATCHPAD_DIR:-${TMPDIR:-/tmp}/agent-scratch}/$(date '+%Y%m%d-%H%M%S')"
     mkdir -p "${dir}" || return 1
@@ -405,17 +404,22 @@ _agent_scratch() {
 
 # Asks the scratch space's title in `$REPLY`, prefilled with the first words of the prompt when it is one (not an
 # option), editable in zsh; empty, it is the time, e.g. `1432`.
+__agent_scratch_throwaway() {
+  local tool="$1" title dir
+  shift
+  title="$(__agent_scratch_title "${1:-}")"
+  dir="$(_space create "scratch ${title}" --no-repos --no-show --no-agent < /dev/null)" || return 1
+  _info "Scratch space: ${dir}, archived once the agent exits"
+  (cd "${dir}" && __space_agent_start "${tool}" 'default' "$@")
+  _space rm "${dir}" --force > /dev/null
+}
+
 __agent_scratch_title() {
-  REPLY=''
-  if [[ -n "$1" ]] && [[ "$1" != -* ]]; then
-    REPLY="$(awk '{ for (i = 1; i <= NF && i <= 6; i++) printf "%s%s", (i > 1 ? " " : ""), $i }' <<< "$1")"
+  if [[ -n "${1:-}" ]] && [[ "$1" != -* ]]; then
+    awk '{ for (i = 1; i <= NF && i <= 6; i++) printf "%s%s", (i > 1 ? " " : ""), $i }' <<< "$1"
+    return
   fi
-  if [[ -n "${ZSH_VERSION:-}" ]]; then
-    vared -p 'Scratch title> ' REPLY || return 1
-  fi
-  if [[ -z "${REPLY//[[:space:]]/}" ]]; then
-    REPLY="$(date '+%H%M')"
-  fi
+  date '+%H%M'
 }
 
 # Lets the prompt be edited with zsh's line editor, ⏎ accepting it, in `$REPLY`. Fails on an empty prompt. Outside zsh,
