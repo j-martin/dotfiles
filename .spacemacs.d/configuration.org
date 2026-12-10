@@ -284,6 +284,21 @@ Wrapping, skipping and every other ACTION go through ORIG unchanged."
      (with-eval-after-load 'indent-guide
        (add-to-list 'indent-guide-inhibit-modes 'markdown-mode))
 
+     (defun jm/markdown-jit-lock-whole-chunks (orig start)
+       "Fontify a whole chunk from START in markdown buffers that show their markup.
+     `jit-lock-function' (ORIG) ends a chunk at each change of the `invisible'
+     property, which markdown puts on every markup character even when it is shown,
+     so markup-heavy docs get fontified a few characters at a time."
+       (if (and (derived-mode-p 'markdown-mode)
+                (not markdown-hide-markup)
+                jit-lock-mode
+                (not jit-lock-defer-timer)
+                (not memory-full))
+           (jit-lock-fontify-now start (min (point-max) (+ start jit-lock-chunk-size)))
+         (funcall orig start)))
+
+     (advice-add 'jit-lock-function :around #'jm/markdown-jit-lock-whole-chunks)
+
      ;; Return at the end of a task, `- [ ] text`, starts a new unchecked task with the same indent and bullet; on an
      ;; empty task it removes the bullet, ending the list. Anywhere else it is markdown's usual return.
      (defun jm/markdown-task-return ()
