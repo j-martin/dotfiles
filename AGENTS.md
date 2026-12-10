@@ -1,181 +1,40 @@
 # Main Guidelines
 
-- Do not add comments except if the behavior of the code is unexpected.
-- When in doubt DO NOT add comments.
-- Always add a comment on a public method or function.
-- When refactoring do not add comment in the code to describe the previous behavior of the code. This is what commit
-  messages are there for.
-- Always read as much relevant text or code as possible before doing anything in order to avoid duplicate code. Always
-  try to use shared code when possible.
-- Use backticks (`` ` ``) any time referencing files, code, etc. Make sure to do that in commit messages.
-- Always prompt to confirm before posting a comment as me.
-- When posting a comment for me, the first line should state that you are a bot and who you are.
-- When referencing docs, URLs, etc., always link them.
-- Periodically rename your sessions with the following information:
-  - `$(basename $PWD)`
-  - Jira ticket when known
-  - Current task
-- Always look at the file structure of the project to understand where the new code should live.
-- As you work, store your conclusions in Markdown files in
-  `~/.local/share/claude/conclusions/<date-time>-<short-summary>`.
-  - Add the session's ID to the title.
-  - Add details to the frontmatter, like `PWD`, the branch, and the Jira ticket, as they become known.
-  - Add the timestamp when you append more conclusions.
-  - Link pages with Markdown links.
+- The more specific instructions win over these general ones: a space's `AGENTS.md` and `NOTES.md` over this file,
+  `~/.config/AGENTS.md` for the dotfiles, a repo's own `AGENTS.md`/`CLAUDE.md` for that repo.
+- Comments: only where the code's behavior is unexpected, and when in doubt, none. The exception is a doc comment on
+  each public method or function. When refactoring, never describe the previous behavior in a comment: commit messages
+  do.
+- Read as much relevant code and text as possible before changing anything, and verify with the existing code instead
+  of assuming. Look at the project's file structure to see where new code lives, find similar features first, and
+  reuse shared code, libraries, test helpers and patterns instead of duplicating them.
+- Any technical text (files, paths, code, commands, ...) goes in backticks (`` ` ``), everywhere: commit messages, PRs,
+  Jira, Markdown.
+- Link the docs, URLs, issues and PRs you reference: in GitHub and Jira, a proper link, not just the repo + PR number.
+- Always prompt to confirm before posting a comment as me. Its first line states that you are a bot and who you are.
+- Name your agent with `space title "<title>"` (`n s ti`; it names its Herdr tab) when you start and whenever the
+  task changes: `<space or $(basename $PWD)> - <Jira ticket when known> - <current task>`, and once a PR is open,
+  `<Jira ticket when known> - <repo>/<pr-number> - <short description>`.
+- Store your conclusions where the more specific instructions say (a space's `NOTES.md`, the todo runs'
+  `~/.config/todo/CONCLUSIONS.md`), else in `~/.local/share/claude/conclusions/<date-time>-<short-summary>.md`:
+  - the session's ID in the title;
+  - `PWD`, the branch and the Jira ticket in the frontmatter, as they become known;
+  - a timestamp for each addition, and Markdown links between pages.
 
 # Development Guidelines
 
-## Philosophy
-
-### Core Beliefs
-
-- **Incremental progress over big bangs** - Small changes that compile and pass tests
-- **Learning from existing code** - Study and plan before implementing
-- **Pragmatic over dogmatic** - Adapt to project reality
-- **Clear intent over clever code** - Be boring and obvious
-
-### Simplicity Means
-
-- Single responsibility per function/class
-- Avoid premature abstractions
-- No clever tricks - choose the boring solution
-- If you need to explain it, it's too complex
-
-## Process
-
-### 1. Planning & Staging
-
-Break complex work into 3-5 stages. Document in `IMPLEMENTATION_PLAN.md`:
-
-```markdown
-## Stage N: [Name]
-**Goal**: [Specific deliverable]
-**Success Criteria**: [Testable outcomes]
-**Tests**: [Specific test cases]
-**Status**: [Not Started|In Progress|Complete]
-```
-- Update status as you progress
-- Remove file when all stages are done
-
-### 2. Implementation Flow
-
-1. **Understand** - Study existing patterns in codebase
-2. **Test** - Write test first (red)
-3. **Implement** - Minimal code to pass (green)
-4. **Refactor** - Clean up with tests passing
-5. **Commit** - With clear message linking to plan
-
-### 3. When Stuck (After 3 Attempts)
-
-**CRITICAL**: Maximum 3 attempts per issue, then STOP.
-
-1. **Document what failed**:
-   - What you tried
-   - Specific error messages
-   - Why you think it failed
-
-2. **Research alternatives**:
-   - Find 2-3 similar implementations
-   - Note different approaches used
-
-3. **Question fundamentals**:
-   - Is this the right abstraction level?
-   - Can this be split into smaller problems?
-   - Is there a simpler approach entirely?
-
-4. **Try different angle**:
-   - Different library/framework feature?
-   - Different architectural pattern?
-   - Remove abstraction instead of adding?
-
-## Technical Standards
-
-### Architecture Principles
-
-- **Composition over inheritance** - Use dependency injection
-- **Interfaces over singletons** - Enable testing and flexibility
-- **Explicit over implicit** - Clear data flow and dependencies
-- **Test-driven when possible** - Never disable tests, fix them
-
-### Code Quality
-
-- **Every commit must**:
-  - Compile successfully
-  - Pass all existing tests
-  - Include tests for new functionality
-  - Follow project formatting/linting
-
-- **Before committing**:
-  - Run formatters/linters
-  - Self-review changes
-  - Ensure commit message explains "why"
-
-### Error Handling
-
-- Fail fast with descriptive messages
-- Include context for debugging
-- Handle errors at appropriate level
-- Never silently swallow exceptions
-
-## Decision Framework
-
-When multiple valid approaches exist, choose based on:
-
-1. **Testability** - Can I easily test this?
-2. **Readability** - Will someone understand this in 6 months?
-3. **Consistency** - Does this match project patterns?
-4. **Simplicity** - Is this the simplest solution that works?
-5. **Reversibility** - How hard to change later?
-
-## Project Integration
-
-### Learning the Codebase
-
-- Find 3 similar features/components
-- Identify common patterns and conventions
-- Use same libraries/utilities when possible
-- Follow existing test patterns
-
-### Tooling
-
-- Use project's existing build system
-- Use project's test framework
-- Use project's formatter/linter settings
-- Don't introduce new tools without strong justification
-
-## Quality Gates
-
-### Definition of Done
-
-- [ ] Tests written and passing
-- [ ] Code follows project conventions
-- [ ] No linter/formatter warnings
-- [ ] Commit messages are clear
-- [ ] Implementation matches plan
-- [ ] No TODOs without issue numbers
-
-### Test Guidelines
-
-- Test behavior, not implementation
-- One assertion per test when possible
-- Clear test names describing scenario
-- Use existing test utilities/helpers
-- Tests should be deterministic
-
-## Important Reminders
-
-**NEVER**:
-- Use `--no-verify` to bypass commit hooks
-- Disable tests instead of fixing them
-- Commit code that doesn't compile
-- Make assumptions - verify with existing code
-
-**ALWAYS**:
-- Commit working code incrementally
-- Update plan documentation as you go
-- Learn from existing implementations
-- Stop after 3 failed attempts and reassess
-
+- Small, incremental changes that compile and pass tests. Commit working code incrementally.
+- Boring, obvious code: one responsibility per function or class, no premature abstraction or clever trick,
+  composition and explicit dependencies over inheritance and singletons.
+- The project's own build system, test framework, formatter and linter: run the formatters and linters before
+  committing, and add no new tool without a strong reason.
+- Errors: fail fast with a descriptive message and its context, handle them at the right level, never swallow them.
+- Tests: include tests for new behavior; test behavior, not implementation; deterministic and clearly named. Never
+  disable a test to get it passing: fix it.
+- When stuck: at most 3 attempts at the same issue, then stop, write down what was tried and why it failed, and try a
+  different angle (another approach, a simpler one, less abstraction) or ask.
+- Never `--no-verify`, never commit code that does not compile or fails its tests, and no TODO without an issue
+  number. Commit messages explain why.
 
 ## TypeScript
 
@@ -198,8 +57,7 @@ When multiple valid approaches exist, choose based on:
 - When opening a PR that is entirely vibe-coded/slop, say so in a GitHub Markdown warning block at the top.
 - If I say "create stack PRs", or stack this PR on top of PR XYZ, that means link them with `gh stack add` in the
   appropriate order.
-- After opening the PR rename the agent or Claude session to
-  `<jira-ticket-if-known> - <repo>/<pr-number> - short description`
+- After opening the PR, name your agent after it with `space title` (see Main Guidelines).
 - When opening a PR, the description should always respect the GitHub template in `.github/pull_request_template.md`.
   Wrap all the non-human/non-template text you want to add in an HTML block as shown below:
   $SHORT_DESCRIPTION_WITH_ONLY_THE_RELEVANT_INFORMATION
@@ -359,7 +217,8 @@ below, `space` is either.
   marked ⚠️ or closed with `--close-unmanaged`, then the Herdr spaces ordered latest activity first, the undated ones
   after; `--dry-run`, and the Spaces menu's Arrange Herdr After the Spaces), `adopt` (jm-tidy's moves to a space:
   running terminals into its Herdr space, opened when missing, labeled `jm.space`), `label` (its Herdr space and
-  terminal labels, `--terminal` and `--clear` for jm-tidy) and `git` (the shell's `git` at a space folder that is not
+  terminal labels, `--terminal` and `--clear` for jm-tidy), `title` (`ti`: names the agent's Herdr tab, its pane when
+  another agent shares it, see Main Guidelines) and `git` (the shell's `git` at a space folder that is not
   itself a repo runs it in each repo of the space, after a warning, its pager off; at a terminal, the outputs of a
   command git pages (`diff`, `log`, `show`, ...) go through one `less`). See `space help`.
 - All the space logic (the space holding a folder, its repos, its Herdr space, ...) lives in `minigun` (`MinigunCore`,
@@ -371,6 +230,10 @@ below, `space` is either.
     `~/.spacemacs.d/configuration.org`.
 - Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process
   updates it in the same commit.
+- Write the `CONCLUSIONS-<seesion-id>.md` in the root of the space.
+- Also keep track of `QUESTIONS-<seesion-id>.md` that have been unanswered in
+  the session so far. Review that file periodically as I will answer them. Your
+  questions should have the `- [ ] $QUESTION`. I mark them as complete when I'm done answering it below.
 
 # Shell (bash, zsh, etc.)
 
@@ -384,19 +247,11 @@ below, `space` is either.
 - Do not use bash if shorthands `[[ ... ]] && ...`, always use `if [[ ... ]]; then` in its multiline form.
 - Constants should be on top of the files or at least before functions.
 
-# Jira
-
-- Similar to Markdown backticks (`` ` ``), all technical text (e.g. code related, paths, command line, etc.) should have
-  code
-  formatting.
-- When referencing stuff in GitHub, always use proper links, not just the repo + PR number.
-
 # Markdown
 
 - Use `#` for headings, not `=` or `-`.
 - Try to keep lines shorter than 120 characters. Reflow them if required, but use your judgment. Do not break words,
   URLs, or anything like that.
-- Any technical terms, references to files, command line, or anything like that should use backticks (`example`).
 - Always check the grammar and spelling.
 
 # Herdr
@@ -415,4 +270,4 @@ below, `space` is either.
   - Read results: `hc read <address>`. Follow up: `hc send <address> "<text>"`.
   - Use `--rm` for one-shot workers and `--outlive-parent` only when it must survive the parent.
   - An interactive `claude` never exits by itself, so `--rm` does not close it: once a child's final report is read,
-    close it with `hc kill <address>` then `hc rm <address>`, unless it asked a question or the user is talking to it.
+    close it with `hc kill <address>` then `hc rm <address>`, unless it asked a question or the user is talking to it.x
