@@ -166,11 +166,12 @@ public enum SpaceIntake {
   }
 
   /// Returns the program of the tab `space handoff` opens at a space's root: an interactive zsh starting Claude there
-  /// with the space's context (`__space_agent_start`, as `msg` does) on `handoffPrompt`, then a zsh.
-  public static func handoffProgram() -> [String] {
+  /// with the space's context (`__space_agent_start`, as `msg` does) on `handoffPrompt`, its session named `name` (the
+  /// space's), then a zsh.
+  public static func handoffProgram(name: String) -> [String] {
     return [
       "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
-      #"__space_agent_start claude here "$1"; exec zsh -i"#, "zsh", handoffPrompt,
+      #"__space_agent_start claude here "$1" --name "$2"; exec zsh -i"#, "zsh", handoffPrompt, name,
     ]
   }
 }

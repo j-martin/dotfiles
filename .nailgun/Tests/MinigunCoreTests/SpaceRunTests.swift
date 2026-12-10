@@ -277,11 +277,11 @@ import Testing
 
   @Test func handoffProgramStartsClaudeAtTheSpaceRootOnTheHandoff() {
     #expect(
-      SpaceIntake.handoffProgram()
+      SpaceIntake.handoffProgram(name: "PLT-1-fix-login")
         == [
           "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
-          #"__space_agent_start claude here "$1"; exec zsh -i"#, "zsh",
-          "Read the Handoff in NOTES.md and do the work, following AGENTS.md",
+          #"__space_agent_start claude here "$1" --name "$2"; exec zsh -i"#, "zsh",
+          "Read the Handoff in NOTES.md and do the work, following AGENTS.md", "PLT-1-fix-login",
         ])
   }
 

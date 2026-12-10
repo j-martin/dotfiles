@@ -162,12 +162,12 @@ extension SpaceCLI {
   }
 
   /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the
-  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, focuses it, and
+  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, its session named after the space, focuses it, and
   /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `intake`
   /// agent's. `--dry-run` prints the space, the folder and the program instead.
   static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
-    let argv = SpaceIntake.handoffProgram()
+    let argv = SpaceIntake.handoffProgram(name: space.displayName)
     if arguments.flag("dry-run") {
       print(space.path)
       print(space.root)
