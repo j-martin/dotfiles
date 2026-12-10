@@ -626,7 +626,11 @@ _git_checkout() {
 
 _git_log_author() {
   local author="${1:-$(git config user.name | awk '{print $NF}')}"
-  git log -p --regexp-ignore-case --author="${author}" "${@:2}"
+  if [[ -n "${__GIT_PLAIN_DIFF:-}" ]]; then
+    git log -p --regexp-ignore-case --author="${author}" "${@:2}"
+    return
+  fi
+  git -c diff.external=difft log --ext-diff -p --regexp-ignore-case --author="${author}" "${@:2}"
 }
 
 # Prints the uncommitted files of the repository, staged, unstaged and untracked, relative to the current directory.
