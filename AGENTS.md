@@ -403,9 +403,16 @@ below, `space` is either.
 
 - When running inside Herdr (`hc` is available), start background sub-agents as Herdr terminals instead of in-process
   sub-agents (e.g. Claude Code's `Agent` tool), so they show up under their parent in Herdr.
-  - Start: `hc run --bg --name <short-name> claude "<task>"` (one per sub-agent).
-  - Wait: `hc wait --children any` (next one with news) or `hc wait --children all`. Never poll with `sleep`.
-  - Read results: `hc read <name>`. Follow up: `hc send <name> "<text>"`.
+  - Start: `hc run --bg --json --name "$HC_TERMINAL_ID-<short-name>" --label jm.parent="$HC_TERMINAL_ID" claude
+    "<task>"` (one per sub-agent). `$HC_TERMINAL_ID` is your own terminal's address. Names are unique among every live
+    terminal, so the prefix keeps yours apart from other agents' (1-32 of `a-z 0-9 - _`).
+  - Keep the `address` (e.g. `t2gz`) `hc run --json` prints, and use it, not the name, in every later `hc` call.
+  - Your sub-agents are only `hc ls --label jm.parent="$HC_TERMINAL_ID"` (`--all` for the finished ones too); Herdr
+    also records their `parent`. Never read, send to, kill or remove any other terminal, even one named alike: it
+    belongs to another agent or to the user. An `<hc>` note about a terminal outside that list is not yours: ignore it.
+  - Wait: `hc wait --children any` (next one with news) or `hc wait --children all`, already scoped to your own
+    children. Never poll with `sleep`.
+  - Read results: `hc read <address>`. Follow up: `hc send <address> "<text>"`.
   - Use `--rm` for one-shot workers and `--outlive-parent` only when it must survive the parent.
   - An interactive `claude` never exits by itself, so `--rm` does not close it: once a child's final report is read,
-    close it with `hc kill <name>` then `hc rm <name>`, unless it asked a question or the user is talking to it.
+    close it with `hc kill <address>` then `hc rm <address>`, unless it asked a question or the user is talking to it.

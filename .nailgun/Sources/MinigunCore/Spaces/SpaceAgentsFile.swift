@@ -245,10 +245,13 @@ public enum SpaceAgentsFile {
       "2. A small change in a single repo: do it yourself, in that repo's folder.",
       "3. Otherwise start a sub-agent per repo to change (several per repo when the work splits into independent "
         + "parts), each from that repo's folder so it reads the repo's own `AGENTS.md`/`CLAUDE.md`: "
-        + "`hc run --bg --cwd <repo folder> --name <repo>-<part> --label jm.space=\(space.path) claude \"<brief>\"`. "
-        + "The brief names the repo, the task, and what it must not touch.",
-      "4. Wait with `hc wait --children any` (never `sleep`), read each result with `hc read <name>`, follow up with "
-        + "`hc send <name> \"<text>\"`, then close it with `hc kill <name>` and `hc rm <name>`.",
+        + "`hc run --bg --json --cwd <repo folder> --name \"$HC_TERMINAL_ID-<repo>-<part>\" "
+        + "--label jm.parent=\"$HC_TERMINAL_ID\" --label jm.space=\(space.path) claude \"<brief>\"`, the name under 32 "
+        + "characters. Keep the `address` it prints. The brief names the repo, the task, and what it must not touch.",
+      "4. Wait with `hc wait --children any` (never `sleep`), read each result with `hc read <address>`, follow up "
+        + "with `hc send <address> \"<text>\"`, then close it with `hc kill <address>` and `hc rm <address>`. Your "
+        + "sub-agents are only `hc ls --label jm.parent=\"$HC_TERMINAL_ID\"`: never act on another terminal, even "
+        + "one named alike.",
       "5. Review and reconcile the results across repos (shared contracts, versions, PR order) before reporting.",
       "",
     ]
