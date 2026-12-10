@@ -66,7 +66,8 @@ public enum SpaceCommands {
       asks: "Slack URL, URL or text"),
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
-      id: "prune", title: "Archive Idle Scratch Spaces…", kind: .cli(["prune", "--archive"]), needsSpace: false),
+      id: "prune", title: "Remove Idle Scratch Spaces and Merged Ones…", kind: .cli(["prune", "--archive"]),
+      needsSpace: false),
     SpaceCommand(id: "rename-all", title: "Rename Every Space", kind: .cli(["rename", "--all"]), needsSpace: false),
     SpaceCommand(id: "sync-all", title: "Sync Every Space", kind: .cli(["sync", "--all"]), needsSpace: false),
     SpaceCommand(

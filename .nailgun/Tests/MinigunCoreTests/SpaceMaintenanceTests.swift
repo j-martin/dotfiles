@@ -43,4 +43,19 @@ import Testing
     terminals.running = []
     #expect(try maintenance.idleScratch(days: 7).map(\.folder) == ["20261102-scratch-busy"])
   }
+
+  @Test func mergedAreTheDatedSpacesWithEveryPRClosedOneMerged() {
+    func space(_ name: String, _ states: [String]) -> Space {
+      var config = SpaceConfig()
+      config.prs = states.enumerated().map {
+        SpacePullRequest(url: "https://github.com/o/r/pull/\($0.offset)", state: $0.element)
+      }
+      return Space(path: "/s/" + name, config: config)
+    }
+    let spaces = [
+      space("20261201-merged", ["merged", "closed"]), space("20261201-open", ["merged", "open"]),
+      space("20261201-closed", ["closed"]), space("20261201-none", []), space("catchall", ["merged"]),
+    ]
+    #expect(SpaceMaintenance.merged(spaces).map(\.folder) == ["20261201-merged"])
+  }
 }

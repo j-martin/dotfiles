@@ -129,8 +129,10 @@ public enum SpaceCLI {
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
                                                  archives older than spaces.archiveDays, and print the scratch
-                                                 spaces idle for spaces.scratchIdleDays (--archive asks which to
-                                                 archive)
+                                                 spaces idle for spaces.scratchIdleDays (scratch<tab><path>) and
+                                                 the spaces whose PRs are all merged (merged<tab><path>);
+                                                 --archive asks which to remove instead, offering Done for the
+                                                 merged ones' tickets
         move [folder]... [--to <space|new name>] [--space <space>]
                                                  Move repos of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
@@ -1139,8 +1141,9 @@ public enum SpaceCLI {
   static let syncWorkers = 4
 
   /// Removes the orphans of the spaces deleted without `space rm`, deletes the archives older than
-  /// `spaces.archiveDays`, then prints the scratch spaces idle for
-  /// `spaces.scratchIdleDays`, or with `--archive` asks which of them to archive.
+  /// `spaces.archiveDays`, then prints the scratch spaces idle for `spaces.scratchIdleDays` (`scratch<tab><path>`) and
+  /// the spaces whose PRs are all merged (`merged<tab><path>`), or with `--archive` asks which of them to remove, the
+  /// merged ones offering Done for their tickets.
   private static func prune(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     SpaceOrphanRemoval(root: store.root, checkouts: settings.checkouts, report: printError).remove(spaces: store.list())
@@ -1151,25 +1154,44 @@ public enum SpaceCLI {
     }
     printError("Looking for the scratch spaces idle for \(settings.scratchIdleDays) days…")
     let idle = try maintenance.idleScratch(days: settings.scratchIdleDays)
+    let idlePaths = Set(idle.map(\.path))
+    let merged = SpaceMaintenance.merged(store.list()).filter { !idlePaths.contains($0.path) }
     guard arguments.flag("archive") else {
       for space in idle {
-        print(space.path)
+        print("scratch\t" + space.path)
+      }
+      for space in merged {
+        print("merged\t" + space.path)
       }
       return 0
     }
-    guard !idle.isEmpty else {
-      printError("No idle scratch space")
+    guard !idle.isEmpty || !merged.isEmpty else {
+      printError("No idle scratch space, nor any whose PRs are all merged")
+      return 0
+    }
+    let removal = SpaceRemoval(
+      actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
+    if !idle.isEmpty {
+      let picked = try prompter.pick(
+        "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.folder),
+        multiple: true, preselected: Set(idle.indices))
+      for index in picked {
+        try removal.remove(idle[index])
+      }
+    }
+    guard !merged.isEmpty else {
       return 0
     }
     let picked = try prompter.pick(
-      "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.folder),
-      multiple: true, preselected: Set(idle.indices))
-    let removal = SpaceRemoval(
-      actions: SpaceActions(settings: settings, prompter: prompter, report: printError), terminals: HerdrTerminals())
-    for index in picked {
-      try removal.remove(idle[index])
+      "Spaces whose PRs are all merged to remove (each open ticket offered Done)",
+      items: merged.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }, multiple: true,
+      preselected: Set(merged.indices)
+    ).map { merged[$0] }
+    let removed = removal.remove(picked, force: false, tickets: TicketQuestions())
+    for archived in removed.archived {
+      print(archived)
     }
-    return 0
+    return removed.failed.isEmpty ? 0 : 1
   }
 
   static func networkSync(

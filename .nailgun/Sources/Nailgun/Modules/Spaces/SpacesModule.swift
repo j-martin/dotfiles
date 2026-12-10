@@ -82,8 +82,8 @@ final class SpacesModule: Module {
   }
 
   /// Syncs every space unattended, then once a day tells about the done ones (`sync --all` prints them), which "Remove
-  /// a Done Space…" removes; once a day also deletes the expired archives and tells about the idle scratch spaces,
-  /// which "Archive Idle Scratch Spaces…" archives.
+  /// a Done Space…" removes; once a day also deletes the expired archives and tells about the idle scratch spaces and
+  /// the ones whose PRs are all merged, which "Remove Idle Scratch Spaces and Merged Ones…" removes.
   private func upkeep() {
     runCLI(["sync", "--all"], unattended: true) { [self] result in
       suggestClosing(result.stdout.split(separator: "\n").map(String.init))
@@ -106,10 +106,16 @@ final class SpacesModule: Module {
     }
     prunedAt = Date()
     runCLI(["prune"], unattended: true) { result in
-      let idle = result.stdout.split(separator: "\n").count
-      if result.status == 0 && idle > 0 {
+      let lines = result.stdout.split(separator: "\n")
+      let idle = lines.filter { $0.hasPrefix("scratch\t") }.count
+      let merged = lines.filter { $0.hasPrefix("merged\t") }.count
+      let found = [
+        idle > 0 ? "\(idle) idle scratch space\(idle == 1 ? "" : "s")" : nil,
+        merged > 0 ? "\(merged) space\(merged == 1 ? "" : "s") with every PR merged" : nil,
+      ].compactMap { $0 }
+      if result.status == 0 && !found.isEmpty {
         Alert.show(
-          "\(idle) idle scratch space\(idle == 1 ? "" : "s"): hyper + x, Archive Idle Scratch Spaces…", seconds: 5)
+          found.joined(separator: ", ") + ": hyper + x, Remove Idle Scratch Spaces and Merged Ones…", seconds: 5)
       }
     }
   }

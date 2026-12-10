@@ -1,6 +1,6 @@
 import Foundation
 
-/// The scheduled upkeep of the spaces (`space prune`): deleting old archives and finding idle scratch spaces.
+/// The scheduled upkeep of the spaces (`space prune`): deleting old archives and finding idle scratch spaces and merged ones.
 public struct SpaceMaintenance {
   /// The file of an archived space holding when it was archived.
   public static let archivedAtFile = ".archived-at"
@@ -49,6 +49,16 @@ public struct SpaceMaintenance {
         return false
       }
       return try terminals.terminals(of: space).isEmpty
+    }
+  }
+
+  /// Returns the dated spaces whose PRs are all merged or closed, one at least merged: their work is in, so they can
+  /// be removed, their tickets moved to Done.
+  public static func merged(_ spaces: [Space]) -> [Space] {
+    return spaces.filter { space in
+      let prs = space.config.prs
+      return space.kind != .undated && prs.contains { $0.state == "merged" }
+        && prs.allSatisfy { $0.state == "merged" || $0.state == "closed" }
     }
   }
 
