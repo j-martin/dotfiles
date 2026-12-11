@@ -297,6 +297,16 @@ __home_todo_pick() {
   done <<< "${picked}"
 }
 
+# Shows `QUESTIONS.md` of the TODO folder: what the agents left to answer or test by hand for the tasks they did.
+_home_todo_questions() {
+  local file="$HOME/${__HOME_TODO_DIR}/QUESTIONS.md"
+  if [[ ! -s "${file}" ]]; then
+    _info 'No question'
+    return 0
+  fi
+  bat --language markdown --style plain "${file}"
+}
+
 # Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and opens them
 # with `$EDITOR`.
 _home_todo_edit() {
