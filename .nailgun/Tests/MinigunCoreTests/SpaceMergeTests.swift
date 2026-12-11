@@ -39,10 +39,13 @@ import Testing
   }
 
   @Test func theLastPRMergedWithATicketOpenReminds() {
-    let reason = SpaceMerge.mergedReminder(
-      before: [SpacePullRequest(url: "a", state: "open")], after: [SpacePullRequest(url: "a", state: "merged")],
+    let url = "https://github.com/org/api/pull/7"
+    let wake = SpaceMerge.mergedReminder(
+      before: [SpacePullRequest(url: url, state: "open"), SpacePullRequest(url: "b", state: "merged")],
+      after: [SpacePullRequest(url: url, state: "merged"), SpacePullRequest(url: "b", state: "merged")],
       tasks: [SpaceTask(key: "PLT-1", status: "In Review"), SpaceTask(key: "PLT-2", status: "Done", done: true)])
-    #expect(reason == "its PRs are merged, PLT-1 is In Review: close it (space rm)")
+    #expect(wake?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it (space rm)")
+    #expect(wake?.links == [url])
   }
 
   @Test func noReminderOnceAlreadyMergedOrWithEveryTicketDone() {

@@ -94,16 +94,21 @@ public enum SpaceMerge {
     return "\(open.count) PR(s) of \(space.displayName) still open: \(names.joined(separator: ", "))"
   }
 
-  /// Returns why the sync reminds to close the tickets of a space: its last open PR got merged (`before` had one open,
-  /// `after` none, one merged) while some of its `tasks` are not done; nil otherwise.
-  public static func mergedReminder(before: [SpacePullRequest], after: [SpacePullRequest], tasks: [SpaceTask])
-    -> String?
-  {
+  /// Returns the wake reminding to close the tickets of a space, at `date`: its last open PR got merged (`before` had
+  /// one open, `after` none, one merged) while some of its `tasks` are not done, linking the PRs just merged; nil
+  /// otherwise.
+  public static func mergedReminder(
+    before: [SpacePullRequest], after: [SpacePullRequest], tasks: [SpaceTask], at date: Date = Date()
+  ) -> SpaceWake? {
     let open = tasks.filter { $0.done != true }
     guard before.contains(where: isOpen), allMerged(after), !open.isEmpty else {
       return nil
     }
+    let wasOpen = Set(before.filter(isOpen).map(\.url))
+    let merged = after.filter { $0.state == "merged" && wasOpen.contains($0.url) }.map(\.url)
+    let names = merged.map { url in SpaceReview.reference(url).map { "\($0.repo)#\($0.number)" } ?? url }
     let statuses = open.map { "\($0.key) is \($0.status ?? "open")" }.joined(separator: ", ")
-    return "its PRs are merged, \(statuses): close it (space rm)"
+    let which = names.isEmpty ? "" : " (\(names.joined(separator: ", ")))"
+    return SpaceWake(at: date, reason: "its PRs are merged\(which), \(statuses): close it (space rm)", links: merged)
   }
 }

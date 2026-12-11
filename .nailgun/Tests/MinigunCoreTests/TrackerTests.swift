@@ -219,9 +219,9 @@ struct FakePullRequests: PullRequestSource {
       settings: workspace.settings, trackers: tracker.trackers, pullRequests: source, report: { _ in }
     )
     .sync(actions.store.load(space.path), store: actions.store)
-    #expect(
-      actions.store.load(space.path).config.woke?.reason
-        == "its PRs are merged, PLT-1 is In Review: close it (space rm)")
+    let woke = actions.store.load(space.path).config.woke
+    #expect(woke?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it (space rm)")
+    #expect(woke?.links == [url])
   }
 
   /// Returns the space `PLT-1 fix login` with the open PR `url` by `me`, snoozed at `date`.

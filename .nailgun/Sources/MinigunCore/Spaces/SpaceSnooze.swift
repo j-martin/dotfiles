@@ -91,20 +91,26 @@ public struct SpaceSnooze: Equatable, Sendable, Codable {
 public struct SpaceWake: Equatable, Sendable, Codable {
   public var at: Date
   public var reason: String
+  /// The URLs it is about, e.g. the PRs just merged, linked from its reminder.
+  public var links: [String]
 
   /// Returns a wake.
-  public init(at: Date, reason: String) {
+  public init(at: Date, reason: String, links: [String] = []) {
     self.at = at
     self.reason = reason
+    self.links = links
   }
 
-  /// Its `space.yaml` block.
+  /// Its `space.yaml` block, its links on one line, separated by spaces.
   public var value: SpaceYAML.Value {
-    return .object([("at", ISO8601DateFormatter().string(from: at)), ("reason", reason)])
+    return .object([
+      ("at", ISO8601DateFormatter().string(from: at)), ("reason", reason),
+      ("links", links.isEmpty ? nil : links.joined(separator: " ")),
+    ])
   }
 
   enum CodingKeys: String, CodingKey {
-    case at, reason
+    case at, reason, links
   }
 
   public init(from decoder: Decoder) throws {
@@ -113,13 +119,19 @@ public struct SpaceWake: Equatable, Sendable, Codable {
     guard let at = ISO8601DateFormatter().date(from: text) else {
       throw DecodingError.dataCorruptedError(forKey: .at, in: container, debugDescription: "not a date: \(text)")
     }
-    self.init(at: at, reason: try container.decode(String.self, forKey: .reason))
+    let links = (try container.decodeIfPresent(String.self, forKey: .links)) ?? ""
+    self.init(
+      at: at, reason: try container.decode(String.self, forKey: .reason),
+      links: links.split(separator: " ").map(String.init))
   }
 
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(ISO8601DateFormatter().string(from: at), forKey: .at)
     try container.encode(reason, forKey: .reason)
+    if !links.isEmpty {
+      try container.encode(links.joined(separator: " "), forKey: .links)
+    }
   }
 }
 

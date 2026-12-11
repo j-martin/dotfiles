@@ -31,12 +31,15 @@ public struct NewReminder: Equatable, Sendable, Codable {
   public var due: Double?
   /// Also alerts at the due date.
   public var alarm: Bool?
+  /// Its URL, shown as a link in Reminders.
+  public var url: String?
 
-  public init(title: String, notes: String? = nil, due: Double? = nil, alarm: Bool? = nil) {
+  public init(title: String, notes: String? = nil, due: Double? = nil, alarm: Bool? = nil, url: String? = nil) {
     self.title = title
     self.notes = notes
     self.due = due
     self.alarm = alarm
+    self.url = url
   }
 }
 

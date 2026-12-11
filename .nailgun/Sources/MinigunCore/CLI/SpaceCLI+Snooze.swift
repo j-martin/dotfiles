@@ -32,14 +32,15 @@ extension SpaceCLI {
   }
 
   /// Runs `space woken [--json] [--ack]`: prints the spaces the sync woke, not reported yet, earliest first, each
-  /// with why (`--json`: an array of path, name, reason and at); `--ack` forgets them once printed.
+  /// with why (`--json`: an array of path, name, reason, links and at); `--ack` forgets them once printed.
   static func woken(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let spaces = SpaceSnoozes.woken(in: store)
     if arguments.flag("json") {
-      let rows = spaces.map { space -> [String: String] in
+      let rows = spaces.map { space -> [String: Any] in
         [
           "path": space.path, "name": space.displayName, "reason": space.config.woke?.reason ?? "",
+          "links": space.config.woke?.links ?? [],
           "at": space.config.woke.map { ISO8601DateFormatter().string(from: $0.at) } ?? "",
         ]
       }
@@ -47,7 +48,9 @@ extension SpaceCLI {
       print(String(decoding: data, as: UTF8.self))
     } else {
       for space in spaces {
-        print("\(space.displayName)\t\(space.config.woke?.reason ?? "")")
+        print(
+          ([space.displayName, space.config.woke?.reason ?? ""] + (space.config.woke?.links ?? [])).joined(
+            separator: "\t"))
       }
     }
     if arguments.flag("ack") {

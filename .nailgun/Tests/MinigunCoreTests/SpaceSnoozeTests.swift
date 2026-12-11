@@ -29,6 +29,11 @@ import Testing
     #expect(try SpaceConfig.parse(SpaceYAML.replace(key: "woke", with: wake.value, in: "")).woke == wake)
   }
 
+  @Test func readsBackAWakeWithItsLinks() throws {
+    let wake = SpaceWake(at: since, reason: "merged", links: ["https://github.com/o/a/pull/1", "https://x/2"])
+    #expect(try SpaceConfig.parse(SpaceYAML.replace(key: "woke", with: wake.value, in: "")).woke == wake)
+  }
+
   @Test func keepsTheStatusOfItsTickets() {
     var space = Space(path: "/s/20270101-x")
     space.config.tasks = [SpaceTask(key: "PLT-1", status: "In Progress"), SpaceTask(key: "PLT-2")]

@@ -168,6 +168,7 @@ enum RemindersCommand {
       reminder.calendar = calendar
       reminder.title = new.title
       reminder.notes = new.notes
+      reminder.url = new.url.flatMap(URL.init(string:))
       if let due = new.due {
         let date = Date(timeIntervalSince1970: due)
         reminder.dueDateComponents = Calendar.current.dateComponents(
