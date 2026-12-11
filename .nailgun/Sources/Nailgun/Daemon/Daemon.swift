@@ -881,6 +881,7 @@ final class Daemon {
       } else {
         Self.openClip(entry)
       }
+    case .remind: Self.addReminder(entry)
     case .copyPaths:
       let paths = entry.paths.joined(separator: "\n")
       Pasteboard.write(paths, record: true)
@@ -912,6 +913,15 @@ final class Daemon {
             }
           }))
     }
+  }
+
+  /// Opens the reminder prompt (`reminders.add`) on the clip: its text, or the title of the page a link points to,
+  /// the page it was copied from kept in the reminder's notes.
+  private static func addReminder(_ entry: ClipboardEntry) {
+    let title = clipTitle(entry)
+    let link = entry.webURL ?? entry.source?.url ?? ""
+    let text = entry.isURL && title != entry.text ? title : entry.text
+    Daemon.postAction("reminders.add", arguments: [text, entry.source?.title ?? title, link])
   }
 
   /// Starts work from the clip (`space intake`): its pull request, else its text, a link included.

@@ -8,6 +8,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case intake
   case pasteAs
   case open
+  case remind
   case copyPaths
   case save
   case deleteSecrets
@@ -20,6 +21,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .intake: return "i"
     case .pasteAs: return "m"
     case .open: return "o"
+    case .remind: return "r"
     case .copyPaths: return "c"
     case .deleteSecrets: return "d"
     }
@@ -43,6 +45,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .intake: return ClipSpaceAction.applying(to: entry).contains(.intake)
     case .pasteAs: return !ClipPasteAction.applying(to: entry).isEmpty
     case .open: return !entry.paths.isEmpty || entry.webURL != nil
+    case .remind: return entry.isText && !entry.redacted
     case .copyPaths: return !entry.paths.isEmpty
     case .save: return entry.isText && !entry.redacted
     case .deleteSecrets: return entry.secret != nil
@@ -59,6 +62,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .pasteAs: description = "pastes as…"
     case .open:
       description = entry.image != nil ? "opens in Preview" : entry.files != nil ? "opens" : "opens in the browser"
+    case .remind: description = "adds a reminder…"
     case .copyPaths: description = "copies the paths"
     case .save: description = "saves as a snippet"
     case .deleteSecrets: description = "deletes all the secrets"

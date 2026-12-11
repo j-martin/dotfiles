@@ -3,7 +3,8 @@ import NailgunCore
 
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
-/// Actions: `reminders.add`, `reminders.fix-permissions`. Setting: `remindersList`, see `Settings.remindersList`.
+/// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
+/// a clip's), `reminders.fix-permissions`. Setting: `remindersList`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
 
@@ -14,8 +15,18 @@ final class RemindersModule: Module {
   }
 
   func start() {
-    context.automation.register("reminders.add") { [weak self] _ in
-      self?.add()
+    context.automation.register("reminders.add") { [weak self] arguments in
+      let texts = arguments.compactMap { argument -> String? in
+        if case .string(let text) = argument {
+          return text
+        }
+        return nil
+      }
+      guard let text = texts.first else {
+        self?.add()
+        return
+      }
+      self?.add(text: text, title: texts.count > 1 ? texts[1] : "", url: texts.count > 2 ? texts[2] : "")
     }
     context.automation.register("reminders.fix-permissions") { [weak self] _ in
       self?.fixPermissions()
@@ -72,6 +83,13 @@ final class RemindersModule: Module {
         self?.prompt(window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected)
       }
     }
+  }
+
+  /// Prompts for a reminder prefilled with `text`, e.g. a clip, its notes keeping the page `title` and `url` it comes
+  /// from when set.
+  private func add(text: String, title: String, url: String) {
+    let source = title.isEmpty && url.isEmpty ? nil : AppContext(title: title, url: url.isEmpty ? nil : url)
+    prompt(window: Window.focused(), appContext: source, selected: text)
   }
 
   private func prompt(window: Window?, appContext: AppContext?, selected: String) {
