@@ -26,9 +26,10 @@ import NailgunCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {
-  /// Runs the sync with `arguments`, `-list`, `-query`, `-mention-days`, `-skip-own`, `-dry-run` and `-clipboard`,
-  /// printing the URLs of the pull
-  /// requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on failure.
+  /// Runs the sync with `arguments`, `-list` (the `remindersLists` setting's `github`, else `default`, when not given),
+  /// `-query`, `-mention-days`, `-skip-own`, `-dry-run` (also the `remindersDryRun` setting) and `-clipboard`, printing
+  /// the URLs of the pull requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on
+  /// failure.
   static func run(_ arguments: [String]) {
     do {
       try sync(arguments)
@@ -41,11 +42,13 @@ enum GitHubReviewsSync {
   /// Searches the pull requests to review, plans the Reminders changes and applies them unless `-dry-run` is set.
   static func sync(_ arguments: [String]) throws {
     let options = try Options(arguments, boolean: ["dry-run", "clipboard", "skip-own"])
-    let list = options.value("list")
+    let settings = Settings()
+    let list = options.value("list", default: settings.remindersList(for: .github))
+    let dryRun = options.flag("dry-run") || settings.remindersDryRun
     let query = options.value("query", default: GitHubReviews.defaultQuery)
 
     let ignored =
-      Settings().value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",")
+      settings.value("githubIgnoredRepositories", as: [String].self)?.joined(separator: ",")
       ?? ProcessInfo.processInfo.environment["RIC_IGNORED_REPOSITORIES"] ?? ""
     let api: GitHubAPI
     let requested: [PullRequest]
@@ -66,7 +69,7 @@ enum GitHubReviewsSync {
     }
 
     let destination = ScheduleOutput.destination(
-      list: (try? RemindersCommand.resolveList(list, store: store).title) ?? list, dryRun: options.flag("dry-run"))
+      list: (try? RemindersCommand.resolveList(list, store: store).title) ?? list, dryRun: dryRun)
     if options.flag("clipboard") {
       for pullRequest in requested {
         print(ScheduleOutput.clipboardLine(url: pullRequest.url, title: pullRequest.title))
@@ -89,7 +92,7 @@ enum GitHubReviewsSync {
     log(
       "\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened, \(updates.count) space lines updated\(destination)"
     )
-    if !options.flag("dry-run") && create.count + complete.count + reopen.count + updates.count > 0 {
+    if !dryRun && create.count + complete.count + reopen.count + updates.count > 0 {
       do {
         try RemindersCommand.apply(changes, store: store)
       } catch {
@@ -100,12 +103,12 @@ enum GitHubReviewsSync {
     let days = Int(options.value("mention-days", default: String(GitHubMentions.defaultDays))) ?? 0
     if days > 0 {
       try syncMentions(
-        api: api, store: store, list: list, ignored: ignored, days: days, dryRun: options.flag("dry-run"),
+        api: api, store: store, list: list, ignored: ignored, days: days, dryRun: dryRun,
         destination: destination)
     }
     if !options.flag("skip-own") {
       try syncOwn(
-        api: api, store: store, list: list, ignored: ignored, dryRun: options.flag("dry-run"), destination: destination)
+        api: api, store: store, list: list, ignored: ignored, dryRun: dryRun, destination: destination)
     }
   }
 

@@ -28,11 +28,11 @@ enum JiraSync {
       -clipboard
         \tprint the URLs of the matching issues for the clipboard history (see ScheduleOutput.clipboardLine)
       -dry-run
-        \tprint the changes without applying them
+        \tprint the changes without applying them (also with the remindersDryRun setting)
       -jql string
         \tJQL query for the issues to remind (default "\(JiraReminders.defaultJQL)")
       -list string
-        \tReminders list, the default list (or \(JiraReminders.fallbackList) without one) when empty
+        \tReminders list (default: the remindersLists setting's jira, else default, else the account's default list)
     """
 
   /// Runs the sync with `arguments`, logging the error and exiting with 1 when it fails.
@@ -73,14 +73,15 @@ enum JiraSync {
   /// Syncs the issues to the reminders, throwing the transition and update errors together.
   static func sync(_ arguments: [String]) throws {
     let options = parseOptions(arguments)
-    let list = options.value("list")
+    let settings = Settings()
+    let list = options.value("list", default: settings.remindersList(for: .jira))
     let jql = options.value("jql", default: JiraReminders.defaultJQL)
-    let dryRun = options.flag("dry-run")
+    let dryRun = options.flag("dry-run") || settings.remindersDryRun
 
     let client = try JiraClient.fromKeyring(
       get: { try Keyring.get(service: $0, account: $1) },
       send: { try HTTP.request($0, $1, headers: $2, json: $3) })
-    let ignored = Settings().value("jiraIgnoredStatuses", as: [String].self) ?? []
+    let ignored = settings.value("jiraIgnoredStatuses", as: [String].self) ?? []
     var issues: [JiraIssue]
     do {
       issues = JiraReminders.withoutIgnored(try client.search(jql), statuses: ignored)
