@@ -129,7 +129,8 @@ final class SpacesModule: Module {
       else {
         return
       }
-      RemindersStore.apply(ReminderChanges(list: context.settings.remindersList, create: reminders)) { [self] outcome in
+      RemindersStore.apply(ReminderChanges(list: context.settings.remindersList(for: .spaces), create: reminders)) {
+        [self] outcome in
         switch outcome {
         case .success:
           runCLI(["woken", "--ack"], unattended: true) { _ in }

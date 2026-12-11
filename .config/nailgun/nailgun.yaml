@@ -62,6 +62,12 @@ autoQuitApps:
   - bundleId: org.pqrs.Karabiner-EventViewer
     ttlSeconds: 600
 
+# The Reminders list of each source, by source (`github`, `jira`, `slack`, `spaces`), a source left out using
+# `remindersList`; set in ~/.private/nailgun.yaml, e.g.:
+# remindersLists:
+#   github: Reviews
+#   jira: Tickets
+
 # Repositories, `owner/name`, left out of the GitHub review reminders, set in ~/.private/nailgun.yaml.
 githubIgnoredRepositories: []
 

@@ -16,7 +16,7 @@ import NailgunCore
 /// Slack only renders the visible part of long lists. Slack's To-dos filter applies, a filtered out to-do counts as
 /// gone.
 ///
-/// Actions: `slackTodos.focusAndSync`, `slackTodos.showAndSync`. Setting: `remindersList`.
+/// Actions: `slackTodos.focusAndSync`, `slackTodos.showAndSync`. Settings: `remindersList`, `remindersLists` (its `slack` list).
 final class SlackTodosModule: Module {
   static let name = "slackTodos"
 
@@ -175,7 +175,7 @@ final class SlackTodosModule: Module {
     }
 
     let todos = read.todos.map { SlackTodosSync.reminder(for: $0) }
-    let list = context.settings.remindersList
+    let list = context.settings.remindersList(for: .slack)
     RemindersStore.fetch(list: list, prefix: SlackTodosSync.marker + " <") { [weak self] result in
       guard let self else {
         return

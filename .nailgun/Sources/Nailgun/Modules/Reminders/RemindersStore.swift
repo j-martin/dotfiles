@@ -7,6 +7,12 @@ extension Settings {
   var remindersList: String {
     return value("remindersList", as: String.self) ?? ""
   }
+
+  /// The Reminders list `source` adds to: its own in the `remindersLists` setting (by source, e.g. `jira: Tickets`),
+  /// else `remindersList`.
+  func remindersList(for source: RemindersSource) -> String {
+    return source.list(in: value("remindersLists", as: [String: String].self) ?? [:], fallback: remindersList)
+  }
 }
 
 /// Reads and changes Reminders in-process with `RemindersCommand`'s EventKit code, on a background queue since
