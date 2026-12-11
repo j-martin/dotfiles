@@ -17,9 +17,15 @@ public enum ScheduleOutput {
   }
 
   /// Returns the arguments of `nailgun sync <subcommand>` for the Reminders `list`, without `-list` when empty, with
-  /// `-clipboard` so it prints the links it finds for the clipboard history.
-  public static func syncArguments(_ subcommand: String, list: String) -> [String] {
-    return ["sync", subcommand, "-clipboard"] + (list.isEmpty ? [] : ["-list", list])
+  /// `-clipboard` so it prints the links it finds for the clipboard history, and `-dry-run` when `dryRun`.
+  public static func syncArguments(_ subcommand: String, list: String, dryRun: Bool = false) -> [String] {
+    return ["sync", subcommand, "-clipboard"] + (list.isEmpty ? [] : ["-list", list]) + (dryRun ? ["-dry-run"] : [])
+  }
+
+  /// Returns where a sync's changes go, for its log lines: ` in <list>` (`the default list` when empty), then
+  /// ` (dry run)` when `dryRun`.
+  public static func destination(list: String, dryRun: Bool) -> String {
+    return " in \(list.isEmpty ? "the default list" : list)" + (dryRun ? " (dry run)" : "")
   }
 
   /// Returns the line a sync run with `-clipboard` prints for a link it found, its tabs and line breaks as spaces.

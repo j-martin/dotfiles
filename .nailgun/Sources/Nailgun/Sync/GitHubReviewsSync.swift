@@ -65,6 +65,8 @@ enum GitHubReviewsSync {
       throw SyncFailure(message: "failed to read reminders: \(error)")
     }
 
+    let destination = ScheduleOutput.destination(
+      list: (try? RemindersCommand.resolveList(list, store: store).title) ?? list, dryRun: options.flag("dry-run"))
     if options.flag("clipboard") {
       for pullRequest in requested {
         print(ScheduleOutput.clipboardLine(url: pullRequest.url, title: pullRequest.title))
@@ -82,10 +84,10 @@ enum GitHubReviewsSync {
     let complete = changes.complete ?? []
     let reopen = changes.reopen ?? []
     for reminder in create {
-      log("create: \(reminder.title)")
+      log("create\(destination): \(reminder.title)")
     }
     log(
-      "\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened, \(updates.count) space lines updated"
+      "\(requested.count) requested, \(create.count) created, \(complete.count) completed, \(reopen.count) reopened, \(updates.count) space lines updated\(destination)"
     )
     if !options.flag("dry-run") && create.count + complete.count + reopen.count + updates.count > 0 {
       do {
@@ -98,16 +100,20 @@ enum GitHubReviewsSync {
     let days = Int(options.value("mention-days", default: String(GitHubMentions.defaultDays))) ?? 0
     if days > 0 {
       try syncMentions(
-        api: api, store: store, list: list, ignored: ignored, days: days, dryRun: options.flag("dry-run"))
+        api: api, store: store, list: list, ignored: ignored, days: days, dryRun: options.flag("dry-run"),
+        destination: destination)
     }
     if !options.flag("skip-own") {
-      try syncOwn(api: api, store: store, list: list, ignored: ignored, dryRun: options.flag("dry-run"))
+      try syncOwn(
+        api: api, store: store, list: list, ignored: ignored, dryRun: options.flag("dry-run"), destination: destination)
     }
   }
 
   /// Creates a reminder to merge my approved pull requests and to address the reviews of the others reviewed, and
   /// completes the ones of the pull requests merged, closed or on another action.
-  static func syncOwn(api: GitHubAPI, store: EKEventStore, list: String, ignored: String, dryRun: Bool) throws {
+  static func syncOwn(
+    api: GitHubAPI, store: EKEventStore, list: String, ignored: String, dryRun: Bool, destination: String
+  ) throws {
     let pullRequests: [OwnPullRequest]
     do {
       let query = GitHubOwnPullRequests.searchQuery(ignoredRepositories: ignored)
@@ -129,9 +135,10 @@ enum GitHubReviewsSync {
     let create = changes.create ?? []
     let complete = changes.complete ?? []
     for reminder in create {
-      log("create: \(reminder.title)")
+      log("create\(destination): \(reminder.title)")
     }
-    log("\(pullRequests.count) own pull requests, \(create.count) created, \(complete.count) completed")
+    log(
+      "\(pullRequests.count) own pull requests, \(create.count) created, \(complete.count) completed\(destination)")
     if dryRun || create.count + complete.count == 0 {
       return
     }
@@ -145,7 +152,7 @@ enum GitHubReviewsSync {
   /// Creates a reminder per comment mentioning me on the pull requests updated in the last `days` days, and completes
   /// the ones I replied to or whose pull request was closed.
   static func syncMentions(
-    api: GitHubAPI, store: EKEventStore, list: String, ignored: String, days: Int, dryRun: Bool
+    api: GitHubAPI, store: EKEventStore, list: String, ignored: String, days: Int, dryRun: Bool, destination: String
   ) throws {
     let since = Date().addingTimeInterval(-Double(days) * 86400)
     let found: (login: String, pullRequests: [MentioningPullRequest])
@@ -170,9 +177,9 @@ enum GitHubReviewsSync {
     let create = changes.create ?? []
     let complete = changes.complete ?? []
     for reminder in create {
-      log("create: \(reminder.title)")
+      log("create\(destination): \(reminder.title)")
     }
-    log("\(mentions.count) mentions, \(create.count) created, \(complete.count) completed")
+    log("\(mentions.count) mentions, \(create.count) created, \(complete.count) completed\(destination)")
     if dryRun || create.count + complete.count == 0 {
       return
     }

@@ -65,7 +65,11 @@ autoQuitApps:
 # The Reminders list of each source, by source (`github`, `jira`, `slack`, `spaces`), a source left out using the
 # `default` one (else the account's default list); set in ~/.private/nailgun.yaml, e.g.:
 remindersLists:
-  default: Reminders
+  default: Work
+
+# Only log the automatic reminder changes (the GitHub, Jira and Slack syncs, the spaces' reminders), each log line
+# naming the list they would go to, e.g. to check `remindersLists`.
+remindersDryRun: false
 
 # Jira statuses whose issues get no reminder (`nailgun sync jira`), case ignored, e.g. `[Backlog, Blocked]`: their
 # reminders are completed as for an issue that no longer matches.

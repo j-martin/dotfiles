@@ -10,7 +10,7 @@ import NailgunCore
 /// - `nailgun snippets generate`, every 12 hours, logged as `snippetsGenerator`, and at start when the output
 ///   directory has no YAML files.
 ///
-/// Settings: `remindersList` and `remindersLists` (see `Settings.remindersList(for:)`), `remindersSyncInterval` (seconds, default 300) and
+/// Settings: `remindersLists` (see `Settings.remindersList(for:)`), `remindersDryRun` (only log the changes), `remindersSyncInterval` (seconds, default 300) and
 /// `snippetsGenerateInterval` (seconds, default 43200), both read at start.
 final class SchedulesModule: Module {
   static let name = "schedules"
@@ -34,10 +34,16 @@ final class SchedulesModule: Module {
 
     let github = scheduled(
       logger: "githubReviews", interval: syncInterval, timeout: Self.syncTimeout,
-      arguments: { ScheduleOutput.syncArguments("github-reviews", list: settings.remindersList(for: .github)) })
+      arguments: {
+        ScheduleOutput.syncArguments(
+          "github-reviews", list: settings.remindersList(for: .github), dryRun: settings.remindersDryRun)
+      })
     let jira = scheduled(
       logger: "jiraTickets", interval: syncInterval, timeout: Self.syncTimeout,
-      arguments: { ScheduleOutput.syncArguments("jira", list: settings.remindersList(for: .jira)) })
+      arguments: {
+        ScheduleOutput.syncArguments(
+          "jira", list: settings.remindersList(for: .jira), dryRun: settings.remindersDryRun)
+      })
     github.start()
     jira.start()
 

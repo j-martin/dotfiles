@@ -14,6 +14,12 @@ extension Settings {
     return named.isEmpty ? value("remindersList", as: String.self) ?? "" : named
   }
 
+  /// Whether the automatic reminder changes (the GitHub, Jira and Slack syncs, the spaces' reminders) are only logged,
+  /// with the list they would go to: the `remindersDryRun` setting.
+  var remindersDryRun: Bool {
+    return value("remindersDryRun", as: Bool.self) ?? false
+  }
+
   /// The Reminders list `source` adds to: its own in the `remindersLists` setting, else the `default` one.
   func remindersList(for source: RemindersSource) -> String {
     return source.list(in: remindersLists, fallback: remindersList)

@@ -6,6 +6,13 @@ import Testing
   @Test func syncArgumentsPassTheListWhenSet() {
     #expect(ScheduleOutput.syncArguments("jira", list: "Work") == ["sync", "jira", "-clipboard", "-list", "Work"])
     #expect(ScheduleOutput.syncArguments("jira", list: "") == ["sync", "jira", "-clipboard"])
+    #expect(ScheduleOutput.syncArguments("jira", list: "", dryRun: true) == ["sync", "jira", "-clipboard", "-dry-run"])
+  }
+
+  @Test func destinationNamesTheListAndTheDryRun() {
+    #expect(ScheduleOutput.destination(list: "Work", dryRun: false) == " in Work")
+    #expect(ScheduleOutput.destination(list: "Work", dryRun: true) == " in Work (dry run)")
+    #expect(ScheduleOutput.destination(list: "", dryRun: false) == " in the default list")
   }
 
   @Test func splitsTheClipboardLinksFromTheLoggedOutput() {

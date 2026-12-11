@@ -133,7 +133,16 @@ final class SpacesModule: Module {
       else {
         return
       }
-      RemindersStore.apply(ReminderChanges(list: context.settings.remindersList(for: .spaces), create: reminders)) {
+      let list = context.settings.remindersList(for: .spaces)
+      if context.settings.remindersDryRun {
+        for reminder in reminders {
+          context.log(
+            "create\(ScheduleOutput.destination(list: list, dryRun: true)): "
+              + reminder.title, logger: Self.name)
+        }
+        return
+      }
+      RemindersStore.apply(ReminderChanges(list: list, create: reminders)) {
         [self] outcome in
         switch outcome {
         case .success:
@@ -168,6 +177,13 @@ final class SpacesModule: Module {
       case .success(let items):
         let gone = SpaceWakeReminders.ofRemovedSpaces(items) { FileManager.default.fileExists(atPath: $0) }
         guard !gone.isEmpty else {
+          return
+        }
+        if context.settings.remindersDryRun {
+          let names = items.filter { item in gone.contains { $0.id == item.id } }.map(\.name)
+          context.log(
+            "complete\(ScheduleOutput.destination(list: list, dryRun: true)): "
+              + names.joined(separator: ", "), logger: Self.name)
           return
         }
         RemindersStore.apply(ReminderChanges(list: list, complete: gone)) { [self] outcome in

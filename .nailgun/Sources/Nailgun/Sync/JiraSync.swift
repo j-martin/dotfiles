@@ -97,6 +97,8 @@ enum JiraSync {
       throw JiraError("failed to read reminders: \(error)")
     }
 
+    let destination = ScheduleOutput.destination(
+      list: (try? RemindersCommand.resolveList(list, store: store).title) ?? list, dryRun: dryRun)
     let requests = JiraReminders.planTransitions(baseURL: client.baseURL, issues: issues, reminders: reminders)
     var errors: [String] = []
     for request in requests {
@@ -126,14 +128,14 @@ enum JiraSync {
     }
     let plan = JiraReminders.plan(baseURL: client.baseURL, issues: issues, reminders: reminders)
     for created in plan.create {
-      logLine("create: \(created.url) \(created.title)")
+      logLine("create\(destination): \(created.url) \(created.title)")
     }
     for renamed in plan.rename {
       logLine("rename: \(renamed.url) \(renamed.title)")
     }
     log(
       "\(issues.count) matching, \(plan.create.count) created, \(plan.complete.count) completed, "
-        + "\(plan.reopen.count) reopened, \(plan.rename.count) renamed")
+        + "\(plan.reopen.count) reopened, \(plan.rename.count) renamed\(destination)")
     if !dryRun && !plan.isEmpty {
       do {
         try RemindersCommand.apply(plan.changes(list: list), store: store)

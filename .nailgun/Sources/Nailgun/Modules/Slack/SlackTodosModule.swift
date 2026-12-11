@@ -16,7 +16,7 @@ import NailgunCore
 /// Slack only renders the visible part of long lists. Slack's To-dos filter applies, a filtered out to-do counts as
 /// gone.
 ///
-/// Actions: `slackTodos.focusAndSync`, `slackTodos.showAndSync`. Settings: `remindersLists` (its `slack` list, else `default`).
+/// Actions: `slackTodos.focusAndSync`, `slackTodos.showAndSync`. Settings: `remindersLists` (its `slack` list, else `default`), `remindersDryRun`.
 final class SlackTodosModule: Module {
   static let name = "slackTodos"
 
@@ -191,9 +191,21 @@ final class SlackTodosModule: Module {
         reminders: items, todos: todos, complete: read.complete, marker: SlackTodosSync.marker, list: list)
       let done = {
         if !plan.toSlack.isEmpty || !plan.summary.hasSuffix(" 0 created, 0 completed") {
-          self.log("\(plan.summary), \(plan.toSlack.count) to complete in Slack")
+          self.log(
+            "\(plan.summary), \(plan.toSlack.count) to complete in Slack"
+              + ScheduleOutput.destination(list: list, dryRun: false))
         }
         self.completeInSlack(window: window, plan: plan)
+      }
+      if self.context.settings.remindersDryRun {
+        for reminder in plan.changes.create ?? [] {
+          self.log("create\(ScheduleOutput.destination(list: list, dryRun: true)): \(reminder.title)")
+        }
+        self.log(
+          "\(plan.summary), \(plan.toSlack.count) to complete in Slack"
+            + ScheduleOutput.destination(list: list, dryRun: true))
+        self.busy = false
+        return
       }
       if plan.changes.create?.isEmpty != false && plan.changes.update?.isEmpty != false {
         done()
