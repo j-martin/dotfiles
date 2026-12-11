@@ -65,7 +65,7 @@ autoQuitApps:
 # The Reminders list of each source, by source (`github`, `jira`, `slack`, `spaces`), a source left out using the
 # `default` one (else the account's default list); set in ~/.private/nailgun.yaml, e.g.:
 remindersLists:
-  default: Work
+  default: Reminders
 
 # Only log the automatic reminder changes (the GitHub, Jira and Slack syncs, the spaces' reminders), each log line
 # naming the list they would go to, e.g. to check `remindersLists`.
