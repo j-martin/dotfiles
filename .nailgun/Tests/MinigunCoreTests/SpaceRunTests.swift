@@ -164,6 +164,14 @@ import Testing
     #expect(SpaceIntake.brief(input: "PLT-1", command: "space").contains("grep <pattern> origin/HEAD"))
   }
 
+  @Test func briefsAddTheRelatedSlackThreadsToTheSpace() {
+    for input in ["fix the login", "PLT-1"] {
+      let brief = SpaceIntake.brief(input: input, command: "space")
+      #expect(brief.contains("slack_search_public_and_private"))
+      #expect(brief.contains("`space context add <thread url> --note \"<why>\" --space <space path>`"))
+    }
+  }
+
   @Test func briefWaitsForTheUserOnTheReposAndTheTicket() {
     let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
     #expect(brief.contains("then STOP and wait for the user to confirm or change them"))

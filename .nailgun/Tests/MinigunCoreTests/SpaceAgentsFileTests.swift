@@ -45,6 +45,16 @@ import Testing
     #expect(text.contains("rg --follow"))
   }
 
+  @Test func asksToAddTheSlackThreadsAboutItsTicketsAndPRs() throws {
+    let workspace = try Workspace()
+    let space = try space(workspace)
+    let text = SpaceAgentsFile.render(space)
+    #expect(text.contains("## Related Slack threads"))
+    #expect(text.contains("`minigun space context add <thread url> --note \"<why>\" --space \(space.folder)`"))
+    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repos: [])
+    #expect(!SpaceAgentsFile.render(empty).contains("## Related Slack threads"))
+  }
+
   @Test func makesTheRootAgentACoordinator() throws {
     let workspace = try Workspace()
     let space = try space(workspace)

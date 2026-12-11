@@ -64,6 +64,7 @@ public enum SpaceAgentsFile {
     lines.append(contentsOf: taskLines(space))
     lines.append(contentsOf: pullRequestLines(space))
     lines.append(contentsOf: contextLines(space))
+    lines.append(contentsOf: relatedThreadLines(space))
     lines.append(contentsOf: notesLines(space))
     lines.append(contentsOf: originLines(space))
     lines.append(contentsOf: coordinatorLines(space))
@@ -187,6 +188,20 @@ public enum SpaceAgentsFile {
     }
     lines.append("")
     return lines
+  }
+
+  /// Returns the `Related Slack threads` section of a space with tickets or PRs: the agent looks for the threads
+  /// about them in Slack and adds them as contexts.
+  private static func relatedThreadLines(_ space: Space) -> [String] {
+    let ticket = SpaceName.ticket(in: SpaceName.undated(space.folder))
+    guard !space.config.tasks.isEmpty || !space.config.prs.isEmpty || ticket != nil else {
+      return []
+    }
+    return [
+      "## Related Slack threads", "",
+      "When you start, and when a ticket or PR is added: "
+        + SpaceIntake.relatedThreads(command: "minigun space", space: space.folder), "",
+    ]
   }
 
   private static func contextLines(_ space: Space) -> [String] {

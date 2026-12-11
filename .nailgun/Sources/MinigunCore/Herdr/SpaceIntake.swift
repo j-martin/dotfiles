@@ -14,6 +14,13 @@ public enum SpaceIntake {
     "Search each clone as it is on `origin/HEAD`, never its checkout (it may be on an old or unrelated branch): "
     + "`git -C <clone> fetch origin`, then `git -C <clone> grep <pattern> origin/HEAD` and "
     + "`git -C <clone> log origin/HEAD`."
+  /// Returns how an agent finds the Slack threads about the tickets and PRs of a space and adds them to it as
+  /// contexts, `command` being how it runs `space` and `space` the `--space` argument naming the space.
+  public static func relatedThreads(command: String, space: String) -> String {
+    return "Search Slack (the Slack MCP, `slack_search_public_and_private`) for each ticket key and each PR (its URL "
+      + "and `<repo>#<number>`) for the threads discussing them; add each one not already a context of the space, "
+      + "with a few words on why it matters: `\(command) context add <thread url> --note \"<why>\" --space \(space)`."
+  }
   /// Where the `jc` skill (a PLT ticket from a Slack thread) is synced.
   public static let ticketSkill = "~/.claude/plugins/synced/*/jc/skills/jc/SKILL.md"
   /// The first prompt of the agent `space handoff` starts.
@@ -114,10 +121,11 @@ public enum SpaceIntake {
       Create it once approved and give its key.
       4. Create the space: `\(command) create <TICKET> --repo <org/repo>...\(originOption) --no-show`, one `--repo` per \
       confirmed repo.\(originNote) It prints the space's path.
-      5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
+      5. Find the related Slack threads, the origin aside: \(relatedThreads(command: command, space: "<space path>"))
+      6. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
       will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
-      acceptance criteria, the open questions, \(originLink).
-      6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      acceptance criteria, the open questions, the related threads found, \(originLink).
+      7. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """
   }
@@ -154,10 +162,11 @@ public enum SpaceIntake {
       3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repo <org/repo>... \
       [--origin <slack thread url>] --no-show </dev/null`, one `--repo` per confirmed repo, `--origin` only when the \
       ticket links a Slack thread. It prints the space's path.
-      4. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
+      4. Find the related Slack threads, the one it links aside: \(relatedThreads(command: command, space: "<space path>"))
+      5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
       will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
-      acceptance criteria, the open questions, and the ticket.
-      5. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      acceptance criteria, the open questions, the related threads found, and the ticket.
+      6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """
   }
