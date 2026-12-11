@@ -24,7 +24,7 @@ It lives in this folder since it is the working folder of `dot-agent`.
 
 # TODO/DONE Instructions
 
-`~/.config/todo/` holds the features and tasks I want Claude or Copilot to do, one file per task, so tasks added on several machines never conflict.
+`~/.config/todo/` holds the features and tasks I want Claude, Copilot or OpenCode to do, one file per task, so tasks added on several machines never conflict.
 `hto` adds them (`htos` a synchronous one) without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
 
 - A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then the task, sometimes with more notes.

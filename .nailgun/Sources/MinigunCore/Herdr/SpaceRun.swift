@@ -12,7 +12,7 @@ public enum SpaceRun {
   }
 
   /// The agents and shell `space run` offers when picking, the shell last.
-  public static let tools = ["claude", "copilot", "zsh"]
+  public static let tools = ["claude", "copilot", "opencode", "zsh"]
   /// The row of the space picker starting a space from a local repo, picked next.
   public static let newFromRepo = "Start a space from a repo"
 

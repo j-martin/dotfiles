@@ -1,6 +1,6 @@
 # TODO/DONE Instructions
 
-`TODO.md`, next to this file, holds the features and tasks I want Claude or Copilot to do, one `- [ ] <task>` item each, sometimes with indented notes.
+`TODO.md`, next to this file, holds the features and tasks I want Claude, Copilot or OpenCode to do, one `- [ ] <task>` item each, sometimes with indented notes.
 
 - If I say `todo`, run `git pull` before.
 - Go through all of them.

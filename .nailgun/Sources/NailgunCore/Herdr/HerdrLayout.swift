@@ -138,7 +138,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   public var newAgent: NewAgent
 
   public static let defaults = HerdrSettings(
-    agentPatterns: ["claude", "copilot"], pollSeconds: 1,
+    agentPatterns: ["claude", "copilot", "opencode"], pollSeconds: 1,
     newAgent: NewAgent(name: "Claude Code", argv: ["claude", "--model", "opus"]))
 
   public init(agentPatterns: [String], pollSeconds: Double, newAgent: NewAgent) {

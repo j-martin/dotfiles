@@ -144,7 +144,7 @@ __home_todo_agent() {
   local address space
   if _herdr_in_app && space="$(_space ensure dotfiles --root '~')"; then
     address="$(hc ls --json --label "jm.space=${space}" | jq --raw-output --arg tab " / ${__HOME_TODO_AGENT_NAME}" \
-      '[.terminals[] | select(.state == "live" and (.agent // "" | test("claude|copilot")))]
+      '[.terminals[] | select(.state == "live" and (.agent // "" | test("claude|copilot|opencode")))]
         | (first(.[] | select(.where // "" | endswith($tab))) // first(.[])) | .address // empty')"
     if [[ -n "${address}" ]]; then
       _info "Sending it to the ${__HOME_TODO_AGENT_NAME} agent (${address})"

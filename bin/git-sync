@@ -4,7 +4,7 @@
 # pull, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
 # with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them and their commit messages for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
-# and/or the $AGENT (claude or copilot), then confirm before pushing.
+# and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
 # so this also works for the dotfiles repo via `_git_or_home`/`home`.
 
@@ -165,12 +165,24 @@ _leak_findings() {
   ' <<< "$result" 2> /dev/null
 }
 
-# Runs the $AGENT value `agent`, as in ~/.config/shell/functions/agents (`claude`, else copilot), with `prompt` on
-# `input`, given through stdin since it can exceed the max argument size.
+# Runs OpenCode with `prompt` on `input`, attached as a file; its own model, the leak check's being another tool's.
+__opencode_run() {
+  local prompt="$1" input="$2" file status
+  file="$(mktemp)" || return 1
+  printf '%s' "$input" > "$file"
+  command opencode run "$prompt" --file "$file" --archived
+  status=$?
+  rm -f "$file"
+  return "$status"
+}
+
+# Runs the $AGENT value `agent`, as in ~/.config/shell/functions/agents (`claude`, `opencode`, else copilot), with
+# `prompt` on `input`, given through stdin (a file for OpenCode) since it can exceed the max argument size.
 _agent_run() {
   local agent="$1" prompt="$2" input="$3"
   case "$agent" in
     claude) command claude -p "$prompt" --model "${_LEAK_AGENT_MODEL//./-}" --output-format text <<< "$input" ;;
+    opencode) __opencode_run "$prompt" "$input" ;;
     *) command copilot -p "$prompt" --model "$_LEAK_AGENT_MODEL" --silent --no-custom-instructions <<< "$input" ;;
   esac
 }

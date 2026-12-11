@@ -128,13 +128,13 @@ _space_restore() {
   _space show "${space}" "${space}" > /dev/null
 }
 
-# Starts an agent at the root of a space (`msg [claude|copilot|local] [prompt]`): the current space, else the one
+# Starts an agent at the root of a space (`msg [claude|copilot|opencode|local] [prompt]`): the current space, else the one
 # picked. The space's AGENTS.md is regenerated first, and its context folders are added with --add-dir. The agent is
 # the argument, else `$AGENT`, else picked; inside Herdr, it starts in this pane or a new tab.
 _space_agent() {
   local tool=''
   case "${1:-}" in
-    claude | copilot | local)
+    claude | copilot | opencode | local)
       tool="$1"
       shift
       ;;
@@ -143,7 +143,7 @@ _space_agent() {
     tool="${AGENT}"
   fi
   if [[ -z "${tool}" ]]; then
-    tool="$(printf '%s\n' Claude Copilot | __fzf --height 4 --reverse --prompt 'Agent> ')" || return 1
+    tool="$(printf '%s\n' Claude Copilot OpenCode | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
     tool="$(printf '%s' "${tool}" | tr '[:upper:]' '[:lower:]')"
   fi
   local placement='here'

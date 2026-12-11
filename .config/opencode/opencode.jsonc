@@ -1,0 +1,6 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // The user instructions are `AGENTS.md` next to this file (`~/AGENTS.md`), as for Claude and Copilot; the private,
+  // work-specific ones are linked from `~/.config/private/agents/`.
+  "instructions": ["{env:HOME}/.config/private/agents/*.md"]
+}

@@ -159,6 +159,22 @@ _agent_run() {
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
+  elif [[ "$tool" == 'opencode' ]]; then
+    _info 'Starting OpenCode'
+    # OpenCode's positional argument is its folder, so the prompt goes through `--prompt`; it has no `--add-dir` (it
+    # asks before reaching outside its folder) and picks its own model.
+    if [[ $# -gt 0 ]] && [[ "$1" != -* ]]; then
+      set -- --prompt "$@"
+    fi
+    cmd=(opencode)
+    while [[ $# -gt 0 ]]; do
+      if [[ "$1" == '--add-dir' ]]; then
+        shift 2
+        continue
+      fi
+      cmd+=("$1")
+      shift
+    done
   else
     _info 'Starting Copilot'
     # Copilot takes no positional prompt: it would be read as a subcommand.
@@ -343,8 +359,9 @@ _agent_tool() {
 
 # Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
 # prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
-# folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude` or `copilot`) when
-# set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude or Copilot;
+# folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude`, `copilot` or
+# `opencode`) when set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude,
+# Copilot or OpenCode;
 # the folder is pre-trusted for Claude. Then offers to show the space's `NOTES.md` (a `note.md` in a folder), which
 # `mdlive` shows live and `nailgun open` opens in the editor, e.g. to draft a document with the agent. Arguments go to
 # the agent; with `--edit` first, the prompt that follows is edited in zsh before starting the agent; with `--here`
@@ -362,7 +379,7 @@ _agent_scratch() {
   if [[ -n "${AGENT:-}" ]]; then
     tool="${AGENT}"
   else
-    tool="$(printf '%s\n' Local Claude Copilot | __fzf --height 5 --reverse --prompt 'Agent> ')" || return 1
+    tool="$(printf '%s\n' Local Claude Copilot OpenCode | __fzf --height 6 --reverse --prompt 'Agent> ')" || return 1
   fi
   tool="$(printf '%s' "${tool}" | tr '[:upper:]' '[:lower:]')"
   if [[ -n "${edit}" ]] && [[ $# -gt 0 ]]; then
@@ -446,7 +463,7 @@ __agent_edit_prompt() {
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory, in the `dotfiles` space
 # (standing for `~`, made when missing), so jm-tidy keeps it there.
 # A first argument not starting with `-` is the prompt, e.g. `_agent_home "do: ~/.config/todo/<task>.md"`.
-# Set AGENT=claude to use Claude Code instead of Copilot.
+# Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
 _agent_home() {
   local tool
   tool=$(_agent_tool)
@@ -467,7 +484,7 @@ _agent_home() {
     while IFS= read -r file; do
       if [[ "$tool" == 'claude' ]]; then
         args+=(--allowedTools "Read(~/${file})" --allowedTools "Edit(~/${file})")
-      else
+      elif [[ "$tool" == 'copilot' ]]; then
         # Copilot has no read(path) rule; write(path) needs an absolute path to match a single file
         args+=(--allow-tool "write(${HOME}/${file})")
       fi
@@ -483,7 +500,7 @@ _agent_home() {
 }
 
 # In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
-# repo, or fall back to _agent_home. Set AGENT=claude to use Claude Code instead of Copilot.
+# repo, or fall back to _agent_home. Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
 _agent() {
   if _space_available && _space which --no-home-root . > /dev/null 2>&1; then
     __space_agent_start "$(_agent_tool)" 'default' "$@"

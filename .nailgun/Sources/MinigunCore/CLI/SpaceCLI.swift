@@ -182,7 +182,7 @@ public enum SpaceCLI {
                                                  below it; without arguments, or with one word neither a path nor a
                                                  command (--command: it is one), picks a space filtered by it, or
                                                  starts one from a local repo (a worktree of it), then its root or a
-                                                 repo, then claude, copilot or zsh ($AGENT when set);
+                                                 repo, then claude, copilot, opencode or zsh ($AGENT when set);
                                                  when this terminal is in that space and This pane is picked, prints
                                                  the folder and the command for the shell to run (what hrun uses)
         target [folder]                          Print the space to run in the folder and the folder through it, tab

@@ -64,7 +64,7 @@ kube-score = "latest"
 
 # Infra / cloud
 ollama = "latest"
-opencode = "latest"                # the local agent of `atmp`, on Ollama
+opencode = "latest"                # an agent like Claude and Copilot, also the local one of `atmp`, on Ollama
 "aqua:binwiederhier/ntfy" = "latest"
 
 # Databases
