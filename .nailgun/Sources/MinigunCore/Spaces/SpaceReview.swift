@@ -393,8 +393,12 @@ public struct SpaceReview {
     }
   }
 
+  /// The first row of the picker of the other PRs, highlighted: ⏎ on it goes on without any.
+  static let noOtherPR = "Check out none of them"
+
   /// Returns the PRs of `urls` to check out, picked among them, none preselected, the latest updated first (see
-  /// `byActivity`); none when not `interactive` or when the pick is cancelled.
+  /// `byActivity`) after a `noOtherPR` row; none when not `interactive`, when that row alone is picked or when the
+  /// pick is cancelled.
   private func pick(_ urls: [String], of tickets: [String]) throws -> [String] {
     guard interactive, !urls.isEmpty else {
       return []
@@ -406,8 +410,9 @@ public struct SpaceReview {
     do {
       let picked = try actions.prompter.pick(
         "Other PRs of \(tickets.joined(separator: ", ")) to check out",
-        items: sorted.map { Self.pickItem($0.url, info: $0.info, now: now) }, multiple: true, preselected: [])
-      return picked.sorted().map { sorted[$0].url }
+        items: [Self.noOtherPR] + sorted.map { Self.pickItem($0.url, info: $0.info, now: now) }, multiple: true,
+        preselected: [])
+      return picked.filter { $0 > 0 }.sorted().map { sorted[$0 - 1].url }
     } catch is PromptCancelled {
       return []
     }

@@ -144,7 +144,7 @@ private struct ReviewRepo {
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[0]]
+    prompter.picks = [[0, 1]]
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
         url: review.url, date: date))
@@ -166,7 +166,7 @@ private struct ReviewRepo {
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[0]]
+    prompter.picks = [[1]]
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
@@ -177,7 +177,8 @@ private struct ReviewRepo {
     #expect(prompter.asked == ["Other PRs of PLT-5 to check out"])
   }
 
-  @Test func leavesOutTheOtherPRsOfItsTicketNotPicked() throws {
+  @Test(arguments: [[], [0]])
+  func leavesOutTheOtherPRsOfItsTicketNotPicked(_ picks: [Int]) throws {
     let review = try ReviewRepo()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
@@ -188,7 +189,7 @@ private struct ReviewRepo {
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[]]
+    prompter.picks = [picks]
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
@@ -281,7 +282,7 @@ private struct ReviewRepo {
     let source = FakePullRequests(
       byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
     let prompter = ScriptedPrompter()
-    prompter.picks = [[0]]
+    prompter.picks = [[1]]
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
