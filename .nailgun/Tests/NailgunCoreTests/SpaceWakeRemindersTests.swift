@@ -22,4 +22,14 @@ import Testing
   @Test func readsNothingFromAnotherOutput() {
     #expect(SpaceWakeReminders.reminders(fromJSON: "nope") == nil)
   }
+
+  @Test func completesTheRemindersOfTheSpacesRemoved() {
+    let items = [
+      ReminderItem(id: "gone", name: "⏰ a: merged", body: "https://github.com/org/api/pull/7\n/s/a", completed: false),
+      ReminderItem(id: "there", name: "⏰ b: merged", body: "/s/b", completed: false),
+      ReminderItem(id: "done", name: "⏰ c: merged", body: "/s/c", completed: true),
+      ReminderItem(id: "other", name: "Buy milk", body: "/s/d", completed: false),
+    ]
+    #expect(SpaceWakeReminders.ofRemovedSpaces(items) { $0 == "/s/b" } == [ReminderUpdate(id: "gone")])
+  }
 }

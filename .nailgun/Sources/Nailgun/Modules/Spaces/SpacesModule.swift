@@ -30,6 +30,8 @@ final class SpacesModule: Module {
   private var renames = HerdrRenames()
   private var prunedAt = Date.distantPast
   private var doneSuggestedAt = Date.distantPast
+  /// The folders of the spaces root when last checked, to notice a space removed.
+  private var spaceFolders: Set<String>?
   private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
 
   init(context: ModuleContext) {
@@ -56,6 +58,7 @@ final class SpacesModule: Module {
     }
     renameTimer = Timer.scheduledTimer(withTimeInterval: Self.renameCheckInterval, repeats: true) { [weak self] _ in
       self?.followHerdrRenames()
+      self?.noticeRemovedSpaces()
     }
     followHerdrRenames()
   }
@@ -81,13 +84,14 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Syncs every space unattended, then once a day tells about the done ones (`sync --all` prints them), which "Remove
-  /// a Done Space…" removes; once a day also deletes the expired archives and tells about the idle scratch spaces and
+  /// Syncs every space unattended, reminds of the woken ones and completes the reminders of the removed ones, then
+  /// once a day tells about the done ones (`sync --all` prints them), which "Remove a Done Space…" removes; once a day also deletes the expired archives and tells about the idle scratch spaces and
   /// the ones whose PRs are all merged, which "Remove Idle Scratch Spaces and Merged Ones…" removes.
   private func upkeep() {
     runCLI(["sync", "--all"], unattended: true) { [self] result in
       suggestClosing(result.stdout.split(separator: "\n").map(String.init))
       remindWoken()
+      completeRemovedSpacesReminders()
     }
     DispatchQueue.global().async { [self] in
       let machines = SpaceMachines()
@@ -137,6 +141,43 @@ final class SpacesModule: Module {
         case .failure(let error):
           context.log("Could not remind the woken spaces: \(error)", level: "warning", logger: Self.name)
         }
+      }
+    }
+  }
+
+  /// Completes the reminders of the woken spaces removed since the last check, a folder of the spaces root gone.
+  private func noticeRemovedSpaces() {
+    queue.async { [self] in
+      let root = Self.store().root
+      let folders = Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
+      DispatchQueue.main.async { [self] in
+        let removed = spaceFolders.map { !$0.subtracting(folders).isEmpty } ?? false
+        spaceFolders = folders
+        if removed {
+          completeRemovedSpacesReminders()
+        }
+      }
+    }
+  }
+
+  /// Completes the reminders of the woken spaces whose folder is gone (see `SpaceWakeReminders.ofRemovedSpaces`).
+  private func completeRemovedSpacesReminders() {
+    let list = context.settings.remindersList(for: .spaces)
+    RemindersStore.fetch(list: list, prefix: "") { [self] result in
+      switch result {
+      case .success(let items):
+        let gone = SpaceWakeReminders.ofRemovedSpaces(items) { FileManager.default.fileExists(atPath: $0) }
+        guard !gone.isEmpty else {
+          return
+        }
+        RemindersStore.apply(ReminderChanges(list: list, complete: gone)) { [self] outcome in
+          if case .failure(let error) = outcome {
+            context.log(
+              "Could not complete the removed spaces' reminders: \(error)", level: "warning", logger: Self.name)
+          }
+        }
+      case .failure(let error):
+        context.log("Could not read the spaces' reminders: \(error)", level: "warning", logger: Self.name)
       }
     }
   }

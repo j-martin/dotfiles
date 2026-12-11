@@ -220,7 +220,8 @@ struct FakePullRequests: PullRequestSource {
     )
     .sync(actions.store.load(space.path), store: actions.store)
     let woke = actions.store.load(space.path).config.woke
-    #expect(woke?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it (space rm)")
+    #expect(
+      woke?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it with minigun space rm \(space.folder)")
     #expect(woke?.links == [url])
   }
 

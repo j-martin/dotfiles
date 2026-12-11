@@ -43,19 +43,22 @@ import Testing
     let wake = SpaceMerge.mergedReminder(
       before: [SpacePullRequest(url: url, state: "open"), SpacePullRequest(url: "b", state: "merged")],
       after: [SpacePullRequest(url: url, state: "merged"), SpacePullRequest(url: "b", state: "merged")],
-      tasks: [SpaceTask(key: "PLT-1", status: "In Review"), SpaceTask(key: "PLT-2", status: "Done", done: true)])
-    #expect(wake?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it (space rm)")
+      tasks: [SpaceTask(key: "PLT-1", status: "In Review"), SpaceTask(key: "PLT-2", status: "Done", done: true)],
+      folder: "20261201-plt-1-fix")
+    #expect(
+      wake?.reason
+        == "its PRs are merged (api#7), PLT-1 is In Review: close it with minigun space rm 20261201-plt-1-fix")
     #expect(wake?.links == [url])
   }
 
   @Test func noReminderOnceAlreadyMergedOrWithEveryTicketDone() {
     let merged = [SpacePullRequest(url: "a", state: "merged")]
     let open = [SpaceTask(key: "PLT-1", status: "In Review")]
-    #expect(SpaceMerge.mergedReminder(before: merged, after: merged, tasks: open) == nil)
+    #expect(SpaceMerge.mergedReminder(before: merged, after: merged, tasks: open, folder: "a") == nil)
     #expect(
       SpaceMerge.mergedReminder(
         before: [SpacePullRequest(url: "a", state: "open")], after: merged,
-        tasks: [SpaceTask(key: "PLT-1", status: "Done", done: true)]) == nil)
+        tasks: [SpaceTask(key: "PLT-1", status: "Done", done: true)], folder: "a") == nil)
   }
 
   @Test func mrRunsMerge() {

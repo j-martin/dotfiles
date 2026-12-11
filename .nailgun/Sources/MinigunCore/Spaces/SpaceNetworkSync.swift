@@ -267,7 +267,8 @@ public struct SpaceNetworkSync {
         report("\(current.displayName) woke: \(reason)")
       }
       if current.config.woke == nil,
-        let wake = SpaceMerge.mergedReminder(before: before, after: mergedPRs, tasks: mergedTasks)
+        let wake = SpaceMerge.mergedReminder(
+          before: before, after: mergedPRs, tasks: mergedTasks, folder: current.folder)
       {
         text = SpaceYAML.replace(key: "woke", with: wake.value, in: SpaceYAML.remove(key: "snoozed", in: text))
         current.config.snoozed = nil
