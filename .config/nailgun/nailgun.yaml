@@ -62,11 +62,10 @@ autoQuitApps:
   - bundleId: org.pqrs.Karabiner-EventViewer
     ttlSeconds: 600
 
-# The Reminders list of each source, by source (`github`, `jira`, `slack`, `spaces`), a source left out using
-# `remindersList`; set in ~/.private/nailgun.yaml, e.g.:
-# remindersLists:
-#   github: Reviews
-#   jira: Tickets
+# The Reminders list of each source, by source (`github`, `jira`, `slack`, `spaces`), a source left out using the
+# `default` one (else the account's default list); set in ~/.private/nailgun.yaml, e.g.:
+remindersLists:
+  default: Reminders
 
 # Jira statuses whose issues get no reminder (`nailgun sync jira`), case ignored, e.g. `[Backlog, Blocked]`: their
 # reminders are completed as for an issue that no longer matches.

@@ -2,16 +2,21 @@ import Foundation
 import NailgunCore
 
 extension Settings {
-  /// The Reminders list the modules use, empty for the default list, or the `Work` one without a default list. Lists
-  /// inside a list group can be named too.
-  var remindersList: String {
-    return value("remindersList", as: String.self) ?? ""
+  /// The lists of the `remindersLists` setting, by source (e.g. `jira: Tickets`) and `default`.
+  private var remindersLists: [String: String] {
+    return value("remindersLists", as: [String: String].self) ?? [:]
   }
 
-  /// The Reminders list `source` adds to: its own in the `remindersLists` setting (by source, e.g. `jira: Tickets`),
-  /// else `remindersList`.
+  /// The Reminders list the modules use: `remindersLists`' `default` one, else the older `remindersList` setting, empty
+  /// for the default list, or the `Work` one without a default list. Lists inside a list group can be named too.
+  var remindersList: String {
+    let named = RemindersSource.named(RemindersSource.defaultKey, in: remindersLists)
+    return named.isEmpty ? value("remindersList", as: String.self) ?? "" : named
+  }
+
+  /// The Reminders list `source` adds to: its own in the `remindersLists` setting, else the `default` one.
   func remindersList(for source: RemindersSource) -> String {
-    return source.list(in: value("remindersLists", as: [String: String].self) ?? [:], fallback: remindersList)
+    return source.list(in: remindersLists, fallback: remindersList)
   }
 }
 

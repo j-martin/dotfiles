@@ -4,7 +4,7 @@ import NailgunCore
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
 /// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
-/// a clip's), `reminders.fix-permissions`. Setting: `remindersList`, see `Settings.remindersList`.
+/// a clip's), `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
 

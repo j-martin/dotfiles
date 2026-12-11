@@ -11,4 +11,9 @@ import Testing
     #expect(RemindersSource.slack.list(in: ["jira": "Tickets"], fallback: "Work") == "Work")
     #expect(RemindersSource.github.list(in: ["github": " "], fallback: "") == "")
   }
+
+  @Test func namesTheDefaultList() {
+    #expect(RemindersSource.named(RemindersSource.defaultKey, in: ["default": " Reminders "]) == "Reminders")
+    #expect(RemindersSource.named(RemindersSource.defaultKey, in: ["jira": "Tickets"]) == "")
+  }
 }
