@@ -618,6 +618,7 @@ final class HerdrModule: Module {
       var references: [String: String] = [:]
       var promptAgents: [String: PromptAgent] = [:]
       var agentDetails: [String: HcDetails] = [:]
+      var metadata: [String: String] = [:]
       var related: [HerdrChoice] = []
       var others: [HerdrChoice] = []
       let described = client.summaries()
@@ -639,6 +640,9 @@ final class HerdrModule: Module {
           terminal: agent.address, label: terminal?.labels?["jm.space"], cwd: cwd, spaces: spaces, layout: layout
         ) { store.which($0, homeRoot: false, among: spaces) }
         let named = description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description
+        metadata[agent.address] = HerdrAgentMetadata.text(
+          agent: agent, details: terminal, cwd: cwd, description: description, space: space?.displayName,
+          nowMs: nowMs)
         let choice = HerdrChoice(
           text: named, subText: details + attached, address: agent.address, isNew: false, space: space?.displayName)
         if agent.address == focusedHere?.terminal || path == nil
@@ -801,6 +805,9 @@ final class HerdrModule: Module {
               }
             },
             onChoose: { row, _ in choose(row) }, preview: preview,
+            details: { row in
+              choices[row.id].address.flatMap { metadata[$0] }.map { [.text($0, title: "Agent")] } ?? []
+            },
             onHighlight: { [self] row in previewFocus(terminal: choices[row.id].address) }))
       }
     }
