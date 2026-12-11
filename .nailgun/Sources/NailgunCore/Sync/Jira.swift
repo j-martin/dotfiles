@@ -80,6 +80,14 @@ public enum JiraReminders {
   public static let defaultJQL =
     "assignee = currentUser() AND statusCategory != Done AND (status NOT IN (Inbox, Backlog) OR updated >= -2w)"
 
+  /// Returns `issues` without those in one of the `ignored` statuses (the `jiraIgnoredStatuses` setting), case and
+  /// surrounding spaces ignored: their reminders are completed as for an issue no longer matching.
+  public static func withoutIgnored(_ issues: [JiraIssue], statuses ignored: [String]) -> [JiraIssue] {
+    let normalize = { (status: String) in status.trimmingCharacters(in: .whitespaces).lowercased() }
+    let skipped = Set(ignored.map(normalize).filter { !$0.isEmpty })
+    return issues.filter { !skipped.contains(normalize($0.status)) }
+  }
+
   /// Returns the query of the reminders the sync manages in `list`, the default list when empty.
   public static func query(list: String) -> ReminderQuery {
     return ReminderQuery(list: list, prefix: marker + " <")

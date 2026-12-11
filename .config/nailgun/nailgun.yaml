@@ -68,6 +68,10 @@ autoQuitApps:
 #   github: Reviews
 #   jira: Tickets
 
+# Jira statuses whose issues get no reminder (`nailgun sync jira`), case ignored, e.g. `[Backlog, Blocked]`: their
+# reminders are completed as for an issue that no longer matches.
+jiraIgnoredStatuses: []
+
 # Repositories, `owner/name`, left out of the GitHub review reminders, set in ~/.private/nailgun.yaml.
 githubIgnoredRepositories: []
 

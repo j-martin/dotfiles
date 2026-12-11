@@ -32,6 +32,12 @@ import Testing
     #expect(JiraReminders.noteURL(body) == url)
   }
 
+  @Test func leavesOutTheIssuesInAnIgnoredStatus() {
+    let issues = [issue("A-1", "Backlog"), issue("A-2", "In Progress"), issue("A-3", "blocked ")]
+    #expect(JiraReminders.withoutIgnored(issues, statuses: ["backlog", "Blocked", ""]).map(\.key) == ["A-2"])
+    #expect(JiraReminders.withoutIgnored(issues, statuses: []).count == 3)
+  }
+
   @Test func planCreatesReopensCompletesAndRenames() {
     let issues = ["AB-1", "AB-2", "AB-3", "AB-6", "AB-7"].map { issue($0, "In Progress") }
     let reminders = [

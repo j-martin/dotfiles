@@ -11,6 +11,9 @@
 // longer matches, and reopened when it matches again. Its title, which includes the Jira status,
 // is updated when the issue changes.
 //
+// The issues in a status of the `jiraIgnoredStatuses` setting (e.g. `[Backlog, Blocked]`) are left out, as if they
+// did not match.
+//
 // Reminders completed because their issue no longer matches get a note line, see autoCompleted.
 // A matching issue whose reminders are all completed without that line is transitioned to Done,
 // and one whose open reminder title ends with a standalone "p" is transitioned to In Progress.
@@ -77,9 +80,10 @@ enum JiraSync {
     let client = try JiraClient.fromKeyring(
       get: { try Keyring.get(service: $0, account: $1) },
       send: { try HTTP.request($0, $1, headers: $2, json: $3) })
+    let ignored = Settings().value("jiraIgnoredStatuses", as: [String].self) ?? []
     var issues: [JiraIssue]
     do {
-      issues = try client.search(jql)
+      issues = JiraReminders.withoutIgnored(try client.search(jql), statuses: ignored)
     } catch {
       throw JiraError("failed to search issues: \(error)")
     }
@@ -108,7 +112,7 @@ enum JiraSync {
     }
     if !requests.isEmpty && !dryRun {
       do {
-        issues = try client.search(jql)
+        issues = JiraReminders.withoutIgnored(try client.search(jql), statuses: ignored)
       } catch {
         throw JiraError("failed to search issues after the transitions: \(error)")
       }
