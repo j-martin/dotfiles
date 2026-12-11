@@ -161,20 +161,26 @@ _agent_run() {
     cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
   elif [[ "$tool" == 'opencode' ]]; then
     _info 'Starting OpenCode'
-    # OpenCode's positional argument is its folder, so the prompt goes through `--prompt`; it has no `--add-dir` (it
-    # asks before reaching outside its folder) and picks its own model.
+    # OpenCode's positional argument is its folder, so the prompt goes through `--prompt`; it picks its own model.
     if [[ $# -gt 0 ]] && [[ "$1" != -* ]]; then
       set -- --prompt "$@"
     fi
-    cmd=(opencode)
+    local args=() dirs=()
     while [[ $# -gt 0 ]]; do
       if [[ "$1" == '--add-dir' ]]; then
+        dirs+=("$2")
         shift 2
         continue
       fi
-      cmd+=("$1")
+      args+=("$1")
       shift
     done
+    cmd=(opencode "${args[@]}")
+    if [[ "${#dirs[@]}" -gt 0 ]]; then
+      # It has no `--add-dir`: the folders are allowed in an inline config, which only a private server
+      # (`--standalone`) reads, the shared background one having its own environment.
+      cmd=(env "OPENCODE_CONFIG_CONTENT=$(__agent_opencode_dirs_config "${dirs[@]}")" opencode --standalone "${args[@]}")
+    fi
   else
     _info 'Starting Copilot'
     # Copilot takes no positional prompt: it would be read as a subcommand.
@@ -192,6 +198,13 @@ _agent_run() {
     (__herdr_label_session "${HC_TERMINAL_ID}" > /dev/null 2>&1 &)
   fi
   command "${cmd[@]}"
+}
+
+# Prints the OpenCode config allowing it to reach the folders given, e.g.
+# `{"permission":{"external_directory":{"/a/**":"allow"}}}`.
+__agent_opencode_dirs_config() {
+  printf '%s\n' "$@" | jq --raw-input --null-input --compact-output \
+    '{permission: {external_directory: ([inputs | {key: (. + "/**"), value: "allow"}] | from_entries)}}'
 }
 
 # Starts the command from the current dir in a new tab of the Herdr space of its space (see `space target`), named
