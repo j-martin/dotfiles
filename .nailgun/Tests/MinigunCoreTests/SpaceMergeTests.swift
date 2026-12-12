@@ -79,4 +79,26 @@ import Testing
         == "2 PR(s) of a still open: api#7, web#3 (draft)")
     #expect(SpaceMerge.openQuestion(Space(path: "/s/20270101-a")) == nil)
   }
+
+  @Test func rmPickAsksAboutTheOpenPRsOfEachSpace() throws {
+    func space(_ name: String, open: Bool) -> Space {
+      var config = SpaceConfig()
+      config.prs = [SpacePullRequest(url: "https://github.com/org/api/pull/1", state: open ? "open" : "merged")]
+      return Space(path: "/s/" + name, config: config)
+    }
+    let spaces = [
+      space("20270101-merged", open: false), space("20270101-merge", open: true),
+      space("20270101-anyway", open: true), space("20270101-keep", open: true),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0], [1], [2]]
+    var merged: [String] = []
+    var reported: [String] = []
+    let removed = try SpaceMerge.askAboutOpen(
+      spaces, prompter: prompter, merge: { merged.append($0.folder) }, report: { reported.append($0) })
+    #expect(removed.map(\.folder) == ["20270101-merged", "20270101-anyway"])
+    #expect(merged == ["20270101-merge"])
+    #expect(reported == ["Kept 20270101-keep"])
+    #expect(prompter.asked.count == 3)
+  }
 }

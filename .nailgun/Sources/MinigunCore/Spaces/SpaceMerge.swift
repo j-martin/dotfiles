@@ -81,6 +81,37 @@ public enum SpaceMerge {
   /// The choices `space rm` offers when PRs of the space are still open.
   public static let openChoices = ["Merge them first (space merge)", "Remove it anyway, leaving them open", "Abort"]
 
+  /// The answers `space rm --pick` offers about the open PRs of one of the spaces picked.
+  public static let pickedOpenChoices = [
+    "Merge them first (space merge)", "Remove it anyway, leaving them open", "Keep this space",
+  ]
+
+  /// Asks about the open PRs of each of `spaces`, as `space rm` does, `merge` merging those of a space (`space merge`,
+  /// which then offers to remove it); a merge failing is reported through `report`. Returns the spaces to remove now:
+  /// those without open PRs and those removed anyway.
+  public static func askAboutOpen(
+    _ spaces: [Space], prompter: Prompter, merge: (Space) throws -> Void, report: (String) -> Void
+  ) throws -> [Space] {
+    var removed: [Space] = []
+    for space in spaces {
+      guard let question = openQuestion(space) else {
+        removed.append(space)
+        continue
+      }
+      switch try prompter.pickOne(question, items: pickedOpenChoices) {
+      case 0:
+        do {
+          try merge(space)
+        } catch {
+          report("Could not merge the PRs of \(space.displayName): \(error)")
+        }
+      case 1: removed.append(space)
+      default: report("Kept \(space.folder)")
+      }
+    }
+    return removed
+  }
+
   /// Returns the question `space rm` asks about the PRs of `space` still open, nil when none is.
   public static func openQuestion(_ space: Space) -> String? {
     let open = space.config.prs.filter(isOpen)

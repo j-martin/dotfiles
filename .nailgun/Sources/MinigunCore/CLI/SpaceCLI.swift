@@ -160,8 +160,9 @@ public enum SpaceCLI {
                                                  --pick (the default outside a space, without a space named)
                                                  syncs every space (not with --force), then removes several,
                                                  picked among the dated spaces shown as space status does (the
-                                                 done, empty and stale ephemeral ones preselected) once confirmed;
-                                                 --force asks nothing (Herdr's Delete space confirms first): busy
+                                                 done, empty and stale ephemeral ones preselected) once confirmed,
+                                                 each with open PRs asking to merge them, remove it anyway or keep
+                                                 it; --force asks nothing (Herdr's Delete space confirms first): busy
                                                  agents ended, dirty worktrees removed, tickets left alone
         merge [space]                            Sync the space (the current one by default), merge the open PRs
                                                  picked (the drafts unpicked) with gh and the repo's method (squash
@@ -1011,7 +1012,8 @@ public enum SpaceCLI {
   }
 
   /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed,
-  /// each shown with `label` (its folder and mark by default).
+  /// each shown with `label` (its folder and mark by default); unless `--force`, a space with open PRs asks to merge
+  /// them first, remove it anyway or keep it, see `SpaceMerge.askAboutOpen`.
   private static func removePicked(
     _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, label: ((Space) -> String)? = nil
   ) throws -> Int32 {
@@ -1019,7 +1021,7 @@ public enum SpaceCLI {
     guard !offered.spaces.isEmpty else {
       throw SpaceStore.Failure(description: "No space to remove")
     }
-    let picked = try prompter.pick(
+    var picked = try prompter.pick(
       "Spaces to remove (the done, empty and stale ephemeral ones picked)",
       items: offered.spaces.map { label?($0) ?? SpaceStatus.label(of: $0, status: .of($0, settings: settings)) },
       multiple: true,
@@ -1032,6 +1034,14 @@ public enum SpaceCLI {
     guard try prompter.confirm("Remove these \(picked.count) space(s)?\n\(list)", default: false) else {
       printError("Aborted: no space removed")
       return 1
+    }
+    if !arguments.flag("force") {
+      picked = try SpaceMerge.askAboutOpen(
+        picked, prompter: prompter,
+        merge: { _ = try merge($0, settings: settings, prompter: prompter) }, report: printError)
+      guard !picked.isEmpty else {
+        return 0
+      }
     }
     let tickets = TicketQuestions(leaveAll: arguments.flag("keep-tickets"))
     if !tickets.leaveAll, !arguments.flag("force"), let question = TicketQuestions.upFrontQuestion(picked) {
