@@ -61,6 +61,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
     When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - `git sync` (`~/bin/git-sync`, `h sync` and `hsync` for the dotfiles) runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`), e.g. the dotfiles' nailgun reload.
   Put what must follow a sync there, not in a shell wrapper that `h sync` would skip.
+  `--no-pull` (`h sync --no-pull`) skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: on a branch that diverged from its upstream it skips the typo fixes and force-pushes with `--force-with-lease` once confirmed.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.

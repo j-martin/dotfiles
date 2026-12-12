@@ -5,6 +5,8 @@
 # with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them and their commit messages for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
+# `--no-pull` skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from
+# its upstream skips the typo fixes (a rebase onto the upstream) and is pushed with `--force-with-lease` once confirmed.
 # Hooks are the executables of `.git-sync-hooks/<stage>/` at the top of the work tree, run there in name order, e.g.
 # `10-move`; one failing fails the sync. `post-pull` hooks get the commits before and after the pull as
 # `GIT_SYNC_BEFORE` and `GIT_SYNC_AFTER`, and run even when there is nothing to push.
@@ -511,6 +513,10 @@ _fix_typos() {
     echo 'Unpushed merge commits, skipping the typo fixes.'
     return 0
   fi
+  if _diverged; then
+    echo 'The branch diverged from its upstream, skipping the typo fixes.'
+    return 0
+  fi
   if ! gum confirm "Check the $(git rev-list --count '@{upstream}..HEAD') unpushed commits for typos with ${name}?"; then
     echo 'Skipped the typo fixes.'
     return 0
@@ -580,19 +586,49 @@ _fix_typos() {
   echo
 }
 
+# Succeeds when the upstream has commits the branch lacks, e.g. after a history rewrite.
+_diverged() {
+  [[ -n "$(git rev-list --max-count=1 'HEAD..@{upstream}')" ]]
+}
+
+# Pushes once confirmed, with `--force-with-lease` when the branch diverged from its upstream.
+_push() {
+  local upstream
+  upstream="$(git rev-parse --abbrev-ref '@{upstream}')"
+  if ! _diverged; then
+    if gum confirm "Push to ${upstream}?"; then
+      git push --no-verify
+    fi
+    return 0
+  fi
+  echo "The branch diverged from ${upstream}: $(git rev-list --count 'HEAD..@{upstream}') of its commits would be replaced."
+  if gum confirm --default=false "Force-push (--force-with-lease) to ${upstream}?"; then
+    git push --no-verify --force-with-lease
+  fi
+}
+
 _main() {
   trap _failure_banner EXIT
-  local before
+  local before pull=1
+  case "${1-}" in
+    '') ;;
+    --no-pull) pull=0 ;;
+    *) _fail "Unknown argument: $1 (only --no-pull)." ;;
+  esac
   _clear
   _run_hooks pre-sync
   _autocommit
   _abort_if_uncommitted
 
-  before="$(git rev-parse HEAD)"
-  if ! git pull; then
-    _fail 'Failed to pull from upstream, see the git output above.'
+  if [[ "$pull" -eq 1 ]]; then
+    before="$(git rev-parse HEAD)"
+    if ! git pull; then
+      _fail 'Failed to pull from upstream, see the git output above.'
+    fi
+    GIT_SYNC_BEFORE="$before" GIT_SYNC_AFTER="$(git rev-parse HEAD)" _run_hooks post-pull
+  else
+    echo 'Skipped the pull (--no-pull).'
   fi
-  GIT_SYNC_BEFORE="$before" GIT_SYNC_AFTER="$(git rev-parse HEAD)" _run_hooks post-pull
   if [[ -z "$(git rev-list '@{upstream}..HEAD')" ]]; then
     echo "Nothing to push."
     exit 0
@@ -602,9 +638,7 @@ _main() {
   _fix_typos
   _show_unpushed
   _check_leaks
-  if gum confirm "Push to $(git rev-parse --abbrev-ref '@{upstream}')?"; then
-    git push --no-verify
-  fi
+  _push
 }
 
 if [[ "${1-}" == '--typos-todo' ]]; then
