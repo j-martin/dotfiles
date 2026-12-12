@@ -213,6 +213,35 @@ private struct ReviewRepo {
     #expect(prompter.asked.isEmpty)
   }
 
+  @Test func picksTheOtherPRsBeforeFillingTheSpaceUnattended() throws {
+    let review = try ReviewRepo()
+    try review.push(commit: "PLT-5 other", number: 8)
+    let other = "https://github.com/org/api/pull/8"
+    var otherInfo = review.info()
+    otherInfo.url = other
+    otherInfo.number = 8
+    otherInfo.head = "feat/PLT-5/other"
+    let source = FakePullRequests(
+      byURL: [review.url: review.info(), other: otherInfo], byMention: ["PLT-5": [review.url, other]])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    let foreground = SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source)
+    _ = try #require(try foreground.create(url: review.url, date: date, populate: false))
+    let picked = try foreground.pickOtherPullRequests(url: review.url)
+    #expect(picked == [other])
+    #expect(SpaceReview.pickArguments(picked) == ["--pick", other])
+    let unattended = ScriptedPrompter()
+    let space = try SpaceReview(
+      actions: review.workspace.actions(unattended), pullRequests: source, interactive: false, picked: picked
+    ).populate(url: review.url)
+    #expect(space.config.repos.map(\.path) == ["api-7", "api-8"])
+    #expect(unattended.asked.isEmpty)
+  }
+
+  @Test func passesNoPickWhenNoneOfTheOtherPRsIsPicked() {
+    #expect(SpaceReview.pickArguments([]) == ["--no-pick"])
+  }
+
   @Test func listsAnotherPRWithItsStateAndTitle() {
     let url = "https://github.com/org/web/pull/3"
     let info = PullRequestInfo(url: url, state: "merged", title: "Add the form")

@@ -67,9 +67,9 @@ public enum SpaceCLI {
                                                  the undated ones (dotfiles, catchall), then the others
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
-                                                 checked out, and NOTES.md, filled by a background hc terminal in
-                                                 Herdr), or return the one it has, printing its path; sync keeps it
-                                                 on the PR's head
+                                                 checked out, and NOTES.md; in Herdr, the other PRs are picked
+                                                 first, then a background hc terminal fills it), or return the one
+                                                 it has, printing its path; sync keeps it on the PR's head
         add [--space <space>] [--repo …]... [--type <type>] [--folders]
                                                  Add repos to the current space, picked as create does, printing its
                                                  path, or with --folders those of the repos added
@@ -311,7 +311,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "origin", "details", "until", "agent",
+          "tab", "name", "terminal", "origin", "details", "until", "agent", "pick",
         ])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -336,7 +336,9 @@ public enum SpaceCLI {
         guard let url = parsed.positionals.first else {
           throw SpaceStore.Failure(description: "space review needs a PR URL")
         }
-        return try review(url, settings: settings, prompter: prompter, populateOnly: parsed.flag("populate"))
+        return try review(
+          url, settings: settings, prompter: prompter, populateOnly: parsed.flag("populate"),
+          picked: parsed.flag("no-pick") ? [] : parsed.values("pick").isEmpty ? nil : parsed.values("pick"))
       case "add":
         return try add(parsed, settings: settings, prompter: prompter)
       case "list":
@@ -482,10 +484,12 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Creates the review space of a PR. In a Herdr terminal it is filled in a background `hc` terminal labeled with
-  /// the space, which notes in this one when done; `populateOnly` is that filling, unattended.
+  /// Creates the review space of a PR. In a Herdr terminal the other PRs of its tickets are picked here, then it is
+  /// filled in a background `hc` terminal labeled with the space, which notes in this one when done; `populateOnly`
+  /// is that filling, unattended, checking out the PRs `picked` (`--pick`, `--no-pick`).
   private static func review(
-    _ url: String, settings: SpacesSettings, prompter: Prompter, populateOnly: Bool = false
+    _ url: String, settings: SpacesSettings, prompter: Prompter, populateOnly: Bool = false,
+    picked: [String]? = nil
   ) throws -> Int32 {
     guard let api = try? GitHubClient.api() else {
       throw SpaceStore.Failure(description: "A review space needs a GitHub token")
@@ -494,7 +498,7 @@ public enum SpaceCLI {
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
       contexts: SpaceContextFinder(actions: actions, interactive: !populateOnly, trustHost: trustPrivateSource),
-      interactive: !populateOnly)
+      interactive: !populateOnly, picked: picked)
     if populateOnly {
       print(try review.populate(url: url).path)
       return 0
@@ -510,14 +514,18 @@ public enum SpaceCLI {
     if background, let reference = SpaceReview.reference(url) {
       let name = SpaceReview.terminalName(reference)
       let program = Bundle.main.executablePath ?? CommandLine.arguments[0]
+      let others = try review.pickOtherPullRequests(url: url)
       do {
         try HcSocket.run(
-          [program, "space", "review", url, "--populate"], cwd: space.path, name: name,
+          [program, "space", "review", url, "--populate"] + SpaceReview.pickArguments(others), cwd: space.path,
+          name: name,
           labels: ["jm.space": space.path])
         printError("Filling \(space.folder) in the background: hc read \(name)")
       } catch {
         printError("Could not fill it in the background (\(error)), filling it here")
-        _ = try review.populate(url: url)
+        var here = review
+        here.picked = others
+        _ = try here.populate(url: url)
       }
     }
     print(space.path)

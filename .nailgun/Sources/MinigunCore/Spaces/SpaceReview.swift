@@ -10,16 +10,20 @@ public struct SpaceReview {
   public var contexts: SpaceContextFinder?
   /// Whether someone answers prompts: unattended, the other PRs of the tickets are listed, none checked out.
   public var interactive: Bool
+  /// The other PRs of the tickets already picked (see `pickOtherPullRequests(url:)`), checked out without asking; nil
+  /// to pick them when filling the space.
+  public var picked: [String]?
 
   /// Returns the review helper.
   public init(
     actions: SpaceActions, pullRequests: PullRequestSource, contexts: SpaceContextFinder? = nil,
-    interactive: Bool = true
+    interactive: Bool = true, picked: [String]? = nil
   ) {
     self.actions = actions
     self.pullRequests = pullRequests
     self.contexts = contexts
     self.interactive = interactive
+    self.picked = picked
   }
 
   /// The parts of a PR URL.
@@ -184,6 +188,27 @@ public struct SpaceReview {
     return try populate(space, pr: pr, reference: reference, worktree: worktree)
   }
 
+  /// Picks the other PRs of the tickets of the PR at `url` to check out into its review space, created without
+  /// filling it, so the picker shows before the space is filled in the background (see `picked`).
+  public func pickOtherPullRequests(url: String) throws -> [String] {
+    guard let reference = Self.reference(url), let space = existing(reference) else {
+      throw SpaceStore.Failure(description: "\(url) has no review space")
+    }
+    let pr = try pullRequests.pullRequest(url: url)
+    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: [])
+    let tickets = Self.tickets(of: pr, worktree: worktree)
+    let named = Self.relatedPullRequests(in: pr.body ?? "", of: reference)
+    let others = otherPullRequests(
+      of: tickets, besides: reference, owner: reference.owner, known: space.config.prs.map(\.url) + named)
+    return try pick(others, of: tickets)
+  }
+
+  /// Returns the arguments of `space review --populate` checking out `picked` without asking: a `--pick` per PR,
+  /// `--no-pick` for none.
+  public static func pickArguments(_ picked: [String]) -> [String] {
+    return picked.isEmpty ? ["--no-pick"] : picked.flatMap { ["--pick", $0] }
+  }
+
   /// Returns the folder of the worktree of the PR: `<repo>-<number>`, numbered when taken.
   static func worktreeFolder(_ reference: Reference, taken: Set<String>) -> String {
     let base = "\(reference.repo)-\(reference.number)"
@@ -309,11 +334,7 @@ public struct SpaceReview {
   /// Fills `space` from the PR: its tickets, the links of its body, the PRs it names, the other PRs of its tickets
   /// (merged and closed included) picked to check out, and `NOTES.md`.
   func populate(_ space: Space, pr: PullRequestInfo, reference: Reference, worktree: String) throws -> Space {
-    var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
-    if let base = pr.base {
-      text += "\n" + ((try? SpaceGit.git(["log", "--format=%B", "origin/\(base)..HEAD"], in: worktree)) ?? "")
-    }
-    let tickets = Self.tickets(in: text, worktree: worktree)
+    let tickets = Self.tickets(of: pr, worktree: worktree)
     try actions.record(tasks: tickets, in: space)
     try actions.addPullRequest(pr.url, state: pr.state, to: space)
     let related = Self.relatedPullRequests(in: pr.body ?? "", of: reference)
@@ -333,6 +354,15 @@ public struct SpaceReview {
     return try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(populated, store: actions.store)
   }
 
+  /// Returns the tickets of `pr`: those its head, title, body and commits in `worktree` name.
+  static func tickets(of pr: PullRequestInfo, worktree: String) -> [String] {
+    var text = [pr.head ?? "", pr.title, pr.body ?? ""].joined(separator: "\n")
+    if let base = pr.base {
+      text += "\n" + ((try? SpaceGit.git(["log", "--format=%B", "origin/\(base)..HEAD"], in: worktree)) ?? "")
+    }
+    return tickets(in: text, worktree: worktree)
+  }
+
   /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included)
   /// of `owner`'s repos mentioning one of `tickets`, but the reviewed one, that are picked (see `pick(_:of:)`); a
   /// failing one is reported and skipped, the others left out are reported with the command checking them out.
@@ -341,33 +371,10 @@ public struct SpaceReview {
   )
     throws
   {
-    guard !tickets.isEmpty else {
-      return
-    }
-    actions.report("Looking for the other PRs of \(tickets.map(actions.link).joined(separator: ", "))…")
+    let others = otherPullRequests(
+      of: tickets, besides: reference, owner: owner, known: actions.store.load(space.path).config.prs.map(\.url))
+    let picked = try self.picked.map { chosen in others.filter(chosen.contains) } ?? pick(others, of: tickets)
     let search = Concurrent.Shared(self)
-    let found =
-      (try? Concurrent.map(tickets) { ticket -> [String] in
-        do {
-          return try search.value.pullRequests.pullRequests(mentioning: ticket, owner: owner)
-        } catch {
-          search.value.actions.report("Could not search the PRs of \(search.value.actions.link(ticket)): \(error)")
-          return []
-        }
-      }) ?? []
-    var seen = Set(
-      actions.store.load(space.path).config.prs.compactMap { Self.reference($0.url) }.map {
-        $0.name.lowercased() + "#\($0.number)"
-      })
-    var others: [String] = []
-    for url in found.flatMap({ $0 }) {
-      if let other = Self.reference(url), other != reference,
-        seen.insert(other.name.lowercased() + "#\(other.number)").inserted
-      {
-        others.append(url)
-      }
-    }
-    let picked = try pick(others, of: tickets)
     for url in others where !picked.contains(url) {
       actions.report("Left \(Self.label(url)) out: `space pr checkout \(url)` checks it out")
     }
@@ -391,6 +398,37 @@ public struct SpaceReview {
         actions.report("Checked \(Self.label(url)) out in \(Paths.abbreviate(worktree))")
       }
     }
+  }
+
+  /// Returns the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed
+  /// one and those `known`, each once.
+  private func otherPullRequests(
+    of tickets: [String], besides reference: Reference, owner: String, known: [String]
+  ) -> [String] {
+    guard !tickets.isEmpty else {
+      return []
+    }
+    actions.report("Looking for the other PRs of \(tickets.map(actions.link).joined(separator: ", "))…")
+    let search = Concurrent.Shared(self)
+    let found =
+      (try? Concurrent.map(tickets) { ticket -> [String] in
+        do {
+          return try search.value.pullRequests.pullRequests(mentioning: ticket, owner: owner)
+        } catch {
+          search.value.actions.report("Could not search the PRs of \(search.value.actions.link(ticket)): \(error)")
+          return []
+        }
+      }) ?? []
+    var seen = Set(known.compactMap { Self.reference($0) }.map { $0.name.lowercased() + "#\($0.number)" })
+    var others: [String] = []
+    for url in found.flatMap({ $0 }) {
+      if let other = Self.reference(url), other != reference,
+        seen.insert(other.name.lowercased() + "#\(other.number)").inserted
+      {
+        others.append(url)
+      }
+    }
+    return others
   }
 
   /// The first row of the picker of the other PRs, highlighted: ⏎ on it goes on without any.
