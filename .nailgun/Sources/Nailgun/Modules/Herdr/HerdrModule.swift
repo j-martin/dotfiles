@@ -36,10 +36,6 @@ private struct HerdrChoice {
 }
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
-private enum HerdrDelivery: Int {
-  case paste, send, buffer, pasteBuffer, sendBuffer, emacs, emacsQuoted
-}
-
 /// Herdr: focuses its agents and panes, prompts agents about what the focused window shows, and
 /// tracks the agent focused last while Herdr is frontmost.
 final class HerdrModule: Module {
@@ -973,7 +969,9 @@ final class HerdrModule: Module {
         placeholder: "Prompt for \(named)", query: initial,
         rows: { query in
           current = query
-          return ordered
+          let rows = Dictionary(ordered.map { ($0.id, $0) }) { first, _ in first }
+          return HerdrDelivery.ordered(ordered.compactMap { HerdrDelivery(rawValue: $0.id) }, typed: isTyped(query))
+            .compactMap { rows[$0.rawValue] }
         },
         onChoose: { [self] row, query in
           guard let row, let delivery = HerdrDelivery(rawValue: row.id) else {
@@ -1002,7 +1000,10 @@ final class HerdrModule: Module {
           case .send:
             queue.async { [self] in
               let sent = promptBuffers().send(prompt, to: agent.address)
-              DispatchQueue.main.async {
+              DispatchQueue.main.async { [self] in
+                if sent {
+                  keepInHistory(prompt)
+                }
                 Alert.show(
                   sent ? "Herdr \(agent.address): \(prompt)" : "Herdr: could not send to \(agent.address), see logs")
               }
@@ -1067,7 +1068,10 @@ final class HerdrModule: Module {
       }
       UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
       let sent = promptBuffers().send(edited, to: address)
-      DispatchQueue.main.async {
+      DispatchQueue.main.async { [self] in
+        if sent {
+          keepInHistory(edited)
+        }
         Alert.show(sent ? "Herdr \(address): \(edited)" : "Herdr: could not send to \(address), see logs")
       }
     }
@@ -1241,6 +1245,7 @@ final class HerdrModule: Module {
       }
       DispatchQueue.main.async { [self] in
         if sent {
+          keepInHistory(message)
           herdrApp()?.activate()
           Alert.show("Herdr \(address): sent \(count) buffered prompt\(count == 1 ? "" : "s")")
         } else {
@@ -1336,14 +1341,24 @@ final class HerdrModule: Module {
 
   /// Remembers and shows the agent started in `terminal`, or tells it failed.
   private func report(_ agent: HerdrSettings.NewAgent, _ terminal: String?, _ prompt: String) {
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [self] in
       guard let terminal else {
         Alert.show("Herdr: could not start \(agent.name), see logs")
         return
       }
+      keepInHistory(prompt)
       UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
       Alert.show("Herdr \(terminal): \(prompt)")
     }
+  }
+
+  /// Keeps `prompt`, once pasted or sent to an agent, in the clipboard history, below its latest entry so the clipboard
+  /// and what ⌘V pastes are left alone.
+  private func keepInHistory(_ prompt: String) {
+    guard prompt.contains(where: { !$0.isWhitespace }) else {
+      return
+    }
+    context.clipboard.recordBelowLatest(ClipboardEntry(text: prompt, date: Date(), app: Self.bundleID))
   }
 
   /// Pastes the prompt into the agent's Herdr pane without pressing Enter, and brings Herdr forward to finish it.
@@ -1366,6 +1381,7 @@ final class HerdrModule: Module {
             if pasted == nil {
               Alert.show("Herdr: could not paste into \(address), see logs")
             } else {
+              keepInHistory(prompt)
               done?()
             }
           }
