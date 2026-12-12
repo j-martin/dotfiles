@@ -135,6 +135,19 @@ public struct SpaceSync {
     }
   }
 
+  /// Returns the warnings of the clones of `space` (not worktrees) that are the only copy of some of their work, see
+  /// `SpaceGit.unsavedWork`: `space rm` archives a clone with its space, and `space prune` deletes the archives.
+  public static func unsavedClones(of space: Space) -> [String] {
+    return space.config.repos.compactMap { repo in
+      let folder = space.path + "/" + repo.path
+      guard Paths.expand(repo.repo) == folder, let reasons = SpaceGit.unsavedWork(ofClone: folder) else {
+        return nil
+      }
+      return "\(space.folder)/\(repo.path) is the only copy of its work (\(reasons)): `space rm` would archive it, "
+        + "later deleted with the archives; push it or move it out of the space"
+    }
+  }
+
   /// Syncs the local part of `space` under its lock: the `contexts/` links, `repos` written back to `space.yaml` when
   /// they changed, and `AGENTS.md`. Returns the space as written.
   @discardableResult

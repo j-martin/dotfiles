@@ -232,6 +232,9 @@ public struct SpaceNetworkSync {
   public func sync(_ space: Space, store: SpaceStore) throws -> Space {
     report("Syncing \(space.displayName)…")
     let local = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
+    for warning in SpaceSync.unsavedClones(of: local) {
+      report("⚠️ " + warning)
+    }
     let fetched = Concurrent.Locked([PullRequestInfo]())
     let sync = Concurrent.Shared(self)
     Concurrent.perform(2) { index in

@@ -32,6 +32,35 @@ import Testing
       synced.config.repos == [SpaceRepo(path: "api", repo: Paths.abbreviate(space.path + "/api"), branch: "main")])
   }
 
+  @Test func warnsAboutACloneHoldingTheOnlyCopyOfItsWork() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "a", date: date, repos: [])
+    let clone = space.path + "/api"
+    try Shell.run("git", ["clone", "--quiet", repo.path, clone])
+    #expect(SpaceSync.unsavedClones(of: try sync(workspace, space)).isEmpty)
+    try "x".write(toFile: clone + "/new.txt", atomically: true, encoding: .utf8)
+    #expect(SpaceGit.unsavedWork(ofClone: clone) == "uncommitted changes")
+    try SpaceGit.git(["add", "new.txt"], in: clone)
+    try SpaceGit.git(
+      ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "--quiet", "-m", "x"],
+      in: clone)
+    #expect(SpaceGit.unsavedWork(ofClone: clone) == "1 commit on no remote")
+    try SpaceGit.git(["remote", "remove", "origin"], in: clone)
+    let warnings = SpaceSync.unsavedClones(of: try sync(workspace, space))
+    #expect(warnings.count == 1)
+    #expect(warnings.first?.hasPrefix(space.folder + "/api is the only copy of its work (no remote)") == true)
+  }
+
+  @Test func doesNotWarnAboutAWorktree() throws {
+    let workspace = try Workspace()
+    let repo = try workspace.repo("org/api")
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "a", date: date, repos: [])
+    try SpaceGit.addWorktree(repo: repo.path, path: space.path + "/api", branch: "b")
+    try "x".write(toFile: space.path + "/api/new.txt", atomically: true, encoding: .utf8)
+    #expect(SpaceSync.unsavedClones(of: try sync(workspace, space)).isEmpty)
+  }
+
   @Test func listsAWorktreeOfABareRepository() throws {
     let workspace = try Workspace()
     let repo = try workspace.repo("org/api")

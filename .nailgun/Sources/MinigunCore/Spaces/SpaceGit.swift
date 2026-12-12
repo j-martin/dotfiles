@@ -9,6 +9,26 @@ public enum SpaceGit {
     return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
+  /// Returns why the clone at `path` is the only copy of some of its work, e.g. `no remote, uncommitted changes`: no
+  /// remote, commits on no remote, uncommitted changes; nil when all of it is on a remote, or when git fails.
+  public static func unsavedWork(ofClone path: String) -> String? {
+    guard let remotes = try? git(["remote"], in: path), let status = try? git(["status", "--porcelain"], in: path) else {
+      return nil
+    }
+    var reasons: [String] = []
+    if remotes.isEmpty {
+      reasons.append("no remote")
+    } else if let count = (try? git(["rev-list", "--count", "--branches", "--not", "--remotes"], in: path)).flatMap(
+      Int.init), count > 0
+    {
+      reasons.append("\(count) commit\(count == 1 ? "" : "s") on no remote")
+    }
+    if !status.isEmpty {
+      reasons.append("uncommitted changes")
+    }
+    return reasons.isEmpty ? nil : reasons.joined(separator: ", ")
+  }
+
   /// Returns whether `repo` has an `origin` remote.
   public static func hasOrigin(_ repo: String) -> Bool {
     return (try? git(["remote", "get-url", "origin"], in: repo)) != nil
