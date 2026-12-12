@@ -50,10 +50,11 @@ public struct SpacesHistory {
     return root + "/" + Self.gitFolder
   }
 
-  /// Runs git on the history, its work tree the spaces root.
+  /// Runs git on the history, its work tree the spaces root, from that root: the current folder may be gone, e.g. the
+  /// space `space rm` runs in, just archived.
   @discardableResult
   public func git(_ arguments: [String]) throws -> Data {
-    return try Shell.run("git", self.arguments(arguments))
+    return try Shell.run("git", self.arguments(arguments), in: root)
   }
 
   /// Returns the arguments of git running `arguments` on the history.
@@ -70,7 +71,7 @@ public struct SpacesHistory {
       try git(["config", "--unset", "core.worktree"])
     }
     if !files.fileExists(atPath: gitDirectory + "/HEAD") {
-      try Shell.run("git", ["init", "--quiet", root])
+      try Shell.run("git", ["init", "--quiet", root], in: root)
     }
     try FileManager.default.createDirectory(atPath: gitDirectory + "/info", withIntermediateDirectories: true)
     try Self.exclude.write(toFile: gitDirectory + "/info/exclude", atomically: true, encoding: .utf8)
