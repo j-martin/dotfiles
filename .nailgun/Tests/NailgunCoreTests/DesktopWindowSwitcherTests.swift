@@ -201,6 +201,50 @@ import Yams
       [pause.isPaused(at: now.addingTimeInterval(0.5)), pause.isPaused(at: now.addingTimeInterval(2))] == [true, false])
   }
 
+  @Test func ordersTheWindowsByLastSwitchThenFrontToBack() {
+    let now = Date(timeIntervalSince1970: 1000)
+    let windows = [
+      SwitcherWindow(id: 1, title: "front, never"),
+      SwitcherWindow(id: 2, title: "old", lastFocused: now),
+      SwitcherWindow(id: 3, title: "back, never"),
+      SwitcherWindow(id: 4, title: "latest", lastFocused: now.addingTimeInterval(60)),
+    ]
+    #expect(SwitcherWindow.ordered(windows).map(\.id) == [4, 2, 1, 3])
+  }
+
+  @Test func keepsTheWindowsOrderedOnceRead() {
+    let now = Date(timeIntervalSince1970: 1000)
+    var state = WindowSwitcherState(apps: [SwitcherApp(pid: 1, name: "Brave")], reverse: false)
+    state.setWindows(
+      [SwitcherWindow(id: 1, title: "raised by a preview"), SwitcherWindow(id: 2, title: "used", lastFocused: now)],
+      of: 1)
+    #expect(state.apps[0].windows.map(\.id) == [2, 1])
+  }
+
+  @Test func centersTheRowOnTheSelectionWhenOpening() {
+    #expect(SwitcherRow.first(previous: nil, selected: 10, count: 20, fitting: 6) == 7)
+  }
+
+  @Test func keepsTheRowStillWhileTheSelectionShows() {
+    #expect(SwitcherRow.first(previous: 7, selected: 12, count: 20, fitting: 6) == 7)
+  }
+
+  @Test func scrollsTheRowJustEnoughToShowTheSelection() {
+    let right = SwitcherRow.first(previous: 7, selected: 13, count: 20, fitting: 6)
+    let left = SwitcherRow.first(previous: 7, selected: 5, count: 20, fitting: 6)
+    let all = SwitcherRow.first(previous: 18, selected: 2, count: 4, fitting: 6)
+    #expect(right == 8)
+    #expect(left == 5)
+    #expect(all == 0)
+  }
+
+  @Test func onlyTheLatestTicketIsLatest() {
+    let latest = LatestOnly()
+    let first = latest.next()
+    let second = latest.next()
+    #expect([latest.isLatest(first), latest.isLatest(second)] == [false, true])
+  }
+
   @Test func countsTheActivationsByDefault() {
     #expect(!SwitcherPause().isPaused())
   }

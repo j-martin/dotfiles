@@ -44,6 +44,9 @@ final class WindowSwitcherModule: Module {
   private let previewQueue = DispatchQueue(label: "nailgun.windowSwitcher.preview", qos: .userInteractive)
   /// What was focused for the selection, so it is focused once.
   private var previewed: SwitcherTarget?
+  /// Drops the queued previews a later selection made stale, so moving fast (the pointer sweeping the row) never
+  /// leaves a backlog of apps to focus once the switcher closes.
+  private let latestPreview = LatestOnly()
   /// The focused window when the switcher opened, focused back on Esc.
   private var original: Window?
   /// The frontmost app when the switcher opened, activated back on Esc when its window is unknown.
@@ -70,9 +73,11 @@ final class WindowSwitcherModule: Module {
       }
       switch event {
       case .activated:
-        if !self.pause.isPaused() {
+        let counted = !self.pause.isPaused()
+        if counted {
           self.recency.activated(app.processIdentifier)
         }
+        self.trace("activated \(Self.describe(app.processIdentifier)), \(counted ? "counted" : "left out")")
         self.focusWatcher.activated(app.processIdentifier)
       case .launched:
         self.focusWatcher.watch(app.processIdentifier)
@@ -217,6 +222,7 @@ final class WindowSwitcherModule: Module {
       byPid[pid].map { SwitcherApp(pid: pid, name: $0.localizedName ?? "") }
     }
     state = WindowSwitcherState(apps: apps, reverse: reverse)
+    trace("open: " + apps.map(\.name).joined(separator: ", "))
     pause.pause()
     previewed = nil
     original = nil
@@ -272,20 +278,20 @@ final class WindowSwitcherModule: Module {
     }
   }
 
-  private func update(_ change: (inout WindowSwitcherState) -> Void) {
+  private func update(byPointer: Bool = false, _ change: (inout WindowSwitcherState) -> Void) {
     guard var current = state else {
       return
     }
     change(&current)
     state = current
-    render()
+    render(byPointer: byPointer)
   }
 
-  private func render() {
+  private func render(byPointer: Bool = false) {
     guard let state else {
       return
     }
-    panel.show(state)
+    panel.show(state, byPointer: byPointer)
     preview(state)
   }
 
@@ -312,7 +318,13 @@ final class WindowSwitcherModule: Module {
     let window = shown.flatMap { id in
       app.windows.first(where: { $0.id == id })?.isMinimized == false ? windows[id] : nil
     }
+    let ticket = latestPreview.next()
+    let latest = latestPreview
+    trace("preview \(app.name)\(window == nil ? " (activating the app)" : " (window \(shown ?? 0))")")
     previewQueue.async {
+      guard latest.isLatest(ticket) else {
+        return
+      }
       if let window {
         window.focus()
       } else {
@@ -335,7 +347,7 @@ final class WindowSwitcherModule: Module {
     guard moved != current else {
       return
     }
-    update { $0 = moved }
+    update(byPointer: true) { $0 = moved }
   }
 
   /// Goes to the clicked app, or window of the selected app, as releasing ⌘ on it would.
@@ -354,10 +366,10 @@ final class WindowSwitcherModule: Module {
 
   /// Closes the switcher without switching, focusing back the window, or app, that was in front.
   private func cancel() {
+    trace("cancel")
     let front = original
     let frontApp = originalApp
-    close()
-    previewQueue.async {
+    close {
       if let front {
         front.focus()
       } else if let frontApp {
@@ -370,17 +382,19 @@ final class WindowSwitcherModule: Module {
     let target = state?.target
     let shown = state.flatMap(Self.shownWindow)
     let chosen = windows
-    close()
-    guard let target else {
-      return
-    }
-    switch target {
-    case .app(let pid), .window(let pid, _): recency.activated(pid)
+    trace("commit \(state?.selectedApp?.name ?? "nothing")")
+    if let target {
+      switch target {
+      case .app(let pid), .window(let pid, _): recency.activated(pid)
+      }
     }
     if let shown {
       windowRecency.focused(shown)
     }
-    previewQueue.async {
+    close {
+      guard let target else {
+        return
+      }
       switch target {
       case .app(let pid):
         guard let app = NSRunningApplication(processIdentifier: pid) else {
@@ -400,10 +414,31 @@ final class WindowSwitcherModule: Module {
     }
   }
 
-  private func close() {
+  /// Logs a step of the switcher at the debug level, to follow what changes the apps' order.
+  private func trace(_ message: String) {
+    context.log(message, level: "debug", logger: Self.name)
+  }
+
+  private static func describe(_ pid: Int32) -> String {
+    return "\(NSRunningApplication(processIdentifier: pid)?.localizedName ?? "?") (\(pid))"
+  }
+
+  /// Hides the switcher, then runs `finally` (the focus it ends on) after the previews still running. The activations
+  /// are counted again only once they are all done, so none of them changes the apps' order.
+  private func close(finally: @escaping @Sendable () -> Void = {}) {
     state = nil
     windows = [:]
-    pause.resume()
+    _ = latestPreview.next()
     panel.hide()
+    previewQueue.async {
+      finally()
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.state == nil else {
+          return
+        }
+        self.trace("previews done, activations count again in 1 s")
+        self.pause.resume()
+      }
+    }
   }
 }

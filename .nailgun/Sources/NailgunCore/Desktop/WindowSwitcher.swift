@@ -70,6 +70,31 @@ public struct SwitcherPause: Equatable, Sendable {
   }
 }
 
+/// Hands out increasing tickets and tells whether one is still the latest, from any thread: work queued for a ticket
+/// is dropped once a later one is taken, e.g. the previews of the switcher's selection when it moves faster than they
+/// run.
+public final class LatestOnly: @unchecked Sendable {
+  private let lock = NSLock()
+  private var latest = 0
+
+  public init() {}
+
+  /// Takes a new ticket, making the earlier ones stale.
+  public func next() -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    latest += 1
+    return latest
+  }
+
+  /// Whether no ticket was taken after `ticket`.
+  public func isLatest(_ ticket: Int) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return ticket == latest
+  }
+}
+
 /// When each window was last focused, by window ID.
 public struct WindowRecency: Equatable, Sendable {
   private var dates: [UInt32: Date] = [:]
@@ -111,9 +136,23 @@ public struct SwitcherWindow: Equatable, Sendable {
     let switched = lastFocused.map { "switched to " + RelativeTime.ago($0, now: now) } ?? "not switched to yet"
     return isMinimized ? switched + " · minimized" : switched
   }
+
+  /// `windows` (the app's, front to back) ordered by when each was last switched to, latest first, those never
+  /// switched to after them, front to back. Previews raise windows without switching to them, so they never reorder
+  /// it.
+  public static func ordered(_ windows: [SwitcherWindow]) -> [SwitcherWindow] {
+    return windows.enumerated().sorted { left, right in
+      switch (left.element.lastFocused, right.element.lastFocused) {
+      case (let leftDate?, let rightDate?) where leftDate != rightDate: return leftDate > rightDate
+      case (.some, nil): return true
+      case (nil, .some): return false
+      default: return left.offset < right.offset
+      }
+    }.map(\.element)
+  }
 }
 
-/// An app in the switcher's row, its windows front to back.
+/// An app in the switcher's row, its windows latest switched to first (see `SwitcherWindow.ordered`).
 public struct SwitcherApp: Equatable, Sendable {
   public var pid: Int32
   public var name: String
@@ -274,7 +313,7 @@ public struct WindowSwitcherState: Equatable, Sendable {
     guard let index = apps.firstIndex(where: { $0.pid == pid }) else {
       return
     }
-    apps[index].windows = windows
+    apps[index].windows = SwitcherWindow.ordered(windows)
     if let selected, let newIndex = visibleApps.firstIndex(where: { $0.pid == selected }) {
       appIndex = newIndex
     }
@@ -308,6 +347,25 @@ public struct WindowSwitcherState: Equatable, Sendable {
 
 /// The window column of the switcher, like the XrossMediaBar's: the selected window and the ones after it hang below
 /// the app row, the selected one first, and the ones before it rise above the row, the closest first.
+/// Which apps of the switcher's row show when they do not all fit.
+public enum SwitcherRow {
+  /// The index of the first app shown, `fitting` at a time out of `count`: the `previous` one as long as the
+  /// `selected` app shows, else scrolled just enough to show it, so the apps never move under a resting pointer; the
+  /// selected app centered when opening (`previous` nil).
+  public static func first(previous: Int?, selected: Int, count: Int, fitting: Int) -> Int {
+    let last = max(0, count - fitting)
+    guard var first = previous else {
+      return min(max(0, selected - fitting / 2), last)
+    }
+    if selected < first {
+      first = selected
+    } else if selected >= first + fitting {
+      first = selected - fitting + 1
+    }
+    return min(max(0, first), last)
+  }
+}
+
 public struct SwitcherColumn: Equatable, Sendable {
   /// Indices of the windows above the row, from the row up.
   public var above: [Int]

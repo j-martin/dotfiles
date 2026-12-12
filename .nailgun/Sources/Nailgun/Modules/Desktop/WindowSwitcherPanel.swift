@@ -29,22 +29,33 @@ final class WindowSwitcherPanel {
 
   private let row = WindowSwitcherPanel.overlay()
   private let column = WindowSwitcherPanel.overlay()
+  /// The first app shown in the row, kept while the selection shows (see `SwitcherRow`).
+  private var rowFirst: Int?
+  /// The app and window the column is laid out around, kept while the pointer moves the selection.
+  private var columnAnchor: (pid: Int32, window: Int?)?
 
-  /// Shows `state` on the screen under the pointer.
-  func show(_ state: WindowSwitcherState) {
+  /// Shows `state` on the screen under the pointer. `byPointer` keeps the column where it is: moving it would bring
+  /// another window under the pointer, which would select it, and so on.
+  func show(_ state: WindowSwitcherState, byPointer: Bool = false) {
     let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
     guard let screen else {
       return
     }
     let visible = screen.visibleFrame
     let iconX = showRow(state, visible: visible)
-    showColumn(state, iconX: iconX, rowFrame: row.frame, visible: visible)
+    let pid = state.selectedApp?.pid ?? 0
+    if !byPointer || columnAnchor?.pid != pid {
+      columnAnchor = (pid, state.windowIndex)
+    }
+    showColumn(state, anchor: columnAnchor?.window, iconX: iconX, rowFrame: row.frame, visible: visible)
     column.orderFrontRegardless()
     row.orderFrontRegardless()
   }
 
   /// Hides the overlays.
   func hide() {
+    rowFirst = nil
+    columnAnchor = nil
     column.orderOut(nil)
     row.orderOut(nil)
   }
@@ -54,7 +65,8 @@ final class WindowSwitcherPanel {
   private func showRow(_ state: WindowSwitcherState, visible: CGRect) -> CGFloat {
     let apps = state.visibleApps
     let fitting = max(1, Int((visible.width - 80 - 2 * Self.padding) / Self.iconSpacing))
-    let first = max(0, min(state.appIndex - fitting / 2, apps.count - fitting))
+    let first = SwitcherRow.first(previous: rowFirst, selected: state.appIndex, count: apps.count, fitting: fitting)
+    rowFirst = first
     let shown = Array(apps.enumerated()).dropFirst(first).prefix(fitting)
     let width = CGFloat(max(shown.count, 3)) * Self.iconSpacing + 2 * Self.padding
     let queryHeight = state.query.isEmpty ? 0 : Self.queryHeight
@@ -104,9 +116,11 @@ final class WindowSwitcherPanel {
     return selectedX
   }
 
-  /// Shows the selected app's windows as a column centered on `iconX`, crossing the row: the passed ones above it,
-  /// the selected one and the next ones below it.
-  private func showColumn(_ state: WindowSwitcherState, iconX: CGFloat, rowFrame: NSRect, visible: CGRect) {
+  /// Shows the selected app's windows as a column centered on `iconX`, crossing the row: the ones before `anchor` (the
+  /// selected window, or the one selected before the pointer moved over the column) above it, the others below it.
+  private func showColumn(
+    _ state: WindowSwitcherState, anchor: Int?, iconX: CGFloat, rowFrame: NSRect, visible: CGRect
+  ) {
     let windows = state.selectedApp?.windows ?? []
     guard !windows.isEmpty else {
       column.orderOut(nil)
@@ -114,7 +128,7 @@ final class WindowSwitcherPanel {
     }
     let step = Self.windowHeight + Self.gap
     let split = SwitcherColumn(
-      count: windows.count, selected: state.windowIndex,
+      count: windows.count, selected: anchor,
       aboveLimit: Int((visible.maxY - rowFrame.maxY - Self.padding) / step),
       belowLimit: Int((rowFrame.minY - visible.minY - Self.padding) / step))
     let below = CGFloat(split.below.count) * step + Self.padding
@@ -127,7 +141,7 @@ final class WindowSwitcherPanel {
 
     var y = below + rowFrame.height + Self.gap
     for index in split.above {
-      addWindow(windows[index], at: index, selected: false, y: y, in: content)
+      addWindow(windows[index], at: index, selected: index == state.windowIndex, y: y, in: content)
       y += step
     }
     y = below
