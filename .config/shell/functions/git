@@ -437,7 +437,7 @@ _git_checkout_branch_or_worktree() {
   if [[ "${offer_space}" == true && -n "${space_path}" ]] && _herdr_in_app; then
     space_entry="Show the space '${space_name}' in Herdr, in '${worktree}'"
   fi
-  local switch_entry="Switch to worktree '${worktree}'"
+  local switch_entry="Switch (cd) to the worktree '${worktree}'"
   local detach_entry="Detach worktree '${worktree}' and checkout here"
   local remove_entry="Remove worktree '${worktree}' and checkout here"
   if [[ -n "${space_path}" ]]; then
