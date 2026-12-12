@@ -102,20 +102,25 @@ __home_todo_slug() {
     | cut -c 1-32 | sed -e 's/-*$//'
 }
 
-# Prints the line typed after the prompt, with `gum input` when installed (cursor moves and edits), prefilled with the
-# optional value, else with `read`.
+# Prints the line typed after the prompt, prefilled with the optional value, edited with readline (bash's `read -e`,
+# run by bash for zsh too). Ctrl+C is ignored and Ctrl+D only ends an empty line, so a slip never loses the text:
+# Enter on an empty line, or Ctrl+D, cancels, printing nothing.
 __home_prompt() {
   local prompt="$1"
   local placeholder="${2:-}"
   local value="${3:-}"
-  local answer
-  if command -v gum > /dev/null 2>&1; then
-    gum input --prompt "${prompt}" --placeholder "${placeholder}" --value "${value}" --width 0 --char-limit 0
-    return
+  if [[ -n "${placeholder}" ]]; then
+    printf '\033[2m%s (Ctrl+C is ignored, an empty line cancels)\033[0m\n' "${placeholder}" >&2
   fi
-  printf '%s' "${prompt}"
-  read -r answer
-  printf '%s\n' "${answer:-${value}}"
+  # shellcheck disable=SC2016 # Expanded by the inner bash.
+  bash -c '
+    saved="$(stty -g)"
+    trap "stty \"${saved}\"" EXIT
+    stty intr undef
+    if read -e -r -i "$2" -p "$1" answer; then
+      printf "%s\n" "${answer}"
+    fi
+  ' _ "${prompt}" "${value}"
 }
 
 # Commits only the dotfile `file` as `<component>, <message>`, the message being the arguments after the file, else
