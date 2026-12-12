@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_HOURS,
+  agentsToSplit,
   baseName,
   freshId,
   idleShells,
@@ -182,4 +183,12 @@ test("newSpaceFolder: the repo, else the folder", () => {
 test("pendingMoves: leaves out the moves whose terminals were all skipped", () => {
   const moves = [{ terminals: ["a"] }, { terminals: ["b", "c"] }, { terminals: ["d"] }];
   assert.deepEqual(pendingMoves(moves, new Set(["a", "b"])), [{ terminals: ["b", "c"] }, { terminals: ["d"] }]);
+});
+
+test("agentsToSplit: every agent pane but the first, the shells staying", () => {
+  const agent = (terminal) => ({ terminal, program: { name: "claude", shell: false, agent: true } });
+  const shell = (terminal) => ({ terminal, program: { name: "zsh", shell: true } });
+  assert.deepEqual(agentsToSplit([shell("t1"), agent("t2"), agent("t3"), shell("t4"), agent("t5")]), ["t3", "t5"]);
+  assert.deepEqual(agentsToSplit([agent("t2"), shell("t4")]), []);
+  assert.deepEqual(agentsToSplit([{ terminal: null, program: null }, agent("t2"), agent("t3")]), ["t3"]);
 });

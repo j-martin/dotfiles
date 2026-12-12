@@ -1,6 +1,8 @@
 // @ts-check
 // cmd-shift-m (mod.open:jm-space): the menu of the shown space. "Move this pane to a new tab", first, moves the
-// focused pane, still running, to a new tab of its space (offered when its tab has other panes). "Remove this space
+// focused pane, still running, to a new tab of its space (offered when its tab has other panes). "Move each agent of
+// this tab to its own tab" keeps the first agent pane of the shown tab and moves every other one, still running, to a
+// new tab of the space each, the shells staying (offered when the tab has several agents). "Remove this space
 // (space rm)…" runs `msr` on the space holding the focused pane's folder (else the tab's) in a new tab of it, where
 // `space rm` asks about its open PRs and tickets, then closes the Herdr space (on this machine only).
 // "Move this pane/tab to another space or tab…" moves the focused pane, or the whole shown tab, still
@@ -52,6 +54,7 @@ import { changedTabs } from "./balance.js";
 import { balanceTab } from "./rebalance.js";
 import {
   IDLE_HOURS,
+  agentsToSplit,
   baseName,
   freshId,
   idleShells,
@@ -80,7 +83,7 @@ const WAIT_MS = 5000;
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
  * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "pane-tab" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
 /**
@@ -476,6 +479,7 @@ export default class SpaceMenu extends View {
     this.tabTerminals = own.filter((p) => p.terminal).map((p) => /** @type {string} */ (p.terminal));
     this.modPanes = own.length - this.tabTerminals.length;
     this.pane = own.find((p) => p.terminal && p.terminal === f?.terminal);
+    this.splitAgents = agentsToSplit(own);
     this.picksWhat = true;
     /** @type {"tab" | "pane" | null} */
     this.what = null;
@@ -718,6 +722,8 @@ export default class SpaceMenu extends View {
     switch (r.kind) {
       case "pane-tab":
         return ["Move this pane to a new tab", `of this space · ${paneName}`];
+      case "split-agents":
+        return ["Move each agent of this tab to its own tab", `${this.splitAgents.length} agent(s) · the first stays`];
       case "what":
         return r.what === "pane"
           ? ["Move this pane to another space or tab…", paneName]
@@ -808,6 +814,7 @@ export default class SpaceMenu extends View {
       const shells = idleShells(spaces(), panes()).length;
       return /** @type {Row[]} */ ([
         ...(this.pane && this.tabTerminals.length > 1 ? [{ kind: "pane-tab" }] : []),
+        ...(this.splitAgents.length ? [{ kind: "split-agents" }] : []),
         ...(this.pane ? [{ kind: "what", what: "pane" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "what", what: "tab" }] : []),
         { kind: "sort" },
@@ -865,6 +872,28 @@ export default class SpaceMenu extends View {
     if (row.kind === "space") {
       this.step(row.space);
       cx.notify();
+      return;
+    }
+    if (row.kind === "split-agents") {
+      this.moving = true;
+      cx.notify();
+      cx.spawn(async (cx) => {
+        try {
+          for (const terminal of this.splitAgents) {
+            const tab = await moveTerminals(cx, [terminal], { kind: "new-tab", space: this.source });
+            run("tab.rename", { id: tab, name: "" });
+          }
+          run("tab.select", { id: this.tab.id });
+        } catch (e) {
+          notify({
+            title: TITLE,
+            body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
+            level: "error",
+          });
+        } finally {
+          this.close();
+        }
+      });
       return;
     }
     if (row.kind === "pane-tab") {
@@ -1081,6 +1110,7 @@ export default class SpaceMenu extends View {
     const label = (r) => {
       switch (r.kind) {
         case "pane-tab":
+        case "split-agents":
         case "what":
         case "sort":
         case "shells":

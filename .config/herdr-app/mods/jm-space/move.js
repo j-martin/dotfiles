@@ -74,6 +74,17 @@ export const offersNewTab = (space, source, what) => what === "pane" || space.id
  */
 export const baseName = (path) => path.replace(/\/+$/, "").split("/").pop() || path;
 
+/**
+ * The agent terminals of a tab's panes to give a tab each: every agent pane but the first, in their order.
+ * @param {{ terminal?: string | null, program?: { agent?: boolean } | null }[]} tabPanes
+ * @returns {string[]}
+ */
+export const agentsToSplit = (tabPanes) =>
+  tabPanes
+    .filter((p) => p.terminal && p.program?.agent)
+    .slice(1)
+    .map((p) => /** @type {string} */ (p.terminal));
+
 /** The shells whose panes count as idle at their prompt. */
 const SHELLS = new Set(["zsh", "bash"]);
 
