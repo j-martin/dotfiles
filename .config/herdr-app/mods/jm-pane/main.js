@@ -588,8 +588,8 @@ export default class Pane extends View {
   }
 
   /**
-   * The pill naming the pane's folder, kept whole (never truncated) before the summary; a click copies its full path and says so for a
-   * moment.
+   * The pill naming the pane's folder, before the summary: when space runs out it is cut from the start, keeping the end of
+   * the path, after the summary gave up most of its own; a click copies its full path and says so for a moment.
    * @param {any} t theme
    * @param {string} pane
    * @param {string} cwd
@@ -598,7 +598,8 @@ export default class Pane extends View {
     const copied = this.copied === "cwd";
     return h_flex()
       .id(`ph-cwd-${pane}`)
-      .flex_none()
+      .flex_shrink(1)
+      .min_w(0)
       .gap(4)
       .px(6)
       .h(18)
@@ -620,7 +621,14 @@ export default class Pane extends View {
           .size(11)
           .flex_none(),
       )
-      .child(copied ? "Copied" : folder(cwd));
+      .child(
+        div()
+          .min_w(0)
+          .overflow_hidden()
+          .whitespace_nowrap()
+          .text_ellipsis_start()
+          .child(copied ? "Copied" : folder(cwd)),
+      );
   }
 
   /**
@@ -702,7 +710,7 @@ export default class Pane extends View {
       .when(Boolean(pic), (el) => el.child(pic))
       .child(this.programName(t, p, name))
       .when(Boolean(about), (el) =>
-        el.child(div().flex_shrink(1).min_w(0).truncate().text_color(t.foreground).child(about)),
+        el.child(div().flex_shrink(4).min_w(0).truncate().text_color(t.foreground).child(about)),
       )
       .when(Boolean(p.cwd), (el) => el.child(this.folderLabel(t, pane, p.cwd)))
       .when(Boolean(p.branch), (el) => el.child(this.branchBadge(t, pane, p.branch)))
