@@ -51,8 +51,14 @@ public struct SpaceMove {
       }
       let to = target.path + "/" + name
       actions.report("Moving \(repo.path) to \(target.folder)…")
-      let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
-      try SpaceGit.git(["worktree", "move", from, to], in: checkout)
+      try FileManager.default.createDirectory(
+        atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+      if SpaceGit.isClone(at: from) {
+        try FileManager.default.moveItem(atPath: from, toPath: to)
+      } else {
+        let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
+        try SpaceGit.git(["worktree", "move", from, to], in: checkout)
+      }
       taken.insert(name)
       moved.append((from, to))
       rekeySessions(from: from, to: to)

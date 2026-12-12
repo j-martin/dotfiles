@@ -257,6 +257,10 @@ public struct SpaceRemoval {
           return nil
         }
       }
+      if SpaceGit.isClone(at: folder) {
+        actions.report("Archiving \(repo.path) with the space, a clone")
+        continue
+      }
       let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repo.repo)
       actions.report("Removing \(repo.path)…")
       try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
@@ -389,6 +393,9 @@ public struct SpaceRemoval {
     for repo in space.config.repos {
       let folder = target + "/" + repo.path
       let checkout = Paths.expand(repo.repo)
+      if SpaceGit.isClone(at: folder) {
+        continue
+      }
       do {
         guard let branch = repo.branch else {
           failures.append("\(repo.path): no branch recorded")

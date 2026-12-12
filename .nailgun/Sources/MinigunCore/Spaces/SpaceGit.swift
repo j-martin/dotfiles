@@ -138,17 +138,24 @@ public enum SpaceGit {
     }
   }
 
-  /// Returns the main checkout of the worktree at `path`, from its `.git` file, nil when `path` is not a worktree.
+  /// Returns the main checkout of the worktree at `path`, from its `.git` file: the repository's work tree, or the
+  /// bare repository itself (e.g. `~/src/x.git`); nil when `path` is not a worktree.
   public static func mainCheckout(ofWorktree path: String) -> String? {
     guard let content = try? String(contentsOfFile: path + "/.git", encoding: .utf8), content.hasPrefix("gitdir:")
     else {
       return nil
     }
     let gitDirectory = GitRepository.gitDirectory(root: path) { try? String(contentsOfFile: $0, encoding: .utf8) }
-    guard let range = gitDirectory.range(of: "/.git/worktrees/", options: .backwards) else {
-      return nil
-    }
-    return String(gitDirectory[..<range.lowerBound])
+    let range =
+      gitDirectory.range(of: "/.git/worktrees/", options: .backwards)
+      ?? gitDirectory.range(of: "/worktrees/", options: .backwards)
+    return range.map { String(gitDirectory[..<$0.lowerBound]) }
+  }
+
+  /// Returns whether `path` is a repository of its own (a clone), its `.git` a folder rather than a worktree's file.
+  public static func isClone(at path: String) -> Bool {
+    var folder: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &folder) && folder.boolValue
   }
 
   /// Returns the branch checked out at `path`, nil when detached or not a repository.

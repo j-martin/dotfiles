@@ -22,32 +22,63 @@ public struct SpaceSync {
     self.report = report
   }
 
-  /// Returns the worktrees found in `space`'s folder, those already listed keeping their place, new ones appended by
-  /// folder name.
+  /// Returns the repos found in `space`'s folder, in its folders or one level down (e.g. `group/api`): worktrees, of a
+  /// regular or a bare repository, and clones; those already listed keep their place, new ones are appended by folder.
   public func repos(of space: Space) -> [SpaceRepo] {
-    let manager = FileManager.default
-    let names = ((try? manager.contentsOfDirectory(atPath: space.path)) ?? []).filter {
-      !$0.hasPrefix(".") && !Self.reserved.contains($0)
-    }
     var found: [String: SpaceRepo] = [:]
-    for name in names {
-      let path = space.path + "/" + name
-      guard (try? manager.destinationOfSymbolicLink(atPath: path)) == nil,
-        let main = SpaceGit.mainCheckout(ofWorktree: path)
-      else {
+    for name in Self.folders(in: space.path) where !Self.reserved.contains(name) {
+      if let repo = repo(folder: name, in: space) {
+        found[name] = repo
         continue
       }
-      found[name] = entry(folder: name, checkout: main, branch: SpaceGit.branch(at: path), in: space)
+      for child in Self.folders(in: space.path + "/" + name) {
+        let folder = name + "/" + child
+        if let repo = repo(folder: folder, in: space) {
+          found[folder] = repo
+        }
+      }
     }
     var result = space.config.repos.compactMap { found.removeValue(forKey: $0.path) }
     result += found.values.sorted { $0.path < $1.path }
     return result
   }
 
+  /// Returns the names of the folders in `path`, not hidden, never following a link.
+  private static func folders(in path: String) -> [String] {
+    let manager = FileManager.default
+    return ((try? manager.contentsOfDirectory(atPath: path)) ?? []).filter { name in
+      var folder: ObjCBool = false
+      return !name.hasPrefix(".") && (try? manager.destinationOfSymbolicLink(atPath: path + "/" + name)) == nil
+        && manager.fileExists(atPath: path + "/" + name, isDirectory: &folder) && folder.boolValue
+    }
+  }
+
+  /// Returns the repo at `folder` of `space`, a worktree or a clone (its own checkout), nil when it is neither.
+  private func repo(folder: String, in space: Space) -> SpaceRepo? {
+    let path = space.path + "/" + folder
+    if let main = SpaceGit.mainCheckout(ofWorktree: path) {
+      return entry(folder: folder, checkout: main, branch: SpaceGit.branch(at: path), in: space)
+    }
+    if SpaceGit.isClone(at: path) {
+      return entry(folder: folder, checkout: path, branch: SpaceGit.branch(at: path), in: space)
+    }
+    return nil
+  }
+
   private func entry(folder: String, checkout: String, branch: String?, in space: Space) -> SpaceRepo {
-    let name = checkout.split(separator: "/").suffix(2).joined(separator: "/")
+    let name = Self.repoName(checkout: checkout, isClone: checkout == space.path + "/" + folder)
     let ticket = branch.flatMap { settings.branchTemplate(space: space.config, repo: name).ticket(in: $0) }
     return SpaceRepo(path: folder, repo: Paths.abbreviate(checkout), branch: branch, ticket: ticket)
+  }
+
+  /// Returns the `<owner>/<name>` of `checkout`: its last two folders (`.git` dropped, for a bare repository), or for a
+  /// clone in a space, its GitHub `origin`, else its folder.
+  static func repoName(checkout: String, isClone: Bool) -> String {
+    if isClone {
+      return SpaceNetworkSync.gitHubRepo(at: checkout) ?? (checkout as NSString).lastPathComponent
+    }
+    let name = checkout.split(separator: "/").suffix(2).joined(separator: "/")
+    return name.hasSuffix(".git") ? String(name.dropLast(4)) : name
   }
 
   /// Returns the `contexts/` link name of each folder context, by its expanded path: its basename, with its parent's
