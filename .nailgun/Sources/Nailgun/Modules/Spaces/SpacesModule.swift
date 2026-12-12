@@ -629,21 +629,17 @@ final class SpacesModule: Module {
   }
 
   /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it, in its `start`
-  /// folder (a review space's PR worktree).
+  /// folder (a review space's PR worktree), offering to resume its last sessions (`space show`).
   private func showInHerdr(_ path: String) {
-    let progress = SpaceProgress(
-      "Opening \(SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)) in Herdr…")
-    queue.async { [self] in
-      defer { DispatchQueue.main.async { progress.close() } }
-      let space = Self.store().load(path)
-      let layout = herdr.layout()
-      if let id = HerdrSpaceFinder.herdrSpace(of: space, in: layout)?.id {
-        herdr.doCommand("space.select", flags: ["--id", id])
-      } else {
-        let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
-        _ = herdr.open(in: space, folder: space.start, argv: [shell, "-il"], layout: layout)
+    runCLI(
+      ["show", path, "--prompts", "json"],
+      starting: "Opening \(SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)) in Herdr…"
+    ) { [self] result in
+      if result.status != 0 {
+        context.log(
+          "space show \(path) failed: \(result.reports.joined(separator: "; "))", level: "error", logger: Self.name)
       }
-      DispatchQueue.main.async { [self] in activateHerdr() }
+      activateHerdr()
     }
   }
 

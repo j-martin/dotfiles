@@ -45,6 +45,18 @@ import Testing
     #expect(try decide([one, two, three], answers: [0]).map(\.action) == [.open, .skip, .skip])
   }
 
+  @Test func offersToResumeTheLastSessionsSecondWhenThereAreSome() {
+    let choices = SpaceArrange.choices(resumable: 2)
+    #expect(choices.map(\.label)[1] == "Open it and resume its 2 last sessions")
+    #expect(choices.map(\.index) == [0, SpaceArrange.resumeChoice, 1, 2, 3, 4])
+    #expect(SpaceArrange.choices(resumable: 0).map(\.label) == SpaceArrange.missingChoices)
+  }
+
+  @Test func opensAndResumesWhenAsked() throws {
+    #expect(
+      try decide([one, two], answers: [SpaceArrange.resumeChoice, 0]).map(\.action) == [.openResuming, .open])
+  }
+
   @Test func opensAnUndatedSpaceWithoutAsking() throws {
     var lefts: [Int] = []
     let decided = try SpaceArrange.decide([catchall, one, two]) { _, left in

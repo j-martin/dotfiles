@@ -6,9 +6,10 @@ extension SpaceCLI {
   /// Runs `space show <space> [folder] [--focus]`: selects the Herdr space of the space, else opens one named after it
   /// with a shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is
   /// installed. A main checkout one of its repos links is taken through the link. With `--focus`, a shown Herdr space
-  /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. Prints the
+  /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. A Herdr space
+  /// opened anew offers to resume the sessions open when the space was last used (`space resume --last`). Prints the
   /// folder first, for the shell to `cd` to even when Herdr fails.
-  static func show(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+  static func show(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     guard let name = arguments.positionals.first else {
       throw SpaceStore.Failure(description: "space show needs a space")
     }
@@ -20,15 +21,19 @@ extension SpaceCLI {
       arguments.positionals.dropFirst().first.map { inside(space, Paths.expand($0), store: store) }
       ?? space.start
     print(folder)
-    try showInHerdr(space, folder: folder, focus: arguments.flag("focus"))
+    if try showInHerdr(space, folder: folder, focus: arguments.flag("focus")) {
+      offerResume(space, settings: settings, prompter: prompter)
+    }
     return 0
   }
 
   /// Selects the Herdr space of `space`, else opens one with a shell in `folder`, when the Herdr app is installed; with
-  /// `focus`, a shown one gets its terminal in `folder` focused, else a new tab with a shell there.
-  static func showInHerdr(_ space: Space, folder: String, focus: Bool) throws {
+  /// `focus`, a shown one gets its terminal in `folder` focused, else a new tab with a shell there. Returns whether it
+  /// opened a Herdr space.
+  @discardableResult
+  static func showInHerdr(_ space: Space, folder: String, focus: Bool) throws -> Bool {
     guard HerdrSocket.isAvailable else {
-      return
+      return false
     }
     let herdr = LiveHerdr()
     let window = try herdr.layout()
@@ -44,7 +49,9 @@ extension SpaceCLI {
     } else {
       printError("Opening the Herdr space \(space.displayName)")
       _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
+      return true
     }
+    return false
   }
 
   /// Returns `folder` through the space folder (see `SpaceStore.which`), e.g. a main checkout through the link of

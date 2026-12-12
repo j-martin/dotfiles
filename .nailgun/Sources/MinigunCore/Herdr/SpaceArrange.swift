@@ -18,22 +18,28 @@ public struct SpaceArrange {
   public var prompter: Prompter?
   /// Removes a space (`space rm`), returning nil when aborted.
   public var remove: (Space) throws -> String?
+  /// Reopens the sessions of a space open when its agents last ran (`space resume --last`).
+  public var resume: (Space) throws -> Void
 
   /// Returns the arranger of the spaces of `store`, telling what it does to `report`, asking `prompter` what to do with
-  /// each space without a Herdr space (opening them all without one), removing those it says with `remove`.
+  /// each space without a Herdr space (opening them all without one), removing those it says with `remove` and
+  /// resuming the sessions of those it says with `resume`.
   public init(
     store: SpaceStore, report: @escaping (String) -> Void, prompter: Prompter? = nil,
-    remove: @escaping (Space) throws -> String? = { _ in nil }
+    remove: @escaping (Space) throws -> String? = { _ in nil }, resume: @escaping (Space) throws -> Void = { _ in }
   ) {
     self.store = store
     self.report = report
     self.prompter = prompter
     self.remove = remove
+    self.resume = resume
   }
 
   /// What to do with a space without a Herdr space.
   public enum MissingAction: Equatable, Sendable {
     case open
+    /// Open it, then resume the sessions open when its agents last ran.
+    case openResuming
     case remove
     case skip
   }
@@ -43,6 +49,22 @@ public struct SpaceArrange {
     "Open it in Herdr", "Remove the space (space rm, archiving it)", "Skip it", "Open it and every remaining one",
     "Skip it and every remaining one",
   ]
+
+  /// The index `decide` reads as opening a space and resuming its sessions, offered by `choices(resumable:)`.
+  public static let resumeChoice = missingChoices.count
+
+  /// Returns the choices for a space without a Herdr space with `resumable` sessions open when its agents last ran:
+  /// `missingChoices`, and second, when it has some, opening it and resuming them; each choice's index as `decide`
+  /// reads it.
+  public static func choices(resumable: Int) -> [(label: String, index: Int)] {
+    var choices = missingChoices.enumerated().map { (label: $0.element, index: $0.offset) }
+    if resumable > 0 {
+      choices.insert(
+        ("Open it and resume its \(resumable == 1 ? "last session" : "\(resumable) last sessions")", resumeChoice),
+        at: 1)
+    }
+    return choices
+  }
 
   /// Returns what to do with each space of `missing`: an undated one (e.g. `catchall`, `dotfiles`) opened without
   /// asking, the others as `ask` answers with the index of one of `missingChoices`, given the space and how many are
@@ -74,6 +96,7 @@ public struct SpaceArrange {
       }
       switch answer {
       case 0: result.append((space, .open))
+      case resumeChoice: result.append((space, .openResuming))
       case 1: result.append((space, .remove))
       case 3:
         remaining = .open
@@ -298,14 +321,24 @@ public struct SpaceArrange {
       return
     }
     let decided = try Self.decide(missing) { space, left in
-      try prompter.pickOne(
-        "\(space.displayName) has no Herdr space" + (left > 1 ? " (\(left) to go)" : ""),
-        items: Self.missingChoices, preselected: 0)
+      let choices = Self.choices(resumable: space.config.sessions.filter(\.open).count)
+      return choices[
+        try prompter.pickOne(
+          "\(space.displayName) has no Herdr space" + (left > 1 ? " (\(left) to go)" : ""),
+          items: choices.map(\.label), preselected: 0)
+      ].index
     }
     for (space, action) in decided {
       switch action {
       case .open:
         try open(space, herdr: herdr)
+      case .openResuming:
+        try open(space, herdr: herdr)
+        do {
+          try resume(space)
+        } catch {
+          report("Could not resume the sessions of \(space.displayName): \(error)")
+        }
       case .remove:
         if try remove(space) == nil {
           report("Kept \(space.displayName): its removal was aborted")

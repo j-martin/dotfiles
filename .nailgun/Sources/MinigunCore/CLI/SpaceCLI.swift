@@ -58,8 +58,9 @@ public enum SpaceCLI {
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
                                                  too, the emptied Herdr spaces closed, then for each dated space
-                                                 without a Herdr space, asks: open one, remove the space (rm), skip
-                                                 it, open or skip every remaining one (--open-missing opens them all
+                                                 without a Herdr space, asks: open one (also resuming its last
+                                                 sessions when it has some, as resume --last), remove the space
+                                                 (rm), skip it, open or skip every remaining one (--open-missing opens them all
                                                  without asking, as for undated ones), each Herdr space named after
                                                  its space; the unmanaged ones left get a ⚠️, or close with their
                                                  terminals with --close-unmanaged; last, the Herdr spaces are
@@ -198,7 +199,8 @@ public enum SpaceCLI {
                                                  only repo of a space with one),
                                                  printing the folder for the shell to cd to (what msc and msm use);
                                                  --focus focuses its terminal in the folder, else opens a tab there
-                                                 (what gcof uses)
+                                                 (what gcof uses); a Herdr space opened anew offers to resume the
+                                                 sessions open when the space was last used (resume --last)
         close <space>                            Close the Herdr space of the space, its folder possibly gone (what
                                                  msr uses)
         adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
@@ -428,7 +430,7 @@ public enum SpaceCLI {
       case "adopt":
         return try adopt(parsed, settings: settings)
       case "show":
-        return try show(parsed, settings: settings)
+        return try show(parsed, settings: settings, prompter: prompter)
       case "close":
         return try close(parsed, settings: settings)
       case "label":
@@ -951,7 +953,13 @@ public enum SpaceCLI {
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     try SpaceArrange(
       store: SpaceStore(root: settings.root), report: { print($0) },
-      prompter: arguments.flag("open-missing") ? nil : prompter, remove: { try removal.remove($0) }
+      prompter: arguments.flag("open-missing") ? nil : prompter, remove: { try removal.remove($0) },
+      resume: { space in
+        let (recorded, sessions) = try lastSessions(of: space, settings: settings)
+        if !sessions.isEmpty {
+          try reopen(sessions, in: recorded, herdr: LiveHerdr())
+        }
+      }
     ).arrange(dryRun: arguments.flag("dry-run"), closeUnmanaged: arguments.flag("close-unmanaged"))
     return 0
   }

@@ -24,14 +24,7 @@ extension SpaceCLI {
       guard !sessions.isEmpty else {
         throw SpaceStore.Failure(description: "No session to reopen in \(space.displayName)")
       }
-      var opened: String?
-      for session in sessions {
-        opened = try reopen(session, in: space, herdr: herdr) ?? opened
-      }
-      if let opened {
-        focus(terminal: opened, herdr: herdr)
-      }
-      printError("Reopened \(sessions.count) session\(sessions.count == 1 ? "" : "s") in \(space.displayName)")
+      try reopen(sessions, in: space, herdr: herdr)
       return 0
     }
     let entries = SpaceResume.entries(spaces)
@@ -83,6 +76,51 @@ extension SpaceCLI {
           .joined(separator: "\t"))
     }
     return 0
+  }
+
+  /// Returns `space` with its sessions recorded, and those `space resume --last` would reopen.
+  static func lastSessions(of space: Space, settings: SpacesSettings) throws -> (space: Space, sessions: [AgentSession])
+  {
+    let terminals = SpaceSessions.liveTerminals() ?? []
+    let recorded =
+      try SpaceSessions.record(
+        [space], store: SpaceStore(root: settings.root), finder: AgentSessionFinder(), terminals: terminals
+      ).first ?? space
+    return (recorded, SpaceResume.last(of: recorded, running: SpaceResume.running(terminals)))
+  }
+
+  /// Offers to reopen the sessions of `space` open when its agents last ran (`space resume --last`), e.g. once its
+  /// Herdr space is reopened; reopens them when confirmed. A prompt that cannot be asked counts as no.
+  static func offerResume(_ space: Space, settings: SpacesSettings, prompter: Prompter) {
+    do {
+      let (recorded, sessions) = try lastSessions(of: space, settings: settings)
+      guard !sessions.isEmpty else {
+        return
+      }
+      let shown = sessions.map(\.shown).joined(separator: ", ")
+      guard
+        (try? prompter.confirm(
+          "Resume the \(sessions.count == 1 ? "session" : "\(sessions.count) sessions") open when \(space.displayName) was last used (\(shown))?",
+          default: true)) == true
+      else {
+        return
+      }
+      try reopen(sessions, in: recorded, herdr: LiveHerdr())
+    } catch {
+      printError("Could not resume the sessions of \(space.displayName): \(error)")
+    }
+  }
+
+  /// Reopens `sessions` of `space`, each in a new tab, then focuses the last one.
+  static func reopen(_ sessions: [AgentSession], in space: Space, herdr: LiveHerdr) throws {
+    var opened: String?
+    for session in sessions {
+      opened = try reopen(session, in: space, herdr: herdr) ?? opened
+    }
+    if let opened {
+      focus(terminal: opened, herdr: herdr)
+    }
+    printError("Reopened \(sessions.count) session\(sessions.count == 1 ? "" : "s") in \(space.displayName)")
   }
 
   /// Opens a tab of the Herdr space of `space` resuming `session`, labels its terminal with it and returns the terminal.
