@@ -22,6 +22,13 @@ struct SpaceCommandsTests {
       ])
   }
 
+  @Test func theMenusCreateShowsTheSpaceInHerdrAndStartsItsAgent() throws {
+    #expect(try #require(SpaceCommands.command("create")).kind == .cli(["create", "--show"]))
+    #expect(
+      try #require(SpaceCommands.command("create-from-checkout")).kind
+        == .cli(["create", "--from-checkout", "--show"]))
+  }
+
   @Test func argumentsNameTheSpaceAndAskForJSONPrompts() throws {
     let context = try #require(SpaceCommands.command("context"))
     #expect(

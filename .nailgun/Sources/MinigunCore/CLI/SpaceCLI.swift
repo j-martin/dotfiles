@@ -28,15 +28,15 @@ public enum SpaceCLI {
 
       Commands:
         create <name|ticket|url> [--repo <org/repo|path>]... [--type <type>]
-               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show] [--no-agent]
+               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--show] [--no-show] [--no-agent]
                [--origin <url>]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches, cloning missing
                                                  ones; without repos, picks them (favorites first, ⌃F
                                                  adds or removes one, saved privately); prints its
-                                                 path (alias msc), then, in a Herdr terminal unless --no-show, shows
-                                                 its Herdr space, opened with a shell in its only repo (else its
-                                                 root); a ticket's URL is its key, its title fetched; a PR
+                                                 path (alias msc), then, in a Herdr terminal or with --show (the
+                                                 Spaces menu's Create Space…) unless --no-show, shows its Herdr
+                                                 space, opened with a shell in its only repo (else its root); a ticket's URL is its key, its title fetched; a PR
                                                  URL names it after the PR's ticket and title, the PR checked out,
                                                  filled as a review space is (type: work); --review <url> makes a
                                                  review space instead (type: ephemeral); in a checkout on a branch
@@ -47,9 +47,8 @@ public enum SpaceCLI {
                                                  the space.yaml origin (where the work came from, e.g. the Slack
                                                  thread space intake read), also added as a context, and its AGENTS.md
                                                  then tells the agent to update it and ask its participants to
-                                                 review once the PR is ready; asks first (before making it) to
-                                                 start an agent ($AGENT, else claude) at its root in a new tab once
-                                                 shown, focused, unless --no-agent
+                                                 review once the PR is ready; once shown, starts an agent ($AGENT,
+                                                 else claude) at its root in a new tab, focused, unless --no-agent
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
@@ -553,18 +552,24 @@ public enum SpaceCLI {
     return try created(space, arguments, actions: actions, agent: agent)
   }
 
-  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), without asking; nil
-  /// with `--no-agent` or `--no-show`, or outside Herdr.
-  private static func agentToStart(_ arguments: Arguments) -> String? {
+  /// Returns whether `create` shows the space in Herdr: in a Herdr terminal or with `--show` (the Spaces menu's
+  /// Create Space…), unless `--no-show`.
+  private static func showsCreated(_ arguments: Arguments) -> Bool {
     let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
-    guard inHerdr, !arguments.flag("no-show"), !arguments.flag("no-agent") else {
+    return (inHerdr || arguments.flag("show")) && !arguments.flag("no-show")
+  }
+
+  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), without asking; nil
+  /// with `--no-agent`, or when it does not show (see `showsCreated`).
+  private static func agentToStart(_ arguments: Arguments) -> String? {
+    guard showsCreated(arguments), !arguments.flag("no-agent") else {
       return nil
     }
     return SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
   }
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
-  /// then, in a Herdr terminal unless `--no-show`, shows its Herdr space,
+  /// then, when it shows (see `showsCreated`), shows its Herdr space,
   /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported, and starts
   /// `agent` (see `agentToStart`) at its root in a new tab, focused.
   private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions, agent: String?) throws
@@ -574,8 +579,7 @@ public enum SpaceCLI {
       try actions.record(origin: origin, in: space)
     }
     print(space.path)
-    let inHerdr = !(ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? "").isEmpty
-    guard inHerdr, !arguments.flag("no-show") else {
+    guard showsCreated(arguments) else {
       return 0
     }
     do {

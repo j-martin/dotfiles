@@ -324,7 +324,13 @@ final class SpacesModule: Module {
       return
     }
     switch command.id {
-    case "create", "create-from-checkout", "review", "checkout", "restore", "move", "pr checkout":
+    case "create", "create-from-checkout":
+      if !last.isEmpty {
+        Alert.show(last, seconds: 3)
+      }
+      // `create --show` showed its Herdr space and started its agent there.
+      activateHerdr()
+    case "review", "checkout", "restore", "move", "pr checkout":
       if !last.isEmpty {
         Alert.show(last, seconds: 3)
       }

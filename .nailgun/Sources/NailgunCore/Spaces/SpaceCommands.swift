@@ -48,10 +48,10 @@ public struct SpaceCommand: Equatable, Sendable {
 public enum SpaceCommands {
   /// Every command, in the Spaces menu's order.
   public static let all: [SpaceCommand] = [
-    SpaceCommand(id: "create", title: "Create Space…", kind: .cli(["create"]), needsSpace: false),
+    SpaceCommand(id: "create", title: "Create Space…", kind: .cli(["create", "--show"]), needsSpace: false),
     SpaceCommand(
-      id: "create-from-checkout", title: "Create a Space from a Checkout…", kind: .cli(["create", "--from-checkout"]),
-      needsSpace: false),
+      id: "create-from-checkout", title: "Create a Space from a Checkout…",
+      kind: .cli(["create", "--from-checkout", "--show"]), needsSpace: false),
     SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
     SpaceCommand(
       id: "resume-all", title: "Resume Any Session…", kind: .cli(["resume", "--all"]), needsSpace: false),
