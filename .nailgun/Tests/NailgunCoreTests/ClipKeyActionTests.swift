@@ -47,8 +47,8 @@ import Testing
       ])
   }
 
-  @Test func theAlertOfATextCopyOffersTheSpaceAndIntakeActions() {
-    #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space, .intake])
+  @Test func theAlertOfATextCopyOffersTheSpaceIntakeAndReminderActions() {
+    #expect(ClipKeyAction.alertActions(for: pullRequest()) == [.space, .intake, .remind])
   }
 
   @Test func theAlertKeysWorkInSlackAndChromiumBrowsersOnly() {
@@ -67,7 +67,7 @@ import Testing
   @Test func theAlertMessageShowsTheHintsOnTheirOwnLine() {
     #expect(
       ClipKeyAction.alertMessage(for: ClipboardEntry(text: "hello", date: date))
-        == "Copied: hello\n⌘S space… · ⌘I starts work from it (intake)")
+        == "Copied: hello\n⌘S space… · ⌘I starts work from it (intake) · ⌘R adds a reminder…")
   }
 
   @Test func theAlertMessageOfASecretHasNoHint() {

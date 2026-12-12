@@ -80,9 +80,10 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return applying(to: entry, copies: copies).map { $0.hint(for: entry, copies: copies) }
   }
 
-  /// Returns the actions whose key works from any app while the alert of the copy `entry` shows.
+  /// Returns the actions whose key works from any app while the alert of the copy `entry` shows, ⌘R taking over the
+  /// browsers' reload while it does.
   public static func alertActions(for entry: ClipboardEntry) -> [ClipKeyAction] {
-    return [.space, .intake].filter { $0.applies(to: entry) }
+    return [.space, .intake, .remind].filter { $0.applies(to: entry) }
   }
 
   /// The apps whose ⌘ keys the alert's actions take while it shows: Slack and the Chromium browsers, where ⌘S saves
