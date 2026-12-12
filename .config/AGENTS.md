@@ -63,6 +63,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Put what must follow a sync there, not in a shell wrapper that `h sync` would skip.
   `--no-pull` (`h sync --no-pull`) skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from its upstream is force-pushed with `--force-with-lease` once confirmed.
   `--base <commit>` starts the comparison (the commits listed, the diffs and the checks) at that commit instead of the upstream, e.g. the rewritten commit matching the old upstream.
+  `--leak-check <reviewer>` (`ollama`, `claude`, `copilot` or `opencode`) runs only that LLM leak check, no other step, `--from-part <n>` resuming it at a part of the diff, e.g. `h sync --leak-check claude --base <commit> --from-part 55`.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.

@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # `git sync`: run the `pre-sync` hooks, commit the changes of the paths listed in `.git-sync-autocommit` at the top of
 # the work tree, e.g. files apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
-# pull, run the `post-pull` hooks, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
-# with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them and their commit messages for secrets/machine specific paths
+# pull, run the `post-pull` hooks, abort if unpushed commit titles contain `wip`, show unpushed changes, check them and
+# their commit messages for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
 # `--no-pull` skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from
 # its upstream is pushed with `--force-with-lease` once confirmed.
 # `--base <commit>` compares from that commit instead of the upstream: the commits listed, the diffs and the checks.
-# The typo fixes, a rebase onto the base, are skipped when it is not an ancestor of HEAD, e.g. a diverged upstream.
+# `--leak-check <reviewer>` only runs the leak check of `ollama` (the local model), `claude`, `copilot` or `opencode`
+# on the unpushed changes, no other step; `--from-part <n>` starts it at that part of the diff, e.g. after a failure.
 # Hooks are the executables of `.git-sync-hooks/<stage>/` at the top of the work tree, run there in name order, e.g.
 # `10-move`; one failing fails the sync. `post-pull` hooks get the commits before and after the pull as
 # `GIT_SYNC_BEFORE` and `GIT_SYNC_AFTER`, and run even when there is nothing to push.
@@ -30,6 +31,9 @@ _LEAK_OLLAMA_CHUNK_BYTES=60000
 
 # The findings of the leak check running, gathered across the parts of the diff.
 _LEAK_FINDINGS=''
+
+# The first part of the diff the LLM leak checks read, counted from 1, see `--from-part`.
+_LEAK_FROM_PART=1
 
 # Where the comparison starts: the commits after it are the ones checked, see `--base`.
 _BASE='@{upstream}'
@@ -240,9 +244,8 @@ _leak_commit_messages() {
   git --no-pager log --format='%B' "${_BASE}..HEAD" | sed 's/^/+/'
 }
 
-# Prints `input` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header (`diff --git`), or before
-# a commit header (`=== commit`) when it has them. A commit or file longer than that is cut between its lines, its
-# headers repeated at the top of the next part, the commit's as `=== continued commit`, without its message.
+# Prints `input` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header (`diff --git`). A file
+# longer than that is cut between its lines, its header repeated at the top of the next part.
 _chunks() {
   local input="$1" max_bytes="$2"
   LC_ALL=C awk -v max="$max_bytes" '
@@ -250,20 +253,15 @@ _chunks() {
       if (size > 0) { printf "%s%c", chunk, 0 }
       chunk = ""; size = 0
     }
-    /^=== commit / { commits = 1 }
     {
       line = $0 "\n"
-      cut = commits ? ($0 ~ /^=== commit /) : ($0 ~ /^diff --git /)
       if (size > 0 && size + length(line) > max) {
         flush()
-        if (!cut) {
-          continued = commit != "" ? "=== continued " substr(commit, 5) "--- added lines\n" : ""
-          chunk = continued header
-          if ($0 ~ /^diff --git /) { chunk = continued }
+        if ($0 !~ /^diff --git /) {
+          chunk = header
           size = length(chunk)
         }
       }
-      if ($0 ~ /^=== commit /) { commit = line; header = "" }
       if ($0 ~ /^diff --git /) { header = line }
       chunk = chunk line; size += length(line)
     }
@@ -310,7 +308,13 @@ _leak_check_with() {
 
   _LEAK_FINDINGS=''
   echo "Checking diff for secrets and machine specific paths with $name (${#chunks[@]} part(s))..."
+  if [[ "$_LEAK_FROM_PART" -gt "${#chunks[@]}" ]]; then
+    _fail "No part ${_LEAK_FROM_PART} to start from, the diff has ${#chunks[@]} part(s) for $name."
+  fi
   for part in "${!chunks[@]}"; do
+    if [[ "$((part + 1))" -lt "$_LEAK_FROM_PART" ]]; then
+      continue
+    fi
     if [[ "${#chunks[@]}" -gt 1 ]]; then
       echo "  part $((part + 1))/${#chunks[@]}"
     fi
@@ -354,6 +358,26 @@ _bypass_or_exit() {
   echo "Bypassed the findings of ${name}."
 }
 
+# Runs only the LLM leak check of `reviewer` (`ollama`, `claude`, `copilot` or `opencode`) on the unpushed changes.
+_leak_check_only() {
+  local reviewer="$1" name
+  case "$reviewer" in
+    ollama)
+      name="$(yq '.tasks["leak-check"] // ""' "$_LEAK_OLLAMA_MODELS_FILE")"
+      if [[ -z "$name" ]]; then
+        _fail "No tasks.leak-check model in $_LEAK_OLLAMA_MODELS_FILE."
+      fi
+      ;;
+    claude | copilot | opencode) name="$reviewer ($_LEAK_AGENT_MODEL)" ;;
+    *) _fail "Unknown leak check reviewer: ${reviewer} (ollama, claude, copilot or opencode)." ;;
+  esac
+  if [[ -z "$(git rev-list "${_BASE}..HEAD")" ]]; then
+    echo "Nothing to check."
+    exit 0
+  fi
+  _leak_check_with "$reviewer" "$name" "$(_leak_diff)"
+}
+
 # gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the $AGENT, both (the $AGENT
 # double checks the local model, with the same prompt) or none. Findings are bypassed only when confirmed.
 _check_leaks() {
@@ -383,214 +407,6 @@ _check_leaks() {
   echo
 }
 
-_typos_prompt() {
-  cat << 'EOF'
-You are a proofreader. The input lists the commits about to be pushed, oldest first: each has its hash, its full
-message, then the file headers and the lines it adds. A `=== continued commit` has only more of its added lines: never
-fix its message, you do not see it.
-Fix only typos, spelling and grammar errors, in the commit messages and in the added lines' comments, strings and
-documentation. Never change code identifiers, code behavior, paths, URLs, backticked text, the `<component>, ` prefix
-of a message, its trailers (e.g. Co-Authored-By) or its formatting. Never rephrase what is correct.
-Reply ONLY with JSON:
-{"messages": [{"commit": "<hash>", "message": "<the full fixed message>"}],
- "lines": [{"file": "<path as in the diff header, without a/ or b/>", "old": "<exact added line, without the +>",
-            "new": "<the fixed line>"}]}
-Only list the messages and lines that change. Use empty arrays when there is nothing to fix.
-EOF
-}
-
-# The unpushed commits, oldest first, each with its message, file headers and added lines.
-_typos_input() {
-  local commit
-  for commit in $(git rev-list --reverse "${_BASE}..HEAD"); do
-    echo "=== commit ${commit}"
-    git --no-pager log --format='%B' --max-count=1 "$commit"
-    echo '--- added lines'
-    git --no-pager show --format='' --unified=0 "$commit" | grep --extended-regexp '^(diff --git|\+)' || true
-  done
-}
-
-# Replaces the line `old`, added by the unpushed commits to `file`, with `new` in the work tree; returns 1 when no
-# unpushed commit added it.
-_typos_fix_line() {
-  local file="$1" old="$2" new="$3"
-  local path
-  path="$(git rev-parse --show-toplevel)/${file}"
-  if [[ ! -f "$path" ]]; then
-    return 1
-  fi
-  if ! grep --quiet --fixed-strings --line-regexp -- "+${old}" <<< "$(git --no-pager diff --unified=0 "${_BASE}" -- "$path")"; then
-    return 1
-  fi
-  # `cat >` keeps the file's mode and links.
-  OLD="$old" NEW="$new" awk 'BEGIN { old = ENVIRON["OLD"]; new = ENVIRON["NEW"] } $0 == old { print new; next } { print }' \
-    "$path" > "${path}.git-sync"
-  cat "${path}.git-sync" > "$path"
-  command rm -f "${path}.git-sync"
-}
-
-# `GIT_SEQUENCE_EDITOR` of `_typos_rewrite`: adds to the rebase `todo` an `exec` amending the message of each commit
-# with a fixed message in the `messages` directory, after the commit and its fixups.
-_typos_todo() {
-  local messages="$1" todo="$2"
-  local line pending='' commit
-  while IFS= read -r line; do
-    if [[ "$line" =~ ^(fixup|f)\  ]]; then
-      echo "$line"
-      continue
-    fi
-    if [[ -n "$pending" ]]; then
-      echo "exec git commit --amend --quiet --allow-empty --file='${pending}'"
-      pending=''
-    fi
-    echo "$line"
-    if [[ "$line" =~ ^(pick|p)\ ([0-9a-f]+) ]]; then
-      commit="$(git rev-parse "${BASH_REMATCH[2]}")"
-      if [[ -f "${messages}/${commit}" ]]; then
-        pending="${messages}/${commit}"
-      fi
-    fi
-  done < "$todo" > "${todo}.git-sync"
-  if [[ -n "$pending" ]]; then
-    echo "exec git commit --amend --quiet --allow-empty --file='${pending}'" >> "${todo}.git-sync"
-  fi
-  mv "${todo}.git-sync" "$todo"
-}
-
-# Rebases `head` onto `upstream` with the typo fixes (`--autosquash`, the `messages` amends of `_typos_todo`) in a
-# throwaway worktree, sparse with only the files the unpushed commits change, and prints the rewritten commit. Not in
-# the work tree: an app rewriting one of its files during the rebase, e.g. Herdr saving its layout once the rebase
-# checks out an older one, would abort it.
-_typos_rebase() {
-  local messages="$1" upstream="$2" head="$3"
-  local worktree script status=0
-  script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
-  worktree="$(mktemp -d)"
-  git worktree add --quiet --no-checkout --detach "$worktree" "$head"
-  # `||` turns errexit off in the subshell, so every step checks its own failure.
-  (
-    unset GIT_DIR GIT_WORK_TREE
-    cd "$worktree" || exit 1
-    git diff --name-only -z "$upstream" "$head" | tr '\0' '\n' | sed 's|^|/|' \
-      | git sparse-checkout set --no-cone --stdin || exit 1
-    git checkout --quiet --detach "$head" || exit 1
-    if ! GIT_SEQUENCE_EDITOR="$(printf '%q' "$script") --typos-todo $(printf '%q' "$messages")" \
-      git rebase --quiet --interactive --autosquash "$upstream" > /dev/null; then
-      git rebase --abort > /dev/null 2>&1
-      exit 1
-    fi
-    git rev-parse HEAD
-  ) || status=$?
-  git worktree remove --force "$worktree" || true
-  return "$status"
-}
-
-# Rewrites the unpushed commits with the fixed `files` of the work tree, each fixing up the last commit that changed it,
-# and with the fixed messages of the `messages` directory, one file per commit hash. The rewritten history ends on the
-# same tree, so only the branch moves: the index and the work tree stay as they are.
-_typos_rewrite() {
-  local messages="$1"
-  shift
-  local head upstream file target rewritten
-  head="$(git rev-parse HEAD)"
-  upstream="$(git rev-parse "${_BASE}")"
-  for file in "$@"; do
-    target="$(git rev-list --max-count=1 "${_BASE}..HEAD" -- "$file")"
-    git commit --quiet --fixup="$target" -- "$file"
-  done
-  if ! rewritten="$(_typos_rebase "$messages" "$upstream" "$(git rev-parse HEAD)")"; then
-    git reset --quiet "$head"
-    _fail 'Could not rewrite the unpushed commits with the typo fixes, they are left uncommitted.'
-  fi
-  git update-ref -m 'git sync: typo fixes' "$(git symbolic-ref HEAD)" "$rewritten" "$(git rev-parse HEAD)"
-  echo 'Rewrote the unpushed commits with the typo fixes.'
-}
-
-# Asks the $AGENT to fix the typos of the unpushed commit messages and added lines, shows the fixes, then rewrites the
-# unpushed commits with them once confirmed. Asks first whether to run it; skipped with merge commits, which a rebase
-# would drop.
-_fix_typos() {
-  local agent="${AGENT:-copilot}"
-  local name="$agent ($_LEAK_AGENT_MODEL)"
-  local result messages commit message file old new index found=0 part
-  local fixed=() parts=() replies=()
-  if [[ -n "$(git rev-list --merges "${_BASE}..HEAD")" ]]; then
-    echo 'Unpushed merge commits, skipping the typo fixes.'
-    return 0
-  fi
-  if ! git merge-base --is-ancestor "${_BASE}" HEAD; then
-    echo "${_BASE} is not an ancestor of HEAD, skipping the typo fixes."
-    return 0
-  fi
-  if ! gum confirm "Check the $(git rev-list --count "${_BASE}..HEAD") unpushed commits for typos with ${name}?"; then
-    echo 'Skipped the typo fixes.'
-    return 0
-  fi
-  while IFS= read -r -d '' part; do
-    parts+=("$part")
-  done < <(_chunks "$(_typos_input)" "$_LEAK_AGENT_CHUNK_BYTES")
-  echo "Checking the unpushed commits for typos with ${name} (${#parts[@]} part(s))..."
-  for index in "${!parts[@]}"; do
-    if [[ "${#parts[@]}" -gt 1 ]]; then
-      echo "  part $((index + 1))/${#parts[@]}"
-    fi
-    if ! result="$(_agent_run "$agent" "$(_typos_prompt)" "${parts[$index]}")"; then
-      _fail "Typo check failed to run (${name}), part $((index + 1))/${#parts[@]}."
-    fi
-    result="${result#*\{}"
-    result="{${result%\}*}}"
-    if ! jq --exit-status '(.messages | type == "array") and (.lines | type == "array")' <<< "$result" > /dev/null 2>&1; then
-      _fail "Typo check returned invalid output (${name}): ${result}"
-    fi
-    # Only the part with a commit's message may fix it, the others never saw it.
-    replies+=("$(jq --arg part $'\n'"${parts[$index]}" \
-      '.messages |= map(select(.commit as $commit | $part | contains("\n=== commit " + $commit)))' <<< "$result")")
-  done
-  result="$(printf '%s\n' "${replies[@]}" | jq --slurp '{messages: (map(.messages) | add // []), lines: (map(.lines) | add // [])}')"
-  messages="$(mktemp -d)"
-  for ((index = 0; index < $(jq '.messages | length' <<< "$result"); index++)); do
-    commit="$(jq --raw-output ".messages[${index}].commit" <<< "$result")"
-    if ! commit="$(git rev-parse --verify --quiet "${commit}^{commit}")"; then
-      continue
-    fi
-    message="$(jq --raw-output ".messages[${index}].message" <<< "$result")"
-    if [[ "$message" == "$(git --no-pager log --format='%B' --max-count=1 "$commit")" ]]; then
-      continue
-    fi
-    printf '%s\n' "$message" > "${messages}/${commit}"
-    echo "Message of $(git rev-parse --short "$commit"):"
-    git --no-pager log --format='%B' --max-count=1 "$commit" > "${messages}/old"
-    git --no-pager diff --no-index --word-diff=color "${messages}/old" "${messages}/${commit}" | tail -n +6 || true
-    command rm -f "${messages}/old"
-    found=1
-  done
-  for ((index = 0; index < $(jq '.lines | length' <<< "$result"); index++)); do
-    file="$(jq --raw-output ".lines[${index}].file" <<< "$result")"
-    old="$(jq --raw-output ".lines[${index}].old" <<< "$result")"
-    new="$(jq --raw-output ".lines[${index}].new" <<< "$result")"
-    if [[ "$old" != "$new" ]] && _typos_fix_line "$file" "$old" "$new"; then
-      fixed+=(":(top)${file}")
-      found=1
-    fi
-  done
-  if [[ "$found" -eq 0 ]]; then
-    echo "No typos found (${name})."
-  else
-    if [[ ${#fixed[@]} -gt 0 ]]; then
-      mapfile -t fixed < <(printf '%s\n' "${fixed[@]}" | sort --unique)
-      git --no-pager diff --word-diff=color -- "${fixed[@]}"
-    fi
-    if gum confirm 'Rewrite the unpushed commits with these typo fixes?'; then
-      _typos_rewrite "$messages" "${fixed[@]}"
-    elif [[ ${#fixed[@]} -gt 0 ]]; then
-      git checkout --quiet -- "${fixed[@]}"
-      echo 'Kept the commits as they are.'
-    fi
-  fi
-  command rm -rf "$messages"
-  echo
-}
-
 # Succeeds when the upstream has commits the branch lacks, e.g. after a history rewrite.
 _diverged() {
   [[ -n "$(git rev-list --max-count=1 'HEAD..@{upstream}')" ]]
@@ -614,7 +430,7 @@ _push() {
 
 _main() {
   trap _failure_banner EXIT
-  local before pull=1
+  local before pull=1 reviewer=''
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --no-pull) pull=0 ;;
@@ -624,10 +440,28 @@ _main() {
         fi
         shift
         ;;
-      *) _fail "Unknown argument: $1 (--no-pull, --base <commit>)." ;;
+      --leak-check)
+        if [[ $# -lt 2 ]]; then
+          _fail 'No reviewer after --leak-check: ollama, claude, copilot or opencode.'
+        fi
+        reviewer="$2"
+        shift
+        ;;
+      --from-part)
+        if [[ $# -lt 2 ]] || [[ ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+          _fail "Not a part number after --from-part: ${2-}."
+        fi
+        _LEAK_FROM_PART="$2"
+        shift
+        ;;
+      *) _fail "Unknown argument: $1 (--no-pull, --base <commit>, --leak-check <reviewer>, --from-part <n>)." ;;
     esac
     shift
   done
+  if [[ -n "$reviewer" ]]; then
+    _leak_check_only "$reviewer"
+    return
+  fi
   _clear
   _run_hooks pre-sync
   _autocommit
@@ -648,14 +482,9 @@ _main() {
   fi
 
   _abort_if_wip
-  _fix_typos
   _show_unpushed
   _check_leaks
   _push
 }
 
-if [[ "${1-}" == '--typos-todo' ]]; then
-  _typos_todo "$2" "$3"
-else
-  _main "$@"
-fi
+_main "$@"
