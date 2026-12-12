@@ -1000,6 +1000,9 @@ final class HerdrModule: Module {
           case .send:
             queue.async { [self] in
               let sent = promptBuffers().send(prompt, to: agent.address)
+              if sent {
+                showAgent(agent.address)
+              }
               DispatchQueue.main.async { [self] in
                 if sent {
                   keepInHistory(prompt)
@@ -1068,6 +1071,9 @@ final class HerdrModule: Module {
       }
       UserDefaults.standard.set(address, forKey: Self.lastAgentKey)
       let sent = promptBuffers().send(edited, to: address)
+      if sent {
+        showAgent(address)
+      }
       DispatchQueue.main.async { [self] in
         if sent {
           keepInHistory(edited)
@@ -1242,6 +1248,7 @@ final class HerdrModule: Module {
       let sent = buffers.send(message, to: address)
       if sent {
         buffers.markSent(group)
+        showAgent(address)
       }
       DispatchQueue.main.async { [self] in
         if sent {
@@ -1350,6 +1357,13 @@ final class HerdrModule: Module {
       UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
       Alert.show("Herdr \(terminal): \(prompt)")
     }
+  }
+
+  /// Switches to the pane of the agent at `address` once a prompt is sent to it: focuses it and brings Herdr forward.
+  /// Runs on `queue`.
+  private func showAgent(_ address: String) {
+    client.doCommand("pane.focus", flags: ["--terminal", address])
+    DispatchQueue.main.async { [self] in herdrApp()?.activate() }
   }
 
   /// Keeps `prompt`, once pasted or sent to an agent, in the clipboard history, below its latest entry so the clipboard
