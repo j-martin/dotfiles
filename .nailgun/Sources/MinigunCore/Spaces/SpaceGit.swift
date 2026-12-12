@@ -12,7 +12,9 @@ public enum SpaceGit {
   /// Returns why the clone at `path` is the only copy of some of its work, e.g. `no remote, uncommitted changes`: no
   /// remote, commits on no remote, uncommitted changes; nil when all of it is on a remote, or when git fails.
   public static func unsavedWork(ofClone path: String) -> String? {
-    guard let remotes = try? git(["remote"], in: path), let status = try? git(["status", "--porcelain"], in: path) else {
+    guard let remotes = try? git(["remote"], in: path),
+      let status = try? git(["status", "--porcelain"], in: path)
+    else {
       return nil
     }
     var reasons: [String] = []
