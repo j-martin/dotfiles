@@ -1,0 +1,98 @@
+import Foundation
+
+/// The dotfiles todos: reminders of the `Dotfiles` list, each titled with its type, e.g. `nailgun, space/herdr: pause
+/// the music on F3`, a question for the user titled `Q: …`. Agents read and complete them with `nailgun todo`.
+public enum DotfilesTodo {
+  /// The Reminders list holding them.
+  public static let list = "Dotfiles"
+  /// What starts the title of a question.
+  public static let questionPrefix = "Q: "
+  /// What starts the summary added to the notes of a todo once done.
+  public static let donePrefix = "Done: "
+
+  /// A todo or a question, as `nailgun todo list --json` prints it.
+  public struct Item: Equatable, Sendable, Codable {
+    public var id: String
+    /// Its type, e.g. `nailgun, space/herdr`, nil for a question or a todo without one.
+    public var type: String?
+    public var text: String
+    public var notes: String
+    public var question: Bool
+    public var completed: Bool
+
+    /// Returns an item.
+    public init(id: String, type: String?, text: String, notes: String, question: Bool, completed: Bool) {
+      self.id = id
+      self.type = type
+      self.text = text
+      self.notes = notes
+      self.question = question
+      self.completed = completed
+    }
+  }
+
+  /// Returns the title of a todo: `<type>: <text>`, the text alone without a type.
+  public static func title(text: String, type: String?) -> String {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let type = type?.trimmingCharacters(in: .whitespaces), !type.isEmpty else {
+      return text
+    }
+    return type + ": " + text
+  }
+
+  /// Returns the title of a question.
+  public static func question(_ text: String) -> String {
+    return questionPrefix + text.trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// Returns the item of `reminder`: a question when titled `Q: …`, else a todo whose type is what its title has
+  /// before `: `, when that looks like a type (lowercase words, commas and slashes).
+  public static func item(_ reminder: ReminderItem) -> Item {
+    let title = reminder.name
+    if title.hasPrefix(questionPrefix) {
+      return Item(
+        id: reminder.id, type: nil, text: String(title.dropFirst(questionPrefix.count)), notes: reminder.body,
+        question: true, completed: reminder.completed)
+    }
+    if let colon = title.range(of: ": "), isType(String(title[..<colon.lowerBound])) {
+      return Item(
+        id: reminder.id, type: String(title[..<colon.lowerBound]), text: String(title[colon.upperBound...]),
+        notes: reminder.body, question: false, completed: reminder.completed)
+    }
+    return Item(
+      id: reminder.id, type: nil, text: title, notes: reminder.body, question: false, completed: reminder.completed)
+  }
+
+  /// Returns whether `text` looks like a type, e.g. `nailgun, space/herdr`.
+  static func isType(_ text: String) -> Bool {
+    return !text.isEmpty && text.range(of: #"^[a-z0-9][a-z0-9 ,/._-]*$"#, options: .regularExpression) != nil
+  }
+
+  /// Returns the notes of a todo once done: its notes, then a `Done: ` paragraph with `summary`, when given.
+  public static func doneNotes(_ notes: String, summary: String?) -> String {
+    guard let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty else {
+      return notes
+    }
+    let kept = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+    return (kept.isEmpty ? "" : kept + "\n\n") + donePrefix + summary
+  }
+
+  /// Returns the lines `nailgun todo list` prints for `items`: the todos, then the questions, each `<id>\t<title>`.
+  public static func lines(_ items: [Item]) -> [String] {
+    let todos = items.filter { !$0.question }.map { "\($0.id)\t\(title(text: $0.text, type: $0.type))" }
+    let questions = items.filter(\.question).map { "\($0.id)\t\(question($0.text))" }
+    return todos + questions
+  }
+
+  /// Returns the types offered when adding a todo, from `types.yaml`'s list, most common first.
+  public static func types(yaml: String) -> [String] {
+    return yaml.split(separator: "\n").compactMap { line in
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      guard trimmed.hasPrefix("- ") else {
+        return nil
+      }
+      let type = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
+      return type.isEmpty ? nil : type
+    }
+  }
+}

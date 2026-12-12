@@ -21,6 +21,12 @@ public struct ReminderQuery: Equatable, Sendable, Codable {
   public var list: String?
   /// Only the reminders whose notes start with it, every reminder when empty.
   public var prefix: String?
+
+  /// Returns a query of the reminders of `list` whose notes start with `prefix`.
+  public init(list: String? = nil, prefix: String? = nil) {
+    self.list = list
+    self.prefix = prefix
+  }
 }
 
 /// A reminder to create.

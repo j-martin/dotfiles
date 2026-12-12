@@ -1575,6 +1575,9 @@ final class Daemon {
       ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
       ActionItem("Convert Clipboard to Markdown") { Self.copyAsMarkdown() },
       ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
+      ActionItem("Add a Dotfiles Todo…") { [weak self] in
+        self?.later { $0.automation.run(action: "reminders.addTodo") }
+      },
       ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
     ])
     let recent = clipboard.history.entries.prefix(5)

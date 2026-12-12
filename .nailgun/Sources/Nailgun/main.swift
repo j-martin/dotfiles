@@ -19,6 +19,8 @@ let usage = """
     snippets check                           Print the invalid snippets, failing when there are any
     snippets fmt [--check] [files...]         Format snippet YAML files, those of the config directories by default
     reminders lists|fetch|apply [json]       Read and change Reminders, see `reminders help`
+    todo list|add|ask|done|types             The dotfiles todos and questions, reminders of the Dotfiles list, see
+                                             `todo help`
     browser|finder <command>                 Script apps with Apple Events, see `browser help`
     display|messages <command>               Set the brightness and send iMessages, see `display help`
     snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
@@ -62,7 +64,7 @@ let commandHelp = CommandHelp(
     "a": "action", "ah": "activity-hours", "br": "browser", "cb": "clipboard", "d": "daemon", "di": "display",
     "f": "finder", "j": "jobs", "l": "logs", "msg": "messages", "o": "open", "q": "quit", "rem": "reminders",
     "rl": "reload", "s": "space", "sc": "scene", "si": "secure-input", "sn": "send", "sp": "snippets", "st": "start",
-    "sy": "sync",
+    "sy": "sync", "td": "todo",
   ],
   passThrough: ["send", "action", "open"])
 
@@ -121,6 +123,8 @@ case "snippets":
   SnippetsCommand.run(Array(arguments.dropFirst()), configPath: configPath)
 case "reminders":
   RemindersCommand.run(Array(arguments.dropFirst()))
+case "todo":
+  TodoCommand.run(Array(arguments.dropFirst()))
 case "browser", "finder":
   AppsCommand.run(arguments)
 case "display", "messages":

@@ -1,0 +1,55 @@
+import Testing
+
+@testable import NailgunCore
+
+@Suite struct DotfilesTodoTests {
+  @Test func titlesATodoWithItsType() {
+    #expect(
+      DotfilesTodo.title(text: " pause on F3 ", type: "nailgun, space/herdr") == "nailgun, space/herdr: pause on F3")
+    #expect(DotfilesTodo.title(text: "pause on F3", type: nil) == "pause on F3")
+    #expect(DotfilesTodo.title(text: "pause on F3", type: " ") == "pause on F3")
+  }
+
+  @Test func readsTheTypeBackFromTheTitle() {
+    let item = DotfilesTodo.item(
+      ReminderItem(id: "1", name: "nailgun, space/herdr: pause on F3: twice", body: "n", completed: false))
+    #expect(item.type == "nailgun, space/herdr")
+    #expect(item.text == "pause on F3: twice")
+    #expect(!item.question)
+  }
+
+  @Test func leavesATitleWithoutATypeWhole() {
+    let item = DotfilesTodo.item(ReminderItem(id: "1", name: "Fix: the Login", body: "", completed: false))
+    #expect(item.type == nil)
+    #expect(item.text == "Fix: the Login")
+  }
+
+  @Test func readsAQuestion() {
+    let item = DotfilesTodo.item(ReminderItem(id: "2", name: "Q: Test: press F3 twice", body: "", completed: false))
+    #expect(item.question)
+    #expect(item.type == nil)
+    #expect(item.text == "Test: press F3 twice")
+    #expect(DotfilesTodo.question(item.text) == "Q: Test: press F3 twice")
+  }
+
+  @Test func addsTheDoneSummaryToTheNotes() {
+    #expect(DotfilesTodo.doneNotes("Some notes\n", summary: "did it (abc123)") == "Some notes\n\nDone: did it (abc123)")
+    #expect(DotfilesTodo.doneNotes("", summary: "did it") == "Done: did it")
+    #expect(DotfilesTodo.doneNotes("Kept", summary: nil) == "Kept")
+  }
+
+  @Test func listsTheTodosThenTheQuestions() {
+    let items = [
+      DotfilesTodo.Item(id: "q", type: nil, text: "test it", notes: "", question: true, completed: false),
+      DotfilesTodo.Item(id: "t", type: "shell", text: "fix it", notes: "", question: false, completed: false),
+    ]
+    #expect(DotfilesTodo.lines(items) == ["t\tshell: fix it", "q\tQ: test it"])
+  }
+
+  @Test func readsTheTypesOfTypesYAML() {
+    #expect(
+      DotfilesTodo.types(yaml: "# Change types\n- nailgun, space/herdr\n- shell\n-  \n") == [
+        "nailgun, space/herdr", "shell",
+      ])
+  }
+}

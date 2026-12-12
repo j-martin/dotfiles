@@ -4,7 +4,8 @@ import NailgunCore
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
 /// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
-/// a clip's), `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
+/// a clip's), `reminders.addTodo` (the same, straight to the dotfiles todos, see `DotfilesTodo`),
+/// `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
 
@@ -27,6 +28,9 @@ final class RemindersModule: Module {
         return
       }
       self?.add(text: text, title: texts.count > 1 ? texts[1] : "", url: texts.count > 2 ? texts[2] : "")
+    }
+    context.automation.register("reminders.addTodo") { [weak self] _ in
+      self?.add(list: DotfilesTodo.list)
     }
     context.automation.register("reminders.fix-permissions") { [weak self] _ in
       self?.fixPermissions()
@@ -56,6 +60,8 @@ final class RemindersModule: Module {
     var context: AppContext?
     var raw: String
     var oneLine: String
+    /// The list it goes to, asked when nil.
+    var list: String?
   }
 
   /// The names of the lists, fetched while the reminder is typed.
@@ -66,21 +72,22 @@ final class RemindersModule: Module {
 
   /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, its notes keeping what the
   /// focused window shows, then for the list to add it to.
-  private func add() {
+  private func add(list: String? = nil) {
     let clipboard = Pasteboard.text()
     guard let window = Window.focused() else {
       Selection.text { [weak self] selected in
-        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected)
+        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
       return
     }
     context.contexts.windowContext(of: window) { [weak self] appContext in
       if let selection = appContext.selection {
-        self?.prompt(window: window, appContext: appContext, selected: selection)
+        self?.prompt(window: window, appContext: appContext, selected: selection, list: list)
         return
       }
       Selection.text { [weak self] selected in
-        self?.prompt(window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected)
+        self?.prompt(
+          window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
     }
   }
@@ -92,10 +99,11 @@ final class RemindersModule: Module {
     prompt(window: Window.focused(), appContext: source, selected: text)
   }
 
-  private func prompt(window: Window?, appContext: AppContext?, selected: String) {
+  private func prompt(window: Window?, appContext: AppContext?, selected: String, list: String? = nil) {
     let raw = selected.trimmingCharacters(in: .whitespacesAndNewlines)
     let draft = Draft(
-      window: window, context: appContext, raw: raw, oneLine: SlackText.replace(#"\s+"#, in: raw, with: " "))
+      window: window, context: appContext, raw: raw, oneLine: SlackText.replace(#"\s+"#, in: raw, with: " "),
+      list: list)
 
     let lists = Lists()
     RemindersStore.lists(preferred: context.settings.remindersList) { result in
@@ -103,6 +111,10 @@ final class RemindersModule: Module {
       lists.waiter?()
     }
     promptReminder(draft) { [weak self] text, noNote in
+      if let list = draft.list {
+        self?.chose(list: list, text: text, noNote: noNote, draft: draft)
+        return
+      }
       let waiting: () -> Void = {
         self?.promptList(lists, draft: draft, text: text, noNote: noNote)
       }
@@ -151,8 +163,7 @@ final class RemindersModule: Module {
       return
     }
     if names.count == 1 {
-      draft.window?.focus()
-      submit(text: text, noNote: noNote, draft: draft, list: names[0])
+      chose(list: names[0], text: text, noNote: noNote, draft: draft)
       return
     }
     Picker.shared.show(
@@ -163,16 +174,50 @@ final class RemindersModule: Module {
             .map { PickerRow(text: $0.element, subText: nil, id: $0.offset) }
         },
         onChoose: { [weak self] row, _ in
-          draft.window?.focus()
-          if let row {
-            self?.submit(text: text, noNote: noNote, draft: draft, list: names[row.id])
+          guard let row else {
+            draft.window?.focus()
+            return
           }
+          self?.chose(list: names[row.id], text: text, noNote: noNote, draft: draft)
+        }))
+  }
+
+  /// Adds the reminder to `list`, asking first for its type when it is the dotfiles todos' list (see `DotfilesTodo`).
+  private func chose(list: String, text: String, noNote: Bool, draft: Draft) {
+    guard list == DotfilesTodo.list else {
+      draft.window?.focus()
+      submit(text: text, noNote: noNote, draft: draft, list: list)
+      return
+    }
+    let types = TodoCommand.types()
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Type of the todo, e.g. nailgun, space/herdr (⏎ on a typed one keeps it)",
+        rows: { query in
+          let typed = query.trimmingCharacters(in: .whitespaces)
+          let matching = types.enumerated().filter { FuzzyMatcher.matches($0.element, query: typed) }
+            .map { PickerRow(text: $0.element, subText: nil, id: $0.offset) }
+          let custom =
+            typed.isEmpty || types.contains(typed)
+            ? [] : [PickerRow(text: typed, subText: "A new type", id: types.count)]
+          return custom + matching + [PickerRow(text: "No type", subText: nil, id: types.count + 1)]
+        },
+        onChoose: { [weak self] row, query in
+          draft.window?.focus()
+          guard let row else {
+            return
+          }
+          let type =
+            row.id < types.count
+            ? types[row.id] : row.id == types.count ? query.trimmingCharacters(in: .whitespaces) : nil
+          self?.submit(text: text, noNote: noNote, draft: draft, list: list, type: type)
         }))
   }
 
   /// Creates the reminder from the typed text, keeping the selection and the window in its notes.
-  private func submit(text: String, noNote: Bool, draft: Draft, list: String) {
-    let parsed = NlpDate.parse(text)
+  private func submit(text: String, noNote: Bool, draft: Draft, list: String, type: String? = nil) {
+    var parsed = NlpDate.parse(text)
+    parsed.title = DotfilesTodo.title(text: parsed.title, type: type)
     let notes =
       noNote
       ? nil
