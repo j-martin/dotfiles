@@ -96,12 +96,6 @@ __home_todo_types() {
   yq '.[]' "$HOME/${__HOME_TODO_DIR}/types.yaml" 2> /dev/null
 }
 
-# Prints the task as a file name part: lowercase words joined by dashes, at most 32 characters.
-__home_todo_slug() {
-  printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9][^a-z0-9]*/-/g' -e 's/^-*//' \
-    | cut -c 1-32 | sed -e 's/-*$//'
-}
-
 # Prints the line typed after the prompt, prefilled with the optional value, edited with readline (bash's `read -e`,
 # run by bash for zsh too). Ctrl+C is ignored and Ctrl+D only ends an empty line, so a slip never loses the text:
 # Enter on an empty line, or Ctrl+D, cancels, printing nothing.
@@ -166,17 +160,19 @@ __home_todo_agent() {
   fi
 }
 
-# Prints the task of the TODO file: its first line after the frontmatter, an older file's `- [ ] ` prefix dropped.
-__home_todo_task() {
-  awk 'NR == 1 && $0 == "---" { front = 1; next } front && $0 == "---" { front = 0; next }
-    !front && NF { sub(/^- \[ \] /, ""); print; exit }' "$1"
+# Fails, saying so, where the dotfiles todos cannot be reached: they are reminders of the `Dotfiles` list, read and
+# changed by `nailgun todo`, macOS only.
+__home_todo_available() {
+  if [[ "$(uname)" != 'Darwin' ]] || ! command -v nailgun > /dev/null 2>&1; then
+    _error 'The dotfiles todos live in Reminders (Dotfiles list): use nailgun todo on macOS'
+    return 1
+  fi
 }
 
-# Adds a task to the dotfiles TODO folder, as `<timestamp>-<slug>.md` holding its change type then the task:
-# asks the task (with `gum input` when installed) unless given as arguments, then picks the type of `types.yaml` with
-# fzf, the task shown above it (or a new one, added there), writes it, then prints it and its path, to open it from
-# the terminal. The task is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the user. It is
-# not committed: `git sync` (`hsync`) commits the TODO folder first, see `.git-sync-autocommit`. `hta`
+# Adds a task to the dotfiles todos, a reminder of the `Dotfiles` list titled `<type>: <task>` (`nailgun todo add`):
+# asks the task unless given as arguments, then picks the type of `types.yaml` with fzf, the task shown above it (or a
+# new one, added there). The task is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the
+# user. nailgun's Reminders hotkey adds them too, asking the type once the Dotfiles list is picked. `hta`
 # (`_home_todo_agent`) starts the dotfiles agent on the tasks.
 _home_todo_add() {
   __home_todo_add false "$@"
@@ -223,7 +219,8 @@ __home_todo_add() {
   local synchronous="$1"
   shift
   local task="$*"
-  local type file slug
+  local type notes='' id
+  __home_todo_available || return 1
   if [[ -z "${task}" ]]; then
     task="$(__home_prompt 'Task: ' 'what to do')"
   fi
@@ -235,22 +232,11 @@ __home_todo_add() {
     _error "No type picked, the task was not added: ${task}"
     return 1
   fi
-  slug="$(__home_todo_slug "${task}")"
-  file="${__HOME_TODO_DIR}/$(date +%Y%m%d-%H%M%S)-${slug:-task}.md"
-  {
-    printf -- '---\ntype: %s\n' "${type}"
-    if [[ "${synchronous}" == true ]]; then
-      printf 'synchronous: true\n'
-    fi
-    printf -- '---\n\n%s\n' "${task}"
-  } > "$HOME/${file}" || return 1
-  printf '\n'
-  if command -v bat > /dev/null 2>&1; then
-    bat --style plain --color always --language markdown "$HOME/${file}"
-  else
-    cat "$HOME/${file}"
+  if [[ "${synchronous}" == true ]]; then
+    notes='synchronous: true'
   fi
-  _info "Added $HOME/${file}, committed by the next \`home sync\` / \`h sync\`"
+  id="$(nailgun todo add --type "${type}" --notes "${notes}" -- "${task}")" || return 1
+  _info "Added to the Dotfiles reminders: ${type}: ${task} (${id})"
 }
 
 # Tells the dotfiles agent to work on the TODO tasks: the agent of the Herdr tab named `todo` when live, else a new
@@ -259,88 +245,41 @@ _home_todo_agent() {
   __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
-# Prints the paths of the open task files of the TODO folder, `<timestamp>-<slug>.md`, oldest first: not the agents'
-# `CONCLUSIONS.md` nor `QUESTIONS.md`.
-__home_todo_files() {
-  find "$HOME/${__HOME_TODO_DIR}" -maxdepth 1 -type f -name '[0-9]*-*.md' | sort
-}
-
-# Prints the open tasks of the TODO folder (`__home_todo_files`), one per line, as their file, type and task, tab
-# separated, `(sync)` after the type of a synchronous one.
-__home_todo_rows() {
-  local file type task
-  while IFS= read -r file; do
-    type="$(sed -n 's/^type: //p' "${file}" | head -n 1)"
-    if command grep --quiet '^synchronous: true' "${file}"; then
-      type+=' (sync)'
-    fi
-    task="$(__home_todo_task "${file}")"
-    printf '%s\t%s\t%s\n' "${file##*/}" "${type}" "${task}"
-  done < <(__home_todo_files)
-}
-
-# Lists the open tasks of the TODO folder: their file, type and task.
+# Lists the open dotfiles todos, then the questions (`Q: …`), each `<id>\t<title>` (`nailgun todo list`).
 _home_todo_list() {
-  local rows
-  rows="$(__home_todo_rows)"
-  if [[ -z "${rows}" ]]; then
-    _info 'No open task'
-    return 0
-  fi
-  column -t -s $'\t' <<< "${rows}"
+  __home_todo_available || return 1
+  nailgun todo list "$@"
 }
 
-# Picks open tasks of the TODO folder with fzf (tab to mark several), the arguments being the query, and prints their
-# paths, one per line.
+# Picks open dotfiles todos with fzf (tab to mark several), the arguments being the query, and prints them as
+# `nailgun todo list` does.
 __home_todo_pick() {
-  local picked file
-  picked="$(__home_todo_rows | __fzf --multi --delimiter $'\t' --with-nth 2.. --query "$*" \
-    --preview "bat --color always --style plain '$HOME/${__HOME_TODO_DIR}/'{1}" --preview-window 'down:60%')" \
-    || return 1
-  while IFS=$'\t' read -r file _; do
-    printf '%s\n' "$HOME/${__HOME_TODO_DIR}/${file}"
-  done <<< "${picked}"
+  nailgun todo list | __fzf --multi --delimiter $'\t' --with-nth 2.. --query "$*"
 }
 
-# Opens `QUESTIONS.md` of the TODO folder in the editor (`nailgun open`): what the agents left to answer or test by
-# hand for the tasks they did.
+# Lists the questions the agents left for the todos they did (`Q: …` reminders of the Dotfiles list): what to answer
+# or test by hand.
 _home_todo_questions() {
-  nailgun open "$HOME/${__HOME_TODO_DIR}/QUESTIONS.md"
+  __home_todo_available || return 1
+  nailgun todo list | awk -F '\t' '$2 ~ /^Q: /'
 }
 
-# Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and opens them
-# with `$EDITOR`.
-_home_todo_edit() {
-  local files=() file
-  while IFS= read -r file; do
-    files+=("${file}")
-  done < <(__home_todo_pick "$@")
-  if [[ "${#files[@]}" -eq 0 ]]; then
-    return 1
-  fi
-  "${EDITOR:-vi}" "${files[@]}"
+# Opens Reminders, where the dotfiles todos and questions are edited (its Dotfiles list).
+_home_todo_open() {
+  __home_todo_available || return 1
+  open -a Reminders
 }
 
-# Opens the latest open task of the TODO folder with `$EDITOR`, the last by its `<timestamp>-<slug>.md` name.
-_home_todo_edit_latest() {
-  local latest
-  latest="$(__home_todo_files | tail -n 1)"
-  if [[ -z "${latest}" ]]; then
-    _info 'No open task'
-    return 1
-  fi
-  "${EDITOR:-vi}" "${latest}"
-}
-
-# Picks open tasks of the TODO folder with fzf (`__home_todo_pick`), the arguments being the query, and tells the
-# dotfiles agent to work on those only (`__home_todo_agent`).
+# Picks open dotfiles todos with fzf (`__home_todo_pick`), the arguments being the query, and tells the dotfiles
+# agent to work on those only (`__home_todo_agent`).
 _home_todo_agent_pick() {
-  local files
-  files="$(__home_todo_pick "$@" | sed "s|^$HOME/|~/|" | paste -s -d ' ' -)"
-  if [[ -z "${files}" ]]; then
+  local picked
+  __home_todo_available || return 1
+  picked="$(__home_todo_pick "$@" | paste -s -d ';' -)"
+  if [[ -z "${picked}" ]]; then
     return 1
   fi
-  __home_todo_agent "work on these todo tasks only: ${files}"
+  __home_todo_agent "work on these todos only (nailgun todo list ids): ${picked}"
 }
 
 _home_submodule_update() {

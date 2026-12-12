@@ -24,34 +24,29 @@ It lives in this folder since it is the working folder of `dot-agent`.
 
 # TODO/DONE Instructions
 
-`~/.config/todo/` holds the features and tasks I want Claude, Copilot or OpenCode to do, one file per task, so tasks added on several machines never conflict.
-`hto` adds them (`htos` a synchronous one) without committing them: `git sync` (`hsync`) commits them, so a task file may be untracked.
+The features and tasks I want Claude, Copilot or OpenCode to do are reminders of the `Dotfiles` list in Reminders (synced across my Macs), read and changed with `nailgun todo` (`nailgun todo help`).
+I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
 
-- A task file is `<timestamp>-<slug>.md`: a `type` frontmatter (one of `types.yaml`, e.g. `nailgun, snippets`) then the task, sometimes with more notes.
-  Older files have it as a `- [ ] <task>` item.
-- A task with `synchronous: true` in its frontmatter involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
-  Without it, the task is async: an agent can do it alone, still asking when something is unclear.
-- Done tasks live in `~/.config/todo/done/`.
-- If I say `todo`, run `git pull` before.
+- A todo is titled `<type>: <task>`, its type one of `~/.config/todo/types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
+  `nailgun todo list` prints the open todos, then my questions, each `<id>\t<title>` (`--json` for the type, text and notes apart).
+- A todo whose notes start with `synchronous: true` involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
+  Without it, the todo is async: an agent can do it alone, still asking when something is unclear.
+- If I say `todo`, run `git pull` before, then `nailgun todo list`.
 - Go through all of them.
 - If there is a question, answer it, give options, and ask to continue.
 - If something is unclear, or you have suggestions, ask me your questions.
   - Do not just plow through tasks.
     Ask clarifying questions as needed.
-- When a task is done, add a `## Done` section with a summary of what was done at the end of its file (an older `- [ ]` task: check it, `- [x]`, with an indented summary), and move the file to `~/.config/todo/done/` (`git mv`, or `mv` then `add --force` when it is not committed yet).
-  - `~/.gitignore` ignores everything, so add new files with `add --force`.
-  - I may give you feedback on a completed task by adding a `- [ ]` item in its file in `done/`.
-    - Do those first (before the open tasks), checking them with a summary like the task itself.
-- Commit with the task's type as prefix, e.g. `nailgun, …` for `nailgun, snippets`.
-- Create a commit per task.
+- When a todo is done, complete it with a summary of what was done and its commits: `nailgun todo done <id> --summary "<summary>"` (added to its notes as `Done: …`).
+- Commit with the todo's type as prefix, e.g. `nailgun, …` for `nailgun, snippets`.
+- Create a commit per todo.
 - Spell and grammar check this file.
 - Use sub-agents when it makes sense.
-- After completing a task, commit, pull, and read for more todos to complete.
-- Keep `~/.config/todo/QUESTIONS.md` as the list of what I still need to answer or do for the tasks you completed: per task, a heading with the task and a link to its file (in `done/` once done), then its open questions and actions (e.g. a decision, a test by hand on the machine), each a `- [ ]` item.
-  When I answer one, or it no longer applies, remove it; remove a task's heading once it has none left, and never add a task without any.
-  Unlike `CONCLUSIONS.md`, it is committed (`add --force`), so it follows the tasks across machines.
-  `htq` (`_home_todo_questions`) opens it in the editor (`nailgun open`).
-- Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per task, a heading with the timestamp and the task's file, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.
+- After completing a todo, commit, pull, and read for more todos to complete.
+- What I still need to answer or do for the todos you completed (e.g. a decision, a test by hand on the machine) goes in the same list as questions: `nailgun todo ask --notes "Task: <the todo's title>" "<question or action>"`, titled `Q: …`, one per question or action.
+  I complete the ones answered; when one no longer applies, complete it (`nailgun todo done <id>`).
+  `htq` (`_home_todo_questions`) lists them.
+- Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per todo, a heading with the timestamp and the todo's title, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.
   Never rewrite earlier entries.
   It is the short log of the todo runs; the detailed conclusions still go where `~/AGENTS.md` says.
 

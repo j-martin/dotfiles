@@ -1,8 +1,5 @@
-# Paths `git sync` commits before syncing the dotfiles, see ~/bin/git-sync: files apps rewrite, and the TODO tasks `hto`
-# adds without committing them.
+# Paths `git sync` commits before syncing the dotfiles, see ~/bin/git-sync: files apps rewrite, and the change types
+# `hto` adds to.
 .config/herdr-app/layouts/jm-main.json
 .config/herdr-app/mods/*/gpui-kit.d.ts
-.config/todo/*.md
-# The todo runs' log, kept on each machine.
-!.config/todo/CONCLUSIONS.md
 .config/todo/types.yaml

@@ -34,7 +34,7 @@ _system_cleanup() {
 }
 
 # Prints the commands to drop from the history, one per line: the todo aliases of `aliases/home` running a
-# `_home_todo` function (`hto`, `htos`, `htel`, ...), the git commands of `__SYSTEM_HISTORY_GIT_COMMANDS` and their
+# `_home_todo` function (`hto`, `htos`, `hte`, ...), the git commands of `__SYSTEM_HISTORY_GIT_COMMANDS` and their
 # dotfiles `h` aliases (`gms` -> `hms`, see `_home_aliases_from_git`), unless that name means something else here.
 __system_history_commands() {
   local name home_name definition
