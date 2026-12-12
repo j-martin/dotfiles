@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# `git sync` hook of the dotfiles: rebuilds and restarts nailgun in the background when the pull brought changes to
+# its sources, else reloads its config.
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+_LOG="$HOME/Library/Logs/nailgun/reload.log"
+
+_main() {
+  if [[ "$(uname)" != 'Darwin' ]] || ! command -v nailgun > /dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -n "$(git diff --name-only "${GIT_SYNC_BEFORE}" "${GIT_SYNC_AFTER}" -- .nailgun)" ]]; then
+    echo "The sync pulled nailgun changes: rebuilding it in the background (${_LOG})"
+    mkdir -p "$(dirname "${_LOG}")"
+    (nailgun reload > "${_LOG}" 2>&1 &)
+  else
+    echo 'Reloading the nailgun config'
+    nailgun send reload
+  fi
+}
+
+_main "$@"

@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# `git sync`: commit the changes of the paths listed in `.git-sync-autocommit` at the top of the work tree, e.g. files
-# apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
-# pull, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
+# `git sync`: run the `pre-sync` hooks, commit the changes of the paths listed in `.git-sync-autocommit` at the top of
+# the work tree, e.g. files apps rewrite, then abort if there are other uncommitted changes (submodules ignored),
+# pull, run the `post-pull` hooks, abort if unpushed commit titles contain `wip`, fix the typos of the unpushed commit messages and added lines
 # with the $AGENT, rewriting the commits once confirmed, show unpushed changes, check them and their commit messages for secrets/machine specific paths
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
+# Hooks are the executables of `.git-sync-hooks/<stage>/` at the top of the work tree, run there in name order, e.g.
+# `10-move`; one failing fails the sync. `post-pull` hooks get the commits before and after the pull as
+# `GIT_SYNC_BEFORE` and `GIT_SYNC_AFTER`, and run even when there is nothing to push.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
 # so this also works for the dotfiles repo via `_git_or_home`/`home`.
 
@@ -91,6 +94,21 @@ _autocommit() {
   git add --force -- "${changed[@]}" "${excluded[@]}"
   git commit --quiet --message "sync, auto-commit ${changed[*]//:(top)/}" -- "${changed[@]}" "${excluded[@]}"
   echo "Auto-committed: ${changed[*]//:(top)/}"
+}
+
+# Runs the hooks of `stage`, see the top of this file.
+_run_hooks() {
+  local stage="$1"
+  local top hook
+  top="$(git rev-parse --show-toplevel)"
+  for hook in "${top}/.git-sync-hooks/${stage}"/*; do
+    if [[ ! -f "$hook" ]] || [[ ! -x "$hook" ]]; then
+      continue
+    fi
+    if ! (cd "$top" && "$hook"); then
+      _fail "The ${stage} hook ${hook#"${top}/"} failed, see above."
+    fi
+  done
 }
 
 _abort_if_uncommitted() {
@@ -564,13 +582,17 @@ _fix_typos() {
 
 _main() {
   trap _failure_banner EXIT
+  local before
   _clear
+  _run_hooks pre-sync
   _autocommit
   _abort_if_uncommitted
 
+  before="$(git rev-parse HEAD)"
   if ! git pull; then
     _fail 'Failed to pull from upstream, see the git output above.'
   fi
+  GIT_SYNC_BEFORE="$before" GIT_SYNC_AFTER="$(git rev-parse HEAD)" _run_hooks post-pull
   if [[ -z "$(git rev-list '@{upstream}..HEAD')" ]]; then
     echo "Nothing to push."
     exit 0

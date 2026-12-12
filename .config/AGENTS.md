@@ -64,6 +64,8 @@ It lives in this folder since it is the working folder of `dot-agent`.
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
   - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`).
     When unsure, check with `git rev-parse --is-inside-work-tree` first.
+- `git sync` (`~/bin/git-sync`, `h sync` and `hsync` for the dotfiles) runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`), e.g. the dotfiles' nailgun reload.
+  Put what must follow a sync there, not in a shell wrapper that `h sync` would skip.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.
