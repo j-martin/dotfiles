@@ -44,6 +44,27 @@ import Testing
     #expect(try maintenance.idleScratch(days: 7).map(\.folder) == ["20261102-scratch-busy"])
   }
 
+  @Test func archivesTheIdleIntakeFoldersWithoutTerminals() throws {
+    let temp = try TemporaryFolder()
+    let idle = try temp.folder("spaces/intake/20261201-080000-idle")
+    let noted = try temp.folder("spaces/intake/20261201-100000-noted")
+    try "# Notes\n".write(toFile: noted + "/NOTES.md", atomically: true, encoding: .utf8)
+    for path in [idle, noted] {
+      try age(path, days: 5)
+    }
+    let terminals = FakeTerminals()
+    terminals.running = [SpaceTerminal(address: "t1", cwd: idle)]
+    let maintenance = SpaceMaintenance(store: SpaceStore(root: temp.path + "/spaces"), terminals: terminals)
+    #expect(try maintenance.archiveIntakes(days: 3).isEmpty)
+    terminals.running = []
+    let archived = try maintenance.archiveIntakes(days: 3)
+    #expect(archived.map { ($0 as NSString).lastPathComponent } == ["intake-20261201-080000-idle"])
+    #expect(!FileManager.default.fileExists(atPath: idle))
+    #expect(FileManager.default.fileExists(atPath: noted))
+    #expect(FileManager.default.fileExists(atPath: (archived.first ?? "") + "/" + SpaceMaintenance.archivedAtFile))
+    #expect(maintenance.expiredArchives(days: 30).isEmpty)
+  }
+
   @Test func mergedAreTheDatedSpacesWithEveryPRClosedOneMerged() {
     func space(_ name: String, _ states: [String]) -> Space {
       var config = SpaceConfig()

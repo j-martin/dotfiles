@@ -129,7 +129,8 @@ public enum SpaceCLI {
                                                  as the picker's items
         prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
                                                  finished hc terminals and registered worktrees), delete the
-                                                 archives older than spaces.archiveDays, and print the scratch
+                                                 archives older than spaces.archiveDays, archive the intake folders
+                                                 idle for spaces.ephemeralDays, and print the scratch
                                                  spaces idle for spaces.scratchIdleDays (scratch<tab><path>) and
                                                  the spaces whose PRs are all merged (merged<tab><path>);
                                                  --archive asks which to remove instead, offering Done for the
@@ -1195,7 +1196,7 @@ public enum SpaceCLI {
   static let syncWorkers = 4
 
   /// Removes the orphans of the spaces deleted without `space rm`, deletes the archives older than
-  /// `spaces.archiveDays`, then prints the scratch spaces idle for `spaces.scratchIdleDays` (`scratch<tab><path>`) and
+  /// `spaces.archiveDays`, archives the intake folders idle for `spaces.ephemeralDays`, then prints the scratch spaces idle for `spaces.scratchIdleDays` (`scratch<tab><path>`) and
   /// the spaces whose PRs are all merged (`merged<tab><path>`), or with `--archive` asks which of them to remove, the
   /// merged ones offering Done for their tickets.
   private static func prune(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -1205,6 +1206,14 @@ public enum SpaceCLI {
     printError("Deleting the archives older than \(settings.archiveDays) days…")
     for space in try maintenance.prune(days: settings.archiveDays) {
       printError("Deleted the archived \(space.folder)")
+    }
+    printError("Archiving the intake folders idle for \(settings.ephemeralDays) days…")
+    let intakes = try maintenance.archiveIntakes(days: settings.ephemeralDays)
+    for path in intakes {
+      printError("Archived the intake folder \(Paths.abbreviate(path))")
+    }
+    if !intakes.isEmpty {
+      SpacesHistory(root: store.root, report: printError).commit("prune: archive \(intakes.count) intake folders")
     }
     printError("Looking for the scratch spaces idle for \(settings.scratchIdleDays) days…")
     let idle = try maintenance.idleScratch(days: settings.scratchIdleDays)
