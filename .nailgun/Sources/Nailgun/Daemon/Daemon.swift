@@ -1501,6 +1501,10 @@ final class Daemon {
       self?.rebuildAlert?.close()
       self?.rebuildAlert = Alert.show("Nailgun - Rebuilding…", seconds: 600)
     }
+    automation.register("waitingForPrompt") { [weak self] _ in
+      self?.rebuildAlert?.close()
+      self?.rebuildAlert = Alert.show("Nailgun - Rebuilt, waiting for the prompt to close to reload", seconds: 900)
+    }
     automation.register("rebuildFailed") { [weak self] _ in
       self?.rebuildAlert?.close()
       self?.rebuildAlert = nil

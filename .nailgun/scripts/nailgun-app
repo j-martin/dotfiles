@@ -8,6 +8,40 @@ readonly APP="${HOME}/Applications/Nailgun.app"
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
 readonly ICON=".build/AppIcon.icns"
 readonly STAGING=".build/Nailgun.app"
+# Holds the pid of the daemon while one of its prompts (a picker) is up, see `Picker`.
+readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
+# Seconds to wait at most for a prompt to close before restarting anyway.
+readonly PROMPT_WAIT_LIMIT=900
+
+# Succeeds while the running daemon shows one of its prompts.
+__prompt_open() {
+  local pid
+  pid="$(cat "${PROMPT_MARKER}" 2> /dev/null || true)"
+  if [[ -z "${pid}" ]]; then
+    return 1
+  fi
+  kill -0 "${pid}" 2> /dev/null
+}
+
+# Waits, saying so in an alert, until the daemon's prompt is closed for two seconds in a row (one prompt can follow
+# another), so a restart never loses what is typed in it.
+__wait_for_prompt() {
+  local waited=0 clear=0
+  if ! __prompt_open; then
+    return 0
+  fi
+  "${HOME}/bin/nailgun" action waitingForPrompt > /dev/null 2>&1 || true
+  echo "Waiting for the nailgun prompt to close before restarting it" >&2
+  while [[ "${clear}" -lt 2 && "${waited}" -lt "${PROMPT_WAIT_LIMIT}" ]]; do
+    sleep 1
+    waited=$((waited + 1))
+    if __prompt_open; then
+      clear=0
+    else
+      clear=$((clear + 1))
+    fi
+  done
+}
 
 _main() {
   local binary
@@ -41,6 +75,7 @@ _main() {
   ln -sf "${APP}/Contents/MacOS/nailgun" "${HOME}/bin/nailgun"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${APP}"
   if launchctl print "gui/$(id -u)/dev.nailgun" > /dev/null 2>&1; then
+    __wait_for_prompt
     launchctl kickstart -k "gui/$(id -u)/dev.nailgun"
   fi
 }
