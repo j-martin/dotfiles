@@ -6,7 +6,9 @@
 # with gitleaks (its findings can be bypassed after confirming), then the LLM checks picked: a local ollama model
 # and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
 # `--no-pull` skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from
-# its upstream skips the typo fixes (a rebase onto the upstream) and is pushed with `--force-with-lease` once confirmed.
+# its upstream is pushed with `--force-with-lease` once confirmed.
+# `--base <commit>` compares from that commit instead of the upstream: the commits listed, the diffs and the checks.
+# The typo fixes, a rebase onto the base, are skipped when it is not an ancestor of HEAD, e.g. a diverged upstream.
 # Hooks are the executables of `.git-sync-hooks/<stage>/` at the top of the work tree, run there in name order, e.g.
 # `10-move`; one failing fails the sync. `post-pull` hooks get the commits before and after the pull as
 # `GIT_SYNC_BEFORE` and `GIT_SYNC_AFTER`, and run even when there is nothing to push.
@@ -28,6 +30,9 @@ _LEAK_OLLAMA_CHUNK_BYTES=60000
 
 # The findings of the leak check running, gathered across the parts of the diff.
 _LEAK_FINDINGS=''
+
+# Where the comparison starts: the commits after it are the ones checked, see `--base`.
+_BASE='@{upstream}'
 
 # Why the sync failed, repeated in a red banner as the last thing on screen, below the long diffs.
 _FAILURE=''
@@ -130,7 +135,7 @@ ${uncommitted}"
 
 _abort_if_wip() {
   local wip
-  wip="$(git --no-pager log --format='%h %s' '@{upstream}..HEAD' | grep -iw 'wip' || true)"
+  wip="$(git --no-pager log --format='%h %s' "${_BASE}..HEAD" | grep -iw 'wip' || true)"
   if [[ -n "$wip" ]]; then
     echo "WIP commits:"
     echo "$wip"
@@ -142,15 +147,15 @@ ${wip}"
 
 _show_unpushed() {
   echo "Commits:"
-  git --no-pager log --oneline '@{upstream}..HEAD'
+  git --no-pager log --oneline "${_BASE}..HEAD"
 
   echo
   echo "Diff:"
-  git --no-pager diff '@{upstream}'
+  git --no-pager diff "${_BASE}"
 
   echo
   echo "Modified files:"
-  git --no-pager diff --name-only '@{upstream}'
+  git --no-pager diff --name-only "${_BASE}"
   echo
 }
 
@@ -221,18 +226,18 @@ _leak_run() {
 
 # Only file headers and added lines, removed lines cannot leak anything, then the unpushed commit messages.
 _leak_diff() {
-  git --no-pager diff -U0 '@{upstream}' | grep --extended-regexp '^(diff --git|\+)' || true
+  git --no-pager diff -U0 "${_BASE}" | grep --extended-regexp '^(diff --git|\+)' || true
   _leak_commit_messages
 }
 
 # The messages of the unpushed commits as the added lines of a `COMMIT_MESSAGES` file, so every check reads them like
 # the code.
 _leak_commit_messages() {
-  if [[ -z "$(git --no-pager log --format='%h' '@{upstream}..HEAD')" ]]; then
+  if [[ -z "$(git --no-pager log --format='%h' "${_BASE}..HEAD")" ]]; then
     return 0
   fi
   echo 'diff --git a/COMMIT_MESSAGES b/COMMIT_MESSAGES'
-  git --no-pager log --format='%B' '@{upstream}..HEAD' | sed 's/^/+/'
+  git --no-pager log --format='%B' "${_BASE}..HEAD" | sed 's/^/+/'
 }
 
 # Prints `input` in parts of at most `max_bytes`, each ended by a NUL, cut before a file header (`diff --git`), or before
@@ -397,7 +402,7 @@ EOF
 # The unpushed commits, oldest first, each with its message, file headers and added lines.
 _typos_input() {
   local commit
-  for commit in $(git rev-list --reverse '@{upstream}..HEAD'); do
+  for commit in $(git rev-list --reverse "${_BASE}..HEAD"); do
     echo "=== commit ${commit}"
     git --no-pager log --format='%B' --max-count=1 "$commit"
     echo '--- added lines'
@@ -414,7 +419,7 @@ _typos_fix_line() {
   if [[ ! -f "$path" ]]; then
     return 1
   fi
-  if ! grep --quiet --fixed-strings --line-regexp -- "+${old}" <<< "$(git --no-pager diff --unified=0 '@{upstream}' -- "$path")"; then
+  if ! grep --quiet --fixed-strings --line-regexp -- "+${old}" <<< "$(git --no-pager diff --unified=0 "${_BASE}" -- "$path")"; then
     return 1
   fi
   # `cat >` keeps the file's mode and links.
@@ -488,9 +493,9 @@ _typos_rewrite() {
   shift
   local head upstream file target rewritten
   head="$(git rev-parse HEAD)"
-  upstream="$(git rev-parse '@{upstream}')"
+  upstream="$(git rev-parse "${_BASE}")"
   for file in "$@"; do
-    target="$(git rev-list --max-count=1 '@{upstream}..HEAD' -- "$file")"
+    target="$(git rev-list --max-count=1 "${_BASE}..HEAD" -- "$file")"
     git commit --quiet --fixup="$target" -- "$file"
   done
   if ! rewritten="$(_typos_rebase "$messages" "$upstream" "$(git rev-parse HEAD)")"; then
@@ -509,15 +514,15 @@ _fix_typos() {
   local name="$agent ($_LEAK_AGENT_MODEL)"
   local result messages commit message file old new index found=0 part
   local fixed=() parts=() replies=()
-  if [[ -n "$(git rev-list --merges '@{upstream}..HEAD')" ]]; then
+  if [[ -n "$(git rev-list --merges "${_BASE}..HEAD")" ]]; then
     echo 'Unpushed merge commits, skipping the typo fixes.'
     return 0
   fi
-  if _diverged; then
-    echo 'The branch diverged from its upstream, skipping the typo fixes.'
+  if ! git merge-base --is-ancestor "${_BASE}" HEAD; then
+    echo "${_BASE} is not an ancestor of HEAD, skipping the typo fixes."
     return 0
   fi
-  if ! gum confirm "Check the $(git rev-list --count '@{upstream}..HEAD') unpushed commits for typos with ${name}?"; then
+  if ! gum confirm "Check the $(git rev-list --count "${_BASE}..HEAD") unpushed commits for typos with ${name}?"; then
     echo 'Skipped the typo fixes.'
     return 0
   fi
@@ -610,11 +615,19 @@ _push() {
 _main() {
   trap _failure_banner EXIT
   local before pull=1
-  case "${1-}" in
-    '') ;;
-    --no-pull) pull=0 ;;
-    *) _fail "Unknown argument: $1 (only --no-pull)." ;;
-  esac
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --no-pull) pull=0 ;;
+      --base)
+        if [[ $# -lt 2 ]] || ! _BASE="$(git rev-parse --verify --quiet "${2}^{commit}")"; then
+          _fail "Not a commit after --base: ${2-}."
+        fi
+        shift
+        ;;
+      *) _fail "Unknown argument: $1 (--no-pull, --base <commit>)." ;;
+    esac
+    shift
+  done
   _clear
   _run_hooks pre-sync
   _autocommit
@@ -629,7 +642,7 @@ _main() {
   else
     echo 'Skipped the pull (--no-pull).'
   fi
-  if [[ -z "$(git rev-list '@{upstream}..HEAD')" ]]; then
+  if [[ -z "$(git rev-list "${_BASE}..HEAD")" ]]; then
     echo "Nothing to push."
     exit 0
   fi
