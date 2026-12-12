@@ -159,12 +159,16 @@ __space_agent_start() {
   local tool="$1"
   local placement="$2"
   shift 2
+  local output
+  # A command substitution, not `< <(...)`: zsh runs a process substitution outside the terminal's foreground group,
+  # which stops the space picker shown outside a space.
+  output="$(_space agent)" || return 1
   local lines=()
   local line
   while IFS= read -r line; do
     lines+=("${line}")
-  done < <(_space agent)
-  if [[ "${#lines[@]}" -eq 0 ]]; then
+  done <<< "${output}"
+  if [[ -z "${output}" ]]; then
     return 1
   fi
   local root="${lines[0]}"
