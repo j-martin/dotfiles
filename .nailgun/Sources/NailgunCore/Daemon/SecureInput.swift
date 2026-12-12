@@ -19,4 +19,23 @@ public enum SecureInput {
   public static func message(app: String) -> String {
     return "Secure Input is on, held by \(app): snippets cannot expand until it is released"
   }
+
+  /// Watches who holds Secure Input across checks, telling once per holder.
+  public struct Watch: Equatable, Sendable {
+    /// The holder seen at the last check, nil when it was off.
+    public private(set) var holder: String?
+
+    /// Returns a watch that has seen nothing held.
+    public init() {}
+
+    /// Records the `holder` of a check, nil when it is off. Returns the message to alert with when an app took it, or
+    /// another app took it over; nil while the same app keeps it or once it is released.
+    public mutating func update(holder: String?) -> String? {
+      defer { self.holder = holder }
+      guard let holder, holder != self.holder else {
+        return nil
+      }
+      return SecureInput.message(app: holder)
+    }
+  }
 }

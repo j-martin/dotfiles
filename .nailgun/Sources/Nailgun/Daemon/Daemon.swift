@@ -15,6 +15,10 @@ final class Daemon {
   private var clipboardScanTimer: Timer?
   /// Seconds between the scans of the clipboard history for secrets, the first one a minute after the start.
   private static let clipboardScanInterval: TimeInterval = 60 * 60
+  private var secureInputTimer: Timer?
+  private var secureInputWatch = SecureInput.Watch()
+  /// How often Secure Input is checked, to tell who holds it and keeps snippets and hotkeys from working.
+  private static let secureInputInterval: TimeInterval = 15
   /// Shown while `nailgun reload` rebuilds the app, until it restarts this daemon or fails.
   private var rebuildAlert: Alert?
   private var buffer = TypingBuffer()
@@ -86,6 +90,11 @@ final class Daemon {
     selectionCopier.onCopyKey = { [weak self] in self?.clipboard.flagNextCopyAsSelection() }
     menu = StatusMenu(items: { [weak self] in self?.menuItems() ?? [] })
     Alert.show("Nailgun - Starting…")
+    checkSecureInput()
+    secureInputTimer = Timer.scheduledTimer(withTimeInterval: Self.secureInputInterval, repeats: true) {
+      [weak self] _ in
+      self?.checkSecureInput()
+    }
     URLEvents.shared.start()
     // The rest runs once the app's run loop started, so the alert above shows before the loading.
     DispatchQueue.main.async { [weak self] in
@@ -104,6 +113,9 @@ final class Daemon {
     if !monitor.start() {
       Output.log(
         "Could not monitor the keyboard, allow Nailgun in Privacy & Security → Accessibility", level: "error")
+      if let holder = SecureInput.holder() {
+        Alert.show("Nailgun could not monitor the keyboard: " + SecureInput.message(app: holder), seconds: 10)
+      }
     }
     self.monitor = monitor
     registerActions()
@@ -1495,6 +1507,26 @@ final class Daemon {
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
         self?.add(text: text, source: source)
+      }
+    }
+  }
+
+  /// Checks who holds Secure Input off the main thread, then shows it on the menu bar icon and alerts once per holder.
+  private func checkSecureInput() {
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let holder = SecureInput.holder()
+      DispatchQueue.main.async {
+        guard let self else {
+          return
+        }
+        if let message = self.secureInputWatch.update(holder: holder) {
+          Output.log(message, level: "warning")
+          Alert.show(message, seconds: 6)
+        }
+        if self.status.secureInputHolder != holder {
+          self.status.secureInputHolder = holder
+          self.updateIcon()
+        }
       }
     }
   }
