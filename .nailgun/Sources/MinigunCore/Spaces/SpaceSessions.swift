@@ -26,15 +26,28 @@ public struct SessionTerminal: Equatable, Sendable {
 
 /// Records the agent sessions of the spaces in their `space.yaml` `sessions`, see `AgentSession`.
 public enum SpaceSessions {
-  /// Returns the live Herdr terminals, nil when Herdr's core is not running.
+  /// Returns the live Herdr terminals, nil when Herdr's core is not running. A terminal running an agent whose session
+  /// its process tells (see `AgentSessionProcess`) is labeled `jm.session` with it first, e.g. one started outside the
+  /// shell wrappers, or resumed into another session since.
   public static func liveTerminals() -> [SessionTerminal]? {
     guard HcSocket.isAvailable, let listed = try? HcSocket.terminals(labels: [:]) else {
       return nil
     }
     return listed.map {
-      SessionTerminal(
-        cwd: $0.details.liveCwd ?? $0.terminal.cwd ?? "", space: $0.details.labels?["jm.space"],
-        session: $0.details.labels?["jm.session"], address: $0.address)
+      var session = $0.details.labels?["jm.session"]
+      if let foreground = $0.details.foreground,
+        let found = AgentSessionProcess.label(argv: foreground.argv ?? [], pid: foreground.pid), found != session
+      {
+        do {
+          try HcSocket.label($0.address, ["jm.session": found])
+          session = found
+        } catch {
+          FileHandle.standardError.write(Data("Could not label \($0.address) with \(found): \(error)\n".utf8))
+        }
+      }
+      return SessionTerminal(
+        cwd: $0.details.liveCwd ?? $0.terminal.cwd ?? "", space: $0.details.labels?["jm.space"], session: session,
+        address: $0.address)
     }
   }
 
