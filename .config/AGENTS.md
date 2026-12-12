@@ -123,6 +123,7 @@ The exception is `~/.config/private/snippets/`, the private snippet YAML files, 
   One `terminal.list` gives every terminal with what `hc get` shows.
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
   Shell functions and agents (e.g. `hc run` sub-agents) keep using the `hc` CLI.
+- Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `minigun`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
 - A command's prompts go through `Prompter`: nailgun's picker when triggered from the UI, the terminal picker when run in a terminal.
   Never `fzf` or a terminal prompt from the UI.
 - All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
