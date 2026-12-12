@@ -36,7 +36,7 @@ if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMIN
 fi
 alias hg='home grep'
 hadd() {
-  echo "$*" | grep -vi '.org\|.config\|.private\|work\|Dropbox' && home add -f "$@"
+  echo "$*" | grep -vi '.org\|.config\|private\|work\|Dropbox' && home add -f "$@"
 }
 alias hlsi='home list-ignored'
 alias hdot='open https://github.com/j-martin/dotfiles'

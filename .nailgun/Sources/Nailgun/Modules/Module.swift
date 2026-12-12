@@ -28,7 +28,7 @@ struct ModuleContext {
   }
 }
 
-/// Settings of the modules: `~/.config/nailgun/nailgun.yaml`, public, and `~/.private/nailgun.yaml`, kept out of the
+/// Settings of the modules: `~/.config/nailgun/nailgun.yaml`, public, and `~/.config/private/nailgun.yaml`, kept out of the
 /// repository, whose top level keys win. Both are read again when they change.
 final class Settings {
   static let publicPath = YAMLSettings.publicPath

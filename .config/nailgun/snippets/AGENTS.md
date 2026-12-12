@@ -78,7 +78,7 @@ Quote values with spaces or `,:[]{}#`:
 
 ## Private and added snippets
 
-Private snippets live in `~/.private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), asking a description and an optional trigger (warning when other snippets already expand from it, empty for a snippet only in the picker), to `snippets.newSnippetsFile` of `~/.config/nailgun/nailgun.yaml`, another list file of its directory, or a new group's file.
+Private snippets live in `~/.config/private/snippets/*.yaml`. ⌘S in the clipboard picker appends the highlighted clip, and the `snippets.addFromSelection` action the selected text (or the clipboard when nothing is selected), asking a description and an optional trigger (warning when other snippets already expand from it, empty for a snippet only in the picker), to `snippets.newSnippetsFile` of `~/.config/nailgun/nailgun.yaml`, another list file of its directory, or a new group's file.
 
 The snippet pickers show whether a snippet is `Public` (this library) or `Private`, and ⌘P moves the highlighted snippet to the file of the same name in the other directory, created with the same group header when missing (see `SnippetMover`).
 File snippets and generated snippets cannot be moved.

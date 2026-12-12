@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# `git sync` hook of the dotfiles, temporary: moves ~/.private to ~/.config/private, entry by entry since the latter may
+# already hold some (e.g. `agents/`), then leaves ~/.private a link to it for what still names it. Nothing moves when an
+# entry is in both. Remove it once every machine synced.
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+_OLD="$HOME/.private"
+_NEW="$HOME/.config/private"
+
+_main() {
+  local entry
+  local conflicts=()
+  if [[ -L "${_OLD}" ]] || [[ ! -d "${_OLD}" ]]; then
+    return 0
+  fi
+  shopt -s dotglob nullglob
+  for entry in "${_OLD}"/*; do
+    if [[ -e "${_NEW}/${entry##*/}" ]] || [[ -L "${_NEW}/${entry##*/}" ]]; then
+      conflicts+=("${entry##*/}")
+    fi
+  done
+  if [[ ${#conflicts[@]} -gt 0 ]]; then
+    echo "Cannot move ~/.private to ~/.config/private, both hold: ${conflicts[*]}" >&2
+    return 1
+  fi
+  mkdir -p "${_NEW}"
+  for entry in "${_OLD}"/*; do
+    mv "${entry}" "${_NEW}/"
+  done
+  rmdir "${_OLD}"
+  ln -s .config/private "${_OLD}"
+  echo 'Moved ~/.private to ~/.config/private, ~/.private now links to it'
+}
+
+_main "$@"

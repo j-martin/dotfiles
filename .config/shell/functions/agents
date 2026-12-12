@@ -21,7 +21,7 @@ _AGENT_HOME_IGNORED_DIRS=(
 )
 # Untracked dirs agents may read and edit, e.g. the private snippets of `~/.config/nailgun/nailgun.yaml`.
 _AGENT_HOME_EXTRA_DIRS=(
-  '.private/snippets/'
+  '.config/private/snippets/'
 )
 # Agent config deleted by `_agent_sanitize`, matched by basename anywhere in the tree (file or directory).
 _AGENT_SANITIZE_NAMES=(

@@ -293,7 +293,7 @@ __SHELL_RELOAD_LOG="$HOME/Library/Logs/shell/reload.log"
 # Seconds without a keypress at an empty prompt after which an idle zsh reloads its changed config.
 __SHELL_RELOAD_IDLE_SECONDS="${__SHELL_RELOAD_IDLE_SECONDS:-30}"
 
-# Before each prompt, and when idle at an empty prompt (see `__shell_reload_when_idle`), re-sources the files of ~/.config/shell and ~/.private/profile changed since this shell loaded
+# Before each prompt, and when idle at an empty prompt (see `__shell_reload_when_idle`), re-sources the files of ~/.config/shell and ~/.config/private/profile changed since this shell loaded
 # them, so open terminals pick up config edits: only the changed profile, functions and aliases files, as all of ~/.config/shell/base takes ~0.5s,
 # else all of it when base itself changed, logged to `__SHELL_RELOAD_LOG`. Functions and aliases removed from the files
 # stay defined until a new shell.
@@ -326,7 +326,7 @@ __shell_reload_changed_files() {
   eval 'reply=(
     "$HOME"/.config/shell/base(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.config/shell/keybindings(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
-    "$HOME"/.private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
+    "$HOME"/.config/private/profile(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
     "$HOME"/.config/shell/{functions,aliases}/**/*(N.e:"[[ \$REPLY -nt ${__SHELL_RELOAD_MARKER} ]]":)
   )'
 }

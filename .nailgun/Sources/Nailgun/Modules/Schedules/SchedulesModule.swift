@@ -6,7 +6,7 @@ import NailgunCore
 /// - `nailgun sync github-reviews` and `nailgun sync jira`, every 5 minutes, logged as `githubReviews` and
 ///   `jiraTickets`, the URLs of the pull requests and issues they find added to the clipboard history when missing,
 ///   below its latest entry so the clipboard is left alone. The first one ignores the repositories of the `githubIgnoredRepositories` setting, e.g. in
-///   `~/.private/nailgun.yaml`.
+///   `~/.config/private/nailgun.yaml`.
 /// - `nailgun snippets generate`, every 12 hours, logged as `snippetsGenerator`, and at start when the output
 ///   directory has no YAML files.
 ///

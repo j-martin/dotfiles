@@ -73,8 +73,9 @@ It lives in this folder since it is the working folder of `dot-agent`.
 
 # Never
 
-Read `~/.private`: if you need information from it or to write to it, tell me to do it.
-The exception is `~/.private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
+Read `~/.config/private`: if you need information from it or to write to it, tell me to do it.
+`~/.private` is now a link to it, left by the temporary `git sync` hook that moved it there.
+The exception is `~/.config/private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
 
 # Platform (OS)
 
@@ -87,7 +88,7 @@ The exception is `~/.private/snippets/`, the private snippet YAML files, which a
 - Never add functions in `~/.config/shell/aliases/` unless they are very simple, non-cryptic one-liners.
   Otherwise put them in `~/.config/shell/functions/`.
 - I do not want my custom config in `~/.zshrc`.
-- There is `~/.private/profile` for config I do not want to be public.
+- There is `~/.config/private/profile` for config I do not want to be public.
 - Before implementing a new function, check whether matching ones exist, e.g. `_fzf_`.
 - When I say `fuzzy`, `pick` or `picker`, use the `_fzf` functions.
 - Script file names should start with the component/system they are related to and then what they do.
@@ -131,7 +132,7 @@ The exception is `~/.private/snippets/`, the private snippet YAML files, which a
 - The key actions on clips come from one table, `ClipKeyAction` (`NailgunCore/Clipboard`), used by every picker and tab listing clips with its hints: a key does the same thing on the same kind of clip wherever it is listed.
   Add a clip action there, never to one view.
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`).
-  Private settings go in `~/.private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`.
+  Private settings go in `~/.config/private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`.
   Update the private file when adding a private setting to the public code.
 - Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
   `logs.jsonl.migrated` is the JSON Lines log from before.
@@ -152,5 +153,5 @@ The exception is `~/.private/snippets/`, the private snippet YAML files, which a
 
 - Prioritize custom config in `~/.spacemacs.d/configuration.org` and if not possible `~/.spacemacs.d/.spacemacs`.
 - Never modify files in `~/.emacs.d/` or `~/.spacemacs.d/configuration.el`.
-- There is `~/.private/configuration.org` for config I do not want to be public.
+- There is `~/.config/private/configuration.org` for config I do not want to be public.
 - Do not modify the config in `~/.emacs.d` beyond removing `.elc` files.

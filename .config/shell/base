@@ -40,7 +40,7 @@ if [[ ! -e "$TMPDIR/ssh-loaded" ]]; then
   /usr/bin/ssh-add --apple-load-keychain && touch "$TMPDIR/ssh-loaded"
 fi
 
-__source "$HOME/.private/profile"
+__source "$HOME/.config/private/profile"
 
 for shell_file in "$HOME"/.config/shell/functions/* "$HOME"/.config/shell/functions/*/*; do
   [[ -f "${shell_file}" ]] || continue

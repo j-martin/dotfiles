@@ -638,8 +638,8 @@ Put your configuration code here, except for variables that should be set
 before packages are loaded."
 (setq custom-file "~/.spacemacs.d/custom-configuration.el")
 (org-babel-load-file "~/.spacemacs.d/configuration.org")
-(if (file-exists-p "~/.private/configuration.org")
-(org-babel-load-file "~/.private/configuration.org")))
+(if (file-exists-p "~/.config/private/configuration.org")
+(org-babel-load-file "~/.config/private/configuration.org")))
 
 
 ;; Do not write anything past this comment. This is where Emacs will

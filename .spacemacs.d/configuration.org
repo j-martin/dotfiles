@@ -1367,7 +1367,7 @@ REPOS are given as `rg' targets instead of ROOT, so the rest of the space folder
 
   (defun jm/open-config-private ()
     (interactive)
-    (jm/open-file "~/.private/configuration.org"))
+    (jm/open-file "~/.config/private/configuration.org"))
 
   (defun jm/open-main ()
     (interactive)

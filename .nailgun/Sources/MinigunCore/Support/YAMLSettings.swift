@@ -1,11 +1,11 @@
 import Foundation
 import Yams
 
-/// nailgun's settings files: `~/.config/nailgun/nailgun.yaml`, public, and `~/.private/nailgun.yaml`, kept out of the
+/// nailgun's settings files: `~/.config/nailgun/nailgun.yaml`, public, and `~/.config/private/nailgun.yaml`, kept out of the
 /// repository, whose top-level keys win. `minigun` reads the same files, wherever the dotfiles are installed.
 public enum YAMLSettings {
   public static let publicPath = Paths.expand("~/.config/nailgun/nailgun.yaml")
-  public static let privatePath = Paths.expand("~/.private/nailgun.yaml")
+  public static let privatePath = Paths.expand("~/.config/private/nailgun.yaml")
 
   /// Returns the top-level keys of the files in `paths`, a later file's winning; missing files are skipped and invalid
   /// ones reported to `onError` with their path.
