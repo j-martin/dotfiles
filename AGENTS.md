@@ -123,7 +123,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   Nailgun sends no macOS notifications: Reminders instead.
 - Sessions: the sync (and `snooze`) records the agent sessions (Claude, Copilot, OpenCode) run in a space, in its folder or in a terminal labeled with it, in its `space.yaml` `sessions` (tool, id, title, folder, last update, `open` or `closed`), kept until the space is removed: read from Claude's project folders, Copilot's `session-state` and OpenCode's database, a terminal's `jm.session` label (`<tool>:<id>`, set by the shell when an agent starts, else by the sync from the agent's process: Claude's `~/.claude/sessions/<pid>.json`, else the session its command line resumes) telling which one it runs.
   While agents run in the space, the ones they run are marked `open`, the rest `closed`; with none running (the Herdr space closed, or reopened with a shell), the marks stay.
-  `space resume [space]` (`msu`, `n s ru`, Spaces menu Resume a Session…) picks one, latest first, and reopens it (`claude --resume=<id>`, `copilot --resume=<id>`, `opencode --session <id>`, then zsh) in its folder, else the space root, in a new tab of the space's Herdr space, labeled and focused (one still running is focused instead); `--last` (Reopen Its Last Sessions) reopens the `open` ones without asking, on demand; `--all` (`msua`, Resume Any Session…) picks among every space's.
+  `space resume [space]` (`msu`, `n s ru`, Spaces menu Resume a Session…) picks one, latest first, and reopens it (`claude --resume=<id>`, `copilot --resume=<id>`, `opencode --session <id>`, then zsh) in its folder, else the space root, in a new tab of the space's Herdr space, labeled and focused (one still running is focused instead); `--last` (Reopen Its Last Sessions) reopens the `open` ones without asking, on demand, and reopening a space's Herdr space (`space show`, the menu's space pickers, `arrange`'s Open it and resume its last sessions) offers to; `--all` (`msua`, Resume Any Session…) picks among every space's.
   `space sessions [--all] [--json]` (`n s se`) lists them.
 - History: one local git repo of every space's own files (`space.yaml`, its Markdown notes and `notes/` folders, archived spaces and intake notes too; never the repos' worktrees, `contexts/` or the generated `AGENTS.md`/`CLAUDE.md`), never pushed, committed by `space sync` (`--all` included) and `space rm`.
   It is a regular repo at `~/src/spaces` (`~/src/spaces/.git`), its ignores in its `info/exclude`, so git anywhere under `~/src/spaces` outside the worktrees sees it; the shell's `git` at a space root still runs in each of the space's repos.
@@ -150,6 +150,8 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
     Emacs: the `** Spaces` section of `~/.spacemacs.d/configuration.org`.
 - Keep this section in step with the implementation (`~/.nailgun/Sources/MinigunCore/Spaces`): a change to the process updates it in the same commit.
 - Write the `CONCLUSIONS-<session-id>.md` in the root of the space.
+- If I ask you to create a new PR outside a space (in a checkout that is not a space worktree), prompt me to do the work in a new space.
+  Then create that space and continue your agent session in it: the session belongs there, not in another space or anywhere else.
 
 # Shell (bash, zsh, etc.)
 
