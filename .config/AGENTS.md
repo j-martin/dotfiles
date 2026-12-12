@@ -72,7 +72,6 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 # Never
 
 Read `~/.config/private`: if you need information from it or to write to it, tell me to do it.
-`~/.private` is now a link to it, left by the temporary `git sync` hook that moved it there.
 The exception is `~/.config/private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
 
 # Platform (OS)
