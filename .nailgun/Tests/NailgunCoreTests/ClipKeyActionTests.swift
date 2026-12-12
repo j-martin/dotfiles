@@ -66,6 +66,16 @@ import Testing
     }
   }
 
+  @Test func theAlertOfACopyInHerdrOnlyPromptsAnAgent() {
+    let entry = ClipboardEntry(text: "a selection", date: date)
+    #expect(ClipKeyAction.alertActions(for: entry, inApp: ClipKeyAction.herdr) == [.prompt])
+    #expect(ClipKeyAction.alertKeysWork(inApp: ClipKeyAction.herdr))
+    #expect(
+      ClipKeyAction.alertMessage(for: entry, inApp: ClipKeyAction.herdr)
+        == "Copied: a selection\n⌘I prompts an agent with it")
+    #expect(!ClipKeyAction.allCases.contains(.prompt))
+  }
+
   @Test func theAlertOfASecretOffersNoAction() {
     #expect(ClipKeyAction.alertActions(for: .redacted(date: date, app: nil)).isEmpty)
   }

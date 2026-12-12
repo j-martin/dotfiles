@@ -13,13 +13,21 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case copyPaths
   case save
   case deleteSecrets
+  /// Prompts an agent with the clip, as hyper+shift+i: only on the alert of a copy in Herdr, where it takes ⌘I, so it
+  /// is left out of `allCases`, the table of the pickers.
+  case prompt
+
+  /// The actions of the pickers, in the order of their hints: every one but `prompt`.
+  public static let allCases: [ClipKeyAction] = [
+    .pickCopies, .space, .intake, .pasteAs, .link, .open, .remind, .copyPaths, .save, .deleteSecrets,
+  ]
 
   /// Its key, as typed without modifiers, ⏎ being `\r`.
   public var key: String {
     switch self {
     case .pickCopies: return "\r"
     case .space, .save: return "s"
-    case .intake: return "i"
+    case .intake, .prompt: return "i"
     case .pasteAs: return "m"
     case .link: return "l"
     case .open: return "o"
@@ -52,6 +60,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .copyPaths: return !entry.paths.isEmpty
     case .save: return entry.isText && !entry.redacted
     case .deleteSecrets: return entry.secret != nil
+    case .prompt: return entry.isText && !entry.redacted && entry.text.contains { !$0.isWhitespace }
     }
   }
 
@@ -70,6 +79,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .copyPaths: description = "copies the paths"
     case .save: description = "saves as a snippet"
     case .deleteSecrets: description = "deletes all the secrets"
+    case .prompt: description = "prompts an agent with it"
     }
     return shortcut + " " + description
   }
@@ -84,18 +94,23 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return applying(to: entry, copies: copies).map { $0.hint(for: entry, copies: copies) }
   }
 
-  /// Returns the actions whose key works from any app while the alert of the copy `entry` shows, ⌘R taking over the
-  /// browsers' reload while it does.
-  public static func alertActions(for entry: ClipboardEntry) -> [ClipKeyAction] {
-    return [.space, .intake, .remind].filter { $0.applies(to: entry) }
+  /// Herdr's bundle ID: its copies, e.g. a selection, offer only `prompt` on their alert.
+  public static let herdr = "dev.herdr.app"
+
+  /// Returns the actions whose key works while the alert of the copy `entry` shows in the app with `bundleID`, ⌘R
+  /// taking over the browsers' reload while it does: in Herdr, only ⌘I prompting an agent with it (its other keys
+  /// stay Herdr's).
+  public static func alertActions(for entry: ClipboardEntry, inApp bundleID: String? = nil) -> [ClipKeyAction] {
+    let actions: [ClipKeyAction] = bundleID == herdr ? [.prompt] : [.space, .intake, .remind]
+    return actions.filter { $0.applies(to: entry) }
   }
 
   /// The apps whose ⌘ keys the alert's actions take while it shows: Slack and the Chromium browsers, where ⌘S saves
-  /// nothing worth keeping; elsewhere, e.g. in Emacs, the keys stay the app's.
+  /// nothing worth keeping, and Herdr, for ⌘I alone; elsewhere, e.g. in Emacs, the keys stay the app's.
   public static let alertApps: Set<String> = [
     "com.tinyspeck.slackmacgap", "com.brave.Browser", "com.brave.Browser.beta", "com.brave.Browser.nightly",
     "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium",
-    "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera",
+    "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", herdr,
   ]
 
   /// Returns whether the alert's action keys work in the app with `bundleID`: one of `alertApps`, or one of their web
@@ -107,9 +122,10 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return alertApps.contains(bundleID) || alertApps.contains { bundleID.hasPrefix($0 + ".app.") }
   }
 
-  /// Returns the alert of the copy `entry`, with the hints of its `alertActions` on their own line.
-  public static func alertMessage(for entry: ClipboardEntry) -> String {
-    let hints = alertActions(for: entry).map { $0.hint(for: entry) }
+  /// Returns the alert of the copy `entry` in the app with `bundleID`, with the hints of its `alertActions` on their own
+  /// line.
+  public static func alertMessage(for entry: ClipboardEntry, inApp bundleID: String? = nil) -> String {
+    let hints = alertActions(for: entry, inApp: bundleID).map { $0.hint(for: entry) }
     return ([entry.alertText()] + (hints.isEmpty ? [] : [hints.joined(separator: " · ")])).joined(separator: "\n")
   }
 

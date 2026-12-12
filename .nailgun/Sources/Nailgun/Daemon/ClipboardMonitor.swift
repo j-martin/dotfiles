@@ -144,7 +144,8 @@ final class ClipboardMonitor {
       return
     }
     endAlertKeys()
-    let message = alertKeysWork ? ClipKeyAction.alertMessage(for: entry) : entry.alertText()
+    let message =
+      alertKeysWork ? ClipKeyAction.alertMessage(for: entry, inApp: frontmostApp) : entry.alertText()
     let alert = Alert.show(message)
     let id = UUID()
     shownAlert = (id, entry, alert)
@@ -164,7 +165,11 @@ final class ClipboardMonitor {
 
   /// Whether the alert's action keys work in the frontmost app, see `ClipKeyAction.alertKeysWork`.
   private var alertKeysWork: Bool {
-    return ClipKeyAction.alertKeysWork(inApp: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
+    return ClipKeyAction.alertKeysWork(inApp: frontmostApp)
+  }
+
+  private var frontmostApp: String? {
+    return NSWorkspace.shared.frontmostApplication?.bundleIdentifier
   }
 
   /// Registers the keys of the shown alert's actions when they work in the frontmost app, else unregisters them.
@@ -173,7 +178,7 @@ final class ClipboardMonitor {
     guard let (_, entry, alert) = shownAlert, alertKeysWork else {
       return
     }
-    alertHotkeys = ClipKeyAction.alertActions(for: entry).compactMap { action in
+    alertHotkeys = ClipKeyAction.alertActions(for: entry, inApp: frontmostApp).compactMap { action in
       let chord = KeyChord(modifiers: action.shift ? [.cmd, .shift] : [.cmd], key: action.key)
       return HotkeyCenter.shared.register(chord) { [weak self, weak alert] in
         alert?.close()

@@ -904,6 +904,7 @@ final class Daemon {
         add(text: entry.text, source: "clipboard")
       }
     case .deleteSecrets: deleteSecrets()
+    case .prompt: Daemon.postAction("herdr.promptWith", arguments: [entry.text])
     }
   }
 
