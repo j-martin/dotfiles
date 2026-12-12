@@ -1,5 +1,9 @@
 // @ts-check
-// cmd-shift-m (mod.open:jm-tidy): moves the focused pane, or the whole shown tab, still
+// cmd-shift-m (mod.open:jm-space): the menu of the shown space. "Move this pane to a new tab", first, moves the
+// focused pane, still running, to a new tab of its space (offered when its tab has other panes). "Remove this space
+// (space rm)…" runs `msr` on the space holding the focused pane's folder (else the tab's) in a new tab of it, where
+// `space rm` asks about its open PRs and tickets, then closes the Herdr space (on this machine only).
+// "Move this pane/tab to another space or tab…" moves the focused pane, or the whole shown tab, still
 // running, to a tab of a space on its machine, a new tab there, or a new space. First pick what
 // to move (skipped when there is nothing to pick between), then a space, then a tab; type to
 // filter, ↑/↓ and Enter to choose, Esc to go back, then leave. The first space offered is
@@ -11,7 +15,7 @@
 // below the focused pane (focus follows the new pane, so they stack at the bottom in their
 // order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
-// "Sort out spaces" (also props { sort: true }) goes through `space plan` (nailgun on macOS, else
+// "Move every terminal to its space…" (also props { sort: true }) goes through `space plan` (nailgun on macOS, else
 // minigun): every terminal, one by one, to its space (its label, else its folder, else catchall; a catchall
 // label gives way to a space holding its folder), a whole tab together when none of it stays, else as a new
 // tab. It shows each move's first pane and asks: to its space (`space adopt`, opening a Herdr space for one
@@ -19,11 +23,11 @@
 // move's terminals labelled with it, then the rest is planned again) or catchall; or skip it, carry out the
 // rest as planned, or stop. Emptied spaces are closed. Terminals several spaces hold stay, and catchall
 // terminals sharing a repo are pointed out.
-// "Close idle shells" first picks how long a shell must have been idle (no command started or ended in it,
+// "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
 // rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
-// "Balance panes" (also props { balance: true }, what jm-tidy-balance opens on cmd-alt-=) gives every pane of the
+// "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
 // shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
 
@@ -63,7 +67,7 @@ import {
   toCatchall,
 } from "./move.js";
 
-const TITLE = "Tidy";
+const TITLE = "Space";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 const WAIT_MS = 5000;
@@ -76,7 +80,7 @@ const WAIT_MS = 5000;
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
  * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
 /**
@@ -97,6 +101,13 @@ const until = async (cx, check, what) => {
   }
   throw new Error(`Timed out waiting for ${what}.`);
 };
+
+/**
+ * Quotes a word for the shell.
+ * @param {string} word
+ * @returns {string}
+ */
+const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
 
 // Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
 const SPACE_SCRIPT =
@@ -438,7 +449,7 @@ const balanceFocused = async () => {
   }
 };
 
-export default class Move extends View {
+export default class SpaceMenu extends View {
   init(_props, cx) {
     /** Whether it only watches the panes to balance their tabs, see `watch`. */
     this.auto = Boolean(props()?.auto);
@@ -689,6 +700,42 @@ export default class Move extends View {
   }
 
   /**
+   * The space `space rm` would remove from here: the one holding the focused pane's folder, else the tab's, on this
+   * machine; null when none does.
+   * @returns {Home | null}
+   */
+  removable() {
+    return this.source?.machine ? null : (this.homes.pane ?? this.homes.tab ?? null);
+  }
+
+  /**
+   * The name and hint of a row of the first menu.
+   * @param {Row} r
+   * @returns {[string, string]}
+   */
+  menuLabel(r) {
+    const paneName = this.pane ? this.pane.name || this.pane.title : "";
+    switch (r.kind) {
+      case "pane-tab":
+        return ["Move this pane to a new tab", `of this space · ${paneName}`];
+      case "what":
+        return r.what === "pane"
+          ? ["Move this pane to another space or tab…", paneName]
+          : ["Move this tab to another space or tab…", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
+      case "sort":
+        return ["Move every terminal to its space…", "by its label, else its folder, one move at a time"];
+      case "shells":
+        return ["Close the idle shells…", "each zsh or bash pane at its prompt, one at a time"];
+      case "balance":
+        return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
+      case "rm":
+        return ["Remove this space (space rm)…", this.removable()?.name ?? ""];
+      default:
+        return ["", ""];
+    }
+  }
+
+  /**
    * Starts a step over: the space list (space null) or that space's tabs.
    * @param {any} space
    */
@@ -760,23 +807,14 @@ export default class Move extends View {
     if (!this.what) {
       const shells = idleShells(spaces(), panes()).length;
       return /** @type {Row[]} */ ([
+        ...(this.pane && this.tabTerminals.length > 1 ? [{ kind: "pane-tab" }] : []),
         ...(this.pane ? [{ kind: "what", what: "pane" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "what", what: "tab" }] : []),
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
         ...(this.tabTerminals.length > 1 ? [{ kind: "balance" }] : []),
-      ]).filter((r) =>
-        matches(
-          r.kind === "what"
-            ? r.what
-            : r.kind === "shells"
-              ? "close idle shells"
-              : r.kind === "balance"
-                ? "balance panes"
-                : "sort out spaces",
-          this.filter,
-        ),
-      );
+        ...(this.removable() ? [{ kind: "rm" }] : []),
+      ]).filter((r) => matches(this.menuLabel(r)[0], this.filter));
     }
     if (!this.space) {
       const all = spaces();
@@ -827,6 +865,41 @@ export default class Move extends View {
     if (row.kind === "space") {
       this.step(row.space);
       cx.notify();
+      return;
+    }
+    if (row.kind === "pane-tab") {
+      this.moving = true;
+      cx.notify();
+      cx.spawn(async (cx) => {
+        try {
+          const tab = await moveTerminals(cx, [this.pane.terminal], { kind: "new-tab", space: this.source });
+          // terminal.keep names a new tab after its terminal ("t67"); "" gives it its number back.
+          run("tab.rename", { id: tab, name: "" });
+        } catch (e) {
+          notify({
+            title: TITLE,
+            body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
+            level: "error",
+          });
+        } finally {
+          this.close();
+        }
+      });
+      return;
+    }
+    if (row.kind === "rm") {
+      const home = this.removable();
+      if (home) {
+        // In a new tab of the space, interactive: `space rm` asks about its open PRs and its tickets, then closes the
+        // Herdr space, this tab with it.
+        run("tab.new", {
+          space: this.source.id,
+          folder: home.path,
+          name: "rm",
+          argv: ["/bin/zsh", "-ic", `msr ${quote(home.path)}; exec zsh -i`],
+        });
+      }
+      this.close();
       return;
     }
     if (row.kind === "balance") {
@@ -977,7 +1050,7 @@ export default class Move extends View {
         try {
           await balanceTab(tab, machine, { panes, sleep: (/** @type {number} */ ms) => task.sleep(ms) });
         } catch (e) {
-          console.log(`jm-tidy: balancing ${tab}: ${e?.message ?? e}`);
+          console.log(`jm-space: balancing ${tab}: ${e?.message ?? e}`);
         }
       });
     }
@@ -1007,16 +1080,13 @@ export default class Move extends View {
     /** @param {Row} r */
     const label = (r) => {
       switch (r.kind) {
+        case "pane-tab":
         case "what":
-          return r.what === "pane"
-            ? ["Current pane", paneName]
-            : ["Current tab", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
         case "sort":
-          return ["Sort out spaces", "every terminal to its space, by label, else folder"];
         case "shells":
-          return ["Close idle shells", "each zsh or bash pane at its prompt, one at a time"];
         case "balance":
-          return ["Balance panes", `every pane of this tab the same size (⌥⌘=)`];
+        case "rm":
+          return this.menuLabel(r);
         case "age": {
           const shells = idleShells(spaces(), panes());
           return [
@@ -1082,7 +1152,7 @@ export default class Move extends View {
     };
 
     return v_flex()
-      .id("jm-tidy")
+      .id("jm-space")
       .w_full()
       .min_h(0)
       .p(12)
@@ -1132,7 +1202,7 @@ export default class Move extends View {
                   ? `Pane "${paneName}"`
                   : this.what === "tab"
                     ? `Tab "${this.tab?.name ?? ""}"`
-                    : "Tidy…",
+                    : "Space…",
           ),
       )
       .child(

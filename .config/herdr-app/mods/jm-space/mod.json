@@ -1,5 +1,5 @@
 {
   "place": "none",
-  "title": "Tidy",
+  "title": "Space",
   "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 460, "height": 0.6 }
 }

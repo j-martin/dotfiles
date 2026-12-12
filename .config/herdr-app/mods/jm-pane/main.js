@@ -97,7 +97,7 @@ function zoomColor(t) {
 const SPLITS = { "split-right": "right", "split-down": "down" };
 
 /**
- * Splits the pane then gives every pane of its tab the same size (jm-tidy-balance), or only unzooms it when zoomed so
+ * Splits the pane then gives every pane of its tab the same size (jm-space-balance), or only unzooms it when zoomed so
  * the split doesn't land in hidden panes.
  * @param {string} pane
  * @param {"right" | "down"} direction
@@ -106,7 +106,7 @@ function split(pane, direction) {
   const p = panes().find((x) => x.pane === pane);
   if (!p?.zoomed) {
     run("pane.split", { direction, pane });
-    run("mod.open", { name: "jm-tidy-balance" });
+    run("mod.open", { name: "jm-space-balance" });
     return;
   }
   run("pane.zoom", { pane });

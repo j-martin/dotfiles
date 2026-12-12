@@ -474,7 +474,7 @@ __agent_edit_prompt() {
 
 # Start an agent on the dotfiles with every tracked home dir exposed, working
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory, in the `dotfiles` space
-# (standing for `~`, made when missing), so jm-tidy keeps it there.
+# (standing for `~`, made when missing), so jm-space keeps it there.
 # A first argument not starting with `-` is the prompt, e.g. `_agent_home "do: ~/.config/todo/<task>.md"`.
 # Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
 _agent_home() {

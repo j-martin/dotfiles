@@ -70,7 +70,7 @@ final class HerdrClient {
 
   /// Returns the spaces, tabs and terminals, like `herdr-app ls`.
   /// Opens a terminal in `folder` running `argv`, in a new tab of the Herdr space showing `space`, else in a new Herdr
-  /// space named after it, and labels it `jm.space=<space>` so jm-tidy keeps it there. Returns its address, nil and
+  /// space named after it, and labels it `jm.space=<space>` so jm-space keeps it there. Returns its address, nil and
   /// logged when Herdr fails.
   func open(in space: Space, folder: String, argv: [String], layout: HerdrLayout? = nil) -> String? {
     let herdr = HerdrSpaceFinder.herdrSpace(of: space, in: layout ?? self.layout())

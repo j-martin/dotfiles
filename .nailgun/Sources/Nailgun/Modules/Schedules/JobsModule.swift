@@ -189,7 +189,7 @@ final class JobsModule: Module {
     }
   }
 
-  /// Runs `command` from the home folder in a new tab of the Herdr space of `catchall`, where jm-tidy would move it.
+  /// Runs `command` from the home folder in a new tab of the Herdr space of `catchall`, where jm-space would move it.
   private func openInHerdr(_ job: Job, command: String) {
     herdrQueue.async { [weak self] in
       guard let self else {

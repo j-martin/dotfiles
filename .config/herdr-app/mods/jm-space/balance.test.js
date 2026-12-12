@@ -1,4 +1,4 @@
-// node --test mods/jm-tidy/balance.test.js
+// node --test mods/jm-space/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { balance, changedTabs, differs, findTab, leaves, localId, UnknownShape } from "./balance.js";

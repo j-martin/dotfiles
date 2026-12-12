@@ -55,7 +55,7 @@ public protocol SpaceTerminals {
   func terminals(of space: Space) throws -> [SpaceTerminal]
   /// Ends the terminal and removes it.
   func end(_ terminal: SpaceTerminal) throws
-  /// Labels the terminal `jm.space=<space>`, so jm-tidy keeps it in that space.
+  /// Labels the terminal `jm.space=<space>`, so jm-space keeps it in that space.
   func label(_ terminal: SpaceTerminal, space: Space) throws
   /// Types `text` then Enter in the terminal, e.g. a `cd` in a shell.
   func send(_ terminal: SpaceTerminal, _ text: String) throws

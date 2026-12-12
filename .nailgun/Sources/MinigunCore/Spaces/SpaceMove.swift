@@ -1,7 +1,7 @@
 import Foundation
 
 /// `space move`: moves worktrees of a space to another space with `git worktree move`, with their tickets and PRs,
-/// their Claude Code sessions re-keyed to the new paths, and their terminals labeled with the target, so jm-tidy moves
+/// their Claude Code sessions re-keyed to the new paths, and their terminals labeled with the target, so jm-space moves
 /// their tabs there.
 public struct SpaceMove {
   public var actions: SpaceActions

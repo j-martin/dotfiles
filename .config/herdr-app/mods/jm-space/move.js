@@ -1,5 +1,5 @@
 // @ts-check
-// Pure logic for jm-tidy; no Herdr imports, so node can test it.
+// Pure logic for jm-space; no Herdr imports, so node can test it.
 
 import { randomBytes } from "crypto";
 
@@ -95,7 +95,7 @@ export const idleShells = (all, panes) =>
       return companion ? [] : shells;
     });
 
-/** The idle times offered after "Close idle shells", in hours: any, then Fibonacci numbers under a day. */
+/** The idle times offered after "Close the idle shells…", in hours: any, then Fibonacci numbers under a day. */
 export const IDLE_HOURS = [0, 1, 2, 3, 5, 8, 13, 21];
 
 /**

@@ -2,7 +2,7 @@ import Foundation
 
 /// `space adopt`: moves running terminals into the Herdr space of a space, still running, and labels them
 /// `jm.space=<space>`, so they stay there whatever their folder: into a tab, else a new tab of its Herdr space, else a
-/// new Herdr space named after it. What jm-tidy moves to a space with. Herdr has no command for it, so each terminal
+/// new Herdr space named after it. What jm-space moves to a space with. Herdr has no command for it, so each terminal
 /// is parked (no pane, its `herdr.space`/`herdr.tab` labels dropped), then given a pane where it goes: the first one
 /// as a new tab of the shown Herdr space (`terminal.keep`), or labeled with ids Herdr adopts as a new Herdr space, the
 /// others stacked below it in their order.

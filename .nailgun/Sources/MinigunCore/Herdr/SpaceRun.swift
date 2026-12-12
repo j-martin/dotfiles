@@ -170,7 +170,7 @@ extension HerdrWindow.HerdrSpace {
 extension LiveHerdr {
   /// Opens a terminal in `folder` running `argv` (a shell when empty), in a new tab of the Herdr space of `space`
   /// (named `tabName` when given), else in a new Herdr space named after it, and labels it `jm.space=<space>` so
-  /// jm-tidy keeps it there. Returns Herdr's reply, `{"space", "tab", "terminal"}`.
+  /// jm-space keeps it there. Returns Herdr's reply, `{"space", "tab", "terminal"}`.
   public func open(_ space: Space, folder: String, argv: [String], tabName: String?, window: HerdrWindow?) throws
     -> String
   {

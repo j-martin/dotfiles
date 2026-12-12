@@ -1,4 +1,4 @@
-// node --test mods/jm-tidy/move.test.js
+// node --test mods/jm-space/move.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

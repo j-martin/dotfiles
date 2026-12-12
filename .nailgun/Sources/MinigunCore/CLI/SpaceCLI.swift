@@ -53,7 +53,7 @@ public enum SpaceCLI {
         ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
-                                                 label, else its folder; catchall when none holds it), for jm-tidy
+                                                 label, else its folder; catchall when none holds it), for jm-space
         arrange [--dry-run] [--close-unmanaged] [--open-missing]
                                                  Lay Herdr out after the spaces: every terminal to its space (as
                                                  plan says, its jm.space label, else its folder) with adopt, from
@@ -203,11 +203,11 @@ public enum SpaceCLI {
         adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
                                                  Move running terminals to the tab, else a new tab (named --name) of
                                                  the Herdr space of the space, else a new Herdr space named after it,
-                                                 labeled jm.space, printing {space, tab, opened} (what jm-tidy uses)
+                                                 labeled jm.space, printing {space, tab, opened} (what jm-space uses)
         label [folder] [--terminal <address>]... [--clear]
                                                  Label this Herdr terminal (or each --terminal) with the one space
                                                  holding the folder (jm.space), the current one by default (what msg
-                                                 uses); --clear removes the label (jm-tidy moving out of a space)
+                                                 uses); --clear removes the label (jm-space moving out of a space)
         title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
                                                  or --terminal's: how an agent names itself, e.g. after its ticket,
                                                  repo and task (alias ti)

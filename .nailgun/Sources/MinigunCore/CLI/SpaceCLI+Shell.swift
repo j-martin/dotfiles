@@ -78,7 +78,7 @@ extension SpaceCLI {
 
   /// Runs `space label [folder] [--terminal <address>]... [--clear]`: labels this Herdr terminal (`$HC_TERMINAL_ID`),
   /// or each `--terminal`, `jm.space=<space>` with the one space holding the folder, the current one by default, so
-  /// jm-tidy keeps it there; `--clear` removes the label. Does nothing outside Herdr or when no single space holds it.
+  /// jm-space keeps it there; `--clear` removes the label. Does nothing outside Herdr or when no single space holds it.
   static func label(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
     let terminals =
       arguments.values("terminal").isEmpty

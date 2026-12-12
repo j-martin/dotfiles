@@ -9,7 +9,7 @@ __HERDR_LOGS="$HOME/.local/share/herdr/logs"
 __HERDR_LOGS_DAYS=14
 
 # Labels the Herdr terminal with the command about to run, for Herdr mods (`jm-goto`) to show, dropping the exit code
-# of the previous one, and with the time, `jm.active`, which jm-tidy's "Close idle shells" counts from.
+# of the previous one, and with the time, `jm.active`, which jm-space's "Close the idle shells…" counts from.
 __herdr_label_last_command() {
   local command="${1%%$'\n'*}"
   (hc label "${HC_TERMINAL_ID}" "jm.last-command=${command:0:200}" 'jm.exit=' "jm.active=${EPOCHSECONDS}" \

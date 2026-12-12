@@ -443,7 +443,7 @@
     {
       "id": "auto-balance",
       "content": {
-        "mod": "jm-tidy",
+        "mod": "jm-space",
         "props": {
           "auto": true
         }
