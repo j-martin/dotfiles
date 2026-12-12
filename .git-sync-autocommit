@@ -2,4 +2,4 @@
 # `hto` adds to.
 .config/herdr-app/layouts/jm-main.json
 .config/herdr-app/mods/*/gpui-kit.d.ts
-.config/todo/types.yaml
+.config/nailgun/todo-types.yaml

@@ -4,7 +4,7 @@
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
 # A file per task, so tasks added on several machines never conflict, see `.config/AGENTS.md`.
-__HOME_TODO_DIR=".config/todo"
+__HOME_TODO_TYPES=".config/nailgun/todo-types.yaml"
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -91,9 +91,9 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
-# Prints the change types of `types.yaml` in the TODO folder, one per line, most common first.
+# Prints the change types of `todo-types.yaml` in nailgun's config, one per line, most common first.
 __home_todo_types() {
-  yq '.[]' "$HOME/${__HOME_TODO_DIR}/types.yaml" 2> /dev/null
+  yq '.[]' "$HOME/${__HOME_TODO_TYPES}" 2> /dev/null
 }
 
 # Prints the line typed after the prompt, prefilled with the optional value, edited with readline (bash's `read -e`,
@@ -170,7 +170,7 @@ __home_todo_available() {
 }
 
 # Adds a task to the dotfiles todos, a reminder of the `Dotfiles` list titled `<type>: <task>` (`nailgun todo add`):
-# asks the task unless given as arguments, then picks the type of `types.yaml` with fzf, the task shown above it (or a
+# asks the task unless given as arguments, then picks the type of `todo-types.yaml` with fzf, the task shown above it (or a
 # new one, added there). The task is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the
 # user. nailgun's Reminders hotkey adds them too, asking the type once the Dotfiles list is picked. `hta`
 # (`_home_todo_agent`) starts the dotfiles agent on the tasks.
@@ -184,7 +184,7 @@ _home_todo_add_sync() {
   __home_todo_add true "$@"
 }
 
-# Prints the change type picked for `task` among `types.yaml`'s, or a new one typed after `new type…`, added there.
+# Prints the change type picked for `task` among `todo-types.yaml`'s, or a new one typed after `new type…`, added there.
 # A query matching no type, or an empty new type, asks again; only esc gives up, returning 1.
 __home_todo_pick_type() {
   local task="$1"
@@ -205,7 +205,7 @@ __home_todo_pick_type() {
         header="${task}"$'\n''No type given: pick one, or new type…'
         continue
       fi
-      T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_DIR}/types.yaml" || return 1
+      T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_TYPES}" || return 1
     fi
     if [[ -n "${type}" ]]; then
       printf '%s\n' "${type}"

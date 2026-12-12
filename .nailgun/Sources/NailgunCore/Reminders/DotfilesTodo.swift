@@ -84,7 +84,7 @@ public enum DotfilesTodo {
     return todos + questions
   }
 
-  /// Returns the types offered when adding a todo, from `types.yaml`'s list, most common first.
+  /// Returns the types offered when adding a todo, from `todo-types.yaml`'s list, most common first.
   public static func types(yaml: String) -> [String] {
     return yaml.split(separator: "\n").compactMap { line in
       let trimmed = line.trimmingCharacters(in: .whitespaces)

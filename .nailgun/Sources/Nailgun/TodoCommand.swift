@@ -14,11 +14,11 @@ enum TodoCommand {
       ask [--notes <text>] <question>...       Add a question for the user, titled `Q: <question>`
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
-      types                                    Print the types offered, most common first (~/.config/todo/types.yaml)
+      types                                    Print the types offered, most common first (~/.config/nailgun/todo-types.yaml)
     """
 
   /// The types offered when adding a todo, most common first.
-  static let typesPath = Paths.expand("~/.config/todo/types.yaml")
+  static let typesPath = Paths.expand("~/.config/nailgun/todo-types.yaml")
 
   /// Runs the `todo` subcommand in `arguments`.
   static func run(_ arguments: [String]) {
