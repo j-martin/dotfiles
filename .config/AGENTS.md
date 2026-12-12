@@ -44,8 +44,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Use sub-agents when it makes sense.
 - After completing a todo, commit, pull, and read for more todos to complete.
 - What I still need to answer or do for the todos you completed (e.g. a decision, a test by hand on the machine) goes in the same list as questions: `nailgun todo ask --notes "Task: <the todo's title>" "<question or action>"`, titled `Q: …`, one per question or action.
-  I complete the ones answered; when one no longer applies, complete it (`nailgun todo done <id>`).
-  `htq` (`_home_todo_questions`) lists them.
+  - If I say prompt me with remaining questions, list them, and as I answer them, mark them as complete
+  - `htq` (`_home_todo_questions`) lists them.
 - Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per todo, a heading with the timestamp and the todo's title, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.
   Never rewrite earlier entries.
   It is the short log of the todo runs; the detailed conclusions still go where `~/AGENTS.md` says.
