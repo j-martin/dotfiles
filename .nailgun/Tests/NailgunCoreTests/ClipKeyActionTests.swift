@@ -90,9 +90,9 @@ import Testing
     #expect(ClipKeyAction.alertMessage(for: .redacted(date: date, app: nil)) == "Copied a secret, not recorded")
   }
 
-  @Test func anImageOpensInPreviewAndCopiesItsPath() {
+  @Test func anImagePromptsAnAgentOpensInPreviewAndCopiesItsPath() {
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
-    #expect(ClipKeyAction.hints(for: entry) == ["⌘O opens in Preview", "⇧⌘C copies the paths"])
+    #expect(ClipKeyAction.hints(for: entry) == ["⌘S space…", "⌘O opens in Preview", "⇧⌘C copies the paths"])
   }
 
   @Test func filesOpenAndCopyTheirPaths() {

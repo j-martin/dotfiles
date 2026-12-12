@@ -30,8 +30,12 @@ public enum ClipSpaceAction: CaseIterable, Equatable, Sendable {
   /// Returns the actions that apply to `entry`, in the order the picker lists them: a Jira issue makes or joins a
   /// space, a pull request (fetched or not yet, see `ClipboardEntry.pullRequestURL`) makes its space, is added to one,
   /// reviewed or checked out, another URL (a Slack link included) is a context, and any text can start work (`space
-  /// intake`), prompt a running or new agent (`herdr.promptWith`), or be the prompt of a scratch agent.
+  /// intake`), prompt a running or new agent (`herdr.promptWith`), or be the prompt of a scratch agent. An image can
+  /// only be pasted into a running agent with a prompt (`herdr.promptWithImage`).
   public static func applying(to entry: ClipboardEntry) -> [ClipSpaceAction] {
+    if entry.image != nil, !entry.redacted {
+      return [.promptAgent]
+    }
     guard entry.isText, !entry.redacted else {
       return []
     }

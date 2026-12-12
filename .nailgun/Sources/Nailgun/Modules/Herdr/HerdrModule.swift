@@ -98,6 +98,13 @@ final class HerdrModule: Module {
       }
       self?.prompt(with: text.joined(separator: " "))
     }
+    context.automation.register("herdr.promptWithImage") { [weak self] arguments in
+      guard case .string(let path)? = arguments.first else {
+        Alert.show("Herdr: no image to prompt with")
+        return
+      }
+      self?.prompt(withImage: path)
+    }
     context.contexts.register(bundleID: Self.bundleID) { [weak self] _, _, completion in
       guard let self else {
         completion(nil)
@@ -570,8 +577,23 @@ final class HerdrModule: Module {
       window: Window.focused())
   }
 
+  /// Opens the agent picker of `sendFileReference` for the image at `path`, e.g. an image clip: the agent picked gets
+  /// the image pasted (⌘V in its pane), then what is typed.
+  private func prompt(withImage path: String) {
+    guard FileManager.default.fileExists(atPath: path) else {
+      Alert.show("Herdr: the image \(Paths.abbreviate(path)) is gone")
+      return
+    }
+    loadingAlert?.close()
+    loadingAlert = Alert.show("Herdr: loading the agents…", seconds: 10)
+    loadingSince = Date()
+    prepare(
+      file: nil, context: nil, selected: nil, quoted: false, image: path,
+      previousApp: NSWorkspace.shared.frontmostApplication, window: Window.focused())
+  }
+
   private func prepare(
-    file: HerdrSource?, context shown: AppContext?, selected: String?, quoted: Bool = true,
+    file: HerdrSource?, context shown: AppContext?, selected: String?, quoted: Bool = true, image: String? = nil,
     previousApp: NSRunningApplication?, window: Window?, toLastAgent: Bool = false
   ) {
     let patterns = settings.agentPatterns
@@ -685,7 +707,7 @@ final class HerdrModule: Module {
       let tree = Self.treeChoices(agentChoices)
       let firstGroup = tree.dropFirst().firstIndex { $0.isSpace } ?? tree.count
       let choices =
-        Array(tree[..<firstGroup]) + orphanChoices + [newChoice] + Array(tree[firstGroup...])
+        Array(tree[..<firstGroup]) + orphanChoices + (image == nil ? [newChoice] : []) + Array(tree[firstGroup...])
       let reference = related.first?.address.flatMap { references[$0] } ?? newReference
 
       DispatchQueue.main.async { [self] in
@@ -752,6 +774,7 @@ final class HerdrModule: Module {
           let initial = subject
           let note =
             shown.map { "📎 " + $0.title }
+            ?? (image != nil ? "📎 the image" : nil)
             ?? (selected?.isEmpty == false ? (quoted ? "📎 the selection" : "📎 the clip") : nil)
           DispatchQueue.main.async { [self] in
             if choice.isNew {
@@ -766,7 +789,7 @@ final class HerdrModule: Module {
             } else if let address = choice.address, let agent = promptAgents[address] {
               deliver(
                 initial: initial, finish: { finish($0, references[address] ?? "") }, finishQuoted: finishQuoted,
-                to: agent,
+                image: image, to: agent,
                 named: choiceText(of: address, among: related + others), note: note,
                 buffered: pending.first { $0.agent.address == address }, source: source,
                 details: agentDetails[address], layout: layout, cancel: restore)
@@ -775,6 +798,10 @@ final class HerdrModule: Module {
         }
         closeLoadingAlert()
         log("Loaded the agents in \(Int(Date().timeIntervalSince(loadingSince) * 1000)) ms", level: "info")
+        if choices.isEmpty {
+          Alert.show("Herdr: no agent runs to paste the image into")
+          return
+        }
         if choices.count == 1, choices[0].isNew {
           choose(rows[0])
           return
@@ -912,7 +939,7 @@ final class HerdrModule: Module {
   /// edit the prompt it makes, the clip quoted line by line, in Emacs before sending it. Calls `cancel` on escape.
   private func deliver(
     initial: String, finish: @escaping (String) -> String, finishQuoted: ((String) -> String)? = nil,
-    to agent: PromptAgent, named: String, note: String?,
+    image: String? = nil, to agent: PromptAgent, named: String, note: String?,
     buffered group: HerdrPendingPrompts?, source: [String: String], details: HcDetails?, layout: HerdrLayout?,
     cancel: @escaping () -> Void
   ) {
@@ -934,7 +961,7 @@ final class HerdrModule: Module {
           subText: "Each line quoted (> ) to comment on, sent once its buffer is done (C-x #)",
           id: HerdrDelivery.emacsQuoted.rawValue)
       ]
-    let ordered =
+    let usual =
       group == nil
       ? [
         pasteRow, sendRow, emacsRow,
@@ -956,6 +983,17 @@ final class HerdrModule: Module {
           id: HerdrDelivery.sendBuffer.rawValue),
         pasteRow, sendRow, emacsRow,
       ] + quotedRows
+    let ordered =
+      image == nil
+      ? usual
+      : [
+        PickerRow(
+          text: "Paste with the image", subText: "The image (⌘V), then the prompt, to finish in Herdr",
+          id: HerdrDelivery.paste.rawValue),
+        PickerRow(
+          text: "Send with the image", subText: "The image (⌘V), then the prompt, and Enter",
+          id: HerdrDelivery.send.rawValue),
+      ]
     var current = initial
     let isTyped = { (query: String) in
       query.trimmingCharacters(in: .whitespaces) != initial.trimmingCharacters(in: .whitespaces)
@@ -980,6 +1018,26 @@ final class HerdrModule: Module {
           }
           let prompt = finish(query)
           UserDefaults.standard.set(agent.address, forKey: Self.lastAgentKey)
+          if let image {
+            pasteImage(image, into: agent.address) { [self] in
+              let typed = prompt.contains { !$0.isWhitespace }
+              if delivery == .send {
+                queue.async { [self] in
+                  let sent = promptBuffers().send(typed ? prompt : "", to: agent.address)
+                  DispatchQueue.main.async { [self] in
+                    if sent, typed {
+                      keepInHistory(prompt)
+                    }
+                    Alert.show(
+                      sent ? "Herdr \(agent.address): 📎 \(prompt)" : "Herdr: could not send to \(agent.address)")
+                  }
+                }
+              } else if typed {
+                paste(into: agent.address, prompt: " " + prompt)
+              }
+            }
+            return
+          }
           switch delivery {
           case .pasteBuffer:
             if let group {
@@ -1356,6 +1414,42 @@ final class HerdrModule: Module {
       keepInHistory(prompt)
       UserDefaults.standard.set(terminal, forKey: Self.lastAgentKey)
       Alert.show("Herdr \(terminal): \(prompt)")
+    }
+  }
+
+  /// Pastes the image at `path` into the pane of the agent at `address` as typing ⌘V there would: focuses the pane,
+  /// brings Herdr forward, puts the image on the pasteboard (marked transient, so the history does not record it
+  /// again) and presses ⌘V, then restores the pasteboard and calls `done`.
+  private func pasteImage(_ path: String, into address: String, done: @escaping () -> Void) {
+    guard let image = NSImage(contentsOfFile: path), let tiff = image.tiffRepresentation,
+      let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+    else {
+      Alert.show("Herdr: could not read the image \(Paths.abbreviate(path))")
+      return
+    }
+    queue.async { [self] in
+      guard client.doCommand("pane.focus", flags: ["--terminal", address]) != nil else {
+        DispatchQueue.main.async { Alert.show("Herdr: \(address) is not in the Herdr window") }
+        return
+      }
+      DispatchQueue.main.async { [self] in
+        herdrApp()?.activate()
+        let previous = Pasteboard.snapshot()
+        let item = NSPasteboardItem()
+        item.setData(png, forType: .png)
+        item.setData(tiff, forType: .tiff)
+        item.setData(Data(), forType: Pasteboard.transient)
+        Pasteboard.general.clearContents()
+        Pasteboard.general.writeObjects([item])
+        // Herdr must be in front before ⌘V reaches it, and read the image before the pasteboard is restored.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+          KeyPoster.paste()
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            Pasteboard.restore(previous)
+            done()
+          }
+        }
+      }
     }
   }
 

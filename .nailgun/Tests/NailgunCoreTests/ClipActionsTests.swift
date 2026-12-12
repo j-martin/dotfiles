@@ -58,9 +58,12 @@ import Testing
     #expect(ClipSpaceAction.applying(to: entry) == [.addContext, .intake, .promptAgent, .scratch])
   }
 
-  @Test func aRedactedOrImageClipHasNoSpaceAction() {
+  @Test func aRedactedClipHasNoSpaceAction() {
     #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "x", date: date, redacted: true)).isEmpty)
-    #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "", date: date, image: "/a.png")).isEmpty)
+  }
+
+  @Test func anImageClipOnlyPromptsAnAgent() {
+    #expect(ClipSpaceAction.applying(to: ClipboardEntry(text: "", date: date, image: "/a.png")) == [.promptAgent])
   }
 
   @Test func anyTextIsQuotedCodeOrDetails() {

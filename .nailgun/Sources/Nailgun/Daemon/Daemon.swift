@@ -965,7 +965,12 @@ final class Daemon {
       case .checkOut: pullRequest.map { space(["pr", "checkout", $0]) }
       case .addContext: entry.webURL.map { space(["context", "add", $0]) }
       case .intake: startIntake(entry)
-      case .promptAgent: Daemon.postAction("herdr.promptWith", arguments: [entry.text])
+      case .promptAgent:
+        if let image = entry.image {
+          Daemon.postAction("herdr.promptWithImage", arguments: [image])
+        } else {
+          Daemon.postAction("herdr.promptWith", arguments: [entry.text])
+        }
       case .scratch: space(["scratch", "--", entry.text])
       }
     }
