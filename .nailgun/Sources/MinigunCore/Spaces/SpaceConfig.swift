@@ -189,7 +189,6 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var subtype: SpaceSubtype?
   public var root: String?
   public var branch: String?
-  public var groups: [String]
   public var tasks: [SpaceTask]
   public var contexts: [SpaceContext]
   public var contextsIgnored: [String]
@@ -206,14 +205,14 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var sessions: [AgentSession]
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, groups, tasks, contexts, repos, prs, origin, snoozed, woke, sessions
+    case name, type, subtype, root, branch, tasks, contexts, repos, prs, origin, snoozed, woke, sessions
     case contextsIgnored = "contexts_ignored"
   }
 
   /// Returns a configuration.
   public init(
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
-    branch: String? = nil, groups: [String] = [], tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
+    branch: String? = nil, tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
     contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil,
     snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil, sessions: [AgentSession] = []
   ) {
@@ -222,7 +221,6 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.subtype = subtype
     self.root = root
     self.branch = branch
-    self.groups = groups
     self.tasks = tasks
     self.contexts = contexts
     self.contextsIgnored = contextsIgnored
@@ -246,7 +244,6 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       },
       root: homeRoot ? "~" : try container.decodeIfPresent(String.self, forKey: .root),
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
-      groups: try container.decodeIfPresent([String].self, forKey: .groups) ?? [],
       tasks: try container.decodeIfPresent([SpaceTask].self, forKey: .tasks) ?? [],
       contexts: try container.decodeIfPresent([SpaceContext].self, forKey: .contexts) ?? [],
       contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],

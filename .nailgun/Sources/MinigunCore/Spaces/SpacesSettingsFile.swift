@@ -74,6 +74,36 @@ public enum SpacesSettingsFile {
     return line.prefix { $0 == " " }.count
   }
 
+  /// Returns `text` with `spaces.<key>` holding `values` only, a block list, removed when they are none.
+  public static func setList(_ key: String, to values: [String], in text: String) -> String {
+    var lines = text.components(separatedBy: "\n")
+    if text.hasSuffix("\n") {
+      lines.removeLast()
+    }
+    if let spaces = SpaceYAML.blockRange(of: "spaces", in: lines) {
+      let children = spaces.dropFirst()
+      if let keyLine = children.first(where: { lines[$0].trimmingCharacters(in: .whitespaces).hasPrefix("\(key):") }) {
+        let childIndent = indentation(lines[keyLine])
+        var end = keyLine + 1
+        while end < spaces.upperBound {
+          let trimmed = lines[end].trimmingCharacters(in: .whitespaces)
+          let indent = indentation(lines[end])
+          guard !trimmed.isEmpty, indent > childIndent || (indent == childIndent && trimmed.hasPrefix("- ")) else {
+            break
+          }
+          end += 1
+        }
+        lines.removeSubrange(keyLine..<end)
+      }
+    }
+    var result = lines.joined(separator: "\n") + "\n"
+    guard !values.isEmpty else {
+      return result
+    }
+    result = append(to: key, in: result) { pad in values.map { pad + "- " + SpaceYAML.quote($0) } }
+    return result
+  }
+
   /// Returns `text` with `source` added to `spaces.contextSources`, unless listed.
   public static func appendContextSource(_ source: String, to text: String) -> String {
     let settings = try? Yams.load(yaml: text) as? [String: Any]

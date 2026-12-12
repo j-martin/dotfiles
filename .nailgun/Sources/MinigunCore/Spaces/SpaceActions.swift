@@ -334,24 +334,6 @@ public struct SpaceActions {
     return try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
   }
 
-  /// Adds `groups` to the space's `groups` in `space.yaml`, under its lock, so `space add` offers their remaining repos
-  /// first.
-  public func record(groups: [String], in space: Space) throws {
-    guard !groups.isEmpty else {
-      return
-    }
-    try SpaceLock.with(space: space.path) {
-      let current = store.load(space.path)
-      let all = current.config.groups + groups.filter { !current.config.groups.contains($0) }
-      guard all != current.config.groups else {
-        return
-      }
-      let text = (try? String(contentsOfFile: current.configPath, encoding: .utf8)) ?? ""
-      let edited = SpaceYAML.replace(key: "groups", with: .list(all.map { .scalar($0) }), in: text)
-      try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)
-    }
-  }
-
   /// Replaces each epic ticket of `choices` with the child picked for the branch, recorded in the space's `tasks`.
   /// Without trackers, or when the tracker cannot tell, the choices are kept.
   /// Returns `ticket`, or the one of its open children picked when it is an epic (what the clipboard's Jira actions

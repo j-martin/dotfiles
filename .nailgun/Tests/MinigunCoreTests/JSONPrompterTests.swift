@@ -28,6 +28,15 @@ import Testing
         == PromptRequest(kind: .pick, title: "Repos", items: ["a", "b", "c"], multiple: true, preselected: [2]))
   }
 
+  @Test func sendsTheKeysAndReadsTheKeyPressed() throws {
+    let key = PromptKey(key: "f", title: "favorite")
+    let script = Script([PromptProtocol.line(PromptAnswer(picked: [0], key: "f", highlighted: 2))])
+    #expect(
+      try script.prompter.pick("Repos", items: ["a", "b", "c"], multiple: true, preselected: [], keys: [key])
+        == .key("f", highlighted: 2, marked: [0]))
+    #expect(PromptProtocol.request(in: script.written[0])?.keys == [key])
+  }
+
   @Test func roundTripsTextAndConfirm() throws {
     let script = Script([#"{"text":""}"#, #"{"confirmed":false}"#])
     #expect(try script.prompter.text("Name", initial: "x") == "x")

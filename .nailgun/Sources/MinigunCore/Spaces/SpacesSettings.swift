@@ -15,8 +15,9 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var branchTitleLength: Int?
   /// The tracker of tasks that name none.
   public var defaultTracker: String
-  /// Repo groups, merged by title across the settings files.
-  public var repoGroups: [RepoGroup]
+  /// The repos the repo picker lists first, `<org>/<repo>`, merged across the settings files (⌃F in the picker saves
+  /// them in the private one).
+  public var favoriteRepos: [String]
   /// The hosts, or `<host>/<path prefix>`, whose links in tickets and PRs become the space's contexts, merged across
   /// the settings files.
   public var contextSources: [String]
@@ -35,7 +36,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
-    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, repoGroups, contextSources, ideProject
+    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, favoriteRepos, contextSources, ideProject
     case archiveDays, scratchIdleDays, staleDays, ephemeralDays
   }
 
@@ -43,7 +44,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public init(
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
-    repoGroups: [RepoGroup] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
+    favoriteRepos: [String] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
     ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7, staleDays: Int = 14,
     ephemeralDays: Int = 3
   ) {
@@ -53,7 +54,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.branches = branches
     self.branchTitleLength = branchTitleLength
     self.defaultTracker = defaultTracker
-    self.repoGroups = repoGroups
+    self.favoriteRepos = favoriteRepos
     self.contextSources = contextSources
     self.ideProject = ideProject
     self.archiveDays = archiveDays
@@ -72,7 +73,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       branches: try container.decodeIfPresent([String: String].self, forKey: .branches) ?? [:],
       branchTitleLength: try container.decodeIfPresent(Int.self, forKey: .branchTitleLength),
       defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
-      repoGroups: try container.decodeIfPresent([RepoGroup].self, forKey: .repoGroups) ?? [],
+      favoriteRepos: try container.decodeIfPresent([String].self, forKey: .favoriteRepos) ?? [],
       contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [],
       ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true,
       archiveDays: try container.decodeIfPresent(Int.self, forKey: .archiveDays) ?? 30,
@@ -82,24 +83,22 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
-  /// `repoGroups`, merged by title, and `contextSources`, added to the default ones.
+  /// `favoriteRepos`, merged, and `contextSources`, added to the default ones.
   public static func load(
     paths: [String] = [YAMLSettings.publicPath, YAMLSettings.privatePath],
     onError: (String, Error) -> Void = { _, _ in }
   ) -> SpacesSettings {
     var pairs: [(Node, Node)] = []
-    var groupLists: [[RepoGroup]] = []
+    var favorites: [String] = []
     var sources = defaultContextSources
     for (path, mapping) in YAMLSettings.mappings(paths: paths, onError: onError) {
       guard let spaces = mapping["spaces"]?.mapping else {
         continue
       }
       for (key, value) in spaces {
-        if key == "repoGroups" {
-          do {
-            groupLists.append(try YAMLDecoder().decode([RepoGroup].self, from: value))
-          } catch {
-            onError(path, error)
+        if key == "favoriteRepos" {
+          for repo in value.sequence?.compactMap(\.string) ?? [] where !favorites.contains(repo) {
+            favorites.append(repo)
           }
           continue
         }
@@ -115,7 +114,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     }
     do {
       var settings = try YAMLDecoder().decode(SpacesSettings.self, from: Node.mapping(Node.Mapping(pairs)))
-      settings.repoGroups = RepoGroups.merge(groupLists)
+      settings.favoriteRepos = favorites
       settings.contextSources = sources
       return settings
     } catch {

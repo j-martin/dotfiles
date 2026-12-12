@@ -10,6 +10,8 @@ final class ScriptedPrompter: Prompter {
   var texts: [String] = []
   var asked: [String] = []
   var preselections: [Set<Int>] = []
+  /// The outcomes of the picks offering keys, before `picks`.
+  var outcomes: [PickOutcome] = []
 
   func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
     asked.append(title)
@@ -18,6 +20,17 @@ final class ScriptedPrompter: Prompter {
       throw PromptCancelled("unexpected pick: \(title)")
     }
     return picks.removeFirst()
+  }
+
+  func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
+    -> PickOutcome
+  {
+    guard !outcomes.isEmpty else {
+      return .picked(try pick(title, items: items, multiple: multiple, preselected: preselected))
+    }
+    asked.append(title)
+    preselections.append(preselected)
+    return outcomes.removeFirst()
   }
 
   func text(_ title: String, initial: String) throws -> String {

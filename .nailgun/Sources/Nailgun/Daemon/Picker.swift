@@ -217,8 +217,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private var tabScrollHeight: NSLayoutConstraint!
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
-  /// The ids of the rows marked in a multiselect.
-  private var marked: Set<Int> = []
+  /// The ids of the rows marked in a multiselect, kept once closed, e.g. for a key action to read.
+  private(set) var marked: Set<Int> = []
   private var closing = false
   /// The number of searches started, telling a search's result whether a newer one replaces it.
   private var searches = 0

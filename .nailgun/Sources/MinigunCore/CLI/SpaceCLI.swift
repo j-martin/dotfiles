@@ -27,12 +27,13 @@ public enum SpaceCLI {
       Usage: \(program) <command> [options]
 
       Commands:
-        create <name|ticket|url> [--repo <org/repo|path>]... [--group <title>]... [--type <type>]
+        create <name|ticket|url> [--repo <org/repo|path>]... [--type <type>]
                [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--no-show] [--no-agent]
                [--origin <url>]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
                                                  repos as worktrees on new branches, cloning missing
-                                                 ones; without repos or groups, picks groups then repos; prints its
+                                                 ones; without repos, picks them (favorites first, ⌃F
+                                                 adds or removes one, saved privately); prints its
                                                  path (alias msc), then, in a Herdr terminal unless --no-show, shows
                                                  its Herdr space, opened with a shell in its only repo (else its
                                                  root); a ticket's URL is its key, its title fetched; a PR
@@ -70,9 +71,9 @@ public enum SpaceCLI {
                                                  checked out, and NOTES.md, filled by a background hc terminal in
                                                  Herdr), or return the one it has, printing its path; sync keeps it
                                                  on the PR's head
-        add [--space <space>] [--repo …]... [--group <title>]... [--type <type>] [--folders]
-                                                 Add repos to the current space, its groups' remaining repos listed
-                                                 first, printing its path, or with --folders those of the repos added
+        add [--space <space>] [--repo …]... [--type <type>] [--folders]
+                                                 Add repos to the current space, picked as create does, printing its
+                                                 path, or with --folders those of the repos added
                                                  (alias msa; gw uses --folders); when an existing branch keeps git
                                                  from creating a worktree's branch (e.g. feat/x/y for feat/x), asks:
                                                  a free name, that branch, another name or skipping the repo
@@ -308,7 +309,7 @@ public enum SpaceCLI {
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
         valued: [
-          "repo", "type", "space", "title", "select", "group", "note", "to", "review", "root", "from",
+          "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
           "tab", "name", "terminal", "origin", "details", "until", "agent",
         ])
       if parsed.flag("symlink") {
@@ -544,10 +545,9 @@ public enum SpaceCLI {
     if arguments.flag("pick-child"), arguments.positionals.count == 1 {
       typed = try actions.pickEpicOrChild(typed)
     }
-    let selection = try requestedRepos(arguments, settings: settings, prompter: prompter)
+    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter)
     let agent = agentToStart(arguments)
-    let space = try actions.create(typed: typed, repos: selection.requests, type: arguments.value("type"))
-    try actions.record(groups: selection.groups, in: space)
+    let space = try actions.create(typed: typed, repos: repos, type: arguments.value("type"))
     return try created(space, arguments, actions: actions, agent: agent)
   }
 
@@ -620,7 +620,7 @@ public enum SpaceCLI {
         "Checkout to create the space from", items: candidates.map { "\($0.repo.name) on \($0.branch)" })
       return candidates[picked]
     }
-    let given = ["repo", "group"].contains { !arguments.values($0).isEmpty } || arguments.flag("no-repos")
+    let given = !arguments.values("repo").isEmpty || arguments.flag("no-repos")
     let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
     let root = SpaceStore.normalize(Paths.expand(settings.root))
     guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil, current != root,
@@ -632,7 +632,7 @@ public enum SpaceCLI {
     return try prompter.confirm(question, default: true) ? checkout : nil
   }
 
-  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo` and `--group`
+  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo`
   /// only, printing its path.
   private static func createFromPullRequest(
     _ url: String, _ arguments: Arguments, actions: SpaceActions, settings: SpacesSettings, prompter: Prompter
@@ -640,36 +640,30 @@ public enum SpaceCLI {
     guard let api = try? GitHubClient.api() else {
       throw SpaceStore.Failure(description: "A space of a PR needs a GitHub token")
     }
-    let named = ["repo", "group"].contains { !arguments.values($0).isEmpty }
-    let selection =
-      named
-      ? try requestedRepos(arguments, settings: settings, prompter: prompter)
-      : RepoPicker.Selection(requests: [], groups: [])
+    let repos =
+      arguments.values("repo").isEmpty ? [] : try requestedRepos(arguments, settings: settings, prompter: prompter)
     let agent = agentToStart(arguments)
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
       contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
     guard
-      let space = try review.createSpace(url: url, repos: selection.requests, type: arguments.value("type"))
+      let space = try review.createSpace(url: url, repos: repos, type: arguments.value("type"))
     else {
       return 1
     }
-    try actions.record(groups: selection.groups, in: space)
     return try created(space, arguments, actions: actions, agent: agent)
   }
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let present = Set(space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") })
-    let selection = try requestedRepos(
-      arguments, settings: settings, prompter: prompter, offerGroups: space.config.groups, exclude: present)
-    guard !selection.requests.isEmpty else {
+    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter, exclude: present)
+    guard !repos.isEmpty else {
       printError("No repo to add")
       return 1
     }
     let actions = trackedActions(settings: settings, prompter: prompter)
-    let added = try actions.add(to: space, repos: selection.requests, type: arguments.value("type"))
-    try actions.record(groups: selection.groups, in: added)
+    let added = try actions.add(to: space, repos: repos, type: arguments.value("type"))
     guard arguments.flag("folders") else {
       print(added.path)
       return 0
@@ -681,13 +675,11 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the repos of `--repo` (even one `exclude` names, e.g. a second worktree of a repo) and
-  /// `--group` (but those `exclude` names), cloned when missing, else those picked; none with
-  /// `--no-repos`.
+  /// Returns the repos of `--repo` (even one `exclude` names, e.g. a second worktree of a repo), cloned when missing,
+  /// else those picked, but those `exclude` names; none with `--no-repos`.
   static func requestedRepos(
-    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, offerGroups: [String] = [],
-    exclude: Set<String> = []
-  ) throws -> RepoPicker.Selection {
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, exclude: Set<String> = []
+  ) throws -> [RepoRequest] {
     let clones = LocalRepos.list(checkouts: settings.checkouts)
     var rows: [RepoPicker.Row] = []
     for reference in arguments.values("repo") {
@@ -699,22 +691,14 @@ public enum SpaceCLI {
         throw SpaceStore.Failure(description: "\(reference) names no repo")
       }
     }
-    let groups = arguments.values("group")
-    for group in groups where !settings.repoGroups.contains(where: { $0.title == group }) {
-      throw SpaceStore.Failure(description: "No repo group \(group)")
-    }
-    for expanded in RepoGroups.expand(groups, in: settings.repoGroups)
-    where !rows.contains(where: { $0.repo == expanded.repo }) && !exclude.contains(expanded.repo) {
-      rows.append(RepoPicker.Row(repo: expanded.repo, source: expanded.group))
-    }
     let explicit = !rows.isEmpty || arguments.flag("no-repos")
     let picker = RepoPicker(
       settings: settings, prompter: prompter, report: printError, gitHubRepos: explicit ? [] : gitHubRepos(),
-      saveGroup: savePrivateGroup)
+      saveFavorites: savePrivateFavorites)
     if explicit {
-      return RepoPicker.Selection(requests: try picker.resolve(rows, clones: clones), groups: groups)
+      return try picker.resolve(rows, clones: clones)
     }
-    return try picker.pick(offerGroups: offerGroups, exclude: exclude)
+    return try picker.pick(exclude: exclude)
   }
 
   /// Returns the cached GitHub repos: fetched now when there is no cache yet, and refreshed in the background when it
@@ -749,9 +733,9 @@ public enum SpaceCLI {
     try? process.run()
   }
 
-  /// Appends `group` to `spaces.repoGroups` of the private settings.
-  private static func savePrivateGroup(_ group: RepoGroup) throws {
-    try SpacesSettingsFile.editPrivate { RepoGroups.append(group, to: $0) }
+  /// Writes `favorites` to `spaces.favoriteRepos` of the private settings.
+  private static func savePrivateFavorites(_ favorites: [String]) throws {
+    try SpacesSettingsFile.editPrivate { SpacesSettingsFile.setList("favoriteRepos", to: favorites, in: $0) }
   }
 
   private static func trustPrivateSource(_ host: String) throws {

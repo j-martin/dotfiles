@@ -14,17 +14,20 @@ public struct PromptRequest: Codable, Equatable, Sendable {
   public var preselected: [Int]?
   public var initial: String?
   public var defaultAnswer: Bool?
+  /// The keys a pick offers besides ⏎, answered with `PromptAnswer.key`.
+  public var keys: [PromptKey]?
 
   enum CodingKeys: String, CodingKey {
-    case kind, title, items, multiple, preselected, initial
+    case kind, title, items, multiple, preselected, initial, keys
     case defaultAnswer = "default"
   }
 
   /// Returns a request.
   public init(
     kind: Kind, title: String, items: [String]? = nil, multiple: Bool? = nil, preselected: [Int]? = nil,
-    initial: String? = nil, defaultAnswer: Bool? = nil
+    initial: String? = nil, defaultAnswer: Bool? = nil, keys: [PromptKey]? = nil
   ) {
+    self.keys = keys
     self.kind = kind
     self.title = title
     self.items = items
@@ -37,12 +40,20 @@ public struct PromptRequest: Codable, Equatable, Sendable {
 
 /// The answer to a `PromptRequest`, one JSON line; nil fields mean cancelled.
 public struct PromptAnswer: Codable, Equatable, Sendable {
+  /// The items picked, or with `key`, the marked ones.
   public var picked: [Int]?
   public var text: String?
   public var confirmed: Bool?
+  /// The key of `PromptRequest.keys` pressed, on the `highlighted` item.
+  public var key: String?
+  public var highlighted: Int?
 
   /// Returns an answer.
-  public init(picked: [Int]? = nil, text: String? = nil, confirmed: Bool? = nil) {
+  public init(
+    picked: [Int]? = nil, text: String? = nil, confirmed: Bool? = nil, key: String? = nil, highlighted: Int? = nil
+  ) {
+    self.key = key
+    self.highlighted = highlighted
     self.picked = picked
     self.text = text
     self.confirmed = confirmed
@@ -104,12 +115,28 @@ public struct JSONPrompter: Prompter {
   }
 
   public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
-    let answer = try ask(
-      PromptRequest(kind: .pick, title: title, items: items, multiple: multiple, preselected: preselected.sorted()))
-    guard let picked = answer.picked, !picked.isEmpty else {
+    guard
+      case .picked(let picked) = try pick(title, items: items, multiple: multiple, preselected: preselected, keys: [])
+    else {
       throw PromptCancelled(title)
     }
     return picked
+  }
+
+  public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
+    -> PickOutcome
+  {
+    let answer = try ask(
+      PromptRequest(
+        kind: .pick, title: title, items: items, multiple: multiple, preselected: preselected.sorted(),
+        keys: keys.isEmpty ? nil : keys))
+    if let key = answer.key, let highlighted = answer.highlighted {
+      return .key(key, highlighted: highlighted, marked: answer.picked ?? [])
+    }
+    guard let picked = answer.picked, !picked.isEmpty else {
+      throw PromptCancelled(title)
+    }
+    return .picked(picked)
   }
 
   public func text(_ title: String, initial: String) throws -> String {

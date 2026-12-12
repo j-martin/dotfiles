@@ -4,95 +4,48 @@ import Yams
 
 @testable import MinigunCore
 
-@Suite struct RepoGroupsTests {
-  let groups = [
-    RepoGroup(title: "Infra", repos: [RepoGroup.Member(repo: "org/infra"), RepoGroup.Member(repo: "org/charts")]),
-    RepoGroup(
-      title: "Platform",
-      repos: [RepoGroup.Member(repo: "org/docs"), RepoGroup.Member(repo: "org/infra")],
-      groups: ["Infra", "Platform"]),
-  ]
-
-  @Test func decodesStringsAndObjectsIgnoringAnOldKind() throws {
-    let yaml = "title: Infra\nrepos:\n  - org/infra\n  - {repo: org/docs, kind: symlink}\n"
-    let group = try YAMLDecoder().decode(RepoGroup.self, from: yaml)
-    #expect(group.repos == [RepoGroup.Member(repo: "org/infra"), RepoGroup.Member(repo: "org/docs")])
-  }
-
-  @Test func expandsIncludedGroupsOnceUnderTheTitlePicked() {
-    let expanded = RepoGroups.expand(["Platform"], in: groups)
-    #expect(
-      expanded == [
-        RepoGroups.Expanded(repo: "org/docs", group: "Platform"),
-        RepoGroups.Expanded(repo: "org/infra", group: "Platform"),
-        RepoGroups.Expanded(repo: "org/charts", group: "Platform"),
-      ])
-  }
-
-  @Test func ignoresUnknownTitles() {
-    #expect(RepoGroups.expand(["Nope"], in: groups).isEmpty)
-  }
-
-  @Test func mergesByTitleLaterWinning() {
-    let mine = RepoGroup(title: "Infra", repos: [RepoGroup.Member(repo: "org/terraform")])
-    let merged = RepoGroups.merge([groups, [mine]])
-    #expect(merged.map(\.title) == ["Infra", "Platform"])
-    #expect(merged[0] == mine)
-  }
-
-  let saved = RepoGroup(
-    title: "New", repos: [RepoGroup.Member(repo: "org/a"), RepoGroup.Member(repo: "org/b")])
-
-  private func settings(_ text: String) throws -> SpacesSettings {
+@Suite struct FavoriteReposFileTests {
+  private func favorites(_ text: String) throws -> [String] {
     let temp = try TemporaryFolder()
     var errors: [String] = []
     let settings = SpacesSettings.load(paths: [try temp.file("nailgun.yaml", text)]) { path, error in
       errors.append("\(path): \(error)")
     }
     #expect(errors.isEmpty)
-    return settings
+    return settings.favoriteRepos
   }
 
-  private func groupTitles(_ text: String) throws -> [String] {
-    return try settings(text).repoGroups.map(\.title)
+  @Test func writesThemToAnEmptyFile() throws {
+    #expect(
+      try favorites(SpacesSettingsFile.setList("favoriteRepos", to: ["org/a", "org/b"], in: "")) == ["org/a", "org/b"])
   }
 
-  @Test func appendsToAnEmptyFile() throws {
-    let text = RepoGroups.append(saved, to: "")
-    #expect(try groupTitles(text) == ["New"])
-    #expect(try settings(text).repoGroups == [saved])
-  }
-
-  @Test func appendsAfterOtherSettings() throws {
-    let text = RepoGroups.append(saved, to: "# mine\nclipboard:\n  max: 3\n")
-    #expect(text.hasPrefix("# mine\nclipboard:\n  max: 3\n"))
-    #expect(try groupTitles(text) == ["New"])
-  }
-
-  @Test func replacesAnEmptySpacesMapping() throws {
-    #expect(try groupTitles(RepoGroups.append(saved, to: "spaces: {}\n")) == ["New"])
-  }
-
-  @Test func addsTheKeyToSpaces() throws {
-    let text = RepoGroups.append(saved, to: "spaces:\n  branchTitleLength: 40\nother: 1\n")
-    #expect(try groupTitles(text) == ["New"])
-    #expect(try settings(text).branchTitleLength == 40)
+  @Test func replacesTheListKeepingTheRest() throws {
+    let text = SpacesSettingsFile.setList(
+      "favoriteRepos", to: ["org/c"],
+      in: "# mine\nspaces:\n  favoriteRepos:\n    - org/a\n    - org/b\n  branchTitleLength: 40\nother: 1\n")
+    #expect(try favorites(text) == ["org/c"])
+    #expect(text.hasPrefix("# mine\n"))
+    #expect(text.contains("branchTitleLength: 40"))
     #expect(text.hasSuffix("other: 1\n"))
   }
 
-  @Test func replacesAnEmptyList() throws {
-    #expect(try groupTitles(RepoGroups.append(saved, to: "spaces:\n  repoGroups: []\n")) == ["New"])
+  @Test func replacesAnInlineList() throws {
+    let text = SpacesSettingsFile.setList("favoriteRepos", to: ["org/c"], in: "spaces:\n  favoriteRepos: [org/a]\n")
+    #expect(try favorites(text) == ["org/c"])
   }
 
-  @Test func appendsAtTheEndOfTheList() throws {
-    let text = RepoGroups.append(
-      saved,
-      to:
-        "spaces:\n  repoGroups:\n    # infra\n    - title: Infra\n      repos: [org/infra]\n\n  branchTitleLength: 40\n"
-    )
-    #expect(try groupTitles(text) == ["Infra", "New"])
-    #expect(text.contains("# infra"))
-    #expect(try settings(text).branchTitleLength == 40)
+  @Test func removesTheKeyWithoutFavorites() throws {
+    let text = SpacesSettingsFile.setList(
+      "favoriteRepos", to: [], in: "spaces:\n  favoriteRepos:\n    - org/a\n  branchTitleLength: 40\n")
+    #expect(text == "spaces:\n  branchTitleLength: 40\n")
+  }
+
+  @Test func mergesTheFavoritesOfEachFile() throws {
+    let temp = try TemporaryFolder()
+    let shared = try temp.file("public.yaml", "spaces:\n  favoriteRepos: [org/a, org/b]\n")
+    let mine = try temp.file("private.yaml", "spaces:\n  favoriteRepos:\n    - org/b\n    - org/c\n")
+    #expect(SpacesSettings.load(paths: [shared, mine]).favoriteRepos == ["org/a", "org/b", "org/c"])
   }
 }
 
@@ -143,79 +96,69 @@ import Yams
 }
 
 @Suite struct RepoPickerTests {
-  let groups = [RepoGroup(title: "Infra", repos: [RepoGroup.Member(repo: "org/infra")])]
-
-  @Test func listsGroupsThenClonesThenGitHubEachOnce() {
+  @Test func listsFavoritesThenClonesThenGitHubEachOnce() {
     let rows = RepoPicker.rows(
-      picked: RepoGroups.expand(["Infra"], in: groups), offered: [],
+      favorites: ["org/infra"],
       clones: [LocalRepo(path: "/src/org/infra", name: "org/infra"), LocalRepo(path: "/src/org/web", name: "org/web")],
       gitHubRepos: ["org/web", "org/api", "org/gone"], exclude: ["org/gone"])
-    #expect(rows.map(\.label) == ["org/infra  · Infra", "org/web  · cloned", "org/api"])
+    #expect(rows.map(\.label) == ["★ org/infra", "org/web  · cloned", "org/api"])
   }
 
-  private func picker(_ workspace: Workspace, _ prompter: ScriptedPrompter, saved: @escaping (RepoGroup) -> Void)
-    -> RepoPicker
-  {
+  @Test func togglesAFavorite() {
+    #expect(RepoPicker.toggled("org/b", in: ["org/a"]) == ["org/a", "org/b"])
+    #expect(RepoPicker.toggled("org/a", in: ["org/a", "org/b"]) == ["org/b"])
+  }
+
+  private func picker(
+    _ workspace: Workspace, _ prompter: ScriptedPrompter, favorites: [String] = [],
+    saved: @escaping ([String]) -> Void = { _ in }
+  ) -> RepoPicker {
     var settings = workspace.settings
-    settings.repoGroups = groups
+    settings.favoriteRepos = favorites
     return RepoPicker(
-      settings: settings, prompter: prompter, report: { _ in }, gitHubRepos: [], saveGroup: { saved($0) })
+      settings: settings, prompter: prompter, report: { _ in }, gitHubRepos: [], saveFavorites: { saved($0) })
   }
 
-  @Test func picksAGroupThenItsMarkedRepos() throws {
+  @Test func picksTheMarkedRepos() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
     _ = try workspace.repo("org/web")
     let prompter = ScriptedPrompter()
-    prompter.picks = [[0], [0]]
-    let selection = try picker(workspace, prompter, saved: { _ in }).pick()
-    #expect(selection.groups == ["Infra"])
-    #expect(selection.requests == [RepoRequest(repo: infra)])
-    #expect(prompter.asked.count == 2)
+    prompter.picks = [[0]]
+    #expect(try picker(workspace, prompter).pick() == [RepoRequest(repo: infra)])
+    #expect(prompter.asked == ["Repos"])
+  }
+
+  @Test func savesAFavoriteThenAsksAgainKeepingTheMarks() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let web = try workspace.repo("org/web")
+    let prompter = ScriptedPrompter()
+    prompter.outcomes = [.key("f", highlighted: 1, marked: [0]), .picked([0, 1])]
+    var saved: [[String]] = []
+    let requests = try picker(workspace, prompter, saved: { saved.append($0) }).pick()
+    #expect(saved == [["org/web"]])
+    #expect(prompter.preselections == [[], [1]])
+    #expect(requests == [RepoRequest(repo: web), RepoRequest(repo: infra)])
   }
 
   @Test func keepsTheCheckoutOfARepoGivenAsAPath() throws {
     let workspace = try Workspace()
     let path = try workspace.temp.folder("elsewhere/tool")
     let row = RepoPicker.Row(repo: "elsewhere/tool", source: "cloned", path: path)
-    let requests = try picker(workspace, ScriptedPrompter(), saved: { _ in }).resolve([row], clones: [])
+    let requests = try picker(workspace, ScriptedPrompter()).resolve([row], clones: [])
     #expect(requests == [RepoRequest(repo: LocalRepo(path: path, name: "elsewhere/tool"))])
   }
-
-  @Test func offersToSaveANewSelection() throws {
-    let workspace = try Workspace()
-    _ = try workspace.repo("org/infra")
-    _ = try workspace.repo("org/web")
-    let prompter = ScriptedPrompter()
-    prompter.picks = [[], [0, 1]]
-    prompter.confirms = [true]
-    prompter.texts = ["Both"]
-    var saved: [RepoGroup] = []
-    let selection = try picker(workspace, prompter, saved: { saved.append($0) }).pick()
-    #expect(selection.requests.count == 2)
-    #expect(saved.map(\.title) == ["Both"])
-    #expect(saved.first?.repos.count == 2)
-  }
 }
 
-@Suite struct SpacesSettingsGroupsTests {
-  @Test func mergesGroupsOfEachFile() throws {
-    let temp = try TemporaryFolder()
-    let shared = try temp.file("public.yaml", "spaces:\n  repoGroups:\n    - title: A\n    - title: B\n")
-    let mine = try temp.file("private.yaml", "spaces:\n  repoGroups:\n    - title: B\n      repos: [org/b]\n")
-    let settings = SpacesSettings.load(paths: [shared, mine])
-    #expect(settings.repoGroups.map(\.title) == ["A", "B"])
-    #expect(settings.repoGroups[1].repos == [RepoGroup.Member(repo: "org/b")])
-  }
-}
-
-@Suite struct RecordGroupsTests {
-  @Test func addsNewGroupsToTheSpace() throws {
+@Suite struct DropsGroupsTests {
+  @Test func syncRemovesTheGroupsOfASpace() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "thing", date: Date(), repos: [])
-    try actions.record(groups: ["Infra"], in: space)
-    try actions.record(groups: ["Infra", "Web"], in: space)
-    #expect(SpaceStore(root: workspace.settings.root).load(space.path).config.groups == ["Infra", "Web"])
+    let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
+    try (text + "groups:\n  - Infra\n").write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(space, store: actions.store)
+    #expect(!(try String(contentsOfFile: space.configPath, encoding: .utf8)).contains("groups"))
   }
 }

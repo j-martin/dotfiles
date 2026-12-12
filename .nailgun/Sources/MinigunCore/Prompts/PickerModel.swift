@@ -14,6 +14,8 @@ public enum PickerKey: Equatable, Sendable {
 public struct PickerModel {
   public let items: [String]
   public let multiple: Bool
+  /// The letters that end the pick with ⌃, see `Outcome.key`.
+  public var keys: Set<Character> = []
   public let tolerance: TypoTolerance
   public private(set) var query = ""
   /// The matching rows, best first.
@@ -30,6 +32,8 @@ public struct PickerModel {
     case none
     case done([Int])
     case cancelled
+    /// ⌃ and one of `keys` pressed on the highlighted item, with the marked ones.
+    case key(Character, highlighted: Int, marked: [Int])
   }
 
   /// Returns the model of `items`, the `preselected` ones marked and listed first.
@@ -98,6 +102,8 @@ public struct PickerModel {
       return highlighted.map { .done([$0]) } ?? .none
     case .escape, .control("c"), .control("g"), .control("q"):
       return .cancelled
+    case .control(let letter) where keys.contains(letter):
+      return highlighted.map { .key(letter, highlighted: $0, marked: marked) } ?? .none
     default:
       break
     }

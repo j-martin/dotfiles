@@ -4,10 +4,35 @@ import Foundation
 public protocol Prompter {
   /// Returns the indices of the picked `items`, one unless `multiple`, `preselected` marked first.
   func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int]
+  /// Returns how a pick offering `keys` besides ⏎ ended: the picked items, or a key pressed on the highlighted one.
+  func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
+    -> PickOutcome
   /// Returns the text typed, `initial` when nothing is.
   func text(_ title: String, initial: String) throws -> String
   /// Returns whether the answer is yes.
   func confirm(_ title: String, default: Bool) throws -> Bool
+}
+
+/// A key a pick offers besides ⏎, e.g. one marking a favorite: ⌃ and it in the terminal, ⌘ and it in nailgun's picker.
+public struct PromptKey: Codable, Equatable, Sendable {
+  /// The letter, e.g. `f`.
+  public var key: String
+  /// What it does, shown in the picker, e.g. `adds or removes a favorite`.
+  public var title: String
+
+  /// Returns a key.
+  public init(key: String, title: String) {
+    self.key = key
+    self.title = title
+  }
+}
+
+/// How a pick offering keys ended.
+public enum PickOutcome: Equatable, Sendable {
+  /// The items picked, by index.
+  case picked([Int])
+  /// `key` pressed on the `highlighted` item, the `marked` ones of a multiselect kept, by index.
+  case key(String, highlighted: Int, marked: [Int])
 }
 
 /// Thrown when a prompt is cancelled or cannot be shown.
@@ -21,6 +46,13 @@ public struct PromptCancelled: Error, CustomStringConvertible {
 }
 
 extension Prompter {
+  /// Picks without offering the keys, for a prompter that has none.
+  public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
+    -> PickOutcome
+  {
+    return .picked(try pick(title, items: items, multiple: multiple, preselected: preselected))
+  }
+
   /// Returns the index of the picked item.
   public func pickOne(_ title: String, items: [String], preselected: Int? = nil) throws -> Int {
     let picked = try pick(title, items: items, multiple: false, preselected: preselected.map { [$0] } ?? [])
@@ -37,7 +69,18 @@ public struct TerminalPrompter: Prompter {
   public init() {}
 
   public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
-    return try TerminalPicker.run(title: title, items: items, multiple: multiple, preselected: preselected)
+    guard
+      case .picked(let picked) = try pick(title, items: items, multiple: multiple, preselected: preselected, keys: [])
+    else {
+      throw PromptCancelled(title)
+    }
+    return picked
+  }
+
+  public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
+    -> PickOutcome
+  {
+    return try TerminalPicker.run(title: title, items: items, multiple: multiple, preselected: preselected, keys: keys)
   }
 
   public func text(_ title: String, initial: String) throws -> String {

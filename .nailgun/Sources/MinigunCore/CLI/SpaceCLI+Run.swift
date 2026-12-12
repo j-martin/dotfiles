@@ -240,9 +240,8 @@ extension SpaceCLI {
     let spaces = store.list()
     let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.folder))]
     let request = try Arguments(["--repo", root], valued: ["repo"])
-    let selection = try requestedRepos(request, settings: settings, prompter: prompter)
-    let added = try trackedActions(settings: settings, prompter: prompter).add(
-      to: picked, repos: selection.requests, type: nil)
+    let repos = try requestedRepos(request, settings: settings, prompter: prompter)
+    let added = try trackedActions(settings: settings, prompter: prompter).add(to: picked, repos: repos, type: nil)
     let before = Set(picked.config.repos.map(\.path))
     guard let worktree = added.config.repos.first(where: { !before.contains($0.path) }) else {
       return (added, added.path)
@@ -292,10 +291,9 @@ extension SpaceCLI {
     let repo = offered[try prompter.pickOne("Repo of the new space", items: offered.map(\.name))]
     let typed = SpaceName.typed(try prompter.text("Space name", initial: SpaceRun.spaceName(for: repo)))
     let request = try Arguments(["--repo", repo.path], valued: ["repo"])
-    let selection = try requestedRepos(request, settings: settings, prompter: prompter)
+    let repos = try requestedRepos(request, settings: settings, prompter: prompter)
     let actions = trackedActions(settings: settings, prompter: prompter)
-    let space = try actions.create(typed: typed, repos: selection.requests, type: nil)
-    try actions.record(groups: selection.groups, in: space)
+    let space = try actions.create(typed: typed, repos: repos, type: nil)
     printError("Started the space \(space.displayName) with \(repo.name)")
     return space
   }

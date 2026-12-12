@@ -153,6 +153,9 @@ public struct SpaceSync {
         current.config.type = wanted.type
         current.config.subtype = wanted.subtype
       }
+      if edited.split(separator: "\n").contains(where: { $0.hasPrefix("groups:") }) {
+        edited = SpaceYAML.remove(key: "groups", in: edited)
+      }
       let repos = repos(of: current)
       if repos != current.config.repos {
         edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: edited)

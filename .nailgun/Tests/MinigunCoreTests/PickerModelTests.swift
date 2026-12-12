@@ -18,6 +18,14 @@ import Testing
     #expect(model.rows.map(\.index) == [1, 3])
   }
 
+  @Test func endsOnAKeyWithTheHighlightedAndMarkedRows() {
+    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+    model.keys = ["f"]
+    _ = model.handle(.down)
+    #expect(model.handle(.control("f")) == .key("f", highlighted: 1, marked: [0]))
+    #expect(model.handle(.control("e")) == .none)
+  }
+
   @Test func picksTheHighlightedRow() {
     var model = PickerModel(items: repos, multiple: false, preselected: [])
     _ = model.handle(.down)

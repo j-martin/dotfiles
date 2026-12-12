@@ -460,6 +460,19 @@ final class SpacesModule: Module {
         picker.message =
           (message.map { $0 + "\n" } ?? "") + "⇥ marks or unmarks, ⇧⇥ marks all or none, ⏎ picks the marked ones"
       }
+      let keys = request.keys ?? []
+      picker.keyActions = keys.map { key in
+        PickerKeyAction(
+          key: key.key, modifiers: .command, applies: { _ in true },
+          run: { row in
+            completion(PromptAnswer(picked: Picker.shared.marked.sorted(), key: key.key, highlighted: row.id))
+          })
+      }
+      if !keys.isEmpty {
+        picker.message =
+          (picker.message.map { $0 + "\n" } ?? "")
+          + keys.map { "⌘\($0.key.uppercased()) \($0.title)" }.joined(separator: ", ")
+      }
       Picker.shared.show(picker)
     case .text:
       Picker.shared.show(

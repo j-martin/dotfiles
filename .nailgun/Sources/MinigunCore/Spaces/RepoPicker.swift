@@ -1,20 +1,24 @@
 import Foundation
 
-/// The repo picker of `space create` and `space add`: groups first, then one multiselect of the groups' repos (marked),
-/// the clones and every GitHub repo; missing clones are cloned, and the selection can be saved as a group.
+/// The repo picker of `space create` and `space add`: one multiselect of the favorite repos (the `favoriteRepos`
+/// setting), the clones and every GitHub repo, ⌃F (⌘F in nailgun) adding or removing a favorite; missing clones are
+/// cloned.
 public struct RepoPicker {
   public var settings: SpacesSettings
   public var prompter: Prompter
   public var report: (String) -> Void
   /// The GitHub repos the user can open, `<org>/<repo>`.
   public var gitHubRepos: [String]
-  /// Writes a new group to the private settings.
-  public var saveGroup: (RepoGroup) throws -> Void
+  /// Writes the favorite repos to the private settings.
+  public var saveFavorites: ([String]) throws -> Void
+
+  /// The key adding or removing the highlighted repo from the favorites.
+  public static let favoriteKey = PromptKey(key: "f", title: "adds or removes a favorite")
 
   /// A row of the multiselect.
   public struct Row: Equatable, Sendable {
     public var repo: String
-    /// Why it is listed: its group, `cloned`, or nil for a GitHub repo.
+    /// Why it is listed: `favorite`, `cloned`, or nil for a GitHub repo.
     public var source: String?
     /// The checkout, when given as a path, e.g. a repo outside the checkouts folder.
     public var path: String?
@@ -26,37 +30,32 @@ public struct RepoPicker {
       self.path = path
     }
 
-    /// The text shown and matched.
+    /// The text shown and matched, a favorite starred.
     public var label: String {
+      if source == "favorite" {
+        return "★ \(repo)"
+      }
       return source.map { "\(repo)  · \($0)" } ?? repo
     }
-  }
-
-  /// What was picked.
-  public struct Selection: Equatable, Sendable {
-    public var requests: [RepoRequest]
-    /// The groups picked in the first step.
-    public var groups: [String]
   }
 
   /// Returns the picker.
   public init(
     settings: SpacesSettings, prompter: Prompter, report: @escaping (String) -> Void, gitHubRepos: [String],
-    saveGroup: @escaping (RepoGroup) throws -> Void
+    saveFavorites: @escaping ([String]) throws -> Void
   ) {
     self.settings = settings
     self.prompter = prompter
     self.report = report
     self.gitHubRepos = gitHubRepos
-    self.saveGroup = saveGroup
+    self.saveFavorites = saveFavorites
   }
 
-  /// Returns the rows of the multiselect: the picked groups' repos, then those `offered` (e.g. the space's groups'
-  /// remaining repos), then the clones, then the other GitHub repos, each once and none of `exclude`.
-  public static func rows(
-    picked: [RepoGroups.Expanded], offered: [RepoGroups.Expanded], clones: [LocalRepo], gitHubRepos: [String],
-    exclude: Set<String>
-  ) -> [Row] {
+  /// Returns the rows of the multiselect: the `favorites`, then the clones, then the other GitHub repos, each once and
+  /// none of `exclude`.
+  public static func rows(favorites: [String], clones: [LocalRepo], gitHubRepos: [String], exclude: Set<String>)
+    -> [Row]
+  {
     var rows: [Row] = []
     var seen = exclude
     func add(_ row: Row) {
@@ -64,8 +63,8 @@ public struct RepoPicker {
         rows.append(row)
       }
     }
-    for expanded in picked + offered {
-      add(Row(repo: expanded.repo, source: expanded.group))
+    for repo in favorites {
+      add(Row(repo: repo, source: "favorite"))
     }
     for clone in clones {
       add(Row(repo: clone.name, source: "cloned"))
@@ -76,41 +75,36 @@ public struct RepoPicker {
     return rows
   }
 
-  /// Asks for the repos, `offerGroups` listing their remaining repos first (e.g. the space's `groups` in `space add`),
-  /// `exclude` (`<org>/<repo>`) left out.
-  public func pick(offerGroups: [String] = [], exclude: Set<String> = []) throws -> Selection {
-    let groups = settings.repoGroups
-    var pickedGroups: [String] = []
-    if !groups.isEmpty {
-      let labels = groups.map { "\($0.title) (\(RepoGroups.expand([$0.title], in: groups).count))" }
-      let indices = try prompter.pick(
-        "Repo groups (⏎ without marks picks the highlighted one, esc for repos only)", items: labels, multiple: true,
-        preselected: [])
-      pickedGroups = indices.map { groups[$0].title }
-    }
-    let picked = RepoGroups.expand(pickedGroups, in: groups)
-    let offered = RepoGroups.expand(offerGroups, in: groups)
+  /// Returns `favorites` with `repo` added at the end, or removed when it is one.
+  public static func toggled(_ repo: String, in favorites: [String]) -> [String] {
+    return favorites.contains(repo) ? favorites.filter { $0 != repo } : favorites + [repo]
+  }
+
+  /// Asks for the repos, `exclude` (`<org>/<repo>`) left out; ⌃F on a repo adds it to the favorites or removes it,
+  /// saving them, then asks again with the same marks.
+  public func pick(exclude: Set<String> = []) throws -> [RepoRequest] {
+    var favorites = settings.favoriteRepos
+    var marked: Set<String> = []
     let clones = LocalRepos.list(checkouts: settings.checkouts)
-    let rows = Self.rows(
-      picked: picked, offered: offered, clones: clones, gitHubRepos: gitHubRepos, exclude: exclude)
-    guard !rows.isEmpty else {
-      return Selection(requests: [], groups: pickedGroups)
-    }
-    let marked = Set(rows.indices.filter { index in picked.contains { $0.repo == rows[index].repo } })
-    let chosen = try prompter.pick("Repos", items: rows.map(\.label), multiple: true, preselected: marked).map {
-      rows[$0]
-    }
-    let requests = try resolve(chosen, clones: clones)
-    if chosen.count > 1, Set(chosen.map(\.repo)) != Set(picked.map(\.repo)),
-      try prompter.confirm("Save these \(chosen.count) repos as a group?", default: false)
-    {
-      let title = try prompter.text("Group title", initial: "")
-      if !title.isEmpty {
-        try saveGroup(RepoGroup(title: title, repos: chosen.map { RepoGroup.Member(repo: $0.repo) }))
-        report("Saved the group \(title)")
+    while true {
+      let rows = Self.rows(favorites: favorites, clones: clones, gitHubRepos: gitHubRepos, exclude: exclude)
+      guard !rows.isEmpty else {
+        return []
+      }
+      let preselected = Set(rows.indices.filter { marked.contains(rows[$0].repo) })
+      let outcome = try prompter.pick(
+        "Repos", items: rows.map(\.label), multiple: true, preselected: preselected, keys: [Self.favoriteKey])
+      switch outcome {
+      case .picked(let picked):
+        return try resolve(picked.map { rows[$0] }, clones: clones)
+      case .key(_, let highlighted, let markedIndices):
+        marked = Set(markedIndices.map { rows[$0].repo })
+        let repo = rows[highlighted].repo
+        favorites = Self.toggled(repo, in: favorites)
+        try saveFavorites(favorites)
+        report(favorites.contains(repo) ? "Added \(repo) to the favorites" : "Removed \(repo) from the favorites")
       }
     }
-    return Selection(requests: requests, groups: pickedGroups)
   }
 
   /// Returns the requests for `rows`, cloning the repos that have no clone yet.

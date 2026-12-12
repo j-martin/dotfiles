@@ -8,10 +8,12 @@ import Foundation
 
 /// The terminal picker: a `PickerModel` drawn on `/dev/tty` in the alternate screen, keys read in raw mode.
 public enum TerminalPicker {
-  /// Returns the indices of the picked `items`; throws `PromptCancelled` on esc or without a terminal.
+  /// Returns the indices of the picked `items`, or ⌃ and one of `keys` pressed; throws `PromptCancelled` on esc or
+  /// without a terminal.
   public static func run(
-    title: String, items: [String], multiple: Bool, preselected: Set<Int>, tolerance: TypoTolerance = .standard
-  ) throws -> [Int] {
+    title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey] = [],
+    tolerance: TypoTolerance = .standard
+  ) throws -> PickOutcome {
     let descriptor = open("/dev/tty", O_RDWR)
     guard descriptor >= 0 else {
       throw PromptCancelled("No terminal for: \(title)")
@@ -31,6 +33,7 @@ public enum TerminalPicker {
       tcsetattr(descriptor, TCSAFLUSH, &original)
     }
     var model = PickerModel(items: items, multiple: multiple, preselected: preselected, tolerance: tolerance)
+    model.keys = Set(keys.compactMap(\.key.first))
     var top = 0
     while true {
       let (rows, columns) = size(descriptor)
@@ -40,7 +43,7 @@ public enum TerminalPicker {
       } else if model.cursor >= top + model.pageSize {
         top = model.cursor - model.pageSize + 1
       }
-      write(descriptor, render(model, title: title, top: top, columns: columns))
+      write(descriptor, render(model, title: title, top: top, columns: columns, keys: keys))
       var buffer = [UInt8](repeating: 0, count: 64)
       let count = read(descriptor, &buffer, buffer.count)
       guard count > 0 else {
@@ -49,7 +52,9 @@ public enum TerminalPicker {
       for key in PickerModel.keys(Array(buffer[0..<count])) {
         switch model.handle(key) {
         case .none: continue
-        case .done(let picked): return picked
+        case .done(let picked): return .picked(picked)
+        case .key(let letter, let highlighted, let marked):
+          return .key(String(letter), highlighted: highlighted, marked: marked)
         case .cancelled: throw PromptCancelled("Cancelled: \(title)")
         }
       }
@@ -58,7 +63,9 @@ public enum TerminalPicker {
 
   /// Returns the screen: the title, the query, the count, the rows from `top` with their matches in bold yellow, and
   /// the keys.
-  static func render(_ model: PickerModel, title: String, top: Int, columns: Int) -> String {
+  static func render(_ model: PickerModel, title: String, top: Int, columns: Int, keys extra: [PromptKey] = [])
+    -> String
+  {
     var lines: [String] = []
     lines.append("\u{1B}[1m" + clip(title, columns) + "\u{1B}[0m")
     lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m")
@@ -73,7 +80,9 @@ public enum TerminalPicker {
       let text = highlight(model.items[index], positions: Set(match.positions), width: columns - 4, current: current)
       lines.append(pointer + mark + text)
     }
-    let keys = model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⏎ done · esc cancel" : "⏎ pick · esc cancel"
+    let own = extra.map { "⌃\($0.key.uppercased()) \($0.title) · " }.joined()
+    let keys =
+      own + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
     var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
     screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
     return screen
