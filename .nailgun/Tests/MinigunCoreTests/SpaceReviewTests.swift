@@ -29,7 +29,10 @@ private struct ReviewRepo {
     try Shell.run(
       "git",
       ["-C", scratch, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", message])
-    try Shell.run("git", ["-C", scratch, "push", "--quiet", "origin", "HEAD:refs/pull/\(number)/head"])
+    // The user's global hooks (`core.hooksPath`) must not run on the fixtures' pushes.
+    try Shell.run(
+      "git",
+      ["-C", scratch, "-c", "core.hooksPath=/dev/null", "push", "--quiet", "origin", "HEAD:refs/pull/\(number)/head"])
   }
 
   func info(state: String = "open", body: String = "") -> PullRequestInfo {
