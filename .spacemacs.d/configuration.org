@@ -411,11 +411,6 @@ Wrapping, skipping and every other ACTION go through ORIG unchanged."
      (setq projectile-auto-cleanup-known-projects t)
      (setq projectile-globally-ignored-directories '(".idea" ".ensime_cache" ".eunit" ".git" ".hg" ".fslckout" "_FOSSIL_" ".bzr" "_darcs" ".tox" ".svn" ".stack-work" "node_modules" "mod"))
    #+end_src
-** Helm Swoop
-   Don't pre-fill the query with the symbol at point; an active region is still used.
-   #+begin_src emacs-lisp :results none
-     (setq helm-swoop-pre-input-function (lambda () nil))
-   #+end_src
 ** Tramp
    #+begin_src emacs-lisp :results none
      (setq tramp-default-method "ssh")
@@ -979,6 +974,10 @@ dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
     (spacemacs/set-leader-keys "ot" 'jm/open-inbox)
     (spacemacs/set-leader-keys "ow" 'jm/open-inbox)
     (spacemacs/set-leader-keys "ox" 'jm/org-md-export)
+    ;; The helm-ag setup binds these to its file search, which fails with rg first in
+    ;; `dotspacemacs-search-tools' (no `helm-file-do-rg'): back to the helm layer's own `helm-occur'.
+    (spacemacs/set-leader-keys "ss" 'spacemacs/helm-occur)
+    (spacemacs/set-leader-keys "sS" 'spacemacs/helm-occur-region-or-symbol)
     (spacemacs/set-leader-keys "sp" 'jm/space-search)
     (spacemacs/set-leader-keys "sP" 'jm/space-search-region-or-symbol)
     (spacemacs/set-leader-keys "pf" 'jm/space-find-file)
