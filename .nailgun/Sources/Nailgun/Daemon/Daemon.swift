@@ -875,6 +875,7 @@ final class Daemon {
     case .space: Self.pickSpaceAction(entry)
     case .intake: Self.startIntake(entry)
     case .pasteAs: Self.pickPasteAction(entry)
+    case .link: ClipMarkdown.link(entry).map(Self.pasteText)
     case .open:
       if let page = entry.webURL.flatMap(URL.init(string:)) {
         NSWorkspace.shared.open(page)

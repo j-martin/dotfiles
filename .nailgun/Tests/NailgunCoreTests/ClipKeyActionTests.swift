@@ -18,13 +18,13 @@ import Testing
   }
 
   @Test func shortcutsShowTheirModifiers() {
-    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘O", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
+    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘L", "⌘O", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
   }
 
   @Test func aPullRequestWithSeveralCopiesPicksOneOfThem() {
     #expect(
       ClipKeyAction.applying(to: pullRequest(), copies: 3) == [
-        .pickCopies, .space, .intake, .pasteAs, .open, .remind, .save,
+        .pickCopies, .space, .intake, .pasteAs, .link, .open, .remind, .save,
       ])
   }
 
@@ -32,6 +32,11 @@ import Testing
     #expect(ClipKeyAction.remind.applies(to: pullRequest()))
     #expect(!ClipKeyAction.remind.applies(to: .redacted(date: date, app: nil)))
     #expect(!ClipKeyAction.remind.applies(to: ClipboardEntry(text: "", date: date, image: "/a.png")))
+  }
+
+  @Test func onlyAClipWithAPageOrTitleTakesAMarkdownLink() {
+    #expect(ClipKeyAction.link.applies(to: pullRequest()))
+    #expect(!ClipKeyAction.link.applies(to: ClipboardEntry(text: "hello", date: date)))
   }
 
   @Test func aSingleCopyHasNoCopiesToPick() {
@@ -42,6 +47,7 @@ import Testing
     #expect(
       ClipKeyAction.hints(for: pullRequest(), copies: 2) == [
         "⌘⏎ picks one of its 2 copies", "⌘S space…", "⌘I starts work from it (intake)", "⌘M pastes as…",
+        "⌘L pastes as a Markdown link",
         "⌘O opens in the browser", "⌘R adds a reminder…",
         "⇧⌘S saves as a snippet",
       ])
