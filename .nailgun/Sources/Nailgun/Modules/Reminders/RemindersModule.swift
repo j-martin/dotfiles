@@ -133,13 +133,20 @@ final class RemindersModule: Module {
   /// then calls `onText` with the typed text and whether it goes without notes.
   private func promptReminder(_ draft: Draft, onText: @escaping (String, Bool) -> Void) {
     let hasNotes = draft.list == nil && (draft.context != nil || !draft.raw.isEmpty)
+    let todo = draft.list == DotfilesTodo.list
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
+        placeholder: todo
+          ? "🛠️ Dotfiles todo, e.g. \"nailgun picker remembers its last query\", its type asked next"
+          : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
         query: draft.oneLine.isEmpty ? (draft.context?.title ?? "") : draft.oneLine,
         rows: { query in
           ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
-            .enumerated().map { index, row in PickerRow(text: row.text, subText: row.subText, id: index) }
+            .enumerated().map { index, row in
+              PickerRow(
+                text: todo ? "🛠️ Dotfiles todo: " + row.text : row.text,
+                subText: todo ? row.subText + "   ·   its type asked next" : row.subText, id: index)
+            }
         },
         onChoose: { row, query in
           guard let row, !query.trimmingCharacters(in: .whitespaces).isEmpty else {
