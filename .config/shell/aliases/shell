@@ -6,6 +6,7 @@ alias fza=_fzf_absolute_path
 alias sshr=_ssh_reverse
 alias ho=hostname
 alias alia=_shell_alias_edit
+alias aliaf=_shell_alias_edit_file
 alias aliap='nailgun open $HOME/.config/private/profile && sp'
 ali() {
   sp

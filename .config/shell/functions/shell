@@ -383,27 +383,47 @@ if [[ -n "${ZSH_VERSION:-}" ]] && [[ $- == *i* ]]; then
   fi
 fi
 
-# Picks, fuzzy, a file of `~/.config/shell/aliases` or `functions`, or the private profile, by its name or by any of its
-# lines (`alia`, the arguments being the query), opens it in the editor at that line (`nailgun open`), then reloads the
-# shell config.
+# Picks, fuzzy, a line of `~/.config/shell/aliases`, `functions` or the private profile (`alia`, the arguments being
+# the query), opens it in the editor at that line (`nailgun open`), then reloads the shell config.
 _shell_alias_edit() {
+  __shell_alias_edit 'lines' "$@"
+}
+
+# Picks, fuzzy, a file of `~/.config/shell/aliases`, `functions` or the private profile by name (`aliaf`, the arguments
+# being the query), opens it in the editor (`nailgun open`), then reloads the shell config.
+_shell_alias_edit_file() {
+  __shell_alias_edit 'files' "$@"
+}
+
+# Shared picker for `_shell_alias_edit` (`lines`) and `_shell_alias_edit_file` (`files`).
+__shell_alias_edit() {
+  local mode="$1"
+  shift
   local root="${HOME}/.config" picked file line
   local sources=(shell/aliases shell/functions)
   if [[ -f "${root}/private/profile" ]]; then
     sources+=(private/profile)
   fi
-  # shellcheck disable=SC2016
-  picked="$(
-    cd "${root}" || exit 1
-    {
-      rg --no-ignore --files "${sources[@]}" | sort | sed 's/$/:1:/'
-      rg --no-ignore --line-number --with-filename --no-heading --color=never '' "${sources[@]}"
-    } | __fzf --delimiter ':' --nth '1,3..' --query "$*" \
-      --preview 'bat --color always --highlight-line {2} {1}' \
-      --preview-window 'down:75%,+{2}-/2'
-  )" || return 1
-  file="${picked%%:*}"
-  line="$(cut -d ':' -f 2 <<< "${picked}")"
-  nailgun open "${root}/${file}" "${line}" || return
+  if [[ "${mode}" == 'files' ]]; then
+    picked="$(
+      cd "${root}" || exit 1
+      rg --no-ignore --files "${sources[@]}" | sort \
+        | __fzf --query "$*" \
+          --preview 'bat --color always {}' \
+          --preview-window 'down:75%'
+    )" || return 1
+    nailgun open "${root}/${picked}" || return
+  else
+    picked="$(
+      cd "${root}" || exit 1
+      rg --no-ignore --line-number --with-filename --no-heading --color=never '' "${sources[@]}" \
+        | __fzf --delimiter ':' --nth '1,3..' --query "$*" \
+          --preview 'bat --color always --highlight-line {2} {1}' \
+          --preview-window 'down:75%,+{2}-/2'
+    )" || return 1
+    file="${picked%%:*}"
+    line="$(cut -d ':' -f 2 <<< "${picked}")"
+    nailgun open "${root}/${file}" "${line}" || return
+  fi
   source "${root}/shell/base"
 }
