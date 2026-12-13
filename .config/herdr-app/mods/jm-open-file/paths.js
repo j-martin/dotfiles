@@ -104,6 +104,44 @@ export function tokenAt(line, col) {
 }
 
 /**
+ * A terminal row's text, one string per column: a blank cell is a space, the column a wide grapheme
+ * covers after its own is "".
+ * @param {{ text: string, wide: boolean }[]} cells
+ * @returns {string[]}
+ */
+export function rowColumns(cells) {
+  const out = [];
+  for (const c of cells) {
+    out.push(c.text === "" ? " " : c.text);
+    if (c.wide) out.push("");
+  }
+  return out;
+}
+
+/**
+ * The text of row `at` of rows joined with the rows it wraps from and onto, and where column `col`
+ * of row `at` falls in it, e.g. to find the word a click selected without copying it.
+ * @param {{ cells: { text: string, wide: boolean }[], wrapped: boolean }[]} rows
+ * @param {number} at
+ * @param {number} col
+ * @returns {{ line: string, offset: number }}
+ */
+export function wrappedLine(rows, at, col) {
+  let first = at;
+  while (first > 0 && rows[first - 1].wrapped) first--;
+  let last = at;
+  while (last < rows.length - 1 && rows[last].wrapped) last++;
+  let line = "";
+  let offset = 0;
+  for (let i = first; i <= last; i++) {
+    const columns = rowColumns(rows[i].cells);
+    if (i === at) offset = line.length + columns.slice(0, col).join("").length;
+    line += columns.join("");
+  }
+  return { line, offset };
+}
+
+/**
  * The first candidate that exists, with its absolute path: absolute, ~/, git's .../
  * abbreviation, or under the terminal's folder, its git root, then home.
  * @param {Candidate[]} list

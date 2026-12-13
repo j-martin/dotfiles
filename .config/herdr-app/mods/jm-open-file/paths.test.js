@@ -1,7 +1,7 @@
 // node --test mods/jm-open-file/paths.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidates, open, openRemote, resolve, sshTarget, trampPath } from "./paths.js";
+import { candidates, open, openRemote, resolve, rowColumns, sshTarget, trampPath, wrappedLine } from "./paths.js";
 
 test("candidates: a clicked path keeps its line and column", () => {
   assert.deepEqual(candidates("src/a.lua:12:3")[0], { path: "src/a.lua", line: "12", col: "3" });
@@ -80,4 +80,42 @@ test("openRemote: opens the Tramp path in Emacs at its line, whatever its type",
   };
   await openRemote({ path: "/srv/a.png", line: "12", col: "3" }, "vps", "/h", exec);
   assert.deepEqual(calls, [["/h/bin/nailgun", "open", "--editor", "emacs", "/ssh:vps:/srv/a.png", "12", "3"]]);
+});
+
+/** @param {string} text @param {boolean} [wrapped] */
+const row = (text, wrapped = false) => ({
+  cells: [...text].map((t) => ({ text: t === " " ? "" : t, wide: false })),
+  wrapped,
+});
+
+test("rowColumns: a wide grapheme covers two columns", () => {
+  assert.deepEqual(
+    rowColumns([
+      { text: "界", wide: true },
+      { text: "", wide: false },
+      { text: "a", wide: false },
+    ]),
+    ["界", "", " ", "a"],
+  );
+});
+
+test("wrappedLine: joins the rows a long path wraps over, with the clicked column in it", () => {
+  const rows = [row("ls"), row("see src/lo", true), row("ng/a.lua:3", true), row("done")];
+  const { line, offset } = wrappedLine(rows, 2, 1);
+  assert.equal(line, "see src/long/a.lua:3done");
+  assert.equal(line[offset], "g");
+});
+
+test("wrappedLine: a column after a wide grapheme points at its own cell", () => {
+  const rows = [
+    {
+      cells: [
+        { text: "界", wide: true },
+        { text: "a", wide: false },
+      ],
+      wrapped: false,
+    },
+  ];
+  const { line, offset } = wrappedLine(rows, 0, 2);
+  assert.equal(line[offset], "a");
 });
