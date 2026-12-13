@@ -17,7 +17,7 @@ snippets:
     text: host.docker.internal
   - description: find 1 level
     text: find . -mindepth 1 -maxdepth 1
-  - description: Find duplicate files recursively and show SHA-256 checksums
+  - description: Find duplicate files recursively by content
     text: 'find-dupes {cursor}'
   - description: Get current java flags
     text: 'java -XX:+PrintFlagsFinal -version'
