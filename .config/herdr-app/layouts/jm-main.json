@@ -237,7 +237,7 @@
           },
           "window_drag": true,
           "content": {
-            "mod": "sheet-side",
+            "mod": "jm-side",
             "props": {
               "part": "top"
             }
@@ -272,7 +272,7 @@
               },
               "min": 90,
               "content": {
-                "mod": "sheet-side",
+                "mod": "jm-side",
                 "props": {
                   "part": "agents"
                 }
@@ -287,7 +287,7 @@
             "px": 32
           },
           "content": {
-            "mod": "sheet-side",
+            "mod": "jm-side",
             "props": {
               "part": "foot"
             }
@@ -452,6 +452,7 @@
       "align": "end"
     }
   ],
+  "terminal_menu": "jm-menu",
   "link_handlers": [
     "jm-open-file"
   ]

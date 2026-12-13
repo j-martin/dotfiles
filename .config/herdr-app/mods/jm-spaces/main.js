@@ -6,8 +6,9 @@
 // a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
 // tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its cmd+shift+N number (keys.json's
 // `jm-spaces.N` goes to the Nth repo as a click does), then its first pull request's number, follow its name.
-// Under every space, its tabs with a note (a terminal's `jm.note` label, see ./notes.js), each with a blue "note"
-// badge, its name and its note: a click goes to that tab.
+// A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
+// shows its first words in blue after its name, every note on hover, and a repo row the note of a pane in it (its pane note, else its tab note); a click on a
+// note shows it (jm-note) and a right-click offers to edit or delete it (jm-menu).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -28,7 +29,7 @@ import {
   terminals,
 } from "herdr";
 import { panesIn, spaceRepos, tabName } from "./repos.js";
-import { tabNotes } from "./notes.js";
+import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -47,6 +48,8 @@ const RAIL_CELL = 32;
 // A space's name and its tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long tail.
 const SIDE_MIN = 48;
+// What a space's note keeps of the row when its name is long.
+const NOTE_MIN = 44;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 // How often a space's ticket and repos are read again.
 const FALLBACK = 60000;
@@ -266,8 +269,8 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
-    const notes = collapsed ? new Map() : tabNotes(terminals(), panes());
-    const expand = (r) => [draw(r), ...(collapsed ? [] : [...this.noteRows(r, t, notes), ...this.repoRows(r, t)])];
+    this.notes = notesOf(terminals(), panes(), spaces());
+    const expand = (r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))];
     // How many children the spaces before the active one take, or -1 when none of them is.
     const activeIn = (list) => {
       const at = list.findIndex((r) => r.w.active);
@@ -594,48 +597,6 @@ export default class Spaces extends View {
     if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
   }
 
-  // Under a space, its tabs with a note, each with the badge, its name and its note; a click goes to that tab.
-  noteRows({ w }, t, notes) {
-    return w.tabs
-      .filter((tab) => notes.has(tab.id))
-      .map((tab) => {
-        const note = notes.get(tab.id);
-        return h_flex()
-          .id(`space-note-${tab.id}`)
-          .h(24)
-          .flex_none()
-          .pl(18)
-          .pr(8)
-          .gap(6)
-          .items_center()
-          .rounded(6)
-          .text_size(12)
-          .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .tooltip(`${tab.name}: ${note}`)
-          .on_click(() => {
-            run("space.select", { id: w.id });
-            run("tab.select", { id: tab.id });
-          })
-          .child(
-            div()
-              .flex_none()
-              .px(5)
-              .h(16)
-              .flex()
-              .items_center()
-              .rounded(5)
-              .bg(t.ansi4 + "26")
-              .text_size(10.5)
-              .font_semibold()
-              .text_color(t.ansi4)
-              .child("note"),
-          )
-          .child(div().flex_none().max_w(90).truncate().text_color(t.foreground).child(tab.name))
-          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(note));
-      });
-  }
-
   // Under the shown space, its repos as a tree: each with the count of the space's panes in it.
   repoRows({ w, home }, t) {
     if (!w.active || !home?.list?.length) return [];
@@ -670,6 +631,7 @@ export default class Spaces extends View {
             .text_color(inside.length ? t.foreground : t.muted)
             .child(repo.name),
         )
+        .when(Boolean(this.repoNote(inside)), (el) => el.child(this.repoNoteText(this.repoNote(inside))))
         .when(n < 9, (el) =>
           el.child(
             div()
@@ -777,6 +739,7 @@ export default class Spaces extends View {
               .child([...w.name][0]?.toUpperCase() ?? "?"),
           )
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
+          .when(this.spaceBlocks(w.id).length > 0, (el) => el.child(this.blocksNote(this.spaceBlocks(w.id))))
           // Its ctrl+N shortcut (space.select:N goes by this order).
           .when(i < 9, (el) =>
             el.child(
@@ -789,6 +752,68 @@ export default class Spaces extends View {
           )
           .child(home ? this.spaceTail(home, t) : div().flex_1()),
       );
+  }
+
+  // The note of the panes `inside` a repo: the first pane note, else the first tab note, as [scope, id, note], or null.
+  repoNote(inside) {
+    for (const scope of ["pane", "tab"]) {
+      const pane = inside.find((p) => this.notes?.[scope].has(p[scope]));
+      if (pane) {
+        return [scope, pane[scope], this.notes[scope].get(pane[scope])];
+      }
+    }
+    return null;
+  }
+
+  // The notes of the space `id` (its own, else its tabs' and panes', see ./notes.js), in blocks.
+  spaceBlocks(id) {
+    return this.notes ? noteBlocks(this.notes, "space", id, panes(), spaces()) : [];
+  }
+
+  // The notes `blocks`: the first one's first words in blue, "+N" for the others, every note on hover; a right-click
+  // offers to edit or delete the first one (jm-menu).
+  blocksNote(blocks) {
+    const [first] = blocks;
+    return this.noteText(first.scope, first.id, blocksShort(blocks), blocksText(blocks));
+  }
+
+  // The repo note `note` on `scope` `id` (see repoNote).
+  repoNoteText([scope, id, note]) {
+    const own = noteBlocks(this.notes, scope, id, panes(), spaces()).filter((b) => b.scope === scope && b.id === id);
+    return this.noteText(scope, id, shortNote(note), blocksText(own));
+  }
+
+  // `text` in blue, `tip` on hover; a click shows the note on `scope` `id` (jm-note), a right-click offers to edit or delete the note on `scope` `id` (jm-menu).
+  noteText(scope, id, text, tip) {
+    return div()
+      .id(`${scope}-note-${id}`)
+      .flex_initial()
+      .min_w(NOTE_MIN)
+      .truncate()
+      .text_color(NOTE_BLUE)
+      .tooltip(tip)
+      .child(text)
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({
+          mod: "jm-note",
+          props: { scope, [scope]: id },
+          kind: "popup",
+          at: "top",
+          offset: 40,
+          width: 640,
+          height: 0.7,
+        });
+      })
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openOverlay({
+          mod: "jm-menu",
+          kind: "popup",
+          width: 200,
+          props: { tab: "note", target: { scope, [scope]: id } },
+        });
+      });
   }
 
   compact({ w, i }, t) {

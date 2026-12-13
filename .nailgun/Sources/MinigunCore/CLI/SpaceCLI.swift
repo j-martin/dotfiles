@@ -214,10 +214,12 @@ public enum SpaceCLI {
         title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
                                                  or --terminal's: how an agent names itself, e.g. after its ticket,
                                                  repo and task (alias ti)
-        note <text...> [--terminal <address>]    Put the note of this Herdr terminal's tab (or --terminal's),
-                                                 replacing the one it has (jm.note, shown by jm-tabs, jm-spaces and
-                                                 jm-pane, in blue) (alias nt)
-        note --delete [--terminal <address>]     Delete the note of the tab: the label from every terminal of it
+        note [--scope pane|tab|space] <text...> [--terminal <address>]
+                                                 Put the note of this Herdr terminal's tab (the default), pane or
+                                                 space (or --terminal's), replacing the one it has (jm.note.<scope>,
+                                                 shown in blue by jm-tabs, jm-spaces and jm-pane) (alias nt)
+        note [--scope pane|tab|space] --delete [--terminal <address>]
+                                                 Delete that note
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
@@ -317,7 +319,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "origin", "details", "until", "agent", "pick",
+          "tab", "name", "terminal", "origin", "details", "until", "agent", "pick", "scope",
         ])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")

@@ -78,6 +78,18 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
     return [terminal]
   }
 
+  /// Returns the terminals of the space of this machine showing `terminal`, tab by tab, it included; just `terminal`
+  /// when no space shows it.
+  public func spaceTerminals(of terminal: String) -> [String] {
+    for space in spaces where space.machine == nil {
+      let all = space.tabs.flatMap { $0.terminals.map(\.terminal) }
+      if all.contains(terminal) {
+        return all
+      }
+    }
+    return [terminal]
+  }
+
   /// Returns `terminal` when a tab of this machine shows it, else its nearest ancestor one shows (a sub-agent has no
   /// pane: its parent's tab stands for it), `parents` giving each terminal's parent; nil when none is shown.
   public func shownTerminal(of terminal: String, parents: [String: String]) -> String? {

@@ -1,5 +1,8 @@
 // The tab row of the sheet layout (cloned from sheet-tabs), tinted with its space's color. A tab with a note
-// (a terminal's `jm.note` label, see ./notes.js) shows a "note" badge in the theme's blue, its note on hover.
+// (a terminal's `jm.note.tab` label, else a note of one of its panes, see ./notes.js) shows its first words in blue
+// after its name, every note on hover;
+// a click shows it (jm-note), a right-click offers to edit or delete it (jm-menu).
+// A right-click opens jm-menu's tab menu.
 
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -19,7 +22,7 @@ import {
   settings,
   terminals,
 } from "herdr";
-import { tabNotes } from "./notes.js";
+import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf } from "./notes.js";
 import {
   SIDEBAR,
   DEFAULT_SIDEBAR_WIDTH,
@@ -100,25 +103,45 @@ function mix(background, foreground, weight) {
   );
 }
 
-/** The "note" pill of a tab with a note, in the theme's blue. */
-function noteBadge(t) {
+/**
+ * The notes of a tab, `blocks` (its own, else its panes', see ./notes.js): the first one's first words in blue after
+ * the tab's name, "+N" for the others; a click shows the first one, a right-click offers to edit or delete it.
+ */
+function noteText(blocks) {
+  const [first] = blocks;
   return div()
-    .flex_none()
-    .px(5)
-    .h(16)
-    .flex()
-    .items_center()
-    .rounded(5)
-    .bg(t.ansi4 + "26")
-    .text_size(10.5)
-    .font_semibold()
-    .text_color(t.ansi4)
-    .child("note");
+    .id(`tab-note-${first.scope}-${first.id}`)
+    .min_w(0)
+    .max_w(180)
+    .truncate()
+    .text_color(NOTE_BLUE)
+    .child(blocksShort(blocks))
+    .on_mouse_down("left", (_e, cx) => {
+      cx.stop_propagation();
+      openOverlay({
+        mod: "jm-note",
+        props: { scope: first.scope, [first.scope]: first.id },
+        kind: "popup",
+        at: "top",
+        offset: 40,
+        width: 640,
+        height: 0.7,
+      });
+    })
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation();
+      openOverlay({
+        mod: "jm-menu",
+        kind: "popup",
+        width: 200,
+        props: { tab: "note", target: { scope: first.scope, [first.scope]: first.id } },
+      });
+    });
 }
 
-/** What hovering a tab with a note shows: its name and its note. */
-function noteTip(name, note) {
-  return `${name}\nNote: ${note}`;
+/** What hovering a tab with notes shows: its name and every note, in blocks. */
+function noteTip(name, blocks) {
+  return `${name}\n\n${blocksText(blocks)}`;
 }
 
 function shownPanel(panel, body) {
@@ -280,7 +303,8 @@ export default class Tabs extends View {
   renderMenu(t) {
     const close = () => closeOverlay(props().overlay);
     const allPanes = panes();
-    const notes = tabNotes(terminals(), allPanes);
+    const allNotes = notesOf(terminals(), allPanes, spaces());
+    const blocksOf = (id) => noteBlocks(allNotes, "tab", id, allPanes, spaces());
     const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.menu.ids.includes(tab.id));
     const pick = (tab) => {
       close();
@@ -335,8 +359,8 @@ export default class Tabs extends View {
                 ),
             )
             .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
-            .when(notes.has(tab.id), (el) =>
-              el.child(noteBadge(t)).tooltip(noteTip(label(tab, lead), notes.get(tab.id))),
+            .when(blocksOf(tab.id).length > 0, (el) =>
+              el.child(noteText(blocksOf(tab.id))).tooltip(noteTip(label(tab, lead), blocksOf(tab.id))),
             )
             .when(tab.status === "working", (el) =>
               el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)),
@@ -361,7 +385,8 @@ export default class Tabs extends View {
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
-    const notes = tabNotes(terminals(), allPanes);
+    const allNotes = notesOf(terminals(), allPanes, spaces());
+    const blocksOf = (id) => noteBlocks(allNotes, "tab", id, allPanes, spaces());
     const root = layout(),
       sidebar = findNode(root, SIDEBAR.id),
       w = window();
@@ -440,7 +465,8 @@ export default class Tabs extends View {
       const programSheet = c.active && sheetColor;
       const ink = c.active ? (sheetInk ?? t.foreground) : t.muted;
       const squeeze = c.active && narrowTab;
-      const noted = notes.has(c.id);
+      const blocks = blocksOf(c.id);
+      const noted = blocks.length > 0;
       const tab = h_flex()
         .id(`tab-${c.id}`)
         .relative()
@@ -459,7 +485,7 @@ export default class Tabs extends View {
               tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).when(!noted, (tab) => tab.tooltip(name)),
             ),
         )
-        .when(noted, (el) => el.tooltip(noteTip(name, notes.get(c.id))))
+        .when(noted, (el) => el.tooltip(noteTip(name, blocks)))
         .when(!c.active, (el) => el.bg(tabBg))
         .when(!programSheet, (el) => el.hover((s) => s.bg(c.active ? t.hover : tabHover)))
         .when(c.active, (el) => el.child(div().absolute().top(0).left(8).right(8).h(2).rounded_b(2).bg(tint)))
@@ -479,7 +505,7 @@ export default class Tabs extends View {
         .on_mouse_down("right", (_e, cx) => {
           cx.stop_propagation();
           openOverlay({
-            mod: "menu",
+            mod: "jm-menu",
             kind: "popup",
             width: 200,
             props: { tab: "tab", target: { id: c.id, space: space.id } },
@@ -494,7 +520,7 @@ export default class Tabs extends View {
           ),
         )
         .child(div().min_w(0).max_w(170).truncate().child(name))
-        .when(noted, (el) => el.child(squeeze ? div().size(6).rounded(3).flex_none().bg(t.ansi4) : noteBadge(t)))
+        .when(noted, (el) => el.child(squeeze ? div().size(6).rounded(3).flex_none().bg(NOTE_BLUE) : noteText(blocks)))
         .when(!squeeze && Boolean(c.zoomed), (el) =>
           el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)),
         )

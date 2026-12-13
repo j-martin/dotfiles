@@ -81,6 +81,9 @@
     "cmd-shift-8": "jm-spaces.8",
     "cmd-shift-9": "jm-spaces.9"
   },
+  "mod:jm-note": {
+    "cmd-shift-n": "jm-note.cycle"
+  },
   "terminal": {
     "cmd-f": "terminal.search",
     "cmd-a": "terminal.select_all",

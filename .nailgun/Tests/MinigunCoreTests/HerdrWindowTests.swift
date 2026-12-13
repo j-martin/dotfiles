@@ -164,6 +164,20 @@ import Testing
     #expect(window.tabTerminals(of: "t9") == ["t9"])
   }
 
+  @Test func spaceTerminalsAreEveryTerminalOfTheSpaceShowingIt() {
+    let window = HerdrWindow(spaces: [
+      .init(
+        id: "s1", name: "a",
+        tabs: [
+          .init(id: "tb1", name: "1", terminals: [.init(terminal: "t1", pane: "p1")]),
+          .init(id: "tb2", name: "2", terminals: [.init(terminal: "t2", pane: "p2")]),
+        ]),
+      .init(id: "s2", name: "b", tabs: [.init(id: "tb3", name: "1", terminals: [.init(terminal: "t3", pane: "p3")])]),
+    ])
+    #expect(window.spaceTerminals(of: "t2") == ["t1", "t2"])
+    #expect(window.spaceTerminals(of: "t9") == ["t9"])
+  }
+
   @Test func shownTerminalIsTheNearestAncestorATabShows() {
     let window = HerdrWindow(spaces: [
       .init(id: "s1", name: "a", tabs: [.init(id: "tb1", name: "1", terminals: [.init(terminal: "t1", pane: "p1")])])

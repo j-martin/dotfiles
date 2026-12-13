@@ -6,8 +6,10 @@
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
 // and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
-// A pane in a tab, and a tab, get "Add a note to this tab…", "Edit this tab's note…" once one of its terminals is
-// labeled `jm.note`, which opens jm-space on the note (`space note`, emptied: `space note --delete`).
+// A pane in a tab, a tab and a space get "Note on this pane…", "… tab…" (also on a pane) and "… space…", each opening
+// jm-note on that note (`space note --scope <scope>`), "Edit the note on …" once it has one.
+// A note itself (props { tab: "note", target: { scope, pane | tab | space } }, a right-click on one where it shows) gets
+// "Edit the note…" and "Delete the note", both through jm-note.
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
@@ -40,11 +42,19 @@ async function spaceAt(folder, on) {
   }
 }
 
-// The note item of the tab holding the terminals `addresses` (see `space note`): add one, else edit it.
-function noteItem(addresses) {
+// The note item of the pane, tab or space `scope` names with `id`, whose terminals are `addresses` (see
+// `space note`): it opens jm-note on that note.
+function noteItem(scope, id, addresses) {
   if (!addresses.length) return [];
-  const noted = terminals().some((t) => addresses.includes(t.address) && t.labels?.["jm.note"]);
-  return [[noted ? "Edit this tab's note…" : "Add a note to this tab…", "note", { terminal: addresses[0] }]];
+  const noted = terminals().some((t) => addresses.includes(t.address) && t.labels?.[`jm.note.${scope}`]);
+  return [[noted ? `Edit the note on this ${scope}…` : `Note on this ${scope}…`, "note", { scope, [scope]: id }]];
+}
+
+// The terminals of the panes of the tabs `tabs`.
+function tabTerminals(tabs) {
+  return panes()
+    .filter((pane) => tabs.includes(pane.tab) && pane.terminal)
+    .map((pane) => pane.terminal);
 }
 
 // A space command: the alias run in a new tab of the space, from its folder.
@@ -136,12 +146,7 @@ function items(p, home) {
           ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]]
           : []),
         ...(inTab && term
-          ? noteItem([
-              term.address,
-              ...panes()
-                .filter((pane) => pane.tab === tab && pane.terminal && pane.terminal !== term.address)
-                .map((pane) => pane.terminal),
-            ])
+          ? [...noteItem("pane", tg.pane, [term.address]), ...noteItem("tab", tab, tabTerminals([tab]))]
           : []),
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
@@ -150,11 +155,7 @@ function items(p, home) {
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
-        ...noteItem(
-          panes()
-            .filter((pane) => pane.tab === tg.id && pane.terminal)
-            .map((pane) => pane.terminal),
-        ),
+        ...noteItem("tab", tg.id, tabTerminals([tg.id])),
         ["Close", "tab.close", { id: tg.id }],
       ];
     case "repo": {
@@ -168,12 +169,18 @@ function items(p, home) {
         ["Reveal in Finder", "reveal", { path: tg.folder }],
       ];
     }
+    case "note":
+      return [
+        ["Edit the note…", "note", tg],
+        ["Delete the note", "note-delete", tg],
+      ];
     case "space":
       return [
         ["Rename", "space.rename", { id: tg.id }],
         ...(home
           ? [spaceCommand("Add repo", "msa", tg.id, home.path), spaceCommand("Start agent", "msg", tg.id, home.path)]
           : []),
+        ...noteItem("space", tg.id, tabTerminals((spaces().find((s) => s.id === tg.id)?.tabs ?? []).map((t) => t.id))),
         ["Close", "space.close", { id: tg.id }],
         ...(home ? [["Delete space (space rm)", "space-delete", { space: tg.id, folder: home.path }]] : []),
         ...(home ? ticketItems(home.tasks) : []),
@@ -265,18 +272,18 @@ export default class Menu extends View {
     } else if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
-    } else if (it[1] === "note") {
-      // jm-space notes the focused pane's tab.
-      run("pane.focus", { terminal: it[2].terminal });
+    } else if (it[1] === "note-delete") {
       openOverlay({
-        mod: "jm-space",
-        props: { note: true },
+        mod: "jm-note",
+        props: { ...it[2], delete: true },
         kind: "popup",
         at: "top",
         offset: 40,
-        width: 760,
-        height: 0.6,
+        width: 640,
+        height: 0.7,
       });
+    } else if (it[1] === "note") {
+      openOverlay({ mod: "jm-note", props: it[2], kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
     } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
     else if (it[1] === "space-command") run("tab.new", it[2]);
     else if (it[1] === "space-delete") confirmDelete(it[2]);

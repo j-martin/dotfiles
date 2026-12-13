@@ -29,10 +29,7 @@
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
 // rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
-// "Add a note to this tab…", "Edit this tab's note…" once it has one (also props { note: true }, what jm-menu's row
-// and jm-pane's cmd-shift-n open), takes the note in the filter field, filled with the tab's note: Enter runs
-// `space note <note>` on the focused pane's terminal (labels it `jm.note`, which jm-tabs, jm-spaces and jm-pane show
-// in blue), or, the field emptied, `space note --delete`.
+// "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
 // shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
@@ -47,6 +44,7 @@ import {
   hc,
   home,
   notify,
+  openOverlay,
   panes,
   props,
   run,
@@ -87,7 +85,7 @@ const WAIT_MS = 5000;
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
  * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "note-save" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
 /**
@@ -179,17 +177,6 @@ const idleTimes = (shells) => {
   }
   return idle;
 };
-
-/**
- * The note of the tab holding the terminals `addresses` (`jm.note`, see `space note`), "" without one.
- * @param {string[]} addresses
- * @returns {string}
- */
-const tabNote = (addresses) =>
-  terminals()
-    .filter((t) => addresses.includes(t.address) && t.labels?.["jm.note"])
-    .map((t) => t.labels["jm.note"])
-    .join(" · ");
 
 /**
  * A terminal's labels.
@@ -512,8 +499,6 @@ export default class SpaceMenu extends View {
     this.moving = false;
     this.filter = "";
     this.at = 0;
-    /** Whether the filter field takes the tab's note (`space note`) instead. */
-    this.noting = false;
     this.makeInput("Filter…");
     /** @type {{ tab?: Home | null, pane?: Home | null }} the space holding what moves' folder */
     this.homes = {};
@@ -533,20 +518,14 @@ export default class SpaceMenu extends View {
     if (props()?.sort) {
       cx.timer.after(0, () => this.choose({ kind: "sort" }, cx));
     }
-    if (props()?.note) {
-      cx.timer.after(0, () => this.choose({ kind: "note" }, cx));
-    }
   }
 
   /**
-   * Makes the filter field, holding `value`, with `placeholder` (an input's placeholder cannot change).
+   * Makes the filter field, empty, with `placeholder` (an input's placeholder cannot change).
    * @param {string} placeholder
-   * @param {string} [value]
    */
-  makeInput(placeholder, value = "") {
+  makeInput(placeholder) {
     this.input = InputState.new({ placeholder });
-    this.input.set_value(value);
-    this.filter = value;
     this.input.on("change", (_e, cx) => {
       this.filter = this.input.value();
       this.at = 0;
@@ -554,14 +533,6 @@ export default class SpaceMenu extends View {
     });
     this.input.on("submit", (_e, cx) => this.choose(this.rows()[this.at], cx));
     this.input.focus();
-  }
-
-  /**
-   * The terminal `space note` labels: the focused pane's, else the tab's first.
-   * @returns {string | undefined}
-   */
-  noteTerminal() {
-    return this.pane?.terminal ?? this.tabTerminals[0];
   }
 
   close() {
@@ -773,18 +744,8 @@ export default class SpaceMenu extends View {
         return ["Close the idle shells…", "each zsh or bash pane at its prompt, one at a time"];
       case "balance":
         return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
-      case "note": {
-        const note = tabNote(this.tabTerminals);
-        return note ? ["Edit this tab's note…", `${note} (⌘⇧N)`] : ["Add a note to this tab…", "shown in blue (⌘⇧N)"];
-      }
-      case "note-save": {
-        const note = this.filter.trim();
-        const was = tabNote(this.tabTerminals);
-        if (note) {
-          return ["Save the note", note];
-        }
-        return was ? ["Delete the note", was] : ["Type the note", "Esc leaves it"];
-      }
+      case "note":
+        return ["Note on this tab, pane or space…", "shown in blue (⌘⇧N)"];
       case "rm":
         return ["Remove this space (space rm)…", this.removable()?.name ?? ""];
       default:
@@ -860,9 +821,6 @@ export default class SpaceMenu extends View {
     }
     if (!this.source) {
       return [];
-    }
-    if (this.noting) {
-      return [{ kind: "note-save" }];
     }
     if (!this.what) {
       const shells = idleShells(spaces(), panes()).length;
@@ -987,33 +945,8 @@ export default class SpaceMenu extends View {
       return;
     }
     if (row.kind === "note") {
-      this.noting = true;
-      this.at = 0;
-      this.makeInput("Note, e.g. what to look at…", tabNote(this.tabTerminals));
-      cx.timer.after(100, () => this.input.focus());
-      cx.notify();
-      return;
-    }
-    if (row.kind === "note-save") {
-      const terminal = this.noteTerminal();
-      const note = this.filter.trim();
-      if (!terminal || (!note && !tabNote(this.tabTerminals))) {
-        this.close();
-        return;
-      }
-      const args = note ? [note] : ["--delete"];
-      this.moving = true;
-      cx.spawn(async () => {
-        try {
-          // A terminal of another machine is `<machine>/<id>` here, `<id>` there.
-          const there = this.source?.machine ? terminal.slice(terminal.indexOf("/") + 1) : terminal;
-          await spaceCommand(["note", ...args, "--terminal", there], this.source?.machine ?? null);
-        } catch (e) {
-          notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });
-        } finally {
-          this.close();
-        }
-      });
+      this.close();
+      openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
       return;
     }
     if (row.kind === "balance") {
@@ -1201,7 +1134,6 @@ export default class SpaceMenu extends View {
         case "shells":
         case "balance":
         case "note":
-        case "note-save":
         case "rm":
           return this.menuLabel(r);
         case "age": {
@@ -1280,13 +1212,7 @@ export default class SpaceMenu extends View {
         const k = e.key;
         const n = list.length || 1;
         if (k === "escape") {
-          if (this.noting && !props()?.note) {
-            this.noting = false;
-            this.makeInput("Filter…");
-            this.step(null);
-          } else if (this.noting) {
-            return this.close();
-          } else if (this.picksAge) {
+          if (this.picksAge) {
             this.picksAge = false;
             this.step(null);
           } else if (this.sorting) {
@@ -1321,13 +1247,11 @@ export default class SpaceMenu extends View {
               ? `Move ${moving.whole ? `tab "${moving.from.tabName}"` : `${moving.terminals.length} pane(s)`}? ${sorting.at} of ${sorting.plan.moves.length}`
               : review
                 ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
-                : this.noting
-                  ? `Tab "${this.tab?.name ?? ""}"`
-                  : this.what === "pane"
-                    ? `Pane "${paneName}"`
-                    : this.what === "tab"
-                      ? `Tab "${this.tab?.name ?? ""}"`
-                      : "Space…",
+                : this.what === "pane"
+                  ? `Pane "${paneName}"`
+                  : this.what === "tab"
+                    ? `Tab "${this.tab?.name ?? ""}"`
+                    : "Space…",
           ),
       )
       .child(
@@ -1340,13 +1264,11 @@ export default class SpaceMenu extends View {
               ? `${movingPane?.cwd ? shortPath(movingPane.cwd) : ""} · in "${spaces().find((s) => s.id === moving.from.space)?.name ?? ""}"`
               : review
                 ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
-                : this.noting
-                  ? "Type a note, Enter to leave it, Esc to go back"
-                  : !this.what
-                    ? "What to tidy?"
-                    : this.space
-                      ? `To a tab in "${this.space.name}"…`
-                      : `From "${this.source?.name ?? ""}" to a space…`,
+                : !this.what
+                  ? "What to tidy?"
+                  : this.space
+                    ? `To a tab in "${this.space.name}"…`
+                    : `From "${this.source?.name ?? ""}" to a space…`,
           ),
       )
       .child(

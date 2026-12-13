@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Note",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 640, "height": 0.7 }
+}

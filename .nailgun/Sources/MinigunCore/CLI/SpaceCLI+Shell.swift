@@ -136,16 +136,21 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space note <text...> [--terminal <address>]`, a put: the note of the tab of this terminal
-  /// (`$HC_TERMINAL_ID`), or `--terminal`, becomes `jm.note=<text>` on that terminal, the label taken off the tab's
-  /// other terminals so it has one note; `--delete` takes it off every terminal of the tab. A sub-agent's note goes on
-  /// the nearest ancestor with a pane, whose tab it belongs to, so the tab's menus and `--delete` see it.
+  /// Runs `space note [--scope pane|tab|space] <text...> [--terminal <address>]`, a put: the note of the tab (by
+  /// default), the pane or the space of this terminal (`$HC_TERMINAL_ID`), or `--terminal`, becomes its label
+  /// (`jm.note.tab`, `jm.note.pane`, `jm.note.space`, and when it was put in `<label>.at`): a pane's on its terminal, a tab's or a space's on that terminal,
+  /// taken off the other terminals of the tab or the space so it has one note. `--delete` takes it off all of them.
+  /// A sub-agent's note goes on the nearest ancestor with a pane, whose tab it belongs to.
   static func note(_ arguments: Arguments) throws -> Int32 {
     guard
       let given = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
       !given.isEmpty, HcSocket.isAvailable
     else {
       throw SpaceStore.Failure(description: "Not in a Herdr terminal: give --terminal <address>")
+    }
+    let named = arguments.value("scope") ?? NoteScope.tab.rawValue
+    guard let scope = NoteScope(rawValue: named) else {
+      throw SpaceStore.Failure(description: "--scope is pane, tab or space, not \(named)")
     }
     let text = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     let delete = arguments.flag("delete")
@@ -158,20 +163,33 @@ extension SpaceCLI {
       let parents = try HcSocket.terminals().reduce(into: [String: String]()) { $0[$1.address] = $1.parent }
       terminal = layout.shownTerminal(of: given, parents: parents) ?? given
     }
-    for address in layout?.tabTerminals(of: terminal) ?? [terminal] where address != terminal || delete {
-      try HcSocket.label(address, [noteLabel: ""])
+    let holders: [String]
+    switch scope {
+    case .pane: holders = [terminal]
+    case .tab: holders = layout?.tabTerminals(of: terminal) ?? [terminal]
+    case .space: holders = layout?.spaceTerminals(of: terminal) ?? [terminal]
+    }
+    for address in holders where address != terminal || delete {
+      try HcSocket.label(address, [scope.label: "", scope.timeLabel: ""])
     }
     if delete {
-      printError("Deleted the note of \(terminal)'s tab")
+      printError("Deleted the note of \(terminal)'s \(scope.rawValue)")
       return 0
     }
-    try HcSocket.label(terminal, [noteLabel: text])
-    printError("Noted on \(terminal)'s tab: \(text)")
+    try HcSocket.label(terminal, [scope.label: text, scope.timeLabel: ISO8601DateFormatter().string(from: Date())])
+    printError("Noted on \(terminal)'s \(scope.rawValue): \(text)")
     return 0
   }
 
-  /// The terminal label holding a tab's note, see `note`.
-  static let noteLabel = "jm.note"
+  /// What a note of `space note` is on, and the terminal label holding it.
+  enum NoteScope: String, CaseIterable {
+    case pane, tab, space
+
+    var label: String { "jm.note.\(rawValue)" }
+
+    /// The label holding when the note was put, as an ISO 8601 date.
+    var timeLabel: String { "\(label).at" }
+  }
 
   /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
   /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.

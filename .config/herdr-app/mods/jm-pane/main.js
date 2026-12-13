@@ -12,8 +12,9 @@
 // folder and the repos it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
 // The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
 // in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
-// The panes of a tab with a note (a terminal's `jm.note` label, see ./notes.js) show it in a pill in the theme's blue.
-// cmd-shift-n (keys.json's `jm-pane.note`) opens jm-space on the focused pane's tab's note, to add, edit or delete it.
+// A pane with a note (its terminal's `jm.note.pane` label, see ./notes.js) shows its first words in a blue pill, all
+// of it on hover; a click shows it (jm-note), a right-click offers to edit or delete it (jm-menu). cmd-shift-n (keys.json's `jm-pane.note`) opens jm-note on the focused pane's tab's
+// note, its Pane and Space switching to theirs.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -37,7 +38,7 @@ import {
   terminals,
 } from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
-import { tabNotes } from "./notes.js";
+import { NOTE_BLUE, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -234,15 +235,7 @@ export default class Pane extends View {
         if (pane && c === String(this.number(pane))) run("pane.focus", { pane });
         if (pane && SPLITS[c] && this.me()?.focused) split(pane, SPLITS[c]);
         if (pane && c === "note" && this.me()?.focused) {
-          openOverlay({
-            mod: "jm-space",
-            props: { note: true },
-            kind: "popup",
-            at: "top",
-            offset: 40,
-            width: 760,
-            height: 0.6,
-          });
+          openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
         }
         cx.notify();
       }
@@ -697,7 +690,8 @@ export default class Pane extends View {
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     const hidden = p.zoomed ? panes().filter((o) => o.tab === p.tab && o.pane !== pane) : [];
     const zoomed = hidden.length > 0;
-    const note = tabNotes(terminals(), panes()).get(p.tab);
+    const allNotes = notesOf(terminals(), panes(), spaces());
+    const note = allNotes.pane.get(pane);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -745,6 +739,27 @@ export default class Pane extends View {
         el.child(
           div()
             .id(`ph-note-${pane}`)
+            .on_mouse_down("left", (_e, cx) => {
+              cx.stop_propagation();
+              openOverlay({
+                mod: "jm-note",
+                props: { scope: "pane", pane },
+                kind: "popup",
+                at: "top",
+                offset: 40,
+                width: 640,
+                height: 0.7,
+              });
+            })
+            .on_mouse_down("right", (_e, cx) => {
+              cx.stop_propagation();
+              openOverlay({
+                mod: "jm-menu",
+                kind: "popup",
+                width: 200,
+                props: { tab: "note", target: { scope: "pane", pane } },
+              });
+            })
             .flex_shrink(2)
             .min_w(0)
             .max_w(320)
@@ -753,12 +768,12 @@ export default class Pane extends View {
             .flex()
             .items_center()
             .rounded(5)
-            .bg(t.ansi4 + "26")
+            .bg(NOTE_BLUE + "26")
             .text_size(TEXT_SIZE)
             .font_semibold()
-            .text_color(t.ansi4)
-            .tooltip(`Note: ${note}`)
-            .child(div().min_w(0).truncate().child(`Note: ${note}`)),
+            .text_color(NOTE_BLUE)
+            .tooltip(blocksText(noteBlocks(allNotes, "pane", pane, panes(), spaces())))
+            .child(div().min_w(0).truncate().child(shortNote(note))),
         ),
       )
       .when(st === "blocked", (el) =>
