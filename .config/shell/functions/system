@@ -29,7 +29,10 @@ import stat
 import sys
 from collections import defaultdict
 
-parser = argparse.ArgumentParser(prog="find-dupes", description="Recursively list groups of identical files.")
+parser = argparse.ArgumentParser(
+    prog="find-dupes",
+    description="Recursively list duplicate files with tab-separated SHA-256 checksums and paths.",
+)
 parser.add_argument("directory", nargs="?", default=".")
 args = parser.parse_args()
 failed = False
@@ -73,10 +76,10 @@ for size in sorted(by_size, reverse=True):
             _report_error(error)
             continue
         by_digest[digest.digest()].append(path)
-    for paths in by_digest.values():
+    for checksum, paths in by_digest.items():
         if len(paths) > 1:
             for path in paths:
-                print(path if path.isprintable() else repr(path))
+                print(checksum.hex(), path if path.isprintable() else repr(path), sep="\t")
             print()
 sys.exit(failed)
 EOF
