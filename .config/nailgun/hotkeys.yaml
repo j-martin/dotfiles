@@ -165,12 +165,9 @@ global:
     action: herdr.sendToLastAgent
     description: Herdr - Send the selection (quoted), or @file#line, to the agent prompted last, asking only how (pasted, sent, buffered or edited in Emacs first), like hyper+shift+i without its agent picker
   - key: t
-    action: emacs.capture
-    description: Org - Capture
-  - key: t
     shift: true
-    action: emacs.inbox
-    description: Org - Inbox
+    action: reminders.addTodo
+    description: Reminders - Add a dotfiles todo, prefilled with the selection, then pick its type
   - key: u
     app: Emacs
   - key: u
@@ -188,10 +185,6 @@ global:
     shift: true
     action: clipboard.toMarkdown
     description: Clipboard - Convert copied rich text, e.g. Google Docs or Sheets, to Markdown
-  - key: w
-    shift: true
-    action: emacs.workInbox
-    description: Org - Show work
   - key: y
     app: Gmail
   - key: z

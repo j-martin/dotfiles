@@ -25,7 +25,7 @@ It lives in this folder since it is the working folder of `dot-agent`.
 # TODO/DONE Instructions
 
 The features and tasks I want Claude, Copilot or OpenCode to do are reminders of the `Dotfiles` list in Reminders (synced across my Macs), read and changed with `nailgun todo` (`nailgun todo help`).
-I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
+I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), hyper+shift+t (straight to the Dotfiles list, then its type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
 
 - A todo is titled `<type>: <task>`, its type one of `~/.config/nailgun/todo-types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
   `nailgun todo list` prints the open todos, then my questions, each `<id>\t<title>` (`--json` for the type, text and notes apart).

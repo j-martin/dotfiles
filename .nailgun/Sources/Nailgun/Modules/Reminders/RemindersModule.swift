@@ -4,7 +4,8 @@ import NailgunCore
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
 /// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
-/// a clip's), `reminders.addTodo` (the same, straight to the dotfiles todos, see `DotfilesTodo`),
+/// a clip's), `reminders.addTodo` (the same, straight to the dotfiles todos, see `DotfilesTodo`, without the
+/// window in its notes nor the question whether to keep them),
 /// `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
@@ -71,12 +72,14 @@ final class RemindersModule: Module {
   }
 
   /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, its notes keeping what the
-  /// focused window shows, then for the list to add it to.
+  /// focused window shows, then for the list to add it to; given a `list`, e.g. the dotfiles todos', it goes there and
+  /// the notes keep only the selection, without the window.
   private func add(list: String? = nil) {
     let clipboard = Pasteboard.text()
-    guard let window = Window.focused() else {
+    guard let window = Window.focused(), list == nil else {
+      let focused = Window.focused()
       Selection.text { [weak self] selected in
-        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected, list: list)
+        self?.prompt(window: focused, appContext: nil, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
       return
     }
@@ -129,7 +132,7 @@ final class RemindersModule: Module {
   /// Prompts for the reminder, prefilled with the selection or the clipboard on one line, else the window's title,
   /// then calls `onText` with the typed text and whether it goes without notes.
   private func promptReminder(_ draft: Draft, onText: @escaping (String, Bool) -> Void) {
-    let hasNotes = draft.context != nil || !draft.raw.isEmpty
+    let hasNotes = draft.list == nil && (draft.context != nil || !draft.raw.isEmpty)
     Picker.shared.show(
       PickerRequest(
         placeholder: "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",

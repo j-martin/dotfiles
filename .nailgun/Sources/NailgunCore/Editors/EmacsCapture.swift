@@ -1,6 +1,6 @@
 import Foundation
 
-/// The org-protocol capture URL and the buffer context of Emacs.
+/// The query encoding of Emacs' search URLs, and the buffer context of Emacs.
 public enum EmacsCapture {
   private static let unreserved = CharacterSet(
     charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
@@ -10,15 +10,6 @@ public enum EmacsCapture {
     return value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? value
   }
 
-  /// Returns the `org-protocol://capture` URL of a link and its selected text, with the capture `template` key.
-  public static func protocolURL(title: String, url: String, body: String, template: String? = nil) -> String {
-    var result =
-      "org-protocol://capture?title=\(encodeForQuery(title))&url=\(encodeForQuery(url))&body=\(encodeForQuery(body))"
-    if let template {
-      result += "&template=" + template
-    }
-    return result
-  }
 }
 
 /// The current buffer of Emacs, as printed by the eval of `EmacsBuffer.sexp` through the Emacs server.
