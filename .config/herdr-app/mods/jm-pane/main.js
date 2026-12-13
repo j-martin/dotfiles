@@ -12,8 +12,8 @@
 // folder and the repos it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
 // The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
 // in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
-// The panes of a tab left as "Needs you" (a terminal's `jm.needs` label, see ./needs.js) show its note in a pill in the
-// blocked color, in place of the agent's own "Needs you", until it is cleared.
+// The panes of a tab with a note (a terminal's `jm.note` label, see ./notes.js) show it in a pill in the theme's blue.
+// cmd-shift-n (keys.json's `jm-pane.note`) opens jm-space on the focused pane's tab's note, to add, edit or delete it.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -37,7 +37,7 @@ import {
   terminals,
 } from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
-import { tabNeeds } from "./needs.js";
+import { tabNotes } from "./notes.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -233,6 +233,17 @@ export default class Pane extends View {
         const pane = props()?.pane;
         if (pane && c === String(this.number(pane))) run("pane.focus", { pane });
         if (pane && SPLITS[c] && this.me()?.focused) split(pane, SPLITS[c]);
+        if (pane && c === "note" && this.me()?.focused) {
+          openOverlay({
+            mod: "jm-space",
+            props: { note: true },
+            kind: "popup",
+            at: "top",
+            offset: 40,
+            width: 760,
+            height: 0.6,
+          });
+        }
         cx.notify();
       }
     });
@@ -686,8 +697,7 @@ export default class Pane extends View {
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     const hidden = p.zoomed ? panes().filter((o) => o.tab === p.tab && o.pane !== pane) : [];
     const zoomed = hidden.length > 0;
-    const needs = tabNeeds(terminals(), panes()).get(p.tab);
-    const marked = needs !== undefined;
+    const note = tabNotes(terminals(), panes()).get(p.tab);
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -731,10 +741,10 @@ export default class Pane extends View {
       .when(st === "working", (el) =>
         el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)),
       )
-      .when(marked, (el) =>
+      .when(note !== undefined, (el) =>
         el.child(
           div()
-            .id(`ph-needs-${pane}`)
+            .id(`ph-note-${pane}`)
             .flex_shrink(2)
             .min_w(0)
             .max_w(320)
@@ -743,20 +753,15 @@ export default class Pane extends View {
             .flex()
             .items_center()
             .rounded(5)
-            .bg(t.blocked + "26")
+            .bg(t.ansi4 + "26")
             .text_size(TEXT_SIZE)
             .font_semibold()
-            .text_color(t.blocked)
-            .tooltip(needs ? `Needs you: ${needs}` : "Needs you")
-            .child(
-              div()
-                .min_w(0)
-                .truncate()
-                .child(needs ? `Needs you: ${needs}` : "Needs you"),
-            ),
+            .text_color(t.ansi4)
+            .tooltip(`Note: ${note}`)
+            .child(div().min_w(0).truncate().child(`Note: ${note}`)),
         ),
       )
-      .when(st === "blocked" && !marked, (el) =>
+      .when(st === "blocked", (el) =>
         el.child(
           div()
             .flex_none()

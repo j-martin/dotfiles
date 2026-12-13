@@ -136,16 +136,21 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space needs [note...] [--terminal <address>] [--clear]`: labels this terminal (`$HC_TERMINAL_ID`), or
-  /// `--terminal`, `jm.needs=<note>` (`needs you` without one), leaving its tab as needing the user until cleared by
-  /// hand; `--clear` removes the label from every terminal of its tab. A sub-agent's mark goes on the nearest
-  /// ancestor with a pane, whose tab it belongs to, so the tab's menus and `--clear` see it.
-  static func needs(_ arguments: Arguments) throws -> Int32 {
+  /// Runs `space note <text...> [--terminal <address>]`, a put: the note of the tab of this terminal
+  /// (`$HC_TERMINAL_ID`), or `--terminal`, becomes `jm.note=<text>` on that terminal, the label taken off the tab's
+  /// other terminals so it has one note; `--delete` takes it off every terminal of the tab. A sub-agent's note goes on
+  /// the nearest ancestor with a pane, whose tab it belongs to, so the tab's menus and `--delete` see it.
+  static func note(_ arguments: Arguments) throws -> Int32 {
     guard
       let given = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
       !given.isEmpty, HcSocket.isAvailable
     else {
       throw SpaceStore.Failure(description: "Not in a Herdr terminal: give --terminal <address>")
+    }
+    let text = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    let delete = arguments.flag("delete")
+    if delete == !text.isEmpty {
+      throw SpaceStore.Failure(description: "Give either the note's text or --delete")
     }
     let layout = HerdrSocket.isAvailable ? try LiveHerdr().layout() : nil
     var terminal = given
@@ -153,21 +158,20 @@ extension SpaceCLI {
       let parents = try HcSocket.terminals().reduce(into: [String: String]()) { $0[$1.address] = $1.parent }
       terminal = layout.shownTerminal(of: given, parents: parents) ?? given
     }
-    if arguments.flag("clear") {
-      for address in layout?.tabTerminals(of: terminal) ?? [terminal] {
-        try HcSocket.label(address, [needsLabel: ""])
-      }
-      printError("Cleared Needs you from \(terminal)'s tab")
+    for address in layout?.tabTerminals(of: terminal) ?? [terminal] where address != terminal || delete {
+      try HcSocket.label(address, [noteLabel: ""])
+    }
+    if delete {
+      printError("Deleted the note of \(terminal)'s tab")
       return 0
     }
-    let note = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-    try HcSocket.label(terminal, [needsLabel: note.isEmpty ? "needs you" : note])
-    printError("Left \(terminal)'s tab as Needs you" + (note.isEmpty ? "" : ": \(note)"))
+    try HcSocket.label(terminal, [noteLabel: text])
+    printError("Noted on \(terminal)'s tab: \(text)")
     return 0
   }
 
-  /// The terminal label holding the note of a tab left as needing the user, see `needs`.
-  static let needsLabel = "jm.needs"
+  /// The terminal label holding a tab's note, see `note`.
+  static let noteLabel = "jm.note"
 
   /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
   /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.

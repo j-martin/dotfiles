@@ -6,8 +6,8 @@
 // a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
 // tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its cmd+shift+N number (keys.json's
 // `jm-spaces.N` goes to the Nth repo as a click does), then its first pull request's number, follow its name.
-// Under every space, its tabs left as "Needs you" (a terminal's `jm.needs` label, see ./needs.js), each with
-// the badge, its name and its note: a click goes to that tab.
+// Under every space, its tabs with a note (a terminal's `jm.note` label, see ./notes.js), each with a blue "note"
+// badge, its name and its note: a click goes to that tab.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -28,7 +28,7 @@ import {
   terminals,
 } from "herdr";
 import { panesIn, spaceRepos, tabName } from "./repos.js";
-import { tabNeeds } from "./needs.js";
+import { tabNotes } from "./notes.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -266,8 +266,8 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
-    const needs = collapsed ? new Map() : tabNeeds(terminals(), panes());
-    const expand = (r) => [draw(r), ...(collapsed ? [] : [...this.needRows(r, t, needs), ...this.repoRows(r, t)])];
+    const notes = collapsed ? new Map() : tabNotes(terminals(), panes());
+    const expand = (r) => [draw(r), ...(collapsed ? [] : [...this.noteRows(r, t, notes), ...this.repoRows(r, t)])];
     // How many children the spaces before the active one take, or -1 when none of them is.
     const activeIn = (list) => {
       const at = list.findIndex((r) => r.w.active);
@@ -594,14 +594,14 @@ export default class Spaces extends View {
     if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
   }
 
-  // Under a space, its tabs left as "Needs you", each with the badge, its name and its note; a click goes to that tab.
-  needRows({ w }, t, needs) {
+  // Under a space, its tabs with a note, each with the badge, its name and its note; a click goes to that tab.
+  noteRows({ w }, t, notes) {
     return w.tabs
-      .filter((tab) => needs.has(tab.id))
+      .filter((tab) => notes.has(tab.id))
       .map((tab) => {
-        const note = needs.get(tab.id);
+        const note = notes.get(tab.id);
         return h_flex()
-          .id(`space-needs-${tab.id}`)
+          .id(`space-note-${tab.id}`)
           .h(24)
           .flex_none()
           .pl(18)
@@ -612,7 +612,7 @@ export default class Spaces extends View {
           .text_size(12)
           .cursor_pointer()
           .hover((s) => s.bg(t.hover))
-          .when(Boolean(note), (el) => el.tooltip(`${tab.name}: ${note}`))
+          .tooltip(`${tab.name}: ${note}`)
           .on_click(() => {
             run("space.select", { id: w.id });
             run("tab.select", { id: tab.id });
@@ -625,14 +625,14 @@ export default class Spaces extends View {
               .flex()
               .items_center()
               .rounded(5)
-              .bg(t.blocked + "26")
+              .bg(t.ansi4 + "26")
               .text_size(10.5)
               .font_semibold()
-              .text_color(t.blocked)
-              .child("needs you"),
+              .text_color(t.ansi4)
+              .child("note"),
           )
           .child(div().flex_none().max_w(90).truncate().text_color(t.foreground).child(tab.name))
-          .when(Boolean(note), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(note)));
+          .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(note));
       });
   }
 

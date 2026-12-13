@@ -1,5 +1,5 @@
 // @ts-check
-// The tabs left as "Needs you": a terminal's `jm.needs` label (`space needs`); no Herdr imports, so node can test it.
+// The tabs with a note: a terminal's `jm.note` label (`space note`); no Herdr imports, so node can test it.
 // A mod cannot import from another mod's folder: jm-tabs, jm-spaces and jm-pane each keep this same file.
 
 /**
@@ -7,18 +7,18 @@
  * @typedef {{ terminal: string | null, tab: string }} Pane
  */
 
-/** The label `space needs` sets, its value the note. */
-export const NEEDS = "jm.needs";
+/** The label `space note` sets, its value the note. */
+export const NOTE = "jm.note";
 
 /**
- * The note of each tab one of its terminals marks, by tab id: the notes of its marked terminals joined with " · ",
- * empty when none has one. A terminal belongs to its pane's tab, else to its `herdr.tab` label's, else to its parent's
+ * The note of each tab one of its terminals labels, by tab id: the notes of its labeled terminals joined with " · ",
+ * empty ones dropped. A terminal belongs to its pane's tab, else to its `herdr.tab` label's, else to its parent's
  * (a sub-agent has no pane).
  * @param {Terminal[]} terminals
  * @param {Pane[]} panes
  * @returns {Map<string, string>}
  */
-export const tabNeeds = (terminals, panes) => {
+export const tabNotes = (terminals, panes) => {
   const paneTab = new Map(panes.filter((p) => p.terminal).map((p) => [p.terminal, p.tab]));
   const byAddress = new Map(terminals.map((t) => [t.address, t]));
   /**
@@ -46,14 +46,14 @@ export const tabNeeds = (terminals, panes) => {
   /** @type {Map<string, string[]>} */
   const notes = new Map();
   for (const t of terminals) {
-    const note = t.labels?.[NEEDS];
-    if (typeof note !== "string") {
+    const note = t.labels?.[NOTE]?.trim();
+    if (!note) {
       continue;
     }
     const tab = tabOf(t, new Set());
     if (tab) {
-      notes.set(tab, [...(notes.get(tab) ?? []), note.trim()]);
+      notes.set(tab, [...(notes.get(tab) ?? []), note]);
     }
   }
-  return new Map([...notes].map(([tab, list]) => [tab, [...new Set(list.filter(Boolean))].join(" · ")]));
+  return new Map([...notes].map(([tab, list]) => [tab, [...new Set(list)].join(" · ")]));
 };

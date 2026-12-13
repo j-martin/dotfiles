@@ -1,5 +1,5 @@
-// The tab row of the sheet layout (cloned from sheet-tabs), tinted with its space's color. A tab left as "Needs you"
-// (a terminal's `jm.needs` label, see ./needs.js) shows a badge in the blocked color, its note on hover, until cleared.
+// The tab row of the sheet layout (cloned from sheet-tabs), tinted with its space's color. A tab with a note
+// (a terminal's `jm.note` label, see ./notes.js) shows a "note" badge in the theme's blue, its note on hover.
 
 import { View, div, svg, image, PathBuilder, Background } from "gpui-kit";
 import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
@@ -19,7 +19,7 @@ import {
   settings,
   terminals,
 } from "herdr";
-import { tabNeeds } from "./needs.js";
+import { tabNotes } from "./notes.js";
 import {
   SIDEBAR,
   DEFAULT_SIDEBAR_WIDTH,
@@ -100,8 +100,8 @@ function mix(background, foreground, weight) {
   );
 }
 
-/** The "needs you" pill of a tab left as such, in the blocked color. */
-function needsBadge(t) {
+/** The "note" pill of a tab with a note, in the theme's blue. */
+function noteBadge(t) {
   return div()
     .flex_none()
     .px(5)
@@ -109,16 +109,16 @@ function needsBadge(t) {
     .flex()
     .items_center()
     .rounded(5)
-    .bg(t.blocked + "26")
+    .bg(t.ansi4 + "26")
     .text_size(10.5)
     .font_semibold()
-    .text_color(t.blocked)
-    .child("needs you");
+    .text_color(t.ansi4)
+    .child("note");
 }
 
-/** What hovering a tab left as "Needs you" shows: its name and its note. */
-function needsTip(name, note) {
-  return note ? `${name}\nNeeds you: ${note}` : `${name}\nNeeds you`;
+/** What hovering a tab with a note shows: its name and its note. */
+function noteTip(name, note) {
+  return `${name}\nNote: ${note}`;
 }
 
 function shownPanel(panel, body) {
@@ -280,7 +280,7 @@ export default class Tabs extends View {
   renderMenu(t) {
     const close = () => closeOverlay(props().overlay);
     const allPanes = panes();
-    const needs = tabNeeds(terminals(), allPanes);
+    const notes = tabNotes(terminals(), allPanes);
     const tabs = (spaces().find((s) => s.active)?.tabs ?? []).filter((tab) => this.menu.ids.includes(tab.id));
     const pick = (tab) => {
       close();
@@ -335,8 +335,8 @@ export default class Tabs extends View {
                 ),
             )
             .child(div().flex_1().min_w(0).truncate().child(label(tab, lead)))
-            .when(needs.has(tab.id), (el) =>
-              el.child(needsBadge(t)).tooltip(needsTip(label(tab, lead), needs.get(tab.id))),
+            .when(notes.has(tab.id), (el) =>
+              el.child(noteBadge(t)).tooltip(noteTip(label(tab, lead), notes.get(tab.id))),
             )
             .when(tab.status === "working", (el) =>
               el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)),
@@ -361,7 +361,7 @@ export default class Tabs extends View {
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
-    const needs = tabNeeds(terminals(), allPanes);
+    const notes = tabNotes(terminals(), allPanes);
     const root = layout(),
       sidebar = findNode(root, SIDEBAR.id),
       w = window();
@@ -440,7 +440,7 @@ export default class Tabs extends View {
       const programSheet = c.active && sheetColor;
       const ink = c.active ? (sheetInk ?? t.foreground) : t.muted;
       const squeeze = c.active && narrowTab;
-      const marked = needs.has(c.id);
+      const noted = notes.has(c.id);
       const tab = h_flex()
         .id(`tab-${c.id}`)
         .relative()
@@ -456,10 +456,10 @@ export default class Tabs extends View {
             .bg(sheetColor ?? t.background)
             .font_medium()
             .when(Number.isFinite(tabWidth), (tab) =>
-              tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).when(!marked, (tab) => tab.tooltip(name)),
+              tab.max_w(Math.max(0, tabWidth - (compact ? 0 : 18))).when(!noted, (tab) => tab.tooltip(name)),
             ),
         )
-        .when(marked, (el) => el.tooltip(needsTip(name, needs.get(c.id))))
+        .when(noted, (el) => el.tooltip(noteTip(name, notes.get(c.id))))
         .when(!c.active, (el) => el.bg(tabBg))
         .when(!programSheet, (el) => el.hover((s) => s.bg(c.active ? t.hover : tabHover)))
         .when(c.active, (el) => el.child(div().absolute().top(0).left(8).right(8).h(2).rounded_b(2).bg(tint)))
@@ -494,7 +494,7 @@ export default class Tabs extends View {
           ),
         )
         .child(div().min_w(0).max_w(170).truncate().child(name))
-        .when(marked, (el) => el.child(squeeze ? div().size(6).rounded(3).flex_none().bg(t.blocked) : needsBadge(t)))
+        .when(noted, (el) => el.child(squeeze ? div().size(6).rounded(3).flex_none().bg(t.ansi4) : noteBadge(t)))
         .when(!squeeze && Boolean(c.zoomed), (el) =>
           el.child(svg("mods/pane/unzoom.svg").size(12).flex_none().text_color(t.accent)),
         )
