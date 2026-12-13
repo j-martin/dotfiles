@@ -136,6 +136,39 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Runs `space needs [note...] [--terminal <address>] [--clear]`: labels this terminal (`$HC_TERMINAL_ID`), or
+  /// `--terminal`, `jm.needs=<note>` (`needs you` without one), leaving its tab as needing the user until cleared by
+  /// hand; `--clear` removes the label from every terminal of its tab. A sub-agent's mark goes on the nearest
+  /// ancestor with a pane, whose tab it belongs to, so the tab's menus and `--clear` see it.
+  static func needs(_ arguments: Arguments) throws -> Int32 {
+    guard
+      let given = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
+      !given.isEmpty, HcSocket.isAvailable
+    else {
+      throw SpaceStore.Failure(description: "Not in a Herdr terminal: give --terminal <address>")
+    }
+    let layout = HerdrSocket.isAvailable ? try LiveHerdr().layout() : nil
+    var terminal = given
+    if let layout {
+      let parents = try HcSocket.terminals().reduce(into: [String: String]()) { $0[$1.address] = $1.parent }
+      terminal = layout.shownTerminal(of: given, parents: parents) ?? given
+    }
+    if arguments.flag("clear") {
+      for address in layout?.tabTerminals(of: terminal) ?? [terminal] {
+        try HcSocket.label(address, [needsLabel: ""])
+      }
+      printError("Cleared Needs you from \(terminal)'s tab")
+      return 0
+    }
+    let note = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    try HcSocket.label(terminal, [needsLabel: note.isEmpty ? "needs you" : note])
+    printError("Left \(terminal)'s tab as Needs you" + (note.isEmpty ? "" : ": \(note)"))
+    return 0
+  }
+
+  /// The terminal label holding the note of a tab left as needing the user, see `needs`.
+  static let needsLabel = "jm.needs"
+
   /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
   /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.
   static func holding(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {

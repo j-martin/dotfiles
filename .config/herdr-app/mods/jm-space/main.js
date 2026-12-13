@@ -29,6 +29,9 @@
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
 // rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
+// "Leave this tab as Needs you…" (also props { needs: true }, what jm-menu's row opens) asks a note in the filter
+// field, then runs `space needs <note>` on the focused pane's terminal (labels it `jm.needs`, which jm-tabs, jm-spaces
+// and jm-pane show) until "Clear Needs you from this tab" (offered once marked) runs `space needs --clear`.
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
 // shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
@@ -83,7 +86,7 @@ const WAIT_MS = 5000;
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
  * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "needs" } | { kind: "needs-note" } | { kind: "needs-clear" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
 /**
@@ -175,6 +178,16 @@ const idleTimes = (shells) => {
   }
   return idle;
 };
+
+/**
+ * The notes of the terminals among `addresses` left as needing the user (`jm.needs`, see `space needs`).
+ * @param {string[]} addresses
+ * @returns {string[]}
+ */
+const needsNotes = (addresses) =>
+  terminals()
+    .filter((t) => addresses.includes(t.address) && t.labels?.["jm.needs"])
+    .map((t) => t.labels["jm.needs"]);
 
 /**
  * A terminal's labels.
@@ -497,14 +510,9 @@ export default class SpaceMenu extends View {
     this.moving = false;
     this.filter = "";
     this.at = 0;
-    this.input = InputState.new({ placeholder: "Filter…" });
-    this.input.on("change", (_e, cx) => {
-      this.filter = this.input.value();
-      this.at = 0;
-      cx.notify();
-    });
-    this.input.on("submit", (_e, cx) => this.choose(this.rows()[this.at], cx));
-    this.input.focus();
+    /** Whether the filter field takes the note of `space needs` instead. */
+    this.noting = false;
+    this.makeInput("Filter…");
     /** @type {{ tab?: Home | null, pane?: Home | null }} the space holding what moves' folder */
     this.homes = {};
     const cwdOf = (/** @type {string | undefined} */ t) => own.find((p) => p.terminal === t)?.cwd;
@@ -523,6 +531,32 @@ export default class SpaceMenu extends View {
     if (props()?.sort) {
       cx.timer.after(0, () => this.choose({ kind: "sort" }, cx));
     }
+    if (props()?.needs) {
+      cx.timer.after(0, () => this.choose({ kind: "needs" }, cx));
+    }
+  }
+
+  /**
+   * Makes the filter field, empty, with `placeholder` (an input's placeholder cannot change).
+   * @param {string} placeholder
+   */
+  makeInput(placeholder) {
+    this.input = InputState.new({ placeholder });
+    this.input.on("change", (_e, cx) => {
+      this.filter = this.input.value();
+      this.at = 0;
+      cx.notify();
+    });
+    this.input.on("submit", (_e, cx) => this.choose(this.rows()[this.at], cx));
+    this.input.focus();
+  }
+
+  /**
+   * The terminal `space needs` marks: the focused pane's, else the tab's first.
+   * @returns {string | undefined}
+   */
+  needsTerminal() {
+    return this.pane?.terminal ?? this.tabTerminals[0];
   }
 
   close() {
@@ -734,6 +768,12 @@ export default class SpaceMenu extends View {
         return ["Close the idle shells…", "each zsh or bash pane at its prompt, one at a time"];
       case "balance":
         return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
+      case "needs":
+        return ["Leave this tab as Needs you…", "with a note, until cleared"];
+      case "needs-note":
+        return ["Leave this tab as Needs you", this.filter.trim() || "needs you"];
+      case "needs-clear":
+        return ["Clear Needs you from this tab", needsNotes(this.tabTerminals).join(" · ")];
       case "rm":
         return ["Remove this space (space rm)…", this.removable()?.name ?? ""];
       default:
@@ -810,8 +850,12 @@ export default class SpaceMenu extends View {
     if (!this.source) {
       return [];
     }
+    if (this.noting) {
+      return [{ kind: "needs-note" }];
+    }
     if (!this.what) {
       const shells = idleShells(spaces(), panes()).length;
+      const marked = needsNotes(this.tabTerminals).length > 0;
       return /** @type {Row[]} */ ([
         ...(this.pane && this.tabTerminals.length > 1 ? [{ kind: "pane-tab" }] : []),
         ...(this.splitAgents.length ? [{ kind: "split-agents" }] : []),
@@ -820,6 +864,7 @@ export default class SpaceMenu extends View {
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
         ...(this.tabTerminals.length > 1 ? [{ kind: "balance" }] : []),
+        ...(this.tabTerminals.length ? [{ kind: marked ? "needs-clear" : "needs" }] : []),
         ...(this.removable() ? [{ kind: "rm" }] : []),
       ]).filter((r) => matches(this.menuLabel(r)[0], this.filter));
     }
@@ -929,6 +974,37 @@ export default class SpaceMenu extends View {
         });
       }
       this.close();
+      return;
+    }
+    if (row.kind === "needs") {
+      this.noting = true;
+      this.filter = "";
+      this.at = 0;
+      this.makeInput("Note, e.g. what to look at…");
+      cx.timer.after(100, () => this.input.focus());
+      cx.notify();
+      return;
+    }
+    if (row.kind === "needs-note" || row.kind === "needs-clear") {
+      const terminal = this.needsTerminal();
+      if (!terminal) {
+        this.close();
+        return;
+      }
+      const note = this.filter.trim();
+      const args = row.kind === "needs-clear" ? ["--clear"] : note ? [note] : [];
+      this.moving = true;
+      cx.spawn(async () => {
+        try {
+          // A terminal of another machine is `<machine>/<id>` here, `<id>` there.
+          const there = this.source?.machine ? terminal.slice(terminal.indexOf("/") + 1) : terminal;
+          await spaceCommand(["needs", ...args, "--terminal", there], this.source?.machine ?? null);
+        } catch (e) {
+          notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });
+        } finally {
+          this.close();
+        }
+      });
       return;
     }
     if (row.kind === "balance") {
@@ -1115,6 +1191,9 @@ export default class SpaceMenu extends View {
         case "sort":
         case "shells":
         case "balance":
+        case "needs":
+        case "needs-note":
+        case "needs-clear":
         case "rm":
           return this.menuLabel(r);
         case "age": {
@@ -1193,7 +1272,13 @@ export default class SpaceMenu extends View {
         const k = e.key;
         const n = list.length || 1;
         if (k === "escape") {
-          if (this.picksAge) {
+          if (this.noting && !props()?.needs) {
+            this.noting = false;
+            this.makeInput("Filter…");
+            this.step(null);
+          } else if (this.noting) {
+            return this.close();
+          } else if (this.picksAge) {
             this.picksAge = false;
             this.step(null);
           } else if (this.sorting) {
@@ -1228,11 +1313,13 @@ export default class SpaceMenu extends View {
               ? `Move ${moving.whole ? `tab "${moving.from.tabName}"` : `${moving.terminals.length} pane(s)`}? ${sorting.at} of ${sorting.plan.moves.length}`
               : review
                 ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
-                : this.what === "pane"
-                  ? `Pane "${paneName}"`
-                  : this.what === "tab"
-                    ? `Tab "${this.tab?.name ?? ""}"`
-                    : "Space…",
+                : this.noting
+                  ? `Tab "${this.tab?.name ?? ""}"`
+                  : this.what === "pane"
+                    ? `Pane "${paneName}"`
+                    : this.what === "tab"
+                      ? `Tab "${this.tab?.name ?? ""}"`
+                      : "Space…",
           ),
       )
       .child(
@@ -1245,11 +1332,13 @@ export default class SpaceMenu extends View {
               ? `${movingPane?.cwd ? shortPath(movingPane.cwd) : ""} · in "${spaces().find((s) => s.id === moving.from.space)?.name ?? ""}"`
               : review
                 ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
-                : !this.what
-                  ? "What to tidy?"
-                  : this.space
-                    ? `To a tab in "${this.space.name}"…`
-                    : `From "${this.source?.name ?? ""}" to a space…`,
+                : this.noting
+                  ? "Type a note, Enter to leave it, Esc to go back"
+                  : !this.what
+                    ? "What to tidy?"
+                    : this.space
+                      ? `To a tab in "${this.space.name}"…`
+                      : `From "${this.source?.name ?? ""}" to a space…`,
           ),
       )
       .child(

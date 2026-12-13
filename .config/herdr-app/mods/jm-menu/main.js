@@ -6,6 +6,8 @@
 // A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
 // pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
 // and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
+// A pane in a tab, and a tab, get "Leave this tab as Needs you…", which opens jm-space asking the note, or, once one of
+// the tab's terminals is labeled `jm.needs`, "Clear Needs you from this tab" (`space needs --clear`).
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
@@ -13,7 +15,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, openOverlay, closeOverlay, theme, keys, terminals, spaces, panes, exec } from "herdr";
+import { run, props, openOverlay, closeOverlay, theme, keys, terminals, spaces, panes, exec, notify } from "herdr";
 
 // Where a space is now: its first terminal's live folder, else where it was made.
 function place(s) {
@@ -36,6 +38,26 @@ async function spaceAt(folder, on) {
   } catch {
     return null;
   }
+}
+
+// The Needs you item of the tab holding the terminals `addresses` (see `space needs`): leave it, else clear it.
+function needsItem(addresses) {
+  if (!addresses.length) return [];
+  const marked = terminals().some((t) => addresses.includes(t.address) && t.labels?.["jm.needs"]);
+  return marked
+    ? [["Clear Needs you from this tab", "needs-clear", { terminal: addresses[0] }]]
+    : [["Leave this tab as Needs you…", "needs", { terminal: addresses[0] }]];
+}
+
+// Clears Needs you from the tab of `terminal`, on its machine (`<machine>/<id>` here, `<id>` there).
+function clearNeeds(terminal) {
+  const slash = terminal.indexOf("/");
+  const on = slash < 0 ? null : terminal.slice(0, slash);
+  exec("sh", ["-c", SPACE_SCRIPT, "space", "needs", "--clear", "--terminal", terminal.slice(slash + 1)], { on }).then(
+    (r) => {
+      if (r.code !== 0) notify({ title: "Needs you", body: r.stderr.trim(), level: "error" });
+    },
+  );
 }
 
 // A space command: the alias run in a new tab of the space, from its folder.
@@ -95,7 +117,8 @@ function items(p, home) {
       const toProgram = term?.labels?.["herdr.right-click"] === "program";
       // A terminal shown outside a tab (a layout terminal block, a window) has
       // no pane to split, zoom or close: its pane is the block's id.
-      const inTab = panes().some((pane) => pane.pane === tg.pane);
+      const tab = panes().find((pane) => pane.pane === tg.pane)?.tab;
+      const inTab = Boolean(tab);
       return [
         ...(inTab
           ? [
@@ -125,6 +148,14 @@ function items(p, home) {
         ...(parent
           ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]]
           : []),
+        ...(inTab && term
+          ? needsItem([
+              term.address,
+              ...panes()
+                .filter((pane) => pane.tab === tab && pane.terminal && pane.terminal !== term.address)
+                .map((pane) => pane.terminal),
+            ])
+          : []),
         ...(inTab ? [["Close pane", "pane.close", { pane: tg.pane }]] : []),
       ];
     }
@@ -132,6 +163,11 @@ function items(p, home) {
       return [
         ["Rename", "tab.rename", { id: tg.id }],
         ["New tab", "tab.new", { space: tg.space }],
+        ...needsItem(
+          panes()
+            .filter((pane) => pane.tab === tg.id && pane.terminal)
+            .map((pane) => pane.terminal),
+        ),
         ["Close", "tab.close", { id: tg.id }],
       ];
     case "repo": {
@@ -242,7 +278,20 @@ export default class Menu extends View {
     } else if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
-    } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
+    } else if (it[1] === "needs") {
+      // jm-space marks the focused pane's terminal.
+      run("pane.focus", { terminal: it[2].terminal });
+      openOverlay({
+        mod: "jm-space",
+        props: { needs: true },
+        kind: "popup",
+        at: "top",
+        offset: 40,
+        width: 760,
+        height: 0.6,
+      });
+    } else if (it[1] === "needs-clear") clearNeeds(it[2].terminal);
+    else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
     else if (it[1] === "space-command") run("tab.new", it[2]);
     else if (it[1] === "space-delete") confirmDelete(it[2]);
     else run(it[1], it[2]);

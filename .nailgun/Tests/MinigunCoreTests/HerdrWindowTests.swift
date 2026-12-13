@@ -150,6 +150,29 @@ import Testing
     #expect(window.titling("t1", as: "PLT-1 fix")?.arguments == ["id": "tb1", "name": "PLT-1 fix"])
   }
 
+  @Test func tabTerminalsAreEveryTerminalOfTheTabShowingIt() {
+    let window = HerdrWindow(spaces: [
+      .init(
+        id: "s1", name: "a",
+        tabs: [
+          .init(id: "tb1", name: "1", terminals: [.init(terminal: "t1", pane: "p1")]),
+          .init(
+            id: "tb2", name: "2", terminals: [.init(terminal: "t2", pane: "p2"), .init(terminal: "t3", pane: "p3")]),
+        ])
+    ])
+    #expect(window.tabTerminals(of: "t3") == ["t2", "t3"])
+    #expect(window.tabTerminals(of: "t9") == ["t9"])
+  }
+
+  @Test func shownTerminalIsTheNearestAncestorATabShows() {
+    let window = HerdrWindow(spaces: [
+      .init(id: "s1", name: "a", tabs: [.init(id: "tb1", name: "1", terminals: [.init(terminal: "t1", pane: "p1")])])
+    ])
+    #expect(window.shownTerminal(of: "t1", parents: [:]) == "t1")
+    #expect(window.shownTerminal(of: "t3", parents: ["t3": "t2", "t2": "t1"]) == "t1")
+    #expect(window.shownTerminal(of: "t3", parents: ["t3": "t2", "t2": "t3"]) == nil)
+  }
+
   @Test func titlesThePaneOfAnAgentSharingItsTabWithAnother() {
     let window = HerdrWindow(spaces: [
       .init(

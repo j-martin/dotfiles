@@ -12,6 +12,8 @@
 // folder and the repos it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
 // The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
 // in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
+// The panes of a tab left as "Needs you" (a terminal's `jm.needs` label, see ./needs.js) show its note in a pill in the
+// blocked color, in place of the agent's own "Needs you", until it is cleared.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -35,6 +37,7 @@ import {
   terminals,
 } from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
+import { tabNeeds } from "./needs.js";
 
 // Match the first visible tab frame, including the active child of a stack.
 function paneFrame(node) {
@@ -683,6 +686,8 @@ export default class Pane extends View {
     const bottom = paneFrame(layout())?.header?.position === "bottom";
     const hidden = p.zoomed ? panes().filter((o) => o.tab === p.tab && o.pane !== pane) : [];
     const zoomed = hidden.length > 0;
+    const needs = tabNeeds(terminals(), panes()).get(p.tab);
+    const marked = needs !== undefined;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -726,7 +731,32 @@ export default class Pane extends View {
       .when(st === "working", (el) =>
         el.child(svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)),
       )
-      .when(st === "blocked", (el) =>
+      .when(marked, (el) =>
+        el.child(
+          div()
+            .id(`ph-needs-${pane}`)
+            .flex_shrink(2)
+            .min_w(0)
+            .max_w(320)
+            .px(6)
+            .h(18)
+            .flex()
+            .items_center()
+            .rounded(5)
+            .bg(t.blocked + "26")
+            .text_size(TEXT_SIZE)
+            .font_semibold()
+            .text_color(t.blocked)
+            .tooltip(needs ? `Needs you: ${needs}` : "Needs you")
+            .child(
+              div()
+                .min_w(0)
+                .truncate()
+                .child(needs ? `Needs you: ${needs}` : "Needs you"),
+            ),
+        ),
+      )
+      .when(st === "blocked" && !marked, (el) =>
         el.child(
           div()
             .flex_none()

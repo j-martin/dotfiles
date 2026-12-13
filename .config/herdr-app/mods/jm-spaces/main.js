@@ -6,6 +6,8 @@
 // a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
 // tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its cmd+shift+N number (keys.json's
 // `jm-spaces.N` goes to the Nth repo as a click does), then its first pull request's number, follow its name.
+// Under every space, its tabs left as "Needs you" (a terminal's `jm.needs` label, see ./needs.js), each with
+// the badge, its name and its note: a click goes to that tab.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
@@ -23,8 +25,10 @@ import {
   window,
   layout,
   nextCommand,
+  terminals,
 } from "herdr";
 import { panesIn, spaceRepos, tabName } from "./repos.js";
+import { tabNeeds } from "./needs.js";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -262,6 +266,13 @@ export default class Spaces extends View {
   grouped(t, collapsed) {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
+    const needs = collapsed ? new Map() : tabNeeds(terminals(), panes());
+    const expand = (r) => [draw(r), ...(collapsed ? [] : [...this.needRows(r, t, needs), ...this.repoRows(r, t)])];
+    // How many children the spaces before the active one take, or -1 when none of them is.
+    const activeIn = (list) => {
+      const at = list.findIndex((r) => r.w.active);
+      return at < 0 ? -1 : list.slice(0, at).reduce((n, r) => n + expand(r).length, 0);
+    };
     // Where the active space's row lands among the children this returns: the list scrolls by its direct
     // children, and machine headers, login notes and loading rows count too.
     this.activeAt = -1;
@@ -294,8 +305,8 @@ export default class Spaces extends View {
         .child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       if (loading(null) && !rows.length) return [loadingRow(null)];
-      this.activeAt = rows.findIndex((r) => r.w.active);
-      return rows.flatMap((r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))]);
+      this.activeAt = activeIn(rows);
+      return rows.flatMap(expand);
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
@@ -524,13 +535,9 @@ export default class Spaces extends View {
       const items = [
         cell(head),
         ...guidance,
-        ...(folded
-          ? []
-          : mine.length
-            ? mine.flatMap((r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))])
-            : [loading(m) ? loadingRow(m) : cell(empty)]),
+        ...(folded ? [] : mine.length ? mine.flatMap(expand) : [loading(m) ? loadingRow(m) : cell(empty)]),
       ];
-      const first = folded ? -1 : mine.findIndex((r) => r.w.active);
+      const first = folded ? -1 : activeIn(mine);
       if (first >= 0) this.activeAt = before + 1 + guidance.length + first;
       before += items.length;
       return items;
@@ -585,6 +592,48 @@ export default class Spaces extends View {
     const home = w?.folder ? this.homes[w.folder] : null;
     const repo = home?.list?.[n - 1];
     if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
+  }
+
+  // Under a space, its tabs left as "Needs you", each with the badge, its name and its note; a click goes to that tab.
+  needRows({ w }, t, needs) {
+    return w.tabs
+      .filter((tab) => needs.has(tab.id))
+      .map((tab) => {
+        const note = needs.get(tab.id);
+        return h_flex()
+          .id(`space-needs-${tab.id}`)
+          .h(24)
+          .flex_none()
+          .pl(18)
+          .pr(8)
+          .gap(6)
+          .items_center()
+          .rounded(6)
+          .text_size(12)
+          .cursor_pointer()
+          .hover((s) => s.bg(t.hover))
+          .when(Boolean(note), (el) => el.tooltip(`${tab.name}: ${note}`))
+          .on_click(() => {
+            run("space.select", { id: w.id });
+            run("tab.select", { id: tab.id });
+          })
+          .child(
+            div()
+              .flex_none()
+              .px(5)
+              .h(16)
+              .flex()
+              .items_center()
+              .rounded(5)
+              .bg(t.blocked + "26")
+              .text_size(10.5)
+              .font_semibold()
+              .text_color(t.blocked)
+              .child("needs you"),
+          )
+          .child(div().flex_none().max_w(90).truncate().text_color(t.foreground).child(tab.name))
+          .when(Boolean(note), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(note)));
+      });
   }
 
   // Under the shown space, its repos as a tree: each with the count of the space's panes in it.

@@ -16,7 +16,7 @@ public enum SpaceCLI {
       "re": "review",
       "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
       "se": "sessions",
-      "sn": "snooze", "st": "status", "sy": "sync", "ti": "title",
+      "sn": "snooze", "st": "status", "sy": "sync", "ti": "title", "nd": "needs",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
       "wa": "wake", "wo": "woken", "wt": "worktree",
     ],
@@ -214,6 +214,10 @@ public enum SpaceCLI {
         title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
                                                  or --terminal's: how an agent names itself, e.g. after its ticket,
                                                  repo and task (alias ti)
+        needs [note...] [--terminal <address>] [--clear]
+                                                 Leave this Herdr terminal's tab (or --terminal's) as Needs you, with
+                                                 the note (jm.needs, shown by jm-tabs, jm-spaces and jm-pane) until
+                                                 cleared: --clear drops it from every terminal of the tab (alias nd)
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
@@ -437,6 +441,8 @@ public enum SpaceCLI {
         return label(parsed, settings: settings)
       case "title":
         return try title(parsed)
+      case "needs":
+        return try needs(parsed)
       case "holding":
         return holding(parsed, settings: settings)
       case "ticket":
