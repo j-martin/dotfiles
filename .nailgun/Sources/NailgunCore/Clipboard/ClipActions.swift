@@ -69,7 +69,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
   public func title(for entry: ClipboardEntry) -> String {
     switch self {
     case .link: return "Markdown link"
-    case .markdown: return "Markdown"
+    case .markdown: return entry.hasTable ? "Markdown table" : "Markdown"
     case .codeBlock: return "Terminal output as a code block"
     case .quote: return entry.comment != nil ? "Quote the comment" : "Quote under its page link"
     case .quoteAsCode: return "Quote as code under its page link"

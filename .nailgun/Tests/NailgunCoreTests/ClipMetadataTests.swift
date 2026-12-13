@@ -236,9 +236,9 @@ import Yams
     #expect(ClipOptions.options(for: ClipboardEntry(text: "plain", date: date), html: nil) == [])
   }
 
-  @Test func offersMarkdownAndCSVForATabSeparatedText() {
+  @Test func offersAMarkdownTableAndCSVForATabSeparatedText() {
     let options = ClipOptions.options(for: ClipboardEntry(text: "a\tb", date: date), html: nil)
-    #expect(options.map(\.title) == ["Markdown", "CSV"])
+    #expect(options.map(\.title) == ["Markdown table", "CSV"])
     #expect(options.map(\.text) == ["| a   | b   |\n| --- | --- |", "a,b\r\n"])
   }
 
