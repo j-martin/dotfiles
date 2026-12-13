@@ -94,6 +94,132 @@ sys.exit(failed)
 EOF
 }
 
+# Renames the files and directories under a directory, recursively, to title case: small words lowercase but
+# the first and last, every other word `Xxxx`, file extensions lowercase. Shows the renames and asks first.
+# Usage: title-case [--files-only|--dirs-only] [directory]
+_title_case_names() {
+  local argument plan
+  for argument in "$@"; do
+    if [[ "${argument}" == "--help" || "${argument}" == "-h" ]]; then
+      __title_case_names "$@"
+      return
+    fi
+  done
+  if ! plan="$(__title_case_names "$@")"; then
+    return 1
+  fi
+  if [[ -z "${plan}" ]]; then
+    _info "Nothing to rename."
+    return
+  fi
+  printf '%s\n' "${plan}"
+  if ! __system_confirm "Rename these $(printf '%s\n' "${plan}" | grep --count ' -> ')?"; then
+    return 1
+  fi
+  __title_case_names --apply "$@"
+}
+
+# Prints the renames `_title_case_names` would do, or does them with `--apply`.
+__title_case_names() {
+  python3 -I - "$@" << 'EOF'
+import argparse
+import os
+import re
+import sys
+
+SMALL_WORDS = {
+    "a", "an", "and", "as", "at", "but", "by", "en", "for", "from", "if", "in", "into", "nor", "of", "on", "or",
+    "per", "the", "to", "via", "vs", "with",
+}
+WORD = re.compile(r"[^\W_]+(?:['’][^\W_]+)*")
+EXTENSION = re.compile(r"\.[^\W_]{1,5}$")
+# Starts a new phrase, its first word capitalized even when small.
+PHRASE_BREAK = re.compile(r"[:(\[]|\s[-–—]\s")
+
+parser = argparse.ArgumentParser(
+    prog="title-case",
+    description="Rename files and directories, recursively, to title case after showing the renames.",
+)
+scope = parser.add_mutually_exclusive_group()
+scope.add_argument("--files-only", action="store_true", help="Only rename files (and symlinks).")
+scope.add_argument("--dirs-only", action="store_true", help="Only rename directories.")
+parser.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
+parser.add_argument("directory", nargs="?", default=".")
+args = parser.parse_args()
+if not os.path.isdir(args.directory):
+    parser.error(f"not a directory: {args.directory}")
+
+
+def title_case(text):
+    words = list(WORD.finditer(text))
+    result, last_end = [], 0
+    for index, match in enumerate(words):
+        word = match.group().lower()
+        starts_phrase = index == 0 or PHRASE_BREAK.search(text[last_end : match.start()])
+        if starts_phrase or index == len(words) - 1 or word not in SMALL_WORDS:
+            word = word[0].upper() + word[1:]
+        result.append(text[last_end:match.start()] + word)
+        last_end = match.end()
+    return "".join(result) + text[last_end:]
+
+
+def new_name(name, is_directory):
+    extension = "" if is_directory else (EXTENSION.search(name) or [""])[0]
+    stem = name[: len(name) - len(extension)]
+    return title_case(stem) + extension.lower()
+
+
+failed = False
+
+
+def report(message):
+    global failed
+    print(f"title-case: {message}", file=sys.stderr)
+    failed = True
+
+
+renames = []
+for root, directories, files in os.walk(args.directory, onerror=report):
+    directories[:] = sorted(name for name in directories if not name.startswith("."))
+    entries = [(name, False) for name in files]
+    for name in directories:
+        # A symlink to a directory is renamed as a file, never walked.
+        entries.append((name, not os.path.islink(os.path.join(root, name))))
+    taken = {name.casefold(): name for name, _ in entries}
+    for name, is_directory in sorted(entries):
+        if name.startswith(".") or (is_directory and args.files_only) or (not is_directory and args.dirs_only):
+            continue
+        renamed = new_name(name, is_directory)
+        if renamed == name:
+            continue
+        holder = taken.get(renamed.casefold())
+        if holder is not None and holder != name:
+            if not args.apply:
+                print(f"title-case: skipping {os.path.join(root, name)!r}: {renamed!r} exists", file=sys.stderr)
+            continue
+        taken.pop(name.casefold(), None)
+        taken[renamed.casefold()] = name
+        renames.append((root, name, renamed))
+
+if args.apply:
+    # The deepest first, so renaming a directory never moves what is left to rename.
+    renames.reverse()
+for root, name, renamed in renames:
+    old_path = os.path.join(root, name)
+    if not args.apply:
+        print(f"{os.path.relpath(old_path, args.directory)} -> {renamed}")
+        continue
+    try:
+        # Through a temporary name, so a change of case alone works on case-insensitive file systems.
+        temporary = os.path.join(root, f".title-case-{os.getpid()}-{name}")
+        os.rename(old_path, temporary)
+        os.rename(temporary, os.path.join(root, renamed))
+    except OSError as error:
+        report(error)
+sys.exit(failed)
+EOF
+}
+
 # Asks the question with `[y/N]`, and returns whether the answer is yes.
 __system_confirm() {
   local answer
