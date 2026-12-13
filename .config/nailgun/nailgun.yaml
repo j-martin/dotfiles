@@ -19,6 +19,11 @@ audioOutputMutedCheckSeconds: 60
 # Read when the daemon starts.
 audioPauseWhileHeldKeys:
   - 99
+# The same, by the bundle identifier of the app they wait for, only while it runs: 118 is F4, MacParakeet's dictation
+# key (set in its settings).
+audioPauseWhileHeldKeysOfApps:
+  com.macparakeet.MacParakeet:
+    - 118
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by

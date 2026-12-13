@@ -28,7 +28,7 @@ final class MediaController {
   /// Jobs queued on `braveQueue` and not done, so a hung Brave does not pile them up.
   private var braveJobs = 0
   private var holdKeyTap: CFMachPort?
-  private var holdKeyCodes: Set<Int64> = []
+  private var holdKeys = HoldKeys()
   /// The key that paused the players, see `pauseWhileHeld`.
   private var heldKey: Int64?
   /// When the held key pauses and resumes: held, or tapped twice to stay paused until pressed again or Escape.
@@ -70,14 +70,14 @@ final class MediaController {
     CGEvent.tapEnable(tap: tap, enable: true)
   }
 
-  /// Pauses what plays while one of the keys of `keyCodes` (virtual key codes) is held, e.g. F3 held for a
-  /// dictation, and resumes it on release; tapped twice, as Granola does to keep listening, it stays paused until the
+  /// Pauses what plays while one of `keys` is held, e.g. F3 held for a dictation, or F4 while MacParakeet runs, and
+  /// resumes it on release; tapped twice, as Granola does to keep listening, it stays paused until the
   /// key is pressed again or Escape is (see `HoldKeyLatch`). The keys still go to the apps: the tap only listens. It
   /// sits first at the HID level, since Granola's dictation helper swallows F3 there, before any session-level tap
   /// sees it.
-  func pauseWhileHeld(keyCodes: Set<Int64>) {
-    holdKeyCodes = keyCodes
-    guard holdKeyTap == nil, !keyCodes.isEmpty else {
+  func pauseWhileHeld(keys: HoldKeys) {
+    holdKeys = keys
+    guard holdKeyTap == nil, !keys.all.isEmpty else {
       return
     }
     let callback: CGEventTapCallBack = { _, type, event, info in
@@ -122,10 +122,15 @@ final class MediaController {
       }
       return
     }
-    guard holdKeyCodes.contains(keyCode) else {
+    let isDown = type == .keyDown
+    // A release always counts, so a key held while its app quits still resumes.
+    let pauses =
+      isDown
+      ? holdKeys.pauses(keyCode) { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+      : holdKeys.all.contains(keyCode)
+    guard pauses else {
       return
     }
-    let isDown = type == .keyDown
     DispatchQueue.main.async { [weak self] in
       if isDown {
         self?.holdKeyDown(keyCode)
