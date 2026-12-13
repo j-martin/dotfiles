@@ -33,6 +33,8 @@ private struct HerdrChoice {
   var isSpace = false
   /// Its place under its space, drawn with lines.
   var tree: TreeGuide? = nil
+  /// Whether it is an agent of another machine while what is sent is a path of this Mac (see `HerdrRemote`).
+  var localPathWarning = false
 }
 
 /// How a prompt reaches an agent picked in the `sendFileReference` picker.
@@ -644,6 +646,7 @@ final class HerdrModule: Module {
       let spaces = store.list()
       let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
       let nowMs = Int(Date().timeIntervalSince1970 * 1000)
+      let sendsLocalPath = path != nil || image != nil
       for agent in agents {
         let terminal = allDetails[agent.address]
         let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
@@ -654,15 +657,21 @@ final class HerdrModule: Module {
         let age = terminal?.createdMs.map { "  " + HerdrFinder.age(createdMs: $0, nowMs: nowMs) + " old" } ?? ""
         let details =
           "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")\(age)  \(agent.location ?? "")  \(cwd ?? "")"
-        let space = HerdrSpaceFinder.agentSpace(
-          terminal: agent.address, label: terminal?.labels?["jm.space"], cwd: cwd, spaces: spaces, layout: layout
-        ) { store.which($0, homeRoot: false, among: spaces) }
+        let label = terminal?.labels?["jm.space"]
+        let remote = HerdrRemote.machine(of: agent.address) != nil
+        let space =
+          remote
+          ? HerdrRemote.spaceName(address: agent.address, label: label)
+          : HerdrSpaceFinder.agentSpace(
+            terminal: agent.address, label: label, cwd: cwd, spaces: spaces, layout: layout
+          ) { store.which($0, homeRoot: false, among: spaces) }?.displayName
         let named = description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description
         metadata[agent.address] = HerdrAgentMetadata.text(
-          agent: agent, details: terminal, cwd: cwd, description: description, space: space?.displayName,
-          nowMs: nowMs)
+          agent: agent, details: terminal, cwd: cwd, description: description, space: space, nowMs: nowMs)
+        let warned = remote && sendsLocalPath
         let choice = HerdrChoice(
-          text: named, subText: details + attached, address: agent.address, isNew: false, space: space?.displayName)
+          text: named, subText: (warned ? "Its machine cannot read this Mac's path  ·  " : "") + details + attached,
+          address: agent.address, isNew: false, space: space, localPathWarning: warned)
         if agent.address == focusedHere?.terminal || path == nil
           || HerdrFinder.relates(folder: cwd, path: path, root: root) || inSpace?.holds(cwd) == true
         {
@@ -867,20 +876,22 @@ final class HerdrModule: Module {
   /// Returns the agent rows grouped by space like `tree`: a row for each space, picking its first agent, then its
   /// agents indented; a space of a single agent is one row, `<space>  ·  <agent>`.
   private static func treeChoices(_ agents: [HerdrChoice]) -> [HerdrChoice] {
+    let mark = { (choice: HerdrChoice) in choice.localPathWarning ? HerdrRemote.localPathMark : "" }
     return HerdrAgentTree.rows(agents, space: \.space, collapsing: true) { _ in [] }.map { row in
       switch row {
       case .space(let name, let items) where items.count == 1:
         var only = items[0]
-        only.text = name + "  ·  " + only.text
+        only.text = mark(only) + name + "  ·  " + only.text
         return only
       case .space(let name, let items):
         var first = items[0]
-        first.text = name
+        first.text = (items.allSatisfy(\.localPathWarning) ? HerdrRemote.localPathMark : "") + name
         first.subText = "\(items.count) agent\(items.count == 1 ? "" : "s")  ·  ⏎ picks \(items[0].text)"
         first.isSpace = true
         return first
       case .item(let guide, var choice):
         choice.tree = guide
+        choice.text = mark(choice) + choice.text
         return choice
       }
     }
