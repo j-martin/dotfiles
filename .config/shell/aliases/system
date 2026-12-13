@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
 
+alias find-dupes=_find_duplicate_files
 alias sysclean=_system_cleanup
