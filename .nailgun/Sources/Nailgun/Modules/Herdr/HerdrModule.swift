@@ -41,7 +41,7 @@ private struct HerdrChoice {
 final class HerdrModule: Module {
   static let name = "herdr"
 
-  private static let appName = "Herdr"
+  static let appName = "Herdr"
   private static let bundleID = "dev.herdr.app"
   private static let lastAgentKey = "herdr.lastAgent"
   /// Marks an agent holding buffered prompts in the `sendFileReference` picker, before their count.

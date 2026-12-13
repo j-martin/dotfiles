@@ -228,6 +228,18 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(!HerdrFinder.isCmdClick(cmd: true, alt: true, shift: false, ctrl: false, fn: false))
   }
 
+  @Test func cmdClickStepWaitsForLinkJsThenOpensTheWord() {
+    #expect(HerdrFinder.cmdClickStep(handled: false, herdrUnderClick: true, elapsed: 0.2, wait: 1) == .wait)
+    #expect(HerdrFinder.cmdClickStep(handled: true, herdrUnderClick: true, elapsed: 0.2, wait: 1) == .handled)
+    #expect(HerdrFinder.cmdClickStep(handled: false, herdrUnderClick: true, elapsed: 1, wait: 1) == .open)
+  }
+
+  @Test func cmdClickStepLeavesAnotherAppAlone() {
+    #expect(HerdrFinder.cmdClickStep(handled: false, herdrUnderClick: false, elapsed: 0.2, wait: 1) == .skip)
+    #expect(HerdrFinder.cmdClickStep(handled: false, herdrUnderClick: false, elapsed: 1, wait: 1) == .skip)
+    #expect(HerdrFinder.cmdClickStep(handled: true, herdrUnderClick: false, elapsed: 1, wait: 1) == .handled)
+  }
+
   @Test func orderAgentsPutsThePreferredFirstThenTheLastPicked() {
     let terminals = [
       HcTerminal(address: "t1", agent: "copilot"), HcTerminal(address: "t2", agent: "zsh"),

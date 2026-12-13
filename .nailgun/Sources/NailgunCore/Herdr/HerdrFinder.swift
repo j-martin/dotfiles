@@ -446,6 +446,32 @@ public enum HerdrFinder {
     return nil
   }
 
+  /// What to do about a cmd-click in Herdr, `elapsed` seconds after it, until `link.js` marks it handled.
+  public enum CmdClickStep: Equatable {
+    /// Check again later.
+    case wait
+    /// `link.js` handled it.
+    case handled
+    /// Another app came in front of Herdr, or over the click: leave it alone.
+    case skip
+    /// Nothing handled it: open the word under the pointer.
+    case open
+  }
+
+  /// Returns the step for a cmd-click: handled once `link.js` marked it, skipped once Herdr is no longer frontmost or
+  /// under the click (a link it opened came in front), else opened after `wait` seconds.
+  public static func cmdClickStep(handled: Bool, herdrUnderClick: Bool, elapsed: Double, wait: Double)
+    -> CmdClickStep
+  {
+    if handled {
+      return .handled
+    }
+    if !herdrUnderClick {
+      return .skip
+    }
+    return elapsed >= wait ? .open : .wait
+  }
+
   /// Returns whether a click has cmd as its only modifier.
   public static func isCmdClick(cmd: Bool, alt: Bool, shift: Bool, ctrl: Bool, fn: Bool) -> Bool {
     return cmd && !(alt || shift || ctrl || fn)
