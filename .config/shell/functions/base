@@ -107,6 +107,30 @@ _fzf_absolute_path() {
   realpath "${file}"
 }
 
+# Picks a file under the current directory with fzf (the arguments being the query), then one of the files with the same
+# name in its parent directories, closest first up to `/`, and opens it in the editor.
+_edit_same_name_in_parents() {
+  local file
+  file="$(fd --type file --hidden --exclude .git | _fzf_with_preview "$@")" || return 1
+  file="$(realpath "${file}")"
+  local name="${file##*/}"
+  local dir="${file%/*}"
+  local found=()
+  while [[ "${dir}" != '' ]]; do
+    dir="${dir%/*}"
+    if [[ -f "${dir}/${name}" ]]; then
+      found+=("${dir}/${name}")
+    fi
+  done
+  if [[ "${#found[@]}" -eq 0 ]]; then
+    echo "[error] No '${name}' in the parent directories of '${file}'." >&2
+    return 1
+  fi
+  local picked
+  picked="$(printf '%s\n' "${found[@]}" | _fzf_with_preview)" || return 1
+  nailgun open "${picked}"
+}
+
 _fzf_with_preview() {
   # shellcheck disable=SC2016
   __fzf --height 70% \

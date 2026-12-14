@@ -9,6 +9,7 @@ alias sf='_with_fzf subl'
 alias et='emacsclient --tty'
 alias ec='nailgun open'
 alias e='_with_fzf "nailgun open"'
+alias eup='_edit_same_name_in_parents'
 alias etf='_with_fzf "emacsclient --tty"'
 
 ed() {
