@@ -22,8 +22,8 @@
 // label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
-// pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
-// rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
+// pane at its prompt idle that long in turn (see `idleShells`), zoomed under a short popup (props { review }), and
+// asks to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
 // shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
@@ -66,6 +66,11 @@ import {
 const TITLE = "Space";
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
+/**
+ * The height of the popup reviewing the idle shells: its title, the shell's folder, the filter and its four answers,
+ * so the shell it zooms shows below it.
+ */
+const REVIEW_HEIGHT = 12 * 2 + 18 + 18 + 32 + 8 * 3 + 4 * ROW_HEIGHT + 8;
 const WAIT_MS = 5000;
 
 /**
@@ -400,6 +405,12 @@ export default class SpaceMenu extends View {
         });
       }
     }
+    const reviewing = props()?.review;
+    if (reviewing) {
+      this.review = { ...reviewing, total: reviewing.queue.length, closed: 0, current: null, zoomed: null };
+      this.nextShell(cx);
+      return;
+    }
     cx.timer.after(600, () => this.input.focus());
   }
 
@@ -706,8 +717,17 @@ export default class SpaceMenu extends View {
       const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map(
         (p) => /** @type {string} */ (p.terminal),
       );
-      this.review = { queue, total: queue.length, closed: 0, current: null, was: focused(), zoomed: null };
-      this.nextShell(cx);
+      // A popup cannot resize: a short one asks about each shell, so the shell it zooms shows below it.
+      openOverlay({
+        mod: "jm-space",
+        props: { review: { queue, was: focused() } },
+        kind: "popup",
+        at: "top",
+        offset: 40,
+        width: 760,
+        height: REVIEW_HEIGHT,
+      });
+      this.close();
       return;
     }
     if (row.kind === "close" || row.kind === "all" || row.kind === "keep" || row.kind === "stop") {
