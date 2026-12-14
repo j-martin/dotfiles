@@ -15,6 +15,8 @@
 // A pane with a note (its terminal's `jm.note.pane` label, see ./notes.js) shows its first words in a blue pill, all
 // of it on hover; a click shows it (jm-note), a right-click offers to edit or delete it (jm-menu). cmd-shift-n (keys.json's `jm-pane.note`) opens jm-note on the focused pane's tab's
 // note, its Pane and Space switching to theirs.
+// The pane jm-space asks a question about (its `jm-space.spotlight` shared value, e.g. an idle shell to close) gets an
+// accent header, framed.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -77,6 +79,8 @@ function summary(p, name) {
 
 // Every agent's summary by terminal address, persisted in shared.json for other tools (nailgun's Herdr agent picker).
 const SUMMARIES = "jm-pane.summaries";
+/** The shared value jm-space sets to the pane it asks a question about (e.g. closing an idle shell). */
+const SPOTLIGHT = "jm-space.spotlight";
 
 function publishSummaries() {
   const summaries = {};
@@ -692,16 +696,18 @@ export default class Pane extends View {
     const zoomed = hidden.length > 0;
     const allNotes = notesOf(terminals(), panes(), spaces());
     const note = allNotes.pane.get(pane);
+    const spotlit = shared(SPOTLIGHT) === pane;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
       .px(10)
       .gap(8)
       .items_center()
-      .bg(zoomed ? zoomColor(t) + "0d" : this.stray(p) ? STRAY_BACKGROUND : t.background)
-      .when(bottom, (el) => el.border_t(1))
-      .when(!bottom, (el) => el.border_b(1))
-      .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
+      .bg(spotlit ? t.accent + "40" : zoomed ? zoomColor(t) + "0d" : this.stray(p) ? STRAY_BACKGROUND : t.background)
+      .when(spotlit, (el) => el.border_2())
+      .when(!spotlit && bottom, (el) => el.border_t(1))
+      .when(!spotlit && !bottom, (el) => el.border_b(1))
+      .border_color(spotlit ? t.accent : zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
       .text_size(TEXT_SIZE)
       .on_hover((hovered, cx) => {
         this.hovered = hovered;

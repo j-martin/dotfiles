@@ -22,7 +22,8 @@
 // label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
-// pane at its prompt idle that long in turn (see `idleShells`), zoomed under a short popup (props { review }), and
+// pane at its prompt idle that long in turn (see `idleShells`), focused with its header highlighted by jm-pane (the
+// `jm-space.spotlight` shared value) under a short popup (props { review }), and
 // asks to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
@@ -43,6 +44,7 @@ import {
   panes,
   props,
   run,
+  setShared,
   spaces,
   terminals,
   theme,
@@ -68,7 +70,7 @@ const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 /**
  * The height of the popup reviewing the idle shells: its title, the shell's folder, the filter and its four answers,
- * so the shell it zooms shows below it.
+ * so the shell it shows stays visible below it.
  */
 const REVIEW_HEIGHT = 12 * 2 + 18 + 18 + 32 + 8 * 3 + 4 * ROW_HEIGHT + 8;
 const WAIT_MS = 5000;
@@ -295,30 +297,22 @@ const showPane = (pane) => {
   run("pane.focus", { pane: pane.pane });
 };
 
+/** The shared value naming the pane a question is about, whose header jm-pane highlights. */
+const SPOTLIGHT = "jm-space.spotlight";
+
 /**
- * Shows a pane and, in a split tab, zooms it, so it is plain which one a question is about. Returns the pane zoomed,
- * null when none was.
+ * Shows a pane, focused so it gets the focus frame and the other panes the veil (zooming it would leave it alone in
+ * its tab, without a frame), and has jm-pane highlight its header, so it is plain which one a question is about.
  * @param {any} pane
- * @returns {string | null}
  */
 const spotlight = (pane) => {
   showPane(pane);
-  const tab = panes().filter((p) => p.tab === pane.tab);
-  if (tab.length < 2 || pane.zoomed) {
-    return null;
-  }
-  run("pane.zoom", { pane: pane.pane });
-  return pane.pane;
+  setShared(SPOTLIGHT, pane.pane);
 };
 
-/**
- * Unzooms a pane `spotlight` zoomed, if it is still there and zoomed.
- * @param {string | null} zoomed
- */
-const unspotlight = (zoomed) => {
-  if (zoomed && panes().some((p) => p.pane === zoomed && p.zoomed)) {
-    run("pane.zoom", { pane: zoomed });
-  }
+/** Stops highlighting the pane `spotlight` showed. */
+const unspotlight = () => {
+  setShared(SPOTLIGHT, null);
 };
 
 /**
@@ -380,7 +374,7 @@ export default class SpaceMenu extends View {
     this.picksWhat = true;
     /** @type {"tab" | "pane" | null} */
     this.what = null;
-    /** @type {{ queue: string[], total: number, closed: number, current: any, was: any, zoomed: string | null } | null} the idle shells being reviewed, and the pane zoomed to show */
+    /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
     this.review = null;
     /** Whether it asks how long the shells to close must have been idle. */
     this.picksAge = false;
@@ -407,7 +401,7 @@ export default class SpaceMenu extends View {
     }
     const reviewing = props()?.review;
     if (reviewing) {
-      this.review = { ...reviewing, total: reviewing.queue.length, closed: 0, current: null, zoomed: null };
+      this.review = { ...reviewing, total: reviewing.queue.length, closed: 0, current: null };
       this.nextShell(cx);
       return;
     }
@@ -430,6 +424,9 @@ export default class SpaceMenu extends View {
   }
 
   close() {
+    if (this.review) {
+      unspotlight();
+    }
     closeOverlay(props().overlay);
   }
 
@@ -440,14 +437,13 @@ export default class SpaceMenu extends View {
    */
   nextShell(cx) {
     const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
-    unspotlight(review.zoomed);
-    review.zoomed = null;
+    unspotlight();
     while (review.queue.length) {
       const terminal = review.queue.shift();
       const pane = panes().find((p) => p.terminal === terminal);
       if (pane && pane.program?.shell) {
         review.current = pane;
-        review.zoomed = spotlight(pane);
+        spotlight(pane);
         this.step(null);
         cx.timer.after(100, () => this.input.focus());
         cx.notify();
@@ -717,7 +713,7 @@ export default class SpaceMenu extends View {
       const queue = shellsIdleFor(idleShells(spaces(), panes()), this.ages ?? new Map(), row.hours).map(
         (p) => /** @type {string} */ (p.terminal),
       );
-      // A popup cannot resize: a short one asks about each shell, so the shell it zooms shows below it.
+      // A popup cannot resize: a short one asks about each shell, so the shell it shows stays visible below it.
       openOverlay({
         mod: "jm-space",
         props: { review: { queue, was: focused() } },
