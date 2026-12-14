@@ -561,7 +561,17 @@ final class Daemon {
   /// Name of the snippet picker's tab listing the clipboard history, whose clips also follow the snippets in `All`.
   private static let clipboardTab = "Clipboard"
 
-  /// Shows every snippet then the clipboard history, with a tab per group above them, `All` then `Clipboard` first.
+  private static let snippetPickerPlaceholder = "Snippets and clipboard"
+  private static let clipboardPickerPlaceholder = "Clipboard, then snippets"
+
+  /// The query typed in the picker shown when it is the one with `placeholder`, else "": switching between the snippet
+  /// and the clipboard pickers keeps what was typed.
+  private static func queryKept(from placeholder: String) -> String {
+    return Picker.shared.shownPlaceholder == placeholder ? Picker.shared.shownQuery ?? "" : ""
+  }
+
+  /// Shows every snippet then the clipboard history, with a tab per group above them, `All` then `Clipboard` first,
+  /// with the query typed in the clipboard picker when it shows.
   /// Clip rows have negative ids, `-1` being the first clip.
   private func showSnippetTabs() {
     let all = store.library.snippets
@@ -581,7 +591,8 @@ final class Daemon {
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Snippets and clipboard",
+        placeholder: Self.snippetPickerPlaceholder,
+        query: Self.queryKept(from: Self.clipboardPickerPlaceholder),
         search: { [weak self] query in
           let searched = tab
           let listed = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
@@ -681,7 +692,8 @@ final class Daemon {
     }
   }
 
-  /// Shows the clipboard history, with a tab per kind; in `All`, the snippets matching a typed query follow the clips.
+  /// Shows the clipboard history, with a tab per kind; in `All`, the snippets matching a typed query follow the clips;
+  /// it starts with the query typed in the snippet picker when it shows.
   /// Snippet rows have negative ids, `-1` being the first snippet.
   private func pickClipboard() {
     clipboardEnricher?.annotateConfluencePages()
@@ -710,7 +722,8 @@ final class Daemon {
     }
     let request =
       PickerRequest(
-        placeholder: "Clipboard, then snippets",
+        placeholder: Self.clipboardPickerPlaceholder,
+        query: Self.queryKept(from: Self.snippetPickerPlaceholder),
         search: { [weak self] query in
           let history = self?.clipboard.history.entries ?? entries
           let searched = kind

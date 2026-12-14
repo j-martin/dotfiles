@@ -328,6 +328,11 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return request?.placeholder
   }
 
+  /// The query typed in the request shown (the one put aside while searching the tabs), nil when the picker is closed.
+  var shownQuery: String? {
+    return request == nil ? nil : queryBeforeTabSearch ?? field.stringValue
+  }
+
   /// Holds this daemon's pid while a prompt is up, so a rebuild waits for it before restarting the daemon (see
   /// `scripts/nailgun-app`).
   private static let openMarker = Paths.expand("~/.local/share/nailgun/picker-open")
