@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "Delete notes",
+  "overlay": { "kind": "popup", "at": "top", "offset": 40, "width": 760, "height": 0.7 }
+}

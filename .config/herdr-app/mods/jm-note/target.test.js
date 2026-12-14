@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
-import { noteCommand, targets } from "./target.js";
+import { targets } from "./target.js";
 
 const panes = [
   { pane: "p1", terminal: "t1", tab: "tb1" },
@@ -32,18 +32,4 @@ test("a space asked for stands for its active tab's first terminal pane", () => 
 
 test("a mod pane has no terminal to note", () => {
   assert.equal(targets({ pane: "p3" }, panes, spaces).terminal.pane, null);
-});
-
-test("noteCommand puts the note after --, so a note starting with - stays text", () => {
-  assert.deepEqual(noteCommand("pane", "t1", " -x\ny "), {
-    on: null,
-    args: ["note", "--scope", "pane", "--terminal", "t1", "--", "-x\ny"],
-  });
-});
-
-test("noteCommand deletes a blank note, on the terminal's machine", () => {
-  assert.deepEqual(noteCommand("space", "vps/t7", " "), {
-    on: "vps",
-    args: ["note", "--scope", "space", "--terminal", "t7", "--delete"],
-  });
 });

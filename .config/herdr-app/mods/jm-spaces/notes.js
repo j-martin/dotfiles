@@ -1,15 +1,17 @@
 // @ts-check
 // The notes on panes, tabs and spaces: a terminal's `jm.note.pane`, `jm.note.tab` and `jm.note.space` labels
 // (`space note`); no Herdr imports, so node can test it.
-// A mod cannot import from another mod's folder: jm-tabs, jm-spaces, jm-pane, jm-note and jm-side keep this same file.
+// A mod cannot import from another mod's folder: jm-tabs, jm-spaces, jm-pane, jm-note, jm-notes and jm-side keep this
+// same file.
 
 /**
  * @typedef {{ address: string, parent?: string | null, labels?: Record<string, string> | null }} Terminal
  * @typedef {{ pane: string, terminal: string | null, tab: string, name?: string | null, title?: string }} Pane
- * @typedef {{ id: string, tabs?: { id: string, name?: string }[] | null }} Space
+ * @typedef {{ id: string, name?: string, tabs?: { id: string, name?: string }[] | null }} Space
  * @typedef {{ pane: Map<string, number>, tab: Map<string, number>, space: Map<string, number> }} Times
  * @typedef {{ pane: Map<string, string>, tab: Map<string, string>, space: Map<string, string>, at: Times }} Notes
  * @typedef {{ scope: Scope, id: string, label: string, note: string, at: number | null }} Block
+ * @typedef {{ scope: Scope, terminal: string, where: { pane: string | null, tab: string | null, space: string | null }, place: string, note: string, at: number | null }} Entry
  * @typedef {"pane" | "tab" | "space"} Scope
  */
 
@@ -37,8 +39,38 @@ export const noteLabel = (scope) => `jm.note.${scope}`;
  * @returns {Notes}
  */
 export const notesOf = (terminals, panes, spaces) => {
+  /** @type {Record<Scope, Map<string, string[]>>} */
+  const found = { pane: new Map(), tab: new Map(), space: new Map() };
+  /** @type {Times} */
+  const at = { pane: new Map(), tab: new Map(), space: new Map() };
+  for (const entry of noteList(terminals, panes, spaces)) {
+    const id = entry.where[entry.scope];
+    if (id) {
+      found[entry.scope].set(id, [...(found[entry.scope].get(id) ?? []), entry.note]);
+      if (entry.at !== null) {
+        at[entry.scope].set(id, Math.max(entry.at, at[entry.scope].get(id) ?? 0));
+      }
+    }
+  }
+  /** @param {Map<string, string[]>} map */
+  const joined = (map) => new Map([...map].map(([id, list]) => [id, [...new Set(list)].join(" · ")]));
+  return { pane: joined(found.pane), tab: joined(found.tab), space: joined(found.space), at };
+};
+
+/**
+ * Every note of the terminals' labels, one per terminal and scope, with the pane, tab and space its terminal is in
+ * (`where`, each null when unknown) and `place`, their names (e.g. `dotfiles › review › claude`); listed space by
+ * space and tab by tab as `spaces` orders them, then the unplaced ones. A terminal belongs to its pane's tab, else to
+ * its `herdr.tab` label's, else to its parent's (a sub-agent has no pane); a tab to the space listing it.
+ * @param {Terminal[]} terminals
+ * @param {Pane[]} panes
+ * @param {Space[]} spaces
+ * @returns {Entry[]}
+ */
+export const noteList = (terminals, panes, spaces) => {
   const paneOf = new Map(panes.filter((p) => p.terminal).map((p) => [p.terminal, p]));
-  const spaceOf = new Map(spaces.flatMap((s) => (s.tabs ?? []).map((tab) => [tab.id, s.id])));
+  const tabs = spaces.flatMap((s) => (s.tabs ?? []).map((tab) => ({ space: s, tab })));
+  const tabAt = new Map(tabs.map((t, i) => [t.tab.id, { ...t, order: i }]));
   const byAddress = new Map(terminals.map((t) => [t.address, t]));
   /**
    * @param {Terminal | undefined} t
@@ -62,30 +94,43 @@ export const notesOf = (terminals, panes, spaces) => {
     }
     return t.parent ? tabOf(byAddress.get(t.parent), seen) : null;
   };
-  /** @type {Record<Scope, Map<string, string[]>>} */
-  const found = { pane: new Map(), tab: new Map(), space: new Map() };
-  /** @type {Times} */
-  const at = { pane: new Map(), tab: new Map(), space: new Map() };
+  /** @type {(Entry & { order: number })[]} */
+  const found = [];
   for (const t of terminals) {
     for (const scope of SCOPES) {
       const note = t.labels?.[noteLabel(scope)]?.trim();
       if (!note) {
         continue;
       }
+      const pane = paneOf.get(t.address) ?? null;
       const tab = tabOf(t, new Set());
-      const id = scope === "pane" ? paneOf.get(t.address)?.pane : scope === "tab" ? tab : tab && spaceOf.get(tab);
-      if (id) {
-        found[scope].set(id, [...(found[scope].get(id) ?? []), note]);
-        const when = Date.parse(t.labels?.[`${noteLabel(scope)}.at`] ?? "");
-        if (!Number.isNaN(when)) {
-          at[scope].set(id, Math.max(when, at[scope].get(id) ?? 0));
-        }
-      }
+      const at = tab ? tabAt.get(tab) : undefined;
+      const where = { pane: pane?.pane ?? null, tab, space: at?.space.id ?? null };
+      const names = {
+        space: at ? (at.space.name ?? at.space.id) : null,
+        tab: at ? (at.tab.name ?? at.tab.id) : tab,
+        pane: pane ? pane.name || pane.title || pane.pane : null,
+      };
+      const parts =
+        scope === "space"
+          ? [names.space]
+          : scope === "tab"
+            ? [names.space, names.tab]
+            : [names.space, names.tab, names.pane];
+      const shown = parts.filter(Boolean);
+      const when = Date.parse(t.labels?.[`${noteLabel(scope)}.at`] ?? "");
+      found.push({
+        scope,
+        terminal: t.address,
+        where,
+        place: shown.length ? shown.join(" › ") : t.address,
+        note,
+        at: Number.isNaN(when) ? null : when,
+        order: (at?.order ?? tabs.length) * SCOPES.length + SCOPES.indexOf(scope),
+      });
     }
   }
-  /** @param {Map<string, string[]>} map */
-  const joined = (map) => new Map([...map].map(([id, list]) => [id, [...new Set(list)].join(" · ")]));
-  return { pane: joined(found.pane), tab: joined(found.tab), space: joined(found.space), at };
+  return found.sort((a, b) => a.order - b.order).map(({ order: _order, ...entry }) => entry);
 };
 
 /** How many words of a note show where it sits beside a name. */
@@ -184,3 +229,20 @@ export const updatedLine = (at, now) => (at ? `Updated ${ago(at, now)}` : "");
  */
 export const blocksText = (blocks, now = Date.now()) =>
   blocks.map((b) => [`${b.label}: ${b.note}`, updatedLine(b.at, now)].filter(Boolean).join("\n")).join("\n\n");
+
+/**
+ * Where and how to run `space note` putting `text` on `scope` through `terminal` (`<machine>/<id>` for another
+ * machine's, which runs it there with `<id>`), or deleting it when `text` is blank.
+ * @param {Scope} scope
+ * @param {string} terminal
+ * @param {string} text
+ * @returns {{ on: string | null, args: string[] }}
+ */
+export const noteCommand = (scope, terminal, text) => {
+  const slash = terminal.indexOf("/");
+  const note = text.trim();
+  return {
+    on: slash < 0 ? null : terminal.slice(0, slash),
+    args: ["note", "--scope", scope, "--terminal", terminal.slice(slash + 1), ...(note ? ["--", note] : ["--delete"])],
+  };
+};

@@ -220,6 +220,7 @@ public enum SpaceCLI {
                                                  shown in blue by jm-tabs, jm-spaces and jm-pane) (alias nt)
         note [--scope pane|tab|space] --delete [--terminal <address>]
                                                  Delete that note
+        note --pick                              Pick among every note of the Herdr terminals the ones to delete
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
@@ -444,7 +445,7 @@ public enum SpaceCLI {
       case "title":
         return try title(parsed)
       case "note":
-        return try note(parsed)
+        return try note(parsed, prompter: prompter)
       case "holding":
         return holding(parsed, settings: settings)
       case "ticket":

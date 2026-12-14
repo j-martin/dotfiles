@@ -6,13 +6,25 @@
 // adds the others, and cmd-shift-n again (keys.json's `mod:jm-note` `jm-note.cycle`) moves to the next one, adding it.
 // Enter adds a line, cmd-enter saves every changed note (`space note --scope <scope> -- <note>`), an emptied one is
 // deleted (`--delete`), Esc closes without saving. Under them, the other notes of the space (or the tab) show in blocks,
-// and under each, when it was last updated.
+// and under each, when it was last updated. "Delete notes…" opens jm-notes, to delete several at once.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
-import { closeOverlay, exec, focused, nextCommand, notify, panes, props, spaces, terminals, theme } from "herdr";
-import { NOTE_BLUE, SCOPES, noteBlocks, notesOf, updatedLine } from "./notes.js";
-import { noteCommand, targets } from "./target.js";
+import {
+  closeOverlay,
+  exec,
+  focused,
+  nextCommand,
+  notify,
+  openOverlay,
+  panes,
+  props,
+  spaces,
+  terminals,
+  theme,
+} from "herdr";
+import { NOTE_BLUE, SCOPES, noteBlocks, noteCommand, notesOf, updatedLine } from "./notes.js";
+import { targets } from "./target.js";
 
 // Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
 const SPACE_SCRIPT =
@@ -24,7 +36,8 @@ export default class Note extends View {
   init(_props, cx) {
     const p = props() ?? {};
     const f = focused();
-    const asked = p.pane || p.tab || p.space ? p : { pane: f?.pane ?? null, tab: f?.tab ?? null, space: f?.space ?? null };
+    const asked =
+      p.pane || p.tab || p.space ? p : { pane: f?.pane ?? null, tab: f?.tab ?? null, space: f?.space ?? null };
     this.targets = targets(asked, panes(), spaces());
     this.notes = notesOf(terminals(), panes(), spaces());
     /** @type {Record<string, string>} each scope's note as saved */
@@ -69,6 +82,12 @@ export default class Note extends View {
 
   close() {
     closeOverlay(props().overlay);
+  }
+
+  /** Closes, opening jm-notes to delete several notes at once. */
+  bulk() {
+    this.close();
+    openOverlay({ mod: "jm-notes", kind: "popup", at: "top", offset: 40, width: 760, height: 0.7 });
   }
 
   /** Moves to the next note, Pane, Tab, Space, then Pane again, adding its section. */
@@ -152,7 +171,12 @@ export default class Note extends View {
     const at = this.saved[scope].trim() ? (this.notes.at[scope].get(this.targets[scope] ?? "") ?? null) : null;
     return v_flex()
       .gap(4)
-      .child(div().text_size(11.5).text_color(on ? NOTE_BLUE : t.dim).child(this.title(scope)))
+      .child(
+        div()
+          .text_size(11.5)
+          .text_color(on ? NOTE_BLUE : t.dim)
+          .child(this.title(scope)),
+      )
       .child(
         div()
           .rounded(8)
@@ -171,7 +195,9 @@ export default class Note extends View {
       .gap(2)
       .child(div().text_size(11.5).text_color(t.dim).child(b.label))
       .child(div().text_size(12.5).text_color(NOTE_BLUE).child(b.note))
-      .when(Boolean(b.at), (el) => el.child(div().text_size(11).text_color(t.dim).child(updatedLine(b.at, Date.now()))));
+      .when(Boolean(b.at), (el) =>
+        el.child(div().text_size(11).text_color(t.dim).child(updatedLine(b.at, Date.now()))),
+      );
   }
 
   render(cx) {
@@ -194,30 +220,46 @@ export default class Note extends View {
         }
       })
       .children(this.usable.filter((scope) => this.shown.has(scope)).map((scope) => this.section(t, scope)))
-      .when(hidden.length > 0, (el) =>
-        el.child(
-          h_flex()
-            .gap(6)
-            .children(
-              hidden.map((scope) =>
-                div()
-                  .id(`note-add-${scope}`)
-                  .px(8)
-                  .h(22)
-                  .flex()
-                  .items_center()
-                  .rounded(6)
-                  .border_1()
-                  .border_color(t.border)
-                  .text_size(11.5)
-                  .text_color(t.muted)
-                  .cursor_pointer()
-                  .hover((s) => s.bg(t.hover))
-                  .on_click((_e, cx) => this.pick(scope, cx))
-                  .child(`+ ${NAMES[scope]}`),
-              ),
+      .child(
+        h_flex()
+          .gap(6)
+          .children(
+            hidden.map((scope) =>
+              div()
+                .id(`note-add-${scope}`)
+                .px(8)
+                .h(22)
+                .flex()
+                .items_center()
+                .rounded(6)
+                .border_1()
+                .border_color(t.border)
+                .text_size(11.5)
+                .text_color(t.muted)
+                .cursor_pointer()
+                .hover((s) => s.bg(t.hover))
+                .on_click((_e, cx) => this.pick(scope, cx))
+                .child(`+ ${NAMES[scope]}`),
             ),
-        ),
+          )
+          .child(div().flex_1())
+          .child(
+            div()
+              .id("notes-delete")
+              .px(8)
+              .h(22)
+              .flex()
+              .items_center()
+              .rounded(6)
+              .border_1()
+              .border_color(t.border)
+              .text_size(11.5)
+              .text_color(t.muted)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.hover))
+              .on_click(() => this.bulk())
+              .child("Delete notes…"),
+          ),
       )
       .when(others.length > 0, (el) =>
         el

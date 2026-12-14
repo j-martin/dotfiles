@@ -9,7 +9,7 @@
 // A pane in a tab, a tab and a space get "Note on this pane…", "… tab…" (also on a pane) and "… space…", each opening
 // jm-note on that note (`space note --scope <scope>`), "Edit the note on …" once it has one.
 // A note itself (props { tab: "note", target: { scope, pane | tab | space } }, a right-click on one where it shows) gets
-// "Edit the note…" and "Delete the note", both through jm-note.
+// "Edit the note…" and "Delete the note", both through jm-note, and "Delete notes…" (jm-notes, several at once).
 // Context menus (Herdr's items). Opened as a popup with
 // props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
@@ -173,6 +173,7 @@ function items(p, home) {
       return [
         ["Edit the note…", "note", tg],
         ["Delete the note", "note-delete", tg],
+        ["Delete notes…", "notes-delete", {}],
       ];
     case "space":
       return [
@@ -282,6 +283,8 @@ export default class Menu extends View {
         width: 640,
         height: 0.7,
       });
+    } else if (it[1] === "notes-delete") {
+      openOverlay({ mod: "jm-notes", kind: "popup", at: "top", offset: 40, width: 760, height: 0.7 });
     } else if (it[1] === "note") {
       openOverlay({ mod: "jm-note", props: it[2], kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
     } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });

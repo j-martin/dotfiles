@@ -21,7 +21,8 @@
 export const targets = (asked, panes, spaces) => {
   const spaceOfTab = (/** @type {string | null} */ tab) =>
     spaces.find((s) => (s.tabs ?? []).some((t) => t.id === tab))?.id ?? null;
-  const best = (/** @type {Pane[]} */ list) => list.find((p) => p.focused && p.terminal) ?? list.find((p) => p.terminal);
+  const best = (/** @type {Pane[]} */ list) =>
+    list.find((p) => p.focused && p.terminal) ?? list.find((p) => p.terminal);
   let pane = panes.find((p) => p.pane === asked.pane) ?? null;
   let tab = pane?.tab ?? asked.tab ?? null;
   let space = asked.space ?? spaceOfTab(tab);
@@ -43,24 +44,10 @@ export const targets = (asked, panes, spaces) => {
     terminal: {
       pane: pane?.terminal ?? null,
       tab: best(panes.filter((p) => p.tab === tab))?.terminal ?? null,
-      space: best(panes.filter((p) => p.tab === tab))?.terminal ?? best(panes.filter((p) => spaceTabs.has(p.tab)))?.terminal ?? null,
+      space:
+        best(panes.filter((p) => p.tab === tab))?.terminal ??
+        best(panes.filter((p) => spaceTabs.has(p.tab)))?.terminal ??
+        null,
     },
-  };
-};
-
-/**
- * Where and how to run `space note` putting `text` on `scope` through `terminal` (`<machine>/<id>` for another
- * machine's, which runs it there with `<id>`), or deleting it when `text` is blank.
- * @param {Scope} scope
- * @param {string} terminal
- * @param {string} text
- * @returns {{ on: string | null, args: string[] }}
- */
-export const noteCommand = (scope, terminal, text) => {
-  const slash = terminal.indexOf("/");
-  const note = text.trim();
-  return {
-    on: slash < 0 ? null : terminal.slice(0, slash),
-    args: ["note", "--scope", scope, "--terminal", terminal.slice(slash + 1), ...(note ? ["--", note] : ["--delete"])],
   };
 };

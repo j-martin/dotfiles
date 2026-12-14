@@ -141,7 +141,10 @@ extension SpaceCLI {
   /// (`jm.note.tab`, `jm.note.pane`, `jm.note.space`, and when it was put in `<label>.at`): a pane's on its terminal, a tab's or a space's on that terminal,
   /// taken off the other terminals of the tab or the space so it has one note. `--delete` takes it off all of them.
   /// A sub-agent's note goes on the nearest ancestor with a pane, whose tab it belongs to.
-  static func note(_ arguments: Arguments) throws -> Int32 {
+  static func note(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
+    if arguments.flag("pick") {
+      return try pickNotes(prompter: prompter)
+    }
     guard
       let given = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
       !given.isEmpty, HcSocket.isAvailable
@@ -169,7 +172,9 @@ extension SpaceCLI {
     case .tab: holders = layout?.tabTerminals(of: terminal) ?? [terminal]
     case .space: holders = layout?.spaceTerminals(of: terminal) ?? [terminal]
     }
-    for address in holders where address != terminal || delete {
+    // A sub-agent's note stays on its own terminal, outside the tab showing it: deleting clears that one too.
+    let cleared = delete && !holders.contains(given) ? holders + [given] : holders
+    for address in cleared where address != terminal || delete {
       try HcSocket.label(address, [scope.label: "", scope.timeLabel: ""])
     }
     if delete {
@@ -178,6 +183,34 @@ extension SpaceCLI {
     }
     try HcSocket.label(terminal, [scope.label: text, scope.timeLabel: ISO8601DateFormatter().string(from: Date())])
     printError("Noted on \(terminal)'s \(scope.rawValue): \(text)")
+    return 0
+  }
+
+  /// Runs `space note --pick`: lists every note of the Herdr terminals, none picked, and deletes the ones picked.
+  static func pickNotes(prompter: Prompter) throws -> Int32 {
+    guard HcSocket.isAvailable else {
+      throw SpaceStore.Failure(description: "Herdr core is not running: no notes to pick")
+    }
+    let terminals = try HcSocket.terminals()
+    let layout = HerdrSocket.isAvailable ? try LiveHerdr().layout() : nil
+    let entries = HerdrNotes.entries(
+      labels: terminals.reduce(into: [:]) { $0[$1.address] = $1.details.labels ?? [:] },
+      parents: terminals.reduce(into: [:]) { $0[$1.address] = $1.parent }, layout: layout)
+    guard !entries.isEmpty else {
+      printError("No notes")
+      return 0
+    }
+    let picked = try prompter.pick(
+      "Notes to delete (space toggles one, enter deletes them)", items: entries.map(HerdrNotes.line),
+      multiple: true, preselected: [])
+    for index in picked {
+      let entry = entries[index]
+      try HcSocket.label(entry.terminal, [entry.label: "", entry.timeLabel: ""])
+      printError("Deleted the \(entry.scope) note of \(entry.place)")
+    }
+    if picked.isEmpty {
+      printError("No note deleted")
+    }
     return 0
   }
 

@@ -85,7 +85,7 @@ const WAIT_MS = 5000;
  * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
  * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
  * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
  */
 
 /**
@@ -746,6 +746,8 @@ export default class SpaceMenu extends View {
         return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
       case "note":
         return ["Note on this tab, pane or space…", "shown in blue (⌘⇧N)"];
+      case "notes":
+        return ["Delete notes…", "pick the ones to delete, from every space"];
       case "rm":
         return ["Remove this space (space rm)…", this.removable()?.name ?? ""];
       default:
@@ -833,6 +835,7 @@ export default class SpaceMenu extends View {
         ...(shells ? [{ kind: "shells" }] : []),
         ...(this.tabTerminals.length > 1 ? [{ kind: "balance" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "note" }] : []),
+        { kind: "notes" },
         ...(this.removable() ? [{ kind: "rm" }] : []),
       ]).filter((r) => matches(this.menuLabel(r)[0], this.filter));
     }
@@ -947,6 +950,11 @@ export default class SpaceMenu extends View {
     if (row.kind === "note") {
       this.close();
       openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
+      return;
+    }
+    if (row.kind === "notes") {
+      this.close();
+      openOverlay({ mod: "jm-notes", kind: "popup", at: "top", offset: 40, width: 760, height: 0.7 });
       return;
     }
     if (row.kind === "balance") {
@@ -1134,6 +1142,7 @@ export default class SpaceMenu extends View {
         case "shells":
         case "balance":
         case "note":
+        case "notes":
         case "rm":
           return this.menuLabel(r);
         case "age": {

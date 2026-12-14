@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
-import { ago, blocksShort, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
+import { ago, blocksShort, blocksText, noteBlocks, noteCommand, noteList, notesOf, shortNote } from "./notes.js";
 
-test("jm-spaces, jm-pane, jm-note and jm-side keep the same notes.js", () => {
+test("jm-spaces, jm-pane, jm-note, jm-notes and jm-side keep the same notes.js", () => {
   const read = (mod) => fs.readFileSync(new URL(`../${mod}/notes.js`, import.meta.url), "utf8");
   assert.equal(read("jm-spaces"), read("jm-tabs"));
   assert.equal(read("jm-pane"), read("jm-tabs"));
   assert.equal(read("jm-note"), read("jm-tabs"));
   assert.equal(read("jm-side"), read("jm-tabs"));
+  assert.equal(read("jm-notes"), read("jm-tabs"));
 });
 
 const spaces = [{ id: "s1", tabs: [{ id: "tb1" }] }];
@@ -135,4 +136,52 @@ test("ago counts minutes, hours, then days", () => {
   assert.equal(ago(now - 30000, now), "just now");
   assert.equal(ago(now - 5 * 60000, now), "5m ago");
   assert.equal(ago(now - 50 * 3600000, now), "2d ago");
+});
+
+test("noteList lists each note with where it is, in the spaces' order", () => {
+  const panes = [
+    { pane: "p1", terminal: "t1", tab: "tb1", name: "api" },
+    { pane: "p2", terminal: "t2", tab: "tb2" },
+  ];
+  const spaces2 = [
+    { id: "s1", name: "dotfiles", tabs: [{ id: "tb1", name: "review" }] },
+    { id: "s2", name: "infra", tabs: [{ id: "tb2", name: "fix" }] },
+  ];
+  const list = noteList(
+    [
+      { address: "t2", labels: { "jm.note.tab": "merge it" } },
+      {
+        address: "t1",
+        labels: { "jm.note.space": "ship", "jm.note.pane": "logs", "jm.note.pane.at": "2026-12-13T10:00:00Z" },
+      },
+      { address: "t9", labels: { "jm.note.pane": "lost" } },
+    ],
+    panes,
+    spaces2,
+  );
+  assert.deepEqual(
+    list.map((e) => [e.scope, e.terminal, e.place]),
+    [
+      ["pane", "t1", "dotfiles › review › api"],
+      ["space", "t1", "dotfiles"],
+      ["tab", "t2", "infra › fix"],
+      ["pane", "t9", "t9"],
+    ],
+  );
+  assert.equal(list[0].at, Date.parse("2026-12-13T10:00:00Z"));
+  assert.deepEqual(list[2].where, { pane: "p2", tab: "tb2", space: "s2" });
+});
+
+test("noteCommand puts the note after --, so a note starting with - stays text", () => {
+  assert.deepEqual(noteCommand("pane", "t1", " -x\ny "), {
+    on: null,
+    args: ["note", "--scope", "pane", "--terminal", "t1", "--", "-x\ny"],
+  });
+});
+
+test("noteCommand deletes a blank note, on the terminal's machine", () => {
+  assert.deepEqual(noteCommand("space", "vps/t7", " "), {
+    on: "vps",
+    args: ["note", "--scope", "space", "--terminal", "t7", "--delete"],
+  });
 });
