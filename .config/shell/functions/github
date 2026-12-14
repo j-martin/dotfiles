@@ -258,10 +258,21 @@ _github_copy_commit_url() {
     | _clipboard_copy
 }
 
+# Copies the URL of the PR of a commit, in the repo picked at a space root (`_space_in_repo`).
 _github_copy_pr_url_for_commit() {
   local commit="$1"
-  _github_pull_request_for_commit "${commit}" \
+  _space_in_repo _github_pull_request_for_commit "${commit}" \
     | _clipboard_copy
+}
+
+# Opens the PR of the current branch, else GitHub's page to open one, in the repo picked at a space root
+# (`_space_in_repo`).
+_github_browse_pr() {
+  _space_in_repo __github_browse_pr
+}
+
+__github_browse_pr() {
+  gh pr view --web || open "${GITHUB_URL}/$(_git_repo)/pull/new/$(_git_current_branch_url)"
 }
 
 _github_open_commit() {

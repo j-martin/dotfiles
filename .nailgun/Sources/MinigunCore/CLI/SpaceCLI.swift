@@ -14,7 +14,8 @@ public enum SpaceCLI {
       "h": "holding", "hi": "history", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run",
       "re": "review",
-      "rn": "rename", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch", "sd": "send",
+      "rn": "rename", "ro": "repo", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch",
+      "sd": "send",
       "se": "sessions",
       "sn": "snooze", "st": "status", "sy": "sync", "ti": "title", "nt": "note",
       "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
@@ -224,6 +225,9 @@ public enum SpaceCLI {
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
+        repo                                     Print the folder of the repo of the space holding the current folder:
+                                                 the one it is in, else its only one, else the one picked (what hbp
+                                                 and hpc run in at a space root) (alias ro)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)
@@ -448,6 +452,8 @@ public enum SpaceCLI {
         return try note(parsed, prompter: prompter)
       case "holding":
         return holding(parsed, settings: settings)
+      case "repo":
+        return try repo(settings: settings, prompter: prompter)
       case "ticket":
         return ticket(parsed, settings: settings)
       case "version", "--version":

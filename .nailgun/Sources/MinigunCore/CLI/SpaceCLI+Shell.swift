@@ -244,6 +244,26 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Runs `space repo`: prints the folder of a repo of the one space holding the current folder: the one it is in,
+  /// else the space's only one, else the one picked (what `hbp` and `hpc` run in at a space root).
+  static func repo(settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let cwd = FileManager.default.currentDirectoryPath
+    guard let space = SpaceStore(root: settings.root).holding(cwd) else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(cwd)) is not in a space")
+    }
+    let each = SpaceGitEach(space: space)
+    let targets = each.targets
+    guard !targets.isEmpty else {
+      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repos")
+    }
+    if let target = each.target(holding: cwd) ?? (targets.count == 1 ? targets[0] : nil) {
+      print(target.path)
+      return 0
+    }
+    print(targets[try prompter.pickOne("Repo of \(space.displayName)", items: targets.map(\.name))].path)
+    return 0
+  }
+
   /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
   /// (what the shell's `git` does at a space folder that is not itself a repo), each output under a header, after a
   /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go

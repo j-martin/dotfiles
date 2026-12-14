@@ -27,6 +27,11 @@ public struct SpaceGitEach {
     }
   }
 
+  /// The repo whose folder is `folder` or holds it, nil when `folder` is in none of them (e.g. the space root).
+  public func target(holding folder: String) -> Target? {
+    return targets.first { folder == $0.path || folder.hasPrefix($0.path + "/") }
+  }
+
   /// The warning printed before running `arguments` in `count` repos.
   public func warning(_ arguments: [String], count: Int) -> String {
     let command = (["git"] + arguments).map(Self.shellWord).joined(separator: " ")

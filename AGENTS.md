@@ -81,7 +81,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
     In a scratch space, or once it exists, it is the agent's output: kept up to date as the user talks with the agent (the generated `AGENTS.md` says so).
   - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md` instead.
     With tickets or PRs, it asks the agent to search Slack for the threads about them and add them as contexts.
-- Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
+- Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket; `space repo` (`n s ro`) for the folder of the repo you are in, else its only one, else the one picked, where `hbp` and `hpc` run at a space root), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repos, PRs and contexts listed in the space's `AGENTS.md`.
 - Worktrees:
   - Their folders are kept short: `<repo>-<ticket>` (e.g. `infra-plt-1`), a word of the branch added at a time when taken, else `<repo>-<two words of the branch>`.
     A checked-out PR's is `<repo>-<number>` (e.g. `api-123`).

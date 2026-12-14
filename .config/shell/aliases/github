@@ -51,4 +51,4 @@ alias ghr='open "$GITHUB_URL/$(_git_repo)"'
 
 # Exceptions to the naming convention or prefix just because my fingers are used to it
 alias hpc='_github_copy_pr_url_for_commit'
-alias hbp='gh pr view --web || open "$GITHUB_URL/$(_git_repo)/pull/new/$(_git_current_branch_url)"'
+alias hbp='_github_browse_pr'

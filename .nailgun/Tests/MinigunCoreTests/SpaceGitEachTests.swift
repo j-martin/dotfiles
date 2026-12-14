@@ -17,6 +17,19 @@ import Testing
     #expect(each.targets.map(\.name) == ["b", "a"])
   }
 
+  @Test func theRepoHoldingAFolderIsTheOneItIsIn() throws {
+    let temp = try TemporaryFolder()
+    _ = try temp.folder("space/api/src")
+    _ = try temp.folder("space/api-2")
+    var config = SpaceConfig()
+    config.repos = [SpaceRepo(path: "api", repo: "~/src/api"), SpaceRepo(path: "api-2", repo: "~/src/api")]
+    let space = temp.path + "/space"
+    let each = SpaceGitEach(space: Space(path: space, config: config))
+    #expect(each.target(holding: space + "/api/src")?.name == "api")
+    #expect(each.target(holding: space + "/api-2")?.name == "api-2")
+    #expect(each.target(holding: space) == nil)
+  }
+
   @Test func warnsWithTheCommandAndTheCount() {
     let each = SpaceGitEach(space: Space(path: "/s/20261207-thing"))
     #expect(
