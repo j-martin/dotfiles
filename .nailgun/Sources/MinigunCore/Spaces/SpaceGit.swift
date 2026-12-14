@@ -139,6 +139,34 @@ public enum SpaceGit {
     return worktrees.split(separator: "\n").contains { $0 == "branch refs/heads/\(branch)" }
   }
 
+  /// Returns the worktree of `repo` (its main checkout included) where `branch` is checked out, nil when none is.
+  public static func worktree(of branch: String, in repo: String) -> String? {
+    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repo)) ?? ""
+    return worktree(of: branch, porcelain: worktrees)
+  }
+
+  /// Returns the worktree a `git worktree list --porcelain` listing gives `branch`, nil when none.
+  static func worktree(of branch: String, porcelain: String) -> String? {
+    var path: String?
+    for line in porcelain.split(separator: "\n") {
+      if line.hasPrefix("worktree ") {
+        path = String(line.dropFirst("worktree ".count))
+      } else if line == "branch refs/heads/\(branch)" {
+        return path
+      }
+    }
+    return nil
+  }
+
+  /// Detaches the worktree at `path` from its branch, so another worktree can check it out; throws when it has
+  /// uncommitted changes, which detaching would leave on a detached HEAD.
+  public static func detach(worktree path: String) throws {
+    guard try git(["status", "--porcelain"], in: path).isEmpty else {
+      throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) has uncommitted changes: commit them first")
+    }
+    try git(["switch", "--detach"], in: path)
+  }
+
   /// Returns `branch`, else the first of `branch-2`, `branch-3`… not checked out in a worktree of `repo`, so a second
   /// worktree of a repo gets its own branch; a branch only kept (e.g. by `msr`) is reused. The branches of `taken`,
   /// about to be checked out, count as checked out.

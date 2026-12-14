@@ -176,9 +176,12 @@ public struct SpaceActions {
         continue
       }
       let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-      let wanted = SpaceGit.freeBranch(
-        branchName(in: space, repo: request.repo.name, choice: choice), in: request.repo.path,
-        taken: branches[request.repo.path] ?? [])
+      let branchWanted = branchName(in: space, repo: request.repo.name, choice: choice)
+      let creating = branches[request.repo.path] ?? []
+      guard let wanted = try takeOver(branchWanted, repo: request.repo, into: space, planned: creating) else {
+        failures.append("\(request.repo.name): skipped, \(branchWanted) is checked out elsewhere")
+        continue
+      }
       guard
         let branch = try resolveRefConflict(
           wanted, repo: request.repo, planned: branches[request.repo.path] ?? [])
@@ -200,6 +203,40 @@ public struct SpaceActions {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
     }
     return synced
+  }
+
+  /// Returns the branch to check out in `repo` for `branch` in `space`: itself when free; when a worktree outside the
+  /// space has it checked out, asks to take it over (first: that worktree detached, the branch checked out in the
+  /// space), use a free `branch-2`, or skip the repo (nil). A second worktree of the space, or no terminal to ask
+  /// (e.g. an agent's `space create`), gets the free name. `planned` are the branches about to be created in it.
+  func takeOver(_ branch: String, repo: LocalRepo, into space: Space, planned: Set<String>) throws -> String? {
+    let free = SpaceGit.freeBranch(branch, in: repo.path, taken: planned)
+    guard free != branch, !planned.contains(branch), let holder = SpaceGit.worktree(of: branch, in: repo.path),
+      !SpaceStore.normalize(holder).hasPrefix(SpaceStore.normalize(space.path) + "/")
+    else {
+      return free
+    }
+    let items = [
+      "Take it over: detach \(Paths.abbreviate(holder)) and check \(branch) out here", "Use \(free)",
+      "Skip \(repo.name)",
+    ]
+    let picked: Int
+    do {
+      picked = try prompter.pickOne(
+        "\(repo.name): \(branch) is checked out in \(Paths.abbreviate(holder))", items: items, preselected: 0)
+    } catch let cancelled as PromptCancelled where cancelled.description.hasPrefix("No terminal") {
+      return free
+    }
+    switch picked {
+    case 0:
+      try SpaceGit.detach(worktree: holder)
+      report("Detached \(Paths.abbreviate(holder)) from \(branch)")
+      return branch
+    case 1:
+      return free
+    default:
+      return nil
+    }
   }
 
   /// Returns `branch` when git can create it in `repo` (or it exists), else asks what to do as an existing branch

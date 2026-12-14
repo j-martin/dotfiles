@@ -45,6 +45,18 @@ _space_create() {
   cd "${folder:-${space}}" || return
 }
 
+# Adds repos to the current space (`msa`, see `space add`), then goes to the new worktree when there is one, e.g. on
+# a branch it took over from another worktree.
+_space_add() {
+  local folders
+  folders="$(_space add --folders "$@")" || return
+  if [[ -n "${folders}" && "${folders}" != *$'\n'* ]]; then
+    cd "${folders}" || return
+  elif [[ -n "${folders}" ]]; then
+    printf '%s\n' "${folders}"
+  fi
+}
+
 # Moves repos of the current space to another space (`msm`, see `space move`), then goes to the target and shows its
 # Herdr space, since the current folder may be gone.
 _space_move() {

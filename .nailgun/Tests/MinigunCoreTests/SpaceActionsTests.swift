@@ -130,6 +130,42 @@ struct Workspace {
     #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
+  @Test func takesOverABranchCheckedOutElsewhereWhenAsked() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let elsewhere = workspace.temp.path + "/elsewhere"
+    try Shell.run("git", ["-C", infra.path, "worktree", "add", "--quiet", "-b", "fix/PLT-1/fix-login", elsewhere])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    let space = try workspace.actions(prompter).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login"])
+    #expect(prompter.asked.last?.contains("fix/PLT-1/fix-login is checked out in") == true)
+    #expect(prompter.preselections.last == [0])
+    #expect(SpaceGit.branch(at: elsewhere) == nil)
+  }
+
+  @Test func usesAFreeNameForABranchCheckedOutElsewhereWhenAsked() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repo("org/infra")
+    let elsewhere = workspace.temp.path + "/elsewhere"
+    try Shell.run("git", ["-C", infra.path, "worktree", "add", "--quiet", "-b", "fix/PLT-1/fix-login", elsewhere])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    let space = try workspace.actions(prompter).create(
+      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login-2"])
+    #expect(SpaceGit.branch(at: elsewhere) == "fix/PLT-1/fix-login")
+  }
+
+  @Test func findsTheWorktreeOfABranch() {
+    let porcelain =
+      "worktree /src/a\nHEAD 1\nbranch refs/heads/main\n\nworktree /spaces/x/a\nHEAD 2\nbranch refs/heads/fix/y\n"
+    #expect(SpaceGit.worktree(of: "fix/y", porcelain: porcelain) == "/spaces/x/a")
+    #expect(SpaceGit.worktree(of: "main", porcelain: porcelain) == "/src/a")
+    #expect(SpaceGit.worktree(of: "nope", porcelain: porcelain) == nil)
+  }
+
   @Test func offersAFreeNameWhenABranchUnderItExists() throws {
     let workspace = try Workspace()
     let infra = try workspace.repo("org/infra")
