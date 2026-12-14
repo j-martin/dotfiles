@@ -260,10 +260,22 @@ extension SpaceCLI {
     }
     let warning = each.warning(arguments, count: targets.count)
     printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
+    let first = targets[0].path
+    let expanded = SpaceGitLog.expandAlias(arguments) {
+      try? SpaceGit.git(["config", "--get", "alias." + $0], in: first)
+    }
     let color = isatty(STDOUT_FILENO) == 1
     let pager =
-      color && SpaceGitEach.command(arguments).map(SpaceGitEach.pagedCommands.contains) == true
+      color && SpaceGitEach.command(expanded).map(SpaceGitEach.pagedCommands.contains) == true
       ? try startPager() : nil
+    if SpaceGitLog.parts(expanded, isRev: { _ in false }) != nil {
+      let status = try interleavedLog(expanded, targets: targets, pager: pager, color: color)
+      if let pager {
+        AttachedProcess.close(pager.input)
+        pager.process.wait()
+      }
+      return status
+    }
     let gitArguments = pager == nil ? arguments : ["-c", "color.ui=always"] + arguments
     var status: Int32 = 0
     for (index, target) in targets.enumerated() {
@@ -282,6 +294,78 @@ extension SpaceCLI {
     if let pager {
       AttachedProcess.close(pager.input)
       pager.process.wait()
+    }
+    return status
+  }
+
+  /// Runs the `git log` of `arguments` in every repo of `targets` at once, writing their commits interleaved, newest
+  /// first, each under its repo's name (see `SpaceGitLog`), to `pager` else stdout: each repo lists its commits
+  /// through a pipe, and a commit is only shown once the pager reads that far, so nothing streams forever.
+  private static func interleavedLog(
+    _ arguments: [String], targets: [SpaceGitEach.Target], pager: (process: AttachedProcess, input: Int32)?,
+    color: Bool
+  ) throws -> Int32 {
+    guard let git = Shell.which("git") else {
+      throw SpaceStore.Failure(description: "git not found")
+    }
+    var environment = ProcessInfo.processInfo.environment
+    environment["GIT_PAGER"] = "cat"
+    var listers:
+      [(target: SpaceGitEach.Target, parts: SpaceGitLog.Parts, process: AttachedProcess, lines: LineReader)] =
+        []
+    defer {
+      for lister in listers {
+        AttachedProcess.close(lister.lines.descriptor)
+        kill(lister.process.pid, SIGTERM)
+        lister.process.wait()
+      }
+    }
+    for target in targets {
+      let isRev = { (word: String) in
+        (try? SpaceGit.git(
+          ["rev-parse", "--verify", "--quiet", "--end-of-options", word + "^{commit}"], in: target.path))
+          != nil
+      }
+      guard let parts = SpaceGitLog.parts(arguments, isRev: isRev), let ends = AttachedProcess.makePipe() else {
+        continue
+      }
+      let process = try AttachedProcess(
+        path: git, arguments: parts.listing, in: target.path, environment: environment, output: ends.write)
+      AttachedProcess.close(ends.write)
+      listers.append((target, parts, process, LineReader(descriptor: ends.read)))
+    }
+    let nextCommit = { (lines: LineReader) -> SpaceGitLog.Commit? in
+      while let line = lines.next() {
+        if let commit = SpaceGitLog.Commit(line: line) {
+          return commit
+        }
+      }
+      return nil
+    }
+    var heads = listers.map { nextCommit($0.lines) }
+    let output = pager?.input ?? STDOUT_FILENO
+    signal(SIGPIPE, SIG_IGN)
+    let colored = color ? ["-c", "color.ui=always"] : []
+    var status: Int32 = 0
+    var shown = 0
+    while let index = SpaceGitLog.next(heads), let commit = heads[index] {
+      if let pager, !pager.process.isRunning {
+        break
+      }
+      let lister = listers[index]
+      let header = Array(((shown == 0 ? "" : "\n") + SpaceGitEach.header(lister.target, color: color) + "\n").utf8)
+      // The reader is gone (the pager quit, `head` had enough): stop, rather than run through every commit.
+      guard write(output, header, header.count) >= 0 else {
+        break
+      }
+      let code = try Shell.runAttached(
+        "git", colored + lister.parts.showing(commit.hash), in: lister.target.path, environment: ["GIT_PAGER": "cat"],
+        output: output)
+      if code != 0 {
+        status = code
+      }
+      shown += 1
+      heads[index] = nextCommit(lister.lines)
     }
     return status
   }
@@ -307,5 +391,43 @@ extension SpaceCLI {
   private static func folder(_ arguments: Arguments) -> String {
     let cwd = FileManager.default.currentDirectoryPath
     return Paths.resolve(arguments.positionals.first ?? cwd, base: cwd)
+  }
+}
+
+/// Reads the lines written to a file descriptor, one at a time, as they come.
+private final class LineReader {
+  let descriptor: Int32
+  private var buffer: [UInt8] = []
+  private var ended = false
+
+  init(descriptor: Int32) {
+    self.descriptor = descriptor
+  }
+
+  /// Returns the next line without its newline, waiting for it; nil once the writer is done.
+  func next() -> String? {
+    while true {
+      if let newline = buffer.firstIndex(of: 10) {
+        let line = String(decoding: buffer[..<newline], as: UTF8.self)
+        buffer.removeSubrange(...newline)
+        return line
+      }
+      if ended {
+        guard !buffer.isEmpty else {
+          return nil
+        }
+        defer { buffer = [] }
+        return String(decoding: buffer, as: UTF8.self)
+      }
+      var chunk = [UInt8](repeating: 0, count: 4096)
+      let count = read(descriptor, &chunk, chunk.count)
+      if count > 0 {
+        buffer += chunk[..<count]
+      } else if count < 0 && errno == EINTR {
+        continue
+      } else {
+        ended = true
+      }
+    }
   }
 }

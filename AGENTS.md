@@ -58,6 +58,7 @@
 - After opening the PR, name your agent after it with `space title` (see Main Guidelines).
 - When opening a PR, the description should always respect the GitHub template in `.github/pull_request_template.md`.
   Wrap all the non-human/non-template text you want to add in an HTML block as shown below:
+- When pushing new commits to existing PR. , make sure the PR description is up to date.
   $SHORT_DESCRIPTION_WITH_ONLY_THE_RELEVANT_INFORMATION
   <details>
 
@@ -144,7 +145,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   (the moves of jm-space, Herdr's space menu on ⌘⇧M, to a space: running terminals into its Herdr space, opened when missing, labeled `jm.space`; that menu also moves the focused pane to a new tab of its space, first, gives each agent of the shown tab but the first a tab of its own, and removes the space with `msr`), `label` (its Herdr space and terminal labels, `--terminal` and `--clear` for jm-space), `history` (`hi`, see History), `title` (`ti`: names the agent's Herdr tab, its pane when another agent shares it, see Main Guidelines),
   `note` (`nt`: `space note [--scope pane|tab|space] <text>` puts the note of the agent's Herdr tab (the default), pane or space, replacing the one it has, its `jm.note.<scope>` label (and `jm.note.<scope>.at`, when it was put) shown in blue, its first 4 words on the row of its tab (`jm-tabs`), space and repo (`jm-spaces`), agent (`jm-side`) and pane header (`jm-pane`), a note bubbling up with "+N" to the tab and space holding it, hovering shows them all in blocks with when each was updated;
   `--delete` deletes it; in Herdr, ⌘⇧N, ⌘⇧M, a left click on a note and the right-click menus (`jm-menu`) of a pane, a tab, a space, an agent and a note (Edit, Delete) open `jm-note`, which stacks the pane's (the default), tab's and space's notes, ⌘⇧N moving to the next, ⌘↩ saving the changed ones and an emptied note deleted, the space's other notes below; `space note --pick`, and in Herdr "Delete notes…" (`jm-notes`, from the note editor, a note's right-click menu and ⌘⇧M), lists every note, none picked, to delete several at once) and `git` (the shell's `git` at a space folder that is not itself a repo runs it in each repo of the space, after a warning, its pager off; at a terminal, the outputs of a command git pages
-  (`diff`, `log`, `show`, ...) go through one `less`).
+  (`diff`, `log`, `show`, ...) go through one `less`, a `log` (its aliases too, e.g. `gll`) interleaving the repos' commits newest first, each under its repo's name, only shown as `less` reads that far).
   See `space help`.
 - All the space logic (the space holding a folder, its repos, its Herdr space, ...) lives in `minigun` (`MinigunCore`, exposed as `space` commands, with `--json` output for callers), never spread across the shell functions, Emacs, Herdr mods or nailgun modules.
   Those callers stay thin and only run `space` commands, with custom code only where a command cannot do it (e.g. the shell `cd`ing to the folder a command prints, Emacs visiting a file): when a caller needs something new, add or extend a `space` command first.
