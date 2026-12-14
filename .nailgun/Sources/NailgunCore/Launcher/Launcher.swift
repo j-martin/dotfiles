@@ -19,6 +19,15 @@ public enum Launcher {
   /// How long a newly installed app leads the launcher without a query.
   public static let recentInstall: TimeInterval = 3600
 
+  /// Returns the `apps` whose name matches none of the shell globs `hidden` (`fnmatch`, case ignored, `*` matching `/`
+  /// too), e.g. `https/chrome.google.com/webstore/*` for the copies of a web store page Chrome made apps of.
+  public static func visible(_ apps: [LauncherApp], hiding hidden: [String]) -> [LauncherApp] {
+    guard !hidden.isEmpty else {
+      return apps
+    }
+    return apps.filter { app in !hidden.contains { fnmatch($0, app.name, FNM_CASEFOLD) == 0 } }
+  }
+
   /// Returns the `apps` matching `query`, best first, with the shared picker matcher (fzf's scoring, typos ranked
   /// last); ties go to the frecency of their path, then the name. An empty query lists the apps installed within
   /// `recentInstall` first, the latest first, then every other app by frecency.

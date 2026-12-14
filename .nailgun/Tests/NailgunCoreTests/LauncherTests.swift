@@ -115,6 +115,19 @@ import Testing
   }
 }
 
+@Suite struct LauncherHiddenAppsTests {
+  @Test func hidesTheAppsWhoseNameMatchesAGlob() {
+    let apps = [
+      LauncherApp(name: "Slack", path: "/Applications/Slack.app"),
+      LauncherApp(
+        name: "https/chrome.google.com/webstore/detail/five9/abc 12",
+        path: "~/Applications/Chrome Apps.localized/https:::chrome.google.com:webstore:detail:five9:abc 12.app"),
+    ]
+    #expect(Launcher.visible(apps, hiding: ["HTTPS/chrome.google.com/webstore/*"]).map(\.name) == ["Slack"])
+    #expect(Launcher.visible(apps, hiding: []).count == 2)
+  }
+}
+
 @Suite struct SettingsPanesTests {
   @Test func readsAPaneFromItsExtensionInfo() {
     let info: [String: Any] = [

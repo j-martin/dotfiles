@@ -84,6 +84,11 @@ jiraIgnoredStatuses: []
 # Repositories, `owner/name`, left out of the GitHub review reminders, set in ~/.config/private/nailgun.yaml.
 githubIgnoredRepositories: []
 
+# Apps the launcher never lists, shell globs of their name (`*` matching `/` too, case ignored), e.g.
+# `https/chrome.google.com/webstore/*` for the copies of a web store page Chrome made apps of; set in
+# ~/.config/private/nailgun.yaml.
+launcherHiddenApps: []
+
 # The snippet expander, of `nailgun daemon`; snippet files are reloaded when they change, no rebuild is needed.
 snippets:
   # Defaults, a group or snippet can set its own `prefix` and `suffix`, e.g. the emojis use neither.

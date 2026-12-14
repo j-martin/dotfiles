@@ -87,7 +87,8 @@ final class LauncherModule: Module {
         if word.count >= 3, "clear".hasPrefix(word) || word.hasPrefix("clear") {
           rows += Self.clearRows.sorted { $0.key > $1.key }.map { PickerRow(text: $0.value.title, id: $0.key) }
         }
-        let entries = self?.entries ?? []
+        let hidden = self?.context.settings.value("launcherHiddenApps", as: [String].self) ?? []
+        let entries = Launcher.visible(self?.entries ?? [], hiding: hidden)
         shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
         rows += shown.enumerated().map { index, entry in
           PickerRow(text: entry.name, subText: Self.subText(entry), id: index, icon: self?.icon(entry))
