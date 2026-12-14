@@ -107,11 +107,11 @@ _fzf_absolute_path() {
   realpath "${file}"
 }
 
-# Picks a file under the current directory with fzf (the arguments being the query), then one of the files with the same
-# name in its parent directories, closest first up to `/`, and opens it in the editor.
+# Picks a file of the current directory (not its subdirectories) with fzf (the arguments being the query), then one of
+# the files with the same name in its parent directories, closest first up to `/`, and opens it in the editor.
 _edit_same_name_in_parents() {
   local file
-  file="$(fd --type file --hidden --exclude .git | _fzf_with_preview "$@")" || return 1
+  file="$(fd --type file --hidden --max-depth 1 | _fzf_with_preview "$@")" || return 1
   file="$(realpath "${file}")"
   local name="${file##*/}"
   local dir="${file%/*}"
