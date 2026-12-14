@@ -17,14 +17,9 @@
 // below the focused pane (focus follows the new pane, so they stack at the bottom in their
 // order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
-// "Move every terminal to its space…" (also props { sort: true }) goes through `space plan` (nailgun on macOS, else
-// minigun): every terminal, one by one, to its space (its label, else its folder, else catchall; a catchall
-// label gives way to a space holding its folder), a whole tab together when none of it stays, else as a new
-// tab. It shows each move's first pane and asks: to its space (`space adopt`, opening a Herdr space for one
-// without), or, when no space holds its folder, to a new space (`space create` with a worktree of its repo, the
-// move's terminals labelled with it, then the rest is planned again) or catchall; or skip it, carry out the
-// rest as planned, or stop. Emptied spaces are closed. Terminals several spaces hold stay, and catchall
-// terminals sharing a repo are pointed out.
+// "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
+// `space arrange` (nailgun on macOS, else minigun) in an interactive zsh: it moves every terminal to its space (its
+// label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`) and asks to close it, close it and all the
@@ -61,15 +56,11 @@ import {
   freshId,
   idleShells,
   matches,
-  newSpaceFolder,
   offersNewTab,
-  pendingMoves,
   idleSeconds,
   shellsIdleFor,
-  sortAnswers,
   spaceChoices,
   tabChoices,
-  toCatchall,
 } from "./move.js";
 
 const TITLE = "Space";
@@ -81,11 +72,7 @@ const WAIT_MS = 5000;
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
  * @typedef {{ path: string, name: string }} Home the space holding a folder
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "sort-go" | "sort-new" | "sort-skip" | "sort-rest" | "sort-stop" }} SortAnswer
- * @typedef {{ from: { space: string, tab: string, tabName: string }, terminals: string[], whole: boolean, to: { path: string, name: string, herdrSpace?: string | null } }} PlanMove
- * @typedef {{ moves: PlanMove[], ambiguous: any[], suggestions: { repo: string, terminals: string[] }[] }} Plan
- * @typedef {{ plan: Plan, at: number, current: PlanMove | null, folder: string | null, made: Map<string, string>, moved: number, created: number, skipped: Set<string>, sources: Set<string>, shown: any, was: any, zoomed: string | null }} Sorting
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | SortAnswer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
  */
 
 /**
@@ -248,36 +235,6 @@ const moveTerminals = async (cx, terminals, target) => {
 };
 
 /**
- * Closes the spaces left with no terminal, then focuses the pane that was focused where it is now
- * (its tab and space shown), else the tab and space that were shown.
- * @param {any[]} sources the spaces terminals left
- * @param {any} shown
- * @param {{ tab: string, pane: string | null, terminal: string | null } | null | undefined} was what was focused
- */
-const tidyUp = (sources, shown, was) => {
-  for (const space of sources) {
-    const now = spaces().find((s) => s.id === space.id);
-    const tabs = new Set(now?.tabs.map((t) => t.id));
-    if (now && !panes().some((p) => tabs.has(p.tab) && p.terminal)) {
-      run("space.close", { id: now.id });
-    }
-  }
-  const pane = panes().find((p) => (was?.terminal ? p.terminal === was.terminal : p.pane === was?.pane));
-  const tab = pane?.tab ?? was?.tab;
-  const back = spaces().find((s) => s.tabs.some((t) => t.id === tab)) ?? spaces().find((s) => s.id === shown?.id);
-  if (!back) {
-    return;
-  }
-  run("space.select", { id: back.id });
-  if (back.tabs.some((t) => t.id === tab)) {
-    run("tab.select", { id: tab });
-  }
-  if (pane) {
-    run("pane.focus", { pane: pane.pane });
-  }
-};
-
-/**
  * Closes a pane, or its space without asking when it is the space's last pane.
  * @param {any} pane
  */
@@ -360,73 +317,6 @@ const unspotlight = (zoomed) => {
 };
 
 /**
- * Carries out one move of `space plan` with `space adopt`: its terminals to their space's Herdr space, opened, named
- * after it, for a space without one (remembered in `made`), labelled with it.
- * @param {PlanMove} move
- * @param {Map<string, string>} made Herdr spaces opened, by space folder
- */
-const carryOut = async (move, made) => {
-  const named = !/^\d+$/.test(move.from.tabName);
-  /** @type {{ space: string, tab: string, opened: boolean }} */
-  const placed = JSON.parse(
-    await spaceCommand([
-      "adopt",
-      move.to.path,
-      ...move.terminals,
-      `--name=${move.whole && named ? move.from.tabName : ""}`,
-    ]),
-  );
-  if (placed.opened) {
-    made.set(move.to.path, placed.space);
-  }
-};
-
-/**
- * Creates a space (`space create`) named after `folder`, with a worktree of it when it is a repo, and returns its path
- * and name.
- * @param {string} folder
- * @returns {Promise<{ path: string, name: string }>}
- */
-const createSpace = async (folder) => {
-  const name = baseName(folder);
-  const repos = (await isRepoRoot(folder)) ? ["--repo", folder, "--type", "feat"] : ["--no-repos"];
-  const out = await spaceCommand(["create", name, ...repos]);
-  const path = out.trim().split("\n").at(-1) ?? "";
-  if (!path.startsWith("/")) {
-    throw new Error(`space create ${name} printed no folder.`);
-  }
-  return { path, name };
-};
-
-/**
- * Whether `folder` is the top folder of a git repo.
- * @param {string} folder
- * @returns {Promise<boolean>}
- */
-const isRepoRoot = async (folder) => {
-  try {
-    const r = await exec("git", ["-C", folder, "rev-parse", "--show-toplevel"]);
-    return r.code === 0 && r.stdout.trim() === folder;
-  } catch {
-    return false;
-  }
-};
-
-/**
- * The folder a new space for a terminal is made from: its repo, else its folder, see `newSpaceFolder`.
- * @param {string} cwd
- * @returns {Promise<string>}
- */
-const folderForSpace = async (cwd) => {
-  try {
-    const r = await exec("git", ["-C", cwd, "rev-parse", "--show-toplevel"]);
-    return newSpaceFolder(cwd, r.code === 0 ? r.stdout.trim() : null, home());
-  } catch {
-    return cwd;
-  }
-};
-
-/**
  * The name of an idle time choice.
  * @param {number} hours
  * @returns {string}
@@ -485,16 +375,12 @@ export default class SpaceMenu extends View {
     this.picksWhat = true;
     /** @type {"tab" | "pane" | null} */
     this.what = null;
-    /** @type {"move" | "sort"} */
-    this.action = "move";
     /** @type {{ queue: string[], total: number, closed: number, current: any, was: any, zoomed: string | null } | null} the idle shells being reviewed, and the pane zoomed to show */
     this.review = null;
     /** Whether it asks how long the shells to close must have been idle. */
     this.picksAge = false;
     /** @type {Map<string, number> | null} the seconds each idle shell has been idle, by terminal, null until read */
     this.ages = null;
-    /** @type {Sorting | null} the moves of `space plan` being reviewed */
-    this.sorting = null;
     this.space = null;
     this.moving = false;
     this.filter = "";
@@ -515,9 +401,6 @@ export default class SpaceMenu extends View {
       }
     }
     cx.timer.after(600, () => this.input.focus());
-    if (props()?.sort) {
-      cx.timer.after(0, () => this.choose({ kind: "sort" }, cx));
-    }
   }
 
   /**
@@ -573,139 +456,6 @@ export default class SpaceMenu extends View {
   }
 
   /**
-   * Shows the next planned move whose terminals are all still there and asks about it, else finishes.
-   * @param {any} cx
-   */
-  nextMove(cx) {
-    const sorting = /** @type {Sorting} */ (this.sorting);
-    unspotlight(sorting.zoomed);
-    sorting.zoomed = null;
-    while (sorting.at < sorting.plan.moves.length) {
-      const move = sorting.plan.moves[sorting.at];
-      sorting.at += 1;
-      const shown = move.terminals.map((t) => panes().find((p) => p.terminal === t));
-      const first = shown[0];
-      if (!first || shown.some((p) => !p)) {
-        continue;
-      }
-      sorting.current = move;
-      sorting.folder = null;
-      if (move.terminals.length === 1) {
-        sorting.zoomed = spotlight(first);
-      } else {
-        showPane(first);
-      }
-      this.step(null);
-      if (toCatchall(move.to) && first.cwd) {
-        cx.spawn(async (cx) => {
-          const folder = await folderForSpace(first.cwd);
-          if (sorting.current === move) {
-            sorting.folder = folder;
-            cx.notify();
-          }
-        });
-      }
-      cx.timer.after(100, () => this.input.focus());
-      cx.notify();
-      return;
-    }
-    this.finishSort();
-  }
-
-  /** Closes the emptied spaces, focuses what was focused, says what moved and closes. */
-  finishSort() {
-    const sorting = /** @type {Sorting} */ (this.sorting);
-    unspotlight(sorting.zoomed);
-    tidyUp(
-      [...sorting.sources].map((id) => ({ id })),
-      sorting.shown,
-      sorting.was,
-    );
-    const { plan, moved, created, made } = sorting;
-    const left = [
-      ...(plan.ambiguous.length ? [`${plan.ambiguous.length} terminal(s) in a repo several spaces link stayed.`] : []),
-      ...plan.suggestions.map(
-        (s) => `${s.terminals.length} catchall terminals share ${baseName(s.repo)}: \`msc\` a space for them?`,
-      ),
-    ].join(" ");
-    notify({
-      title: TITLE,
-      body:
-        (moved
-          ? `Sorted out spaces: ${moved} move(s), ${made.size + created} new space(s).`
-          : plan.moves.length
-            ? "Moved nothing."
-            : "Every tab and pane is already in its space.") + (left ? ` ${left}` : ""),
-      level: moved ? "success" : "info",
-    });
-    this.close();
-  }
-
-  /**
-   * Carries out an answer to the shown planned move, then shows the next one.
-   * @param {SortAnswer} row
-   * @param {any} cx
-   */
-  answerMove(row, cx) {
-    const sorting = /** @type {Sorting} */ (this.sorting);
-    const move = sorting.current;
-    if (!move || row.kind === "sort-stop") {
-      this.finishSort();
-      return;
-    }
-    if (row.kind === "sort-skip") {
-      move.terminals.forEach((t) => sorting.skipped.add(t));
-      this.nextMove(cx);
-      return;
-    }
-    if (row.kind === "sort-new" && !sorting.folder) {
-      return;
-    }
-    this.moving = true;
-    unspotlight(sorting.zoomed);
-    sorting.zoomed = null;
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        if (row.kind === "sort-new") {
-          const created = await createSpace(/** @type {string} */ (sorting.folder));
-          await carryOut({ ...move, to: { ...created, herdrSpace: null } }, sorting.made);
-          sorting.created += 1;
-          sorting.made.delete(created.path);
-          // The new space may hold the folders of moves planned to catchall: plan the rest again.
-          /** @type {Plan} */
-          const fresh = JSON.parse(await spaceCommand(["plan", "--json"]));
-          sorting.plan = { ...fresh, moves: pendingMoves(fresh.moves, sorting.skipped) };
-          sorting.at = 0;
-        } else {
-          await carryOut(move, sorting.made);
-        }
-        sorting.moved += 1;
-        sorting.sources.add(move.from.space);
-        if (row.kind === "sort-rest") {
-          for (const next of sorting.plan.moves.slice(sorting.at)) {
-            if (next.terminals.every((t) => panes().some((p) => p.terminal === t))) {
-              await carryOut(next, sorting.made);
-              sorting.moved += 1;
-              sorting.sources.add(next.from.space);
-            }
-          }
-          sorting.at = sorting.plan.moves.length;
-        }
-      } catch (e) {
-        notify({
-          title: TITLE,
-          body: `${e instanceof Error ? e.message : String(e)} Parked terminals still run: peek and keep them.`,
-          level: "error",
-        });
-        sorting.at = sorting.plan.moves.length;
-      }
-      this.moving = false;
-      this.nextMove(cx);
-    });
-  }
-
-  /**
    * The terminals that move.
    * @returns {string[]}
    */
@@ -739,7 +489,7 @@ export default class SpaceMenu extends View {
           ? ["Move this pane to another space or tab…", paneName]
           : ["Move this tab to another space or tab…", `${this.tab?.name ?? ""} · ${this.tabTerminals.length} pane(s)`];
       case "sort":
-        return ["Move every terminal to its space…", "by its label, else its folder, one move at a time"];
+        return ["Arrange every terminal to its space (space arrange)…", "by its label, else its folder, in a new tab"];
       case "shells":
         return ["Close the idle shells…", "each zsh or bash pane at its prompt, one at a time"];
       case "balance":
@@ -767,47 +517,10 @@ export default class SpaceMenu extends View {
   }
 
   /**
-   * The name and hint of an answer to the shown planned move.
-   * @param {SortAnswer} r
-   * @returns {[string, string]}
-   */
-  sortLabel(r) {
-    const sorting = /** @type {Sorting} */ (this.sorting);
-    const to = sorting.current?.to;
-    const there = to && (to.herdrSpace ?? sorting.made.get(to.path));
-    switch (r.kind) {
-      case "sort-go":
-        return to && toCatchall(to)
-          ? ["Move to catchall", "no space holds its folder"]
-          : [`Move to "${to?.name ?? ""}"`, there ? "its space" : "its space, in a new Herdr space"];
-      case "sort-new":
-        return [
-          `New space "${sorting.folder ? baseName(sorting.folder) : "…"}"`,
-          sorting.folder ? `linking ${sorting.folder.replace(home(), "~")}` : "reading its repo…",
-        ];
-      case "sort-skip":
-        return ["Leave it", ""];
-      case "sort-rest":
-        return ["Move the rest", "this and every other move as planned"];
-      default:
-        return ["Stop", "leave the rest"];
-    }
-  }
-
-  /**
    * The current step's choices, filtered: what to move, spaces then a new one, or a new tab then tabs.
    * @returns {Row[]}
    */
   rows() {
-    if (this.sorting) {
-      const sorting = this.sorting;
-      if (!sorting.current) {
-        return [];
-      }
-      return sortAnswers(sorting.current.to, sorting.at < sorting.plan.moves.length)
-        .map((kind) => /** @type {Row} */ ({ kind }))
-        .filter((r) => matches(this.sortLabel(/** @type {SortAnswer} */ (r))[0], this.filter));
-    }
     if (this.review) {
       return /** @type {Row[]} */ ([
         { kind: "close" },
@@ -947,6 +660,19 @@ export default class SpaceMenu extends View {
       this.close();
       return;
     }
+    if (row.kind === "sort") {
+      run("tab.new", {
+        space: this.source.id,
+        name: "arrange",
+        argv: [
+          "/bin/zsh",
+          "-ic",
+          "if command -v nailgun > /dev/null 2>&1; then nailgun space arrange; else minigun space arrange; fi; exec zsh -i",
+        ],
+      });
+      this.close();
+      return;
+    }
     if (row.kind === "note") {
       this.close();
       openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
@@ -984,10 +710,6 @@ export default class SpaceMenu extends View {
       this.nextShell(cx);
       return;
     }
-    if (row.kind.startsWith("sort-")) {
-      this.answerMove(/** @type {SortAnswer} */ (row), cx);
-      return;
-    }
     if (row.kind === "close" || row.kind === "all" || row.kind === "keep" || row.kind === "stop") {
       const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
       if (row.kind === "all") {
@@ -1004,36 +726,7 @@ export default class SpaceMenu extends View {
       return;
     }
     this.moving = true;
-    this.action = row.kind === "sort" ? "sort" : "move";
     cx.notify();
-    if (row.kind === "sort") {
-      cx.spawn(async (cx) => {
-        try {
-          /** @type {Plan} */
-          const plan = JSON.parse(await spaceCommand(["plan", "--json"]));
-          this.sorting = {
-            plan,
-            at: 0,
-            current: null,
-            folder: null,
-            made: new Map(),
-            moved: 0,
-            created: 0,
-            skipped: new Set(),
-            sources: new Set(),
-            shown: spaces().find((s) => s.active),
-            was: focused(),
-            zoomed: null,
-          };
-          this.moving = false;
-          this.nextMove(cx);
-        } catch (e) {
-          notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });
-          this.close();
-        }
-      });
-      return;
-    }
     // terminal.keep names a new tab after its terminal ("t67"); "" gives it its number back.
     const name = row.kind === "tab" ? null : this.what === "tab" && this.tab.named ? this.tab.name : "";
     const home = this.homes[this.what];
@@ -1126,9 +819,6 @@ export default class SpaceMenu extends View {
     const shown = list.slice(first, first + MAX_ROWS);
     const paneName = this.pane ? this.pane.name || this.pane.title : "";
     const review = this.review;
-    const sorting = this.sorting;
-    const moving = sorting?.current;
-    const movingPane = moving ? panes().find((p) => p.terminal === moving.terminals[0]) : null;
     const shortPath = (/** @type {string} */ f) =>
       !this.source?.machine && (f === home() || f.startsWith(`${home()}/`)) ? `~${f.slice(home().length)}` : f;
 
@@ -1154,12 +844,6 @@ export default class SpaceMenu extends View {
               : "reading…",
           ];
         }
-        case "sort-go":
-        case "sort-new":
-        case "sort-skip":
-        case "sort-rest":
-        case "sort-stop":
-          return this.sortLabel(r);
         case "close":
           return ["Close it", ""];
         case "all":
@@ -1224,8 +908,6 @@ export default class SpaceMenu extends View {
           if (this.picksAge) {
             this.picksAge = false;
             this.step(null);
-          } else if (this.sorting) {
-            this.choose({ kind: "sort-stop" }, cx);
           } else if (this.review) {
             this.choose({ kind: "stop" }, cx);
           } else if (this.space) {
@@ -1252,15 +934,13 @@ export default class SpaceMenu extends View {
           .truncate()
           .font_semibold()
           .child(
-            moving
-              ? `Move ${moving.whole ? `tab "${moving.from.tabName}"` : `${moving.terminals.length} pane(s)`}? ${sorting.at} of ${sorting.plan.moves.length}`
-              : review
-                ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
-                : this.what === "pane"
-                  ? `Pane "${paneName}"`
-                  : this.what === "tab"
-                    ? `Tab "${this.tab?.name ?? ""}"`
-                    : "Space…",
+            review
+              ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
+              : this.what === "pane"
+                ? `Pane "${paneName}"`
+                : this.what === "tab"
+                  ? `Tab "${this.tab?.name ?? ""}"`
+                  : "Space…",
           ),
       )
       .child(
@@ -1269,15 +949,13 @@ export default class SpaceMenu extends View {
           .truncate()
           .text_color(t.dim)
           .child(
-            moving
-              ? `${movingPane?.cwd ? shortPath(movingPane.cwd) : ""} · in "${spaces().find((s) => s.id === moving.from.space)?.name ?? ""}"`
-              : review
-                ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
-                : !this.what
-                  ? "What to tidy?"
-                  : this.space
-                    ? `To a tab in "${this.space.name}"…`
-                    : `From "${this.source?.name ?? ""}" to a space…`,
+            review
+              ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
+              : !this.what
+                ? "What to tidy?"
+                : this.space
+                  ? `To a tab in "${this.space.name}"…`
+                  : `From "${this.source?.name ?? ""}" to a space…`,
           ),
       )
       .child(
@@ -1294,7 +972,7 @@ export default class SpaceMenu extends View {
       )
       .child(
         this.moving
-          ? div().px(10).text_color(t.dim).child({ move: "Moving…", sort: "Sorting…" }[this.action])
+          ? div().px(10).text_color(t.dim).child("Moving…")
           : v_flex()
               .flex_none()
               .children(shown.map((r, i) => row(r, first + i))),

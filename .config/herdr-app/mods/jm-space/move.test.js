@@ -9,10 +9,6 @@ import {
   idleShells,
   localId,
   idleSeconds,
-  newSpaceFolder,
-  pendingMoves,
-  sortAnswers,
-  toCatchall,
   shellsIdleFor,
   offersNewTab,
   spaceChoices,
@@ -89,14 +85,6 @@ test("baseName: the last part, trailing slash or not", () => {
   assert.equal(baseName("/"), "/");
 });
 
-const pane = (terminal, tab, cwd) => ({ terminal, tab, cwd });
-const plan = (all, ps, roots = {}) =>
-  sortPlan(all, ps, roots).map((m) => [
-    m.terminals,
-    m.to.kind === "space" ? m.to.space.id : `new ${m.to.folder}`,
-    m.whole,
-  ]);
-
 test("idleShells: zsh and bash panes at their prompt, in space then tab order", () => {
   const shell = (name) => ({ name, shell: true });
   const a = space("a", "api", [tab("t1"), tab("t2")]);
@@ -159,30 +147,6 @@ test("shellsIdleFor: the shells idle long enough, unknown ones only for any", ()
     shellsIdleFor(shells, idle, 0).map((p) => p.terminal),
     ["a", "b", "c"],
   );
-});
-
-test("toCatchall: a target named catchall", () => {
-  assert.equal(toCatchall({ path: "/h/src/spaces/catchall" }), true);
-  assert.equal(toCatchall({ path: "/h/src/spaces/20261207-api" }), false);
-});
-
-test("sortAnswers: to its space first when one holds it", () => {
-  assert.deepEqual(sortAnswers({ path: "/s/20261207-api" }, true), ["sort-go", "sort-skip", "sort-rest", "sort-stop"]);
-});
-
-test("sortAnswers: a new space first when none holds it, catchall second", () => {
-  assert.deepEqual(sortAnswers({ path: "/s/catchall" }, false), ["sort-new", "sort-go", "sort-skip", "sort-stop"]);
-});
-
-test("newSpaceFolder: the repo, else the folder", () => {
-  assert.equal(newSpaceFolder("/h/src/x/y", "/h/src/x", "/h"), "/h/src/x");
-  assert.equal(newSpaceFolder("/h/notes", null, "/h"), "/h/notes");
-  assert.equal(newSpaceFolder("/h/.config", "/h", "/h"), "/h/.config");
-});
-
-test("pendingMoves: leaves out the moves whose terminals were all skipped", () => {
-  const moves = [{ terminals: ["a"] }, { terminals: ["b", "c"] }, { terminals: ["d"] }];
-  assert.deepEqual(pendingMoves(moves, new Set(["a", "b"])), [{ terminals: ["b", "c"] }, { terminals: ["d"] }]);
 });
 
 test("agentsToSplit: every agent pane but the first, the shells staying", () => {
