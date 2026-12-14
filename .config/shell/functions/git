@@ -177,12 +177,15 @@ _git_pick_any_branches() {
     | fzf "$@"
 }
 
+# Picks a local branch other than the current one, latest first, a branch checked out in another worktree showing
+# its folder (`[in ~/src/…]`); prints its name.
 _git_pick_branch() {
   local filter="$1"
   git for-each-ref \
     --sort=-committerdate refs/heads/ \
-    --format='%(HEAD) %(refname:short) - %(objectname:short) - %(contents:subject) - %(authorname) (%(committerdate:relative))' \
+    --format='%(HEAD) %(refname:short) %(if)%(worktreepath)%(then)[in %(worktreepath)] %(end)- %(objectname:short) - %(contents:subject) - %(authorname) (%(committerdate:relative))' \
     | grep -v '^\*' \
+    | sed "s#\[in ${HOME}/#[in ~/#" \
     | fzf --no-sort -q "${filter}" \
     | awk '{print $1}'
 }
