@@ -22,8 +22,8 @@
 // label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
-// pane at its prompt idle that long in turn (see `idleShells`), focused with its header highlighted by jm-pane (the
-// `jm-space.spotlight` shared value) under a short popup (props { review }), and
+// pane at its prompt idle that long in turn (see `idleShells`), shown and focused, so it gets the focus frame, under a
+// short popup (props { review }), and
 // asks to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
@@ -44,7 +44,6 @@ import {
   panes,
   props,
   run,
-  setShared,
   spaces,
   terminals,
   theme,
@@ -297,24 +296,6 @@ const showPane = (pane) => {
   run("pane.focus", { pane: pane.pane });
 };
 
-/** The shared value naming the pane a question is about, whose header jm-pane highlights. */
-const SPOTLIGHT = "jm-space.spotlight";
-
-/**
- * Shows a pane, focused so it gets the focus frame and the other panes the veil (zooming it would leave it alone in
- * its tab, without a frame), and has jm-pane highlight its header, so it is plain which one a question is about.
- * @param {any} pane
- */
-const spotlight = (pane) => {
-  showPane(pane);
-  setShared(SPOTLIGHT, pane.pane);
-};
-
-/** Stops highlighting the pane `spotlight` showed. */
-const unspotlight = () => {
-  setShared(SPOTLIGHT, null);
-};
-
 /**
  * The name of an idle time choice.
  * @param {number} hours
@@ -424,9 +405,6 @@ export default class SpaceMenu extends View {
   }
 
   close() {
-    if (this.review) {
-      unspotlight();
-    }
     closeOverlay(props().overlay);
   }
 
@@ -437,13 +415,13 @@ export default class SpaceMenu extends View {
    */
   nextShell(cx) {
     const review = /** @type {NonNullable<typeof this.review>} */ (this.review);
-    unspotlight();
     while (review.queue.length) {
       const terminal = review.queue.shift();
       const pane = panes().find((p) => p.terminal === terminal);
       if (pane && pane.program?.shell) {
         review.current = pane;
-        spotlight(pane);
+        // Shown and focused, never zoomed: alone in its tab, a pane gets no focus frame (`focus_lone: false`).
+        showPane(pane);
         this.step(null);
         cx.timer.after(100, () => this.input.focus());
         cx.notify();
