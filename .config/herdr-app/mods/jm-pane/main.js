@@ -37,7 +37,7 @@ import {
   setShared,
   terminals,
 } from "herdr";
-import { HISTORY, lastFocused, recordCommand, recordFocus } from "./history.js";
+import { HISTORY, lastFocused, recordCommand, recordFocus, step } from "./history.js";
 import { NOTE_BLUE, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -115,6 +115,27 @@ function split(pane, direction) {
   }
   run("pane.zoom", { pane });
   notify({ title: "Pane unzoomed, not split", body: `Press again to split it ${direction}.`, level: "warning" });
+}
+
+// keys.json binds "jm-pane.back" / "jm-pane.forward" (⌘[ / ⌘]); the focused pane's header goes through the panes
+// focused, as a browser's history does.
+const STEPS = { back: 1, forward: -1 };
+/** @type {import("./history.js").Trail | null} where back and forward are, shared by every header */
+let trail = null;
+
+/**
+ * Focuses the pane before (`by` 1) or after (`by` -1) `pane` in the panes focused, see `step`.
+ * @param {string} pane
+ * @param {1 | -1} by
+ */
+function stepFrom(pane, by) {
+  const next = step(trail, shared(HISTORY), pane, new Set(panes().map((p) => p.pane)), by);
+  if (!next) {
+    notify({ title: by === 1 ? "No pane before this one" : "No pane after this one", level: "info" });
+    return;
+  }
+  trail = next.trail;
+  run("pane.focus", { pane: next.pane });
 }
 
 /** This Mac's short host name, read once by the first header, shown on its panes once other machines are added. */
@@ -234,6 +255,7 @@ export default class Pane extends View {
         const pane = props()?.pane;
         if (pane && c === String(this.number(pane))) run("pane.focus", { pane });
         if (pane && SPLITS[c] && this.me()?.focused) split(pane, SPLITS[c]);
+        if (pane && STEPS[c] && this.me()?.focused) stepFrom(pane, STEPS[c]);
         if (pane && c === "note" && this.me()?.focused) {
           openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
         }
