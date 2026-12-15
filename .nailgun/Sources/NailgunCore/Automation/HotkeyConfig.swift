@@ -196,6 +196,16 @@ public struct HotkeyConfig: Equatable, Sendable {
     var remap: ChordFile?
     var action: String?
     var args: [ActionArgument]?
+    var when: ConditionFile?
+  }
+
+  /// When a binding applies: on the machines of `env`, e.g. `work`, see `MachineEnv`.
+  struct ConditionFile: Decodable {
+    var env: String?
+
+    func holds(env machineEnv: String) -> Bool {
+      return env.map { $0 == machineEnv } ?? true
+    }
   }
 
   struct ChordFile: Decodable {
@@ -227,19 +237,23 @@ public struct HotkeyConfig: Equatable, Sendable {
     public var description: String
   }
 
-  /// Returns the config of the YAML `content`.
-  public static func parse(_ content: String) throws -> HotkeyConfig {
+  /// Returns the config of the YAML `content` on a machine of `env`, without the bindings whose `when` is for another
+  /// machine.
+  public static func parse(_ content: String, env: String = MachineEnv.fallback) throws -> HotkeyConfig {
     let file = try YAMLDecoder().decode(File.self, from: content)
     var config = HotkeyConfig()
     if let hyper = file.hyper {
       config.hyper = Set(hyper)
     }
-    config.global = try (file.global ?? []).map { try config.binding($0) }
-    config.apps = try (file.apps ?? [:]).mapValues { try $0.map { try config.binding($0) } }
+    let bindings = { (files: [BindingFile]) in
+      try files.filter { $0.when?.holds(env: env) ?? true }.map { try config.binding($0) }
+    }
+    config.global = try bindings(file.global ?? [])
+    config.apps = try (file.apps ?? [:]).mapValues(bindings)
     config.modes = try (file.modes ?? []).map { mode in
       HotkeyMode(
         name: mode.name, trigger: config.chord(mode.trigger.key, mods: mode.trigger.mods, shift: false),
-        bindings: try mode.bindings.map { try config.binding($0) })
+        bindings: try bindings(mode.bindings))
     }
     let release = file.passThrough?.release.map { config.chord($0.key, mods: $0.mods, shift: false) }
     if let release, KeyCodes.code(for: release.key) == nil {
@@ -251,9 +265,9 @@ public struct HotkeyConfig: Equatable, Sendable {
     return config
   }
 
-  /// Reads the config at `path`.
-  public static func read(path: String) throws -> HotkeyConfig {
-    return try parse(String(contentsOfFile: Paths.expand(path), encoding: .utf8))
+  /// Reads the config at `path` for a machine of `env`.
+  public static func read(path: String, env: String) throws -> HotkeyConfig {
+    return try parse(String(contentsOfFile: Paths.expand(path), encoding: .utf8), env: env)
   }
 
   func chord(_ key: String, mods: [Modifier]?, shift: Bool) -> KeyChord {

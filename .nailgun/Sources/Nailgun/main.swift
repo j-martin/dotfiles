@@ -35,6 +35,9 @@ let usage = """
     jobs [run <name>]                        List the jobs of nailgun.yaml, or run one now in the daemon
     open [--editor <name>] <path> [line] [column] | <path>... | -
                                              Open files in the editor of the `editor` setting of nailgun.yaml
+    machine env [--write]                    Print this machine's env (work, personal, ...) from the machineEnv
+                                             setting, --write caching it for the shell's MISE_ENV, see
+                                             `machine help` (alias m)
     space <command> [options]                Project/task spaces in ~/src/spaces, the same commands as `minigun`,
                                              see `space help` (alias s)
     help                                     Show this help
@@ -62,7 +65,8 @@ func takeOption(_ name: String, from arguments: inout [String]) -> String? {
 let commandHelp = CommandHelp(
   aliases: [
     "a": "action", "ah": "activity-hours", "br": "browser", "cb": "clipboard", "d": "daemon", "di": "display",
-    "f": "finder", "j": "jobs", "l": "logs", "msg": "messages", "o": "open", "q": "quit", "rem": "reminders",
+    "f": "finder", "j": "jobs", "l": "logs", "m": "machine", "msg": "messages", "o": "open", "q": "quit",
+    "rem": "reminders",
     "rl": "reload", "s": "space", "sc": "scene", "si": "secure-input", "sn": "send", "sp": "snippets", "st": "start",
     "sy": "sync", "td": "todo",
   ],
@@ -81,6 +85,8 @@ let configPath = SnippetsConfig.defaultPath
 switch arguments.first {
 case "space":
   exit(SpaceCLI.run(Array(arguments.dropFirst()), program: "nailgun space"))
+case "machine":
+  exit(MachineCLI.run(Array(arguments.dropFirst()), program: "nailgun machine"))
 case "daemon":
   Daemon.run(configPath: configPath, standalone: arguments.contains("--standalone"))
 case "clipboard":

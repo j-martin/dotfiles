@@ -62,11 +62,15 @@ final class Automation {
 
   /// Number of global and app hotkeys loaded.
   private(set) var hotkeyCount = 0
+  /// This machine's env the hotkeys were loaded for, e.g. `work`.
+  private(set) var env = MachineEnv.fallback
 
-  /// Reads the hotkeys again, as done when their file changes.
+  /// Reads the hotkeys again, as done when their file changes, keeping those of this machine's env, which it caches for
+  /// the shell.
   func reload() {
     do {
-      config = try HotkeyConfig.read(path: path)
+      env = machineEnv()
+      config = try HotkeyConfig.read(path: path, env: env)
     } catch {
       Output.log("Could not read \(path), keeping the previous hotkeys: \(error)", level: "error")
       Alert.show("Hotkeys - invalid \((path as NSString).lastPathComponent), see logs")
@@ -82,6 +86,18 @@ final class Automation {
     let count = config.global.count + config.apps.values.map(\.count).reduce(0, +)
     hotkeyCount = count
     Output.log("Loaded \(count) hotkeys and \(config.modes.count) modes")
+  }
+
+  /// Returns this machine's env, caching it for the shell's `MISE_ENV`, else the fallback one, logging why.
+  private func machineEnv() -> String {
+    do {
+      let env = try MachineEnv.current()
+      try MachineEnv.write(env)
+      return env
+    } catch {
+      Output.log("Could not read the machine env, using \(MachineEnv.fallback): \(error)", level: "error")
+      return MachineEnv.fallback
+    }
   }
 
   /// Registers the global bindings and the triggers of the modes, but the hyper ones while a `passThrough` app is

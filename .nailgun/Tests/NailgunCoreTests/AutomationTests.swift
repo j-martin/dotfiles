@@ -78,13 +78,33 @@ import Testing
     #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: nope, app: X}]") }
   }
 
-  @Test func readsTheHotkeysOfTheConfigDirectory() throws {
+  @Test(arguments: ["work", "personal"]) func readsTheHotkeysOfTheConfigDirectory(env: String) throws {
     let path = Paths.expand(HotkeyConfig.defaultPath)
     try #require(FileManager.default.fileExists(atPath: path))
-    let config = try HotkeyConfig.read(path: path)
+    let config = try HotkeyConfig.read(path: path, env: env)
     #expect(!config.global.isEmpty)
     let chords = config.global.map(\.chord)
     #expect(Set(chords).count == chords.count, "duplicate global hotkeys")
+  }
+
+  @Test func keepsTheBindingsOfTheMachineEnv() throws {
+    let content = """
+      global:
+        - {key: c, app: Reclaim, when: {env: work}}
+        - {key: c, app: Google Calendar, when: {env: personal}}
+        - {key: d, app: Finder}
+      modes:
+        - name: Hyper
+          trigger: {key: space}
+          bindings:
+            - {key: r, action: reload, when: {env: work}}
+      """
+    let work = try HotkeyConfig.parse(content, env: "work")
+    #expect(work.global.map(\.action) == [.app("Reclaim"), .app("Finder")])
+    #expect(work.modes[0].bindings.count == 1)
+    let personal = try HotkeyConfig.parse(content)
+    #expect(personal.global.map(\.action) == [.app("Google Calendar"), .app("Finder")])
+    #expect(personal.modes[0].bindings.isEmpty)
   }
 
   @Test func labelsShowModifierSymbols() {

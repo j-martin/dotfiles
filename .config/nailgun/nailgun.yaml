@@ -2,6 +2,15 @@
 # ~/.config/private/nailgun.yaml, whose top level keys win. Every setting is optional, the values below are the
 # defaults.
 
+# The kind of machine this is: the first `hosts` glob matching the short host name, else `default` (my own computer).
+# Hotkeys with `when: {env: …}` only apply on those machines, and `nailgun machine env --write` (run by the daemon when
+# it loads the hotkeys) caches it in ~/.local/share/machine/env, which the shell exports as MISE_ENV.
+machineEnv:
+  default: personal
+  hosts:
+    - match: nesto*
+      env: work
+
 # Audio: default volume (percent) by output device name, 15 for the others.
 audioVolumes:
   FiiO USB DAC-E10: 100

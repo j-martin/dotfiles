@@ -50,12 +50,17 @@ ZSH_DISABLE_COMPFIX=true
 # Custom plugins may be added to ~/.oh-my-zsh/custom/plugins/
 # Example format: plugins=(rails git textmate ruby lighthouse)
 
-# Select mise config env (conf.d/*.<env>.toml) by machine; must precede activate
+# Select mise config env (conf.d/*.<env>.toml) by machine; must precede activate.
+# nailgun caches it from its machineEnv setting; the hostname rule covers a machine without it yet.
 if [[ -z $MISE_ENV ]]; then
-  case ${HOST%%.*} in
-    nesto*) export MISE_ENV=work ;;
-    *)     export MISE_ENV=personal ;;
-  esac
+  if [[ -r ~/.local/share/machine/env ]]; then
+    export MISE_ENV="$(<~/.local/share/machine/env)"
+  else
+    case ${HOST%%.*} in
+      nesto*) export MISE_ENV=work ;;
+      *) export MISE_ENV=personal ;;
+    esac
+  fi
 fi
 
 if [[ -x /opt/homebrew/bin/brew ]]; then

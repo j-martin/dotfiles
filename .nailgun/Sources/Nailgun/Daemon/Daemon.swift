@@ -1570,6 +1570,10 @@ final class Daemon {
     let summary = NSMenuItem(title: status.summary(), action: nil, keyEquivalent: "")
     summary.isEnabled = false
     items.append(summary)
+    let machine = NSMenuItem(title: "Machine env: \(automation.env)", action: nil, keyEquivalent: "")
+    machine.isEnabled = false
+    machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun machine env`"
+    items.append(machine)
     if let holder = SecureInput.holder() {
       let item = NSMenuItem(title: SecureInput.message(app: holder), action: nil, keyEquivalent: "")
       item.isEnabled = false
