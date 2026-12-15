@@ -121,7 +121,9 @@ public enum SpaceCLI {
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket, or after none, after the ticket's title (<ticket>-<title>),
                                                  and renames its Herdr space after
-                                                 it; prints its path; --all syncs every space, unattended (nailgun
+                                                 it, putting back in a new tab of it its running
+                                                 terminals Herdr shows in no pane (not sub-agents);
+                                                 prints its path; --all syncs every space, unattended (nailgun
                                                  does it every 30 minutes), renames their Herdr spaces, then prints
                                                  the ones to close: done (tasks done, PRs merged or closed), empty,
                                                  or ephemeral and stale, the ephemeral ones first; migrates type:
@@ -212,7 +214,8 @@ public enum SpaceCLI {
         adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
                                                  Move running terminals to the tab, else a new tab (named --name) of
                                                  the Herdr space of the space, else a new Herdr space named after it,
-                                                 labeled jm.space, printing {space, tab, opened} (what jm-space uses)
+                                                 labeled jm.space, printing {space, tab, opened} (what jm-space uses);
+                                                 when the move fails, puts the terminals back where they showed
         label [folder] [--terminal <address>]... [--clear]
                                                  Label this Herdr terminal (or each --terminal) with the one space
                                                  holding the folder (jm.space), the current one by default (what msg
@@ -272,7 +275,8 @@ public enum SpaceCLI {
         resume [space] [--last] [--all]          Resume an agent session (Claude, Copilot, OpenCode) recorded in the
                                                  space (the current one by default): picked latest first, reopened in
                                                  its folder in a new tab of the space's Herdr space, labeled jm.session
-                                                 and focused, one still running focused instead; --last reopens the
+                                                 and focused, one still running focused instead (moved first into a
+                                                 new tab when Herdr shows it in no pane); --last reopens the
                                                  sessions open when agents last ran in it; --all picks among every
                                                  space's (what msu and msua use)
         sessions [space] [--all] [--json]        Print the agent sessions recorded in the space (every space's with
@@ -377,6 +381,7 @@ public enum SpaceCLI {
           ? try SpaceSync(settings: settings).syncLocal(space, store: store)
           : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
         synced = recordSessions([synced], store: store).first ?? synced
+        restorePaneless(in: [synced])
         if !parsed.flag("local"), let name = SpaceRename.proposal(for: synced),
           try prompter.confirm("Rename \(synced.displayName) after its ticket's title, as \(name)?", default: true)
         {
@@ -1212,6 +1217,7 @@ public enum SpaceCLI {
       }
     }
     recordSessions(store.list(), store: store)
+    restorePaneless(in: store.list())
     followHerdrNames(of: store.list())
     SpacesHistory(root: store.root, report: printError).commit("sync --all")
     return failed.withLock { $0 }
@@ -1231,6 +1237,16 @@ public enum SpaceCLI {
     } catch {
       printError("Could not record the agent sessions: \(error)")
       return spaces
+    }
+  }
+
+  /// Puts back the running terminals of `spaces` that Herdr shows in no pane, see `PanelessTerminals.restore`, a
+  /// failure only reported.
+  private static func restorePaneless(in spaces: [Space]) {
+    do {
+      try PanelessTerminals.restore(in: spaces, report: printError)
+    } catch {
+      printError("Could not put back the terminals without a pane: \(error)")
     }
   }
 

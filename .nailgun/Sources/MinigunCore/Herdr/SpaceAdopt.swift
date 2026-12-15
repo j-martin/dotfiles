@@ -50,49 +50,87 @@ public struct SpaceAdopt {
       ? nil
       : window.spaces.first { $0.id == herdrSpace && $0.machine == nil }
         ?? Self.target(in: window, of: space, labeled: labeled, moving: terminals)
+    var places: [String: [String: String]] = [:]
     for terminal in terminals {
-      try HerdrSocket.run("terminal.park", arguments: ["terminal": terminal])
+      places[terminal] = Self.herdrPlace(try HcSocket.terminal(terminal).details.labels ?? [:])
     }
-    // Parking drops the labels once the core replies; placing earlier would be undone.
-    for terminal in terminals {
-      try wait(for: "\(terminal) to park") {
-        (try HcSocket.terminal(terminal).details.labels?["herdr.space"] ?? "").isEmpty ? true : nil
+    do {
+      for terminal in terminals {
+        try HerdrSocket.run("terminal.park", arguments: ["terminal": terminal])
       }
-    }
-    var rest = terminals
-    if let tab {
-      try HerdrSocket.run("tab.select", arguments: ["id": tab])
-      if let last = try herdr.layout().spaces.flatMap(\.tabs).first(where: { $0.id == tab })?.terminals.last?.pane {
-        try HerdrSocket.run("pane.focus", arguments: ["pane": last])
+      // Parking drops the labels once the core replies; placing earlier would be undone.
+      for terminal in terminals {
+        try wait(for: "\(terminal) to park") {
+          (try HcSocket.terminal(terminal).details.labels?["herdr.space"] ?? "").isEmpty ? true : nil
+        }
       }
-    } else {
-      rest.removeFirst()
-      if let shown {
-        try HerdrSocket.run("space.select", arguments: ["id": shown.id])
-        try HerdrSocket.run("terminal.keep", arguments: ["terminal": first])
+      var rest = terminals
+      if let tab {
+        try HerdrSocket.run("tab.select", arguments: ["id": tab])
+        if let last = try herdr.layout().spaces.flatMap(\.tabs).first(where: { $0.id == tab })?.terminals.last?.pane {
+          try HerdrSocket.run("pane.focus", arguments: ["pane": last])
+        }
       } else {
-        try HcSocket.label(first, ["herdr.space": Self.freshId("sp"), "herdr.tab": Self.freshId("tb")])
+        rest.removeFirst()
+        if let shown {
+          try HerdrSocket.run("space.select", arguments: ["id": shown.id])
+          try HerdrSocket.run("terminal.keep", arguments: ["terminal": first])
+        } else {
+          try HcSocket.label(first, ["herdr.space": Self.freshId("sp"), "herdr.tab": Self.freshId("tb")])
+        }
+        let placed = try place(of: first)
+        try HerdrSocket.run("tab.select", arguments: ["id": placed.tab])
+        try HerdrSocket.run("pane.focus", arguments: ["terminal": first])
+      }
+      for terminal in rest {
+        try HerdrSocket.run("terminal.keep", arguments: ["terminal": terminal, "place": "down"])
+        _ = try place(of: terminal)
       }
       let placed = try place(of: first)
-      try HerdrSocket.run("tab.select", arguments: ["id": placed.tab])
-      try HerdrSocket.run("pane.focus", arguments: ["terminal": first])
+      let opened = tab == nil && shown == nil
+      if tab == nil {
+        try HerdrSocket.run("tab.rename", arguments: ["id": placed.tab, "name": name ?? ""])
+      }
+      if opened {
+        try HerdrSocket.run("space.rename", arguments: ["id": placed.space, "name": space.displayName])
+      }
+      for terminal in terminals {
+        try HcSocket.label(terminal, ["jm.space": space.path])
+      }
+      return Result(space: placed.space, tab: placed.tab, opened: opened)
+    } catch {
+      Self.putBack(places)
+      throw error
     }
-    for terminal in rest {
-      try HerdrSocket.run("terminal.keep", arguments: ["terminal": terminal, "place": "down"])
-      _ = try place(of: terminal)
+  }
+
+  /// Returns the `herdr.space` and `herdr.tab` labels of `labels`, what tells Herdr where a terminal shows; empty
+  /// when it lacks one of them.
+  static func herdrPlace(_ labels: [String: String]) -> [String: String] {
+    guard let space = labels["herdr.space"], !space.isEmpty, let tab = labels["herdr.tab"], !tab.isEmpty else {
+      return [:]
     }
-    let placed = try place(of: first)
-    let opened = tab == nil && shown == nil
-    if tab == nil {
-      try HerdrSocket.run("tab.rename", arguments: ["id": placed.tab, "name": name ?? ""])
+    return ["herdr.space": space, "herdr.tab": tab]
+  }
+
+  /// Puts the terminals of a move that failed back where they showed before (`places`, their `herdr.space` and
+  /// `herdr.tab` labels), those left parked (shown nowhere, without a `herdr.space` label), rather than leaving them
+  /// running without a pane; a terminal it cannot put back is reported.
+  private static func putBack(_ places: [String: [String: String]]) {
+    let shown = (try? LiveHerdr().layout()).map { window in
+      Set(window.spaces.flatMap(\.tabs).flatMap(\.terminals).map(\.terminal))
     }
-    if opened {
-      try HerdrSocket.run("space.rename", arguments: ["id": placed.space, "name": space.displayName])
+    for (terminal, place) in places.sorted(by: { $0.key < $1.key }) where !place.isEmpty {
+      do {
+        let labels = try HcSocket.terminal(terminal).details.labels ?? [:]
+        guard (labels["herdr.space"] ?? "").isEmpty, shown?.contains(terminal) != true else {
+          continue
+        }
+        try HcSocket.label(terminal, place)
+      } catch {
+        FileHandle.standardError.write(Data("Could not put \(terminal) back where it was: \(error)\n".utf8))
+      }
     }
-    for terminal in terminals {
-      try HcSocket.label(terminal, ["jm.space": space.path])
-    }
-    return Result(space: placed.space, tab: placed.tab, opened: opened)
   }
 
   /// Returns the Herdr space and tab showing `terminal`, once Herdr shows it.

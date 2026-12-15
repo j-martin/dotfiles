@@ -4,7 +4,8 @@ import Foundation
 extension SpaceCLI {
   /// Runs `space resume [space] [--last] [--all]`: records the sessions of the space (the current one by default), then
   /// picks one, latest first, and reopens it in a new tab of the space's Herdr space, in its folder, labeled with it
-  /// (`jm.session`) and focused; one a terminal still runs is focused instead. `--last` reopens, without asking, the
+  /// (`jm.session`) and focused; one a terminal still runs is focused instead, moved first into a new tab of the
+  /// space's Herdr space when Herdr shows it in no pane. `--last` reopens, without asking, the
   /// sessions open when agents last ran in the space; `--all` picks among every space's sessions.
   static func resume(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     try requireHerdr("space resume")
@@ -37,8 +38,7 @@ extension SpaceCLI {
     }
     let picked = entries[try prompter.pickOne("Resume a session", items: labels)]
     if let address = running[picked.session.key] {
-      focus(terminal: address, herdr: herdr)
-      printError("\(picked.session.shown) already runs: focused it")
+      show(running: address, of: picked.session, in: picked.space, herdr: herdr)
       return 0
     }
     if let opened = try reopen(picked.session, in: picked.space, herdr: herdr) {
@@ -138,6 +138,23 @@ extension SpaceCLI {
       printError("Could not label \(terminal) with \(session.key): \(error)")
     }
     return terminal
+  }
+
+  /// Shows `terminal`, which still runs `session`: focuses its pane, else, when Herdr shows it in none (e.g. its tab
+  /// was closed under it), moves it into a new tab of the Herdr space of `space` (`SpaceAdopt`), which shows it.
+  private static func show(running terminal: String, of session: AgentSession, in space: Space, herdr: LiveHerdr) {
+    guard let window = try? herdr.layout(), window.pane(of: terminal) == nil else {
+      focus(terminal: terminal, herdr: herdr)
+      printError("\(session.shown) already runs: focused it")
+      return
+    }
+    do {
+      _ = try SpaceAdopt().adopt([terminal], into: space, name: "")
+      printError(
+        "\(session.shown) already runs in \(terminal), without a pane: moved it to a new tab of \(space.displayName)")
+    } catch {
+      printError("\(session.shown) already runs in \(terminal), without a pane, and could not move it: \(error)")
+    }
   }
 
   private static func focus(terminal: String, herdr: LiveHerdr) {
