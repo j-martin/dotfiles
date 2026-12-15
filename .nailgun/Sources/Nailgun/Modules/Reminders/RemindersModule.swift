@@ -4,8 +4,8 @@ import NailgunCore
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
 /// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
-/// a clip's), `reminders.addTodo` (the same, straight to the dotfiles todos, see `DotfilesTodo`, without the
-/// window in its notes nor the question whether to keep them),
+/// a clip's), `reminders.addTodo` (straight to the dotfiles todos, see `DotfilesTodo`, from an empty prompt, without
+/// the selection, the clipboard or the window),
 /// `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
@@ -72,25 +72,27 @@ final class RemindersModule: Module {
   }
 
   /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, its notes keeping what the
-  /// focused window shows, then for the list to add it to; given a `list`, e.g. the dotfiles todos', it goes there and
-  /// the notes keep only the selection, without the window.
+  /// focused window shows, then for the list to add it to; given a `list`, e.g. the dotfiles todos', it goes there from
+  /// an empty prompt, without notes.
   private func add(list: String? = nil) {
+    if let list {
+      prompt(window: Window.focused(), appContext: nil, selected: "", list: list)
+      return
+    }
     let clipboard = Pasteboard.text()
-    guard let window = Window.focused(), list == nil else {
-      let focused = Window.focused()
+    guard let window = Window.focused() else {
       Selection.text { [weak self] selected in
-        self?.prompt(window: focused, appContext: nil, selected: selected.isEmpty ? clipboard : selected, list: list)
+        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected)
       }
       return
     }
     context.contexts.windowContext(of: window) { [weak self] appContext in
       if let selection = appContext.selection {
-        self?.prompt(window: window, appContext: appContext, selected: selection, list: list)
+        self?.prompt(window: window, appContext: appContext, selected: selection)
         return
       }
       Selection.text { [weak self] selected in
-        self?.prompt(
-          window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected, list: list)
+        self?.prompt(window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected)
       }
     }
   }

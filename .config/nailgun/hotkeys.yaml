@@ -172,7 +172,7 @@ global:
   - key: t
     shift: true
     action: reminders.addTodo
-    description: Reminders - Add a dotfiles todo, prefilled with the selection, then pick its type
+    description: Reminders - Add a dotfiles todo, from an empty prompt, then pick its type
   - key: u
     app: Emacs
   - key: u
