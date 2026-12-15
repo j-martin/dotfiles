@@ -236,11 +236,15 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
-        cd [space] [--all]                       Print a folder of the current space, else of the space picked (or
+        cd [space] [--all] [--switch]            Print a folder of the current space, else of the space picked (or
                                                  named; every space with --all, alias -a): its root, else the
                                                  repo picked, the highlighted one's details (branch, PR, Herdr
                                                  notes, ...) under the list, the cached ones shown while fresh ones
-                                                 load (what cs uses)
+                                                 load (what cs uses); then, when the space has Herdr terminals or
+                                                 closed agent sessions in it, pick going there (first), focusing
+                                                 one of the terminals or resuming one of the sessions, which
+                                                 prints nothing; --switch shows the folder in Herdr instead of
+                                                 printing it (what csw uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)

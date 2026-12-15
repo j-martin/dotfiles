@@ -69,7 +69,7 @@ public enum SpaceResume {
     return SpaceRun.program(command: session.resumeCommand, shell: shell)
   }
 
-  private static func relativeFolder(_ cwd: String, in space: Space) -> String {
+  static func relativeFolder(_ cwd: String, in space: Space) -> String {
     guard cwd.hasPrefix(space.path + "/") else {
       return cwd == space.path ? "" : Paths.abbreviate(cwd)
     }

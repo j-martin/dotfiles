@@ -264,10 +264,12 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space cd [space] [--all]`: prints the folder picked in the space named, else the one space holding the
-  /// current folder, else (and with `--all`) the space picked, the ones holding the current folder first, then the
-  /// latest: its root, first, or one of its repos, the highlighted one's details (branch, PR,
-  /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed.
+  /// Runs `space cd [space] [--all] [--switch]`: prints the folder picked in the space named, else the one space
+  /// holding the current folder, else (and with `--all`) the space picked, the ones holding the current folder first,
+  /// then the latest: its root, first, or one of its repos, the highlighted one's details (branch, PR, notes, see
+  /// `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. When the space has Herdr
+  /// terminals or closed sessions in the folder, a last picker offers going there first, else focusing one of them or
+  /// resuming one, which prints nothing (`SpaceCd.Go`). `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -292,18 +294,52 @@ extension SpaceCLI {
       }
       space = spaces[try prompter.pickOne("Space", items: labels, details: details)]
     }
+    let switching = arguments.flag("switch")
+    if switching {
+      try requireHerdr("space cd --switch")
+    }
     let choices = SpaceCd.choices(in: space)
-    guard choices.count > 1 else {
-      print(choices[0].path)
-      return 0
+    var folder = 0
+    if choices.count > 1 {
+      let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveHerdr) {
+        SpaceCd.details(of: space, choice: $1, herdr: $0)
+      }
+      folder = try prompter.pickOne(
+        "Folder of \(space.displayName)", items: choices.map(\.label), details: details)
     }
-    let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveHerdr) {
-      SpaceCd.details(of: space, choice: $1, herdr: $0)
-    }
-    let picked = try prompter.pickOne(
-      "Folder of \(space.displayName)", items: choices.map(\.label), details: details)
-    print(choices[picked].path)
+    let herdr = liveHerdr()
+    let running = herdr == nil ? [:] : SpaceResume.running(SpaceSessions.liveTerminals() ?? [])
+    let goes = SpaceCd.goes(
+      from: choices[folder], rootChoice: folder == 0, of: space, herdr: herdr, running: running,
+      switching: switching)
+    let target =
+      goes.count == 1
+      ? goes[0]
+      : goes[
+        try prompter.pickOne(
+          "Go to \(Paths.abbreviate(choices[folder].path))", items: goes.map { SpaceCd.label($0, in: space) })]
+    try go(to: target, in: space)
     return 0
+  }
+
+  /// Goes to `go` of `space`: prints the folder for the shell to `cd` to, or acts in Herdr, printing nothing.
+  private static func go(to go: SpaceCd.Go, in space: Space) throws {
+    let herdr = LiveHerdr()
+    switch go {
+    case .cd(let path):
+      print(path)
+    case .show(let path):
+      try showInHerdr(space, folder: path, focus: true)
+    case .focus(let member) where member.shown:
+      try herdr.focus(terminal: member.terminal.address)
+    case .focus(let member) where member.tab != nil:
+      try HerdrSocket.run("agent.focus", arguments: ["terminal": member.terminal.address])
+    case .focus(let member):
+      _ = try SpaceAdopt().adopt([member.terminal.address], into: space, name: "")
+      printError("\(member.terminal.address) had no pane: moved it to a new tab of \(space.displayName)")
+    case .resume(let session):
+      try reopen([session], in: space, herdr: herdr)
+    }
   }
 
   /// Returns the one space holding the current folder, nil with `all` or when none or several do, e.g. at the home

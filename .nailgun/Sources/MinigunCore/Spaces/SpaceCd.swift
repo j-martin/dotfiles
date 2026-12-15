@@ -51,7 +51,7 @@ public enum SpaceCd {
     return git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 } ?? repo.branch
   }
 
-  private static func inside(_ member: SpaceHerdr.Member, _ folder: String) -> Bool {
+  static func inside(_ member: SpaceHerdr.Member, _ folder: String) -> Bool {
     guard let path = member.terminal.folder else {
       return false
     }
