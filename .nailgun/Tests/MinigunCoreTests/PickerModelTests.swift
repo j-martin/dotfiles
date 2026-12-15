@@ -152,4 +152,37 @@ import Testing
     #expect(lines[9].hasPrefix("second line"))
     #expect(!screen.contains("third line"))
   }
+
+  @Test func theArrowsSwitchTabsAndTabDoesOnlyWithoutMarking() {
+    #expect(PickerModel.keys(Array("\u{1B}[C\u{1B}[D".utf8)) == [.right, .left])
+    #expect(TerminalPicker.tabOffset(.right, tabs: 2, multiple: false) == 1)
+    #expect(TerminalPicker.tabOffset(.left, tabs: 2, multiple: true) == -1)
+    #expect(TerminalPicker.tabOffset(.tab, tabs: 2, multiple: false) == 1)
+    #expect(TerminalPicker.tabOffset(.shiftTab, tabs: 2, multiple: false) == -1)
+    #expect(TerminalPicker.tabOffset(.tab, tabs: 2, multiple: true) == nil)
+    #expect(TerminalPicker.tabOffset(.right, tabs: 1, multiple: false) == nil)
+  }
+
+  @Test func theQueryTypedInATabFiltersTheNextOne() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    model.setQuery("web")
+    #expect(model.rows.map(\.index) == [2])
+    #expect(model.query == "web")
+  }
+
+  @Test func rendersTheTabsUnderTheTitle() {
+    let model = PickerModel(items: repos, multiple: false, preselected: [])
+    let screen = TerminalPicker.render(model, title: "Space", top: 0, columns: 80, tabs: ["Spaces", "Agents"], tab: 1)
+    let lines = screen.components(separatedBy: "\r\n")
+    #expect(lines[1].contains("Spaces") && lines[1].contains("\u{1B}[7;1m Agents "))
+    #expect(screen.contains("←/→ or ⇥ tabs"))
+  }
+
+  @Test func aPrompterWithoutTabsPicksAmongEveryTabsItems() throws {
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[2]]
+    let picked = try prompter.pickOne(
+      "Space", tabs: [PickerTab(title: "Spaces", items: ["a", "b"]), PickerTab(title: "Agents", items: ["c"])])
+    #expect(picked.tab == 1 && picked.item == 0)
+  }
 }

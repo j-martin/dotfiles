@@ -15,6 +15,29 @@ public enum TerminalPicker {
     title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey] = [],
     details: PickerDetails? = nil, tolerance: TypoTolerance = .standard
   ) throws -> PickOutcome {
+    return try loop(
+      title: title, tabs: [PickerTab(title: "", items: items, details: details)], multiple: multiple,
+      preselected: preselected, keys: keys, tolerance: tolerance
+    ).outcome
+  }
+
+  /// Returns the tab and the index in it of the item picked among `tabs`, switched with ←/→ and ⇥/⇧⇥, the query kept
+  /// from one to the other; throws `PromptCancelled` on esc or without a terminal.
+  public static func run(title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard) throws -> (
+    tab: Int, item: Int
+  ) {
+    let (tab, outcome) = try loop(
+      title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance)
+    guard case .picked(let picked) = outcome, let first = picked.first else {
+      throw PromptCancelled("Cancelled: \(title)")
+    }
+    return (tab, first)
+  }
+
+  private static func loop(
+    title: String, tabs: [PickerTab], multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
+    tolerance: TypoTolerance
+  ) throws -> (tab: Int, outcome: PickOutcome) {
     let descriptor = open("/dev/tty", O_RDWR)
     guard descriptor >= 0 else {
       throw PromptCancelled("No terminal for: \(title)")
@@ -33,14 +56,23 @@ public enum TerminalPicker {
       write(descriptor, "\u{1B}[?25h\u{1B}[?1049l")
       tcsetattr(descriptor, TCSAFLUSH, &original)
     }
-    var model = PickerModel(items: items, multiple: multiple, preselected: preselected, tolerance: tolerance)
-    model.keys = Set(keys.compactMap(\.key.first))
+    var models = tabs.enumerated().map { index, tab in
+      var model = PickerModel(
+        items: tab.items, multiple: multiple, preselected: index == 0 ? preselected : [], tolerance: tolerance)
+      model.keys = Set(keys.compactMap(\.key.first))
+      return model
+    }
+    let titles = tabs.count > 1 ? tabs.map(\.title) : []
+    var tab = 0
     var top = 0
     var drawn: Int?
     while true {
+      let details = tabs[tab].details
       let (rows, columns) = size(descriptor)
-      let previewHeight = details == nil ? 0 : max((rows - 4) / 2, 3)
-      model.pageSize = max(rows - 4 - previewHeight, 1)
+      let header = titles.isEmpty ? 4 : 5
+      let previewHeight = details == nil ? 0 : max((rows - header) / 2, 3)
+      models[tab].pageSize = max(rows - header - previewHeight, 1)
+      let model = models[tab]
       if model.cursor < top {
         top = model.cursor
       } else if model.cursor >= top + model.pageSize {
@@ -51,7 +83,8 @@ public enum TerminalPicker {
       write(
         descriptor,
         render(
-          model, title: title, top: top, columns: columns, keys: keys, detail: detail, previewHeight: previewHeight))
+          model, title: title, top: top, columns: columns, keys: keys, detail: detail, previewHeight: previewHeight,
+          tabs: titles, tab: tab))
       while !readable(descriptor) {
         if let details, details.version != drawn {
           break
@@ -66,28 +99,58 @@ public enum TerminalPicker {
         throw PromptCancelled("Cancelled: \(title)")
       }
       for key in PickerModel.keys(Array(buffer[0..<count])) {
-        switch model.handle(key) {
+        if let offset = tabOffset(key, tabs: tabs.count, multiple: multiple) {
+          let query = models[tab].query
+          tab = ((tab + offset) % tabs.count + tabs.count) % tabs.count
+          models[tab].setQuery(query)
+          top = 0
+          continue
+        }
+        switch models[tab].handle(key) {
         case .none: continue
-        case .done(let picked): return .picked(picked)
+        case .done(let picked): return (tab, .picked(picked))
         case .key(let letter, let highlighted, let marked):
-          return .key(String(letter), highlighted: highlighted, marked: marked)
+          return (tab, .key(String(letter), highlighted: highlighted, marked: marked))
         case .cancelled: throw PromptCancelled("Cancelled: \(title)")
         }
       }
     }
   }
 
-  /// Returns the screen: the title, the query, the count, the rows from `top` with their matches in bold yellow, the
-  /// highlighted item's `detail` in the `previewHeight` lines under them, and the keys.
+  /// Returns how many tabs `key` moves by among `tabs`: ←/→, and ⇥/⇧⇥ unless they mark items (`multiple`); nil for
+  /// any other key or a single tab.
+  static func tabOffset(_ key: PickerKey, tabs: Int, multiple: Bool) -> Int? {
+    guard tabs > 1 else {
+      return nil
+    }
+    switch key {
+    case .right: return 1
+    case .left: return -1
+    case .tab where !multiple: return 1
+    case .shiftTab where !multiple: return -1
+    default: return nil
+    }
+  }
+
+  /// Returns the screen: the title, the `tabs` with `tab` shown (when several), the query, the count, the rows from
+  /// `top` with their matches in bold yellow, the highlighted item's `detail` in the `previewHeight` lines under them,
+  /// and the keys.
   static func render(
     _ model: PickerModel, title: String, top: Int, columns: Int, keys extra: [PromptKey] = [],
-    detail: (Int) -> String = { _ in "" }, previewHeight: Int = 0
+    detail: (Int) -> String = { _ in "" }, previewHeight: Int = 0, tabs: [String] = [], tab: Int = 0
   ) -> String {
     var lines: [String] = []
     lines.append("\u{1B}[1m" + clip(title, columns) + "\u{1B}[0m")
+    if !tabs.isEmpty {
+      let bar = tabs.enumerated().map { index, name in
+        index == tab ? "\u{1B}[7;1m \(name) \u{1B}[0m" : "\u{1B}[2m \(name) \u{1B}[0m"
+      }
+      lines.append(bar.joined(separator: " "))
+    }
     lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m")
     let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
     lines.append("\u{1B}[2m  \(model.rows.count)/\(model.items.count)\(markedCount)\u{1B}[0m")
+    let header = lines.count
     let end = min(top + model.pageSize, model.rows.count)
     for row in top..<max(end, top) {
       let (index, match) = model.rows[row]
@@ -98,14 +161,16 @@ public enum TerminalPicker {
       lines.append(pointer + mark + text)
     }
     if previewHeight > 0 {
-      lines += Array(repeating: "", count: 3 + model.pageSize - lines.count)
+      lines += Array(repeating: "", count: max(header + model.pageSize - lines.count, 0))
       lines.append("\u{1B}[2m" + String(repeating: "─", count: max(columns, 1)) + "\u{1B}[0m")
       let text = model.highlighted.map(detail) ?? ""
       lines += text.components(separatedBy: "\n").prefix(previewHeight - 1).map { clip($0, columns) }
     }
     let own = extra.map { "⌃\($0.key.uppercased()) \($0.title) · " }.joined()
+    let switching = tabs.isEmpty ? "" : "←/→ or ⇥ tabs · "
     let keys =
-      own + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
+      own + switching
+      + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
     var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
     screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
     return screen

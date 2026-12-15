@@ -10,6 +10,8 @@ public protocol Prompter {
   /// Returns the index of the picked item, the highlighted one's `details` shown, as they arrive, where the prompter can,
   /// e.g. under the list in the terminal.
   func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int
+  /// Returns the tab and the index in it of the item picked among `tabs`, the first one shown first.
+  func pickOne(_ title: String, tabs: [PickerTab]) throws -> (tab: Int, item: Int)
   /// Returns the text typed, `initial` when nothing is.
   func text(_ title: String, initial: String) throws -> String
   /// Returns whether the answer is yes.
@@ -27,6 +29,20 @@ public struct PromptKey: Codable, Equatable, Sendable {
   public init(key: String, title: String) {
     self.key = key
     self.title = title
+  }
+}
+
+/// A tab of a picker: its title, its items and the highlighted one's details, when it has some.
+public struct PickerTab {
+  public var title: String
+  public var items: [String]
+  public var details: PickerDetails?
+
+  /// Returns a tab.
+  public init(title: String, items: [String], details: PickerDetails? = nil) {
+    self.title = title
+    self.items = items
+    self.details = details
   }
 }
 
@@ -59,6 +75,15 @@ extension Prompter {
   /// Picks without showing the details, for a prompter that cannot.
   public func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int {
     return try pickOne(title, items: items)
+  }
+
+  /// Picks among the items of every tab at once, each item after its tab's title, for a prompter without tabs.
+  public func pickOne(_ title: String, tabs: [PickerTab]) throws -> (tab: Int, item: Int) {
+    let entries = tabs.indices.flatMap { tab in tabs[tab].items.indices.map { (tab: tab, item: $0) } }
+    let labels = entries.map {
+      tabs.count == 1 ? tabs[$0.tab].items[$0.item] : "\(tabs[$0.tab].title): \(tabs[$0.tab].items[$0.item])"
+    }
+    return entries[try pickOne(title, items: labels)]
   }
 
   /// Returns the index of the picked item.
@@ -100,6 +125,10 @@ public struct TerminalPrompter: Prompter {
       throw PromptCancelled(title)
     }
     return first
+  }
+
+  public func pickOne(_ title: String, tabs: [PickerTab]) throws -> (tab: Int, item: Int) {
+    return try TerminalPicker.run(title: title, tabs: tabs)
   }
 
   public func text(_ title: String, initial: String) throws -> String {

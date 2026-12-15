@@ -19,7 +19,7 @@ import Testing
     .init(id: "w2", name: "other", tabs: [.init(id: "tab3", name: "x", terminals: [.init(terminal: "t9")])]),
   ])
 
-  @Test func aRepoOffersItsFolderThenItsTerminalsThenItsClosedSessions() {
+  @Test func theAgentsOfAFolderAreItsTerminalsThenItsClosedSessions() {
     var withSessions = space
     let api = space.path + "/api-plt-1"
     let updated = Date(timeIntervalSince1970: 1_000)
@@ -28,31 +28,23 @@ import Testing
       AgentSession(tool: "claude", id: "closed", title: "Review", cwd: api + "/Sources", updated: updated),
       AgentSession(tool: "claude", id: "root", title: "Plan", cwd: space.path, updated: updated),
     ]
-    let choices = SpaceCd.choices(in: withSessions)
     let running = [withSessions.config.sessions[0].key: "t1"]
-    let goes = SpaceCd.goes(
-      from: choices[1], rootChoice: false, of: withSessions, herdr: notes(), running: running, switching: false)
-    #expect(goes.count == 4)
-    #expect(goes[0] == .cd(api))
+    let agents = SpaceCd.agents(of: [withSessions], herdr: notes(), running: running, folder: api)
     #expect(
-      goes.dropFirst().prefix(2).map { if case .focus(let member) = $0 { member.terminal.address } else { "" } } == [
+      agents.map(\.go).compactMap { if case .focus(let member) = $0 { member.terminal.address } else { nil } } == [
         "t1", "t2",
       ])
-    #expect(goes[3] == .resume(withSessions.config.sessions[1]))
-    #expect(SpaceCd.label(goes[1], in: withSessions) == "→ claude (working) · tab \"api\" · api-plt-1/Sources")
-    #expect(SpaceCd.label(goes[3], in: withSessions).hasPrefix("↻ Resume "))
-    let root = SpaceCd.goes(
-      from: choices[0], rootChoice: true, of: withSessions, herdr: notes(), running: running, switching: true)
-    #expect(root.first == .show(withSessions.root))
-    #expect(root.count == 1 + 3 + 2)
+    #expect(agents.last?.go == .resume(withSessions.config.sessions[1]))
+    #expect(agents.count == 3)
+    #expect(SpaceCd.label(agents[0], withSpace: false) == "→ claude (working) · tab \"api\" · api-plt-1/Sources")
+    #expect(SpaceCd.label(agents[0], withSpace: true).hasPrefix("→ PLT-1-fix-login: claude (working)"))
+    #expect(SpaceCd.label(agents[2], withSpace: true).hasPrefix("↻ Resume PLT-1-fix-login: claude"))
+    let everything = SpaceCd.agents(of: [withSessions], herdr: notes(), running: running)
+    #expect(everything.count == 3 + 2)
   }
 
-  @Test func withoutHerdrOrSessionsTheFolderIsTheOnlyChoice() {
-    let choices = SpaceCd.choices(in: space)
-    #expect(
-      SpaceCd.goes(from: choices[1], rootChoice: false, of: space, herdr: nil, running: [:], switching: false) == [
-        .cd(space.path + "/api-plt-1")
-      ])
+  @Test func withoutHerdrOrSessionsThereIsNoAgent() {
+    #expect(SpaceCd.agents(of: [space], herdr: nil, running: [:]).isEmpty)
   }
 
   private func notes(_ extra: [SpaceHerdr.Terminal] = []) -> SpaceHerdr {

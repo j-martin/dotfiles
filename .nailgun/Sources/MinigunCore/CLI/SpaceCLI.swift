@@ -238,12 +238,12 @@ public enum SpaceCLI {
                                                  and hpc run in at a space root) (alias ro)
         cd [space] [--all] [--switch]            Print a folder of the current space (else this Herdr terminal's),
                                                  else of the space picked (or named; every space with --all,
-                                                 alias -a): its root, else the repo picked, the highlighted one's
-                                                 details (branch, PR, Herdr notes, ...) under the list, the cached
-                                                 ones shown while fresh ones load (what cs uses); then pick going
-                                                 there (first), focusing one of the Herdr terminals in it or
-                                                 resuming one of its closed agent sessions, which prints nothing,
-                                                 or one of its folders git knows of, to search; --switch shows the
+                                                 alias -a), then of its root or repo picked, then of the folder or
+                                                 file picked under it (a file opened with nailgun open), each picker
+                                                 with an Agents tab (←/→ or ⇥): the Herdr terminals and closed
+                                                 agent sessions of every space, the space's, then the folder's, to
+                                                 focus or resume (printing nothing); the highlighted space's or
+                                                 repo's details under the list (what cs uses); --switch shows the
                                                  folder in Herdr instead of printing it (what csw uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space

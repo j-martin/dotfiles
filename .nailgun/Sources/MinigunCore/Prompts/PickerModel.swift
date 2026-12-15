@@ -3,7 +3,7 @@ import Foundation
 /// A key of the terminal picker.
 public enum PickerKey: Equatable, Sendable {
   case character(Character)
-  case up, down, pageUp, pageDown, home, end
+  case up, down, left, right, pageUp, pageDown, home, end
   case enter, escape, tab, shiftTab, backspace
   /// ⌃ and a letter, e.g. `control("n")`.
   case control(Character)
@@ -46,6 +46,15 @@ public struct PickerModel {
     if !multiple, let first = preselected.min(), let row = rows.firstIndex(where: { $0.index == first }) {
       cursor = row
     }
+  }
+
+  /// Replaces the query, e.g. the one typed in another tab, filtering the rows again.
+  public mutating func setQuery(_ query: String) {
+    guard query != self.query else {
+      return
+    }
+    self.query = query
+    filter()
   }
 
   /// The highlighted item, by index in `items`.
@@ -144,6 +153,7 @@ public struct PickerModel {
     var index = 0
     let sequences: [([UInt8], PickerKey)] = [
       (Array("[A".utf8), .up), (Array("[B".utf8), .down), (Array("OA".utf8), .up), (Array("OB".utf8), .down),
+      (Array("[C".utf8), .right), (Array("[D".utf8), .left), (Array("OC".utf8), .right), (Array("OD".utf8), .left),
       (Array("[5~".utf8), .pageUp), (Array("[6~".utf8), .pageDown), (Array("[H".utf8), .home),
       (Array("[F".utf8), .end), (Array("[1~".utf8), .home), (Array("[4~".utf8), .end), (Array("[Z".utf8), .shiftTab),
     ]

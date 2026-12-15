@@ -29,28 +29,31 @@ import Testing
     #expect(choices[0].key == SpaceCd.rootKey(of: space))
   }
 
-  @Test func theFoldersOfTheFilesAndTheirParentsSorted() {
+  @Test func theFilesWithTheirFoldersEachBeforeWhatItHolds() {
     #expect(
-      SpaceCd.directories(of: ["README.md", "Sources/App/main.swift", "Sources/App/Views/a.swift", "docs/x.md"])
-        == ["Sources", "Sources/App", "Sources/App/Views", "docs"])
+      SpaceCd.tree(of: ["README.md", "Sources/App/main.swift", "Sources/App/Views/a.swift", "docs/x.md"])
+        == [
+          "README.md", "Sources/", "Sources/App/", "Sources/App/Views/", "Sources/App/Views/a.swift",
+          "Sources/App/main.swift", "docs/", "docs/x.md",
+        ])
   }
 
-  @Test func theFolderPickedThenItsFoldersToSearchEachByItsPathFromThere() {
+  @Test func theFolderPickedThenItsFoldersAndFilesEachByItsPathFromThere() {
     let api = space.path + "/api-plt-1"
     let choices = SpaceCd.choices(in: space)
-    let listed = SpaceCd.directories(from: choices[1], rootChoice: false, of: space) { arguments, folder in
+    let files = SpaceCd.files(from: choices[1], rootChoice: false, of: space, switching: false) { arguments, folder in
       arguments.first == "ls-files" && folder == api ? "a/b.swift\nc.md" : nil
     }
-    #expect(listed == [api + "/a"])
-    let goes = SpaceCd.goes(
-      from: choices[1], rootChoice: false, of: space, herdr: nil, running: [:], switching: false,
-      directories: listed)
-    #expect(goes == [.cd(api), .cd(api + "/a")])
-    #expect(goes.map { SpaceCd.label($0, in: space, base: api) } == ["⏎ cd \(api)", "▸ a/"])
-    let fromRoot = SpaceCd.directories(from: choices[0], rootChoice: true, of: space) { _, folder in
+    #expect(files == [.cd(api), .cd(api + "/a"), .open(api + "/a/b.swift"), .open(api + "/c.md")])
+    #expect(
+      files.map { SpaceCd.label($0, in: space, base: api) } == ["⏎ cd \(api)", "▸ a/", "  a/b.swift", "  c.md"])
+    let fromRoot = SpaceCd.files(from: choices[0], rootChoice: true, of: space, switching: true) { _, folder in
       folder == api ? "a/b.swift" : ""
     }
-    #expect(fromRoot == [api, api + "/a", space.path + "/infra-plt-1"])
+    #expect(
+      fromRoot == [
+        .show(space.root), .show(api), .show(api + "/a"), .open(api + "/a/b.swift"), .show(space.path + "/infra-plt-1"),
+      ])
   }
 
   @Test func detailsShowTheTrackingPRLastCommitAndChanges() {
