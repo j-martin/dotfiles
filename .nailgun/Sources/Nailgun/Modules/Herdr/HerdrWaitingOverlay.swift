@@ -19,6 +19,7 @@ final class HerdrWaitingOverlay {
 
   private let client: HerdrClient
   private let threshold: Double
+  private let log: (String) -> Void
   private var timer: Timer?
   private var panel: NSPanel?
   private var display: HerdrWaiting.Display?
@@ -28,9 +29,11 @@ final class HerdrWaitingOverlay {
   private var shownAgents: Set<String> = []
   private var checking = false
 
-  init(client: HerdrClient, threshold: Double) {
+  /// `log` receives why the screen-wide overlay shows.
+  init(client: HerdrClient, threshold: Double, log: @escaping (String) -> Void) {
     self.client = client
     self.threshold = threshold
+    self.log = log
   }
 
   /// Starts checking, unless `threshold` is not positive.
@@ -41,10 +44,16 @@ final class HerdrWaitingOverlay {
     timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in self?.check() }
   }
 
-  /// Seconds since the last key press, click or mouse move.
-  private static func idleSeconds() -> Double {
+  /// Seconds since the last key press, click or mouse move of the session (`session`) and of the hardware
+  /// (`hardware`): the session misses the hardware input sent to another Mac (Universal Control), the hardware the
+  /// input coming from one, so the shorter one counts.
+  private static func idleSeconds() -> (session: Double, hardware: Double) {
     // swift-format-ignore: NeverForceUnwrap
-    return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
+    let anyInput = CGEventType(rawValue: ~0)!
+    return (
+      CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput),
+      CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: anyInput)
+    )
   }
 
   private func check() {
@@ -70,10 +79,16 @@ final class HerdrWaitingOverlay {
     guard display != .screen else {
       return
     }
+    let idle = Self.idleSeconds()
     let next = HerdrWaiting.display(
-      waiting: waiting, shown: shownAgents, idleSeconds: Self.idleSeconds(), threshold: threshold)
+      waiting: waiting, shown: shownAgents, idleSeconds: min(idle.session, idle.hardware), threshold: threshold)
     guard let next, next != display else {
       return
+    }
+    if next == .screen {
+      log(
+        "Agents waiting after \(Int(idle.session))s without session input, \(Int(idle.hardware))s without "
+          + "hardware input: \(waiting.joined(separator: ", "))")
     }
     close()
     show(next, waiting: waiting)

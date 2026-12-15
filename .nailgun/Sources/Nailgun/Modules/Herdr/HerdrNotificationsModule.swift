@@ -27,7 +27,8 @@ final class HerdrNotificationsModule: Module {
   func start() {
     context.automation.register("herdr.notifications") { [weak self] _ in self?.showPicker() }
     let overlay = HerdrWaitingOverlay(
-      client: client, threshold: context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30)
+      client: client, threshold: context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30
+    ) { [context] message in context.log(message, level: "info", logger: Self.name) }
     overlay.start()
     waitingOverlay = overlay
     let thread = Thread { [weak self] in self?.follow() }
