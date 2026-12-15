@@ -19,7 +19,8 @@
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
 // With props { adopt: true } (what jm-space-adopt opens on cmd-shift-a), it lists this machine's terminals outside the
 // shown Herdr space, those in another one's panes then those in no pane (parked, or a sub-agent in the background); the
-// one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of.
+// one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of, else,
+// in a Herdr space that is no space's, as the other moves do, unlabeled.
 // "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
 // `space arrange` (nailgun on macOS, else minigun) in an interactive zsh: it moves every terminal to its space (its
 // label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
@@ -815,18 +816,19 @@ export default class SpaceMenu extends View {
   }
 
   /**
-   * Moves a running terminal into the shown Herdr space with `space adopt`, as a new tab, labeled with its space,
-   * then closes; tells why when the shown Herdr space is no space's.
+   * Moves a running terminal into the shown Herdr space as a new tab, then closes: with `space adopt`, labeled with
+   * its space, else, in a Herdr space that is no space's (e.g. one opened by hand), as jm-space's other moves do, its
+   * `jm.space` label dropped. Tells why when it cannot: still reading, or a Herdr space of another machine.
    * @param {string} terminal
    * @param {any} cx
    */
   adopt(terminal, cx) {
     const home = this.adopting?.home;
-    if (!home) {
+    if (!this.adopting?.read || this.source?.machine) {
       notify({
         title: TITLE,
-        body: this.adopting?.read
-          ? `"${this.source?.name ?? ""}" is not the Herdr space of a space on this machine: nothing to adopt into.`
+        body: this.source?.machine
+          ? `"${this.source.name}" is on ${this.source.machine}: only this machine's terminals move, into its Herdr spaces.`
           : "Still reading the space of this Herdr space: try again.",
         level: "error",
       });
@@ -834,9 +836,15 @@ export default class SpaceMenu extends View {
     }
     this.moving = true;
     cx.notify();
-    cx.spawn(async () => {
+    cx.spawn(async (cx) => {
       try {
-        await spaceCommand(["adopt", home.path, terminal, "--name="]);
+        if (home) {
+          await spaceCommand(["adopt", home.path, terminal, "--name="]);
+        } else {
+          const tab = await moveTerminals(cx, [terminal], { kind: "new-tab", space: this.source });
+          run("tab.rename", { id: tab, name: "" });
+          await spaceCommand(["label", "--clear", "--terminal", terminal]);
+        }
       } catch (e) {
         notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });
       } finally {
@@ -1022,7 +1030,9 @@ export default class SpaceMenu extends View {
                 ? "Reading its space…"
                 : this.adopting.home
                   ? `As a new tab, labeled with the space "${this.adopting.home.name}" (space adopt)`
-                  : "Not the Herdr space of a space on this machine"
+                  : this.source?.machine
+                    ? `On ${this.source.machine}: only this machine's Herdr spaces adopt`
+                    : "As a new tab (not a space's Herdr space, so unlabeled)"
               : review
                 ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
                 : !this.what
