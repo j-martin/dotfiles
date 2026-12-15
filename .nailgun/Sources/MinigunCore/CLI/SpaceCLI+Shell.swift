@@ -267,9 +267,9 @@ extension SpaceCLI {
   /// Runs `space cd [space] [--all] [--switch]`: prints the folder picked in the space named, else the one space
   /// holding the current folder, else (and with `--all`) the space picked, the ones holding the current folder first,
   /// then the latest: its root, first, or one of its repos, the highlighted one's details (branch, PR, notes, see
-  /// `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. When the space has Herdr
-  /// terminals or closed sessions in the folder, a last picker offers going there first, else focusing one of them or
-  /// resuming one, which prints nothing (`SpaceCd.Go`). `--switch` shows the folder in Herdr instead of printing it.
+  /// `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. A last picker then offers going
+  /// there first, else focusing one of its Herdr terminals or resuming one of its closed sessions, which prints nothing,
+  /// else one of its folders (`SpaceCd.Go`). `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -311,13 +311,15 @@ extension SpaceCLI {
     let running = herdr == nil ? [:] : SpaceResume.running(SpaceSessions.liveTerminals() ?? [])
     let goes = SpaceCd.goes(
       from: choices[folder], rootChoice: folder == 0, of: space, herdr: herdr, running: running,
-      switching: switching)
+      switching: switching,
+      directories: SpaceCd.directories(from: choices[folder], rootChoice: folder == 0, of: space))
     let target =
       goes.count == 1
       ? goes[0]
       : goes[
         try prompter.pickOne(
-          "Go to \(Paths.abbreviate(choices[folder].path))", items: goes.map { SpaceCd.label($0, in: space) })]
+          "Go to \(Paths.abbreviate(choices[folder].path))",
+          items: goes.map { SpaceCd.label($0, in: space, base: choices[folder].path) })]
     try go(to: target, in: space)
     return 0
   }

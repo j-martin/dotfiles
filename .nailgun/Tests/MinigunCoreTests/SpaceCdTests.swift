@@ -29,6 +29,30 @@ import Testing
     #expect(choices[0].key == SpaceCd.rootKey(of: space))
   }
 
+  @Test func theFoldersOfTheFilesAndTheirParentsSorted() {
+    #expect(
+      SpaceCd.directories(of: ["README.md", "Sources/App/main.swift", "Sources/App/Views/a.swift", "docs/x.md"])
+        == ["Sources", "Sources/App", "Sources/App/Views", "docs"])
+  }
+
+  @Test func theFolderPickedThenItsFoldersToSearchEachByItsPathFromThere() {
+    let api = space.path + "/api-plt-1"
+    let choices = SpaceCd.choices(in: space)
+    let listed = SpaceCd.directories(from: choices[1], rootChoice: false, of: space) { arguments, folder in
+      arguments.first == "ls-files" && folder == api ? "a/b.swift\nc.md" : nil
+    }
+    #expect(listed == [api + "/a"])
+    let goes = SpaceCd.goes(
+      from: choices[1], rootChoice: false, of: space, herdr: nil, running: [:], switching: false,
+      directories: listed)
+    #expect(goes == [.cd(api), .cd(api + "/a")])
+    #expect(goes.map { SpaceCd.label($0, in: space, base: api) } == ["⏎ cd \(api)", "▸ a/"])
+    let fromRoot = SpaceCd.directories(from: choices[0], rootChoice: true, of: space) { _, folder in
+      folder == api ? "a/b.swift" : ""
+    }
+    #expect(fromRoot == [api, api + "/a", space.path + "/infra-plt-1"])
+  }
+
   @Test func detailsShowTheTrackingPRLastCommitAndChanges() {
     let outputs = [
       "status": "## feat/PLT-1/fix-login...origin/feat/PLT-1/fix-login [ahead 1]\n M Sources/a.swift\n?? b.txt",
