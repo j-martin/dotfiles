@@ -264,6 +264,33 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Runs `space cd [space]`: prints the folder picked in the space named, else picked (the ones holding the current
+  /// folder first, then the latest): its root, first, or one of its repos, shown with its branch and PR.
+  static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let store = SpaceStore(root: settings.root)
+    let space: Space
+    if let name = arguments.positionals.first {
+      guard let found = store.find(name) else {
+        throw SpaceStore.Failure(description: "No space \(name) in \(settings.root)")
+      }
+      space = found
+    } else {
+      let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false).map(\.space)
+      let others = store.list().sorted { $0.folder > $1.folder }.filter { !holding.map(\.path).contains($0.path) }
+      let spaces = holding + others
+      guard !spaces.isEmpty else {
+        throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
+      }
+      let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
+      space = spaces[try prompter.pickOne("Space", items: labels)]
+    }
+    let choices = SpaceCd.choices(in: space)
+    let picked =
+      choices.count == 1 ? 0 : try prompter.pickOne("Folder of \(space.displayName)", items: choices.map(\.label))
+    print(choices[picked].path)
+    return 0
+  }
+
   /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
   /// (what the shell's `git` does at a space folder that is not itself a repo), each output under a header, after a
   /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go

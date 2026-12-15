@@ -236,6 +236,8 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
+        cd [space]                               Print a folder of the space picked (or named): its root, else the
+                                                 repo picked, each with its branch and PR (what cs uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)
@@ -464,6 +466,8 @@ public enum SpaceCLI {
         return holding(parsed, settings: settings)
       case "repo":
         return try repo(settings: settings, prompter: prompter)
+      case "cd":
+        return try cd(parsed, settings: settings, prompter: prompter)
       case "ticket":
         return ticket(parsed, settings: settings)
       case "version", "--version":
