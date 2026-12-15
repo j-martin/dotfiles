@@ -1,30 +1,75 @@
 import Foundation
 
-/// The folders `space cd` offers in a space: its root first, then each repo with its branch and the PR of that branch.
+/// The folders `space cd` offers in a space: its root first, then each repo with its branch and the PR of that branch,
+/// each with the details the picker shows under the list.
 public enum SpaceCd {
-  /// A folder to go to and its row in the picker.
+  /// A folder to go to, its row in the picker and its details.
   public struct Choice: Equatable, Sendable {
     public var label: String
     public var path: String
+    public var details: String
   }
 
-  /// Returns the root of `space`, then its repos, each repo's branch read by `branch` (its folder given), else the one
-  /// `space.yaml` recorded.
-  public static func choices(in space: Space, branch: (String) -> String? = currentBranch) -> [Choice] {
-    let root = Choice(label: "⏎ \(space.displayName) (the space root)", path: space.root)
+  /// Runs git with the arguments in the folder, returning its output, nil when it fails.
+  public typealias Git = ([String], String) -> String?
+
+  /// Returns the root of `space`, then its repos, each repo's branch read with `git`, else the one `space.yaml`
+  /// recorded.
+  public static func choices(in space: Space, git: Git = runGit) -> [Choice] {
+    let root = Choice(
+      label: "⏎ \(space.displayName) (the space root)", path: space.root, details: rootDetails(of: space))
     let repos = space.config.repos.map { repo in
       let path = space.path + "/" + repo.path
-      let name = branch(path) ?? repo.branch
+      let current = git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 }
+      let branch = current ?? repo.branch
+      let pr = pullRequest(of: repo, branch: branch, in: space.config.prs)
       var label = repo.path
-      if let name {
-        label += "  ⎇ " + name
+      if let branch {
+        label += "  ⎇ " + branch
       }
-      if let pr = pullRequest(of: repo, branch: name, in: space.config.prs) {
+      if let pr {
         label += "  " + describe(pr)
       }
-      return Choice(label: label, path: path)
+      return Choice(
+        label: label, path: path, details: details(of: repo, path: path, branch: branch, pr: pr, git: git))
     }
     return [root] + repos
+  }
+
+  /// Returns the details of the space root: its folder, tickets, PRs and repos.
+  static func rootDetails(of space: Space) -> String {
+    var lines = ["Folder: " + Paths.abbreviate(space.root)]
+    for task in space.config.tasks {
+      let status = task.status.map { " [\($0)]" } ?? ""
+      lines.append("Ticket: " + task.key + status + (task.title.map { ": " + $0 } ?? ""))
+    }
+    for pr in space.config.prs {
+      lines.append("PR: " + (SpaceReview.reference(pr.url).map { $0.repo + " " } ?? "") + describe(pr))
+    }
+    lines.append("Repos: \(space.config.repos.count)")
+    return lines.joined(separator: "\n")
+  }
+
+  /// Returns the details of a worktree: its folder, branch and tracking, PR, last commit and uncommitted changes.
+  static func details(of repo: SpaceRepo, path: String, branch: String?, pr: SpacePullRequest?, git: Git) -> String {
+    var lines = ["Folder: " + Paths.abbreviate(path), "Repo: " + repo.repo]
+    let status = git(["status", "--short", "--branch"], path)?.components(separatedBy: "\n") ?? []
+    let tracking = status.first.map { $0.replacingOccurrences(of: "## ", with: "") }
+    lines.append("Branch: " + (tracking ?? branch ?? "unknown"))
+    if let pr {
+      lines.append("PR: " + describe(pr))
+      lines.append("    " + pr.url)
+    }
+    if let ticket = repo.ticket {
+      lines.append("Ticket: " + ticket)
+    }
+    if let commit = git(["log", "-1", "--format=%h %s (%cr, %an)"], path), !commit.isEmpty {
+      lines.append("Last commit: " + commit)
+    }
+    let changes = status.dropFirst().filter { !$0.isEmpty }
+    lines.append(changes.isEmpty ? "Clean" : "Changes (\(changes.count)):")
+    lines += changes.map { "  " + $0 }
+    return lines.joined(separator: "\n")
   }
 
   /// Returns the PR of `repo` on `branch`, else its only PR when sync has not read its branch yet.
@@ -49,11 +94,8 @@ public enum SpaceCd {
     return text
   }
 
-  /// Returns the branch checked out in `folder`, nil when detached or not a repo.
-  public static func currentBranch(_ folder: String) -> String? {
-    guard let name = try? SpaceGit.git(["branch", "--show-current"], in: folder), !name.isEmpty else {
-      return nil
-    }
-    return name
+  /// Runs git with `arguments` in `folder`, nil when it fails, e.g. not a repo.
+  public static func runGit(_ arguments: [String], _ folder: String) -> String? {
+    return try? SpaceGit.git(arguments, in: folder)
   }
 }

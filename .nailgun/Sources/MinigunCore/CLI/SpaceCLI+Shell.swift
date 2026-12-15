@@ -286,7 +286,10 @@ extension SpaceCLI {
     }
     let choices = SpaceCd.choices(in: space)
     let picked =
-      choices.count == 1 ? 0 : try prompter.pickOne("Folder of \(space.displayName)", items: choices.map(\.label))
+      choices.count == 1
+      ? 0
+      : try prompter.pickOne(
+        "Folder of \(space.displayName)", items: choices.map(\.label), details: choices.map(\.details))
     print(choices[picked].path)
     return 0
   }

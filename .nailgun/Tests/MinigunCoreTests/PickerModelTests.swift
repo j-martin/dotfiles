@@ -139,4 +139,17 @@ import Testing
     #expect(screen.contains("2/4  (1 marked)"))
     #expect(screen.contains("● "))
   }
+
+  @Test func rendersTheDetailsOfTheHighlightedItemUnderTheList() {
+    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    model.pageSize = 4
+    let details = repos.map { "Details of \($0)\nsecond line\nthird line" }
+    let screen = TerminalPicker.render(
+      model, title: "Repos", top: 0, columns: 40, details: details, previewHeight: 3)
+    let lines = screen.components(separatedBy: "\r\n")
+    #expect(lines[7].contains("─"))
+    #expect(lines[8] == "Details of \(repos[model.highlighted!])")
+    #expect(lines[9].hasPrefix("second line"))
+    #expect(!screen.contains("third line"))
+  }
 }
