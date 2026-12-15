@@ -146,7 +146,8 @@ _agent_in_regular_repo() {
 }
 
 # Runs the agent tool with the args, in a new Herdr tab when inside Herdr, unless `__AGENT_RUN_HERE` is set, e.g. by
-# nailgun's clipboard picker already running it in a new Herdr space.
+# nailgun's clipboard picker already running it in a new Herdr space; Claude Code in `__AGENT_PERMISSION_MODE`
+# (`acceptEdits` by default, `auto` for `space intake`).
 _agent_run() {
   local tool="$1"
   shift
@@ -158,7 +159,7 @@ _agent_run() {
     cmd=(ollama launch opencode --model "${model}" -- "$@")
   elif [[ "$tool" == 'claude' ]]; then
     _info 'Starting Claude Code'
-    cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode acceptEdits)
+    cmd=(claude "$@" --model "${_AGENT_MODEL//./-}" --permission-mode "${__AGENT_PERMISSION_MODE:-acceptEdits}")
   elif [[ "$tool" == 'opencode' ]]; then
     _info 'Starting OpenCode'
     # OpenCode's positional argument is its folder, so the prompt goes through `--prompt`; it picks its own model.

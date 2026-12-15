@@ -175,8 +175,9 @@ public enum SpaceIntake {
   /// picked nor prompt edited), its folder trusted, then a zsh. The brief is an argument, never parsed as shell.
   public static func program(brief: String) -> [String] {
     return [
-      "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
-      #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", brief,
+      "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh", "-i",
+      "-c", #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh",
+      brief,
     ]
   }
 
