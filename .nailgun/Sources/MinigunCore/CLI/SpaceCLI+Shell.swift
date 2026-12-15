@@ -371,7 +371,8 @@ extension SpaceCLI {
       let header = Array((separator + SpaceGitEach.header(target, color: color) + "\n").utf8)
       _ = write(pager?.input ?? STDOUT_FILENO, header, header.count)
       let code = try Shell.runAttached(
-        "git", gitArguments, in: target.path, environment: ["GIT_PAGER": "cat"], output: pager?.input)
+        "git", gitArguments, in: target.path, environment: SpaceGitEach.environment(color: pager != nil),
+        output: pager?.input)
       if code != 0 {
         status = code
       }
@@ -393,8 +394,7 @@ extension SpaceCLI {
     guard let git = Shell.which("git") else {
       throw SpaceStore.Failure(description: "git not found")
     }
-    var environment = ProcessInfo.processInfo.environment
-    environment["GIT_PAGER"] = "cat"
+    let environment = ProcessInfo.processInfo.environment.merging(SpaceGitEach.environment(color: color)) { $1 }
     var listers:
       [(target: SpaceGitEach.Target, parts: SpaceGitLog.Parts, process: AttachedProcess, lines: LineReader)] =
         []
@@ -444,7 +444,8 @@ extension SpaceCLI {
         break
       }
       let code = try Shell.runAttached(
-        "git", colored + lister.parts.showing(commit.hash), in: lister.target.path, environment: ["GIT_PAGER": "cat"],
+        "git", colored + lister.parts.showing(commit.hash), in: lister.target.path,
+        environment: SpaceGitEach.environment(color: color),
         output: output)
       if code != 0 {
         status = code

@@ -46,6 +46,12 @@ public struct SpaceGitEach {
     return Shell.quote(text)
   }
 
+  /// The environment of git run in each repo: its own pager off, and with `color`, the colors forced on in the external
+  /// diff tools too (`difft`), which otherwise drop them when writing to the shared pager rather than a terminal.
+  public static func environment(color: Bool) -> [String: String] {
+    return color ? ["GIT_PAGER": "cat", "DFT_COLOR": "always"] : ["GIT_PAGER": "cat"]
+  }
+
   /// The git commands whose output git pages: run in each repo, their outputs go through one pager.
   public static let pagedCommands: Set<String> = [
     "blame", "branch", "diff", "grep", "log", "reflog", "shortlog", "show", "tag", "whatchanged",

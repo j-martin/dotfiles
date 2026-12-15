@@ -49,4 +49,9 @@ import Testing
     #expect(SpaceGitEach.command(["-c", "color.ui=always", "--no-pager", "diff", "HEAD"]) == "diff")
     #expect(SpaceGitEach.command(["--version"]) == nil)
   }
+
+  @Test func coloredOutputForcesTheExternalDiffColorsToo() {
+    #expect(SpaceGitEach.environment(color: true) == ["GIT_PAGER": "cat", "DFT_COLOR": "always"])
+    #expect(SpaceGitEach.environment(color: false) == ["GIT_PAGER": "cat"])
+  }
 }
