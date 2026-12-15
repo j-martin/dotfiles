@@ -237,8 +237,8 @@ public enum SpaceCLI {
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
         cd [space]                               Print a folder of the space picked (or named): its root, else the
-                                                 repo picked, each with its branch and PR, the highlighted one's
-                                                 details under the list (what cs uses)
+                                                 repo picked, each with its branch, PR and Herdr notes, the
+                                                 highlighted one's details under the list (what cs uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)

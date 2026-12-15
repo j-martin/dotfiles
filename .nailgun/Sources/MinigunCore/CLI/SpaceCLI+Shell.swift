@@ -265,9 +265,11 @@ extension SpaceCLI {
   }
 
   /// Runs `space cd [space]`: prints the folder picked in the space named, else picked (the ones holding the current
-  /// folder first, then the latest): its root, first, or one of its repos, shown with its branch and PR.
+  /// folder first, then the latest): its root, first, or one of its repos, shown with its branch, PR and notes (see
+  /// `SpaceNotes`), the highlighted one's details under the list.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
+    let notes = liveNotes()
     let space: Space
     if let name = arguments.positionals.first {
       guard let found = store.find(name) else {
@@ -281,10 +283,13 @@ extension SpaceCLI {
       guard !spaces.isEmpty else {
         throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
       }
-      let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-      space = spaces[try prompter.pickOne("Space", items: labels)]
+      let labels = spaces.map {
+        SpaceCd.spaceLabel(SpaceStatus.label(of: $0, status: .of($0, settings: settings)), of: $0, notes: notes)
+      }
+      let details = spaces.map { SpaceCd.rootDetails(of: $0, notes: notes) }
+      space = spaces[try prompter.pickOne("Space", items: labels, details: details)]
     }
-    let choices = SpaceCd.choices(in: space)
+    let choices = SpaceCd.choices(in: space, notes: notes)
     let picked =
       choices.count == 1
       ? 0
@@ -292,6 +297,22 @@ extension SpaceCLI {
         "Folder of \(space.displayName)", items: choices.map(\.label), details: choices.map(\.details))
     print(choices[picked].path)
     return 0
+  }
+
+  /// Returns the notes of the Herdr terminals of this machine, nil when Herdr is not running.
+  private static func liveNotes() -> SpaceNotes? {
+    guard HcSocket.isAvailable, HerdrSocket.isAvailable, let terminals = try? HcSocket.terminals(),
+      let layout = try? LiveHerdr().layout()
+    else {
+      return nil
+    }
+    return SpaceNotes(
+      layout: layout,
+      terminals: terminals.map {
+        SpaceNotes.Terminal(
+          address: $0.address, labels: $0.details.labels ?? [:], folder: $0.details.cwd ?? $0.details.foreground?.cwd,
+          parent: $0.parent)
+      })
   }
 
   /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
