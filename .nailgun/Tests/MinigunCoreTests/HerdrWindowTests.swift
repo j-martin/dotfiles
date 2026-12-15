@@ -21,6 +21,20 @@ import Testing
     #expect(window.space(of: space, labeled: ["t2"])?.id == "b")
   }
 
+  @Test func aTerminalBelongsToTheSpaceItIsLabeledWithElseTheOneShowingIt() {
+    let other = Space(path: "/spaces/20261206-PLT-2-other", config: SpaceConfig())
+    let catchall = Space(path: "/spaces/catchall", config: SpaceConfig())
+    let window = HerdrWindow(spaces: [
+      herdr("a", name: "PLT-1-fix", "t1"), herdr("b", name: "catchall", "t2"), herdr("c", name: "unknown", "t3"),
+    ])
+    let spaces = [space, other, catchall]
+    #expect(window.space(ofTerminal: "t1", label: nil, among: spaces) == space)
+    #expect(window.space(ofTerminal: "t1", label: other.path, among: spaces) == other)
+    #expect(window.space(ofTerminal: "t2", label: nil, among: spaces) == nil)
+    #expect(window.space(ofTerminal: "t3", label: nil, among: spaces) == nil)
+    #expect(window.space(ofTerminal: "t9", label: nil, among: spaces) == nil)
+  }
+
   @Test func findsTheSpaceMadeInAFolderUnderIt() {
     let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix"), herdr("b", folder: space.path + "/api")])
     #expect(window.space(of: space, labeled: [])?.id == "b")

@@ -236,8 +236,9 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
-        cd [space] [--all] [--switch]            Print a folder of the current space, else of the space picked (or
-                                                 named; every space with --all, alias -a): its root, else the
+        cd [space] [--all] [--switch]            Print a folder of the current space (else this Herdr terminal's),
+                                                 else of the space picked (or named; every space with --all,
+                                                 alias -a): its root, else the
                                                  repo picked, the highlighted one's details (branch, PR, Herdr
                                                  notes, ...) under the list, the cached ones shown while fresh ones
                                                  load (what cs uses); then, when the space has Herdr terminals or
@@ -1462,6 +1463,9 @@ public enum SpaceCLI {
     let matches = store.which(FileManager.default.currentDirectoryPath, homeRoot: false)
     if matches.count == 1 {
       return matches[0].space
+    }
+    if matches.isEmpty, !arguments.flag("all"), let space = terminalSpace(store) {
+      return space
     }
     let spaces = matches.isEmpty ? store.list().sorted { $0.folder > $1.folder } : matches.map(\.space)
     guard !spaces.isEmpty else {

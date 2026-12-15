@@ -342,11 +342,26 @@ extension SpaceCLI {
     }
   }
 
-  /// Returns the one space holding the current folder, nil with `all` or when none or several do, e.g. at the home
-  /// folder.
+  /// Returns the one space holding the current folder, else, when none does (e.g. at the home folder), the space of
+  /// this Herdr terminal (`terminalSpace`); nil with `all` or when several hold it.
   private static func currentSpace(_ store: SpaceStore, all: Bool) -> Space? {
+    guard !all else {
+      return nil
+    }
     let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false)
-    return !all && holding.count == 1 ? holding[0].space : nil
+    return holding.count == 1 ? holding[0].space : holding.isEmpty ? terminalSpace(store) : nil
+  }
+
+  /// Returns the space of this Herdr terminal (`$HC_TERMINAL_ID`): its `jm.space` label, else the space whose Herdr
+  /// space shows it; nil outside Herdr.
+  static func terminalSpace(_ store: SpaceStore) -> Space? {
+    guard let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], !terminal.isEmpty,
+      HcSocket.isAvailable, HerdrSocket.isAvailable, let layout = try? LiveHerdr().layout()
+    else {
+      return nil
+    }
+    let label = (try? HcSocket.terminal(terminal))?.details.labels?["jm.space"]
+    return layout.space(ofTerminal: terminal, label: label, among: store.list())
   }
 
   /// Returns the Herdr terminals of this machine with their notes, nil when Herdr is not running.

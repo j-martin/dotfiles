@@ -105,6 +105,24 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
     return nil
   }
 
+  /// Returns the dated space of the Herdr terminal `terminal` among `spaces`: the one its `jm.space` label (`label`)
+  /// names, else the one whose Herdr space holds it (see `space(of:labeled:)`), nil when neither or undated (e.g.
+  /// `catchall`, whose terminals are anywhere).
+  public func space(ofTerminal terminal: String, label: String?, among all: [Space]) -> Space? {
+    let spaces = all.filter { $0.kind != .undated }
+    if let label, let labeled = spaces.first(where: { $0.path == label }) {
+      return labeled
+    }
+    guard
+      let holding = self.spaces.first(where: { herdr in
+        herdr.machine == nil && herdr.tabs.contains { $0.terminals.contains { $0.terminal == terminal } }
+      })
+    else {
+      return nil
+    }
+    return spaces.first { space(of: $0, labeled: []).map(\.id) == holding.id }
+  }
+
   /// Returns the Herdr space of this machine standing for `space`: the one holding a terminal of `labeled` (labeled
   /// `jm.space=<space>`), else the one made in its folder or a folder under it, else the one named after it.
   public func space(of space: Space, labeled: Set<String>) -> HerdrSpace? {
