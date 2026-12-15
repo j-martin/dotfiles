@@ -240,9 +240,10 @@ public enum SpaceCLI {
                                                  else of the space picked (or named; every space with --all,
                                                  alias -a), then of its root or repo picked, then of the folder or
                                                  file picked under it (a file opened with nailgun open), each picker
-                                                 with an Agents tab (←/→ or ⇥): the Herdr terminals and closed
-                                                 agent sessions of every space, the space's, then the folder's, to
-                                                 focus or resume (printing nothing); the highlighted space's or
+                                                 with Agents, Panes and All tabs (←/→ or ⇥): the Herdr agents
+                                                 and closed agent sessions, the other terminals, or both, of every
+                                                 space, the space's, then the folder's, to focus or resume
+                                                 (printing nothing); the highlighted space's or
                                                  repo's details under the list (what cs uses); --switch shows the
                                                  folder in Herdr instead of printing it (what csw uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each

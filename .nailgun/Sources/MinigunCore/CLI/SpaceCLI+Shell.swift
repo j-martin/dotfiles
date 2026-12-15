@@ -268,9 +268,9 @@ extension SpaceCLI {
   /// holding the current folder (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
   /// holding the current folder first, then the latest; then its root or one of its repos, then a folder or file under
   /// it (`SpaceCd.files`, a file opened with `nailgun open`), the highlighted space's or repo's details (branch, PR,
-  /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has an
-  /// Agents tab (`SpaceCd.agents`): the Herdr terminals and closed sessions of every space, the space's, then the
-  /// folder's, focused or resumed, printing nothing. `--switch` shows the folder in Herdr instead of printing it.
+  /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
+  /// Agents, Panes and All tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, the other terminals, or
+  /// both (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing. `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -352,7 +352,8 @@ extension SpaceCLI {
     case agent(SpaceCd.Agent)
   }
 
-  /// Picks in `tab`, else in an Agents tab of `agents` beside it when there are some.
+  /// Picks in `tab`, else, when there are `agents`, in the tabs beside it of their agents, their other panes, or both
+  /// (`SpaceCd.agentTabs`).
   private static func pick(
     _ title: String, tab: PickerTab, agents: [SpaceCd.Agent], withSpace: Bool, prompter: Prompter
   ) throws -> Picked {
@@ -362,9 +363,10 @@ extension SpaceCLI {
       }
       return .item(try prompter.pickOne(title, items: tab.items, details: details))
     }
-    let labels = agents.map { SpaceCd.label($0, withSpace: withSpace) }
-    let picked = try prompter.pickOne(title, tabs: [tab, PickerTab(title: "Agents", items: labels)])
-    return picked.tab == 0 ? .item(picked.item) : .agent(agents[picked.item])
+    let groups = SpaceCd.agentTabs.map { group in (title: group.title, rows: agents.filter(group.keeps)) }
+    let tabs = groups.map { PickerTab(title: $0.title, items: $0.rows.map { SpaceCd.label($0, withSpace: withSpace) }) }
+    let picked = try prompter.pickOne(title, tabs: [tab] + tabs)
+    return picked.tab == 0 ? .item(picked.item) : .agent(groups[picked.tab - 1].rows[picked.item])
   }
 
   /// Goes to `go` of `space`: prints the folder for the shell to `cd` to (a file's, opened with `nailgun open`, unless

@@ -39,6 +39,10 @@ import Testing
     #expect(SpaceCd.label(agents[0], withSpace: false) == "→ claude (working) · tab \"api\" · api-plt-1/Sources")
     #expect(SpaceCd.label(agents[0], withSpace: true).hasPrefix("→ PLT-1-fix-login: claude (working)"))
     #expect(SpaceCd.label(agents[2], withSpace: true).hasPrefix("↻ Resume PLT-1-fix-login: claude"))
+    let split = SpaceCd.agentTabs.map { tab in agents.filter(tab.keeps).count }
+    #expect(SpaceCd.agentTabs.map(\.title) == ["Agents", "Panes", "All"])
+    #expect(split == [2, 1, 3])
+    #expect(!agents[1].isAgent)
     let everything = SpaceCd.agents(of: [withSessions], herdr: notes(), running: running)
     #expect(everything.count == 3 + 2)
   }

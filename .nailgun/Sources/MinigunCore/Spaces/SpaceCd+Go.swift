@@ -18,11 +18,24 @@ extension SpaceCd {
     case resume(AgentSession)
   }
 
-  /// A row of the Agents tab: a terminal to focus or a session to resume, and its space.
+  /// A row of the Agents, Panes or All tab: a terminal to focus or a session to resume, and its space.
   public struct Agent: Equatable, Sendable {
     public var space: Space
     public var go: Go
+
+    /// Whether it is an agent: a session, or a terminal reporting an agent's status; else a pane, e.g. a shell.
+    public var isAgent: Bool {
+      if case .focus(let member) = go {
+        return member.terminal.status != nil
+      }
+      return true
+    }
   }
+
+  /// The tabs of the terminals and sessions beside a `cd` picker's own: the agents, the other panes, then both.
+  public static let agentTabs: [(title: String, keeps: @Sendable (Agent) -> Bool)] = [
+    ("Agents", { $0.isAgent }), ("Panes", { !$0.isAgent }), ("All", { _ in true }),
+  ]
 
   /// Returns the Files tab of the folder `choice` of `space` (its root at 0): the folder itself first (`show` when
   /// `switching`, else `cd`), then the folders and files git knows of under it (under each repo for the root),
