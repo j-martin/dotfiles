@@ -114,7 +114,7 @@ function split(pane, direction) {
     return;
   }
   run("pane.zoom", { pane });
-  notify({ title: "Pane unzoomed", body: `Not split: press again to split ${direction}.`, level: "info" });
+  notify({ title: "Pane unzoomed, not split", body: `Press again to split it ${direction}.`, level: "warning" });
 }
 
 /** This Mac's short host name, read once by the first header, shown on its panes once other machines are added. */
