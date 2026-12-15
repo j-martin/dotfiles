@@ -14,7 +14,7 @@ import Testing
           app: Slack
       """)
     #expect(config.global[0].chord == KeyChord(modifiers: [.cmd, .alt, .ctrl, .shift], key: "j"))
-    #expect(config.global[0].action == .app("Slack"))
+    #expect(config.global[0].action == .app(["Slack"]))
   }
 
   @Test func parsesActionsWithArgumentsAppsAndModes() throws {
@@ -78,33 +78,20 @@ import Testing
     #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: nope, app: X}]") }
   }
 
-  @Test(arguments: ["work", "personal"]) func readsTheHotkeysOfTheConfigDirectory(env: String) throws {
+  @Test func readsTheHotkeysOfTheConfigDirectory() throws {
     let path = Paths.expand(HotkeyConfig.defaultPath)
     try #require(FileManager.default.fileExists(atPath: path))
-    let config = try HotkeyConfig.read(path: path, env: env)
+    let config = try HotkeyConfig.read(path: path)
     #expect(!config.global.isEmpty)
     let chords = config.global.map(\.chord)
     #expect(Set(chords).count == chords.count, "duplicate global hotkeys")
   }
 
-  @Test func keepsTheBindingsOfTheMachineEnv() throws {
-    let content = """
-      global:
-        - {key: c, app: Reclaim, when: {env: work}}
-        - {key: c, app: Google Calendar, when: {env: personal}}
-        - {key: d, app: Finder}
-      modes:
-        - name: Hyper
-          trigger: {key: space}
-          bindings:
-            - {key: r, action: reload, when: {env: work}}
-      """
-    let work = try HotkeyConfig.parse(content, env: "work")
-    #expect(work.global.map(\.action) == [.app("Reclaim"), .app("Finder")])
-    #expect(work.modes[0].bindings.count == 1)
-    let personal = try HotkeyConfig.parse(content)
-    #expect(personal.global.map(\.action) == [.app("Google Calendar"), .app("Finder")])
-    #expect(personal.modes[0].bindings.isEmpty)
+  @Test func takesSeveralAppsTheFirstInstalledOneOpened() throws {
+    let config = try HotkeyConfig.parse("global: [{key: c, app: [Reclaim, Google Calendar]}]")
+    #expect(config.global[0].action == .app(["Reclaim", "Google Calendar"]))
+    #expect(config.global[0].label == "Reclaim or Google Calendar")
+    #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: c, app: []}]") }
   }
 
   @Test func labelsShowModifierSymbols() {

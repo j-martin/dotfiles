@@ -42,6 +42,19 @@ enum AppSwitcher {
     }
   }
 
+  /// Focuses the first of `names` running, else installed, else the last one, as `launchOrCycleFocus` does.
+  static func launchOrCycleFocus(firstOf names: [String]) {
+    guard names.count > 1 else {
+      names.first.map { launchOrCycleFocus($0) }
+      return
+    }
+    queue.async {
+      let name =
+        names.first { running($0) != nil } ?? names.first { path(of: $0) != nil } ?? names[names.count - 1]
+      DispatchQueue.main.async { launchOrCycleFocus(name) }
+    }
+  }
+
   /// Launches or focuses the app `name` unless it is not responding, then calls `completion` on the main thread with
   /// whether it is frontmost in time, showing an alert otherwise. "Waiting for <app>…" shows when it takes more than
   /// `waitingAlertDelay`, until then.

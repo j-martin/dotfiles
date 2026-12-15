@@ -96,8 +96,9 @@ public enum ActionArgument: Equatable, Sendable, Codable {
 
 /// What a hotkey does.
 public enum HotkeyAction: Equatable, Sendable {
-  /// Launches or focuses the app, or focuses its next window when it is frontmost.
-  case app(String)
+  /// Launches or focuses the first of the apps running or installed (the last one when none is), or focuses its next
+  /// window when it is frontmost, e.g. a web app with a fallback.
+  case app([String])
   /// Moves the focused window to the next of `positions`, unit rects `[x, y, w, h]` of its screen, or of `ultraWide` on
   /// an ultra wide screen. A single position is toggled with the previous frame when `reversable`.
   case position(positions: [[Double]], ultraWide: [[Double]]?)
@@ -128,7 +129,7 @@ public struct HotkeyBinding: Equatable, Sendable {
       return description
     }
     switch action {
-    case .app(let name): return name
+    case .app(let names): return names.joined(separator: " or ")
     case .position: return "Window position"
     case .remap(let chord): return "Remap to " + chord.label
     case .named(let name, _): return name
@@ -190,21 +191,25 @@ public struct HotkeyConfig: Equatable, Sendable {
     var shift: Bool?
     var description: String?
     var stay: Bool?
-    var app: String?
+    var app: AppNames?
     var position: [[Double]]?
     var ultraWide: [[Double]]?
     var remap: ChordFile?
     var action: String?
     var args: [ActionArgument]?
-    var when: ConditionFile?
   }
 
-  /// When a binding applies: on the machines of `env`, e.g. `work`, see `MachineEnv`.
-  struct ConditionFile: Decodable {
-    var env: String?
+  /// The `app` of a binding: a name, or names, the first running or installed one opened.
+  struct AppNames: Decodable {
+    var names: [String]
 
-    func holds(env machineEnv: String) -> Bool {
-      return env.map { $0 == machineEnv } ?? true
+    init(from decoder: Decoder) throws {
+      let container = try decoder.singleValueContainer()
+      if let name = try? container.decode(String.self) {
+        names = [name]
+      } else {
+        names = try container.decode([String].self)
+      }
     }
   }
 
@@ -237,17 +242,14 @@ public struct HotkeyConfig: Equatable, Sendable {
     public var description: String
   }
 
-  /// Returns the config of the YAML `content` on a machine of `env`, without the bindings whose `when` is for another
-  /// machine.
-  public static func parse(_ content: String, env: String = MachineEnv.fallback) throws -> HotkeyConfig {
+  /// Returns the config of the YAML `content`.
+  public static func parse(_ content: String) throws -> HotkeyConfig {
     let file = try YAMLDecoder().decode(File.self, from: content)
     var config = HotkeyConfig()
     if let hyper = file.hyper {
       config.hyper = Set(hyper)
     }
-    let bindings = { (files: [BindingFile]) in
-      try files.filter { $0.when?.holds(env: env) ?? true }.map { try config.binding($0) }
-    }
+    let bindings = { (files: [BindingFile]) in try files.map { try config.binding($0) } }
     config.global = try bindings(file.global ?? [])
     config.apps = try (file.apps ?? [:]).mapValues(bindings)
     config.modes = try (file.modes ?? []).map { mode in
@@ -265,9 +267,9 @@ public struct HotkeyConfig: Equatable, Sendable {
     return config
   }
 
-  /// Reads the config at `path` for a machine of `env`.
-  public static func read(path: String, env: String) throws -> HotkeyConfig {
-    return try parse(String(contentsOfFile: Paths.expand(path), encoding: .utf8), env: env)
+  /// Reads the config at `path`.
+  public static func read(path: String) throws -> HotkeyConfig {
+    return try parse(String(contentsOfFile: Paths.expand(path), encoding: .utf8))
   }
 
   func chord(_ key: String, mods: [Modifier]?, shift: Bool) -> KeyChord {
@@ -284,7 +286,7 @@ public struct HotkeyConfig: Equatable, Sendable {
       throw Failure(description: "unknown key \(file.key)")
     }
     let actions: [HotkeyAction?] = [
-      file.app.map(HotkeyAction.app),
+      file.app.map { HotkeyAction.app($0.names) },
       file.position.map { HotkeyAction.position(positions: $0, ultraWide: file.ultraWide) },
       file.remap.map { HotkeyAction.remap(self.chord($0.key, mods: $0.mods ?? [], shift: false)) },
       file.action.map { HotkeyAction.named($0, arguments: file.args ?? []) },
@@ -292,6 +294,9 @@ public struct HotkeyConfig: Equatable, Sendable {
     let set = actions.compactMap { $0 }
     guard set.count == 1, let action = set.first else {
       throw Failure(description: "\(chord.label) needs one of app, position, remap or action")
+    }
+    if case .app(let names) = action, names.isEmpty {
+      throw Failure(description: "\(chord.label) app needs a name")
     }
     if case .position(let positions, _) = action, positions.contains(where: { $0.count != 4 }) {
       throw Failure(description: "\(chord.label) positions are [x, y, w, h]")

@@ -62,15 +62,14 @@ final class Automation {
 
   /// Number of global and app hotkeys loaded.
   private(set) var hotkeyCount = 0
-  /// This machine's env the hotkeys were loaded for, e.g. `work`.
+  /// This machine's env when the hotkeys were loaded, e.g. `work`.
   private(set) var env = MachineEnv.fallback
 
-  /// Reads the hotkeys again, as done when their file changes, keeping those of this machine's env, which it caches for
-  /// the shell.
+  /// Reads the hotkeys again, as done when their file changes, and caches this machine's env for the shell.
   func reload() {
     do {
       env = machineEnv()
-      config = try HotkeyConfig.read(path: path, env: env)
+      config = try HotkeyConfig.read(path: path)
     } catch {
       Output.log("Could not read \(path), keeping the previous hotkeys: \(error)", level: "error")
       Alert.show("Hotkeys - invalid \((path as NSString).lastPathComponent), see logs")
@@ -263,8 +262,8 @@ final class Automation {
 
   private func perform(_ binding: HotkeyBinding) {
     switch binding.action {
-    case .app(let name):
-      AppSwitcher.launchOrCycleFocus(name)
+    case .app(let names):
+      AppSwitcher.launchOrCycleFocus(firstOf: names)
     case .position(let positions, let ultraWide):
       WindowActions.position(positions, ultraWide: ultraWide)
     case .remap(let chord):

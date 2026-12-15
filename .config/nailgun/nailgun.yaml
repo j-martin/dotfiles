@@ -3,8 +3,8 @@
 # defaults.
 
 # The kind of machine this is: the first `hosts` glob matching the short host name, else `default` (my own computer).
-# Hotkeys with `when: {env: …}` only apply on those machines, and `nailgun machine env --write` (run by the daemon when
-# it loads the hotkeys) caches it in ~/.local/share/machine/env, which the shell exports as MISE_ENV.
+# `nailgun machine env --write` (run by the daemon when it loads the hotkeys) caches it in ~/.local/share/machine/env,
+# which the shell exports as MISE_ENV.
 machineEnv:
   default: personal
   hosts:

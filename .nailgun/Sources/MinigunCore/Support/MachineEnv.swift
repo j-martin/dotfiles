@@ -2,8 +2,7 @@ import Foundation
 import Yams
 
 /// The kind of machine this is, e.g. `work` or `personal`: the `machineEnv` setting of `nailgun.yaml`, the private
-/// file's winning, maps host name globs to an env. The shell exports it as `MISE_ENV` from the file `write` caches,
-/// and the hotkeys' `when: {env: …}` picks the bindings of this machine.
+/// file's winning, maps host name globs to an env. The shell exports it as `MISE_ENV` from the file `write` caches.
 public struct MachineEnv: Decodable, Equatable, Sendable {
   /// A host name glob, e.g. `nesto*`, and the env of the machines it matches.
   public struct Host: Decodable, Equatable, Sendable {
