@@ -26,7 +26,7 @@ extension SpaceCd {
     }
   }
 
-  /// A row of the Agents, Panes or All tab: a terminal to focus or a session to resume, and its space.
+  /// A row of the Agents or Panes tab: a terminal to focus or a session to resume, and its space.
   public struct Agent: Equatable, Sendable {
     public var space: Space
     public var go: Go
@@ -42,7 +42,7 @@ extension SpaceCd {
 
   /// The tabs of the terminals and sessions beside a `cd` picker's own: the agents, the other panes, then both.
   public static let agentTabs: [(title: String, keeps: @Sendable (Agent) -> Bool)] = [
-    ("Agents", { $0.isAgent }), ("Panes", { !$0.isAgent }), ("All", { _ in true }),
+    ("Agents", { $0.isAgent }), ("Panes", { !$0.isAgent }),
   ]
 
   /// Returns the Files tab of the folder `choice` of `space` (its root at 0): the folder itself first (`show` when

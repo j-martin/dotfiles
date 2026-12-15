@@ -269,8 +269,8 @@ extension SpaceCLI {
   /// holding the current folder first, then the latest; then its root or one of its repos, then a folder or file under
   /// it (`SpaceCd.files`, a file opened with `nailgun open`), the highlighted space's or repo's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
-  /// Agents, Panes and All tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, the other terminals, or
-  /// both (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
+  /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
+  /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then PRs, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
   /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -363,8 +363,8 @@ extension SpaceCLI {
     case done
   }
 
-  /// Picks in `tab`, else, when there are `agents` or `links`, in the tabs beside it of their agents, their other panes,
-  /// or both (`SpaceCd.agentTabs`), then of the PRs, tickets and other URLs (`SpaceCd.linkTabs`), acting on the row
+  /// Picks in `tab`, else, when there are `agents` or `links`, in the tabs beside it of their agents and their other
+  /// panes (`SpaceCd.agentTabs`), then of the PRs, tickets and other URLs (`SpaceCd.linkTabs`), acting on the row
   /// picked there: focusing or resuming a terminal, opening a URL in the browser, or transitioning a ticket (⌃T).
   private static func pick(
     _ title: String, tab: PickerTab, agents: [SpaceCd.Agent], links: [SpaceCd.Link], withSpace: Bool,

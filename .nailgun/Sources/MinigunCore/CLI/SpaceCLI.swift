@@ -240,8 +240,8 @@ public enum SpaceCLI {
                                                  else of the space picked (or named; every space with --all,
                                                  alias -a), then of its root or repo picked, then of the folder or
                                                  file picked under it (a file opened with nailgun open), each picker
-                                                 with Agents, Panes and All tabs (←/→ or ⇥): the Herdr agents
-                                                 and closed agent sessions, the other terminals, or both, of every
+                                                 with Agents and Panes tabs (←/→ or ⇥): the Herdr agents and
+                                                 closed agent sessions, then the other terminals, of every
                                                  space, the space's, then the folder's, to focus or resume
                                                  (printing nothing), then PRs, Jira and Links tabs: the PRs,
                                                  tickets and other context URLs of every space, then the space's,
