@@ -313,6 +313,42 @@ public struct JiraClient {
     return try request("GET", "/rest/api/3/issue/\(key)?fields=summary,status,assignee,issuetype", as: JiraIssue.self)
   }
 
+  /// Returns what a picker shows of the issue `key` (`detailsText`), its description as Jira's wiki text (API v2).
+  public func details(_ key: String) throws -> String {
+    try Self.validate(key)
+    let fields = "summary,status,issuetype,priority,assignee,reporter,created,updated,labels,description"
+    return Self.detailsText(
+      key, from: try send(method: "GET", path: "/rest/api/2/issue/\(key)?fields=\(fields)", body: nil))
+  }
+
+  /// Returns the title, status, type, priority, people, dates and labels of the issue `key` in `data` (a
+  /// `/rest/api/2/issue` reply), a line each, then its description.
+  public static func detailsText(_ key: String, from data: Data) -> String {
+    let issue = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+    let fields = issue?["fields"] as? [String: Any] ?? [:]
+    let name = { (field: String, inner: String) in (fields[field] as? [String: Any])?[inner] as? String }
+    let day = { (field: String) in (fields[field] as? String).map { String($0.prefix(10)) } }
+    var lines = ["\(key): \(fields["summary"] as? String ?? "")"]
+    lines.append(
+      [name("status", "name"), name("issuetype", "name"), name("priority", "name").map { "priority \($0)" }]
+        .compactMap { $0 }.joined(separator: " · "))
+    lines.append("Assignee: \(name("assignee", "displayName") ?? "unassigned")")
+    if let reporter = name("reporter", "displayName") {
+      lines.append("Reporter: \(reporter)")
+    }
+    lines.append(
+      [day("created").map { "Created \($0)" }, day("updated").map { "updated \($0)" }].compactMap { $0 }
+        .joined(separator: ", "))
+    if let labels = fields["labels"] as? [String], !labels.isEmpty {
+      lines.append("Labels: " + labels.joined(separator: ", "))
+    }
+    var text = lines.filter { !$0.isEmpty }.joined(separator: "\n")
+    if let description = fields["description"] as? String, !description.isEmpty {
+      text += "\n\n" + description.replacingOccurrences(of: "\r\n", with: "\n")
+    }
+    return text
+  }
+
   /// Returns the URLs in the issue's description (raw, without deduplication) and its remote links.
   public func links(of key: String) throws -> [String] {
     try Self.validate(key)

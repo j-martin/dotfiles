@@ -20,10 +20,14 @@ public final class PickerDetails: @unchecked Sendable {
   private let lock = NSLock()
   private var entries: [Entry]
   private var changes = 0
+  private let request: (@Sendable (Int) -> Void)?
+  private var requested: Set<Int> = []
 
-  /// Returns the details of items starting as `entries`.
-  public init(_ entries: [Entry]) {
+  /// Returns the details of items starting as `entries`; `request` is called, once per item, the first time the pane
+  /// shows it, e.g. to fetch it then rather than every item's at once.
+  public init(_ entries: [Entry], request: (@Sendable (Int) -> Void)? = nil) {
     self.entries = entries
+    self.request = request
   }
 
   /// Returns details already known, e.g. in tests.
@@ -54,6 +58,10 @@ public final class PickerDetails: @unchecked Sendable {
 
   /// Returns what the pane shows for item `index` at `now`: a line saying how fresh it is, then its text.
   public func text(_ index: Int, now: Date = Date()) -> String {
+    let first = lock.withLock { request != nil && requested.insert(index).inserted }
+    if first {
+      request?(index)
+    }
     return Self.render(entry(index), now: now)
   }
 

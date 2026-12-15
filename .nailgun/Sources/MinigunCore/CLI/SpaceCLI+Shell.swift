@@ -270,7 +270,9 @@ extension SpaceCLI {
   /// it (`SpaceCd.files`, a file opened with `nailgun open`), the highlighted space's or repo's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
   /// Agents, Panes and All tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, the other terminals, or
-  /// both (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing. `--switch` shows the folder in Herdr instead of printing it.
+  /// both (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
+  /// then PRs, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -283,6 +285,11 @@ extension SpaceCLI {
     let agents = { (spaces: [Space], folder: String?) -> [SpaceCd.Agent] in
       herdr == nil ? [] : SpaceCd.agents(of: spaces, herdr: herdr, running: running, folder: folder)
     }
+    let trackers = Trackers.live(defaultName: settings.defaultTracker)
+    let links = { (spaces: [Space]) in
+      SpaceCd.links(of: spaces) { task in try? trackers.tracker(task.tracker).url(of: task.key) }
+    }
+    let context = CdContext(cache: cache, settings: settings, prompter: prompter, switching: switching)
     let space: Space
     if let name = arguments.positionals.first {
       guard let found = store.find(name) else {
@@ -304,12 +311,10 @@ extension SpaceCLI {
       }
       switch try pick(
         "Space", tab: PickerTab(title: "Spaces", items: labels, details: details), agents: agents(spaces, nil),
-        withSpace: true, prompter: prompter)
+        links: links(spaces), withSpace: true, context: context)
       {
       case .item(let index): space = spaces[index]
-      case .agent(let agent):
-        try go(to: agent.go, in: agent.space, switching: switching)
-        return 0
+      case .done: return 0
       }
     }
     let choices = SpaceCd.choices(in: space)
@@ -320,12 +325,10 @@ extension SpaceCLI {
       }
       switch try pick(
         "Folder of \(space.displayName)", tab: PickerTab(title: "Repos", items: choices.map(\.label), details: details),
-        agents: agents([space], nil), withSpace: false, prompter: prompter)
+        agents: agents([space], nil), links: links([space]), withSpace: false, context: context)
       {
       case .item(let index): folder = index
-      case .agent(let agent):
-        try go(to: agent.go, in: agent.space, switching: switching)
-        return 0
+      case .done: return 0
       }
     }
     let base = choices[folder].path
@@ -338,35 +341,99 @@ extension SpaceCLI {
     switch try pick(
       "Go to \(Paths.abbreviate(base))",
       tab: PickerTab(title: "Files", items: files.map { SpaceCd.label($0, in: space, base: base) }),
-      agents: folderAgents, withSpace: false, prompter: prompter)
+      agents: folderAgents, links: links([space]), withSpace: false, context: context)
     {
     case .item(let index): try go(to: files[index], in: space, switching: switching)
-    case .agent(let agent): try go(to: agent.go, in: agent.space, switching: switching)
+    case .done: break
     }
     return 0
   }
 
-  /// What a `cd` picker picked: an item of its first tab, or a row of its Agents tab.
-  private enum Picked {
-    case item(Int)
-    case agent(SpaceCd.Agent)
+  /// What every `cd` picker needs besides its rows.
+  private struct CdContext {
+    var cache: SpaceCdCache
+    var settings: SpacesSettings
+    var prompter: Prompter
+    var switching: Bool
   }
 
-  /// Picks in `tab`, else, when there are `agents`, in the tabs beside it of their agents, their other panes, or both
-  /// (`SpaceCd.agentTabs`).
+  /// What a `cd` picker picked: an item of its first tab, else `done` once a row of another tab was acted on.
+  private enum Picked {
+    case item(Int)
+    case done
+  }
+
+  /// Picks in `tab`, else, when there are `agents` or `links`, in the tabs beside it of their agents, their other panes,
+  /// or both (`SpaceCd.agentTabs`), then of the PRs, tickets and other URLs (`SpaceCd.linkTabs`), acting on the row
+  /// picked there: focusing or resuming a terminal, opening a URL in the browser, or transitioning a ticket (⌃T).
   private static func pick(
-    _ title: String, tab: PickerTab, agents: [SpaceCd.Agent], withSpace: Bool, prompter: Prompter
+    _ title: String, tab: PickerTab, agents: [SpaceCd.Agent], links: [SpaceCd.Link], withSpace: Bool,
+    context: CdContext
   ) throws -> Picked {
-    guard !agents.isEmpty else {
+    let prompter = context.prompter
+    guard !agents.isEmpty || !links.isEmpty else {
       guard let details = tab.details else {
         return .item(try prompter.pickOne(title, items: tab.items))
       }
       return .item(try prompter.pickOne(title, items: tab.items, details: details))
     }
     let groups = SpaceCd.agentTabs.map { group in (title: group.title, rows: agents.filter(group.keeps)) }
-    let tabs = groups.map { PickerTab(title: $0.title, items: $0.rows.map { SpaceCd.label($0, withSpace: withSpace) }) }
-    let picked = try prompter.pickOne(title, tabs: [tab] + tabs)
-    return picked.tab == 0 ? .item(picked.item) : .agent(groups[picked.tab - 1].rows[picked.item])
+    let agentTabs = groups.map {
+      PickerTab(title: $0.title, items: $0.rows.map { SpaceCd.label($0, withSpace: withSpace) })
+    }
+    let linkGroups = SpaceCd.linkTabs.map { group in links.filter { $0.kind == group.kind } }
+    let linkTabs = zip(SpaceCd.linkTabs, linkGroups).map { group, rows in
+      PickerTab(
+        title: group.title, items: rows.map { SpaceCd.label($0, withSpace: withSpace) },
+        details: details(of: rows, kind: group.kind, context: context),
+        keys: group.kind == .ticket ? [PromptKey(key: "t", title: "transition")] : [])
+    }
+    let picked = try prompter.pickOne(title, tabs: [tab] + agentTabs + linkTabs)
+    switch picked.tab {
+    case 0:
+      return .item(picked.item)
+    case 1...agentTabs.count:
+      let agent = groups[picked.tab - 1].rows[picked.item]
+      try go(to: agent.go, in: agent.space, switching: context.switching)
+    default:
+      let link = linkGroups[picked.tab - 1 - agentTabs.count][picked.item]
+      if picked.key == "t", let task = link.task {
+        let transitions = SpaceTransitions(
+          trackers: Trackers.live(defaultName: context.settings.defaultTracker), prompter: prompter,
+          report: printError)
+        _ = try transitions.transition(task.key, tracker: task.tracker, filter: nil)
+      } else {
+        try SpaceCd.openURL(link.url)
+      }
+    }
+    return .done
+  }
+
+  /// Returns the details of the PRs (`gh pr view`) or tickets (their tracker's) `links`, fetched once shown; nil for
+  /// the other URLs.
+  private static func details(of links: [SpaceCd.Link], kind: SpaceCd.Link.Kind, context: CdContext)
+    -> PickerDetails?
+  {
+    let tracker = context.settings.defaultTracker
+    switch kind {
+    case .pullRequest:
+      let urls = links.map(\.url)
+      return SpaceCd.loadOnDemand(keys: urls.map { "pr:" + $0 }, cache: context.cache) {
+        SpaceCd.pullRequestDetails(urls[$0])
+      }
+    case .ticket:
+      let tasks = links.compactMap(\.task)
+      return SpaceCd.loadOnDemand(keys: links.map { "ticket:" + $0.url }, cache: context.cache) { index in
+        let task = tasks[index]
+        do {
+          return try Trackers.live(defaultName: tracker).tracker(task.tracker).details(of: task.key)
+        } catch {
+          return "Could not read \(task.key): \(error)"
+        }
+      }
+    case .context:
+      return nil
+    }
   }
 
   /// Goes to `go` of `space`: prints the folder for the shell to `cd` to (a file's, opened with `nailgun open`, unless

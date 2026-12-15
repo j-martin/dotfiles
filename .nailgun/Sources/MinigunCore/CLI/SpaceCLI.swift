@@ -243,7 +243,10 @@ public enum SpaceCLI {
                                                  with Agents, Panes and All tabs (←/→ or ⇥): the Herdr agents
                                                  and closed agent sessions, the other terminals, or both, of every
                                                  space, the space's, then the folder's, to focus or resume
-                                                 (printing nothing); the highlighted space's or
+                                                 (printing nothing), then PRs, Jira and Links tabs: the PRs,
+                                                 tickets and other context URLs of every space, then the space's,
+                                                 opened in the browser, the PRs' and tickets' details under the
+                                                 list, a ticket moved with ⌃T; the highlighted space's or
                                                  repo's details under the list (what cs uses); --switch shows the
                                                  folder in Herdr instead of printing it (what csw uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
@@ -1394,11 +1397,7 @@ public enum SpaceCLI {
       throw SpaceStore.Failure(description: "\(space.folder) has no ticket or PR")
     }
     let picked = try items.count == 1 ? 0 : prompter.pickOne("Open", items: items.map(\.label))
-    #if os(macOS)
-      try Shell.run("open", [items[picked].url])
-    #else
-      try Shell.run("xdg-open", [items[picked].url])
-    #endif
+    try SpaceCd.openURL(items[picked].url)
     return 0
   }
 

@@ -113,9 +113,20 @@ public protocol Tracker {
   func url(of key: String) -> String
   /// Returns the links in the task (its description and attached links), for the space's contexts.
   func links(of key: String) throws -> [String]
+  /// Returns what a picker shows of the task: its title, status, people and description, a line each.
+  func details(of key: String) throws -> String
 }
 
 extension Tracker {
+  /// Returns the task's title, status, type and assignee, for a tracker without more.
+  public func details(of key: String) throws -> String {
+    let task = try task(key)
+    return [
+      "\(task.key): \(task.title)", "Status: \(task.status)", task.type.isEmpty ? "" : "Type: \(task.type)",
+      "Assignee: \(task.assignee.isEmpty ? "unassigned" : task.assignee)",
+    ].filter { !$0.isEmpty }.joined(separator: "\n")
+  }
+
   /// Returns no links, for a tracker that cannot tell.
   public func links(of key: String) throws -> [String] {
     return []
@@ -206,6 +217,10 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
 
   public func links(of key: String) throws -> [String] {
     return try client.links(of: key)
+  }
+
+  public func details(of key: String) throws -> String {
+    return try client.details(key)
   }
 
   public func children(of key: String) throws -> [TrackerTask] {

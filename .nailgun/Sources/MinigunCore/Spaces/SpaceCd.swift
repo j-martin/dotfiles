@@ -81,6 +81,33 @@ public enum SpaceCd {
     return details
   }
 
+  /// Returns the details of `keys`, starting from those cached; each one is computed in the background (`compute`)
+  /// only once the picker shows it, then cached.
+  public static func loadOnDemand(
+    keys: [String], cache: SpaceCdCache, compute: @escaping @Sendable (Int) -> String
+  ) -> PickerDetails {
+    let entries = keys.map { key in
+      let cached = cache.entry(key)
+      return PickerDetails.Entry(text: cached?.text ?? "", updated: cached?.updated, updating: true)
+    }
+    let box = DetailsBox()
+    let details = PickerDetails(entries) { index in
+      DispatchQueue.global(qos: .userInitiated).async {
+        let text = compute(index)
+        let now = Date()
+        cache.store(keys[index], text: text, updated: now)
+        box.details?.set(index, text: text, updated: now)
+      }
+    }
+    box.details = details
+    return details
+  }
+
+  /// Holds the details their own requests fill, set once they exist.
+  private final class DetailsBox: @unchecked Sendable {
+    weak var details: PickerDetails?
+  }
+
   /// Returns `details` with every note of `blocks` under it.
   static func withNotes(details: String, _ blocks: [SpaceHerdr.Block]) -> String {
     return blocks.isEmpty ? details : details + "\n\nNotes:\n" + SpaceHerdr.text(blocks)
@@ -228,12 +255,20 @@ public final class SpaceCdCache: @unchecked Sendable {
     return lock.withLock { entries[key] }
   }
 
-  /// Caches `text` for `key`, computed at `updated`, and writes the cache, ignoring a failure: it is only a cache.
+  /// How many days the details of a key not a folder (a PR's, a ticket's) are kept.
+  static let urlDays: Double = 30
+
+  /// Caches `text` for `key`, computed at `updated`, and writes the cache, ignoring a failure: it is only a cache. The
+  /// entries of gone folders are dropped, and those of other keys (URLs) older than `urlDays`.
   public func store(_ key: String, text: String, updated: Date) {
     lock.withLock {
       entries[key] = Entry(text: text, updated: updated)
-      entries = entries.filter { key, _ in
-        FileManager.default.fileExists(atPath: key.hasPrefix("root:") ? String(key.dropFirst(5)) : key)
+      let oldest = updated.addingTimeInterval(-Self.urlDays * 86_400)
+      entries = entries.filter { key, entry in
+        guard key.hasPrefix("/") || key.hasPrefix("root:") else {
+          return entry.updated > oldest
+        }
+        return FileManager.default.fileExists(atPath: key.hasPrefix("root:") ? String(key.dropFirst(5)) : key)
       }
       let encoder = JSONEncoder()
       encoder.dateEncodingStrategy = .iso8601

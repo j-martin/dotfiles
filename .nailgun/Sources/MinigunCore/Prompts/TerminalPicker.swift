@@ -23,15 +23,18 @@ public enum TerminalPicker {
 
   /// Returns the tab and the index in it of the item picked among `tabs`, switched with ←/→ and ⇥/⇧⇥, the query kept
   /// from one to the other; throws `PromptCancelled` on esc or without a terminal.
-  public static func run(title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard) throws -> (
-    tab: Int, item: Int
-  ) {
+  public static func run(title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard) throws -> TabPick {
     let (tab, outcome) = try loop(
       title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance)
-    guard case .picked(let picked) = outcome, let first = picked.first else {
-      throw PromptCancelled("Cancelled: \(title)")
+    switch outcome {
+    case .picked(let picked):
+      guard let first = picked.first else {
+        throw PromptCancelled("Cancelled: \(title)")
+      }
+      return TabPick(tab: tab, item: first)
+    case .key(let key, let highlighted, _):
+      return TabPick(tab: tab, item: highlighted, key: key)
     }
-    return (tab, first)
   }
 
   private static func loop(
@@ -59,7 +62,7 @@ public enum TerminalPicker {
     var models = tabs.enumerated().map { index, tab in
       var model = PickerModel(
         items: tab.items, multiple: multiple, preselected: index == 0 ? preselected : [], tolerance: tolerance)
-      model.keys = Set(keys.compactMap(\.key.first))
+      model.keys = Set((keys + tab.keys).compactMap(\.key.first))
       return model
     }
     let titles = tabs.count > 1 ? tabs.map(\.title) : []
@@ -83,8 +86,8 @@ public enum TerminalPicker {
       write(
         descriptor,
         render(
-          model, title: title, top: top, columns: columns, keys: keys, detail: detail, previewHeight: previewHeight,
-          tabs: titles, tab: tab))
+          model, title: title, top: top, columns: columns, keys: keys + tabs[tab].keys, detail: detail,
+          previewHeight: previewHeight, tabs: titles, tab: tab))
       while !readable(descriptor) {
         if let details, details.version != drawn {
           break
