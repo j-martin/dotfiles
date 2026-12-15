@@ -29,18 +29,33 @@ public enum SpaceCd {
     return "root:" + space.path
   }
 
-  /// Returns the details of the choice `index` of `choices(in: space)`, with the `notes` of the Herdr terminals.
-  public static func details(of space: Space, choice index: Int, notes: SpaceNotes?, git: Git = runGit) -> String {
+  /// Returns the details of the choice `index` of `choices(in: space)`, with what `herdr` shows of the space: its
+  /// overview for the root, else the repo's details with its terminals and notes.
+  public static func details(of space: Space, choice index: Int, herdr: SpaceHerdr?, git: Git = runGit) -> String {
     guard index > 0, space.config.repos.indices.contains(index - 1) else {
-      return rootDetails(of: space, notes: notes)
+      return rootDetails(of: space, herdr: herdr, git: git)
     }
     let repo = space.config.repos[index - 1]
     let path = space.path + "/" + repo.path
-    let current = git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 }
-    let branch = current ?? repo.branch
+    let branch = branch(of: repo, path: path, git: git)
     let pr = pullRequest(of: repo, branch: branch, in: space.config.prs)
-    let text = details(of: repo, path: path, branch: branch, pr: pr, git: git)
-    return withNotes(details: text, notes?.blocks(of: space, folder: path) ?? [])
+    var text = details(of: repo, path: path, branch: branch, pr: pr, git: git)
+    let members = (herdr?.members(of: space) ?? []).filter { inside($0, path) }
+    if !members.isEmpty {
+      text += "\n\nTerminals:\n" + members.map { "  ▸ " + $0.line }.joined(separator: "\n")
+    }
+    return withNotes(details: text, herdr?.blocks(of: space, folder: path) ?? [])
+  }
+
+  private static func branch(of repo: SpaceRepo, path: String, git: Git) -> String? {
+    return git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 } ?? repo.branch
+  }
+
+  private static func inside(_ member: SpaceHerdr.Member, _ folder: String) -> Bool {
+    guard let path = member.terminal.folder else {
+      return false
+    }
+    return path == folder || path.hasPrefix(folder + "/")
   }
 
   /// Returns the details of `keys`, the cached ones first, marked as updating, while `prepare` (e.g. reading the Herdr
@@ -59,34 +74,77 @@ public enum SpaceCd {
       DispatchQueue.concurrentPerform(iterations: keys.count) { index in
         let text = compute(context, index)
         let now = Date()
-        details.set(index, text: text, updated: now)
         cache.store(keys[index], text: text, updated: now)
+        details.set(index, text: text, updated: now)
       }
     }
     return details
   }
 
   /// Returns `details` with every note of `blocks` under it.
-  static func withNotes(details: String, _ blocks: [SpaceNotes.Block]) -> String {
-    return blocks.isEmpty ? details : details + "\n\nNotes:\n" + SpaceNotes.text(blocks)
+  static func withNotes(details: String, _ blocks: [SpaceHerdr.Block]) -> String {
+    return blocks.isEmpty ? details : details + "\n\nNotes:\n" + SpaceHerdr.text(blocks)
   }
 
-  /// Returns the details of the space root: its folder, tickets, PRs, repos and notes.
-  public static func rootDetails(of space: Space, notes: SpaceNotes? = nil) -> String {
-    return withNotes(details: rootSummary(of: space), notes?.blocks(of: space) ?? [])
-  }
-
-  private static func rootSummary(of space: Space) -> String {
+  /// Returns the overview of a space: its folder and tickets, each repo on a line (branch and tracking, PR, changes,
+  /// last commit) with the Herdr terminals in it under it, the terminals in no repo, the PRs of no repo's branch, and
+  /// the notes.
+  public static func rootDetails(of space: Space, herdr: SpaceHerdr? = nil, git: Git = runGit) -> String {
     var lines = ["Folder: " + Paths.abbreviate(space.root)]
     for task in space.config.tasks {
       let status = task.status.map { " [\($0)]" } ?? ""
       lines.append("Ticket: " + task.key + status + (task.title.map { ": " + $0 } ?? ""))
     }
-    for pr in space.config.prs {
-      lines.append("PR: " + (SpaceReview.reference(pr.url).map { $0.repo + " " } ?? "") + describe(pr))
+    var members = herdr?.members(of: space) ?? []
+    var shownPRs: Set<String> = []
+    if !space.config.repos.isEmpty {
+      lines.append("")
+      lines.append("Repos (\(space.config.repos.count)):")
     }
-    lines.append("Repos: \(space.config.repos.count)")
-    return lines.joined(separator: "\n")
+    for repo in space.config.repos {
+      let path = space.path + "/" + repo.path
+      let branch = branch(of: repo, path: path, git: git)
+      let pr = pullRequest(of: repo, branch: branch, in: space.config.prs)
+      pr.map { shownPRs.insert($0.url) }
+      lines.append("  " + summary(of: repo, path: path, branch: branch, pr: pr, git: git))
+      lines += members.filter { inside($0, path) }.map { "      ▸ " + $0.line }
+      members.removeAll { inside($0, path) }
+    }
+    if !members.isEmpty {
+      lines.append("")
+      lines.append("Other terminals:")
+      lines += members.map { "  ▸ " + $0.line }
+    }
+    let otherPRs = space.config.prs.filter { !shownPRs.contains($0.url) }
+    if !otherPRs.isEmpty {
+      lines.append("")
+      lines.append("Other PRs:")
+      lines += otherPRs.map { "  " + (SpaceReview.reference($0.url).map { $0.repo + " " } ?? "") + describe($0) }
+    }
+    return withNotes(details: lines.joined(separator: "\n"), herdr?.blocks(of: space) ?? [])
+  }
+
+  /// Returns a repo's line in the overview, e.g. `api  ⎇ feat/x [ahead 1] · #12 open · 2 changes · 3 h ago`.
+  static func summary(of repo: SpaceRepo, path: String, branch: String?, pr: SpacePullRequest?, git: Git) -> String {
+    let status = git(["status", "--short", "--branch"], path)?.components(separatedBy: "\n") ?? []
+    let named = status.first.flatMap {
+      $0.hasPrefix("## ") ? $0.dropFirst(3).components(separatedBy: "...").first : nil
+    }
+    var tracking = branch ?? named?.components(separatedBy: " ").first ?? "unknown"
+    if let first = status.first, let range = first.range(of: #"\[[^\]]+\]$"#, options: .regularExpression) {
+      tracking += " " + first[range]
+    }
+    var parts = [repo.path + "  ⎇ " + tracking]
+    if let pr {
+      parts.append(
+        (SpaceReview.reference(pr.url).map { "#\($0.number)" } ?? pr.url) + (pr.state.map { " " + $0 } ?? ""))
+    }
+    let changes = status.dropFirst().filter { !$0.isEmpty }.count
+    parts.append(status.isEmpty ? "not a repo" : changes == 0 ? "clean" : "\(changes) change\(changes == 1 ? "" : "s")")
+    if let age = git(["log", "-1", "--format=%cr"], path), !age.isEmpty {
+      parts.append(age)
+    }
+    return parts.joined(separator: " · ")
   }
 
   /// Returns the details of a worktree: its folder, branch and tracking, PR, last commit and uncommitted changes.

@@ -284,8 +284,8 @@ extension SpaceCLI {
         throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
       }
       let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-      let details = SpaceCd.load(keys: spaces.map(SpaceCd.rootKey), cache: cache, prepare: liveNotes) {
-        SpaceCd.rootDetails(of: spaces[$1], notes: $0)
+      let details = SpaceCd.load(keys: spaces.map(SpaceCd.rootKey), cache: cache, prepare: liveHerdr) {
+        SpaceCd.rootDetails(of: spaces[$1], herdr: $0)
       }
       space = spaces[try prompter.pickOne("Space", items: labels, details: details)]
     }
@@ -294,8 +294,8 @@ extension SpaceCLI {
       print(choices[0].path)
       return 0
     }
-    let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveNotes) {
-      SpaceCd.details(of: space, choice: $1, notes: $0)
+    let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveHerdr) {
+      SpaceCd.details(of: space, choice: $1, herdr: $0)
     }
     let picked = try prompter.pickOne(
       "Folder of \(space.displayName)", items: choices.map(\.label), details: details)
@@ -303,19 +303,19 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Returns the notes of the Herdr terminals of this machine, nil when Herdr is not running.
-  @Sendable private static func liveNotes() -> SpaceNotes? {
+  /// Returns the Herdr terminals of this machine with their notes, nil when Herdr is not running.
+  @Sendable private static func liveHerdr() -> SpaceHerdr? {
     guard HcSocket.isAvailable, HerdrSocket.isAvailable, let terminals = try? HcSocket.terminals(),
       let layout = try? LiveHerdr().layout()
     else {
       return nil
     }
-    return SpaceNotes(
+    return SpaceHerdr(
       layout: layout,
       terminals: terminals.map {
-        SpaceNotes.Terminal(
+        SpaceHerdr.Terminal(
           address: $0.address, labels: $0.details.labels ?? [:], folder: $0.details.cwd ?? $0.details.foreground?.cwd,
-          parent: $0.parent)
+          parent: $0.parent, agent: $0.terminal.agent, status: $0.status?.state)
       })
   }
 

@@ -1,9 +1,10 @@
 import Foundation
 
-/// The notes `space note` puts on the panes, tabs and Herdr spaces of a space, grouped as jm-spaces shows them: a space
-/// shows its own note, then its tabs' and their panes' (a note bubbles up to what holds it); a repo, the notes of the
-/// panes in its folder, then of their tabs. A row shows the first one's first words and "+N" for the others.
-public struct SpaceNotes: Sendable {
+/// What Herdr shows of a space: its terminals (agents and shells), and the notes `space note` puts on its panes, tabs and
+/// Herdr space, grouped as jm-spaces shows them: a space shows its own note, then its tabs' and their panes' (a note
+/// bubbles up to what holds it); a repo, the notes of the panes in its folder, then of their tabs. A row shows the
+/// first one's first words and "+N" for the others.
+public struct SpaceHerdr: Sendable {
   /// A note and where it is, e.g. `Tab "review"`.
   public struct Block: Equatable, Sendable {
     public var label: String
@@ -17,19 +18,44 @@ public struct SpaceNotes: Sendable {
     }
   }
 
-  /// A terminal as the notes need it: its labels, its folder (as jm-spaces places it) and its parent.
-  public struct Terminal: Sendable {
+  /// A Herdr terminal: its labels, its folder (as jm-spaces places it), its parent, its program (e.g. `claude`) and
+  /// what that says it is doing (e.g. `working`).
+  public struct Terminal: Equatable, Sendable {
     public var address: String
     public var labels: [String: String]
     public var folder: String?
     public var parent: String?
+    public var agent: String?
+    public var status: String?
 
-    public init(address: String, labels: [String: String], folder: String? = nil, parent: String? = nil) {
+    public init(
+      address: String, labels: [String: String], folder: String? = nil, parent: String? = nil, agent: String? = nil,
+      status: String? = nil
+    ) {
       self.address = address
       self.labels = labels
       self.folder = folder
       self.parent = parent
+      self.agent = agent
+      self.status = status
     }
+  }
+
+  /// A terminal of a space and the tab showing it (its parent's for a sub-agent), nil when no tab does.
+  public struct Member: Equatable, Sendable {
+    public var terminal: Terminal
+    public var tab: String?
+
+    /// Its line, e.g. `claude (working) · tab "api"`.
+    public var line: String {
+      let name = terminal.agent ?? terminal.address
+      let status = terminal.status.map { " (\($0))" } ?? ""
+      let sub = shown ? "" : tab == nil ? " · in no pane" : " · sub-agent"
+      return name + status + (tab.map { " · tab \"\($0)\"" } ?? "") + sub
+    }
+
+    /// Whether a pane shows it, false for a sub-agent.
+    public var shown = true
   }
 
   /// How many words of a note show beside a name.
@@ -44,6 +70,28 @@ public struct SpaceNotes: Sendable {
     self.layout = layout
     self.terminals = Dictionary(terminals.map { ($0.address, $0) }) { first, _ in first }
     self.parents = self.terminals.compactMapValues(\.parent)
+  }
+
+  /// Returns the terminals of `space`: those its Herdr space shows, tab by tab, each followed by its sub-agents, then
+  /// those labeled with the space that no tab shows.
+  public func members(of space: Space) -> [Member] {
+    var members: [Member] = []
+    var seen: Set<String> = []
+    for tab in herdrSpace(of: space)?.tabs ?? [] {
+      for shown in tab.terminals {
+        guard let terminal = terminals[shown.terminal], seen.insert(shown.terminal).inserted else {
+          continue
+        }
+        members.append(Member(terminal: terminal, tab: tab.name))
+        for address in terminals.keys.sorted() where under([shown.terminal], address) {
+          if seen.insert(address).inserted, let child = terminals[address] {
+            members.append(Member(terminal: child, tab: tab.name, shown: false))
+          }
+        }
+      }
+    }
+    let labeled = terminals.values.filter { $0.labels["jm.space"] == space.path && !seen.contains($0.address) }
+    return members + labeled.sorted { $0.address < $1.address }.map { Member(terminal: $0, tab: nil, shown: false) }
   }
 
   /// Returns the notes of `space`'s Herdr space: its own, then each tab's and its panes'.

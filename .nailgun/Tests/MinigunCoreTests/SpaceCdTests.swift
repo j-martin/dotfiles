@@ -34,14 +34,16 @@ import Testing
       "status": "## feat/PLT-1/fix-login...origin/feat/PLT-1/fix-login [ahead 1]\n M Sources/a.swift\n?? b.txt",
       "log": "abc1234 Fix the login (2 hours ago, Jo)",
     ]
-    let details = SpaceCd.details(of: space, choice: 1, notes: nil) { arguments, _ in outputs[arguments[0]] }
+    let details = SpaceCd.details(of: space, choice: 1, herdr: nil) { arguments, _ in outputs[arguments[0]] }
     let lines = details.components(separatedBy: "\n")
     #expect(lines.contains("Branch: feat/PLT-1/fix-login...origin/feat/PLT-1/fix-login [ahead 1]"))
     #expect(lines.contains("PR: #12 open: Fix the login"))
     #expect(lines.contains("    https://github.com/org/api/pull/12"))
     #expect(lines.contains("Last commit: abc1234 Fix the login (2 hours ago, Jo)"))
     #expect(lines.suffix(3) == ["Changes (2):", "   M Sources/a.swift", "  ?? b.txt"])
-    #expect(SpaceCd.details(of: space, choice: 0, notes: nil).contains("PR: web #3 merged"))
+    let overview = SpaceCd.details(of: space, choice: 0, herdr: nil) { arguments, _ in outputs[arguments[0]] }
+    #expect(overview.contains("  api-plt-1  ⎇ feat/PLT-1/fix-login [ahead 1] · #12 open · 2 changes"))
+    #expect(overview.contains("Other PRs:\n  web #3 merged"))
   }
 
   @Test func showsTheCachedDetailsWhileTheFreshOnesAreComputedThenCachesThem() throws {
