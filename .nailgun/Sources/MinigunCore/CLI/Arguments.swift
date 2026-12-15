@@ -1,6 +1,7 @@
 import Foundation
 
-/// Command line arguments: positionals, `--flag`s and repeatable `--option value`s.
+/// Command line arguments: positionals, `--flag`s (some with a short form, e.g. `-a` for `--all`) and repeatable
+/// `--option value`s.
 public struct Arguments {
   public private(set) var positionals: [String] = []
   private var options: [String: [String]] = [:]
@@ -11,13 +12,20 @@ public struct Arguments {
     public var description: String
   }
 
-  /// Parses `arguments`, `valued` naming the options that take a value; `--` ends the options.
-  public init(_ arguments: [String], valued: Set<String>) throws {
+  /// Parses `arguments`, `valued` naming the options that take a value and `short` the flags a letter stands for, e.g.
+  /// `-a` for `--all` (another `-x` stays a positional); `--` ends the options.
+  public init(_ arguments: [String], valued: Set<String>, short: [Character: String] = [:]) throws {
     var index = 0
     var onlyPositionals = false
     while index < arguments.count {
       let argument = arguments[index]
       index += 1
+      if !onlyPositionals, argument.count == 2, argument.first == "-", let letter = argument.last,
+        let flag = short[letter]
+      {
+        flags.insert(flag)
+        continue
+      }
       guard !onlyPositionals, argument.hasPrefix("--") else {
         positionals.append(argument)
         continue

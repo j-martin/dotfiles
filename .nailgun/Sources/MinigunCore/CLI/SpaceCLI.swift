@@ -236,7 +236,8 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
-        cd [space]                               Print a folder of the space picked (or named): its root, else the
+        cd [space] [--all]                       Print a folder of the current space, else of the space picked (or
+                                                 named; every space with --all, alias -a): its root, else the
                                                  repo picked, the highlighted one's details (branch, PR, Herdr
                                                  notes, ...) under the list, the cached ones shown while fresh ones
                                                  load (what cs uses)
@@ -338,7 +339,7 @@ public enum SpaceCLI {
         valued: [
           "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
           "tab", "name", "terminal", "origin", "details", "until", "agent", "pick", "scope",
-        ])
+        ], short: ["a": "all"])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
       }

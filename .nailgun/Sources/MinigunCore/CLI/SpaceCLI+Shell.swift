@@ -264,8 +264,9 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space cd [space]`: prints the folder picked in the space named, else picked (the ones holding the current
-  /// folder first, then the latest): its root, first, or one of its repos, the highlighted one's details (branch, PR,
+  /// Runs `space cd [space] [--all]`: prints the folder picked in the space named, else the one space holding the
+  /// current folder, else (and with `--all`) the space picked, the ones holding the current folder first, then the
+  /// latest: its root, first, or one of its repos, the highlighted one's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
@@ -276,6 +277,8 @@ extension SpaceCLI {
         throw SpaceStore.Failure(description: "No space \(name) in \(settings.root)")
       }
       space = found
+    } else if let current = currentSpace(store, all: arguments.flag("all")) {
+      space = current
     } else {
       let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false).map(\.space)
       let others = store.list().sorted { $0.folder > $1.folder }.filter { !holding.map(\.path).contains($0.path) }
@@ -301,6 +304,13 @@ extension SpaceCLI {
       "Folder of \(space.displayName)", items: choices.map(\.label), details: details)
     print(choices[picked].path)
     return 0
+  }
+
+  /// Returns the one space holding the current folder, nil with `all` or when none or several do, e.g. at the home
+  /// folder.
+  private static func currentSpace(_ store: SpaceStore, all: Bool) -> Space? {
+    let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false)
+    return !all && holding.count == 1 ? holding[0].space : nil
   }
 
   /// Returns the Herdr terminals of this machine with their notes, nil when Herdr is not running.

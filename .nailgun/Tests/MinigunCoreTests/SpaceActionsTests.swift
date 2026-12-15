@@ -365,6 +365,18 @@ struct Workspace {
 }
 
 @Suite struct ArgumentsTests {
+  @Test func aShortFlagStandsForItsLongOne() throws {
+    let arguments = try Arguments(["-a", "PLT-1", "-x", "--", "-a"], valued: [], short: ["a": "all"])
+    #expect(arguments.flag("all"))
+    #expect(arguments.positionals == ["PLT-1", "-x", "-a"])
+  }
+
+  @Test func withoutShortFlagsADashLetterIsAPositional() throws {
+    let arguments = try Arguments(["-a"], valued: [])
+    #expect(!arguments.flag("all"))
+    #expect(arguments.positionals == ["-a"])
+  }
+
   @Test func collectsRepeatedOptions() throws {
     let arguments = try Arguments(["x", "--repo", "a", "--repo=b", "--json"], valued: ["repo"])
     #expect(arguments.values("repo") == ["a", "b"])
