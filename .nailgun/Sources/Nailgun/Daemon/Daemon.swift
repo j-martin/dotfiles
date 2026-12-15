@@ -63,6 +63,8 @@ final class Daemon {
 
   /// Runs the daemon until stdin closes, or forever when `standalone`, e.g. started by its LaunchAgent.
   static func run(configPath: String, standalone: Bool) {
+    // A write to the input of a command that exited, e.g. a `space` command answering prompts, fails instead.
+    signal(SIGPIPE, SIG_IGN)
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let daemon = Daemon(configPath: configPath, standalone: standalone)

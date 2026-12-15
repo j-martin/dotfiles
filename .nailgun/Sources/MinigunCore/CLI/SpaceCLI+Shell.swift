@@ -461,6 +461,20 @@ extension SpaceCLI {
     case .resume(let session):
       try reopen([session], in: space, herdr: herdr)
     }
+    if go.actsInHerdr {
+      activateHerdr()
+    }
+  }
+
+  /// Brings the Herdr app to the front on macOS, e.g. once `space cd` from nailgun's picker focused a terminal there.
+  private static func activateHerdr() {
+    #if os(macOS)
+      do {
+        try Shell.run("open", ["-a", "Herdr"])
+      } catch {
+        printError("Could not bring Herdr to the front: \(error)")
+      }
+    #endif
   }
 
   /// Opens `file` with `nailgun open`, else in `$EDITOR` (`vi` by default) on the terminal, stdout being the folder

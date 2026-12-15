@@ -53,4 +53,45 @@ import Testing
     #expect(PromptProtocol.request(in: "Created ~/src/spaces/x") == nil)
     #expect(PromptProtocol.request(in: PromptProtocol.line(PromptRequest(kind: .text, title: "t")))?.title == "t")
   }
+
+  @Test func sendsTabsThenTheDetailsShownAndReadsTheTabPicked() throws {
+    let details = PickerDetails(texts: ["about a", "about b"])
+    let script = Script([
+      PromptProtocol.line(PromptShow(tab: 0, item: 1)),
+      PromptProtocol.line(PromptShow(tab: 0, item: 1)),
+      PromptProtocol.line(PromptShow(tab: 1, item: 0)),
+      PromptProtocol.line(PromptAnswer(picked: [0], tab: 1)),
+    ])
+    let key = PromptKey(key: "t", title: "transition")
+    let picked = try script.prompter.pickOne(
+      "Space",
+      tabs: [
+        PickerTab(title: "Spaces", items: ["a", "b"], details: details),
+        PickerTab(title: "Jira", items: ["PLT-1"], keys: [key]),
+      ])
+    #expect(picked == TabPick(tab: 1, item: 0))
+    #expect(
+      PromptProtocol.request(in: script.written[0])?.tabs == [
+        PromptTab(title: "Spaces", items: ["a", "b"], details: true),
+        PromptTab(title: "Jira", items: ["PLT-1"], keys: [key]),
+      ])
+    #expect(script.written.count == 2)
+    #expect(PromptProtocol.detail(in: script.written[1])?.text == "about b")
+  }
+
+  @Test func readsAKeyPressedInATab() throws {
+    let script = Script([PromptProtocol.line(PromptAnswer(key: "t", highlighted: 2, tab: 3))])
+    let tabs = (0..<4).map { PickerTab(title: "\($0)", items: ["a", "b", "c"]) }
+    #expect(try script.prompter.pickOne("Space", tabs: tabs) == TabPick(tab: 3, item: 2, key: "t"))
+    #expect(throws: PromptCancelled.self) { try Script(["{}"]).prompter.pickOne("Space", tabs: tabs) }
+  }
+
+  @Test func tellsDetailsAndShowLinesFromAnswers() {
+    let show = PromptProtocol.line(PromptShow(tab: 1, item: 2))
+    #expect(PromptProtocol.show(in: show) == PromptShow(tab: 1, item: 2))
+    #expect(PromptProtocol.detail(in: show) == nil)
+    let detail = PromptDetail(tab: 0, item: 3, entry: PickerDetails.Entry(text: "x", updating: true))
+    #expect(PromptProtocol.detail(in: PromptProtocol.line(detail)) == detail)
+    #expect(PromptProtocol.show(in: PromptProtocol.line(PromptAnswer(picked: [1]))) == nil)
+  }
 }

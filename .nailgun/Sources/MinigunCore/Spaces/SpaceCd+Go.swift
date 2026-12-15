@@ -16,6 +16,14 @@ extension SpaceCd {
     case focus(SpaceHerdr.Member)
     /// A new tab of the space's Herdr space reopens the session.
     case resume(AgentSession)
+
+    /// Whether it acts in Herdr rather than in the shell or the editor.
+    public var actsInHerdr: Bool {
+      switch self {
+      case .cd, .open: return false
+      case .show, .focus, .resume: return true
+      }
+    }
   }
 
   /// A row of the Agents, Panes or All tab: a terminal to focus or a session to resume, and its space.

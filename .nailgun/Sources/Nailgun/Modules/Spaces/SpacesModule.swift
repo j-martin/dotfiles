@@ -343,6 +343,9 @@ final class SpacesModule: Module {
       } else if command.id == "sync" {
         Alert.show(last.isEmpty ? "Space sync: done" : last)
       }
+    case "cd":
+      // `space cd` brought Herdr to the front itself when it acted there, else opened a file or a URL.
+      break
     case "rm":
       Alert.show("Archived \(space?.displayName ?? "the space")")
     case "rm-done":
@@ -400,6 +403,7 @@ final class SpacesModule: Module {
         reading.leave()
       }
       var reports: [String] = []
+      let tabbed = TabbedPromptBox()
       var buffer = Data()
       while true {
         let chunk = errors.fileHandleForReading.availableData
@@ -410,7 +414,23 @@ final class SpacesModule: Module {
         while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
           let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
           buffer.removeSubrange(buffer.startIndex...newline)
-          if let request = PromptProtocol.request(in: line) {
+          if let request = PromptProtocol.request(in: line), request.tabs != nil {
+            DispatchQueue.main.async {
+              progress?.hide()
+              let send = { (line: String) in
+                _ = try? input.fileHandleForWriting.write(contentsOf: Data((line + "\n").utf8))
+              }
+              let prompt = SpaceTabbedPrompt(request, send: send)
+              tabbed.prompt = prompt
+              prompt.show { answer in
+                tabbed.prompt = nil
+                progress?.resume()
+                send(PromptProtocol.line(answer))
+              }
+            }
+          } else if let detail = PromptProtocol.detail(in: line) {
+            DispatchQueue.main.async { tabbed.prompt?.received(detail) }
+          } else if let request = PromptProtocol.request(in: line) {
             DispatchQueue.main.async { progress?.hide() }
             let reply = waitForAnswer(request)
             DispatchQueue.main.async { progress?.resume() }
@@ -420,6 +440,11 @@ final class SpacesModule: Module {
             context.log(line, logger: Self.name)
             DispatchQueue.main.async { progress?.show(line) }
           }
+        }
+      }
+      DispatchQueue.main.async {
+        if tabbed.prompt != nil {
+          Picker.shared.cancel()
         }
       }
       process.waitUntilExit()
@@ -663,6 +688,11 @@ final class SpacesModule: Module {
   private func activateHerdr() {
     NSWorkspace.shared.runningApplications.first { $0.localizedName == "Herdr" }?.activate()
   }
+}
+
+/// The pick among tabs a command run from the UI shows, which its details lines go to. Main thread only.
+private final class TabbedPromptBox: @unchecked Sendable {
+  var prompt: SpaceTabbedPrompt?
 }
 
 /// The answer a background thread waits for.

@@ -160,7 +160,8 @@ global:
     action: reminders.add
     description: Reminders - Add
   - key: s
-    app: Obsidian
+    action: spaces.cd
+    description: Spaces - Go to a space, a repo, an agent, a PR, a ticket or a link (`space cd --switch`, its tabs and details beside the picker)
   - key: s
     shift: true
     action: herdr.sendToLastAgent

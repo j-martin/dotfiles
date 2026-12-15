@@ -54,6 +54,9 @@ public enum SpaceCommands {
       kind: .cli(["create", "--from-checkout", "--show"]), needsSpace: false),
     SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
     SpaceCommand(
+      id: "cd", title: "Go to a Space, a Repo, an Agent or a Link…", kind: .cli(["cd", "--switch", "--all"]),
+      needsSpace: false),
+    SpaceCommand(
       id: "resume-all", title: "Resume Any Session…", kind: .cli(["resume", "--all"]), needsSpace: false),
     SpaceCommand(
       id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
