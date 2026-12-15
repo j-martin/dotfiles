@@ -1,7 +1,22 @@
 // node --test mods/jm-spaces/repos.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { panesIn, prRepo, prsOf, repoSlug, spaceRepos, tabName, ticketsOf } from "./repos.js";
+import {
+  elsewhere,
+  outsideRepos,
+  paneLabel,
+  panesIn,
+  prRepo,
+  prsOf,
+  relativeFolder,
+  repoSlug,
+  shortPath,
+  spaceRepos,
+  tabName,
+  tabsIn,
+  ticketsOf,
+  withFolders,
+} from "./repos.js";
 
 const SPACE = "/h/src/spaces/20261207-a";
 
@@ -91,4 +106,98 @@ test("tabName: repo/branch/#PR", () => {
 
 test("tabName: leaves out a missing branch and PR", () => {
   assert.equal(tabName({ name: "web", branch: "", prs: [] }), "web");
+});
+
+const TABS = [
+  { id: "t1", name: "1" },
+  { id: "t2", name: "web/feat" },
+  { id: "t3", name: "3" },
+];
+
+test("tabsIn: the tabs holding the panes, in tab order, with their panes", () => {
+  const inside = [
+    { tab: "t3", pane: "p1" },
+    { tab: "t2", pane: "p2" },
+    { tab: "t3", pane: "p3" },
+  ];
+  assert.deepEqual(tabsIn(inside, TABS), [
+    { tab: TABS[1], panes: [inside[1]] },
+    { tab: TABS[2], panes: [inside[0], inside[2]] },
+  ]);
+});
+
+test("elsewhere: the panes outside the space, the root counting as in it", () => {
+  const panes = [
+    { tab: "t3", cwd: "/h/src/spaces/20261201-b/api" },
+    { tab: "t1", cwd: SPACE },
+    { tab: "t1", cwd: `${SPACE}/api/src` },
+    { tab: "t1", cwd: "/h" },
+    { tab: "t2", cwd: `${SPACE}x` },
+    { tab: "t2", cwd: null },
+    { tab: "other", cwd: "/tmp" },
+  ];
+  assert.deepEqual(elsewhere(SPACE, panes, TABS), [
+    { tab: TABS[0], pane: panes[3] },
+    { tab: TABS[1], pane: panes[4] },
+    { tab: TABS[2], pane: panes[0] },
+  ]);
+});
+
+test("shortPath: the home folder as ~", () => {
+  assert.equal(shortPath("/h/src/x", "/h"), "~/src/x");
+  assert.equal(shortPath("/h", "/h/"), "~");
+  assert.equal(shortPath("/hx/src", "/h"), "/hx/src");
+  assert.equal(shortPath("/tmp", ""), "/tmp");
+});
+
+test("paneLabel: its own name, else its program's, else its title, else its terminal", () => {
+  assert.equal(paneLabel({ name: "review", program: { name: "Claude Code" }, title: "x", terminal: "t1" }), "review");
+  assert.equal(paneLabel({ name: null, program: { name: "Claude Code" }, title: "x", terminal: "t1" }), "Claude Code");
+  assert.equal(paneLabel({ name: null, program: null, title: "vim", terminal: "t1" }), "vim");
+  assert.equal(paneLabel({ name: null, title: "", terminal: "t1" }), "t1");
+});
+
+test("relativeFolder: the folder under the repo's, empty at its root or outside it", () => {
+  assert.equal(relativeFolder(`${SPACE}/api/src/app`, `${SPACE}/api`), "src/app");
+  assert.equal(relativeFolder(`${SPACE}/api`, `${SPACE}/api`), "");
+  assert.equal(relativeFolder(`${SPACE}/apix`, `${SPACE}/api`), "");
+});
+
+test("paneLabel: a shell's last command in parentheses", () => {
+  const zsh = { name: null, program: { name: "zsh", shell: true }, title: "", terminal: "t1" };
+  assert.equal(paneLabel(zsh, "git status"), "zsh (git status)");
+  assert.equal(paneLabel(zsh, ""), "zsh");
+  assert.equal(paneLabel({ ...zsh, program: { name: "Neovim", shell: false } }, "nvim ."), "Neovim");
+});
+
+test("withFolders: a pane without a folder takes its terminal's", () => {
+  const panes = [
+    { pane: "p1", terminal: "t1", cwd: null },
+    { pane: "p2", terminal: "t2", cwd: "/a" },
+    { pane: "p3", terminal: "t3", cwd: null },
+    { pane: "p4", terminal: null, cwd: null },
+  ];
+  const terminals = [
+    { address: "t1", cwd: "/b" },
+    { address: "t2", cwd: "/c" },
+  ];
+  assert.deepEqual(withFolders(panes, terminals), [
+    { pane: "p1", terminal: "t1", cwd: "/b" },
+    panes[1],
+    panes[2],
+    panes[3],
+  ]);
+});
+
+test("outsideRepos: the panes in the space but in none of its repos", () => {
+  const repos = spaceRepos(SPACE, [{ path: "api" }, { path: "web" }]);
+  const panes = [
+    { cwd: SPACE },
+    { cwd: `${SPACE}/notes` },
+    { cwd: `${SPACE}/api/src` },
+    { cwd: `${SPACE}/webx` },
+    { cwd: "/h" },
+    { cwd: null },
+  ];
+  assert.deepEqual(outsideRepos(SPACE, repos, panes), [panes[0], panes[1], panes[3]]);
 });

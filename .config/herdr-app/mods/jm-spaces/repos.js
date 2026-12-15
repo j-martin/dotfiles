@@ -106,7 +106,7 @@ export const tabName = (repo) =>
  * @param {string} folder
  * @returns {boolean}
  */
-const within = (cwd, folder) => cwd === folder || cwd.startsWith(folder + "/");
+export const within = (cwd, folder) => cwd === folder || cwd.startsWith(folder + "/");
 
 /**
  * The panes in a repo: those whose folder is in its folder or under it.
@@ -116,3 +116,89 @@ const within = (cwd, folder) => cwd === folder || cwd.startsWith(folder + "/");
  * @returns {P[]}
  */
 export const panesIn = (repo, panes) => panes.filter((p) => p.cwd && within(p.cwd, repo.folder));
+
+/**
+ * The tabs holding panes `inside` (e.g. a repo's), in the order of `tabs`, each with those of its panes.
+ * @template {{ tab: string }} P
+ * @template {{ id: string }} T
+ * @param {P[]} inside
+ * @param {T[]} tabs
+ * @returns {{ tab: T, panes: P[] }[]}
+ */
+export const tabsIn = (inside, tabs) =>
+  tabs.map((tab) => ({ tab, panes: inside.filter((p) => p.tab === tab.id) })).filter((t) => t.panes.length);
+
+/**
+ * The panes whose folder is outside the space at `spacePath` (its root and what is under it count as in it), in the
+ * order of their tabs in `tabs`, each with its tab; panes without a folder or of another tab are left out.
+ * @template {{ tab: string, cwd?: string | null }} P
+ * @template {{ id: string }} T
+ * @param {string} spacePath
+ * @param {P[]} panes
+ * @param {T[]} tabs
+ * @returns {{ tab: T, pane: P }[]}
+ */
+export const elsewhere = (spacePath, panes, tabs) =>
+  tabs.flatMap((tab) =>
+    panes.filter((p) => p.tab === tab.id && p.cwd && !within(p.cwd, spacePath)).map((pane) => ({ tab, pane })),
+  );
+
+/**
+ * A folder with the home folder written `~`.
+ * @param {string} folder
+ * @param {string} home
+ * @returns {string}
+ */
+export const shortPath = (folder, home) => {
+  const root = home.replace(/\/+$/, "");
+  return root && within(folder, root) ? `~${folder.slice(root.length)}` : folder;
+};
+
+/** The label the zsh `preexec` hook (`~/.config/shell/functions/herdr`) sets on its terminal to the command it runs. */
+export const LAST_COMMAND = "jm.last-command";
+
+/**
+ * What a pane is called in the tree: the name someone gave it, else its program's, else its title, else its terminal;
+ * for a shell, followed by its last command in parentheses, when known.
+ * @param {{ name?: string | null, program?: { name?: string, shell?: boolean } | null, title?: string,
+ *   terminal?: string | null }} pane
+ * @param {string} [lastCommand] its terminal's `jm.last-command` label
+ * @returns {string}
+ */
+export const paneLabel = (pane, lastCommand = "") => {
+  const name = pane.name || pane.program?.name || pane.title || pane.terminal || "";
+  const command = pane.program?.shell ? lastCommand.trim() : "";
+  return command ? `${name} (${command})` : name;
+};
+
+/**
+ * Where `cwd` is under `folder`, e.g. `src/app`; empty when it is `folder` itself or not under it.
+ * @param {string} cwd
+ * @param {string} folder
+ * @returns {string}
+ */
+export const relativeFolder = (cwd, folder) => (cwd.startsWith(folder + "/") ? cwd.slice(folder.length + 1) : "");
+
+/**
+ * The panes with a folder: their own, else their terminal's (Herdr's panes only know it once their view is attached,
+ * e.g. not in a tab never shown since the app started).
+ * @template {{ terminal?: string | null, cwd?: string | null }} P
+ * @param {P[]} panes
+ * @param {{ address: string, cwd?: string | null }[]} terminals
+ * @returns {P[]}
+ */
+export const withFolders = (panes, terminals) => {
+  const cwds = new Map(terminals.map((t) => [t.address, t.cwd ?? null]));
+  return panes.map((p) => (p.cwd || !p.terminal || !cwds.get(p.terminal) ? p : { ...p, cwd: cwds.get(p.terminal) }));
+};
+
+/**
+ * The panes in the space at `spacePath` but in none of its repos, e.g. at its root or in its notes.
+ * @template {{ cwd?: string | null }} P
+ * @param {string} spacePath
+ * @param {Repo[]} repos
+ * @param {P[]} panes
+ * @returns {P[]}
+ */
+export const outsideRepos = (spacePath, repos, panes) =>
+  panes.filter((p) => p.cwd && within(p.cwd, spacePath) && !repos.some((r) => within(p.cwd ?? "", r.folder)));
