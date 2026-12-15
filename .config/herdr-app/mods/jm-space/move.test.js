@@ -3,7 +3,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   IDLE_HOURS,
+  adoptable,
   agentsToSplit,
+  spaceLabelOf,
   baseName,
   freshId,
   idleShells,
@@ -155,4 +157,46 @@ test("agentsToSplit: every agent pane but the first, the shells staying", () => 
   assert.deepEqual(agentsToSplit([shell("t1"), agent("t2"), agent("t3"), shell("t4"), agent("t5")]), ["t3", "t5"]);
   assert.deepEqual(agentsToSplit([agent("t2"), shell("t4")]), []);
   assert.deepEqual(agentsToSplit([{ terminal: null, program: null }, agent("t2"), agent("t3")]), ["t3"]);
+});
+
+test("adoptable lists the terminals of other spaces' panes, then those without a pane, never another machine's", () => {
+  const all = [space("s1", "dotfiles", [tab("tb1", "review")]), space("s2", "infra", [tab("tb2", "fix")])];
+  const panes = [
+    { pane: "p1", terminal: "t1", tab: "tb1" },
+    { pane: "p2", terminal: "t2", tab: "tb2", name: "api" },
+    {
+      pane: "p5",
+      terminal: "t5",
+      tab: "tb2",
+      title: "jm@host:~/src",
+      cwd: "/home/jm/src",
+      program: { name: "zsh", shell: true },
+    },
+  ];
+  const terminals = [
+    { address: "t9", program: { name: "claude" } },
+    { address: "t5", program: { name: "zsh" } },
+    { address: "t1", program: { name: "zsh" } },
+    { address: "t2", program: { name: "zsh" } },
+    { address: "vps/t3", program: { name: "zsh" } },
+  ];
+  assert.deepEqual(adoptable(terminals, panes, all, "s1", "/home/jm"), [
+    { terminal: "t5", name: "zsh · ~/src", where: "infra › fix" },
+    { terminal: "t2", name: "api", where: "infra › fix" },
+    { terminal: "t9", name: "claude", where: "no pane" },
+  ]);
+});
+
+test("spaceLabelOf is the jm.space label most terminals in a Herdr space's panes carry", () => {
+  const herdr = space("s1", "dotfiles", [tab("tb1")]);
+  const panes = [
+    { pane: "p1", terminal: "t1", tab: "tb1" },
+    { pane: "p2", terminal: "t2", tab: "tb1" },
+    { pane: "p3", terminal: "t3", tab: "tb1" },
+    { pane: "p4", terminal: "t4", tab: "tb9" },
+  ];
+  const labeled = (address, label) => ({ address, labels: label ? { "jm.space": label } : {} });
+  const terminals = [labeled("t1", "/s/a"), labeled("t2", "/s/b"), labeled("t3", "/s/b"), labeled("t4", "/s/c")];
+  assert.equal(spaceLabelOf(terminals, panes, herdr), "/s/b");
+  assert.equal(spaceLabelOf([labeled("t1", null)], panes, herdr), null);
 });

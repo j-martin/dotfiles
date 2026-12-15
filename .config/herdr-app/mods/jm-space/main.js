@@ -17,6 +17,9 @@
 // below the focused pane (focus follows the new pane, so they stack at the bottom in their
 // order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
+// With props { adopt: true } (what jm-space-adopt opens on cmd-shift-a), it lists this machine's terminals outside the
+// shown Herdr space, those in another one's panes then those in no pane (parked, or a sub-agent in the background); the
+// one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of.
 // "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
 // `space arrange` (nailgun on macOS, else minigun) in an interactive zsh: it moves every terminal to its space (its
 // label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
@@ -52,7 +55,9 @@ import { changedTabs } from "./balance.js";
 import { balanceTab } from "./rebalance.js";
 import {
   IDLE_HOURS,
+  adoptable,
   agentsToSplit,
+  spaceLabelOf,
   baseName,
   freshId,
   idleShells,
@@ -78,7 +83,7 @@ const WAIT_MS = 5000;
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
  * @typedef {{ path: string, name: string }} Home the space holding a folder
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | Answer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | { kind: "adopt", terminal: string, name: string, where: string } | Answer | Target} Row
  */
 
 /**
@@ -380,6 +385,11 @@ export default class SpaceMenu extends View {
         });
       }
     }
+    /** @type {{ home: Home | null, read: boolean } | null} the space the shown Herdr space is of, while adopting */
+    this.adopting = null;
+    if (props()?.adopt) {
+      this.startAdopting(cx);
+    }
     const reviewing = props()?.review;
     if (reviewing) {
       this.review = { ...reviewing, total: reviewing.queue.length, closed: 0, current: null };
@@ -402,6 +412,26 @@ export default class SpaceMenu extends View {
     });
     this.input.on("submit", (_e, cx) => this.choose(this.rows()[this.at], cx));
     this.input.focus();
+  }
+
+  /**
+   * Starts picking a terminal to adopt into the shown Herdr space, reading the space it is a Herdr space of: the one
+   * its terminals are labeled with, else the one holding its folder.
+   * @param {any} cx
+   */
+  startAdopting(cx) {
+    this.adopting = { home: null, read: false };
+    const folder = spaceLabelOf(terminals(), panes(), this.source) ?? this.source?.folder;
+    if (!folder || this.source?.machine) {
+      this.adopting.read = true;
+      return;
+    }
+    cx.spawn(async (cx) => {
+      const adopting = /** @type {NonNullable<typeof this.adopting>} */ (this.adopting);
+      adopting.home = await homeOf(folder, null);
+      adopting.read = true;
+      cx.notify();
+    });
   }
 
   close() {
@@ -506,6 +536,11 @@ export default class SpaceMenu extends View {
    * @returns {Row[]}
    */
   rows() {
+    if (this.adopting) {
+      return adoptable(terminals(), panes(), spaces(), this.source?.id ?? "", home())
+        .map((t) => /** @type {Row} */ ({ kind: "adopt", ...t }))
+        .filter((r) => r.kind === "adopt" && matches(`${r.name} ${r.where}`, this.filter));
+    }
     if (this.review) {
       return /** @type {Row[]} */ ([
         { kind: "close" },
@@ -575,6 +610,10 @@ export default class SpaceMenu extends View {
    */
   choose(row, cx) {
     if (!row || this.moving) {
+      return;
+    }
+    if (row.kind === "adopt") {
+      this.adopt(row.terminal, cx);
       return;
     }
     if (row.kind === "what") {
@@ -776,6 +815,37 @@ export default class SpaceMenu extends View {
   }
 
   /**
+   * Moves a running terminal into the shown Herdr space with `space adopt`, as a new tab, labeled with its space,
+   * then closes; tells why when the shown Herdr space is no space's.
+   * @param {string} terminal
+   * @param {any} cx
+   */
+  adopt(terminal, cx) {
+    const home = this.adopting?.home;
+    if (!home) {
+      notify({
+        title: TITLE,
+        body: this.adopting?.read
+          ? `"${this.source?.name ?? ""}" is not the Herdr space of a space on this machine: nothing to adopt into.`
+          : "Still reading the space of this Herdr space: try again.",
+        level: "error",
+      });
+      return;
+    }
+    this.moving = true;
+    cx.notify();
+    cx.spawn(async () => {
+      try {
+        await spaceCommand(["adopt", home.path, terminal, "--name="]);
+      } catch (e) {
+        notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });
+      } finally {
+        this.close();
+      }
+    });
+  }
+
+  /**
    * In auto mode, balances the tabs whose panes changed since the last render, once Herdr holds their new panes.
    * @param {any} cx
    */
@@ -846,6 +916,8 @@ export default class SpaceMenu extends View {
           return ["Keep it", ""];
         case "stop":
           return ["Stop", "keep the rest"];
+        case "adopt":
+          return [r.name, r.where];
         case "space":
           if (r.folder) {
             return [r.space.name, shortPath(r.folder)];
@@ -928,13 +1000,15 @@ export default class SpaceMenu extends View {
           .truncate()
           .font_semibold()
           .child(
-            review
-              ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
-              : this.what === "pane"
-                ? `Pane "${paneName}"`
-                : this.what === "tab"
-                  ? `Tab "${this.tab?.name ?? ""}"`
-                  : "Space…",
+            this.adopting
+              ? `Adopt a terminal into "${this.source?.name ?? ""}"`
+              : review
+                ? `Close this shell? ${review.total - review.queue.length} of ${review.total}`
+                : this.what === "pane"
+                  ? `Pane "${paneName}"`
+                  : this.what === "tab"
+                    ? `Tab "${this.tab?.name ?? ""}"`
+                    : "Space…",
           ),
       )
       .child(
@@ -943,13 +1017,19 @@ export default class SpaceMenu extends View {
           .truncate()
           .text_color(t.dim)
           .child(
-            review
-              ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
-              : !this.what
-                ? "What to tidy?"
-                : this.space
-                  ? `To a tab in "${this.space.name}"…`
-                  : `From "${this.source?.name ?? ""}" to a space…`,
+            this.adopting
+              ? !this.adopting.read
+                ? "Reading its space…"
+                : this.adopting.home
+                  ? `As a new tab, labeled with the space "${this.adopting.home.name}" (space adopt)`
+                  : "Not the Herdr space of a space on this machine"
+              : review
+                ? `${review.current?.cwd ? shortPath(review.current.cwd) : ""} · ${spaces().find((s) => s.tabs.some((t) => t.id === review.current?.tab))?.name ?? ""}`
+                : !this.what
+                  ? "What to tidy?"
+                  : this.space
+                    ? `To a tab in "${this.space.name}"…`
+                    : `From "${this.source?.name ?? ""}" to a space…`,
           ),
       )
       .child(
