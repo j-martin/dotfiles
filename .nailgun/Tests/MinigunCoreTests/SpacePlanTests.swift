@@ -250,4 +250,50 @@ import Testing
     #expect(moves.map(\.terminals) == [["t2"]])
     #expect(moves.first?.to.herdrSpace == "s1")
   }
+  @Test func aLabeledTerminalWhoseLiveFolderAnotherSpaceHoldsIsAStray() throws {
+    let fixture = try fixture()
+    let one = fixture.one
+    let two = fixture.two
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "y", folder: two.path, tabs: []),
+    ])
+    let facts = HerdrTerminalFacts(
+      cwds: ["t1": one.path, "t2": one.path], labels: ["t1": one.path, "t2": one.path],
+      liveCwds: ["t1": two.path + "/web", "t2": one.path], programs: ["t1": "zsh"])
+    let plan = SpacePlan.make(layout: layout, facts: facts, store: fixture.store)
+    #expect(plan.moves.isEmpty)
+    #expect(plan.strays.map(\.terminal) == ["t1"])
+    #expect(plan.strays.first?.program == "zsh")
+    #expect(plan.strays.first?.cwd == two.path + "/web")
+    #expect(plan.strays.first?.label.path == one.path)
+    #expect(plan.strays.first?.holder?.path == two.path)
+    #expect(plan.strays.first?.holder?.herdrSpace == "s2")
+  }
+
+  @Test func aLabeledTerminalWhoseFolderNoSpaceHoldsIsAStrayWithoutHolder() throws {
+    let fixture = try fixture()
+    let one = fixture.one
+    let two = fixture.two
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: two.path, tabs: [tab("a", "t1")])
+    ])
+    let facts = HerdrTerminalFacts(cwds: ["t1": "/nowhere/repo"], labels: ["t1": one.path])
+    let plan = SpacePlan.make(layout: layout, facts: facts, store: fixture.store)
+    #expect(plan.moves.map(\.terminals) == [["t1"]])
+    #expect(plan.strays.map(\.terminal) == ["t1"])
+    #expect(plan.strays.first?.holder == nil)
+  }
+
+  @Test func neitherAnUnlabeledTerminalNorACatchallLabeledOneIsAStray() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let two = fixture.two
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: two.path, tabs: [tab("a", "t1", "t2")])
+    ])
+    let facts = HerdrTerminalFacts(
+      cwds: ["t1": "/nowhere", "t2": "/nowhere"], labels: ["t2": store.root + "/catchall"])
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: store).strays.isEmpty)
+  }
 }

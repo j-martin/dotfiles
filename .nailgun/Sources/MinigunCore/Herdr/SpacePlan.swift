@@ -121,13 +121,22 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
   public var cwds: [String: String]
   /// Each labeled terminal's `jm.space` path.
   public var labels: [String: String]
+  /// Each terminal's live folder, its foreground process's (e.g. its shell's after a `cd`), when known.
+  public var liveCwds: [String: String]
+  /// Each terminal's program, e.g. `claude` or `zsh`, when known.
+  public var programs: [String: String]
   /// The top-level entries of the home folder its own repo tracks (`.config`, `bin`, ...); nil when unknown, every
   /// entry then counting.
   public var homeEntries: Set<String>?
 
-  public init(cwds: [String: String] = [:], labels: [String: String] = [:], homeEntries: Set<String>? = nil) {
+  public init(
+    cwds: [String: String] = [:], labels: [String: String] = [:], liveCwds: [String: String] = [:],
+    programs: [String: String] = [:], homeEntries: Set<String>? = nil
+  ) {
     self.cwds = cwds
     self.labels = labels
+    self.liveCwds = liveCwds
+    self.programs = programs
     self.homeEntries = homeEntries
   }
 }
@@ -136,7 +145,8 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
 /// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its folder is
 /// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its folder is the home
 /// folder or under an entry the home folder's own repo tracks, else to `catchall`, and is left alone when several
-/// spaces hold it (ambiguous).
+/// spaces hold it (ambiguous). A labeled terminal whose live folder another space holds, or none, is a stray: its label
+/// still wins, `space arrange` asking what to do with it.
 public struct SpacePlan: Encodable, Equatable, Sendable {
   /// A Herdr space and tab terminals leave.
   public struct Source: Encodable, Equatable, Sendable {
@@ -167,6 +177,17 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     public var candidates: [String]
   }
 
+  /// A terminal whose `jm.space` label names one space while its live folder is in another space's folder (`holder`),
+  /// or in none (nil); the plan still takes it to its labeled space.
+  public struct Stray: Encodable, Equatable, Sendable {
+    public var terminal: String
+    public var program: String?
+    public var from: Source
+    public var cwd: String
+    public var label: Target
+    public var holder: Target?
+  }
+
   /// `catchall` terminals sharing a repo, worth a space of their own (`msc`, then moving them there).
   public struct Suggestion: Encodable, Equatable, Sendable {
     public var repo: String
@@ -176,6 +197,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
   public var moves: [Move]
   public var ambiguous: [Ambiguous]
   public var suggestions: [Suggestion]
+  public var strays: [Stray] = []
   /// The Herdr spaces of this machine standing for no space, or for one another Herdr space already stands for: what
   /// their terminals' moves leave there stays unmanaged.
   public var unmanaged: [String] = []
@@ -232,6 +254,17 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           let target: String
           if let label = facts.labels[terminal], label != catchall, spaces.contains(where: { $0.path == label }) {
             target = label
+            if let cwd = facts.liveCwds[terminal] ?? facts.cwds[terminal] {
+              let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
+              let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
+              if !matches.contains(label), holder != label {
+                plan.strays.append(
+                  Stray(
+                    terminal: terminal, program: facts.programs[terminal], from: source, cwd: cwd,
+                    label: Target(path: label, name: name(of: label), herdrSpace: herdrOf[label]),
+                    holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) }))
+              }
+            }
           } else if let cwd = facts.cwds[terminal] {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
@@ -301,6 +334,8 @@ public struct LiveHerdr {
     var facts = HerdrTerminalFacts(homeEntries: homeEntries())
     for terminal in try HcSocket.terminals() {
       facts.cwds[terminal.address] = terminal.details.cwd
+      facts.liveCwds[terminal.address] = terminal.details.liveCwd
+      facts.programs[terminal.address] = terminal.terminal.agent
       if let label = terminal.details.labels?["jm.space"], wanted.contains(label) {
         facts.labels[terminal.address] = label
       }

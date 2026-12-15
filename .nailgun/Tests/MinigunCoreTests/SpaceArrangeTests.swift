@@ -68,6 +68,81 @@ import Testing
   }
 }
 
+@Suite struct SpaceArrangeStrayTests {
+  private func target(_ path: String) -> SpacePlan.Target {
+    return SpacePlan.Target(path: path, name: (path as NSString).lastPathComponent, herdrSpace: nil)
+  }
+
+  private func stray(_ terminal: String, holder: String? = "/s/20261202-two") -> SpacePlan.Stray {
+    return SpacePlan.Stray(
+      terminal: terminal, program: "zsh", from: SpacePlan.Source(space: "s1", tab: "a", tabName: "1"),
+      cwd: holder ?? "/elsewhere", label: target("/s/20261201-one"), holder: holder.map(target))
+  }
+
+  private func decide(_ strays: [SpacePlan.Stray], answers: [Int]) throws -> [SpaceArrange.StrayAction] {
+    var answers = answers
+    return try SpaceArrange.decideStrays(strays) { _, _ in
+      guard !answers.isEmpty else {
+        throw PromptCancelled("No terminal to ask: stray")
+      }
+      return answers.removeFirst()
+    }.map(\.action)
+  }
+
+  @Test func offersToMoveItToTheSpaceHoldingItsFolderFirst() {
+    #expect(
+      SpaceArrange.strayChoices(stray("t1")).map(\.action) == [.move, .keep, .catchall, nil])
+    #expect(SpaceArrange.strayChoices(stray("t1", holder: nil)).map(\.action) == [.keep, .catchall, nil])
+  }
+
+  @Test func followsEachAnswer() throws {
+    #expect(
+      try decide([stray("t1"), stray("t2"), stray("t3", holder: nil)], answers: [0, 1, 1]) == [
+        .move, .keep, .catchall,
+      ])
+  }
+
+  @Test func keepsEveryRemainingOneWithoutAsking() throws {
+    var asked: [String] = []
+    let decided = try SpaceArrange.decideStrays([stray("t1"), stray("t2"), stray("t3")]) { stray, _ in
+      asked.append(stray.terminal)
+      return asked.count == 1 ? 2 : 3
+    }
+    #expect(decided.map(\.action) == [.catchall, .keep, .keep])
+    #expect(asked == ["t1", "t2"])
+  }
+
+  @Test func keepsTheRestWithNoTerminalToAsk() throws {
+    #expect(try decide([stray("t1"), stray("t2")], answers: [0]) == [.move, .keep])
+    #expect(try decide([stray("t1"), stray("t2")], answers: []) == [.keep, .keep])
+  }
+
+  @Test func countsTheOnesLeftToAskAbout() throws {
+    var lefts: [Int] = []
+    _ = try SpaceArrange.decideStrays([stray("t1"), stray("t2")]) { _, left in
+      lefts.append(left)
+      return 1
+    }
+    #expect(lefts == [2, 1])
+  }
+
+  @Test func namesTheTerminalItsFolderAndItsLabel() {
+    let title = SpaceArrange.strayTitle(stray("t1", holder: nil), left: 2)
+    #expect(title == "zsh t1 (tab 1) is labeled 20261201-one, its folder /elsewhere in no space (2 to go)")
+  }
+
+  @Test func dropsTheStraysFromThePlannedMoves() {
+    let source = SpacePlan.Source(space: "s1", tab: "a", tabName: "a")
+    let moves = [
+      SpacePlan.Move(from: source, terminals: ["t1", "t2"], whole: true, to: target("/s/one")),
+      SpacePlan.Move(from: source, terminals: ["t3"], whole: false, to: target("/s/two")),
+    ]
+    let kept = SpaceArrange.moves(moves, without: ["t1", "t3"])
+    #expect(kept.map(\.terminals) == [["t2"]])
+    #expect(kept.first?.whole == false)
+  }
+}
+
 private struct Decision: Equatable {
   var folder: String
   var action: SpaceArrange.MissingAction
