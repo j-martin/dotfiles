@@ -7,9 +7,9 @@ public protocol Prompter {
   /// Returns how a pick offering `keys` besides ⏎ ended: the picked items, or a key pressed on the highlighted one.
   func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
     -> PickOutcome
-  /// Returns the index of the picked item, `details` (one per item, of several lines) shown for the highlighted one where
-  /// the prompter can, e.g. under the list in the terminal.
-  func pickOne(_ title: String, items: [String], details: [String]) throws -> Int
+  /// Returns the index of the picked item, the highlighted one's `details` shown, as they arrive, where the prompter can,
+  /// e.g. under the list in the terminal.
+  func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int
   /// Returns the text typed, `initial` when nothing is.
   func text(_ title: String, initial: String) throws -> String
   /// Returns whether the answer is yes.
@@ -57,7 +57,7 @@ extension Prompter {
   }
 
   /// Picks without showing the details, for a prompter that cannot.
-  public func pickOne(_ title: String, items: [String], details: [String]) throws -> Int {
+  public func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int {
     return try pickOne(title, items: items)
   }
 
@@ -91,7 +91,7 @@ public struct TerminalPrompter: Prompter {
     return try TerminalPicker.run(title: title, items: items, multiple: multiple, preselected: preselected, keys: keys)
   }
 
-  public func pickOne(_ title: String, items: [String], details: [String]) throws -> Int {
+  public func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int {
     guard
       case .picked(let picked) = try TerminalPicker.run(
         title: title, items: items, multiple: false, preselected: [], details: details),

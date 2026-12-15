@@ -64,10 +64,10 @@ import Testing
     )
   }
 
-  @Test func theCdRowsAndDetailsCarryTheNotes() {
-    let choices = SpaceCd.choices(in: space, notes: notes()) { _, _ in nil }
-    #expect(choices[0].label.hasSuffix("📝 Ship by Friday +2"))
-    #expect(choices[1].label == "api-plt-1  📝 Waits for the review … +1")
-    #expect(choices[1].details.contains("Notes:\nPane \"claude\" of \"api\": Waits for the review of the login fix"))
+  @Test func theCdDetailsCarryTheNotes() {
+    let root = SpaceCd.details(of: space, choice: 0, notes: notes()) { _, _ in nil }
+    #expect(root.contains("Notes:\nSpace: Ship by Friday"))
+    let repo = SpaceCd.details(of: space, choice: 1, notes: notes()) { _, _ in nil }
+    #expect(repo.contains("Notes:\nPane \"claude\" of \"api\": Waits for the review of the login fix"))
   }
 }

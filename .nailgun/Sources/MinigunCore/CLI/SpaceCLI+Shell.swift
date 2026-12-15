@@ -265,11 +265,11 @@ extension SpaceCLI {
   }
 
   /// Runs `space cd [space]`: prints the folder picked in the space named, else picked (the ones holding the current
-  /// folder first, then the latest): its root, first, or one of its repos, shown with its branch, PR and notes (see
-  /// `SpaceNotes`), the highlighted one's details under the list.
+  /// folder first, then the latest): its root, first, or one of its repos, the highlighted one's details (branch, PR,
+  /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
-    let notes = liveNotes()
+    let cache = SpaceCdCache()
     let space: Space
     if let name = arguments.positionals.first {
       guard let found = store.find(name) else {
@@ -283,24 +283,28 @@ extension SpaceCLI {
       guard !spaces.isEmpty else {
         throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
       }
-      let labels = spaces.map {
-        SpaceCd.spaceLabel(SpaceStatus.label(of: $0, status: .of($0, settings: settings)), of: $0, notes: notes)
+      let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
+      let details = SpaceCd.load(keys: spaces.map(SpaceCd.rootKey), cache: cache, prepare: liveNotes) {
+        SpaceCd.rootDetails(of: spaces[$1], notes: $0)
       }
-      let details = spaces.map { SpaceCd.rootDetails(of: $0, notes: notes) }
       space = spaces[try prompter.pickOne("Space", items: labels, details: details)]
     }
-    let choices = SpaceCd.choices(in: space, notes: notes)
-    let picked =
-      choices.count == 1
-      ? 0
-      : try prompter.pickOne(
-        "Folder of \(space.displayName)", items: choices.map(\.label), details: choices.map(\.details))
+    let choices = SpaceCd.choices(in: space)
+    guard choices.count > 1 else {
+      print(choices[0].path)
+      return 0
+    }
+    let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveNotes) {
+      SpaceCd.details(of: space, choice: $1, notes: $0)
+    }
+    let picked = try prompter.pickOne(
+      "Folder of \(space.displayName)", items: choices.map(\.label), details: details)
     print(choices[picked].path)
     return 0
   }
 
   /// Returns the notes of the Herdr terminals of this machine, nil when Herdr is not running.
-  private static func liveNotes() -> SpaceNotes? {
+  @Sendable private static func liveNotes() -> SpaceNotes? {
     guard HcSocket.isAvailable, HerdrSocket.isAvailable, let terminals = try? HcSocket.terminals(),
       let layout = try? LiveHerdr().layout()
     else {

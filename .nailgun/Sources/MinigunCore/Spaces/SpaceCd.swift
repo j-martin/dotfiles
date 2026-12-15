@@ -1,51 +1,69 @@
 import Foundation
 
-/// The folders `space cd` offers in a space: its root first, then each repo with its branch and the PR of that branch,
-/// each with the details the picker shows under the list.
+/// The folders `space cd` offers in a space, its root first, then its repos, listed by name at once; their details
+/// (branch, PR, last commit, changes, notes) are computed in the background, starting from the last ones cached.
 public enum SpaceCd {
-  /// A folder to go to, its row in the picker and its details.
+  /// A folder to go to and its row in the picker.
   public struct Choice: Equatable, Sendable {
     public var label: String
     public var path: String
-    public var details: String
+    /// Its key in the cache of the details.
+    public var key: String
   }
 
   /// Runs git with the arguments in the folder, returning its output, nil when it fails.
-  public typealias Git = ([String], String) -> String?
+  public typealias Git = @Sendable ([String], String) -> String?
 
-  /// Returns the root of `space`, then its repos, each repo's branch read with `git`, else the one `space.yaml`
-  /// recorded, with the `notes` of the space and of each repo's panes.
-  public static func choices(in space: Space, notes: SpaceNotes? = nil, git: Git = runGit) -> [Choice] {
-    let root = Choice(
-      label: withNotes("⏎ \(space.displayName) (the space root)", notes?.blocks(of: space) ?? []), path: space.root,
-      details: rootDetails(of: space, notes: notes))
-    let repos = space.config.repos.map { repo in
-      let path = space.path + "/" + repo.path
-      let current = git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 }
-      let branch = current ?? repo.branch
-      let pr = pullRequest(of: repo, branch: branch, in: space.config.prs)
-      let blocks = notes?.blocks(of: space, folder: path) ?? []
-      var label = withNotes(repo.path, blocks)
-      if let branch {
-        label += "  ⎇ " + branch
+  /// Returns the root of `space`, then its repos, by name.
+  public static func choices(in space: Space) -> [Choice] {
+    let root = Choice(label: "⏎ \(space.displayName) (the space root)", path: space.root, key: rootKey(of: space))
+    return [root]
+      + space.config.repos.map { repo in
+        let path = space.path + "/" + repo.path
+        return Choice(label: repo.path, path: path, key: path)
       }
-      if let pr {
-        label += "  " + describe(pr)
-      }
-      let details = details(of: repo, path: path, branch: branch, pr: pr, git: git)
-      return Choice(label: label, path: path, details: withNotes(details: details, blocks))
+  }
+
+  /// The cache key of the details of `space`'s root, shared by the space picker and the root row.
+  public static func rootKey(of space: Space) -> String {
+    return "root:" + space.path
+  }
+
+  /// Returns the details of the choice `index` of `choices(in: space)`, with the `notes` of the Herdr terminals.
+  public static func details(of space: Space, choice index: Int, notes: SpaceNotes?, git: Git = runGit) -> String {
+    guard index > 0, space.config.repos.indices.contains(index - 1) else {
+      return rootDetails(of: space, notes: notes)
     }
-    return [root] + repos
+    let repo = space.config.repos[index - 1]
+    let path = space.path + "/" + repo.path
+    let current = git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 }
+    let branch = current ?? repo.branch
+    let pr = pullRequest(of: repo, branch: branch, in: space.config.prs)
+    let text = details(of: repo, path: path, branch: branch, pr: pr, git: git)
+    return withNotes(details: text, notes?.blocks(of: space, folder: path) ?? [])
   }
 
-  /// Returns the row of `space` in the space picker: its `label` and the short form of its notes.
-  public static func spaceLabel(_ label: String, of space: Space, notes: SpaceNotes?) -> String {
-    return withNotes(label, notes?.blocks(of: space) ?? [])
-  }
-
-  /// Returns `label` with the short form of `blocks` after it, e.g. `api  📝 Fix the flaky test +1`.
-  static func withNotes(_ label: String, _ blocks: [SpaceNotes.Block]) -> String {
-    return blocks.isEmpty ? label : label + "  📝 " + SpaceNotes.short(blocks)
+  /// Returns the details of `keys`, the cached ones first, marked as updating, while `prepare` (e.g. reading the Herdr
+  /// notes) then `compute` work out the fresh ones in the background, each cached as it arrives.
+  public static func load<Context: Sendable>(
+    keys: [String], cache: SpaceCdCache, prepare: @escaping @Sendable () -> Context,
+    compute: @escaping @Sendable (Context, Int) -> String
+  ) -> PickerDetails {
+    let details = PickerDetails(
+      keys.map { key in
+        let cached = cache.entry(key)
+        return PickerDetails.Entry(text: cached?.text ?? "", updated: cached?.updated, updating: true)
+      })
+    DispatchQueue.global(qos: .userInitiated).async {
+      let context = prepare()
+      DispatchQueue.concurrentPerform(iterations: keys.count) { index in
+        let text = compute(context, index)
+        let now = Date()
+        details.set(index, text: text, updated: now)
+        cache.store(keys[index], text: text, updated: now)
+      }
+    }
+    return details
   }
 
   /// Returns `details` with every note of `blocks` under it.
@@ -118,5 +136,56 @@ public enum SpaceCd {
   /// Runs git with `arguments` in `folder`, nil when it fails, e.g. not a repo.
   public static func runGit(_ arguments: [String], _ folder: String) -> String? {
     return try? SpaceGit.git(arguments, in: folder)
+  }
+}
+
+/// The last details `space cd` computed, by folder, in `~/.local/share/nailgun/space-cd.json`: shown while fresh ones
+/// are computed. Safe to use from any thread; each change is written at once, the entries of gone folders dropped.
+public final class SpaceCdCache: @unchecked Sendable {
+  public struct Entry: Codable, Equatable, Sendable {
+    public var text: String
+    public var updated: Date
+  }
+
+  public static let defaultPath = Paths.expand("~/.local/share/nailgun/space-cd.json")
+
+  private let path: String
+  private let lock = NSLock()
+  private var entries: [String: Entry]
+
+  /// Returns the cache at `path`, empty when missing or unreadable.
+  public init(path: String = defaultPath) {
+    self.path = path
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    entries =
+      (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap {
+        try? decoder.decode([String: Entry].self, from: $0)
+      }
+      ?? [:]
+  }
+
+  /// Returns the cached details of `key`.
+  public func entry(_ key: String) -> Entry? {
+    return lock.withLock { entries[key] }
+  }
+
+  /// Caches `text` for `key`, computed at `updated`, and writes the cache, ignoring a failure: it is only a cache.
+  public func store(_ key: String, text: String, updated: Date) {
+    lock.withLock {
+      entries[key] = Entry(text: text, updated: updated)
+      entries = entries.filter { key, _ in
+        FileManager.default.fileExists(atPath: key.hasPrefix("root:") ? String(key.dropFirst(5)) : key)
+      }
+      let encoder = JSONEncoder()
+      encoder.dateEncodingStrategy = .iso8601
+      encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+      guard let data = try? encoder.encode(entries) else {
+        return
+      }
+      try? FileManager.default.createDirectory(
+        atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+      try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
+    }
   }
 }
