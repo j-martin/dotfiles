@@ -3,8 +3,9 @@ import Foundation
 /// `space arrange`: lays Herdr out after the spaces of `~/src/spaces`. Every terminal goes to its space (`space plan`:
 /// its `jm.space` label, else its folder, else catchall) with `space adopt`, a whole tab keeping its name, except the
 /// strays (labeled with a space while their live folder is in another one, or in none), for which `strayPrompter` is
-/// asked whether to move them to the space holding their folder, keep them in their labeled one or move them to
-/// catchall (see `decideStrays`), every one kept without a `strayPrompter`; the Herdr
+/// asked whether to move them to the space holding their folder, to another space picked or to catchall, archive their
+/// labeled space or the one holding their folder (`remove`), or skip them (see `decideStrays`), every one kept without
+/// a `strayPrompter`; the Herdr
 /// spaces the moves emptied close; then, for each space without a Herdr space, `prompter` is asked whether to open one
 /// (named after it, with a shell in its start folder), remove the space or skip it (see `decide`), every one opened
 /// without a `prompter`; and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
@@ -47,24 +48,36 @@ public struct SpaceArrange {
   public enum StrayAction: Equatable, Sendable {
     /// Move it to the space holding its folder, labeled with it.
     case move
-    /// Keep it in its labeled space.
+    /// Move it to the space at the path, labeled with it; an empty path in `strayChoices` asks which one.
+    case other(String)
+    /// Keep it in its labeled space: skip it.
     case keep
     /// Move it to catchall, its label cleared.
     case catchall
+    /// Archive the space at the path (`space rm`), its labeled one or the one holding its folder.
+    case archive(String)
   }
 
-  /// Returns the choices for `stray` and what each does, nil keeping it and every remaining one: moving it to the
-  /// space holding its folder first, when one does.
+  /// Returns the choices for `stray` and what each does, nil skipping it and every remaining one: moving it to the
+  /// space holding its folder first, when one does, then to another space picked, to catchall, archiving its labeled
+  /// space or the one holding its folder (dated ones only), or skipping it.
   public static func strayChoices(_ stray: SpacePlan.Stray) -> [(label: String, action: StrayAction?)] {
     var choices: [(label: String, action: StrayAction?)] = []
     if let holder = stray.holder {
       choices.append(("Move it to \(holder.name), which holds its folder", .move))
     }
-    choices.append(("Keep it in \(stray.label.name)", .keep))
+    choices.append(("Move it to another space…", .other("")))
     if stray.holder?.name != SpaceName.catchall {
       choices.append(("Move it to \(SpaceName.catchall), its label cleared", .catchall))
     }
-    choices.append(("Keep it and every remaining one", nil))
+    for space in [stray.label] + (stray.holder.map { [$0] } ?? [])
+    where SpaceName.date(of: (space.path as NSString).lastPathComponent) != nil {
+      if !choices.contains(where: { $0.action == .archive(space.path) }) {
+        choices.append(("Archive \(space.name) (space rm)", .archive(space.path)))
+      }
+    }
+    choices.append(("Skip: leave it in \(stray.label.name), as it is", .keep))
+    choices.append(("Skip it and every remaining one", nil))
     return choices
   }
 
@@ -78,11 +91,13 @@ public struct SpaceArrange {
   }
 
   /// Returns what to do with each of `strays`, as `ask` answers with the index of one of `strayChoices`, given the
-  /// stray and how many are left to ask about; keeping every remaining one stops the asking, and so does a cancelled
+  /// stray and how many are left to ask about, `pickSpace` giving the path of the other space it moves to (nil skips
+  /// it); keeping every remaining one stops the asking, and so does a cancelled
   /// prompt (e.g. no terminal to ask), keeping the rest.
-  public static func decideStrays(_ strays: [SpacePlan.Stray], ask: (SpacePlan.Stray, Int) throws -> Int) throws
-    -> [(stray: SpacePlan.Stray, action: StrayAction)]
-  {
+  public static func decideStrays(
+    _ strays: [SpacePlan.Stray], pickSpace: (SpacePlan.Stray) throws -> String? = { _ in nil },
+    ask: (SpacePlan.Stray, Int) throws -> Int
+  ) throws -> [(stray: SpacePlan.Stray, action: StrayAction)] {
     var keeping = false
     var result: [(stray: SpacePlan.Stray, action: StrayAction)] = []
     for (index, stray) in strays.enumerated() {
@@ -91,10 +106,13 @@ public struct SpaceArrange {
         continue
       }
       let choices = strayChoices(stray)
-      let action: StrayAction?
+      var action: StrayAction?
       do {
         let answer = try ask(stray, strays.count - index)
         action = choices.indices.contains(answer) ? choices[answer].action : .keep
+        if action == .other("") {
+          action = try pickSpace(stray).map { .other($0) } ?? .keep
+        }
       } catch is PromptCancelled {
         action = nil
       }
@@ -344,10 +362,20 @@ public struct SpaceArrange {
       spaces = store.list()
     }
     var sources = Set<String>()
+    var archived = Set<String>()
     for (stray, action) in strays {
+      if case .archive(let path) = action {
+        if archived.insert(path).inserted, let space = store.find(path), try remove(space) != nil {
+          report("Archived \(space.displayName)")
+        }
+        continue
+      }
       if let source = try move(stray, action: action, herdr: herdr) {
         sources.insert(source)
       }
+    }
+    if !archived.isEmpty {
+      spaces = store.list()
     }
     for move in moves {
       let what = "\(move.terminals.joined(separator: " ")) (\(move.from.tabName)) to \(move.to.name)"
@@ -395,6 +423,24 @@ public struct SpaceArrange {
     }
   }
 
+  /// Asks `strayPrompter` which space `stray` moves to: every space, the one holding its folder first; nil when
+  /// cancelled.
+  private func pickSpace(for stray: SpacePlan.Stray) throws -> String? {
+    guard let strayPrompter else {
+      return nil
+    }
+    let spaces = store.list().filter { $0.path != stray.label.path }
+    let ordered = spaces.filter { $0.path == stray.holder?.path } + spaces.filter { $0.path != stray.holder?.path }
+    guard !ordered.isEmpty else {
+      return nil
+    }
+    do {
+      return ordered[try strayPrompter.pickOne("Move \(stray.terminal) to", items: ordered.map(\.displayName))].path
+    } catch is PromptCancelled {
+      return nil
+    }
+  }
+
   /// Returns what to do with each of `strays`, as `decideStrays` says from `strayPrompter`'s answers, all kept without
   /// one, each kept one told; only telling it would ask with `dryRun`.
   private func decideStrays(_ strays: [SpacePlan.Stray], dryRun: Bool) throws
@@ -413,20 +459,27 @@ public struct SpaceArrange {
       }
       return strays.map { ($0, .keep) }
     }
-    let decided = try Self.decideStrays(strays) { stray, left in
-      try strayPrompter.pickOne(
-        Self.strayTitle(stray, left: left), items: Self.strayChoices(stray).map(\.label), preselected: 0)
-    }
+    let decided = try Self.decideStrays(
+      strays, pickSpace: { try pickSpace(for: $0) },
+      ask: { stray, left in
+        try strayPrompter.pickOne(
+          Self.strayTitle(stray, left: left), items: Self.strayChoices(stray).map(\.label), preselected: 0)
+      })
     for (stray, action) in decided where action == .keep {
       report("Kept \(stray.terminal) (\(stray.from.tabName)) in \(stray.label.name)")
     }
     return decided
   }
 
-  /// Moves `stray` as `action` says, to the space holding its folder or to catchall, its label cleared there, only
+  /// Moves `stray` as `action` says, to the space holding its folder, another space or to catchall, its label cleared there, only
   /// relabeling it when its Herdr space already shows it; returns the Herdr space it left, nil when it stayed.
   private func move(_ stray: SpacePlan.Stray, action: StrayAction, herdr: LiveHerdr) throws -> String? {
-    let path = action == .move ? stray.holder?.path : store.root + "/" + SpaceName.catchall
+    let path: String?
+    switch action {
+    case .move: path = stray.holder?.path
+    case .other(let other): path = other
+    default: path = store.root + "/" + SpaceName.catchall
+    }
     let what = "\(stray.terminal) (\(stray.from.tabName))"
     guard let path, let target = store.find(path) else {
       report("Not moving \(what): no space there")

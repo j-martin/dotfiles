@@ -60,8 +60,10 @@ public enum SpaceCLI {
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
                                                  too; for each stray terminal (labeled with a space, its live
                                                  folder in another space or in none), asks: move it to the space
-                                                 holding its folder, keep it in its labeled space, move it to
-                                                 catchall (label cleared), or keep every remaining one (Esc, no
+                                                 holding its folder, to another space picked, or to catchall
+                                                 (label cleared), archive its labeled space or the one holding its
+                                                 folder (space rm), skip it (left in its labeled space), or skip
+                                                 every remaining one (Esc, no
                                                  terminal to ask and --keep-strays keep them all); the emptied
                                                  Herdr spaces closed, then for each dated space without a Herdr
                                                  space, asks: open one (also resuming its last sessions when it
