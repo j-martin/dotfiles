@@ -1,4 +1,5 @@
 [tools]
+crush = "latest"
 "pypi:litecli" = "latest"
 
 [bootstrap.packages]
