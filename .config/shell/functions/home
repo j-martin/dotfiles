@@ -60,7 +60,7 @@ __home_command_exists() {
 
 # Defines an `h<name>` alias for every `g<name>` alias, running the same command on the dotfiles repo with
 # `__home_run`, e.g. `gms` -> `hms`. A name already taken by a command, a function or another alias, e.g. herdr's
-# `hc` or agents' `ha`, is left alone; an alias taken that way is warned about unless `HOME_ALIASES_NO_WARN` is set.
+# `hc` or agents' `ha`, is left alone; set `HOME_ALIASES_WARN` to warn about an alias taken that way.
 _home_aliases_from_git() {
   local line name home_name value
   while IFS= read -r line; do
@@ -78,7 +78,7 @@ _home_aliases_from_git() {
       value="${BASH_ALIASES[${home_name}]:-}"
     fi
     if [[ -n "${value}" ]] && [[ "${value}" != "__home_run ${name}" ]]; then
-      if [[ -z "${HOME_ALIASES_NO_WARN:-}" ]]; then
+      if [[ -n "${HOME_ALIASES_WARN:-}" ]]; then
         _warn "\`${home_name}\` is already an alias, not replaced by the dotfiles one of \`${name}\`"
       fi
       continue
