@@ -400,7 +400,7 @@ __shell_alias_edit() {
   local mode="$1"
   shift
   local root="${HOME}/.config" picked file line
-  local sources=(shell/aliases shell/functions)
+  local sources=(shell)
   if [[ -f "${root}/private/profile" ]]; then
     sources+=(private/profile)
   fi
