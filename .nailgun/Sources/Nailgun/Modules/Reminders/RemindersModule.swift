@@ -4,8 +4,8 @@ import NailgunCore
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///
 /// Actions: `reminders.add` (its arguments, when given, the text, then the title and URL of where it comes from, e.g.
-/// a clip's), `reminders.addTodo` (straight to the dotfiles todos, see `DotfilesTodo`, from an empty prompt, without
-/// the selection, the clipboard or the window),
+/// a clip's), `reminders.addTodo` (straight to the dotfiles todos, see `DotfilesTodo`, from an empty prompt, keeping
+/// the focused window's context and selection in its notes),
 /// `reminders.fix-permissions`. Setting: `remindersLists`' `default`, see `Settings.remindersList`.
 final class RemindersModule: Module {
   static let name = "reminders"
@@ -72,27 +72,24 @@ final class RemindersModule: Module {
   }
 
   /// Prompts for a reminder, prefilled with the selected text, else the clipboard, editable, its notes keeping what the
-  /// focused window shows, then for the list to add it to; given a `list`, e.g. the dotfiles todos', it goes there from
-  /// an empty prompt, without notes.
+  /// focused window shows, then for the list to add it to; given a `list`, e.g. the dotfiles todos', the prompt starts
+  /// empty while still keeping the focused window's context and selection in its notes.
   private func add(list: String? = nil) {
-    if let list {
-      prompt(window: Window.focused(), appContext: nil, selected: "", list: list)
-      return
-    }
-    let clipboard = Pasteboard.text()
+    let clipboard = list == nil ? Pasteboard.text() : ""
     guard let window = Window.focused() else {
       Selection.text { [weak self] selected in
-        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected)
+        self?.prompt(window: nil, appContext: nil, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
       return
     }
     context.contexts.windowContext(of: window) { [weak self] appContext in
       if let selection = appContext.selection {
-        self?.prompt(window: window, appContext: appContext, selected: selection)
+        self?.prompt(window: window, appContext: appContext, selected: selection, list: list)
         return
       }
       Selection.text { [weak self] selected in
-        self?.prompt(window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected)
+        self?.prompt(
+          window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
     }
   }
@@ -134,14 +131,15 @@ final class RemindersModule: Module {
   /// Prompts for the reminder, prefilled with the selection or the clipboard on one line, else the window's title,
   /// then calls `onText` with the typed text and whether it goes without notes.
   private func promptReminder(_ draft: Draft, onText: @escaping (String, Bool) -> Void) {
-    let hasNotes = draft.list == nil && (draft.context != nil || !draft.raw.isEmpty)
+    let hasNotes = draft.context != nil || !draft.raw.isEmpty
     let todo = draft.list == DotfilesTodo.list
     Picker.shared.show(
       PickerRequest(
         placeholder: todo
           ? "🛠️ Dotfiles todo, e.g. \"nailgun picker remembers its last query\", its type asked next"
           : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
-        query: draft.oneLine.isEmpty ? (draft.context?.title ?? "") : draft.oneLine,
+        query: ReminderPrompt.initialQuery(
+          oneLine: draft.oneLine, contextTitle: draft.context?.title, empty: draft.list != nil),
         rows: { query in
           ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
             .enumerated().map { index, row in

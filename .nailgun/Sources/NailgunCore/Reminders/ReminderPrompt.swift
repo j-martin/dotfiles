@@ -20,6 +20,15 @@ public enum ReminderPrompt {
     return formatter.string(from: date)
   }
 
+  /// Returns the initial text of the reminder prompt: empty when `empty` (e.g. a dotfiles todo), else `oneLine`
+  /// (selection or clipboard) when non-empty, else `contextTitle`.
+  public static func initialQuery(oneLine: String, contextTitle: String?, empty: Bool) -> String {
+    if empty {
+      return ""
+    }
+    return oneLine.isEmpty ? (contextTitle ?? "") : oneLine
+  }
+
   /// Returns the rows previewing `query`: with notes, and a second one without when there would be notes.
   public static func preview(query: String, contextTitle: String?, hasNotes: Bool, now: Date = Date()) -> [Row] {
     let parsed = NlpDate.parse(query, now: now)

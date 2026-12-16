@@ -33,4 +33,11 @@ private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 
   @Test func notesSkipTheSelectionWhenItIsTheTitle() {
     #expect(ReminderPrompt.notes(raw: "a\nb", oneLine: "a b", title: "a  b", context: nil) == nil)
   }
+
+  @Test func initialQueryStartsEmptyWhenAskedElsePrefillsSelectionOrContext() {
+    #expect(ReminderPrompt.initialQuery(oneLine: "sel", contextTitle: "Page", empty: true) == "")
+    #expect(ReminderPrompt.initialQuery(oneLine: "sel", contextTitle: "Page", empty: false) == "sel")
+    #expect(ReminderPrompt.initialQuery(oneLine: "", contextTitle: "Page", empty: false) == "Page")
+    #expect(ReminderPrompt.initialQuery(oneLine: "", contextTitle: nil, empty: false) == "")
+  }
 }
