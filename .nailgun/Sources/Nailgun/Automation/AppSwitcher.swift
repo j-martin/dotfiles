@@ -55,6 +55,27 @@ enum AppSwitcher {
     }
   }
 
+  /// Cycles through the running or installed apps of `names` (see `AppCycle.next`), launching the next installed app
+  /// when it is not yet running, or cycling its windows when it is the only available app and already frontmost.
+  static func launchOrCycleApps(_ names: [String]) {
+    guard names.count > 1 else {
+      names.first.map { launchOrCycleFocus($0) }
+      return
+    }
+    queue.async {
+      let frontmost = NSWorkspace.shared.frontmostApplication
+      let frontmostNames = Set([frontmost?.localizedName, frontmost.flatMap(displayName)].compactMap { $0 })
+      guard
+        let target = AppCycle.next(
+          in: names, frontmostNames: frontmostNames, isRunning: { running($0) != nil },
+          isInstalled: { path(of: $0) != nil })
+      else {
+        return
+      }
+      DispatchQueue.main.async { launchOrCycleFocus(target) }
+    }
+  }
+
   /// Launches or focuses the app `name` unless it is not responding, then calls `completion` on the main thread with
   /// whether it is frontmost in time, showing an alert otherwise. "Waiting for <app>…" shows when it takes more than
   /// `waitingAlertDelay`, until then.

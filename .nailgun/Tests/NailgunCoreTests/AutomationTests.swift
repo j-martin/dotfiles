@@ -94,8 +94,60 @@ import Testing
     #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: c, app: []}]") }
   }
 
+  @Test func parsesCycleAppsAndRejectsAnEmptyList() throws {
+    let config = try HotkeyConfig.parse("global: [{key: c, cycleApps: [Reclaim, Google Calendar]}]")
+    #expect(config.global[0].action == .cycleApps(["Reclaim", "Google Calendar"]))
+    #expect(config.global[0].label == "Reclaim / Google Calendar")
+    #expect(throws: HotkeyConfig.Failure.self) { try HotkeyConfig.parse("global: [{key: c, cycleApps: []}]") }
+  }
+
   @Test func labelsShowModifierSymbols() {
     #expect(KeyChord(modifiers: [.ctrl, .cmd], key: "space").label == "⌘⌃Space")
+  }
+}
+
+@Suite struct AppCycleTests {
+  let apps = ["Reclaim", "Google Calendar"]
+
+  @Test func startsTheFirstInstalledAppWhenNoneIsRunning() {
+    #expect(
+      AppCycle.next(in: apps, frontmostNames: ["Herdr"], isRunning: { _ in false }, isInstalled: { apps.contains($0) })
+        == "Reclaim")
+  }
+
+  @Test func focusesARunningAppFirstWhenComingFromAnotherApp() {
+    #expect(
+      AppCycle.next(
+        in: apps, frontmostNames: ["Herdr"], isRunning: { $0 == "Google Calendar" },
+        isInstalled: { apps.contains($0) }) == "Google Calendar")
+  }
+
+  @Test func cyclesToTheNextInstalledAppAndWrapsAround() {
+    #expect(
+      AppCycle.next(
+        in: apps, frontmostNames: ["Reclaim"], isRunning: { $0 == "Reclaim" }, isInstalled: { apps.contains($0) })
+        == "Google Calendar")
+    #expect(
+      AppCycle.next(
+        in: apps, frontmostNames: ["Google Calendar"], isRunning: { apps.contains($0) },
+        isInstalled: { apps.contains($0) }) == "Reclaim")
+  }
+
+  @Test func skipsAppsNeitherRunningNorInstalled() {
+    #expect(
+      AppCycle.next(
+        in: apps, frontmostNames: ["Herdr"], isRunning: { _ in false }, isInstalled: { $0 == "Google Calendar" })
+        == "Google Calendar")
+    #expect(
+      AppCycle.next(
+        in: apps, frontmostNames: ["Google Calendar"], isRunning: { $0 == "Google Calendar" },
+        isInstalled: { $0 == "Google Calendar" }) == "Google Calendar")
+  }
+
+  @Test func fallsBackToTheLastAppWhenNoneIsInstalled() {
+    #expect(
+      AppCycle.next(in: apps, frontmostNames: ["Herdr"], isRunning: { _ in false }, isInstalled: { _ in false })
+        == "Google Calendar")
   }
 }
 

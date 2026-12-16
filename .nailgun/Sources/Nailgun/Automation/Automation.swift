@@ -264,6 +264,8 @@ final class Automation {
     switch binding.action {
     case .app(let names):
       AppSwitcher.launchOrCycleFocus(firstOf: names)
+    case .cycleApps(let names):
+      AppSwitcher.launchOrCycleApps(names)
     case .position(let positions, let ultraWide):
       WindowActions.position(positions, ultraWide: ultraWide)
     case .remap(let chord):

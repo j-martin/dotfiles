@@ -3,6 +3,8 @@
 # A binding has a `key`, `mods` (hyper by default, `shift: true` adding shift), a `description`, and one of:
 # - `app`: launches or focuses the app, or focuses its next window when it is frontmost; given a list, the first one
 #   running or installed, e.g. a web app with a fallback.
+# - `cycleApps`: cycles through the running or installed apps in the list, starting the next installed one when it is
+#   not yet running.
 # - `position`: moves the focused window to the next of these unit rects `[x, y, w, h]` of its screen, `ultraWide`
 #   ones on an ultra wide screen. A single position toggles with the previous frame.
 # - `remap`: presses another `key` with its `mods`.
@@ -67,7 +69,7 @@ global:
     action: notificationCenter.close
     description: Notification - Close
   - key: c
-    app: [Reclaim, Google Calendar]
+    cycleApps: [Reclaim, Google Calendar]
   - key: d
     action: selection.search
     description: Search selection

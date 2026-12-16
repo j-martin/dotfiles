@@ -99,6 +99,9 @@ public enum HotkeyAction: Equatable, Sendable {
   /// Launches or focuses the first of the apps running or installed (the last one when none is), or focuses its next
   /// window when it is frontmost, e.g. a web app with a fallback.
   case app([String])
+  /// Cycles through the running or installed apps in order, launching the next installed one when it is not yet
+  /// running.
+  case cycleApps([String])
   /// Moves the focused window to the next of `positions`, unit rects `[x, y, w, h]` of its screen, or of `ultraWide` on
   /// an ultra wide screen. A single position is toggled with the previous frame when `reversable`.
   case position(positions: [[Double]], ultraWide: [[Double]]?)
@@ -130,6 +133,7 @@ public struct HotkeyBinding: Equatable, Sendable {
     }
     switch action {
     case .app(let names): return names.joined(separator: " or ")
+    case .cycleApps(let names): return names.joined(separator: " / ")
     case .position: return "Window position"
     case .remap(let chord): return "Remap to " + chord.label
     case .named(let name, _): return name
@@ -192,6 +196,7 @@ public struct HotkeyConfig: Equatable, Sendable {
     var description: String?
     var stay: Bool?
     var app: AppNames?
+    var cycleApps: [String]?
     var position: [[Double]]?
     var ultraWide: [[Double]]?
     var remap: ChordFile?
@@ -287,16 +292,20 @@ public struct HotkeyConfig: Equatable, Sendable {
     }
     let actions: [HotkeyAction?] = [
       file.app.map { HotkeyAction.app($0.names) },
+      file.cycleApps.map { HotkeyAction.cycleApps($0) },
       file.position.map { HotkeyAction.position(positions: $0, ultraWide: file.ultraWide) },
       file.remap.map { HotkeyAction.remap(self.chord($0.key, mods: $0.mods ?? [], shift: false)) },
       file.action.map { HotkeyAction.named($0, arguments: file.args ?? []) },
     ]
     let set = actions.compactMap { $0 }
     guard set.count == 1, let action = set.first else {
-      throw Failure(description: "\(chord.label) needs one of app, position, remap or action")
+      throw Failure(description: "\(chord.label) needs one of app, cycleApps, position, remap or action")
     }
     if case .app(let names) = action, names.isEmpty {
       throw Failure(description: "\(chord.label) app needs a name")
+    }
+    if case .cycleApps(let names) = action, names.isEmpty {
+      throw Failure(description: "\(chord.label) cycleApps needs a name")
     }
     if case .position(let positions, _) = action, positions.contains(where: { $0.count != 4 }) {
       throw Failure(description: "\(chord.label) positions are [x, y, w, h]")
