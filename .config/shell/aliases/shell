@@ -33,7 +33,7 @@ if [ -n "$ZSH_VERSION" ]; then
   alias -g BR='"$(_git_current_branch)"'
   alias -g H='"$(git rev-parse HEAD)"'
   alias -g JL='| jless --yaml'
-
+  alias -g XAL="| tr '\n' '\0' | xargs -0"
 fi
 
 alias S=_safe
