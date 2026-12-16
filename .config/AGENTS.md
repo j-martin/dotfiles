@@ -141,6 +141,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - All command line commands should have their equivalent in the menu bar.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s a` => `nailgun space arrange`.
+- Non-interactive terminals: never open `/dev/tty` unconditionally for prompts or pickers.
+  Check `isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1` first (`STDERR_FILENO` alone when stdin carries piped input, as in `space pick`), because a subprocess (an agent's shell tool, `</dev/null`, CI) can inherit a controlling `/dev/tty` and hang.
+  Commands that agents invoke (e.g. `space create`, `space add`, `space context add`) must never prompt when non-interactive: use safe defaults where unambiguous, and fail immediately with a clear error when required input is missing.
 
 # Meetings
 

@@ -13,19 +13,22 @@ public enum TerminalPicker {
   /// arrive.
   public static func run(
     title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey] = [],
-    details: PickerDetails? = nil, tolerance: TypoTolerance = .standard
+    details: PickerDetails? = nil, tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
   ) throws -> PickOutcome {
     return try loop(
       title: title, tabs: [PickerTab(title: "", items: items, details: details)], multiple: multiple,
-      preselected: preselected, keys: keys, tolerance: tolerance
+      preselected: preselected, keys: keys, tolerance: tolerance, allowPipedInput: allowPipedInput
     ).outcome
   }
 
   /// Returns the tab and the index in it of the item picked among `tabs`, switched with ←/→ and ⇥/⇧⇥, the query kept
   /// from one to the other; throws `PromptCancelled` on esc or without a terminal.
-  public static func run(title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard) throws -> TabPick {
+  public static func run(
+    title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
+  ) throws -> TabPick {
     let (tab, outcome) = try loop(
-      title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance)
+      title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance,
+      allowPipedInput: allowPipedInput)
     switch outcome {
     case .picked(let picked):
       guard let first = picked.first else {
@@ -39,8 +42,11 @@ public enum TerminalPicker {
 
   private static func loop(
     title: String, tabs: [PickerTab], multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
-    tolerance: TypoTolerance
+    tolerance: TypoTolerance, allowPipedInput: Bool
   ) throws -> (tab: Int, outcome: PickOutcome) {
+    guard TerminalPrompter.isInteractive(allowPipedInput: allowPipedInput) else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
     let descriptor = open("/dev/tty", O_RDWR)
     guard descriptor >= 0 else {
       throw PromptCancelled("No terminal for: \(title)")

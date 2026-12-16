@@ -420,3 +420,50 @@ struct Workspace {
     #expect(settings.intakeTicketPrompt == "Ticket {{ticket}}")
   }
 }
+
+@Suite struct NonInteractivePrompterTests {
+  @Test func terminalPrompterFailsImmediatelyWhenNotInteractive() {
+    let prompter = TerminalPrompter(interactive: { false })
+    do {
+      _ = try prompter.text("Title", initial: "x")
+      Issue.record("expected PromptCancelled")
+    } catch let cancelled as PromptCancelled {
+      #expect(cancelled.isNoTerminal)
+    } catch {
+      Issue.record("unexpected error: \(error)")
+    }
+    do {
+      _ = try prompter.confirm("Continue?", default: true)
+      Issue.record("expected PromptCancelled")
+    } catch let cancelled as PromptCancelled {
+      #expect(cancelled.isNoTerminal)
+    } catch {
+      Issue.record("unexpected error: \(error)")
+    }
+    do {
+      _ = try prompter.pickOne("Pick", items: ["a", "b"])
+      Issue.record("expected PromptCancelled")
+    } catch let cancelled as PromptCancelled {
+      #expect(cancelled.isNoTerminal)
+    } catch {
+      Issue.record("unexpected error: \(error)")
+    }
+  }
+
+  @Test func branchChoicesUseDefaultsWithoutPromptingWhenNotInteractive() throws {
+    let temp = try TemporaryFolder()
+    let settings = SpacesSettings(root: temp.path)
+    let actions = SpaceActions(
+      settings: settings, prompter: TerminalPrompter(interactive: { false }), report: { _ in })
+    var config = SpaceConfig()
+    config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2")]
+    let space = Space(path: temp.path + "/20261216-PLT-1-fix", config: config)
+    let repos = [
+      RepoRequest(repo: LocalRepo(path: "/src/org/api", name: "org/api")),
+      RepoRequest(repo: LocalRepo(path: "/src/org/web", name: "org/web")),
+    ]
+    let choices = try actions.branchChoices(for: repos, in: space, givenType: nil)
+    #expect(choices["org/api"] == BranchChoice(type: "feat", ticket: "PLT-1"))
+    #expect(choices["org/web"] == BranchChoice(type: "feat", ticket: "PLT-1"))
+  }
+}

@@ -449,7 +449,8 @@ public enum SpaceCLI {
       case "clone":
         return try clone(parsed, settings: settings)
       case "pick":
-        return try pick(parsed, prompter: prompter)
+        return try pick(
+          parsed, prompter: prompter is TerminalPrompter ? TerminalPrompter(allowPipedInput: true) : prompter)
       case "run":
         return try runInSpace(parsed, settings: settings, prompter: prompter)
       case "target":
@@ -714,9 +715,11 @@ public enum SpaceCLI {
     let repos =
       arguments.values("repo").isEmpty ? [] : try requestedRepos(arguments, settings: settings, prompter: prompter)
     let agent = agentToStart(arguments)
+    let interactive = !(prompter is TerminalPrompter) || TerminalPrompter.isInteractive()
     let review = SpaceReview(
       actions: actions, pullRequests: GitHubPullRequests(api: api),
-      contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
+      contexts: SpaceContextFinder(actions: actions, interactive: interactive, trustHost: trustPrivateSource),
+      interactive: interactive)
     guard
       let space = try review.createSpace(url: url, repos: repos, type: arguments.value("type"))
     else {
@@ -891,9 +894,11 @@ public enum SpaceCLI {
       : try currentSpace(arguments, settings: settings, prompter: prompter, offering: newSpace, pullRequest: url)
     guard let space = picked else {
       let actions = trackedActions(settings: settings, prompter: prompter)
+      let interactive = !(prompter is TerminalPrompter) || TerminalPrompter.isInteractive()
       let review = SpaceReview(
         actions: actions, pullRequests: GitHubPullRequests(api: api),
-        contexts: SpaceContextFinder(actions: actions, interactive: true, trustHost: trustPrivateSource))
+        contexts: SpaceContextFinder(actions: actions, interactive: interactive, trustHost: trustPrivateSource),
+        interactive: interactive)
       guard let created = try review.createSpace(url: url) else {
         return 1
       }

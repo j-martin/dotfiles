@@ -1,5 +1,11 @@
 import Foundation
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
 /// The prompts of the space commands, answered in a terminal or by nailgun's UI, so commands never know which.
 public protocol Prompter {
   /// Returns the indices of the picked `items`, one unless `multiple`, `preselected` marked first.
@@ -79,6 +85,11 @@ public struct PromptCancelled: Error, CustomStringConvertible {
   public init(_ description: String) {
     self.description = description
   }
+
+  /// Whether the prompt could not be shown because there is no interactive terminal.
+  public var isNoTerminal: Bool {
+    return description.hasPrefix("No terminal")
+  }
 }
 
 extension Prompter {
@@ -115,9 +126,26 @@ extension Prompter {
 }
 
 /// Prompts on the terminal (`/dev/tty`): the terminal picker for picks, line reads for text and confirmations.
+/// Fails immediately when stdin or stderr is not a TTY (stdin may be piped when `allowPipedInput` is true, e.g.
+/// `space pick`), so non-interactive callers (agents, `</dev/null`, CI) never block on an inherited `/dev/tty`.
 public struct TerminalPrompter: Prompter {
+  /// Whether piped stdin is allowed (e.g. `space pick`, which reads items from stdin and only needs stderr on a TTY).
+  public var allowPipedInput: Bool
+  private let interactiveCheck: () -> Bool
+
   /// Returns the prompter.
-  public init() {}
+  public init(allowPipedInput: Bool = false, interactive: (() -> Bool)? = nil) {
+    self.allowPipedInput = allowPipedInput
+    self.interactiveCheck = interactive ?? { Self.isInteractive(allowPipedInput: allowPipedInput) }
+  }
+
+  /// Returns whether this process is attached to an interactive terminal.
+  public static func isInteractive(allowPipedInput: Bool = false) -> Bool {
+    guard isatty(STDERR_FILENO) == 1 else {
+      return false
+    }
+    return allowPipedInput || isatty(STDIN_FILENO) == 1
+  }
 
   public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] {
     guard
@@ -131,13 +159,22 @@ public struct TerminalPrompter: Prompter {
   public func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>, keys: [PromptKey]) throws
     -> PickOutcome
   {
-    return try TerminalPicker.run(title: title, items: items, multiple: multiple, preselected: preselected, keys: keys)
+    guard interactiveCheck() else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
+    return try TerminalPicker.run(
+      title: title, items: items, multiple: multiple, preselected: preselected, keys: keys,
+      allowPipedInput: allowPipedInput)
   }
 
   public func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int {
+    guard interactiveCheck() else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
     guard
       case .picked(let picked) = try TerminalPicker.run(
-        title: title, items: items, multiple: false, preselected: [], details: details),
+        title: title, items: items, multiple: false, preselected: [], details: details,
+        allowPipedInput: allowPipedInput),
       let first = picked.first
     else {
       throw PromptCancelled(title)
@@ -146,7 +183,10 @@ public struct TerminalPrompter: Prompter {
   }
 
   public func pickOne(_ title: String, tabs: [PickerTab]) throws -> TabPick {
-    return try TerminalPicker.run(title: title, tabs: tabs)
+    guard interactiveCheck() else {
+      throw PromptCancelled("No terminal for: \(title)")
+    }
+    return try TerminalPicker.run(title: title, tabs: tabs, allowPipedInput: allowPipedInput)
   }
 
   public func text(_ title: String, initial: String) throws -> String {
@@ -164,6 +204,9 @@ public struct TerminalPrompter: Prompter {
   }
 
   private func read(_ prompt: String) throws -> String {
+    guard interactiveCheck() else {
+      throw PromptCancelled("No terminal to ask: \(prompt)")
+    }
     write(prompt)
     guard let tty = FileHandle(forReadingAtPath: "/dev/tty") else {
       throw PromptCancelled("No terminal to ask: \(prompt)")

@@ -115,7 +115,11 @@ public struct SpaceActions {
     do {
       report("Fetching \(tracking.link(ticket))…")
       let task = try tracking.trackers.tracker(nil).task(ticket)
-      return try prompter.text("Title of \(ticket)", initial: task.title)
+      do {
+        return try prompter.text("Title of \(ticket)", initial: task.title)
+      } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
+        return task.title
+      }
     } catch let cancelled as PromptCancelled {
       throw cancelled
     } catch {
@@ -224,7 +228,7 @@ public struct SpaceActions {
     do {
       picked = try prompter.pickOne(
         "\(repo.name): \(branch) is checked out in \(Paths.abbreviate(holder))", items: items, preselected: 0)
-    } catch let cancelled as PromptCancelled where cancelled.description.hasPrefix("No terminal") {
+    } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
       return free
     }
     switch picked {
@@ -254,8 +258,13 @@ public struct SpaceActions {
         items.append("Use the existing \(conflict)")
       }
       items += ["Type another name…", "Skip \(repo.name)"]
-      let picked = try prompter.pickOne(
-        "\(repo.name): \(candidate) cannot be created, the branch \(conflict) exists", items: items, preselected: 0)
+      let picked: Int
+      do {
+        picked = try prompter.pickOne(
+          "\(repo.name): \(candidate) cannot be created, the branch \(conflict) exists", items: items, preselected: 0)
+      } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
+        picked = 0
+      }
       if picked == 0 {
         candidate = free
       } else if reusable && picked == 1 {
@@ -528,12 +537,38 @@ public struct SpaceActions {
       return Dictionary(worktrees.map { ($0.repo.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
     let question = givenType == nil ? (asksTicket ? "branch type and ticket" : "branch type") : "ticket"
-    let same = try worktrees.count == 1 || prompter.confirm("Same \(question) for every repo?", default: true)
+    let same: Bool
+    if worktrees.count == 1 {
+      same = true
+    } else {
+      do {
+        same = try prompter.confirm("Same \(question) for every repo?", default: true)
+      } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
+        same = true
+      }
+    }
     func ask(_ suffix: String) throws -> BranchChoice {
       let types = BranchTemplate.types
-      let type = try givenType ?? types[prompter.pickOne("Branch type" + suffix, items: types, preselected: 0)]
-      let ticket =
-        try asksTicket ? tickets[prompter.pickOne("Ticket" + suffix, items: tickets, preselected: 0)] : tickets.first
+      let type: String
+      if let givenType {
+        type = givenType
+      } else {
+        do {
+          type = types[try prompter.pickOne("Branch type" + suffix, items: types, preselected: 0)]
+        } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
+          type = types[0]
+        }
+      }
+      let ticket: String?
+      if asksTicket {
+        do {
+          ticket = tickets[try prompter.pickOne("Ticket" + suffix, items: tickets, preselected: 0)]
+        } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
+          ticket = tickets[0]
+        }
+      } else {
+        ticket = tickets.first
+      }
       return BranchChoice(type: type, ticket: ticket)
     }
     if same {
