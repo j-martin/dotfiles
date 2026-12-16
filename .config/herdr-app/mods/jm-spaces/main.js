@@ -1,20 +1,15 @@
 // Workspace spaces: stable colored avatars, grouped by machine when more than one is known. After a space's name, for
 // one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repo count. Agent state lives
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
-// reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its repos (space.yaml,
-// see ./repos.js), each with how many of the space's panes are in it: a click focuses the first, or, for a repo without
-// a pane, opens a new tab of the space in it (named repo/branch/#PR); a right-click opens its menu (jm-menu: its pull requests, its pane, a new
-// tab, its path), its pull requests and tickets from space.yaml (see ./repos.js). Its cmd+shift+N number (keys.json's
-// `jm-spaces.N` goes to the Nth repo as a click does), then its first pull request's number, follow its name. Under
-// each repo (and first, directly under the space, for the panes in it but in none of its repos, e.g. at its root, with
-// their folder under the space), the tabs of the shown Herdr space with a pane in it and their pane count there (a click shows the tab and
-// its first pane in the repo), each followed by those panes, named (its name, else its program's; a shell's last
-// command, its `jm.last-command` label, in parentheses) with their folder
-// under the repo (a click shows the pane). Last, "Elsewhere": the tabs and panes of the Herdr space whose folder is
-// outside the space (its root counting as in it), each pane with its folder: a click on one in another space (`space
-// which`, one match) moves its terminal there (`space adopt`, a new tab) and shows it, else shows the pane.
+// reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its tabs, each with
+// its pane count (a click shows the tab and its first pane) and its note, followed by its panes, named (its name, else
+// its program's; a shell's last command, its `jm.last-command` label, in parentheses) with their note and folder (under
+// the space, else in full): a click shows the pane, or, for a pane outside the space in another space (`space which`,
+// one match), moves its terminal there (`space adopt`, a new tab) and shows it. keys.json's `jm-spaces.N`
+// (cmd+shift+N) goes to the Nth repo of the space (space.yaml, see ./repos.js): its first pane, else a new tab in it
+// (named repo/branch/#PR).
 // A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
-// shows its first words in blue after its name, every note on hover, and a repo row the note of a pane in it (its pane note, else its tab note); a click on a
+// shows its first words in blue after its name, every note on hover, as tab and pane rows do their own; a click on a
 // note shows it (jm-note) and a right-click offers to edit or delete it (jm-menu).
 
 import { View, div, svg } from "gpui-kit";
@@ -39,8 +34,6 @@ import {
 } from "herdr";
 import {
   LAST_COMMAND,
-  elsewhere,
-  outsideRepos,
   paneLabel,
   panesIn,
   relativeFolder,
@@ -48,6 +41,7 @@ import {
   spaceRepos,
   tabName,
   tabsIn,
+  within,
   withFolders,
 } from "./repos.js";
 import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
@@ -298,7 +292,7 @@ export default class Spaces extends View {
     const rows = this.ordered();
     const draw = (r) => (collapsed ? this.compact(r, t) : this.row(r, t));
     this.notes = notesOf(terminals(), panes(), spaces());
-    const expand = (r) => [draw(r), ...(collapsed ? [] : this.repoRows(r, t))];
+    const expand = (r) => [draw(r), ...(collapsed ? [] : this.spaceTree(r, t))];
     // How many children the spaces before the active one take, or -1 when none of them is.
     const activeIn = (list) => {
       const at = list.findIndex((r) => r.w.active);
@@ -575,28 +569,6 @@ export default class Spaces extends View {
     });
   }
 
-  // A repo's menu (jm-menu): its pull requests, its pane, a new tab in it, its path.
-  repoMenu(w, repo, pane) {
-    openOverlay({
-      mod: "jm-menu",
-      kind: "popup",
-      width: 380,
-      height: 360,
-      props: {
-        tab: "repo",
-        target: {
-          space: w.id,
-          name: repo.name,
-          folder: repo.folder,
-          tabName: tabName(repo),
-          prs: repo.prs,
-          tickets: repo.tickets,
-          pane: pane ? { tab: pane.tab, pane: pane.pane } : null,
-        },
-      },
-    });
-  }
-
   // The panes of a space in a repo of it.
   panesOf(w, home, repo) {
     return panesIn(repo, this.spacePanes(w));
@@ -632,88 +604,24 @@ export default class Spaces extends View {
     if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
   }
 
-  // Under the shown space, a tree: first the tabs and panes in the space but in none of its repos (e.g. at its root),
-  // then its repos, each with the count of the space's panes in it, then the tabs holding them, each with its panes
-  // there; last, under "Elsewhere", the tabs and panes of the Herdr space outside the space.
-  repoRows({ w, home }, t) {
-    if (!w.active || !home) return [];
-    const away = elsewhere(home.path, this.spacePanes(w), w.tabs);
-    const list = home.list ?? [];
-    const branches = list.length + (away.length ? 1 : 0);
-    const loose = this.tabBranches(
-      `space-root-${w.id}`,
-      t,
-      [],
-      tabsIn(outsideRepos(home.path, list, this.spacePanes(w)), w.tabs),
-      {
-        detail: (p) => relativeFolder(p.cwd, home.path),
-        open: (p) => this.focusPane(p),
-        more: branches > 0,
-      },
-    );
-    const rows = list.flatMap((repo, n) => {
-      const inside = this.panesOf(w, home, repo);
-      const last = n === branches - 1;
-      const head = this.treeRow(`space-repo-${w.id}-${n}`, t, [last ? "\u2514" : "\u251c"])
-        .on_click(() => this.openRepo(w, repo, inside))
-        .on_mouse_down("right", () => this.repoMenu(w, repo, inside[0]))
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .text_color(inside.length ? t.foreground : t.muted)
-            .child(repo.name),
-        )
-        .when(Boolean(this.repoNote(inside)), (el) => el.child(this.repoNoteText(this.repoNote(inside))))
-        .when(n < 9, (el) =>
-          el.child(
-            div()
-              .flex_none()
-              .text_size(11)
-              .text_color(t.dim)
-              .child(String(n + 1)),
-          ),
-        )
-        .when(repo.prs.length > 0, (el) =>
-          el.child(div().flex_none().text_size(11).text_color(t.dim).child(`#${repo.prs[0].number}`)),
-        )
-        .child(
-          div()
-            .flex_none()
-            .text_size(11)
-            .text_color(inside.length ? t.accent : t.dim)
-            .child(inside.length ? `\u25cf ${inside.length}` : "+ tab"),
-        );
-      return [
-        head,
-        ...this.tabBranches(`space-repo-${w.id}-${n}`, t, [last ? " " : "\u2502"], tabsIn(inside, w.tabs), {
-          detail: (p) => relativeFolder(p.cwd, repo.folder),
-          open: (p) => this.focusPane(p),
-        }),
-      ];
+  // Under the shown space, a tree of the tabs of its Herdr space, each followed by its panes, with their folder under
+  // the space (else in full: a click on one moves it to the space holding it, see goElsewhere).
+  spaceTree({ w, home }, t) {
+    if (!w.active) return [];
+    const inSpace = (p) => !home || !p.cwd || within(p.cwd, home.path);
+    return this.tabBranches(`space-tree-${w.id}`, t, [], tabsIn(this.spacePanes(w), w.tabs), {
+      detail: (p) =>
+        home && p.cwd && within(p.cwd, home.path)
+          ? relativeFolder(p.cwd, home.path)
+          : shortPath(p.cwd ?? "", homeFolder()),
+      open: (p, cx) => (inSpace(p) ? this.focusPane(p) : this.goElsewhere(p, home.path, cx)),
     });
-    if (!away.length) return [...loose, ...rows];
-    const group = this.treeRow(`space-elsewhere-${w.id}`, t, ["\u2514"])
-      .text_color(t.dim)
-      .tooltip("Panes of this Herdr space outside the space: a click on one moves it to its space, else shows it")
-      .child(div().flex_1().min_w(0).truncate().child("Elsewhere"))
-      .child(div().flex_none().text_size(11).child(String(away.length)));
-    const awayPanes = away.map(({ pane }) => pane);
-    return [
-      ...loose,
-      ...rows,
-      group,
-      ...this.tabBranches(`space-elsewhere-${w.id}`, t, [" "], tabsIn(awayPanes, w.tabs), {
-        detail: (p) => shortPath(p.cwd, homeFolder()),
-        open: (p, cx) => this.goElsewhere(p, home.path, cx),
-      }),
-    ];
   }
 
   // The tabs `held` under a branch of the tree (after the lines `prefix`), each followed by its panes there: a tab's row
-  // shows its pane count and a click shows its first pane; a pane's row shows its name and `detail` (dim, the full
-  // folder on hover) and a click runs `open`. `more`: branches follow the last tab, so it does not close the tree.
+  // shows its note and pane count and a click shows its first pane; a pane's row shows its name, its note and `detail`
+  // (dim, the full folder on hover) and a click runs `open`. `more`: branches follow the last tab, so it does not close
+  // the tree.
   tabBranches(id, t, prefix, held, { detail, open, more = false }) {
     const commands = new Map(terminals().map((term) => [term.address, term.labels?.[LAST_COMMAND] ?? ""]));
     return held.flatMap(({ tab, panes: there }, k) => {
@@ -731,6 +639,7 @@ export default class Spaces extends View {
               .text_color(tab.active ? t.foreground : t.muted)
               .child(tab.name),
           )
+          .when(this.hasNote("tab", tab.id), (el) => el.child(this.ownNoteText("tab", tab.id)))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(`\u25cf ${there.length}`)),
         ...there.map((pane, j) =>
           this.treeRow(`${id}-pane-${pane.pane}`, t, [
@@ -750,6 +659,7 @@ export default class Spaces extends View {
                 .text_color(pane.focused ? t.foreground : t.muted)
                 .child(paneLabel(pane, commands.get(pane.terminal))),
             )
+            .when(this.hasNote("pane", pane.pane), (el) => el.child(this.ownNoteText("pane", pane.pane)))
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(detail(pane))),
         ),
       ];
@@ -908,15 +818,9 @@ export default class Spaces extends View {
       );
   }
 
-  // The note of the panes `inside` a repo: the first pane note, else the first tab note, as [scope, id, note], or null.
-  repoNote(inside) {
-    for (const scope of ["pane", "tab"]) {
-      const pane = inside.find((p) => this.notes?.[scope].has(p[scope]));
-      if (pane) {
-        return [scope, pane[scope], this.notes[scope].get(pane[scope])];
-      }
-    }
-    return null;
+  // Whether the tab or pane (`scope`) `id` has a note.
+  hasNote(scope, id) {
+    return Boolean(this.notes?.[scope].has(id));
   }
 
   // The notes of the space `id` (its own, else its tabs' and panes', see ./notes.js), in blocks.
@@ -931,10 +835,10 @@ export default class Spaces extends View {
     return this.noteText(first.scope, first.id, blocksShort(blocks), blocksText(blocks));
   }
 
-  // The repo note `note` on `scope` `id` (see repoNote).
-  repoNoteText([scope, id, note]) {
+  // The note of the tab or pane (`scope`) `id`: its first words, the note on hover.
+  ownNoteText(scope, id) {
     const own = noteBlocks(this.notes, scope, id, panes(), spaces()).filter((b) => b.scope === scope && b.id === id);
-    return this.noteText(scope, id, shortNote(note), blocksText(own));
+    return this.noteText(scope, id, shortNote(this.notes[scope].get(id)), blocksText(own));
   }
 
   // `text` in blue, `tip` on hover; a click shows the note on `scope` `id` (jm-note), a right-click offers to edit or delete the note on `scope` `id` (jm-menu).

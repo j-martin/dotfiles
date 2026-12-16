@@ -3,15 +3,13 @@
 // a space of ~/src/spaces (`space which`), its commands (msa, msg), each run in a new tab of it, and "Delete space":
 // confirmed in Herdr's `confirm` dialog, then `space rm --force` (asking nothing more) in a new tab of it, archiving
 // it and closing its Herdr space.
-// A repo of jm-spaces' space tree (props { tab: "repo", target: { space, name, folder, prs, tickets, pane } }) gets its
-// pull requests and tickets (from space.yaml, with their titles), going to its pane, a new tab in it, copying its path
-// and revealing it in Finder. A space of ~/src/spaces gets its tickets too.
+// A space of ~/src/spaces gets its tickets (from space.yaml, with their titles) too.
 // A pane in a tab, a tab and a space get "Note on this pane…", "… tab…" (also on a pane) and "… space…", each opening
 // jm-note on that note (`space note --scope <scope>`), "Edit the note on …" once it has one.
 // A note itself (props { tab: "note", target: { scope, pane | tab | space } }, a right-click on one where it shows) gets
 // "Edit the note…" and "Delete the note", both through jm-note, and "Delete notes…" (jm-notes, several at once).
 // Context menus (Herdr's items). Opened as a popup with
-// props { tab: "pane" | "tab" | "space" | "repo" | "global", target }.
+// props { tab: "pane" | "tab" | "space" | "global", target }.
 // ↑/↓ move, Enter runs, Esc closes. An item is [label, command, args];
 // a command "space-command" runs a `ms*` alias in a new tab of the space.
 
@@ -158,17 +156,6 @@ function items(p, home) {
         ...noteItem("tab", tg.id, tabTerminals([tg.id])),
         ["Close", "tab.close", { id: tg.id }],
       ];
-    case "repo": {
-      return [
-        ...(tg.prs ?? []).map((pr) => [`#${pr.number}  ${pr.title}`.trim(), "open-url", { url: pr.url }, pr.state]),
-        ...ticketItems(tg.tickets ?? []),
-        ...(!tg.prs?.length && !tg.tickets?.length ? [["No pull request or ticket", "none", {}]] : []),
-        ...(tg.pane ? [["Go to its pane", "focus-pane", tg.pane]] : []),
-        ["New tab here", "tab.new", { space: tg.space, folder: tg.folder, name: tg.tabName }],
-        ["Copy path", "copy-path", { path: tg.folder }],
-        ["Reveal in Finder", "reveal", { path: tg.folder }],
-      ];
-    }
     case "note":
       return [
         ["Edit the note…", "note", tg],
@@ -208,27 +195,21 @@ function menuIcon(command) {
           ? "plus"
           : command === "open-url"
             ? "git-compare"
-            : command === "reveal"
-              ? "folder"
-              : command === "copy-path"
-                ? "files"
-                : command === "focus-pane"
-                  ? "square"
-                  : command === "none"
-                    ? "clock"
-                    : command === "space-command"
-                      ? "git-branch"
-                      : command === "jm-open-file"
-                        ? "file-text"
-                        : command === "app.help"
-                          ? "terminal"
-                          : command === "app.theme"
-                            ? "settings"
-                            : command === "pane.split"
-                              ? "panel-right"
-                              : command === "pane.zoom"
-                                ? "square"
-                                : "terminal";
+            : command === "none"
+              ? "clock"
+              : command === "space-command"
+                ? "git-branch"
+                : command === "jm-open-file"
+                  ? "file-text"
+                  : command === "app.help"
+                    ? "terminal"
+                    : command === "app.theme"
+                      ? "settings"
+                      : command === "pane.split"
+                        ? "panel-right"
+                        : command === "pane.zoom"
+                          ? "square"
+                          : "terminal";
   return `mods/workspace-chrome/${name}.svg`;
 }
 
@@ -262,15 +243,9 @@ export default class Menu extends View {
     if (!it || it[1] === "none") return;
     // An exec already started keeps running once the menu closes.
     if (it[1] === "open-url") exec("open", [it[2].url]);
-    else if (it[1] === "reveal") exec("open", [it[2].path]);
-    else if (it[1] === "copy-path") cx.write_to_clipboard(it[2].path);
     closeOverlay(props()?.overlay);
-    if (["open-url", "reveal", "copy-path"].includes(it[1])) return;
-    if (it[1] === "focus-pane") {
-      run("space.select", { id: props().target.space });
-      run("tab.select", { id: it[2].tab });
-      run("pane.focus", { pane: it[2].pane });
-    } else if (it[1] === "jm-open-file") {
+    if (it[1] === "open-url") return;
+    if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
     } else if (it[1] === "note-delete") {

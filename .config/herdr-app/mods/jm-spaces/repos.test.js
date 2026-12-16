@@ -2,8 +2,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  elsewhere,
-  outsideRepos,
   paneLabel,
   panesIn,
   prRepo,
@@ -126,23 +124,6 @@ test("tabsIn: the tabs holding the panes, in tab order, with their panes", () =>
   ]);
 });
 
-test("elsewhere: the panes outside the space, the root counting as in it", () => {
-  const panes = [
-    { tab: "t3", cwd: "/h/src/spaces/20261201-b/api" },
-    { tab: "t1", cwd: SPACE },
-    { tab: "t1", cwd: `${SPACE}/api/src` },
-    { tab: "t1", cwd: "/h" },
-    { tab: "t2", cwd: `${SPACE}x` },
-    { tab: "t2", cwd: null },
-    { tab: "other", cwd: "/tmp" },
-  ];
-  assert.deepEqual(elsewhere(SPACE, panes, TABS), [
-    { tab: TABS[0], pane: panes[3] },
-    { tab: TABS[1], pane: panes[4] },
-    { tab: TABS[2], pane: panes[0] },
-  ]);
-});
-
 test("shortPath: the home folder as ~", () => {
   assert.equal(shortPath("/h/src/x", "/h"), "~/src/x");
   assert.equal(shortPath("/h", "/h/"), "~");
@@ -187,17 +168,4 @@ test("withFolders: a pane without a folder takes its terminal's", () => {
     panes[2],
     panes[3],
   ]);
-});
-
-test("outsideRepos: the panes in the space but in none of its repos", () => {
-  const repos = spaceRepos(SPACE, [{ path: "api" }, { path: "web" }]);
-  const panes = [
-    { cwd: SPACE },
-    { cwd: `${SPACE}/notes` },
-    { cwd: `${SPACE}/api/src` },
-    { cwd: `${SPACE}/webx` },
-    { cwd: "/h" },
-    { cwd: null },
-  ];
-  assert.deepEqual(outsideRepos(SPACE, repos, panes), [panes[0], panes[1], panes[3]]);
 });

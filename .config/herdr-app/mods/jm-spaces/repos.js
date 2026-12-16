@@ -1,5 +1,5 @@
 // @ts-check
-// The repos of a space of ~/src/spaces, for the space tree; no Herdr imports, so node can test it.
+// The repos of a space of ~/src/spaces and the panes of the space tree; no Herdr imports, so node can test it.
 
 /**
  * @typedef {{ path: string, repo?: string, branch?: string, ticket?: string }} RepoConfig a `repos` entry of
@@ -129,21 +129,6 @@ export const tabsIn = (inside, tabs) =>
   tabs.map((tab) => ({ tab, panes: inside.filter((p) => p.tab === tab.id) })).filter((t) => t.panes.length);
 
 /**
- * The panes whose folder is outside the space at `spacePath` (its root and what is under it count as in it), in the
- * order of their tabs in `tabs`, each with its tab; panes without a folder or of another tab are left out.
- * @template {{ tab: string, cwd?: string | null }} P
- * @template {{ id: string }} T
- * @param {string} spacePath
- * @param {P[]} panes
- * @param {T[]} tabs
- * @returns {{ tab: T, pane: P }[]}
- */
-export const elsewhere = (spacePath, panes, tabs) =>
-  tabs.flatMap((tab) =>
-    panes.filter((p) => p.tab === tab.id && p.cwd && !within(p.cwd, spacePath)).map((pane) => ({ tab, pane })),
-  );
-
-/**
  * A folder with the home folder written `~`.
  * @param {string} folder
  * @param {string} home
@@ -191,14 +176,3 @@ export const withFolders = (panes, terminals) => {
   const cwds = new Map(terminals.map((t) => [t.address, t.cwd ?? null]));
   return panes.map((p) => (p.cwd || !p.terminal || !cwds.get(p.terminal) ? p : { ...p, cwd: cwds.get(p.terminal) }));
 };
-
-/**
- * The panes in the space at `spacePath` but in none of its repos, e.g. at its root or in its notes.
- * @template {{ cwd?: string | null }} P
- * @param {string} spacePath
- * @param {Repo[]} repos
- * @param {P[]} panes
- * @returns {P[]}
- */
-export const outsideRepos = (spacePath, repos, panes) =>
-  panes.filter((p) => p.cwd && within(p.cwd, spacePath) && !repos.some((r) => within(p.cwd ?? "", r.folder)));
