@@ -1018,7 +1018,10 @@ public enum SpaceCLI {
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     try SpaceArrange(
       store: SpaceStore(root: settings.root), report: { print($0) },
-      prompter: arguments.flag("open-missing") ? nil : prompter, remove: { try removal.remove($0) },
+      prompter: arguments.flag("open-missing") ? nil : prompter,
+      remove: { space in
+        try removeChecked(space, removal: removal, settings: settings, prompter: prompter)
+      },
       resume: { space in
         let (recorded, sessions) = try lastSessions(of: space, settings: settings)
         if !sessions.isEmpty {
@@ -1053,15 +1056,10 @@ public enum SpaceCLI {
       space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
     }
     if !arguments.flag("force") {
-      space = syncedBeforeRemoval(space, settings: settings, prompter: prompter)
-    }
-    if !arguments.flag("force"), let question = SpaceMerge.openQuestion(space) {
-      switch try prompter.pickOne(question, items: SpaceMerge.openChoices) {
-      case 0: return try merge(space, settings: settings, prompter: prompter)
-      case 1: break
-      default:
-        printError("Aborted: \(space.folder) is untouched")
-        return 1
+      switch try checkedBeforeRemoval(space, settings: settings, prompter: prompter) {
+      case .remove(let synced): space = synced
+      case .merged(let status): return status
+      case .aborted: return 1
       }
     }
     let removal = SpaceRemoval(
@@ -1082,6 +1080,45 @@ public enum SpaceCLI {
     try history.ensure()
     return try Shell.runAttached(
       "git", history.arguments(arguments.isEmpty ? ["log", "--stat"] : arguments), in: history.root)
+  }
+
+  /// What to do with a space about to be removed, see `checkedBeforeRemoval`.
+  private enum RemovalCheck {
+    /// Remove it, as synced.
+    case remove(Space)
+    /// Its open PRs were merged first (`space merge`, which offered to remove it), exiting with the status.
+    case merged(Int32)
+    case aborted
+  }
+
+  /// Checks `space` before any removal but a forced one: synced first, then, with PRs still open (closed and merged
+  /// ones are fine), asks to merge them first (`space merge`), remove it anyway or abort; its tickets not done are
+  /// offered Done by the removal itself (`SpaceRemoval.offerDone`).
+  private static func checkedBeforeRemoval(_ given: Space, settings: SpacesSettings, prompter: Prompter) throws
+    -> RemovalCheck
+  {
+    let space = syncedBeforeRemoval(given, settings: settings, prompter: prompter)
+    guard let question = SpaceMerge.openQuestion(space) else {
+      return .remove(space)
+    }
+    switch try prompter.pickOne(question, items: SpaceMerge.openChoices) {
+    case 0: return .merged(try merge(space, settings: settings, prompter: prompter))
+    case 1: return .remove(space)
+    default:
+      printError("Aborted: \(space.folder) is untouched")
+      return .aborted
+    }
+  }
+
+  /// Removes `space` once `checkedBeforeRemoval` allows it, returning its archive; nil when kept (aborted, or its PRs
+  /// merged first, `space merge` having offered to remove it).
+  static func removeChecked(_ space: Space, removal: SpaceRemoval, settings: SpacesSettings, prompter: Prompter)
+    throws -> String?
+  {
+    guard case .remove(let synced) = try checkedBeforeRemoval(space, settings: settings, prompter: prompter) else {
+      return nil
+    }
+    return try removal.remove(synced)
   }
 
   /// Returns `space` synced (its PRs and tickets as GitHub and the tracker have them now), so `rm` asks about the
@@ -1345,7 +1382,7 @@ public enum SpaceCLI {
         "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.folder),
         multiple: true, preselected: Set(idle.indices))
       for index in picked {
-        try removal.remove(idle[index])
+        _ = try removeChecked(idle[index], removal: removal, settings: settings, prompter: prompter)
       }
     }
     guard !merged.isEmpty else {
