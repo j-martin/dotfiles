@@ -181,16 +181,6 @@ import Testing
 
 @Suite struct SpaceIntakeTests {
   let slack = "https://team.slack.com/archives/C1/p1700000000000100"
-  let template = """
-    Run `{{command}} intake`.
-    {{inputSection}}{{detailsSection}}
-    Read: {{reading}}
-    Search: {{searching}}
-    Create: `{{command}} create <TICKET> --repo <org/repo>...{{originOption}} --no-show`{{originNote}}
-    Threads: {{relatedThreads}}
-    Origin: {{originLink}}
-    Handoff: `{{command}} handoff <space path> --close-caller`
-    """
 
   @Test func originOfASingleURLIsTheURL() {
     #expect(SpaceIntake.origin(of: " \(slack)\n") == slack)
@@ -200,72 +190,58 @@ import Testing
     #expect(SpaceIntake.origin(of: "fix the login, see \(slack)") == nil)
   }
 
-  @Test func briefRequiresAConfiguredPrompt() {
-    #expect(throws: SpaceStore.Failure.self) {
-      try SpaceIntake.brief(input: "fix the login", command: "nailgun space", template: nil)
-    }
-    #expect(throws: SpaceStore.Failure.self) {
-      try SpaceIntake.brief(input: "fix the login", command: "nailgun space", template: " \n ")
-    }
+  @Test func briefUsesDefaultPromptWithoutPrivateInstructions() {
+    let brief = SpaceIntake.brief(input: "fix the login", command: "nailgun space")
+    #expect(brief.contains("# Start work from a request"))
+    #expect(!brief.contains("## Additional instructions"))
+    #expect(!brief.contains("PLT"))
   }
 
-  @Test func intakeFailsBeforePromptingWithoutAnIntakePrompt() {
-    let prompter = ScriptedPrompter()
-    #expect(throws: SpaceStore.Failure.self) {
-      try SpaceCLI.intake(
-        try Arguments([], valued: ["details"]), settings: SpacesSettings(), program: "nailgun space",
-        prompter: prompter)
-    }
-    #expect(prompter.asked.isEmpty)
+  @Test func briefAppendsPrivateInstructionsWhenSet() {
+    let brief = SpaceIntake.brief(
+      input: "fix the login", command: "nailgun space", instructions: "Use project ACME and field X.")
+    #expect(brief.contains("## Additional instructions\n\nUse project ACME and field X."))
+    let blank = SpaceIntake.brief(input: "fix the login", command: "nailgun space", instructions: " \n ")
+    #expect(!blank.contains("## Additional instructions"))
   }
 
-  @Test func briefQuotesTheInputVerbatim() throws {
+  @Test func briefQuotesTheInputVerbatim() {
     let input = "The login breaks when `x` is \"empty\"\nsecond line"
-    #expect(
-      try SpaceIntake.brief(input: input, command: "nailgun space", template: template).contains(
-        "````\n\(input)\n````"))
+    #expect(SpaceIntake.brief(input: input, command: "nailgun space").contains("````\n\(input)\n````"))
   }
 
-  @Test func briefsSearchTheClonesOnOriginHead() throws {
-    #expect(
-      try SpaceIntake.brief(input: "fix the login", command: "space", template: template).contains(
-        "grep <pattern> origin/HEAD"))
-    #expect(
-      try SpaceIntake.brief(input: "PLT-1", command: "space", template: template).contains("grep <pattern> origin/HEAD")
-    )
+  @Test func briefsSearchTheClonesOnOriginHead() {
+    #expect(SpaceIntake.brief(input: "fix the login", command: "space").contains("grep <pattern> origin/HEAD"))
+    #expect(SpaceIntake.brief(input: "PLT-1", command: "space").contains("grep <pattern> origin/HEAD"))
   }
 
-  @Test func briefsAddTheRelatedSlackThreadsToTheSpace() throws {
+  @Test func briefsAddTheRelatedSlackThreadsToTheSpace() {
     for input in ["fix the login", "PLT-1"] {
-      let brief = try SpaceIntake.brief(input: input, command: "space", template: template)
+      let brief = SpaceIntake.brief(input: input, command: "space")
       #expect(brief.contains("slack_search_public_and_private"))
       #expect(brief.contains("`space context add <thread url> --note \"<why>\" --space <space path>`"))
     }
   }
 
-  @Test func briefCreatesTheSpaceWithItsOriginThenHandsOff() throws {
-    let brief = try SpaceIntake.brief(input: slack, command: "nailgun space", template: template)
+  @Test func briefCreatesTheSpaceWithItsOriginThenHandsOff() {
+    let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
     #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>... --origin \(slack) --no-show`"))
+    #expect(brief.contains("`## Handoff` section"))
     #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
   }
 
-  @Test func briefQuotesTheDetailsTheUserAdded() throws {
-    let brief = try SpaceIntake.brief(
-      input: slack, details: "only the login page", command: "nailgun space", template: template)
+  @Test func briefQuotesTheDetailsTheUserAdded() {
+    let brief = SpaceIntake.brief(input: slack, details: "only the login page", command: "nailgun space")
     #expect(brief.contains("## Details"))
     #expect(brief.contains("````\nonly the login page\n````"))
   }
 
-  @Test func briefWithBlankDetailsHasNoDetailsSection() throws {
-    #expect(
-      try !SpaceIntake.brief(input: slack, details: " \n", command: "nailgun space", template: template).contains(
-        "## Details"))
+  @Test func briefWithBlankDetailsHasNoDetailsSection() {
+    #expect(!SpaceIntake.brief(input: slack, details: " \n", command: "nailgun space").contains("## Details"))
   }
 
-  @Test func briefRunsInTheIntakeSpace() throws {
-    #expect(
-      try SpaceIntake.brief(input: slack, command: "nailgun space", template: template).contains(
-        "`nailgun space intake`"))
+  @Test func briefRunsInTheIntakeSpace() {
+    #expect(SpaceIntake.brief(input: slack, command: "nailgun space").contains("`nailgun space intake`"))
   }
 
   @Test func folderOfTextIsTheTimeThenItsFirstWords() {
@@ -322,34 +298,31 @@ import Testing
     #expect(SpaceIntake.ticket(of: "fix PLT-12") == nil)
   }
 
-  @Test func briefOfATicketDraftsNoTicketAndStartsItsSpace() throws {
-    let brief = try SpaceIntake.brief(
-      input: "https://acme.atlassian.net/browse/PLT-12", command: "nailgun space", template: template)
+  @Test func briefOfATicketDraftsNoTicketAndStartsItsSpace() {
+    let brief = SpaceIntake.brief(input: "https://acme.atlassian.net/browse/PLT-12", command: "nailgun space")
     #expect(brief.contains("`nailgun space create PLT-12-<short-title-slug> --type <type>"))
     #expect(brief.contains("then STOP and wait for the user to confirm or change them"))
     #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
   }
 
-  @Test func briefOfATicketUsesCustomTicketTemplateWhenSet() throws {
-    let brief = try SpaceIntake.brief(
-      input: "PLT-12", command: "nailgun space", template: template,
-      ticketTemplate: "Ticket {{ticket}} via {{command}}: {{input}}")
-    #expect(brief == "Ticket PLT-12 via nailgun space: PLT-12")
+  @Test func briefOfATicketAppendsPrivateInstructionsWhenSet() {
+    let brief = SpaceIntake.brief(
+      input: "PLT-12", command: "nailgun space", instructions: "Include Classification field.")
+    #expect(brief.contains("## Additional instructions\n\nInclude Classification field."))
   }
 
-  @Test func briefOfTextCreatesTheSpaceWithoutOrigin() throws {
-    #expect(
-      try !SpaceIntake.brief(input: "fix the login", command: "minigun space", template: template).contains("--origin"))
+  @Test func briefOfTextCreatesTheSpaceWithoutOrigin() {
+    #expect(!SpaceIntake.brief(input: "fix the login", command: "minigun space").contains("--origin"))
   }
 
-  @Test func briefWithoutInputAsksTheUserForTheRequestFirst() throws {
-    let brief = try SpaceIntake.brief(input: nil, command: "nailgun space", template: template)
+  @Test func briefWithoutInputAsksTheUserForTheRequestFirst() {
+    let brief = SpaceIntake.brief(input: nil, command: "nailgun space")
     #expect(brief.contains("ask the user to write the request"))
     #expect(!brief.contains("````"))
   }
 
-  @Test func briefWithoutInputAddsTheOriginOnlyForASingleURL() throws {
-    let brief = try SpaceIntake.brief(input: " \n", command: "nailgun space", template: template)
+  @Test func briefWithoutInputAddsTheOriginOnlyForASingleURL() {
+    let brief = SpaceIntake.brief(input: " \n", command: "nailgun space")
     #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>...[ --origin <url>] --no-show`"))
     #expect(brief.contains("`--origin <url>` only when the request is a single URL"))
   }

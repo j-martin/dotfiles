@@ -118,11 +118,9 @@ extension SpaceCLI {
   static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String, prompter: Prompter) throws
     -> Int32
   {
-    let template = try SpaceIntake.requirePrompt(settings.intakePrompt)
     let (input, details) = try intakeRequest(arguments, prompter: prompter)
-    let brief = try SpaceIntake.brief(
-      input: input, details: details, command: program, template: template,
-      ticketTemplate: settings.intakeTicketPrompt)
+    let brief = SpaceIntake.brief(
+      input: input, details: details, command: program, instructions: settings.intakeInstructions)
     if arguments.flag("dry-run") {
       print(brief)
       return 0

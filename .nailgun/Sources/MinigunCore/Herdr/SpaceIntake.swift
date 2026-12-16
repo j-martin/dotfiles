@@ -24,16 +24,6 @@ public enum SpaceIntake {
   /// The first prompt of the agent `space handoff` starts.
   public static let handoffPrompt = "Read the Handoff in NOTES.md and do the work, following AGENTS.md"
 
-  /// Returns `template` trimmed, or throws when `spaces.intakePrompt` is missing or blank.
-  public static func requirePrompt(_ template: String?) throws -> String {
-    guard let trimmed = template?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
-      throw SpaceStore.Failure(
-        description:
-          "spaces.intakePrompt is not set: add the intake prompt template to \(YAMLSettings.privatePath)")
-    }
-    return trimmed
-  }
-
   /// Returns the origin of `input`: the input itself when it is a single URL, nil for text.
   public static func origin(of input: String) -> String? {
     let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -71,17 +61,16 @@ public enum SpaceIntake {
     return typed.wholeMatch(of: /[A-Z][A-Z0-9]+-[0-9]+/) != nil ? typed : nil
   }
 
-  /// Returns the brief of the agent reading the request `input`, rendered from `template` (from `spaces.intakePrompt`
-  /// in the private config YAML), quoted verbatim, with the `details` the user added, `command` being how it runs
-  /// `space` (e.g. `nailgun space`). Without `input` (nil or blank), the agent first asks the user to write the
-  /// request. Throws when `template` is nil or blank.
+  /// Returns the brief of the agent reading the request `input`, quoted verbatim, with the `details` the user added,
+  /// `command` being how it runs `space` (e.g. `nailgun space`), and optional private `instructions` (from
+  /// `spaces.intakeInstructions` in `~/.config/private/nailgun.yaml`) appended at the end. Without `input` (nil or
+  /// blank), the agent first asks the user to write the request.
   public static func brief(
-    input: String?, details: String? = nil, command: String, template: String?, ticketTemplate: String? = nil
-  ) throws -> String {
-    let promptTemplate = try requirePrompt(template)
+    input: String?, details: String? = nil, command: String, instructions: String? = nil
+  ) -> String {
     let trimmed = input?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if let ticket = ticket(of: trimmed) {
-      return ticketBrief(ticket, input: trimmed, details: details, command: command, template: ticketTemplate)
+      return ticketBrief(ticket, input: trimmed, details: details, command: command, instructions: instructions)
     }
     let urlReading =
       "A Slack URL: read the whole thread with the Slack MCP (`slack_read_thread`); the user's latest message in it "
@@ -114,43 +103,47 @@ public enum SpaceIntake {
 
     let originNote =
       trimmed.isEmpty ? " Pass `--origin <url>` only when the request is a single URL." : ""
-    return render(
-      promptTemplate,
-      values: [
-        "command": command,
-        "inputSection": inputSection,
-        "detailsSection": detailsSection,
-        "reading": reading,
-        "searching": searching,
-        "originOption": originOption,
-        "originNote": originNote,
-        "originLink": originLink,
-        "relatedThreads": relatedThreads(command: command, space: "<space path>"),
-      ])
+    return """
+      # Start work from a request
+
+      You start a new piece of work from the request below, run by `\(command) intake` in your own folder of the \
+      `intake` space (`~/src/spaces/intake`), where you may keep notes. Your job ends once the work has its ticket and \
+      its space: another agent does the work there. Do not change any code yourself.
+
+      ## Input
+
+      \(inputSection)\(detailsSection)
+
+      ## Steps
+
+      1. Read the input. \(reading)
+      2. Find the repos involved: search the clones in `~/src` for what the input names, and the repos the input \
+      mentions. \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the \
+      user to confirm or change them.
+      3. Draft a ticket following any additional instructions below. Show the draft (title, type, description, \
+      acceptance criteria), then STOP and wait for the user's OK before creating it. Create it once approved and give \
+      its key.
+      4. Create the space: `\(command) create <TICKET> --repo <org/repo>...\(originOption) --no-show`, one `--repo` per \
+      confirmed repo.\(originNote) It prints the space's path.
+      5. Find the related Slack threads, the origin aside: \(relatedThreads(command: command, space: "<space path>"))
+      6. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
+      will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
+      acceptance criteria, the open questions, the related threads found, \(originLink).
+      7. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      terminal, so it is your last action: sum up what you did in a few lines before running it.
+      """ + extraInstructions(instructions)
   }
 
   /// Returns the brief of an intake of the Jira `ticket`: no ticket to draft, the space started on it once its repos
-  /// are confirmed. Uses `template` (`spaces.intakeTicketPrompt`) when set, else the default ticket brief.
+  /// are confirmed, with optional private `instructions` appended.
   static func ticketBrief(
-    _ ticket: String, input: String, details: String?, command: String, template: String? = nil
+    _ ticket: String, input: String, details: String?, command: String, instructions: String? = nil
   ) -> String {
     let added = details?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let detailsSection =
       added.isEmpty
       ? ""
       : "\n\n## Details\n\nWhat the user added about the ticket; it weighs most when it differs:\n\n````\n\(added)\n````"
-    if let custom = template?.trimmingCharacters(in: .whitespacesAndNewlines), !custom.isEmpty {
-      return render(
-        custom,
-        values: [
-          "ticket": ticket,
-          "input": input,
-          "detailsSection": detailsSection,
-          "command": command,
-          "searching": searching,
-          "relatedThreads": relatedThreads(command: command, space: "<space path>"),
-        ])
-    }
     return """
       # Start work from a ticket
 
@@ -173,7 +166,7 @@ public enum SpaceIntake {
       \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the user to \
       confirm or change them.
       3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repo <org/repo>... \
-      [--origin <slack thread url>] --no-show </dev/null`, one `--repo` per confirmed repo, `--origin` only when the \
+      [--origin <slack thread url>] --no-show`, one `--repo` per confirmed repo, `--origin` only when the \
       ticket links a Slack thread. It prints the space's path.
       4. Find the related Slack threads, the one it links aside: \(relatedThreads(command: command, space: "<space path>"))
       5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
@@ -181,16 +174,16 @@ public enum SpaceIntake {
       acceptance criteria, the open questions, the related threads found, and the ticket.
       6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
-      """
+      """ + extraInstructions(instructions)
   }
 
-  /// Replaces each `{{key}}` placeholder in `template` with its value in `values`.
-  private static func render(_ template: String, values: [String: String]) -> String {
-    var result = template
-    for (key, value) in values {
-      result = result.replacingOccurrences(of: "{{\(key)}}", with: value)
+  /// Returns the `## Additional instructions` section when `instructions` is non-empty, else `""`.
+  private static func extraInstructions(_ instructions: String?) -> String {
+    let trimmed = instructions?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !trimmed.isEmpty else {
+      return ""
     }
-    return result
+    return "\n\n## Additional instructions\n\n\(trimmed)"
   }
 
   /// Returns the program of the `intake` tab: an interactive zsh starting Claude here on `brief` (`_agent_run`, no agent

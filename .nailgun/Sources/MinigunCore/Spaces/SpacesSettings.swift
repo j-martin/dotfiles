@@ -31,17 +31,16 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public var staleDays: Int
   /// `staleDays` for an ephemeral space (a review or scratch one), stale and offered to close sooner.
   public var ephemeralDays: Int
-  /// The prompt template `space intake` runs (kept in `~/.config/private/nailgun.yaml`); intake fails when unset.
-  public var intakePrompt: String?
-  /// Optional prompt template `space intake` runs when the input is already a ticket key or URL.
-  public var intakeTicketPrompt: String?
+  /// Extra private instructions appended to the `space intake` brief (e.g. ticket type, org-specific fields, skills),
+  /// kept in `~/.config/private/nailgun.yaml`.
+  public var intakeInstructions: String?
 
   /// The context sources every space knows.
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
     case root, checkouts, branch, branches, branchTitleLength, defaultTracker, favoriteRepos, contextSources, ideProject
-    case archiveDays, scratchIdleDays, staleDays, ephemeralDays, intakePrompt, intakeTicketPrompt
+    case archiveDays, scratchIdleDays, staleDays, ephemeralDays, intakeInstructions
   }
 
   /// Returns the settings, defaults filling what is not set.
@@ -50,7 +49,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
     favoriteRepos: [String] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
     ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7, staleDays: Int = 14,
-    ephemeralDays: Int = 3, intakePrompt: String? = nil, intakeTicketPrompt: String? = nil
+    ephemeralDays: Int = 3, intakeInstructions: String? = nil
   ) {
     self.root = root
     self.checkouts = checkouts
@@ -65,8 +64,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.scratchIdleDays = scratchIdleDays
     self.staleDays = staleDays
     self.ephemeralDays = ephemeralDays
-    self.intakePrompt = intakePrompt
-    self.intakeTicketPrompt = intakeTicketPrompt
+    self.intakeInstructions = intakeInstructions
   }
 
   /// Decodes the `spaces` mapping, defaults filling missing keys.
@@ -86,8 +84,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       scratchIdleDays: try container.decodeIfPresent(Int.self, forKey: .scratchIdleDays) ?? 7,
       staleDays: try container.decodeIfPresent(Int.self, forKey: .staleDays) ?? 14,
       ephemeralDays: try container.decodeIfPresent(Int.self, forKey: .ephemeralDays) ?? 3,
-      intakePrompt: try container.decodeIfPresent(String.self, forKey: .intakePrompt),
-      intakeTicketPrompt: try container.decodeIfPresent(String.self, forKey: .intakeTicketPrompt))
+      intakeInstructions: try container.decodeIfPresent(String.self, forKey: .intakeInstructions))
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
