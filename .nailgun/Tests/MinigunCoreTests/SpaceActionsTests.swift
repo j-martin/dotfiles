@@ -409,4 +409,14 @@ struct Workspace {
   @Test func defaultsToJira() {
     #expect(SpacesSettings.load(paths: []).defaultTracker == "jira")
   }
+
+  @Test func readsIntakePromptsFromPrivateSettings() throws {
+    let temp = try TemporaryFolder()
+    let mine = try temp.file(
+      "private.yaml",
+      "spaces:\n  intakePrompt: |\n    Hello {{command}}\n  intakeTicketPrompt: \"Ticket {{ticket}}\"\n")
+    let settings = SpacesSettings.load(paths: [mine])
+    #expect(settings.intakePrompt == "Hello {{command}}\n")
+    #expect(settings.intakeTicketPrompt == "Ticket {{ticket}}")
+  }
 }
