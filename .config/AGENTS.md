@@ -97,6 +97,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Shell files (zsh included) must be valid bash: in `~`, `mise run fmt` (`shfmt`) must be run and `mise run lint` (`shellcheck`) must pass.
   Vendor code as git submodules: they are excluded from `fmt` and `lint`.
 - Avoid inlining data in shell scripts unless it needs to be compact (a single file) or having other files would be impractical.
+- Do not inline Python in shell functions: put executable scripts in `~/.config/shell/utils/` (on `PATH`, never sourced at shell startup) with a proper shebang (`#!/usr/bin/env -S python3 -I -B`) instead of boilerplate shell wrappers.
+  Those Python scripts must be self-contained and use only the standard library (no third-party dependencies), and `~/.gitignore` ignores Python bytecode (`__pycache__/`, `*.pyc`, `*.pyo`).
 - When making a change that may affect the startup, benchmark it before and after the change.
 
 # Nailgun

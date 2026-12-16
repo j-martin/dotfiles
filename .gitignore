@@ -30,3 +30,6 @@ gpui-kit.d.ts
 /.config/herdr-app/data/**
 
 .DS_Store
+__pycache__/
+*.pyc
+*.pyo

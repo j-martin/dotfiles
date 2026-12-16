@@ -1,0 +1,255 @@
+#!/usr/bin/env -S python3 -I -B
+"""Recursively compare two directories by SHA-256 checksum to report moved, deleted, added, and modified files."""
+
+import argparse
+from collections import defaultdict
+import hashlib
+import os
+import stat
+import sys
+
+CHUNK_SIZE = 1024 * 1024
+IGNORED_NAMES = {".DS_Store"}
+
+
+def _format_path(path):
+    return path if path.isprintable() else repr(path)
+
+
+def _walk_directory(root, on_error):
+    """Return a mapping of relative path to (full_path, size, inode_key) for regular files under root."""
+    files = {}
+    for current, directories, names in os.walk(root, onerror=on_error):
+        directories.sort()
+        for name in sorted(names):
+            if name in IGNORED_NAMES:
+                continue
+            full_path = os.path.join(current, name)
+            try:
+                info = os.lstat(full_path)
+            except OSError as error:
+                on_error(error)
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                continue
+            rel_path = os.path.relpath(full_path, root)
+            files[rel_path] = (full_path, info.st_size, (info.st_dev, info.st_ino))
+    return files
+
+
+def _hash_file(full_path, inode_key, cache, on_error):
+    """Compute the SHA-256 hex digest of full_path, reusing cached results for hard links."""
+    if inode_key in cache:
+        return cache[inode_key]
+    try:
+        digest = hashlib.sha256()
+        with open(full_path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(CHUNK_SIZE), b""):
+                digest.update(chunk)
+    except OSError as error:
+        on_error(error)
+        return None
+    hex_digest = digest.hexdigest()
+    cache[inode_key] = hex_digest
+    return hex_digest
+
+
+def _pair_moved(left_paths, right_paths):
+    """Pair files with identical checksums, matching same basenames first and then sorted order."""
+    right_by_base = defaultdict(list)
+    for path in sorted(right_paths):
+        right_by_base[os.path.basename(path)].append(path)
+
+    pairs = []
+    unmatched_left = []
+    for left in sorted(left_paths):
+        base = os.path.basename(left)
+        if right_by_base[base]:
+            pairs.append((left, right_by_base[base].pop(0)))
+        else:
+            unmatched_left.append(left)
+
+    unmatched_right = sorted(
+        path for paths in right_by_base.values() for path in paths
+    )
+    count = min(len(unmatched_left), len(unmatched_right))
+    for index in range(count):
+        pairs.append((unmatched_left[index], unmatched_right[index]))
+    return pairs, unmatched_left[count:], unmatched_right[count:]
+
+
+def compare_directories(dir1, dir2, include_unchanged=False, include_checksum=False):
+    """Compare dir1 and dir2 recursively and return (rows, had_errors)."""
+    failed = False
+
+    def _report_error(error):
+        nonlocal failed
+        print(f"compare-dirs: {error}", file=sys.stderr)
+        failed = True
+
+    left_files = _walk_directory(dir1, _report_error)
+    right_files = _walk_directory(dir2, _report_error)
+    digest_cache = {}
+    rows = []
+
+    common_paths = sorted(left_files.keys() & right_files.keys())
+    only_left = sorted(left_files.keys() - right_files.keys())
+    only_right = sorted(right_files.keys() - left_files.keys())
+
+    for rel in common_paths:
+        left_full, left_size, left_key = left_files[rel]
+        right_full, right_size, right_key = right_files[rel]
+        if left_size == right_size:
+            left_hash = _hash_file(left_full, left_key, digest_cache, _report_error)
+            right_hash = _hash_file(right_full, right_key, digest_cache, _report_error)
+            if left_hash is None or right_hash is None:
+                continue
+            if left_hash == right_hash:
+                if include_unchanged:
+                    rows.append((rel, rel, "unchanged", left_hash))
+                continue
+            rows.append((rel, rel, "modified", f"{left_hash} -> {right_hash}"))
+        else:
+            checksum = ""
+            if include_checksum:
+                left_hash = _hash_file(left_full, left_key, digest_cache, _report_error)
+                right_hash = _hash_file(right_full, right_key, digest_cache, _report_error)
+                if left_hash is not None and right_hash is not None:
+                    checksum = f"{left_hash} -> {right_hash}"
+            rows.append((rel, rel, "modified", checksum))
+
+    left_by_size = defaultdict(list)
+    for rel in only_left:
+        left_by_size[left_files[rel][1]].append(rel)
+
+    right_by_size = defaultdict(list)
+    for rel in only_right:
+        right_by_size[right_files[rel][1]].append(rel)
+
+    shared_sizes = left_by_size.keys() & right_by_size.keys()
+    left_by_digest = defaultdict(list)
+    right_by_digest = defaultdict(list)
+    deleted = []
+    added = []
+
+    for size, rels in left_by_size.items():
+        if size not in shared_sizes:
+            for rel in rels:
+                checksum = ""
+                if include_checksum:
+                    full_path, _, key = left_files[rel]
+                    checksum = _hash_file(full_path, key, digest_cache, _report_error) or ""
+                deleted.append((rel, checksum))
+            continue
+        for rel in rels:
+            full_path, _, key = left_files[rel]
+            digest = _hash_file(full_path, key, digest_cache, _report_error)
+            if digest is not None:
+                left_by_digest[digest].append(rel)
+
+    for size, rels in right_by_size.items():
+        if size not in shared_sizes:
+            for rel in rels:
+                checksum = ""
+                if include_checksum:
+                    full_path, _, key = right_files[rel]
+                    checksum = _hash_file(full_path, key, digest_cache, _report_error) or ""
+                added.append((rel, checksum))
+            continue
+        for rel in rels:
+            full_path, _, key = right_files[rel]
+            digest = _hash_file(full_path, key, digest_cache, _report_error)
+            if digest is not None:
+                right_by_digest[digest].append(rel)
+
+    all_digests = sorted(left_by_digest.keys() | right_by_digest.keys())
+    for digest in all_digests:
+        l_paths = left_by_digest.get(digest, [])
+        r_paths = right_by_digest.get(digest, [])
+        if l_paths and r_paths:
+            pairs, rem_left, rem_right = _pair_moved(l_paths, r_paths)
+            for left_rel, right_rel in pairs:
+                rows.append((left_rel, right_rel, "moved", digest))
+            for left_rel in rem_left:
+                deleted.append((left_rel, digest))
+            for right_rel in rem_right:
+                added.append((right_rel, digest))
+        else:
+            for left_rel in l_paths:
+                deleted.append((left_rel, digest))
+            for right_rel in r_paths:
+                added.append((right_rel, digest))
+
+    for rel, checksum in deleted:
+        rows.append((rel, "-", "deleted", checksum))
+    for rel, checksum in added:
+        rows.append(("-", rel, "added", checksum))
+
+    rows.sort(key=lambda row: (row[0] if row[0] != "-" else row[1], row[1], row[2]))
+    return rows, failed
+
+
+def _print_rows(rows, include_checksum, is_tty):
+    if not rows:
+        return
+    formatted = []
+    for col1, col2, status, checksum in rows:
+        entry = [_format_path(col1), _format_path(col2), status]
+        if include_checksum:
+            entry.append(checksum)
+        formatted.append(entry)
+
+    if is_tty:
+        headers = ["DIR1", "DIR2", "STATUS"]
+        if include_checksum:
+            headers.append("CHECKSUM")
+        table = [headers, *formatted]
+        widths = [max(len(row[i]) for row in table) for i in range(len(headers))]
+        for row in table:
+            line = "  ".join(
+                row[i].ljust(widths[i]) if i < len(widths) - 1 else row[i]
+                for i in range(len(row))
+            )
+            print(line)
+    else:
+        for row in formatted:
+            print("\t".join(row))
+
+
+def main():
+    """Parse arguments and print the comparison of two directories."""
+    parser = argparse.ArgumentParser(
+        prog="compare-dirs",
+        description="Recursively compare two directories by SHA-256 checksum to find moved, deleted, added, and modified files.",
+    )
+    parser.add_argument("dir1", help="First directory (column 1).")
+    parser.add_argument("dir2", help="Second directory (column 2).")
+    parser.add_argument(
+        "--all",
+        action="store_true",
+        help="Include unchanged files in the output.",
+    )
+    parser.add_argument(
+        "--checksum",
+        action="store_true",
+        help="Include the SHA-256 checksum column.",
+    )
+    args = parser.parse_args()
+
+    for label, path in (("dir1", args.dir1), ("dir2", args.dir2)):
+        if not os.path.isdir(path):
+            print(f"compare-dirs: {label} is not a directory: {path}", file=sys.stderr)
+            sys.exit(1)
+
+    rows, failed = compare_directories(
+        args.dir1,
+        args.dir2,
+        include_unchanged=args.all,
+        include_checksum=args.checksum,
+    )
+    _print_rows(rows, include_checksum=args.checksum, is_tty=sys.stdout.isatty())
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

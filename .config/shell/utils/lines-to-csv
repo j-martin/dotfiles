@@ -1,0 +1,106 @@
+#!/usr/bin/env -S python3 -I -B
+"""Convert groups of lines from a text file or stdin into RFC 4180 CSV rows."""
+
+import argparse
+import csv
+import sys
+
+
+def _read_rows_by_count(lines, columns, keep_empty):
+    """Group lines into rows of `columns` fields, failing if a trailing partial row remains."""
+    items = [line.strip() for line in lines]
+    if not keep_empty:
+        items = [item for item in items if item]
+    if not items:
+        return []
+    remainder = len(items) % columns
+    if remainder != 0:
+        raise ValueError(
+            f"expected a multiple of {columns} lines, got {len(items)} ({remainder} extra)"
+        )
+    return [items[index : index + columns] for index in range(0, len(items), columns)]
+
+
+def _read_rows_by_blank_lines(lines):
+    """Group consecutive non-empty lines separated by blank lines into rows."""
+    rows = []
+    current = []
+    for raw in lines:
+        value = raw.strip()
+        if value:
+            current.append(value)
+        elif current:
+            rows.append(current)
+            current = []
+    if current:
+        rows.append(current)
+    return rows
+
+
+def main():
+    """Parse arguments and write CSV rows to stdout or `--output`."""
+    parser = argparse.ArgumentParser(
+        prog="lines-to-csv",
+        description="Convert groups of lines from a text file (or stdin) into CSV.",
+    )
+    parser.add_argument(
+        "file",
+        nargs="?",
+        default="-",
+        help="Input text file (reads stdin when omitted or `-`).",
+    )
+    parser.add_argument(
+        "--columns",
+        type=int,
+        help="Number of lines per CSV row (when omitted, splits rows on blank lines).",
+    )
+    parser.add_argument(
+        "--keep-empty",
+        action="store_true",
+        help="Keep blank lines as empty fields (requires `--columns`).",
+    )
+    parser.add_argument(
+        "--output",
+        help="Write CSV to this file instead of stdout.",
+    )
+    args = parser.parse_args()
+
+    if args.columns is not None and args.columns < 1:
+        print("lines-to-csv: --columns must be at least 1", file=sys.stderr)
+        sys.exit(1)
+    if args.keep_empty and args.columns is None:
+        print("lines-to-csv: --keep-empty requires --columns", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        if args.file == "-":
+            lines = sys.stdin.readlines()
+        else:
+            with open(args.file, "r", encoding="utf-8") as handle:
+                lines = handle.readlines()
+    except OSError as error:
+        print(f"lines-to-csv: {error}", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        if args.columns is not None:
+            rows = _read_rows_by_count(lines, args.columns, args.keep_empty)
+        else:
+            rows = _read_rows_by_blank_lines(lines)
+    except ValueError as error:
+        print(f"lines-to-csv: {error}", file=sys.stderr)
+        sys.exit(1)
+
+    try:
+        if args.output:
+            with open(args.output, "w", encoding="utf-8", newline="") as handle:
+                csv.writer(handle, lineterminator="\n").writerows(rows)
+        else:
+            csv.writer(sys.stdout, lineterminator="\n").writerows(rows)
+    except OSError as error:
+        print(f"lines-to-csv: {error}", file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

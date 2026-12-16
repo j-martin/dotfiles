@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# System utilities and interactive cleanup (`sysclean`).
+# System cleanup run by hand from time to time (`sysclean`): each step lists what it would do, then asks.
 
 __SYSTEM_HOME_ALIASES="$HOME/.config/shell/aliases/home"
 __SYSTEM_JETBRAINS_SUBDIRS='Application Support/JetBrains
@@ -17,82 +17,6 @@ gnc
 gncp
 gnh
 gnewic'
-
-# Recursively lists files with identical contents, counting hard links once and skipping symlinks.
-# Usage: find-dupes [--checksum] [directory]
-_find_duplicate_files() {
-  python3 -I - "$@" << 'EOF'
-import argparse
-import hashlib
-import os
-import stat
-import sys
-from collections import defaultdict
-
-parser = argparse.ArgumentParser(
-    prog="find-dupes",
-    description="Recursively list groups of identical files.",
-)
-parser.add_argument(
-    "--checksum",
-    action="store_true",
-    help="Show the SHA-256 checksum in a second tab-separated column.",
-)
-parser.add_argument("directory", nargs="?", default=".")
-args = parser.parse_args()
-failed = False
-
-def _report_error(error):
-    global failed
-    print(f"find-dupes: {error}", file=sys.stderr)
-    failed = True
-
-by_size = defaultdict(list)
-hard_links = set()
-for root, directories, files in os.walk(args.directory, onerror=_report_error):
-    directories.sort()
-    for name in sorted(files):
-        path = os.path.join(root, name)
-        try:
-            info = os.lstat(path)
-        except OSError as error:
-            _report_error(error)
-            continue
-        if not stat.S_ISREG(info.st_mode):
-            continue
-        if info.st_nlink > 1:
-            key = (info.st_dev, info.st_ino)
-            if key in hard_links:
-                continue
-            hard_links.add(key)
-        by_size[info.st_size].append(path)
-
-for size in sorted(by_size, reverse=True):
-    if len(by_size[size]) < 2:
-        continue
-    by_digest = defaultdict(list)
-    for path in by_size[size]:
-        try:
-            with open(path, "rb") as file:
-                digest = hashlib.sha256()
-                for chunk in iter(lambda: file.read(1024 * 1024), b""):
-                    digest.update(chunk)
-        except OSError as error:
-            _report_error(error)
-            continue
-        by_digest[digest.digest()].append(path)
-    for checksum, paths in by_digest.items():
-        if len(paths) > 1:
-            for path in paths:
-                display = path if path.isprintable() else repr(path)
-                if args.checksum:
-                    print(display, checksum.hex(), sep="\t")
-                else:
-                    print(display)
-            print()
-sys.exit(failed)
-EOF
-}
 
 # Renames the files and directories under a directory, recursively, to title case: small words lowercase but
 # the first and last, every other word `Xxxx`, file extensions lowercase. Shows the renames and asks first.
