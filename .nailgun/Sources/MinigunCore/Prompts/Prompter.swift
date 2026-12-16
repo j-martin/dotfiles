@@ -39,33 +39,41 @@ public struct PromptKey: Codable, Equatable, Sendable {
   }
 }
 
-/// A tab of a picker: its title, its items, the highlighted one's details when it has some, and the keys it offers
-/// besides ⏎.
+/// A tab of a picker: its title, its items, optional extra searchable text per item, the highlighted one's details
+/// when it has some, and the keys it offers besides ⏎.
 public struct PickerTab {
   public var title: String
   public var items: [String]
+  public var searchTerms: [String]?
   public var details: PickerDetails?
   public var keys: [PromptKey]
 
   /// Returns a tab.
-  public init(title: String, items: [String], details: PickerDetails? = nil, keys: [PromptKey] = []) {
+  public init(
+    title: String, items: [String], searchTerms: [String]? = nil, details: PickerDetails? = nil,
+    keys: [PromptKey] = []
+  ) {
     self.title = title
     self.items = items
+    self.searchTerms = searchTerms
     self.details = details
     self.keys = keys
   }
 }
 
-/// What a pick among tabs picked: the tab, the item in it, and the key of the tab pressed on it, nil for ⏎.
+/// What a pick among tabs picked: the tab, the item in it, the key of the tab pressed on it (nil for ⏎), and the
+/// query typed when picked.
 public struct TabPick: Equatable, Sendable {
   public var tab: Int
   public var item: Int
   public var key: String?
+  public var query: String?
 
-  public init(tab: Int, item: Int, key: String? = nil) {
+  public init(tab: Int, item: Int, key: String? = nil, query: String? = nil) {
     self.tab = tab
     self.item = item
     self.key = key
+    self.query = query
   }
 }
 

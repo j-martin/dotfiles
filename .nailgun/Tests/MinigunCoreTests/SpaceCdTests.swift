@@ -107,3 +107,93 @@ import Testing
     #expect(SpaceCd.pullRequest(of: repo, branch: "x", in: [other]) == nil)
   }
 }
+
+@Suite struct SpaceCdSearchTests {
+  @Test func normalizesPastedPRAndJiraURLs() {
+    #expect(SpaceCd.normalizeQuery("https://github.com/org/api/pull/12/files") == "org/api#12")
+    #expect(SpaceCd.normalizeQuery(" https://acme.atlassian.net/browse/PLT-42?focusedCommentId=1 ") == "PLT-42")
+    #expect(SpaceCd.normalizeQuery("https://acme.atlassian.net/jira/boards/1?selectedIssue=PLT-42") == "PLT-42")
+    #expect(SpaceCd.normalizeQuery("PLT-42") == "PLT-42")
+    #expect(SpaceCd.normalizeQuery("login") == "login")
+  }
+
+  @Test func pickerMatchesSpaceAndRepoRowsFromPastedPRAndJiraURLs() {
+    var config = SpaceConfig()
+    config.tasks = [SpaceTask(key: "PLT-10"), SpaceTask(key: "PLT-20")]
+    config.repos = [
+      SpaceRepo(path: "api-plt-10", repo: "org/api", branch: "feat/PLT-10/fix"),
+      SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui"),
+    ]
+    config.prs = [
+      SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")
+    ]
+    let space = Space(path: "/spaces/20261216-PLT-10-fix", config: config)
+    let other = Space(path: "/spaces/20261216-other")
+
+    var spaceModel = PickerModel(
+      items: ["20261216-PLT-10-fix", "20261216-other"],
+      searchTerms: [SpaceCd.searchTerms(of: space), SpaceCd.searchTerms(of: other)],
+      multiple: false, preselected: [])
+    spaceModel.setQuery("https://github.com/org/web/pull/99/files")
+    #expect(spaceModel.rows.map(\.index) == [0])
+    spaceModel.setQuery("https://acme.atlassian.net/browse/PLT-20")
+    #expect(spaceModel.rows.map(\.index) == [0])
+
+    let choices = SpaceCd.choices(in: space)
+    var repoModel = PickerModel(
+      items: choices.map(\.label), searchTerms: SpaceCd.searchTerms(forChoicesIn: space),
+      multiple: false, preselected: [])
+    repoModel.setQuery("https://github.com/org/web/pull/99")
+    #expect(repoModel.rows.map(\.index) == [2])
+    repoModel.setQuery("https://acme.atlassian.net/browse/PLT-20")
+    #expect(repoModel.rows.map(\.index) == [2])
+  }
+
+  @Test func matchingChoiceFindsTheUniqueRepoForAPRURLOrTicket() {
+    var config = SpaceConfig()
+    config.tasks = [SpaceTask(key: "PLT-10"), SpaceTask(key: "PLT-20")]
+    config.repos = [
+      SpaceRepo(path: "api-plt-10", repo: "org/api", branch: "feat/PLT-10/fix"),
+      SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui"),
+    ]
+    config.prs = [
+      SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")
+    ]
+    let space = Space(path: "/spaces/20261216-PLT-10-fix", config: config)
+    #expect(SpaceCd.matchingChoice(for: "https://github.com/org/web/pull/99/files", in: space) == 2)
+    #expect(SpaceCd.matchingChoice(for: "https://acme.atlassian.net/browse/PLT-20", in: space) == 2)
+    #expect(SpaceCd.matchingChoice(for: "PLT-10", in: space) == 1)
+    #expect(SpaceCd.matchingChoice(for: "https://github.com/org/missing/pull/1", in: space) == nil)
+  }
+
+  @Test func resolveFindsSpaceAndRepoByPRURLOrTicket() throws {
+    let temp = try TemporaryFolder()
+    let spaceDir = temp.path + "/20261216-PLT-10-fix"
+    try FileManager.default.createDirectory(atPath: spaceDir, withIntermediateDirectories: true)
+    let yaml = """
+      tasks:
+        - PLT-10
+        - PLT-20
+      repos:
+        - path: api-plt-10
+          repo: org/api
+          branch: feat/PLT-10/fix
+        - path: web-plt-20
+          repo: org/web
+          branch: feat/PLT-20/ui
+      prs:
+        - url: https://github.com/org/web/pull/99
+          branch: feat/PLT-20/ui
+      """
+    try yaml.write(toFile: spaceDir + "/space.yaml", atomically: true, encoding: .utf8)
+    let store = SpaceStore(root: temp.path)
+
+    let byPR = try #require(SpaceCd.resolve("https://github.com/org/web/pull/99/files", in: store))
+    #expect(byPR.space.folder == "20261216-PLT-10-fix")
+    #expect(byPR.choice == 2)
+
+    let byTicket = try #require(SpaceCd.resolve("https://acme.atlassian.net/browse/PLT-20", in: store))
+    #expect(byTicket.space.folder == "20261216-PLT-10-fix")
+    #expect(byTicket.choice == 2)
+  }
+}

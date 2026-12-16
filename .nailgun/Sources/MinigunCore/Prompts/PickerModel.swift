@@ -13,6 +13,8 @@ public enum PickerKey: Equatable, Sendable {
 /// terminal picker and testable without a terminal.
 public struct PickerModel {
   public let items: [String]
+  /// Optional extra searchable text per item, matched alongside `items[index]` without changing the displayed row.
+  public let searchTerms: [String]?
   public let multiple: Bool
   /// The letters that end the pick with ⌃, see `Outcome.key`.
   public var keys: Set<Character> = []
@@ -37,8 +39,12 @@ public struct PickerModel {
   }
 
   /// Returns the model of `items`, the `preselected` ones marked and listed first.
-  public init(items: [String], multiple: Bool, preselected: Set<Int>, tolerance: TypoTolerance = .standard) {
+  public init(
+    items: [String], searchTerms: [String]? = nil, multiple: Bool, preselected: Set<Int>,
+    tolerance: TypoTolerance = .standard
+  ) {
     self.items = items
+    self.searchTerms = searchTerms
     self.multiple = multiple
     self.tolerance = tolerance
     marked = multiple ? preselected.sorted() : []
@@ -64,9 +70,16 @@ public struct PickerModel {
 
   private mutating func filter() {
     let preselectedFirst = Set(marked)
+    let effective = SpaceCd.normalizeQuery(query)
     let ranked = FuzzyMatcher.rank(
-      Array(items.indices), query: FuzzyQuery(query, typos: tolerance), text: { items[$0] },
-      tiebreak: query.isEmpty ? { preselectedFirst.contains($0) && !preselectedFirst.contains($1) } : nil)
+      Array(items.indices), query: FuzzyQuery(effective, typos: tolerance),
+      text: { index in
+        if let extra = searchTerms, extra.indices.contains(index), !extra[index].isEmpty {
+          return items[index] + " " + extra[index]
+        }
+        return items[index]
+      },
+      tiebreak: effective.isEmpty ? { preselectedFirst.contains($0) && !preselectedFirst.contains($1) } : nil)
     rows = ranked.map { ($0.item, $0.match) }
     cursor = 0
   }

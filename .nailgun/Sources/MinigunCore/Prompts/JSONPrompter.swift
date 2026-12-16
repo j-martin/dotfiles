@@ -46,13 +46,17 @@ public struct PromptRequest: Codable, Equatable, Sendable {
 public struct PromptTab: Codable, Equatable, Sendable {
   public var title: String
   public var items: [String]
+  public var searchTerms: [String]?
   public var keys: [PromptKey]?
   public var details: Bool?
 
   /// Returns a tab.
-  public init(title: String, items: [String], keys: [PromptKey]? = nil, details: Bool? = nil) {
+  public init(
+    title: String, items: [String], searchTerms: [String]? = nil, keys: [PromptKey]? = nil, details: Bool? = nil
+  ) {
     self.title = title
     self.items = items
+    self.searchTerms = searchTerms
     self.keys = keys
     self.details = details
   }
@@ -104,13 +108,16 @@ public struct PromptAnswer: Codable, Equatable, Sendable {
   public var highlighted: Int?
   /// The tab of a pick among tabs `picked` and `highlighted` are in.
   public var tab: Int?
+  /// The query typed in the picker when the item was chosen.
+  public var query: String?
 
   /// Returns an answer.
   public init(
     picked: [Int]? = nil, text: String? = nil, confirmed: Bool? = nil, key: String? = nil, highlighted: Int? = nil,
-    tab: Int? = nil
+    tab: Int? = nil, query: String? = nil
   ) {
     self.tab = tab
+    self.query = query
     self.key = key
     self.highlighted = highlighted
     self.picked = picked
@@ -243,7 +250,7 @@ public struct JSONPrompter: Prompter {
       kind: .pick, title: title,
       tabs: tabs.map {
         PromptTab(
-          title: $0.title, items: $0.items, keys: $0.keys.isEmpty ? nil : $0.keys,
+          title: $0.title, items: $0.items, searchTerms: $0.searchTerms, keys: $0.keys.isEmpty ? nil : $0.keys,
           details: $0.details == nil ? nil : true)
       })
     write(PromptProtocol.line(request))
@@ -260,12 +267,12 @@ public struct JSONPrompter: Prompter {
       }
       let tab = answer.tab ?? 0
       if let key = answer.key, let highlighted = answer.highlighted {
-        return TabPick(tab: tab, item: highlighted, key: key)
+        return TabPick(tab: tab, item: highlighted, key: key, query: answer.query)
       }
       guard let picked = answer.picked?.first else {
         break
       }
-      return TabPick(tab: tab, item: picked)
+      return TabPick(tab: tab, item: picked, query: answer.query)
     }
     throw PromptCancelled("Cancelled: \(title)")
   }

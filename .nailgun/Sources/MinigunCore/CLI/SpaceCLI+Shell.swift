@@ -292,10 +292,10 @@ extension SpaceCLI {
     let context = CdContext(cache: cache, settings: settings, prompter: prompter, switching: switching)
     var step: CdStep = .spaces
     if let name = arguments.positionals.first {
-      guard let found = store.find(name) else {
+      guard let resolved = SpaceCd.resolve(name, in: store) else {
         throw SpaceStore.Failure(description: "No space \(name) in \(settings.root)")
       }
-      step = .folders(found)
+      step = resolved.choice.map { .files(resolved.space, $0) } ?? .folders(resolved.space)
     } else if let terminal = arguments.value("terminal") {
       step = SpaceCLI.terminalSpace(store, terminal: terminal).map { .folders($0) } ?? .spaces
     } else if let current = currentSpace(store, all: arguments.flag("all")) {
@@ -318,13 +318,24 @@ extension SpaceCLI {
         let archivedDetails = SpaceCd.load(
           keys: archived.map { "archived:" + $0.path }, cache: cache, prepare: liveHerdr
         ) { SpaceCd.rootDetails(of: archived[$1], herdr: $0) }
-        let archivedTab = PickerTab(title: "Archived", items: archived.map(\.folder), details: archivedDetails)
+        let archivedTab = PickerTab(
+          title: "Archived", items: archived.map(\.folder), searchTerms: archived.map(SpaceCd.searchTerms),
+          details: archivedDetails)
         switch try pick(
-          "Space", tab: PickerTab(title: "Spaces", items: labels, details: details), agents: agents(spaces, nil),
+          "Space",
+          tab: PickerTab(
+            title: "Spaces", items: labels, searchTerms: spaces.map(SpaceCd.searchTerms), details: details),
+          agents: agents(spaces, nil),
           links: links(spaces), withSpace: true, back: false, archived: archived.isEmpty ? nil : archivedTab,
           context: context)
         {
-        case .item(let index): step = .folders(spaces[index])
+        case .item(let index, let query):
+          let space = spaces[index]
+          if let query, let choice = SpaceCd.matchingChoice(for: query, in: space) {
+            step = .files(space, choice)
+          } else {
+            step = .folders(space)
+          }
         case .archived(let index):
           if let restored = try restore(archived[index], settings: settings, prompter: prompter) {
             step = .folders(restored)
@@ -343,10 +354,13 @@ extension SpaceCLI {
         }
         switch try pick(
           "Folder of \(space.displayName)",
-          tab: PickerTab(title: "Repos", items: choices.map(\.label), details: details), agents: agents([space], nil),
+          tab: PickerTab(
+            title: "Repos", items: choices.map(\.label), searchTerms: SpaceCd.searchTerms(forChoicesIn: space),
+            details: details),
+          agents: agents([space], nil),
           links: links([space]), withSpace: false, back: true, context: context)
         {
-        case .item(let index): step = .files(space, index)
+        case .item(let index, _): step = .files(space, index)
         case .back, .archived: step = .spaces
         case .done: return 0
         }
@@ -366,7 +380,7 @@ extension SpaceCLI {
             details: SpaceCd.fileDetails(files)),
           agents: folderAgents, links: links([space]), withSpace: false, back: true, context: context)
         {
-        case .item(let index):
+        case .item(let index, _):
           try go(to: files[index], in: space, switching: switching)
           return 0
         case .back, .archived: step = choices.count > 1 ? .folders(space) : .spaces
@@ -403,7 +417,7 @@ extension SpaceCLI {
   /// What a `cd` picker picked: an item of its first tab, `back` to the picker before it (⌃B), else `done` once a
   /// row of another tab was acted on.
   private enum Picked {
-    case item(Int)
+    case item(Int, query: String?)
     /// An archived space, of the Archived tab of the space picker.
     case archived(Int)
     case back
@@ -424,7 +438,7 @@ extension SpaceCLI {
       var only = tab
       only.keys += backKeys
       let picked = try prompter.pickOne(title, tabs: [only])
-      return picked.key == SpaceCd.backKey.key ? .back : .item(picked.item)
+      return picked.key == SpaceCd.backKey.key ? .back : .item(picked.item, query: picked.query)
     }
     let groups = SpaceCd.agentTabs.map { group in (title: group.title, rows: agents.filter(group.keeps)) }
     let agentTabs = groups.map {
@@ -434,6 +448,7 @@ extension SpaceCLI {
     let linkTabs = zip(SpaceCd.linkTabs, linkGroups).map { group, rows in
       PickerTab(
         title: group.title, items: rows.map { SpaceCd.label($0, withSpace: withSpace) },
+        searchTerms: rows.map(SpaceCd.searchTerms),
         details: details(of: rows, kind: group.kind, context: context),
         keys: SpaceCd.keys(of: group.kind))
     }
@@ -448,7 +463,7 @@ extension SpaceCLI {
     }
     switch picked.tab {
     case 0:
-      return .item(picked.item)
+      return .item(picked.item, query: picked.query)
     case tabs.count - 1 where archived != nil:
       return .archived(picked.item)
     case 1...agentTabs.count:

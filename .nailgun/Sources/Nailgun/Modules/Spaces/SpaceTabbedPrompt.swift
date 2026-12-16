@@ -28,11 +28,18 @@ final class SpaceTabbedPrompt {
       placeholder: request.title.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? request.title,
       rows: { [self] query in
         let items = tabs.indices.contains(tab) ? tabs[tab].items : []
-        return items.enumerated().map { PickerRow(text: $1, id: $0) }.filter {
-          FuzzyMatcher.matches($0.text, query: query)
+        let extra = tabs.indices.contains(tab) ? tabs[tab].searchTerms : nil
+        let effective = SpaceCd.normalizeQuery(query)
+        return items.enumerated().map { PickerRow(text: $1, id: $0) }.filter { row in
+          let text =
+            extra.flatMap { $0.indices.contains(row.id) && !$0[row.id].isEmpty ? row.text + " " + $0[row.id] : nil }
+            ?? row.text
+          return FuzzyMatcher.matches(text, query: effective)
         }
       },
-      onChoose: { [self] row, _ in completion(row.map { PromptAnswer(picked: [$0.id], tab: tab) } ?? PromptAnswer()) },
+      onChoose: { [self] row, query in
+        completion(row.map { PromptAnswer(picked: [$0.id], tab: tab, query: query) } ?? PromptAnswer())
+      },
       message: message)
     picker.tabs = tabs.count > 1 ? tabs.map(\.title) : []
     picker.onTab = { [self] index in

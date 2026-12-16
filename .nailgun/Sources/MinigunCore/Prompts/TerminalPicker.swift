@@ -26,7 +26,7 @@ public enum TerminalPicker {
   public static func run(
     title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
   ) throws -> TabPick {
-    let (tab, outcome) = try loop(
+    let (tab, outcome, query) = try loop(
       title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance,
       allowPipedInput: allowPipedInput)
     switch outcome {
@@ -34,16 +34,16 @@ public enum TerminalPicker {
       guard let first = picked.first else {
         throw PromptCancelled("Cancelled: \(title)")
       }
-      return TabPick(tab: tab, item: first)
+      return TabPick(tab: tab, item: first, query: query)
     case .key(let key, let highlighted, _):
-      return TabPick(tab: tab, item: highlighted, key: key)
+      return TabPick(tab: tab, item: highlighted, key: key, query: query)
     }
   }
 
   private static func loop(
     title: String, tabs: [PickerTab], multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
     tolerance: TypoTolerance, allowPipedInput: Bool
-  ) throws -> (tab: Int, outcome: PickOutcome) {
+  ) throws -> (tab: Int, outcome: PickOutcome, query: String) {
     guard TerminalPrompter.isInteractive(allowPipedInput: allowPipedInput) else {
       throw PromptCancelled("No terminal for: \(title)")
     }
@@ -67,7 +67,8 @@ public enum TerminalPicker {
     }
     var models = tabs.enumerated().map { index, tab in
       var model = PickerModel(
-        items: tab.items, multiple: multiple, preselected: index == 0 ? preselected : [], tolerance: tolerance)
+        items: tab.items, searchTerms: tab.searchTerms, multiple: multiple,
+        preselected: index == 0 ? preselected : [], tolerance: tolerance)
       model.keys = Set((keys + tab.keys).compactMap(\.key.first))
       return model
     }
@@ -117,9 +118,9 @@ public enum TerminalPicker {
         }
         switch models[tab].handle(key) {
         case .none: continue
-        case .done(let picked): return (tab, .picked(picked))
+        case .done(let picked): return (tab, .picked(picked), models[tab].query)
         case .key(let letter, let highlighted, let marked):
-          return (tab, .key(String(letter), highlighted: highlighted, marked: marked))
+          return (tab, .key(String(letter), highlighted: highlighted, marked: marked), models[tab].query)
         case .cancelled: throw PromptCancelled("Cancelled: \(title)")
         }
       }
