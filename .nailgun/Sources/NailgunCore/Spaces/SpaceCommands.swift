@@ -91,6 +91,9 @@ public enum SpaceCommands {
       id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),
     SpaceCommand(
+      id: "start", title: "Start Its Tickets (To Do to In Progress)", kind: .cli(["transition", "--start"]),
+      needsSpace: true),
+    SpaceCommand(
       id: "snooze", title: "Snooze Until a Review or a Ticket Change", kind: .cli(["snooze"]), needsSpace: true),
     SpaceCommand(id: "wake", title: "Wake the Space", kind: .cli(["wake"]), needsSpace: true),
     SpaceCommand(id: "browse", title: "Browse the Ticket or a PR…", kind: .cli(["browse"]), needsSpace: true),

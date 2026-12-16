@@ -181,8 +181,13 @@ public enum SpaceCLI {
                                                  while a ticket is open
         restore [space]                          Move an archived space back with its worktrees, printing its
                                                  path
-        transition [state] [--space <space>]     Transition the ticket (the branch's in a worktree, else picked),
-                                                 asking for the fields its screen requires (alias mst)
+        transition [state] [--space <space>] [--start]
+                                                 Transition the ticket (the branch's in a worktree, else picked),
+                                                 asking for the fields its screen requires (alias mst); --start
+                                                 moves it (outside a worktree, every ticket of the space) from To
+                                                 Do to In Progress and assigns it to you, as create and add do
+                                                 (what an agent runs when it starts on it), asking only before
+                                                 taking a ticket someone else has
         browse [--space <space>]                 Open the ticket or one of the space's PRs (alias msb)
         pick [--multi] [--title <title>] [--select <line>]...
                                                  Pick lines of stdin with the terminal picker (fzf's matching, typos
@@ -1355,13 +1360,22 @@ public enum SpaceCLI {
 
   /// Returns the ticket of a command and its tracker: in a space worktree, its branch's; else the one picked among
   /// the space's tickets, the folder's preselected, the only one picking itself.
-  private static func chosenTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) throws -> SpaceTask {
+  /// Returns the ticket of the branch of the space worktree holding the current folder, nil outside one or when its
+  /// branch names none.
+  private static func branchTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) -> SpaceTask? {
     let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
-    if let location = helper.locate(FileManager.default.currentDirectoryPath),
+    guard let location = helper.locate(FileManager.default.currentDirectoryPath),
       let branch = SpaceGit.branch(at: location.folder),
       let key = settings.branchTemplate(space: space.config, repo: location.repo.name).ticket(in: branch)
-    {
-      return space.config.tasks.first { $0.key == key } ?? SpaceTask(key: key)
+    else {
+      return nil
+    }
+    return space.config.tasks.first { $0.key == key } ?? SpaceTask(key: key)
+  }
+
+  private static func chosenTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) throws -> SpaceTask {
+    if let task = branchTicket(in: space, settings: settings, prompter: prompter) {
+      return task
     }
     let tickets = space.tickets
     guard !tickets.isEmpty else {
@@ -1373,6 +1387,14 @@ public enum SpaceCLI {
 
   private static func transition(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
+    if arguments.flag("start") {
+      let tickets = branchTicket(in: space, settings: settings, prompter: prompter).map { [$0.key] } ?? space.tickets
+      guard !tickets.isEmpty else {
+        throw SpaceStore.Failure(description: "\(space.folder) has no ticket")
+      }
+      trackedActions(settings: settings, prompter: prompter).startProgress(on: tickets, in: space)
+      return 0
+    }
     let task = try chosenTicket(in: space, settings: settings, prompter: prompter)
     let transitions = SpaceTransitions(
       trackers: Trackers.live(defaultName: settings.defaultTracker), prompter: prompter, report: printError)

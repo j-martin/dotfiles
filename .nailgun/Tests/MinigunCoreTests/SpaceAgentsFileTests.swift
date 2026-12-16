@@ -115,6 +115,16 @@ import Testing
     return SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: SpaceConfig(origin: origin)))
   }
 
+  @Test func startsATicketStillToDoExceptInAReviewSpace() {
+    let tasks = SpaceConfig(tasks: [SpaceTask(key: "PLT-1")])
+    let start = "`minigun space transition --start`"
+    #expect(SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: tasks)).contains(start))
+    var review = tasks
+    review.type = .ephemeral
+    review.subtype = .review
+    #expect(!SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: review)).contains(start))
+  }
+
   @Test func withoutOriginThereIsNoOriginSection() {
     #expect(!render(origin: nil).contains("## Origin"))
   }

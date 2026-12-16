@@ -173,7 +173,15 @@ public enum SpaceAgentsFile {
       lines.append(line)
     }
     lines.append("")
-    lines.append("Never transition a ticket without being asked: `minigun space transition` does it when asked.")
+    if space.kind != .review {
+      lines.append(
+        "When you start working on a ticket still To Do, move it to In Progress: `minigun space transition --start` "
+          + "(from its worktree, else every ticket of the space); when that fails (e.g. fields the transition "
+          + "requires), tell the user and leave it.")
+      lines.append("")
+    }
+    lines.append(
+      "Never transition a ticket otherwise without being asked: `minigun space transition` does it when asked.")
     lines.append("")
     return lines
   }
