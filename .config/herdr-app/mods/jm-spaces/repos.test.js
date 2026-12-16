@@ -2,7 +2,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  agentTitle,
   paneLabel,
+  tabLabel,
   panesIn,
   prRepo,
   prsOf,
@@ -168,4 +170,32 @@ test("withFolders: a pane without a folder takes its terminal's", () => {
     panes[2],
     panes[3],
   ]);
+});
+
+test("agentTitle: the pane's name, else its named tab's, else a telling live title", () => {
+  const claude = {
+    name: null,
+    program: { name: "Claude Code", agent: true, key: "claude" },
+    title: "✳ Fix login",
+    terminal: "t1",
+  };
+  assert.equal(agentTitle({ ...claude, name: "PLT-1 - review" }, { name: "x", named: true }), "PLT-1 - review");
+  assert.equal(agentTitle(claude, { name: "PLT-1 - api", named: true }), "PLT-1 - api");
+  assert.equal(agentTitle(claude, { name: "1", named: false }), "Fix login");
+  assert.equal(agentTitle({ ...claude, title: "~/src/x" }, { name: "1", named: false }), "");
+  assert.equal(agentTitle({ ...claude, program: { name: "zsh", shell: true } }, { name: "a", named: true }), "");
+});
+
+test("paneLabel: an agent's program then its title", () => {
+  const claude = { name: null, program: { name: "Claude Code", agent: true }, title: "", terminal: "t1" };
+  assert.equal(paneLabel(claude, "", { name: "dotfiles - todos", named: true }), "Claude Code \u00b7 dotfiles - todos");
+  assert.equal(paneLabel(claude, "", { name: "1", named: false }), "Claude Code");
+});
+
+test("tabLabel: its name when named, else its first agent's title", () => {
+  const oc = { name: null, program: { name: "OpenCode", agent: true }, title: "OC | Find stacks", terminal: "t2" };
+  const zsh = { name: null, program: { name: "zsh", shell: true }, title: "zsh", terminal: "t1" };
+  assert.equal(tabLabel({ name: "1", named: false }, [zsh, oc]), "OC | Find stacks");
+  assert.equal(tabLabel({ name: "api", named: true }, [zsh, oc]), "api");
+  assert.equal(tabLabel({ name: "1", named: false }, [zsh]), "1");
 });

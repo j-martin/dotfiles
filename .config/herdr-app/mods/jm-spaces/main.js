@@ -2,12 +2,13 @@
 // one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repo count. Agent state lives
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its tabs, each with
-// its pane count (a click shows the tab and its first pane) and its note, followed by its panes, named (its name, else
-// its program's; a shell's last command, its `jm.last-command` label, in parentheses) with their note and folder (under
-// the space, else in full): a click shows the pane, or, for a pane outside the space, shows it and opens jm-space's
-// move picker on it (the space holding its folder offered first, any space or tab picked). keys.json's `jm-spaces.N`
-// (cmd+shift+N) goes to the Nth repo of the space (space.yaml, see ./repos.js): its first pane, else a new tab in it
-// (named repo/branch/#PR).
+// its title (its name when named, else its first agent's title, see ./repos.js), its note and its pane count (a click
+// shows the tab and its first pane), followed by its panes, named (an agent's program then its title, what `space
+// title` names; another pane's name, else its program's, a shell's last command, its `jm.last-command` label, in
+// parentheses) with their note and folder (under the space, else in full): a click shows the pane, or, for a pane
+// outside the space, shows it and opens jm-space's move picker on it (the space holding its folder offered first, any
+// space or tab picked). keys.json's `jm-spaces.N` (cmd+shift+N) goes to the Nth repo of the space (space.yaml, see
+// ./repos.js): its first pane, else a new tab in it (named repo/branch/#PR).
 // A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
 // shows its first words in blue after its name, every note on hover, as tab and pane rows do their own; a click on a
 // note shows it (jm-note) and a right-click offers to edit or delete it (jm-menu).
@@ -35,6 +36,7 @@ import {
 import {
   LAST_COMMAND,
   paneLabel,
+  tabLabel,
   panesIn,
   relativeFolder,
   shortPath,
@@ -630,7 +632,7 @@ export default class Spaces extends View {
               .min_w(0)
               .truncate()
               .text_color(tab.active ? t.foreground : t.muted)
-              .child(tab.name),
+              .child(tabLabel(tab, there)),
           )
           .when(this.hasNote("tab", tab.id), (el) => el.child(this.ownNoteText("tab", tab.id)))
           .child(div().flex_none().text_size(11).text_color(t.dim).child(`\u25cf ${there.length}`)),
@@ -650,7 +652,7 @@ export default class Spaces extends View {
                 .min_w(0)
                 .truncate()
                 .text_color(pane.focused ? t.foreground : t.muted)
-                .child(paneLabel(pane, commands.get(pane.terminal))),
+                .child(paneLabel(pane, commands.get(pane.terminal), tab)),
             )
             .when(this.hasNote("pane", pane.pane), (el) => el.child(this.ownNoteText("pane", pane.pane)))
             .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(detail(pane))),

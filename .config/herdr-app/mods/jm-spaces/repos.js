@@ -143,17 +143,78 @@ export const shortPath = (folder, home) => {
 export const LAST_COMMAND = "jm.last-command";
 
 /**
- * What a pane is called in the tree: the name someone gave it, else its program's, else its title, else its terminal;
- * for a shell, followed by its last command in parentheses, when known.
- * @param {{ name?: string | null, program?: { name?: string, shell?: boolean } | null, title?: string,
- *   terminal?: string | null }} pane
- * @param {string} [lastCommand] its terminal's `jm.last-command` label
+ * A terminal's live title without the status marks agents put first (the shipped Agents list's rule, as jm-side's).
+ * @param {string | null | undefined} title
  * @returns {string}
  */
-export const paneLabel = (pane, lastCommand = "") => {
+export const cleanTitle = (title) =>
+  (title ?? "")
+    .replace(
+      /^(?:\[ [!.] \] |[✋⏳]\uFE0F?(?=\s)|(?!(?:\p{Emoji}\uFE0F|[#*]\u20E3))[^\p{L}\p{N}\p{Ps}\p{Pi}\p{Emoji_Presentation}])+/u,
+      "",
+    )
+    .trim();
+
+/**
+ * @typedef {{ name?: string | null, program?: { name?: string, shell?: boolean, agent?: boolean, key?: string } | null,
+ *   title?: string, terminal?: string | null }} TreePane a pane of the tree
+ * @typedef {{ name: string, named?: boolean }} TreeTab a tab of the tree
+ */
+
+/**
+ * The title of an agent's pane, what `space title` names: the pane's name, else its tab's when named, else its live
+ * title when it tells something (not its program, terminal or a path); empty for a pane that is no agent.
+ * @param {TreePane} pane
+ * @param {TreeTab | null} [tab]
+ * @returns {string}
+ */
+export const agentTitle = (pane, tab = null) => {
+  if (!pane.program?.agent) return "";
+  if (pane.name) return pane.name;
+  if (tab?.named && tab.name) return tab.name;
+  const live = cleanTitle(pane.title);
+  const program = pane.program?.name;
+  const path = /^[~/]/.test((pane.title ?? "").replace(/^[^\p{L}\p{N}~/]+/u, ""));
+  const telling =
+    live &&
+    live !== pane.terminal &&
+    live !== program &&
+    !path &&
+    !live.includes("@") &&
+    live.toLowerCase() !== pane.program?.key;
+  return telling ? live : "";
+};
+
+/**
+ * What a pane is called in the tree: an agent's program then its title (see agentTitle); another pane's name someone
+ * gave it, else its program's, else its title, else its terminal, for a shell followed by its last command in
+ * parentheses, when known.
+ * @param {TreePane} pane
+ * @param {string} [lastCommand] its terminal's `jm.last-command` label
+ * @param {TreeTab | null} [tab] its tab
+ * @returns {string}
+ */
+export const paneLabel = (pane, lastCommand = "", tab = null) => {
+  if (pane.program?.agent) {
+    const program = pane.program.name || pane.title || pane.terminal || "";
+    const title = agentTitle(pane, tab);
+    return title && title !== program ? `${program} \u00b7 ${title}` : program;
+  }
   const name = pane.name || pane.program?.name || pane.title || pane.terminal || "";
   const command = pane.program?.shell ? lastCommand.trim() : "";
   return command ? `${name} (${command})` : name;
+};
+
+/**
+ * What a tab is called in the tree: its name when someone named it, else the title of its first agent with one (see
+ * agentTitle), else its name.
+ * @param {TreeTab} tab
+ * @param {TreePane[]} panes its panes
+ * @returns {string}
+ */
+export const tabLabel = (tab, panes) => {
+  if (tab.named) return tab.name;
+  return panes.map((p) => agentTitle(p, tab)).find(Boolean) || tab.name;
 };
 
 /**
