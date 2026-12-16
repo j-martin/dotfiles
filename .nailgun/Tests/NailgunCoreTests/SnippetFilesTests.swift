@@ -126,6 +126,24 @@ import Testing
     #expect(try SnippetWriter.listDocument([Snippet(text: "🙂")]).contains("🙂"))
   }
 
+  @Test func writesLongSingleLineSnippetsAsFoldedMultilineYAMLAndRoundTrips() throws {
+    let long =
+      "@Claude create new PLT tickets per item above. Set the `classification` field to N/A (does not affect "
+      + "production). Link this thread in the description and define acceptance criteria."
+    let yaml = try SnippetWriter.listDocument([Snippet(text: long, description: "Jira")])
+    #expect(yaml.contains("text: >-\n"))
+    #expect(try SnippetLoader.parse(yaml, source: "x.yaml").0.snippets.map(\.text) == [long])
+    let withDoubleSpace =
+      String(repeating: "word ", count: 15) + "two  spaces " + String(repeating: "word ", count: 15) + "end"
+    let yamlDouble = try SnippetWriter.listDocument([Snippet(text: withDoubleSpace)])
+    #expect(yamlDouble.contains("text: >-\n"))
+    #expect(try SnippetLoader.parse(yamlDouble, source: "x.yaml").0.snippets.map(\.text) == [withDoubleSpace])
+    let unbreakable = "https://example.com/" + String(repeating: "a", count: 120)
+    let yamlURL = try SnippetWriter.listDocument([Snippet(text: unbreakable)])
+    #expect(!yamlURL.contains("text: >-\n"))
+    #expect(try SnippetLoader.parse(yamlURL, source: "x.yaml").0.snippets.map(\.text) == [unbreakable])
+  }
+
   @Test func documentRoundTripsAGroupWithPrompts() throws {
     let group = SnippetGroup(
       name: "GitHub", aliases: ["gh"], prefix: "gh", suffix: .any([" ", "."]),

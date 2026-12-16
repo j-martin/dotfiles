@@ -102,9 +102,67 @@ public enum SnippetWriter {
     return "|" + chomping + "\n" + lines.map { $0.isEmpty ? "" : indent + $0 }.joined(separator: "\n")
   }
 
-  /// Returns `value` after a `key:`, a literal block when it has several lines and a block keeps it exactly.
+  /// Minimum length of a single-line snippet text before `foldedBlock` wraps it into a multiline YAML folded block.
+  static let foldedBlockMinLength = 100
+
+  /// Returns `value` as a folded block (`>-`) wrapped at single spaces to at most `maxWidth` characters per line, or
+  /// nil when `value` is short, multiline, has leading/trailing spaces or control characters, or has no breakable
+  /// single space.
+  static func foldedBlock(_ value: String, indent: String, maxWidth: Int = foldedBlockMinLength) -> String? {
+    guard value.count > maxWidth, !value.contains("\n"), !value.hasPrefix(" "), !value.hasSuffix(" ") else {
+      return nil
+    }
+    let hasControl = value.unicodeScalars.contains {
+      CharacterSet.controlCharacters.contains($0) || $0 == "\u{2028}" || $0 == "\u{2029}" || $0 == "\u{FEFF}"
+    }
+    guard !hasControl else {
+      return nil
+    }
+    // Split only on single spaces (not runs of spaces), so folding back to spaces preserves exact whitespace.
+    var chunks: [String] = []
+    var current = ""
+    let characters = Array(value)
+    var index = 0
+    while index < characters.count {
+      if characters[index] == " ", index > 0, index + 1 < characters.count,
+        characters[index - 1] != " ", characters[index + 1] != " "
+      {
+        chunks.append(current)
+        current = ""
+      } else {
+        current.append(characters[index])
+      }
+      index += 1
+    }
+    chunks.append(current)
+    var lines: [String] = []
+    var line = ""
+    for chunk in chunks {
+      if line.isEmpty {
+        line = chunk
+      } else if line.count + 1 + chunk.count <= maxWidth {
+        line += " " + chunk
+      } else {
+        lines.append(line)
+        line = chunk
+      }
+    }
+    if !line.isEmpty {
+      lines.append(line)
+    }
+    guard lines.count > 1 else {
+      return nil
+    }
+    return ">-\n" + lines.map { indent + $0 }.joined(separator: "\n")
+  }
+
+  /// Returns `value` after a `key:`, a literal block when it has several lines and a block keeps it exactly, or a
+  /// folded block (`>-`) when it is a long single line that wraps cleanly on spaces.
   static func value(_ value: String, indent: String) -> String {
     if let block = literalBlock(value, indent: indent + "  ") {
+      return " " + block
+    }
+    if let block = foldedBlock(value, indent: indent + "  ") {
       return " " + block
     }
     return " " + inline(value)

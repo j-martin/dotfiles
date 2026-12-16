@@ -7,4 +7,6 @@ snippets:
   - description: K8s FQDN DNS
     text: '<namespace>.svc.cluster.local'
   - description: Get instance metadata
-    text: 'curl "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" -H "Metadata-Flavor: Google"'
+    text: >-
+      curl "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token" -H
+      "Metadata-Flavor: Google"

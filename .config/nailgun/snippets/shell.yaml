@@ -65,4 +65,6 @@ snippets:
     description: Terraform
     text: 'terraform  {cursor}'
   - description: View TLS/SSL cert
-    text: 'curl -vk https://{cursor} | awk ''BEGIN { cert=0 } /^\* SSL connection/ { cert=1 } /^\*/ { if (cert) print }'''
+    text: >-
+      curl -vk https://{cursor} | awk 'BEGIN { cert=0 } /^\* SSL connection/ { cert=1 } /^\*/ { if (cert)
+      print }'
