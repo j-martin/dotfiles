@@ -17,6 +17,8 @@
 // below the focused pane (focus follows the new pane, so they stack at the bottom in their
 // order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
+// With props { movePane: terminal } (what a click on a pane outside its space opens in jm-spaces' tree), it goes straight
+// to picking where that pane moves, the space holding its folder first.
 // With props { adopt: true } (what jm-space-adopt opens on cmd-shift-a), it lists this machine's terminals outside the
 // shown Herdr space, those in another one's panes then those in no pane (parked, or a sub-agent in the background); the
 // one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of, else,
@@ -352,15 +354,17 @@ export default class SpaceMenu extends View {
     }
     const f = focused();
     this.source = spaces().find((s) => s.active);
-    this.tab = this.source?.tabs.find((t) => t.active);
+    // props { movePane: terminal } (a click on a pane outside its space in jm-spaces' tree): that pane moves.
+    const pinned = props()?.movePane ? panes().find((p) => p.terminal === props().movePane) : null;
+    this.tab = this.source?.tabs.find((t) => (pinned ? t.id === pinned.tab : t.active));
     const own = panes().filter((p) => p.tab === this.tab?.id);
     this.tabTerminals = own.filter((p) => p.terminal).map((p) => /** @type {string} */ (p.terminal));
     this.modPanes = own.length - this.tabTerminals.length;
-    this.pane = own.find((p) => p.terminal && p.terminal === f?.terminal);
+    this.pane = own.find((p) => p.terminal && p.terminal === (pinned?.terminal ?? f?.terminal));
     this.splitAgents = agentsToSplit(own);
-    this.picksWhat = true;
+    this.picksWhat = !this.pane || !pinned;
     /** @type {"tab" | "pane" | null} */
-    this.what = null;
+    this.what = this.picksWhat ? null : "pane";
     /** @type {{ queue: string[], total: number, closed: number, current: any, was: any } | null} the idle shells being reviewed */
     this.review = null;
     /** Whether it asks how long the shells to close must have been idle. */

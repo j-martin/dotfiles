@@ -4,8 +4,8 @@
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its tabs, each with
 // its pane count (a click shows the tab and its first pane) and its note, followed by its panes, named (its name, else
 // its program's; a shell's last command, its `jm.last-command` label, in parentheses) with their note and folder (under
-// the space, else in full): a click shows the pane, or, for a pane outside the space in another space (`space which`,
-// one match), moves its terminal there (`space adopt`, a new tab) and shows it. keys.json's `jm-spaces.N`
+// the space, else in full): a click shows the pane, or, for a pane outside the space, shows it and opens jm-space's
+// move picker on it (the space holding its folder offered first, any space or tab picked). keys.json's `jm-spaces.N`
 // (cmd+shift+N) goes to the Nth repo of the space (space.yaml, see ./repos.js): its first pane, else a new tab in it
 // (named repo/branch/#PR).
 // A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
@@ -91,13 +91,6 @@ export function tone(t, status) {
 // Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
-
-// Runs `space <args>` on this machine; returns its output, throws its error.
-const spaceCommand = async (args) => {
-  const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", ...args], { timeout: 10000 });
-  if (r.code !== 0) throw new Error(`space ${args.join(" ")}: ${r.stderr.trim()}`);
-  return r.stdout;
-};
 
 export default class Spaces extends View {
   init(_props, cx) {
@@ -605,7 +598,7 @@ export default class Spaces extends View {
   }
 
   // Under the shown space, a tree of the tabs of its Herdr space, each followed by its panes, with their folder under
-  // the space (else in full: a click on one moves it to the space holding it, see goElsewhere).
+  // the space (else in full: a click on one asks where it moves, see moveElsewhere).
   spaceTree({ w, home }, t) {
     if (!w.active) return [];
     const inSpace = (p) => !home || !p.cwd || within(p.cwd, home.path);
@@ -614,7 +607,7 @@ export default class Spaces extends View {
         home && p.cwd && within(p.cwd, home.path)
           ? relativeFolder(p.cwd, home.path)
           : shortPath(p.cwd ?? "", homeFolder()),
-      open: (p, cx) => (inSpace(p) ? this.focusPane(p) : this.goElsewhere(p, home.path, cx)),
+      open: (p) => (inSpace(p) ? this.focusPane(p) : this.moveElsewhere(p)),
     });
   }
 
@@ -689,32 +682,17 @@ export default class Spaces extends View {
     run("pane.focus", { pane: pane.pane });
   }
 
-  // Goes to where a pane outside the space belongs: in another space (`space which`, exactly one), its terminal moves
-  // there with `space adopt` and shows; in none (or the shown one, at `spacePath`), the pane shows.
-  goElsewhere(pane, spacePath, cx) {
-    cx.spawn(async (cx) => {
-      try {
-        const found = JSON.parse(await spaceCommand(["which", "--json", "--no-home-root", pane.cwd]));
-        const there = found.length === 1 ? found[0].space.path : null;
-        if (!there || there === spacePath) {
-          this.focusPane(pane);
-          return;
-        }
-        await spaceCommand(["adopt", there, pane.terminal, "--name="]);
-        // Herdr shows the terminal's new pane a moment after `space adopt` labels it.
-        for (let i = 0; i < 30; i++) {
-          const moved = panes().find((p) => p.terminal === pane.terminal && p.tab !== pane.tab);
-          const space = moved && spaces().find((s) => s.tabs.some((tab) => tab.id === moved.tab));
-          if (space) {
-            run("space.select", { id: space.id });
-            this.focusPane(moved);
-            return;
-          }
-          await cx.sleep(100);
-        }
-      } catch (e) {
-        notify({ title: "Spaces", body: e instanceof Error ? e.message : String(e), level: "error" });
-      }
+  // Asks where a pane outside the space moves (jm-space's move picker, the space holding its folder first), shown first.
+  moveElsewhere(pane) {
+    this.focusPane(pane);
+    openOverlay({
+      mod: "jm-space",
+      props: { movePane: pane.terminal },
+      kind: "popup",
+      at: "top",
+      offset: 40,
+      width: 760,
+      height: 0.6,
     });
   }
 
