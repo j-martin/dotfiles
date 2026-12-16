@@ -267,7 +267,7 @@ extension SpaceCLI {
   /// Runs `space cd [space] [--all] [--switch]`: prints the folder picked in the space named, else the one space
   /// holding the current folder (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
   /// holding the current folder first, then the latest; then its root or one of its repos, then a folder or file under
-  /// it (`SpaceCd.files`, a file opened with `nailgun open`), the highlighted space's or repo's details (branch, PR,
+  /// it (`SpaceCd.files`, a file opened with `nailgun open`, its content or entries under the list), the highlighted space's or repo's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
@@ -340,7 +340,9 @@ extension SpaceCLI {
     }
     switch try pick(
       "Go to \(Paths.abbreviate(base))",
-      tab: PickerTab(title: "Files", items: files.map { SpaceCd.label($0, in: space, base: base) }),
+      tab: PickerTab(
+        title: "Files", items: files.map { SpaceCd.label($0, in: space, base: base) },
+        details: SpaceCd.fileDetails(files)),
       agents: folderAgents, links: links([space]), withSpace: false, context: context)
     {
     case .item(let index): try go(to: files[index], in: space, switching: switching)
