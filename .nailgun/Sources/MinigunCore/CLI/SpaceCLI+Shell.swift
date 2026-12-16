@@ -388,7 +388,7 @@ extension SpaceCLI {
         details: details(of: rows, kind: group.kind, context: context),
         keys: group.kind == .ticket ? [PromptKey(key: "t", title: "transition")] : [])
     }
-    let picked = try prompter.pickOne(title, tabs: [tab] + agentTabs + linkTabs)
+    let picked = try prompter.pickOne(title, tabs: SpaceCd.counted([tab] + agentTabs + linkTabs))
     switch picked.tab {
     case 0:
       return .item(picked.item)

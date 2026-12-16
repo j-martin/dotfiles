@@ -47,6 +47,14 @@ import Testing
     #expect(everything.count == 3 + 2)
   }
 
+  @Test func theTabsTitlesCountTheirRows() {
+    let tabs = SpaceCd.counted([
+      PickerTab(title: "Spaces", items: ["a", "b"]), PickerTab(title: "Jira", items: ["PLT-1", "PLT-2", "PLT-3"]),
+      PickerTab(title: "Links", items: []),
+    ])
+    #expect(tabs.map(\.title) == ["Spaces (2)", "Jira (3)", "Links (0)"])
+  }
+
   @Test func withoutHerdrOrSessionsThereIsNoAgent() {
     #expect(SpaceCd.agents(of: [space], herdr: nil, running: [:]).isEmpty)
   }

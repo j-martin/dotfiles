@@ -40,10 +40,19 @@ extension SpaceCd {
     }
   }
 
-  /// The tabs of the terminals and sessions beside a `cd` picker's own: the agents, the other panes, then both.
+  /// The tabs of the terminals and sessions beside a `cd` picker's own: the agents, then the other panes.
   public static let agentTabs: [(title: String, keeps: @Sendable (Agent) -> Bool)] = [
     ("Agents", { $0.isAgent }), ("Panes", { !$0.isAgent }),
   ]
+
+  /// Returns `tabs` with the number of their rows in their titles, e.g. `Jira (3)`.
+  public static func counted(_ tabs: [PickerTab]) -> [PickerTab] {
+    return tabs.map { tab in
+      var counted = tab
+      counted.title = "\(tab.title) (\(tab.items.count))"
+      return counted
+    }
+  }
 
   /// Returns the Files tab of the folder `choice` of `space` (its root at 0): the folder itself first (`show` when
   /// `switching`, else `cd`), then the folders and files git knows of under it (under each repo for the root),
