@@ -56,7 +56,7 @@ extension SpaceCLI {
   }
 
   /// Merges the pull request at `url` as `SpaceMerge.plan` says, a failure only reported.
-  private static func mergeOne(_ url: String) {
+  static func mergeOne(_ url: String) {
     do {
       let state = try Shell.runJSON(
         SpaceMerge.PullRequestState.self, "gh", ["pr", "view", url, "--json", "state,isDraft,mergeStateStatus"])

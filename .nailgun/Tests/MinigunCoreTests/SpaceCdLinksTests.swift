@@ -27,6 +27,12 @@ import Testing
     #expect(SpaceCd.links(of: [space]) { _ in nil }.map(\.kind) == [.pullRequest, .context])
   }
 
+  @Test func aPRIsMergedAndATicketTransitionedWithTheirKeys() {
+    #expect(SpaceCd.keys(of: .pullRequest).map(\.key) == ["e"])
+    #expect(SpaceCd.keys(of: .ticket).map(\.key) == ["t"])
+    #expect(SpaceCd.keys(of: .context).isEmpty)
+  }
+
   @Test func aPRShowsItsStateReviewBranchesSizeAndDescription() {
     let json = """
       {"number": 12, "title": "Fix the login", "state": "OPEN", "isDraft": true, "author": {"login": "jo"},

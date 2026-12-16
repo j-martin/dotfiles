@@ -23,6 +23,18 @@ extension SpaceCd {
     ("PRs", .pullRequest), ("Jira", .ticket), ("Links", .context),
   ]
 
+  /// The key merging the PR highlighted (⌃E, ⌘E in nailgun's picker): ⌃M is ⏎ in a terminal.
+  public static let mergeKey = PromptKey(key: "e", title: "merge")
+
+  /// Returns the keys of a tab of links of `kind`: merging a PR, transitioning a ticket.
+  public static func keys(of kind: Link.Kind) -> [PromptKey] {
+    switch kind {
+    case .pullRequest: return [mergeKey]
+    case .ticket: return [PromptKey(key: "t", title: "transition")]
+    case .context: return []
+    }
+  }
+
   /// Returns the PRs, tickets and context URLs of `spaces`, space by space, a ticket without its URL in `space.yaml`
   /// taking it from `url` (its tracker's), left out when it has none.
   public static func links(of spaces: [Space], url: (SpaceTask) -> String?) -> [Link] {

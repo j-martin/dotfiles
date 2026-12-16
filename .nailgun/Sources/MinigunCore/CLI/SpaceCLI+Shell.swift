@@ -272,7 +272,7 @@ extension SpaceCLI {
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then PRs, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -367,7 +367,8 @@ extension SpaceCLI {
 
   /// Picks in `tab`, else, when there are `agents` or `links`, in the tabs beside it of their agents and their other
   /// panes (`SpaceCd.agentTabs`), then of the PRs, tickets and other URLs (`SpaceCd.linkTabs`), acting on the row
-  /// picked there: focusing or resuming a terminal, opening a URL in the browser, or transitioning a ticket (⌃T).
+  /// picked there: focusing or resuming a terminal, opening a URL in the browser, merging a PR (⌃E) or transitioning
+  /// a ticket (⌃T).
   private static func pick(
     _ title: String, tab: PickerTab, agents: [SpaceCd.Agent], links: [SpaceCd.Link], withSpace: Bool,
     context: CdContext
@@ -388,7 +389,7 @@ extension SpaceCLI {
       PickerTab(
         title: group.title, items: rows.map { SpaceCd.label($0, withSpace: withSpace) },
         details: details(of: rows, kind: group.kind, context: context),
-        keys: group.kind == .ticket ? [PromptKey(key: "t", title: "transition")] : [])
+        keys: SpaceCd.keys(of: group.kind))
     }
     let picked = try prompter.pickOne(title, tabs: SpaceCd.counted([tab] + agentTabs + linkTabs))
     switch picked.tab {
@@ -399,7 +400,9 @@ extension SpaceCLI {
       try go(to: agent.go, in: agent.space, switching: context.switching)
     default:
       let link = linkGroups[picked.tab - 1 - agentTabs.count][picked.item]
-      if picked.key == "t", let task = link.task {
+      if picked.key == SpaceCd.mergeKey.key, link.kind == .pullRequest {
+        try merge(link, context: context)
+      } else if picked.key == "t", let task = link.task {
         let transitions = SpaceTransitions(
           trackers: Trackers.live(defaultName: context.settings.defaultTracker), prompter: prompter,
           report: printError)
@@ -409,6 +412,16 @@ extension SpaceCLI {
       }
     }
     return .done
+  }
+
+  /// Merges the PR `link` once confirmed, as `space merge` does (now when ready, else `--auto`), then syncs its space.
+  private static func merge(_ link: SpaceCd.Link, context: CdContext) throws {
+    guard try context.prompter.confirm("Merge \(link.label)?", default: true) else {
+      return
+    }
+    mergeOne(link.url)
+    let store = SpaceStore(root: context.settings.root)
+    _ = try networkSync(settings: context.settings, prompter: context.prompter).sync(link.space, store: store)
   }
 
   /// Returns the details of the PRs (`gh pr view`) or tickets (their tracker's) `links`, fetched once shown; nil for
