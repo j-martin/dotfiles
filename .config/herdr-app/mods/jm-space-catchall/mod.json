@@ -1,0 +1,5 @@
+{
+  "place": "none",
+  "title": "New catchall tab",
+  "overlay": { "kind": "popup", "frame": "none", "width": 1, "height": 1 }
+}

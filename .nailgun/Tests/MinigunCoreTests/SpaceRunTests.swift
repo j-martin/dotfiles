@@ -121,6 +121,33 @@ import Testing
     #expect(window.pane(of: "t5") == nil)
     #expect(window.spaces[0].shows("t4"))
   }
+
+  @Test func openTargetCreatesCatchallAndDefaultsToItsStart() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let store = SpaceStore(root: root)
+    let target = try SpaceRun.openTarget(["catchall"], in: store)
+    #expect(target.space.folder == "catchall")
+    #expect(target.folder == root + "/catchall")
+    #expect(target.argv == [])
+    #expect(FileManager.default.fileExists(atPath: root + "/catchall/space.yaml"))
+  }
+
+  @Test func openTargetUsesGivenFolderAndArgv() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    let store = SpaceStore(root: root)
+    let target = try SpaceRun.openTarget(["catchall", "/tmp", "zsh", "-i"], in: store)
+    #expect(target.folder == "/tmp")
+    #expect(target.argv == ["zsh", "-i"])
+  }
+
+  @Test func openTargetRejectsMissingSpaceOrNoArguments() {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    let store = SpaceStore(root: root)
+    #expect(throws: SpaceStore.Failure.self) { try SpaceRun.openTarget([], in: store) }
+    #expect(throws: SpaceStore.Failure.self) { try SpaceRun.openTarget(["missing"], in: store) }
+  }
 }
 
 @Suite struct SpaceScratchTests {

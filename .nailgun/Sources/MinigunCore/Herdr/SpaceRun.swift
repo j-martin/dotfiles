@@ -3,6 +3,31 @@ import Foundation
 /// What `space run` (`hrun`) runs and where: its arguments read as a pick or a run, the folders of a space offered,
 /// and the program its terminal starts.
 public enum SpaceRun {
+  /// What `space open` opens: the space, the folder its terminal starts in, and its program (a shell when empty).
+  public struct OpenTarget: Equatable, Sendable {
+    public var space: Space
+    public var folder: String
+    public var argv: [String]
+  }
+
+  /// Resolves the positional arguments of `space open <space> [folder] [--] [argv...]` against `store`: finds the
+  /// space, creating `catchall` when named and missing, defaulting the folder to `space.start`.
+  public static func openTarget(_ positionals: [String], in store: SpaceStore) throws -> OpenTarget {
+    guard let name = positionals.first else {
+      throw SpaceStore.Failure(description: "space open needs a space")
+    }
+    let space: Space
+    if let found = store.find(name) {
+      space = found
+    } else if name == SpaceName.catchall {
+      space = try store.ensureCatchall()
+    } else {
+      throw SpaceStore.Failure(description: "No space \(name)")
+    }
+    let folder = positionals.dropFirst().first.map(Paths.expand) ?? space.start
+    return OpenTarget(space: space, folder: folder, argv: Array(positionals.dropFirst(2)))
+  }
+
   /// What the arguments of `space run` ask for.
   public enum Request: Equatable, Sendable {
     /// Pick a space, a folder of it and an agent or a shell; the query filters the spaces, empty for all.
