@@ -23,6 +23,10 @@ extension SpaceCd {
     ("PRs", .pullRequest), ("Jira", .ticket), ("Links", .context),
   ]
 
+  /// The key going back to the picker before (⌃B, ⌘B in nailgun's picker): from the files to the repos, from the
+  /// repos to every space, even when `cd` started in the current space.
+  public static let backKey = PromptKey(key: "b", title: "back")
+
   /// The key merging the PR highlighted (⌃E, ⌘E in nailgun's picker): ⌃M is ⏎ in a terminal.
   public static let mergeKey = PromptKey(key: "e", title: "merge")
 

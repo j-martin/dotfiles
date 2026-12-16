@@ -241,7 +241,8 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
-        cd [space] [--all] [--switch]            Print a folder of the current space (else this Herdr terminal's),
+        cd [space] [--all] [--switch] [--terminal <address>]
+                                                 Print a folder of the current space (else this Herdr terminal's),
                                                  else of the space picked (or named; every space with --all,
                                                  alias -a), then of its root or repo picked, then of the folder or
                                                  file picked under it (a file opened with nailgun open), each picker
@@ -251,9 +252,13 @@ public enum SpaceCLI {
                                                  (printing nothing), then PRs, Jira and Links tabs: the PRs,
                                                  tickets and other context URLs of every space, then the space's,
                                                  opened in the browser, the PRs' and tickets' details under the
-                                                 list, a ticket moved with ⌃T; the highlighted space's or
-                                                 repo's details under the list (what cs uses); --switch shows the
-                                                 folder in Herdr instead of printing it (what csw uses)
+                                                 list, a PR merged with ⌃E, a ticket moved with ⌃T; the
+                                                 highlighted space's or repo's details under the list (what cs
+                                                 uses); ⌃B goes back to the picker before (from the repos to every
+                                                 space, even when it started in the current one); --terminal
+                                                 <address> starts in the space of that Herdr terminal (what
+                                                 hyper+s uses when Herdr is in front); --switch shows the folder
+                                                 in Herdr instead of printing it (what csw uses)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)

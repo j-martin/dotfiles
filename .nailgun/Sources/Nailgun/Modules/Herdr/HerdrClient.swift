@@ -135,6 +135,14 @@ final class HerdrClient {
     return byAddress
   }
 
+  /// Returns the address of the focused Herdr terminal, nil when no terminal pane has the focus.
+  func focusedTerminal() -> String? {
+    guard let pane = status()?.focusedPane, let layout = layout() else {
+      return nil
+    }
+    return HerdrFinder.findPane(layout, pane: pane)?.terminal
+  }
+
   /// Returns the working directory of the focused Herdr terminal.
   func focusedCwd() -> String? {
     guard let pane = status()?.focusedPane, let layout = layout(),

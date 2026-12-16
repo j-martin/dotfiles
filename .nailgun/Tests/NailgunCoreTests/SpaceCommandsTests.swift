@@ -43,4 +43,14 @@ struct SpaceCommandsTests {
       try #require(SpaceCommands.command("intake")).arguments(space: nil, answer: "fix the login")
         == ["intake", "fix the login", "--prompts", "json"])
   }
+
+  @Test func cdStartsInTheSpaceOfTheFocusedHerdrTerminal() throws {
+    let cd = try #require(SpaceCommands.all.first { $0.id == "cd" })
+    let arguments = cd.arguments(space: nil, answer: nil)
+    #expect(
+      cd.arguments(arguments, startingAt: "t2") == ["cd", "--switch", "--prompts", "json", "--terminal", "t2"])
+    #expect(cd.arguments(arguments, startingAt: nil) == arguments)
+    let other = try #require(SpaceCommands.all.first { $0.id != "cd" })
+    #expect(other.arguments(["x"], startingAt: "t2") == ["x"])
+  }
 }

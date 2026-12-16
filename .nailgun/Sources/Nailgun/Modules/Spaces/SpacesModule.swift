@@ -308,8 +308,20 @@ final class SpacesModule: Module {
         }
       }
     case .cli:
-      runCLI(command.arguments(space: space?.path, answer: answer), starting: command.title) { [self] result in
-        finish(command, space: space, result: result)
+      let arguments = command.arguments(space: space?.path, answer: answer)
+      guard command.id == "cd", NSWorkspace.shared.frontmostApplication?.bundleIdentifier == HerdrModule.bundleID
+      else {
+        runCLI(arguments, starting: command.title) { [self] result in finish(command, space: space, result: result) }
+        return
+      }
+      // With Herdr in front, `space cd` starts in the space of its focused terminal.
+      queue.async { [self] in
+        let terminal = herdr.focusedTerminal()
+        DispatchQueue.main.async { [self] in
+          runCLI(command.arguments(arguments, startingAt: terminal), starting: command.title) { [self] result in
+            finish(command, space: space, result: result)
+          }
+        }
       }
     }
   }

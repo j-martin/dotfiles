@@ -42,6 +42,15 @@ public struct SpaceCommand: Equatable, Sendable {
     }
     return arguments + ["--prompts", "json"]
   }
+
+  /// Returns `arguments` of `space cd` starting in the space of the Herdr terminal `terminal` (`--terminal`) rather
+  /// than among every space (`--all`); unchanged without a terminal or for another command.
+  public func arguments(_ arguments: [String], startingAt terminal: String?) -> [String] {
+    guard id == "cd", let terminal, !terminal.isEmpty else {
+      return arguments
+    }
+    return arguments.filter { $0 != "--all" } + ["--terminal", terminal]
+  }
 }
 
 /// The space commands of nailgun's UI.
