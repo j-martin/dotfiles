@@ -19,13 +19,22 @@ public enum Launcher {
   /// How long a newly installed app leads the launcher without a query.
   public static let recentInstall: TimeInterval = 3600
 
-  /// Returns the `apps` whose name matches none of the shell globs `hidden` (`fnmatch`, case ignored, `*` matching `/`
-  /// too), e.g. `https/chrome.google.com/webstore/*` for the copies of a web store page Chrome made apps of.
+  /// The apps the launcher never lists, besides the `launcherHiddenApps` setting: nailgun itself.
+  public static let alwaysHidden = ["Nailgun"]
+
+  /// Returns the `apps` whose name matches none of the shell globs `hidden` nor `alwaysHidden` (`fnmatch`, case
+  /// ignored, `*` matching `/` too), e.g. `https/chrome.google.com/webstore/*` for the copies of a web store page
+  /// Chrome made apps of. `:` and `/` are the same character, as in Finder, which shows the `:` of a file name as `/`,
+  /// and a run of them matches one.
   public static func visible(_ apps: [LauncherApp], hiding hidden: [String]) -> [LauncherApp] {
-    guard !hidden.isEmpty else {
-      return apps
-    }
-    return apps.filter { app in !hidden.contains { fnmatch($0, app.name, FNM_CASEFOLD) == 0 } }
+    let globs = (hidden + alwaysHidden).map(slashed)
+    return apps.filter { app in !globs.contains { fnmatch($0, slashed(app.name), FNM_CASEFOLD) == 0 } }
+  }
+
+  /// Returns `text` with its `:` and `/` as `/`, a run of them as one, e.g. `https:::chrome.google.com` as
+  /// `https/chrome.google.com`, the name Chrome gives an app of `https://chrome.google.com`.
+  private static func slashed(_ text: String) -> String {
+    return text.replacingOccurrences(of: "[:/]+", with: "/", options: .regularExpression)
   }
 
   /// Returns the `apps` matching `query`, best first, with the shared picker matcher (fzf's scoring, typos ranked

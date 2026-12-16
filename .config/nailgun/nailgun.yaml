@@ -93,9 +93,9 @@ jiraIgnoredStatuses: []
 # Repositories, `owner/name`, left out of the GitHub review reminders, set in ~/.config/private/nailgun.yaml.
 githubIgnoredRepositories: []
 
-# Apps the launcher never lists, shell globs of their name (`*` matching `/` too, case ignored), e.g.
-# `https/chrome.google.com/webstore/*` for the copies of a web store page Chrome made apps of; set in
-# ~/.config/private/nailgun.yaml.
+# Apps the launcher never lists besides nailgun itself, shell globs of their name (`*` matching `/` too, case
+# ignored, `:` and `/` alike and a run of them as one), e.g. `https/chrome.google.com/webstore/*` for the copies of a
+# web store page Chrome made apps of (`https:::chrome.google.com:webstore:…`); set in ~/.config/private/nailgun.yaml.
 launcherHiddenApps: []
 
 # The snippet expander, of `nailgun daemon`; snippet files are reloaded when they change, no rebuild is needed.

@@ -126,6 +126,26 @@ import Testing
     #expect(Launcher.visible(apps, hiding: ["HTTPS/chrome.google.com/webstore/*"]).map(\.name) == ["Slack"])
     #expect(Launcher.visible(apps, hiding: []).count == 2)
   }
+
+  @Test func matchesTheColonsOfAFileNameAsSlashes() {
+    let apps = [
+      LauncherApp(name: "Slack", path: "/Applications/Slack.app"),
+      LauncherApp(
+        name: "https:::chrome.google.com:webstore:detail:five9:abc 12",
+        path: "~/Applications/Chrome Apps.localized/https:::chrome.google.com:webstore:detail:five9:abc 12.app"),
+    ]
+    #expect(Launcher.visible(apps, hiding: ["https/chrome.google.com/webstore/*"]).map(\.name) == ["Slack"])
+    #expect(Launcher.visible(apps, hiding: ["https://chrome.google.com/webstore/*"]).map(\.name) == ["Slack"])
+    #expect(Launcher.visible(apps, hiding: ["https:::chrome.google.com:webstore:*"]).map(\.name) == ["Slack"])
+  }
+
+  @Test func neverListsNailgunItself() {
+    let apps = [
+      LauncherApp(name: "Slack", path: "/Applications/Slack.app"),
+      LauncherApp(name: "Nailgun", path: "~/Applications/Nailgun.app"),
+    ]
+    #expect(Launcher.visible(apps, hiding: []).map(\.name) == ["Slack"])
+  }
 }
 
 @Suite struct SettingsPanesTests {
