@@ -923,11 +923,11 @@ final class Daemon {
     }
   }
 
-  /// Shows a picker of `actions` for the clip, each row its title, running the one picked; shown once the picker it
-  /// was asked from has closed.
+  /// Shows a picker of `actions` for the clip, each row its title, the `preview` of the highlighted action (by its
+  /// index) beside it, running the one picked; shown once the picker it was asked from has closed.
   private static func pickClipAction<Action>(
     _ entry: ClipboardEntry, placeholder: String, actions: [Action], title: (Action) -> String,
-    run: @escaping (Action) -> Void
+    preview: ((Int) -> PickerPreview?)? = nil, run: @escaping (Action) -> Void
   ) {
     let subText =
       Picker.singleLine(clipTitle(entry), limit: 80) + " · " + clipMetadata(entry, formatter: clipDateFormatter())
@@ -940,7 +940,7 @@ final class Daemon {
             if let chosen {
               run(actions[chosen.id])
             }
-          }))
+          }, preview: preview.map { preview in { row in preview(row.id) } }))
     }
   }
 
@@ -991,22 +991,27 @@ final class Daemon {
     }
   }
 
-  /// Asks how to paste the clip, see `ClipPasteAction`, then pastes it so.
+  /// Asks how to paste the clip, see `ClipPasteAction`, the output of the highlighted way beside the picker, then
+  /// pastes it so; the outputs are computed first, in the background.
   private static func pickPasteAction(_ entry: ClipboardEntry) {
-    pickClipAction(
-      entry, placeholder: "Paste as", actions: ClipPasteAction.applying(to: entry), title: { $0.title(for: entry) },
-      run: { action in
-        switch action {
-        case .link: ClipMarkdown.link(entry).map(pasteText)
-        case .markdown: pasteAsMarkdown(entry)
-        case .codeBlock: TerminalLog.markdown(entry.text).map(pasteText)
-        case .quote: pasteQuote(entry)
-        case .quoteAsCode: pasteQuote(entry, asCode: true)
-        case .unwrapped: TerminalLog.unwrapped(entry.text).map(pasteText)
-        case .csv: pasteCSV(entry)
-        case .plainQuote, .plainCodeBlock, .inlineCode, .details: action.plainText(entry.text).map(pasteText)
-        }
-      })
+    let actions = ClipPasteAction.applying(to: entry)
+    let htmlFile = entry.html
+    DispatchQueue.global(qos: .userInitiated).async {
+      let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+      let outputs = actions.map { $0.output(for: entry, html: html) }
+      DispatchQueue.main.async {
+        pickClipAction(
+          entry, placeholder: "Paste as", actions: actions, title: { $0.title(for: entry) },
+          preview: { index in .text(outputs[index] ?? "Nothing to paste", title: "Pastes") },
+          run: { action in
+            guard let index = actions.firstIndex(of: action), let output = outputs[index] else {
+              Alert.show("Clipboard - Nothing to paste as \(action.title(for: entry))")
+              return
+            }
+            pasteText(output)
+          })
+      }
+    }
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
@@ -1191,56 +1196,6 @@ final class Daemon {
     convertToMarkdown(html: html, text: text) { markdown in
       Pasteboard.write(markdown, record: true)
       Alert.show("Copied as Markdown: " + Picker.singleLine(markdown, limit: 80))
-    }
-  }
-
-  /// Pastes a text clip as Markdown, from the HTML copied with it, else its tab-separated text as a table.
-  private static func pasteAsMarkdown(_ entry: ClipboardEntry) {
-    convertToMarkdown(htmlFile: entry.html, text: entry.text, completion: pasteText)
-  }
-
-  /// Pastes a pull request comment quoted under its link, else a text clip quoted under a link to the page it was
-  /// copied from, its rich text as Markdown.
-  /// Pastes a clip quoted under a link to its page, as a code block when `asCode` or when its HTML is monospaced (see
-  /// `HTMLCode`), else as a Markdown quote; a pull request comment quoted with its author.
-  private static func pasteQuote(_ entry: ClipboardEntry, asCode: Bool = false) {
-    if let comment = entry.comment, !asCode {
-      pasteText(ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text))
-      return
-    }
-    guard let source = entry.source else {
-      return
-    }
-    let htmlFile = entry.html
-    let text = entry.text
-    DispatchQueue.global(qos: .userInitiated).async {
-      let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-      let quote: String
-      if asCode || html.map(HTMLCode.isMonospaced(html:)) == true {
-        quote = ClipMarkdown.codeQuote(text, source: source)
-      } else {
-        quote = ClipMarkdown.quote(html.flatMap(HTMLMarkdown.markdown(html:)) ?? text, source: source)
-      }
-      DispatchQueue.main.async {
-        pasteText(quote)
-      }
-    }
-  }
-
-  /// Pastes the table of a clip as CSV: its HTML table, else its tab-separated text.
-  private static func pasteCSV(_ entry: ClipboardEntry) {
-    let htmlFile = entry.html
-    let text = entry.text
-    DispatchQueue.global(qos: .userInitiated).async {
-      let html = htmlFile.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
-      let csv = CSVTable.csv(html: html, text: text)
-      DispatchQueue.main.async {
-        guard let csv else {
-          Alert.show("Clipboard - No table to convert to CSV")
-          return
-        }
-        pasteText(csv)
-      }
     }
   }
 

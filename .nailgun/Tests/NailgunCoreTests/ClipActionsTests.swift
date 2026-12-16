@@ -105,4 +105,17 @@ import Testing
       pullRequest: ClipPullRequest(repository: "o/r", number: 1, title: "t", author: "a", state: "Open"))
     #expect(ClipPasteAction.applying(to: entry) == [.link] + oneLine)
   }
+
+  @Test func eachActionHasTheOutputItPastes() {
+    let entry = ClipboardEntry(
+      text: "some words", date: date, source: ClipSource(title: "Docs", url: "https://x.dev"))
+    let html = "<p>some <b>words</b></p>"
+    #expect(ClipPasteAction.markdown.output(for: entry, html: html) == "some **words**")
+    #expect(ClipPasteAction.quote.output(for: entry, html: html)?.contains("> some **words**") == true)
+    #expect(ClipPasteAction.quoteAsCode.output(for: entry, html: html)?.contains("```") == true)
+    #expect(ClipPasteAction.inlineCode.output(for: entry, html: nil) == "`some words`")
+    #expect(ClipPasteAction.csv.output(for: entry, html: nil) == nil)
+    #expect(
+      ClipPasteAction.csv.output(for: ClipboardEntry(text: "a\tb\nc\td", date: date), html: nil) == "a,b\r\nc,d\r\n")
+  }
 }

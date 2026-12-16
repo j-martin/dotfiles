@@ -119,4 +119,34 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
       }
     }
   }
+
+  /// Returns what the action pastes of `entry`, `html` being the content of its HTML file, nil when there is nothing
+  /// to paste so: a link to what it refers to, its HTML or table as Markdown, its terminal text as a code block or
+  /// unwrapped, a quote under its page (as code when asked or when its HTML is monospaced, see `HTMLCode`), a pull
+  /// request comment quoted with its author, its table as CSV, or the plain Markdown of `plainText`.
+  public func output(for entry: ClipboardEntry, html: String?) -> String? {
+    switch self {
+    case .link: return ClipMarkdown.link(entry)
+    case .markdown: return HTMLMarkdown.markdown(html: html, text: entry.text)
+    case .codeBlock: return TerminalLog.markdown(entry.text)
+    case .quote, .quoteAsCode: return quote(entry, html: html)
+    case .unwrapped: return TerminalLog.unwrapped(entry.text)
+    case .csv: return CSVTable.csv(html: html, text: entry.text)
+    case .plainQuote, .plainCodeBlock, .inlineCode, .details: return plainText(entry.text)
+    }
+  }
+
+  /// Returns the quote of `entry` under a link to its page, see `output(for:html:)`.
+  private func quote(_ entry: ClipboardEntry, html: String?) -> String? {
+    if let comment = entry.comment, self == .quote {
+      return ClipMarkdown.commentQuote(comment, pullRequest: entry.pullRequest, url: entry.text)
+    }
+    guard let source = entry.source else {
+      return nil
+    }
+    if self == .quoteAsCode || html.map(HTMLCode.isMonospaced(html:)) == true {
+      return ClipMarkdown.codeQuote(entry.text, source: source)
+    }
+    return ClipMarkdown.quote(html.flatMap(HTMLMarkdown.markdown(html:)) ?? entry.text, source: source)
+  }
 }
