@@ -54,7 +54,7 @@ public enum SpaceCLI {
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-space
-        arrange [--dry-run] [--close-unmanaged] [--open-missing] [--keep-strays]
+        arrange [--dry-run] [--close-unmanaged] [--open-missing] [--keep-strays] [--return-to <terminal>]
                                                  Lay Herdr out after the spaces: every terminal to its space (as
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
@@ -73,7 +73,9 @@ public enum SpaceCLI {
                                                  its space; the unmanaged ones left get a ⚠️, or close with their
                                                  terminals with --close-unmanaged; last, the Herdr spaces are
                                                  ordered by the spaces' latest activity, dated spaces first, then
-                                                 the undated ones (dotfiles, catchall), then the others
+                                                 the undated ones (dotfiles, catchall), then the others; then the
+                                                 terminal it was run from ($HC_TERMINAL_ID, else --return-to) is
+                                                 focused again, also after a failure or Esc
         review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
                                                  its tickets, links, related PRs, the other PRs of its tickets
                                                  checked out, and NOTES.md; in Herdr, the other PRs are picked
@@ -358,7 +360,7 @@ public enum SpaceCLI {
         Array(arguments.dropFirst()),
         valued: [
           "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "origin", "details", "until", "agent", "pick", "scope",
+          "tab", "name", "terminal", "return-to", "origin", "details", "until", "agent", "pick", "scope",
         ], short: ["a": "all"])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -1002,6 +1004,16 @@ public enum SpaceCLI {
   /// Arranges Herdr, asking what to do with each space without a Herdr space unless `--open-missing` opens them all,
   /// and with each stray terminal unless `--keep-strays` keeps them all.
   private static func arrange(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    let caller = arguments.value("return-to") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? ""
+    defer {
+      if !caller.isEmpty, !arguments.flag("dry-run") {
+        do {
+          try LiveHerdr().focus(terminal: caller)
+        } catch {
+          printError("Could not go back to \(caller): \(error)")
+        }
+      }
+    }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     try SpaceArrange(

@@ -25,7 +25,8 @@
 // in a Herdr space that is no space's, as the other moves do, unlabeled.
 // "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
 // `space arrange` (nailgun on macOS, else minigun) in an interactive zsh: it moves every terminal to its space (its
-// label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one; the shell stays.
+// label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one, then goes back to
+// the pane it was asked from (`--return-to`); the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash
 // pane at its prompt idle that long in turn (see `idleShells`), shown and focused, so it gets the focus frame, under a
@@ -690,13 +691,15 @@ export default class SpaceMenu extends View {
       return;
     }
     if (row.kind === "sort") {
+      // `space arrange` goes back to the pane it was asked from once done, not to its own tab.
+      const back = focused()?.terminal ? ` --return-to ${quote(focused().terminal)}` : "";
       run("tab.new", {
         space: this.source.id,
         name: "arrange",
         argv: [
           "/bin/zsh",
           "-ic",
-          "if command -v nailgun > /dev/null 2>&1; then nailgun space arrange; else minigun space arrange; fi; exec zsh -i",
+          `if command -v nailgun > /dev/null 2>&1; then nailgun space arrange${back}; else minigun space arrange${back}; fi; exec zsh -i`,
         ],
       });
       this.close();
