@@ -71,8 +71,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 
 # Never
 
-Read `~/.config/private`: if you need information from it or to write to it, tell me to do it.
-The exception is `~/.config/private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
+- Read `~/.config/private`: if you need information from it or to write to it, tell me to do it.
+  - You may still tell me the commands to run to update it, e.g. `yq ...`.
+- The exception is `~/.config/private/snippets/`, the private snippet YAML files, which agents may read and edit (exposed by the `da` alias).
 
 # Platform (OS)
 

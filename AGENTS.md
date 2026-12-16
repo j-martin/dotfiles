@@ -42,6 +42,14 @@
 - Use JSDoc-style comments for functions/methods.
   For multiline comments, also use JSDoc when it makes sense.
 
+# Package management / task runners
+
+- Respect and use whatever package manager (`npm`, `pnpm`, etc.) is there.
+- For tooling, there is no package manager other than `mise`: use it.
+  - Use `mise` if starting a new project or tool.
+  - If a `Taskfile` (or another task runner) is present, use it; if not, use `mise` tasks.
+  - For `mise` tasks, write a distinct script when the code is a bit complex.
+
 # Git
 
 - When I tell you to commit, do not prompt me for any confirmation while you create the commit.
