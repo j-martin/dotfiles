@@ -113,7 +113,13 @@ export default class Notes extends View {
         this.at = i;
         this.toggle(e, cx);
       })
-      .child(div().w(18).text_size(16).text_color(on ? NOTE_BLUE : t.muted).child(on ? "☑" : "☐"))
+      .child(
+        div()
+          .w(18)
+          .text_size(16)
+          .text_color(on ? NOTE_BLUE : t.muted)
+          .child(on ? "☑" : "☐"),
+      )
       .child(
         v_flex()
           .flex_1()
@@ -178,7 +184,11 @@ export default class Notes extends View {
           .gap(2)
           .overflow_y_scrollbar()
           .when(n === 0, (el) =>
-            el.child(div().text_color(t.dim).child(this.entries.length ? "No note matches" : "No notes")),
+            el.child(
+              div()
+                .text_color(t.dim)
+                .child(this.entries.length ? "No note matches" : "No notes"),
+            ),
           )
           .children(shown.map((e, i) => this.row(t, e, i, cx))),
       )
