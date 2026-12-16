@@ -98,6 +98,15 @@ import Testing
     #expect(SpaceRun.agent(preferred: nil) == "claude")
   }
 
+  @Test func theDotfilesSpaceDefaultsToOpenCodeEvenWhenAgentIsClaude() {
+    let dotfiles = Space(path: "/spaces/dotfiles")
+    let work = Space(path: "/spaces/20261216-PLT-1-fix")
+    #expect(SpaceRun.agent(for: dotfiles, preferred: "claude") == "opencode")
+    #expect(SpaceRun.agent(for: dotfiles, preferred: "claude", dotfilesPreferred: "claude") == "claude")
+    #expect(SpaceRun.agent(for: work, preferred: "claude") == "claude")
+    #expect(SpaceRun.agent(for: work, preferred: nil) == nil)
+  }
+
   @Test func agentProgramStartsItAtTheRootThenStaysInZsh() {
     #expect(
       SpaceRun.agentProgram(tool: "claude")

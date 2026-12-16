@@ -169,7 +169,8 @@ _space_restore() {
 
 # Starts an agent at the root of a space (`msg [claude|copilot|opencode|local] [prompt]`): the current space, else the one
 # picked. The space's AGENTS.md is regenerated first, and its context folders are added with --add-dir. The agent is
-# the argument, else `$AGENT`, else picked; inside Herdr, it starts in this pane or a new tab.
+# the argument, else `_agent_home_tool` in the `dotfiles` space, else `$AGENT`, else picked; inside Herdr, it starts in
+# this pane or a new tab.
 _space_agent() {
   local tool=''
   case "${1:-}" in
@@ -178,6 +179,13 @@ _space_agent() {
       shift
       ;;
   esac
+  if [[ -z "${tool}" ]] && _space_available; then
+    local space_path
+    space_path="$(_space which . 2> /dev/null)"
+    if [[ -n "${space_path}" ]] && [[ "${space_path}" != *$'\n'* ]] && [[ "$(basename "${space_path}")" == 'dotfiles' ]]; then
+      tool="$(_agent_home_tool)"
+    fi
+  fi
   if [[ -z "${tool}" ]] && [[ -n "${AGENT:-}" ]]; then
     tool="${AGENT}"
   fi

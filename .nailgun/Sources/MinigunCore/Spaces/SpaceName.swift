@@ -17,6 +17,8 @@ public enum SpaceKind: String, Sendable, Codable {
 public enum SpaceName {
   /// The folder name of the catch-all space.
   public static let catchall = "catchall"
+  /// The folder name of the dotfiles space.
+  public static let dotfiles = "dotfiles"
 
   /// Returns the folder name of a space made on `date`: `<YYYYMMDD>-<name>`.
   public static func folder(name: String, date: Date, timeZone: TimeZone = .current) -> String {

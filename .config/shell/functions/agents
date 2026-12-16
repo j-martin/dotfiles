@@ -374,6 +374,12 @@ _agent_tool() {
   # echo copilot
 }
 
+# Prints the agent used for the dotfiles (`$DOTFILES_AGENT`, else `opencode`), independent of `$AGENT` so work
+# machines can keep `AGENT=claude` for everything else.
+_agent_home_tool() {
+  echo "${DOTFILES_AGENT:-opencode}"
+}
+
 # Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
 # prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
 # folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude`, `copilot` or
@@ -481,10 +487,10 @@ __agent_edit_prompt() {
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory, in the `dotfiles` space
 # (standing for `~`, made when missing), so jm-space keeps it there.
 # A first argument not starting with `-` is the prompt, e.g. `_agent_home "work on the todos"`.
-# Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
+# Uses `$DOTFILES_AGENT`, else OpenCode (keeping `$AGENT` for other repos and spaces).
 _agent_home() {
   local tool
-  tool=$(_agent_tool)
+  tool=$(_agent_home_tool)
   (
     local args=()
     local dirs=()

@@ -21,7 +21,8 @@ extension SpaceCLI {
     switch request {
     case .pick(let query):
       (folder, command) = try pickRun(
-        query: query, settings: settings, prompter: prompter, agent: environment["AGENT"])
+        query: query, settings: settings, prompter: prompter, agent: environment["AGENT"],
+        dotfilesAgent: environment["DOTFILES_AGENT"])
     case .run(let given, let rest):
       folder = given.map { absolute($0, in: cwd) } ?? cwd
       command = rest
@@ -246,11 +247,11 @@ extension SpaceCLI {
   }
 
   /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repo (see
-  /// `SpaceRun.spaceChoices`), then a folder of it, then an agent or zsh (`agent` when set). Returns the folder and the
-  /// command, empty for zsh.
-  private static func pickRun(query: String, settings: SpacesSettings, prompter: Prompter, agent: String?) throws
-    -> (String, [String])
-  {
+  /// `SpaceRun.spaceChoices`), then a folder of it, then an agent or zsh (`SpaceRun.agent(for:...)` when set). Returns
+  /// the folder and the command, empty for zsh.
+  private static func pickRun(
+    query: String, settings: SpacesSettings, prompter: Prompter, agent: String?, dotfilesAgent: String?
+  ) throws -> (String, [String]) {
     let choices = SpaceRun.spaceChoices(SpaceStore(root: settings.root).list(), query: query) {
       SpaceStatus.label(of: $0, status: .of($0, settings: settings))
     }
@@ -266,10 +267,9 @@ extension SpaceCLI {
         try prompter.pickOne(
           "Folder of \(space.displayName)", items: folders.map(\.label),
           preselected: SpaceRun.preselected(folders, query: query))]
-    var tool = agent ?? ""
-    if tool.isEmpty {
-      tool = SpaceRun.tools[try prompter.pickOne("Run in \(folder.label)", items: SpaceRun.tools)]
-    }
+    let tool =
+      try SpaceRun.agent(for: space, preferred: agent, dotfilesPreferred: dotfilesAgent)
+      ?? SpaceRun.tools[try prompter.pickOne("Run in \(folder.label)", items: SpaceRun.tools)]
     return (folder.path, tool == "zsh" ? [] : [tool])
   }
 

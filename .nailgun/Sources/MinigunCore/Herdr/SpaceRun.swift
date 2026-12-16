@@ -130,6 +130,16 @@ public enum SpaceRun {
     return preferred.flatMap { agents.contains($0) ? $0 : nil } ?? agents[0]
   }
 
+  /// Returns the agent `space run` picks for `space` without asking: for `dotfiles`, `dotfilesPreferred`
+  /// (`$DOTFILES_AGENT`) when it is one of `agents` else `opencode`; for any other space, `preferred` (`$AGENT`) when
+  /// non-empty, else nil so the caller asks.
+  public static func agent(for space: Space, preferred: String?, dotfilesPreferred: String? = nil) -> String? {
+    if space.folder == SpaceName.dotfiles {
+      return dotfilesPreferred.flatMap { agents.contains($0) ? $0 : nil } ?? "opencode"
+    }
+    return preferred.flatMap { $0.isEmpty ? nil : $0 }
+  }
+
   /// Returns the program of a Herdr terminal starting the agent `tool` at the root of its space, as `msg` does (its
   /// repos added, Claude trusting them), then zsh.
   public static func agentProgram(tool: String) -> [String] {
