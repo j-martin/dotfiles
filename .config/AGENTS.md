@@ -32,6 +32,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - A todo whose notes start with `synchronous: true` involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
   Without it, the todo is async: an agent can do it alone, still asking when something is unclear.
 - If I say `todo`, run `git pull` before, then `nailgun todo list`.
+- `nailgun todo`, `nailgun reminders` and `nailgun sync` run again as the Nailgun app (`open`) when started from a terminal without Reminders access: macOS checks the terminal's permission (e.g. Herdr's), not Nailgun's.
 - Go through all of them.
 - If there is a question, answer it, give options, and ask to continue.
 - If something is unclear, or you have suggestions, ask me your questions.

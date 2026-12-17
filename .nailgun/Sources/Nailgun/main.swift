@@ -128,14 +128,17 @@ case "reload":
 case "snippets":
   SnippetsCommand.run(Array(arguments.dropFirst()), configPath: configPath)
 case "reminders":
+  AppRelaunch.forReminders(arguments)
   RemindersCommand.run(Array(arguments.dropFirst()))
 case "todo":
+  AppRelaunch.forReminders(arguments)
   TodoCommand.run(Array(arguments.dropFirst()))
 case "browser", "finder":
   AppsCommand.run(arguments)
 case "display", "messages":
   SystemCommand.run(arguments)
 case "sync":
+  AppRelaunch.forReminders(arguments)
   switch arguments.dropFirst().first {
   case "github-reviews": GitHubReviewsSync.run(Array(arguments.dropFirst(2)))
   case "jira": JiraSync.run(Array(arguments.dropFirst(2)))
