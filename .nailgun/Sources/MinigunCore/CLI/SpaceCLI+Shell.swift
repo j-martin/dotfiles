@@ -271,7 +271,7 @@ extension SpaceCLI {
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
-  /// then PRs, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
+  /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
   /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)

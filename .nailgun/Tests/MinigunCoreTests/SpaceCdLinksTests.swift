@@ -14,6 +14,13 @@ import Testing
       ],
       prs: [SpacePullRequest(url: "https://github.com/org/api/pull/12", state: "open", title: "Fix the login")]))
 
+  @Test func linkTabsShowGitHubThenJiraAndLinks() {
+    #expect(SpaceCd.linkTabs.map(\.title) == ["GitHub", "Jira", "Links"])
+    #expect(SpaceCd.linkTabs.map(\.kind) == [.pullRequest, .ticket, .context])
+    let tabs = SpaceCd.counted(SpaceCd.linkTabs.map { PickerTab(title: $0.title, items: ["item"]) })
+    #expect(tabs.map(\.title) == ["GitHub (1)", "Jira (1)", "Links (1)"])
+  }
+
   @Test func thePRsThenTheTicketsThenTheOtherURLs() {
     let links = SpaceCd.links(of: [space]) { "https://jira.example/browse/\($0.key)" }
     #expect(links.map(\.kind) == [.pullRequest, .ticket, .context])

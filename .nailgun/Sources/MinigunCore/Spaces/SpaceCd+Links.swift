@@ -20,7 +20,7 @@ extension SpaceCd {
 
   /// The tabs of the links beside a `cd` picker's own, after the terminals': the PRs, the tickets, then the other URLs.
   public static let linkTabs: [(title: String, kind: Link.Kind)] = [
-    ("PRs", .pullRequest), ("Jira", .ticket), ("Links", .context),
+    ("GitHub", .pullRequest), ("Jira", .ticket), ("Links", .context),
   ]
 
   /// The key going back to the picker before (⌃B, ⌘B in nailgun's picker): from the files to the repos, from the

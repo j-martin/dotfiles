@@ -254,7 +254,7 @@ public enum SpaceCLI {
                                                  with Agents and Panes tabs (←/→ or ⇥): the Herdr agents and
                                                  closed agent sessions, then the other terminals, of every
                                                  space, the space's, then the folder's, to focus or resume
-                                                 (printing nothing), then PRs, Jira and Links tabs: the PRs,
+                                                 (printing nothing), then GitHub, Jira and Links tabs: the PRs,
                                                  tickets and other context URLs of every space, then the space's,
                                                  opened in the browser, the PRs' and tickets' details under the
                                                  list, a PR merged with ⌃E, a ticket moved with ⌃T; the
