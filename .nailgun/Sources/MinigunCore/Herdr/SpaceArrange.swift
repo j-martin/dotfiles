@@ -26,6 +26,10 @@ public struct SpaceArrange {
   public var resume: (Space) throws -> Void
   /// Asks what to do with each stray terminal, nil to keep them all in their labeled spaces.
   public var strayPrompter: Prompter?
+  /// Restores the archived space whose path was the one given (`space restore`), returning nil when aborted.
+  public var restore: (String) throws -> Space? = { _ in nil }
+  /// Returns the last lines of the terminal at the address, shown beside the question about a stray; nil without.
+  public var screen: (String) -> String? = { SpaceArrange.lastLines(of: $0) }
 
   /// Returns the arranger of the spaces of `store`, telling what it does to `report`, asking `prompter` what to do with
   /// each space without a Herdr space (opening them all without one), removing those it says with `remove` and
@@ -56,38 +60,80 @@ public struct SpaceArrange {
     case catchall
     /// Archive the space at the path (`space rm`), its labeled one or the one holding its folder.
     case archive(String)
+    /// Send the idle shell back to its start folder, its label kept.
+    case sendBack
+    /// Restore its archived labeled space (`space restore`), its label kept.
+    case restore(String)
+    /// Close its pane, ending its program.
+    case close
   }
 
-  /// Returns the choices for `stray` and what each does, nil skipping it and every remaining one: moving it to the
-  /// space holding its folder first, when one does, then to another space picked, to catchall, archiving its labeled
-  /// space or the one holding its folder (dated ones only), or skipping it.
+  /// Returns the choices for `stray` and what each does, nil skipping it and every remaining one: first restoring its
+  /// archived labeled space, or sending an idle shell back to its start folder in its labeled space; then adopting
+  /// its pane into the space holding its folder, when one does, into another space picked, moving it to catchall,
+  /// archiving its labeled space (unless archived) or the one holding its folder (dated ones only), closing its pane,
+  /// or skipping it.
   public static func strayChoices(_ stray: SpacePlan.Stray) -> [(label: String, action: StrayAction?)] {
     var choices: [(label: String, action: StrayAction?)] = []
+    if stray.labelArchived {
+      choices.append(("Restore \(stray.label.name) (space restore), keeping it there", .restore(stray.label.path)))
+    } else if stray.idleShell, let start = stray.startFolder, start != stray.cwd,
+      start == stray.label.path || start.hasPrefix(stray.label.path + "/")
+    {
+      choices.append(("Send it back: cd to \(Paths.abbreviate(start))", .sendBack))
+    }
     if let holder = stray.holder {
-      choices.append(("Move it to \(holder.name), which holds its folder", .move))
+      choices.append(("Adopt the pane into \(holder.name), which holds its folder", .move))
     }
-    choices.append(("Move it to another space…", .other("")))
+    choices.append(("Adopt the pane into another space…", .other("")))
     if stray.holder?.name != SpaceName.catchall {
-      choices.append(("Move it to \(SpaceName.catchall), its label cleared", .catchall))
+      choices.append(("Move the pane to \(SpaceName.catchall), its label cleared", .catchall))
     }
-    for space in [stray.label] + (stray.holder.map { [$0] } ?? [])
+    for space in (stray.labelArchived ? [] : [stray.label]) + (stray.holder.map { [$0] } ?? [])
     where SpaceName.date(of: (space.path as NSString).lastPathComponent) != nil {
       if !choices.contains(where: { $0.action == .archive(space.path) }) {
         choices.append(("Archive \(space.name) (space rm)", .archive(space.path)))
       }
     }
-    choices.append(("Skip: leave it in \(stray.label.name), as it is", .keep))
+    choices.append(("Close the pane" + (stray.program.map { ", ending \($0)" } ?? ""), .close))
+    choices.append(("Skip: leave it as it is", .keep))
     choices.append(("Skip it and every remaining one", nil))
     return choices
   }
 
-  /// Returns the question asked about `stray`, with how many are `left` to ask about.
+  /// Returns the question asked about `stray`, with how many are `left` to ask about, e.g. `zsh t1 (tab 2) of
+  /// PLT-1-x (archived): started in ~/src/spaces/…/api, now in ~/.config (dotfiles)`.
   public static func strayTitle(_ stray: SpacePlan.Stray, left: Int) -> String {
     let what =
       [stray.program, stray.terminal].compactMap { $0 }.joined(separator: " ") + " (tab \(stray.from.tabName))"
-    let held = stray.holder.map { "in \($0.name)" } ?? "in no space"
-    return "\(what) is labeled \(stray.label.name), its folder \(Paths.abbreviate(stray.cwd)) \(held)"
-      + (left > 1 ? " (\(left) to go)" : "")
+    let held = stray.holder.map { "(\($0.name))" } ?? "(in no space)"
+    let started = stray.startFolder.flatMap { $0 == stray.cwd ? nil : "started in \(Paths.abbreviate($0)), " } ?? ""
+    return "\(what) of \(stray.label.name)" + (stray.labelArchived ? " (archived)" : "")
+      + ": \(started)now in \(Paths.abbreviate(stray.cwd)) \(held)" + (left > 1 ? " (\(left) to go)" : "")
+  }
+
+  /// The number of lines of a stray's screen shown beside the question about it.
+  static let screenLines = 15
+
+  /// Returns the last `screenLines` lines of the screen of the terminal at `address`, without trailing blank lines;
+  /// nil when Herdr cannot read it.
+  public static func lastLines(of address: String) -> String? {
+    struct Read: Decodable {
+      var text: String
+    }
+    guard let read = try? HcSocket.call("terminal.read", params: ["terminal": address], as: Read.self) else {
+      return nil
+    }
+    return tail(read.text, lines: screenLines)
+  }
+
+  /// Returns the last `lines` lines of `text`, without trailing blank lines.
+  static func tail(_ text: String, lines: Int) -> String {
+    var all = text.components(separatedBy: "\n")
+    while let last = all.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+      all.removeLast()
+    }
+    return all.suffix(lines).joined(separator: "\n")
   }
 
   /// Returns what to do with each of `strays`, as `ask` answers with the index of one of `strayChoices`, given the
@@ -350,8 +396,10 @@ public struct SpaceArrange {
   public func arrange(dryRun: Bool = false, closeUnmanaged: Bool = false) throws {
     let herdr = LiveHerdr()
     var spaces = store.list()
+    let archivedPaths = Set(store.list(archived: true).map { store.root + "/" + $0.folder })
     let plan = SpacePlan.make(
-      layout: try herdr.layout(), facts: try herdr.facts(spaces: spaces.map(\.path)), store: store)
+      layout: try herdr.layout(), facts: try herdr.facts(spaces: spaces.map(\.path), archived: archivedPaths),
+      store: store)
     let strays = try decideStrays(plan.strays, dryRun: dryRun).filter { $0.action != .keep }
     let moves = Self.moves(plan.moves, without: Set(strays.map(\.stray.terminal)))
     let catchall = store.root + "/" + SpaceName.catchall
@@ -364,11 +412,31 @@ public struct SpaceArrange {
     var sources = Set<String>()
     var archived = Set<String>()
     for (stray, action) in strays {
-      if case .archive(let path) = action {
+      let what = "\(stray.terminal) (\(stray.from.tabName))"
+      switch action {
+      case .archive(let path):
         if archived.insert(path).inserted, let space = store.find(path), try remove(space) != nil {
           report("Archived \(space.displayName)")
         }
         continue
+      case .sendBack:
+        if let start = stray.startFolder {
+          try HcSocket.send(stray.terminal, "cd " + Shell.quote(start))
+          report("Sent \(what) back to \(Paths.abbreviate(start))")
+        }
+        continue
+      case .restore(let path):
+        if let space = try restore(path) {
+          archived.insert(path)
+          report("Restored \(space.displayName), \(what) kept there")
+        }
+        continue
+      case .close:
+        try HcSocket.kill(stray.terminal)
+        report("Closed \(what)")
+        continue
+      default:
+        break
       }
       if let source = try move(stray, action: action, herdr: herdr) {
         sources.insert(source)
@@ -462,8 +530,13 @@ public struct SpaceArrange {
     let decided = try Self.decideStrays(
       strays, pickSpace: { try pickSpace(for: $0) },
       ask: { stray, left in
-        try strayPrompter.pickOne(
-          Self.strayTitle(stray, left: left), items: Self.strayChoices(stray).map(\.label), preselected: 0)
+        let items = Self.strayChoices(stray).map(\.label)
+        guard let screen = screen(stray.terminal) else {
+          return try strayPrompter.pickOne(Self.strayTitle(stray, left: left), items: items, preselected: 0)
+        }
+        return try strayPrompter.pickOne(
+          Self.strayTitle(stray, left: left), items: items,
+          details: PickerDetails(items.map { _ in PickerDetails.Entry(text: screen) }))
       })
     for (stray, action) in decided where action == .keep {
       report("Kept \(stray.terminal) (\(stray.from.tabName)) in \(stray.label.name)")

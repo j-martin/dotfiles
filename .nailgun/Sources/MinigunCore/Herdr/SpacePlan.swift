@@ -143,6 +143,8 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
   public var liveCwds: [String: String]
   /// Each terminal's program, e.g. `claude` or `zsh`, when known.
   public var programs: [String: String]
+  /// Each terminal labeled with an archived space: that space's path before it was archived.
+  public var archivedLabels: [String: String] = [:]
   /// The top-level entries of the home folder its own repo tracks (`.config`, `bin`, ...); nil when unknown, every
   /// entry then counting.
   public var homeEntries: Set<String>?
@@ -204,7 +206,19 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     public var cwd: String
     public var label: Target
     public var holder: Target?
+    /// The folder it started in, nil when unknown.
+    public var startFolder: String? = nil
+    /// Whether its labeled space is archived.
+    public var labelArchived = false
+
+    /// Whether it runs only its shell, which can go back to its start folder.
+    public var idleShell: Bool {
+      return program.map { SpacePlan.shells.contains($0.hasPrefix("-") ? String($0.dropFirst()) : $0) } ?? false
+    }
   }
+
+  /// The shells a terminal runs when idle.
+  static let shells: Set<String> = ["zsh", "bash", "fish", "sh"]
 
   /// `catchall` terminals sharing a repo, worth a space of their own (`msc`, then moving them there).
   public struct Suggestion: Encodable, Equatable, Sendable {
@@ -280,9 +294,22 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                   Stray(
                     terminal: terminal, program: facts.programs[terminal], from: source, cwd: cwd,
                     label: Target(path: label, name: name(of: label), herdrSpace: herdrOf[label]),
-                    holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) }))
+                    holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
+                    startFolder: facts.cwds[terminal]))
               }
             }
+          } else if let label = facts.archivedLabels[terminal],
+            let cwd = facts.liveCwds[terminal] ?? facts.cwds[terminal]
+          {
+            let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
+            let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
+            plan.strays.append(
+              Stray(
+                terminal: terminal, program: facts.programs[terminal], from: source, cwd: cwd,
+                label: Target(path: label, name: name(of: label), herdrSpace: nil),
+                holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
+                startFolder: facts.cwds[terminal], labelArchived: true))
+            continue
           } else if let cwd = facts.cwds[terminal] {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
@@ -345,9 +372,9 @@ public struct LiveHerdr {
     return try JSONDecoder().decode(HerdrWindow.self, from: HerdrSocket.layout())
   }
 
-  /// Returns the terminals' folders, the `jm.space` label of those carrying one of the `spaces`' paths, and the
-  /// top-level entries the home folder's own repo tracks.
-  public func facts(spaces: [String]) throws -> HerdrTerminalFacts {
+  /// Returns the terminals' folders, the `jm.space` label of those carrying one of the `spaces`' paths, or one of the
+  /// `archived` spaces' paths before they were archived, and the top-level entries the home folder's own repo tracks.
+  public func facts(spaces: [String], archived: Set<String> = []) throws -> HerdrTerminalFacts {
     let wanted = Set(spaces)
     var facts = HerdrTerminalFacts(homeEntries: homeEntries())
     for terminal in try HcSocket.terminals() {
@@ -356,6 +383,8 @@ public struct LiveHerdr {
       facts.programs[terminal.address] = terminal.terminal.agent
       if let label = terminal.details.labels?["jm.space"], wanted.contains(label) {
         facts.labels[terminal.address] = label
+      } else if let label = terminal.details.labels?["jm.space"], archived.contains(label) {
+        facts.archivedLabels[terminal.address] = label
       }
     }
     return facts

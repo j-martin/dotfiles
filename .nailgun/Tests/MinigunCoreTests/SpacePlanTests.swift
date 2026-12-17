@@ -296,4 +296,22 @@ import Testing
       cwds: ["t1": "/nowhere", "t2": "/nowhere"], labels: ["t2": store.root + "/catchall"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).strays.isEmpty)
   }
+
+  @Test func aTerminalLabeledWithAnArchivedSpaceIsAStrayMovedNowhere() throws {
+    let fixture = try fixture()
+    let two = fixture.two
+    let gone = fixture.store.root + "/20261101-gone"
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: "/nowhere", tabs: [tab("a", "t1")])
+    ])
+    var facts = HerdrTerminalFacts(cwds: ["t1": gone + "/api"], liveCwds: ["t1": two.path + "/web"])
+    facts.archivedLabels = ["t1": gone]
+    let plan = SpacePlan.make(layout: layout, facts: facts, store: fixture.store)
+    #expect(plan.moves.isEmpty)
+    #expect(plan.strays.map(\.terminal) == ["t1"])
+    #expect(plan.strays.first?.labelArchived == true)
+    #expect(plan.strays.first?.label.path == gone)
+    #expect(plan.strays.first?.holder?.path == two.path)
+    #expect(plan.strays.first?.startFolder == gone + "/api")
+  }
 }

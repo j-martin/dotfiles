@@ -67,11 +67,13 @@ public enum SpaceCLI {
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
                                                  too; for each stray terminal (labeled with a space, its live
-                                                 folder in another space or in none), asks: move it to the space
-                                                 holding its folder, to another space picked, or to catchall
-                                                 (label cleared), archive its labeled space or the one holding its
-                                                 folder (space rm), skip it (left in its labeled space), or skip
-                                                 every remaining one (Esc, no
+                                                 folder in another space or in none, or labeled with an archived
+                                                 space), its last lines shown, asks: restore its archived space,
+                                                 or send an idle shell back to its start folder; adopt its pane
+                                                 into the space holding its folder or another space picked, move
+                                                 it to catchall (label cleared), archive its labeled space or the
+                                                 one holding its folder (space rm), close its pane, skip it, or
+                                                 skip every remaining one (Esc, no
                                                  terminal to ask and --keep-strays keep them all); the emptied
                                                  Herdr spaces closed, then for each dated space without a Herdr
                                                  space, asks: open one (also resuming its last sessions when it
@@ -1044,7 +1046,7 @@ public enum SpaceCLI {
     }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
-    try SpaceArrange(
+    var arrange = SpaceArrange(
       store: SpaceStore(root: settings.root), report: { print($0) },
       prompter: arguments.flag("open-missing") ? nil : prompter,
       remove: { space in
@@ -1055,8 +1057,16 @@ public enum SpaceCLI {
         if !sessions.isEmpty {
           try reopen(sessions, in: recorded, herdr: LiveHerdr())
         }
-      }, strayPrompter: arguments.flag("keep-strays") ? nil : prompter
-    ).arrange(dryRun: arguments.flag("dry-run"), closeUnmanaged: arguments.flag("close-unmanaged"))
+      }, strayPrompter: arguments.flag("keep-strays") ? nil : prompter)
+    arrange.restore = { path in
+      let folder = (path as NSString).lastPathComponent
+      guard let archived = SpaceStore(root: settings.root).list(archived: true).first(where: { $0.folder == folder })
+      else {
+        return nil
+      }
+      return try removal.restore(archived)
+    }
+    try arrange.arrange(dryRun: arguments.flag("dry-run"), closeUnmanaged: arguments.flag("close-unmanaged"))
     return 0
   }
 

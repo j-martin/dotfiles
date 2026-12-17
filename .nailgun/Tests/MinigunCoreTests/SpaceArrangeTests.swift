@@ -92,17 +92,38 @@ import Testing
   @Test func offersToMoveItToTheSpaceHoldingItsFolderFirst() {
     #expect(
       SpaceArrange.strayChoices(stray("t1")).map(\.action) == [
-        .move, .other(""), .catchall, .archive("/s/20261201-one"), .archive("/s/20261202-two"), .keep, nil,
+        .move, .other(""), .catchall, .archive("/s/20261201-one"), .archive("/s/20261202-two"), .close, .keep, nil,
       ])
     #expect(
       SpaceArrange.strayChoices(stray("t1", holder: nil)).map(\.action) == [
-        .other(""), .catchall, .archive("/s/20261201-one"), .keep, nil,
+        .other(""), .catchall, .archive("/s/20261201-one"), .close, .keep, nil,
+      ])
+  }
+
+  @Test func offersToSendAnIdleShellBackToItsStartFolderInItsLabeledSpace() {
+    var wandered = stray("t1")
+    wandered.startFolder = "/s/20261201-one/api"
+    #expect(SpaceArrange.strayChoices(wandered).first?.action == .sendBack)
+    #expect(SpaceArrange.strayChoices(wandered).first?.label == "Send it back: cd to /s/20261201-one/api")
+    wandered.program = "claude"
+    #expect(SpaceArrange.strayChoices(wandered).first?.action == .move)
+    wandered.program = "-zsh"
+    wandered.startFolder = "/elsewhere"
+    #expect(SpaceArrange.strayChoices(wandered).first?.action == .move)
+  }
+
+  @Test func offersToRestoreAnArchivedLabeledSpaceRatherThanArchivingIt() {
+    var orphan = stray("t1")
+    orphan.labelArchived = true
+    #expect(
+      SpaceArrange.strayChoices(orphan).map(\.action) == [
+        .restore("/s/20261201-one"), .move, .other(""), .catchall, .archive("/s/20261202-two"), .close, .keep, nil,
       ])
   }
 
   @Test func followsEachAnswer() throws {
     #expect(
-      try decide([stray("t1"), stray("t2"), stray("t3", holder: nil)], answers: [0, 5, 1]) == [
+      try decide([stray("t1"), stray("t2"), stray("t3", holder: nil)], answers: [0, 6, 1]) == [
         .move, .keep, .catchall,
       ])
   }
@@ -122,7 +143,7 @@ import Testing
     var asked: [String] = []
     let decided = try SpaceArrange.decideStrays([stray("t1"), stray("t2"), stray("t3")]) { stray, _ in
       asked.append(stray.terminal)
-      return asked.count == 1 ? 2 : 6
+      return asked.count == 1 ? 2 : 7
     }
     #expect(decided.map(\.action) == [.catchall, .keep, .keep])
     #expect(asked == ["t1", "t2"])
@@ -142,9 +163,21 @@ import Testing
     #expect(lefts == [2, 1])
   }
 
-  @Test func namesTheTerminalItsFolderAndItsLabel() {
-    let title = SpaceArrange.strayTitle(stray("t1", holder: nil), left: 2)
-    #expect(title == "zsh t1 (tab 1) is labeled 20261201-one, its folder /elsewhere in no space (2 to go)")
+  @Test func namesTheTerminalItsFoldersAndItsLabel() {
+    #expect(
+      SpaceArrange.strayTitle(stray("t1", holder: nil), left: 2)
+        == "zsh t1 (tab 1) of 20261201-one: now in /elsewhere (in no space) (2 to go)")
+    var archived = stray("t1")
+    archived.startFolder = "/s/20261201-one/api"
+    archived.labelArchived = true
+    #expect(
+      SpaceArrange.strayTitle(archived, left: 1)
+        == "zsh t1 (tab 1) of 20261201-one (archived): started in /s/20261201-one/api, now in /s/20261202-two "
+        + "(20261202-two)")
+  }
+
+  @Test func showsTheLastLinesOfTheScreenWithoutTrailingBlankOnes() {
+    #expect(SpaceArrange.tail("a\nb\nc\n\n  \n", lines: 2) == "b\nc")
   }
 
   @Test func dropsTheStraysFromThePlannedMoves() {
