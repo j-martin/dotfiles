@@ -47,16 +47,20 @@ public struct PromptTab: Codable, Equatable, Sendable {
   public var title: String
   public var items: [String]
   public var searchTerms: [String]?
+  /// The first of the search-only items, see `PickerModel.searchOnlyFrom`.
+  public var searchOnlyFrom: Int?
   public var keys: [PromptKey]?
   public var details: Bool?
 
   /// Returns a tab.
   public init(
-    title: String, items: [String], searchTerms: [String]? = nil, keys: [PromptKey]? = nil, details: Bool? = nil
+    title: String, items: [String], searchTerms: [String]? = nil, searchOnlyFrom: Int? = nil,
+    keys: [PromptKey]? = nil, details: Bool? = nil
   ) {
     self.title = title
     self.items = items
     self.searchTerms = searchTerms
+    self.searchOnlyFrom = searchOnlyFrom
     self.keys = keys
     self.details = details
   }
@@ -250,7 +254,8 @@ public struct JSONPrompter: Prompter {
       kind: .pick, title: title,
       tabs: tabs.map {
         PromptTab(
-          title: $0.title, items: $0.items, searchTerms: $0.searchTerms, keys: $0.keys.isEmpty ? nil : $0.keys,
+          title: $0.title, items: $0.items, searchTerms: $0.searchTerms, searchOnlyFrom: $0.searchOnlyFrom,
+          keys: $0.keys.isEmpty ? nil : $0.keys,
           details: $0.details == nil ? nil : true)
       })
     write(PromptProtocol.line(request))

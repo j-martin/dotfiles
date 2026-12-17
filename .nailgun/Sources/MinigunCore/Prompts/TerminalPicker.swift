@@ -67,7 +67,7 @@ public enum TerminalPicker {
     }
     var models = tabs.enumerated().map { index, tab in
       var model = PickerModel(
-        items: tab.items, searchTerms: tab.searchTerms, multiple: multiple,
+        items: tab.items, searchTerms: tab.searchTerms, searchOnlyFrom: tab.searchOnlyFrom, multiple: multiple,
         preselected: index == 0 ? preselected : [], tolerance: tolerance)
       model.keys = Set((keys + tab.keys).compactMap(\.key.first))
       return model
@@ -159,7 +159,7 @@ public enum TerminalPicker {
     }
     lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m")
     let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
-    lines.append("\u{1B}[2m  \(model.rows.count)/\(model.items.count)\(markedCount)\u{1B}[0m")
+    lines.append("\u{1B}[2m  \(model.rows.count)/\(model.searchOnlyFrom ?? model.items.count)\(markedCount)\u{1B}[0m")
     let header = lines.count
     let end = min(top + model.pageSize, model.rows.count)
     for row in top..<max(end, top) {

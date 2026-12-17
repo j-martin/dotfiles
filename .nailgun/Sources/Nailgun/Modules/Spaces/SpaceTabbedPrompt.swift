@@ -29,8 +29,12 @@ final class SpaceTabbedPrompt {
       rows: { [self] query in
         let items = tabs.indices.contains(tab) ? tabs[tab].items : []
         let extra = tabs.indices.contains(tab) ? tabs[tab].searchTerms : nil
+        let searchOnlyFrom = tabs.indices.contains(tab) ? tabs[tab].searchOnlyFrom : nil
         let effective = SpaceCd.normalizeQuery(query)
         return items.enumerated().map { PickerRow(text: $1, id: $0) }.filter { row in
+          guard SpaceCd.lists(row.id, searchOnlyFrom: searchOnlyFrom, query: query) else {
+            return false
+          }
           let text =
             extra.flatMap { $0.indices.contains(row.id) && !$0[row.id].isEmpty ? row.text + " " + $0[row.id] : nil }
             ?? row.text

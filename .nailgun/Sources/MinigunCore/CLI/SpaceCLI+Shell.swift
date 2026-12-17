@@ -272,7 +272,7 @@ extension SpaceCLI {
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repos are offered. `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repos are offered; a pasted PR URL or ticket also finds the repos of every space, in the space and repo pickers (`SpaceCd.repoRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -317,8 +317,15 @@ extension SpaceCLI {
           throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
         }
         let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-        let details = SpaceCd.load(keys: spaces.map(SpaceCd.rootKey), cache: cache, prepare: liveHerdr) {
-          SpaceCd.rootDetails(of: spaces[$1], herdr: $0)
+        let repos = SpaceCd.repoRows(of: spaces)
+        let details = SpaceCd.load(
+          keys: spaces.map(SpaceCd.rootKey) + repos.map { SpaceCd.choices(in: $0.space)[$0.choice].key }, cache: cache,
+          prepare: liveHerdr
+        ) { herdr, index in
+          index < spaces.count
+            ? SpaceCd.rootDetails(of: spaces[index], herdr: herdr)
+            : SpaceCd.details(
+              of: repos[index - spaces.count].space, choice: repos[index - spaces.count].choice, herdr: herdr)
         }
         let archived = store.list(archived: true)
         let archivedDetails = SpaceCd.load(
@@ -330,11 +337,16 @@ extension SpaceCLI {
         switch try pick(
           "Space",
           tab: PickerTab(
-            title: "Spaces", items: labels, searchTerms: spaces.map(SpaceCd.searchTerms), details: details),
+            title: "Spaces", items: labels + repos.map(\.label),
+            searchTerms: spaces.map(SpaceCd.searchTerms) + repos.map(\.terms), searchOnlyFrom: spaces.count,
+            details: details),
           agents: agents(spaces, nil),
           links: links(spaces), withSpace: true, back: false, archived: archived.isEmpty ? nil : archivedTab,
           context: context)
         {
+        case .item(let index, _) where index >= spaces.count:
+          let repo = repos[index - spaces.count]
+          step = .files(repo.space, repo.choice)
         case .item(let index, let query):
           let space = spaces[index]
           if let query, let choice = SpaceCd.matchingChoice(for: query, in: space) {
@@ -356,19 +368,27 @@ extension SpaceCLI {
           step = .files(space, offered[0])
           continue
         }
-        let keys = offered.map { choices[$0].key }
-        let details = SpaceCd.load(keys: keys, cache: cache, prepare: liveHerdr) {
-          SpaceCd.details(of: space, choice: offered[$1], herdr: $0)
+        let elsewhere = SpaceCd.repoRows(of: store.list(), excluding: space.path)
+        let keys = offered.map { choices[$0].key } + elsewhere.map { SpaceCd.choices(in: $0.space)[$0.choice].key }
+        let details = SpaceCd.load(keys: keys, cache: cache, prepare: liveHerdr) { herdr, index in
+          index < offered.count
+            ? SpaceCd.details(of: space, choice: offered[index], herdr: herdr)
+            : SpaceCd.details(
+              of: elsewhere[index - offered.count].space, choice: elsewhere[index - offered.count].choice, herdr: herdr)
         }
         let terms = SpaceCd.searchTerms(forChoicesIn: space)
         switch try pick(
           "Folder of \(space.displayName)",
           tab: PickerTab(
-            title: "Repos", items: offered.map { choices[$0].label }, searchTerms: offered.map { terms[$0] },
+            title: "Repos", items: offered.map { choices[$0].label } + elsewhere.map(\.label),
+            searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
             details: details),
           agents: agents([space], nil),
           links: links([space]), withSpace: false, back: true, context: context)
         {
+        case .item(let index, _) where index >= offered.count:
+          let repo = elsewhere[index - offered.count]
+          step = .files(repo.space, repo.choice)
         case .item(let index, _): step = .files(space, offered[index])
         case .back, .archived: step = .spaces
         case .done: return 0

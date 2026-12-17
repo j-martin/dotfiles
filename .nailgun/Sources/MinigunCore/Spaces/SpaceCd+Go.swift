@@ -49,7 +49,7 @@ extension SpaceCd {
   public static func counted(_ tabs: [PickerTab]) -> [PickerTab] {
     return tabs.map { tab in
       var counted = tab
-      counted.title = "\(tab.title) (\(tab.items.count))"
+      counted.title = "\(tab.title) (\(tab.searchOnlyFrom ?? tab.items.count))"
       return counted
     }
   }

@@ -4,6 +4,44 @@ import Foundation
 /// per-row search terms (tickets, PR references, repo names and branches), and resolves a PR URL or Jira ticket
 /// directly to its space and matching repo.
 extension SpaceCd {
+  /// Returns whether `query` is a pasted GitHub PR URL or a Jira ticket key or URL, which also shows the search-only
+  /// rows of a picker (`PickerTab.searchOnlyFrom`), e.g. every space's repos.
+  public static func isReference(_ query: String) -> Bool {
+    let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    return SpaceReview.reference(trimmed) != nil || SpaceIntake.ticket(of: trimmed) != nil
+  }
+
+  /// Returns whether a picker lists its item `index` for `query`: always before `searchOnlyFrom`, the search-only
+  /// items from there only for a pasted PR URL or ticket.
+  public static func lists(_ index: Int, searchOnlyFrom: Int?, query: String) -> Bool {
+    guard let searchOnlyFrom, index >= searchOnlyFrom else {
+      return true
+    }
+    return isReference(query)
+  }
+
+  /// A repo of a space as a search-only row of the `space cd` pickers: its space, its choice in `choices(in:)`, its
+  /// label and search terms.
+  public struct RepoRow: Equatable, Sendable {
+    public var space: Space
+    public var choice: Int
+    public var label: String
+    public var terms: String
+  }
+
+  /// Returns the repos of `spaces` as rows, those of the space at `excluding` left out, so a pasted PR URL or ticket
+  /// finds its repo whichever space the picker is in.
+  public static func repoRows(of spaces: [Space], excluding: String? = nil) -> [RepoRow] {
+    return spaces.filter { $0.path != excluding }.flatMap { space in
+      let terms = searchTerms(forChoicesIn: space)
+      return choices(in: space).indices.dropFirst().map { choice in
+        RepoRow(
+          space: space, choice: choice, label: space.displayName + " › " + choices(in: space)[choice].label,
+          terms: terms[choice])
+      }
+    }
+  }
+
   /// Returns the canonical search token when `query` is a GitHub PR URL (`<owner>/<repo>#<number>`) or a Jira ticket
   /// key/URL (`<KEY>`), else `query` unchanged.
   public static func normalizeQuery(_ query: String) -> String {

@@ -15,6 +15,8 @@ public struct PickerModel {
   public let items: [String]
   /// Optional extra searchable text per item, matched alongside `items[index]` without changing the displayed row.
   public let searchTerms: [String]?
+  /// The first of the search-only items, listed only for a pasted PR URL or ticket (`SpaceCd.lists`); nil for none.
+  public let searchOnlyFrom: Int?
   public let multiple: Bool
   /// The letters that end the pick with ⌃, see `Outcome.key`.
   public var keys: Set<Character> = []
@@ -40,11 +42,12 @@ public struct PickerModel {
 
   /// Returns the model of `items`, the `preselected` ones marked and listed first.
   public init(
-    items: [String], searchTerms: [String]? = nil, multiple: Bool, preselected: Set<Int>,
+    items: [String], searchTerms: [String]? = nil, searchOnlyFrom: Int? = nil, multiple: Bool, preselected: Set<Int>,
     tolerance: TypoTolerance = .standard
   ) {
     self.items = items
     self.searchTerms = searchTerms
+    self.searchOnlyFrom = searchOnlyFrom
     self.multiple = multiple
     self.tolerance = tolerance
     marked = multiple ? preselected.sorted() : []
@@ -72,7 +75,8 @@ public struct PickerModel {
     let preselectedFirst = Set(marked)
     let effective = SpaceCd.normalizeQuery(query)
     let ranked = FuzzyMatcher.rank(
-      Array(items.indices), query: FuzzyQuery(effective, typos: tolerance),
+      Array(items.indices).filter { SpaceCd.lists($0, searchOnlyFrom: searchOnlyFrom, query: query) },
+      query: FuzzyQuery(effective, typos: tolerance),
       text: { index in
         if let extra = searchTerms, extra.indices.contains(index), !extra[index].isEmpty {
           return items[index] + " " + extra[index]

@@ -163,6 +163,40 @@ import Testing
     #expect(repoModel.rows.map(\.index) == [2])
   }
 
+  @Test func aPastedReferenceAlsoFindsTheReposOfEverySpace() {
+    var config = SpaceConfig()
+    config.repos = [SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui")]
+    config.prs = [SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")]
+    let other = Space(path: "/spaces/20261216-PLT-20-ui", config: config)
+    let here = Space(
+      path: "/spaces/20261217-PLT-30-api",
+      config: SpaceConfig(repos: [SpaceRepo(path: "api-plt-30", repo: "org/api", branch: "feat/PLT-30/api")]))
+    let elsewhere = SpaceCd.repoRows(of: [here, other], excluding: here.path)
+    #expect(elsewhere.map(\.label) == ["PLT-20-ui › web-plt-20"])
+    #expect(elsewhere.map(\.choice) == [1])
+
+    let choices = SpaceCd.choices(in: here)
+    var model = PickerModel(
+      items: [choices[1].label] + elsewhere.map(\.label),
+      searchTerms: [SpaceCd.searchTerms(forChoicesIn: here)[1]] + elsewhere.map(\.terms), searchOnlyFrom: 1,
+      multiple: false, preselected: [])
+    #expect(model.rows.map(\.index) == [0])
+    model.setQuery("web")
+    #expect(model.rows.map(\.index).isEmpty)
+    model.setQuery("https://github.com/org/web/pull/99")
+    #expect(model.rows.map(\.index) == [1])
+    model.setQuery("PLT-20")
+    #expect(model.rows.map(\.index) == [1])
+  }
+
+  @Test func searchOnlyRowsAreListedOnlyForAPastedReference() {
+    #expect(SpaceCd.lists(0, searchOnlyFrom: 1, query: ""))
+    #expect(!SpaceCd.lists(1, searchOnlyFrom: 1, query: "api"))
+    #expect(SpaceCd.lists(1, searchOnlyFrom: 1, query: "https://github.com/org/api/pull/3"))
+    #expect(SpaceCd.lists(1, searchOnlyFrom: 1, query: " PLT-7 "))
+    #expect(SpaceCd.lists(5, searchOnlyFrom: nil, query: ""))
+  }
+
   @Test func matchingChoiceFindsTheUniqueRepoForAPRURLOrTicket() {
     var config = SpaceConfig()
     config.tasks = [SpaceTask(key: "PLT-10"), SpaceTask(key: "PLT-20")]

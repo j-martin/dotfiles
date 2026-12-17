@@ -45,17 +45,20 @@ public struct PickerTab {
   public var title: String
   public var items: [String]
   public var searchTerms: [String]?
+  /// The first of the search-only items, see `PickerModel.searchOnlyFrom`.
+  public var searchOnlyFrom: Int?
   public var details: PickerDetails?
   public var keys: [PromptKey]
 
   /// Returns a tab.
   public init(
-    title: String, items: [String], searchTerms: [String]? = nil, details: PickerDetails? = nil,
-    keys: [PromptKey] = []
+    title: String, items: [String], searchTerms: [String]? = nil, searchOnlyFrom: Int? = nil,
+    details: PickerDetails? = nil, keys: [PromptKey] = []
   ) {
     self.title = title
     self.items = items
     self.searchTerms = searchTerms
+    self.searchOnlyFrom = searchOnlyFrom
     self.details = details
     self.keys = keys
   }
