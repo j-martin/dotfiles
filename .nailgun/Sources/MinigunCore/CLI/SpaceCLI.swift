@@ -19,7 +19,8 @@ public enum SpaceCLI {
       "ch": "changes",
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "hi": "history", "ho": "handoff", "i": "intake", "l": "list",
-      "lb": "label", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run",
+      "lb": "label", "ly": "layout", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune",
+      "r": "run",
       "re": "review",
       "rn": "rename", "ro": "repo", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch",
       "sd": "send",
@@ -124,6 +125,11 @@ public enum SpaceCLI {
                                                  spaces.staleDays, spaces.ephemeralDays for an ephemeral review or
                                                  scratch space) or empty (no repos, tasks, PRs, contexts nor files,
                                                  NOTES.md blank), as the space pickers are
+        layout [--json]                          Print every space with its Herdr space, tabs and panes, each pane's
+                                                 terminal (program, status, folders, command, sub-agents) with its
+                                                 labels (jm.space, jm.note.*, jm.session, ...), then the Herdr
+                                                 spaces no space has (other machines' too) and the terminals in no
+                                                 pane; --json adds each space's space.yaml and status (alias msly)
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
@@ -485,6 +491,8 @@ public enum SpaceCLI {
         return try resume(parsed, settings: settings, prompter: prompter)
       case "sessions":
         return try sessions(parsed, settings: settings, prompter: prompter)
+      case "layout":
+        return try layout(parsed, settings: settings)
       case "changes":
         return try changes(parsed, settings: settings, prompter: prompter)
       case "send":
