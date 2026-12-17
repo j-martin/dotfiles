@@ -24,6 +24,22 @@ public enum SpaceCd {
       }
   }
 
+  /// Returns the indices of `choices(in: space)` the folder picker offers: its repos only when `withRoot` is false
+  /// (already in the space), unless it has none.
+  public static func offered(in space: Space, withRoot: Bool) -> [Int] {
+    let all = Array(choices(in: space).indices)
+    return withRoot || all.count == 1 ? all : Array(all.dropFirst())
+  }
+
+  /// Whether `space cd` shows the folder in Herdr rather than printing it: with `--switch`, else by default in a Herdr
+  /// terminal (`terminal`, `$HC_TERMINAL_ID`) while Herdr runs, unless `--no-switch`.
+  public static func switches(flag: Bool, noSwitch: Bool, terminal: String?, herdrRunning: Bool) -> Bool {
+    if flag {
+      return true
+    }
+    return !noSwitch && !(terminal ?? "").isEmpty && herdrRunning
+  }
+
   /// The cache key of the details of `space`'s root, shared by the space picker and the root row.
   public static func rootKey(of space: Space) -> String {
     return "root:" + space.path

@@ -52,8 +52,8 @@ _space_in_repo() {
 
 # Goes to a space picked (or named, e.g. `cs PLT-1234`), then to its root or one of its repos picked, shown with its
 # branch and PR (`space cd`): the command prints the folder, since a program cannot change its shell's folder. It
-# prints nothing when a Herdr terminal of the folder was focused or one of its sessions resumed instead, or with
-# `--switch` (`csw`), which shows the folder in Herdr.
+# prints nothing when a Herdr terminal of the folder was focused or one of its sessions resumed instead, or in a
+# Herdr terminal, where it shows the folder in Herdr (`--no-switch` to `cd` there instead).
 _space_cd() {
   local folder
   folder="$(_space cd "$@")" || return

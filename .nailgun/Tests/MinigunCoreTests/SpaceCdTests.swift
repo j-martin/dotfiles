@@ -29,6 +29,20 @@ import Testing
     #expect(choices[0].key == SpaceCd.rootKey(of: space))
   }
 
+  @Test func offersOnlyTheReposInTheSpaceItStartedIn() {
+    #expect(SpaceCd.offered(in: space, withRoot: true) == [0, 1, 2])
+    #expect(SpaceCd.offered(in: space, withRoot: false) == [1, 2])
+    #expect(SpaceCd.offered(in: Space(path: "/spaces/empty", config: SpaceConfig()), withRoot: false) == [0])
+  }
+
+  @Test func switchesInHerdrByDefaultFromAHerdrTerminal() {
+    #expect(SpaceCd.switches(flag: false, noSwitch: false, terminal: "t1", herdrRunning: true))
+    #expect(!SpaceCd.switches(flag: false, noSwitch: true, terminal: "t1", herdrRunning: true))
+    #expect(!SpaceCd.switches(flag: false, noSwitch: false, terminal: nil, herdrRunning: true))
+    #expect(!SpaceCd.switches(flag: false, noSwitch: false, terminal: "t1", herdrRunning: false))
+    #expect(SpaceCd.switches(flag: true, noSwitch: false, terminal: nil, herdrRunning: true))
+  }
+
   @Test func theFilesWithTheirFoldersEachBeforeWhatItHolds() {
     #expect(
       SpaceCd.tree(of: ["README.md", "Sources/App/main.swift", "Sources/App/Views/a.swift", "docs/x.md"])

@@ -246,7 +246,7 @@ public enum SpaceCLI {
         repo                                     Print the folder of the repo of the space holding the current folder:
                                                  the one it is in, else its only one, else the one picked (what hbp
                                                  and hpc run in at a space root) (alias ro)
-        cd [space] [--all] [--switch] [--terminal <address>]
+        cd [space] [--all] [--[no-]switch] [--terminal <address>]
                                                  Print a folder of the current space (else this Herdr terminal's),
                                                  else of the space picked (or named; every space with --all,
                                                  alias -a), then of its root or repo picked, then of the folder or
@@ -262,8 +262,10 @@ public enum SpaceCLI {
                                                  uses); ⌃B goes back to the picker before (from the repos to every
                                                  space, even when it started in the current one); --terminal
                                                  <address> starts in the space of that Herdr terminal (what
-                                                 hyper+s uses when Herdr is in front); --switch shows the folder
-                                                 in Herdr instead of printing it (what csw uses)
+                                                 hyper+s uses when Herdr is in front); in the space it started in,
+                                                 only its repos are offered; --switch (the default in a Herdr
+                                                 terminal) shows the folder in Herdr, its space opened, instead of
+                                                 printing it, --no-switch prints it
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)

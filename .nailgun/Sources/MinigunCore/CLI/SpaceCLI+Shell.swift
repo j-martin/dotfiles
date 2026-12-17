@@ -264,7 +264,7 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space cd [space] [--all] [--switch]`: prints the folder picked in the space named, else the one space
+  /// Runs `space cd [space] [--all] [--[no-]switch]`: prints the folder picked in the space named, else the one space
   /// holding the current folder (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
   /// holding the current folder first, then the latest; then its root or one of its repos, then a folder or file under
   /// it (`SpaceCd.files`, a file opened with `nailgun open`, its content or entries under the list), the highlighted space's or repo's details (branch, PR,
@@ -272,14 +272,16 @@ extension SpaceCLI {
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. `--switch` shows the folder in Herdr instead of printing it.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repos are offered. `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
-    let switching = arguments.flag("switch")
-    if switching {
+    if arguments.flag("switch") {
       try requireHerdr("space cd --switch")
     }
+    let switching = SpaceCd.switches(
+      flag: arguments.flag("switch"), noSwitch: arguments.flag("no-switch"),
+      terminal: ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], herdrRunning: HerdrSocket.isAvailable)
     let herdr = liveHerdr()
     let running = herdr == nil ? [:] : SpaceResume.running(SpaceSessions.liveTerminals() ?? [])
     let agents = { (spaces: [Space], folder: String?) -> [SpaceCd.Agent] in
@@ -291,19 +293,23 @@ extension SpaceCLI {
     }
     let context = CdContext(cache: cache, settings: settings, prompter: prompter, switching: switching)
     var step: CdStep = .spaces
+    var inside: Space?
     if let name = arguments.positionals.first {
       guard let resolved = SpaceCd.resolve(name, in: store) else {
         throw SpaceStore.Failure(description: "No space \(name) in \(settings.root)")
       }
       step = resolved.choice.map { .files(resolved.space, $0) } ?? .folders(resolved.space)
     } else if let terminal = arguments.value("terminal") {
-      step = SpaceCLI.terminalSpace(store, terminal: terminal).map { .folders($0) } ?? .spaces
+      inside = SpaceCLI.terminalSpace(store, terminal: terminal)
+      step = inside.map { .folders($0) } ?? .spaces
     } else if let current = currentSpace(store, all: arguments.flag("all")) {
+      inside = current
       step = .folders(current)
     }
     while true {
       switch step {
       case .spaces:
+        inside = nil
         let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false).map(\.space)
         let others = store.list().sorted { $0.folder > $1.folder }.filter { !holding.map(\.path).contains($0.path) }
         let spaces = holding + others
@@ -345,22 +351,25 @@ extension SpaceCLI {
         }
       case .folders(let space):
         let choices = SpaceCd.choices(in: space)
-        guard choices.count > 1 else {
-          step = .files(space, 0)
+        let offered = SpaceCd.offered(in: space, withRoot: space.path != inside?.path)
+        guard offered.count > 1 else {
+          step = .files(space, offered[0])
           continue
         }
-        let details = SpaceCd.load(keys: choices.map(\.key), cache: cache, prepare: liveHerdr) {
-          SpaceCd.details(of: space, choice: $1, herdr: $0)
+        let keys = offered.map { choices[$0].key }
+        let details = SpaceCd.load(keys: keys, cache: cache, prepare: liveHerdr) {
+          SpaceCd.details(of: space, choice: offered[$1], herdr: $0)
         }
+        let terms = SpaceCd.searchTerms(forChoicesIn: space)
         switch try pick(
           "Folder of \(space.displayName)",
           tab: PickerTab(
-            title: "Repos", items: choices.map(\.label), searchTerms: SpaceCd.searchTerms(forChoicesIn: space),
+            title: "Repos", items: offered.map { choices[$0].label }, searchTerms: offered.map { terms[$0] },
             details: details),
           agents: agents([space], nil),
           links: links([space]), withSpace: false, back: true, context: context)
         {
-        case .item(let index, _): step = .files(space, index)
+        case .item(let index, _): step = .files(space, offered[index])
         case .back, .archived: step = .spaces
         case .done: return 0
         }
@@ -383,7 +392,8 @@ extension SpaceCLI {
         case .item(let index, _):
           try go(to: files[index], in: space, switching: switching)
           return 0
-        case .back, .archived: step = choices.count > 1 ? .folders(space) : .spaces
+        case .back, .archived:
+          step = SpaceCd.offered(in: space, withRoot: space.path != inside?.path).count > 1 ? .folders(space) : .spaces
         case .done: return 0
         }
       }
