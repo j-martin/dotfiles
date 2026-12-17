@@ -105,6 +105,18 @@ __which_recursive_commands() {
   '
 }
 
+# Prints an executable's path as a comment, followed by ` -> <real path>` when it is a symlink.
+__which_recursive_executable() {
+  local executable real
+  executable="$(builtin which -- "$1" 2>&1)"
+  real="$(realpath -- "${executable}" 2> /dev/null)"
+  if [[ -n "${real}" && "${real}" != "${executable}" ]]; then
+    printf '# %s -> %s\n' "${executable}" "${real}"
+  else
+    printf '# %s\n' "${executable}"
+  fi
+}
+
 # Prints `which` for a name and recurses into the functions and aliases it calls.
 # Relies on `__which_recursive_seen` from `_which_recursive` to show each name only once.
 __which_recursive_visit() {
@@ -127,6 +139,10 @@ __which_recursive_visit() {
     *': alias')
       definition="$(alias -L -- "${name}")"
       body="${aliases[${name}]}"
+      ;;
+    *': command')
+      definition="$(__which_recursive_executable "${name}")"
+      body=''
       ;;
     *)
       definition="# $(builtin which -- "${name}" 2>&1)"
