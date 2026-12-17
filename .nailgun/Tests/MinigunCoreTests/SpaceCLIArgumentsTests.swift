@@ -4,7 +4,7 @@ import Testing
 
 @Suite struct SpaceCLIArgumentsTests {
   @Test func pickIsAFlagOfRmAndNote() throws {
-    for command in ["rm", "note"] {
+    for command in ["rm", "note", "changes"] {
       let parsed = try Arguments([command, "--pick"], valued: SpaceCLI.valuedOptions)
       #expect(parsed.flag("pick"))
     }

@@ -575,7 +575,7 @@ extension SpaceCLI {
 
   /// Opens `file` with `nailgun open`, else in `$EDITOR` (`vi` by default) on the terminal, stdout being the folder
   /// printed for the shell.
-  private static func open(file: String, in folder: String) throws {
+  static func open(file: String, in folder: String) throws {
     if Shell.has("nailgun") {
       _ = try Shell.runAttached("nailgun", ["open", file], in: folder, output: STDERR_FILENO)
       return

@@ -16,6 +16,7 @@ public enum SpaceCLI {
   public static let commandHelp = CommandHelp(
     aliases: [
       "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
+      "ch": "changes",
       "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
       "h": "holding", "hi": "history", "ho": "handoff", "i": "intake", "l": "list",
       "lb": "label", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune", "r": "run",
@@ -272,6 +273,12 @@ public enum SpaceCLI {
                                                  only its repos are offered; --switch (the default in a Herdr
                                                  terminal) shows the folder in Herdr, its space opened, instead of
                                                  printing it, --no-switch prints it
+        changes [space] [--space <space>] [--json] [--pick]
+                                                 Print the files changed in each repo of the space (the current one
+                                                 by default): since its branch left origin/HEAD, committed or not,
+                                                 untracked ones included, ignored ones not, e.g. `M* api/a.swift`
+                                                 (* uncommitted, ? untracked); --pick picks one and opens it with
+                                                 nailgun open (what msch and mschp use)
         git <git arguments...>                   Run git in each repo of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
                                                  folder that is not itself a repo)
@@ -478,6 +485,8 @@ public enum SpaceCLI {
         return try resume(parsed, settings: settings, prompter: prompter)
       case "sessions":
         return try sessions(parsed, settings: settings, prompter: prompter)
+      case "changes":
+        return try changes(parsed, settings: settings, prompter: prompter)
       case "send":
         return try send(parsed, settings: settings, prompter: prompter)
       case "merge":
@@ -1672,7 +1681,7 @@ public enum SpaceCLI {
     var path: String
   }
 
-  private static func printJSON<T: Encodable>(_ value: T) {
+  static func printJSON<T: Encodable>(_ value: T) {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     if let data = try? encoder.encode(value) {

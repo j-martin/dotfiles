@@ -9,7 +9,7 @@ struct SpaceCommandsTests {
         == [
           "add", "agent", "handoff", "resume", "resume-last", "send", "context", "transition", "start", "snooze",
           "wake",
-          "browse",
+          "browse", "changes",
           "sync", "rename",
           "rename-folder",
           "move", "merge", "rm", "rm-keep",
