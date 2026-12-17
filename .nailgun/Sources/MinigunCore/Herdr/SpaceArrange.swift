@@ -69,6 +69,8 @@ public struct SpaceArrange {
     case restore(String)
     /// Close its pane, ending its program.
     case close
+    /// Keep it in its labeled space, never asked about again while labeled with it (`SpacePlan.keptLabel`).
+    case keepHere
   }
 
   /// Returns the choices for `stray` and what each does, nil skipping it and every remaining one: first restoring its
@@ -84,6 +86,9 @@ public struct SpaceArrange {
       start == stray.label.path || start.hasPrefix(stray.label.path + "/")
     {
       choices.append(("Send it back: cd to \(Paths.abbreviate(start))", .sendBack))
+    }
+    if !stray.labelArchived {
+      choices.append(("Keep it in \(stray.label.name), never ask again", .keepHere))
     }
     if let holder = stray.holder {
       choices.append(("Adopt the pane into \(holder.name), which holds its folder", .move))
@@ -449,6 +454,10 @@ public struct SpaceArrange {
       case .close:
         try HcSocket.kill(stray.terminal)
         report("Closed \(what)")
+        continue
+      case .keepHere:
+        try HcSocket.label(stray.terminal, [SpacePlan.keptLabel: stray.label.path])
+        report("Kept \(what) in \(stray.label.name), never asked about again")
         continue
       default:
         break

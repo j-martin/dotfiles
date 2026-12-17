@@ -145,6 +145,19 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
   public var programs: [String: String]
   /// Each terminal labeled with an archived space: that space's path before it was archived.
   public var archivedLabels: [String: String] = [:]
+  /// Each stray terminal kept in its labeled space (its `jm.stray.kept` label, that space's path), never asked about
+  /// again while labeled with it.
+  public var keptStrays: [String: String] = [:]
+
+  /// Returns the folder telling whether the terminal strayed from its labeled space: a shell's live folder, where its
+  /// `cd`s took it; another program's start folder, an agent's live folder following its tools' commands.
+  public func strayFolder(of terminal: String) -> String? {
+    let program = programs[terminal].map { $0.hasPrefix("-") ? String($0.dropFirst()) : $0 }
+    if let program, !SpacePlan.shells.contains(program) {
+      return cwds[terminal] ?? liveCwds[terminal]
+    }
+    return liveCwds[terminal] ?? cwds[terminal]
+  }
   /// The top-level entries of the home folder its own repo tracks (`.config`, `bin`, ...); nil when unknown, every
   /// entry then counting.
   public var homeEntries: Set<String>?
@@ -217,6 +230,10 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     }
   }
 
+  /// The label of a stray terminal kept in its labeled space, that space's path: never asked about again while labeled
+  /// with it.
+  public static let keptLabel = "jm.stray.kept"
+
   /// The shells a terminal runs when idle.
   static let shells: Set<String> = ["zsh", "bash", "fish", "sh"]
 
@@ -286,7 +303,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           let target: String
           if let label = facts.labels[terminal], label != catchall, spaces.contains(where: { $0.path == label }) {
             target = label
-            if let cwd = facts.liveCwds[terminal] ?? facts.cwds[terminal] {
+            if let cwd = facts.strayFolder(of: terminal), facts.keptStrays[terminal] != label {
               let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
               let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
               if !matches.contains(label), holder != label {
@@ -298,9 +315,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                     startFolder: facts.cwds[terminal]))
               }
             }
-          } else if let label = facts.archivedLabels[terminal],
-            let cwd = facts.liveCwds[terminal] ?? facts.cwds[terminal]
-          {
+          } else if let label = facts.archivedLabels[terminal], let cwd = facts.strayFolder(of: terminal) {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
             plan.strays.append(
@@ -385,6 +400,9 @@ public struct LiveHerdr {
         facts.labels[terminal.address] = label
       } else if let label = terminal.details.labels?["jm.space"], archived.contains(label) {
         facts.archivedLabels[terminal.address] = label
+      }
+      if let kept = terminal.details.labels?[SpacePlan.keptLabel], !kept.isEmpty {
+        facts.keptStrays[terminal.address] = kept
       }
     }
     return facts

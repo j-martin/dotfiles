@@ -297,6 +297,27 @@ import Testing
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).strays.isEmpty)
   }
 
+  @Test func anAgentStraysByItsStartFolderAShellByItsLiveOne() {
+    let facts = HerdrTerminalFacts(
+      cwds: ["agent": "/s/one", "shell": "/s/one"], liveCwds: ["agent": "/elsewhere", "shell": "/elsewhere"],
+      programs: ["agent": "claude-code", "shell": "-zsh"])
+    #expect(facts.strayFolder(of: "agent") == "/s/one")
+    #expect(facts.strayFolder(of: "shell") == "/elsewhere")
+  }
+
+  @Test func aStrayKeptInItsSpaceIsNotAskedAboutAgainUntilRelabeled() throws {
+    let fixture = try fixture()
+    let one = fixture.one
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+    ])
+    var facts = HerdrTerminalFacts(cwds: ["t1": "/nowhere/repo"], labels: ["t1": one.path])
+    facts.keptStrays = ["t1": one.path]
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: fixture.store).strays.isEmpty)
+    facts.keptStrays = ["t1": "/s/another"]
+    #expect(SpacePlan.make(layout: layout, facts: facts, store: fixture.store).strays.map(\.terminal) == ["t1"])
+  }
+
   @Test func aTerminalLabeledWithAnArchivedSpaceIsAStrayMovedNowhere() throws {
     let fixture = try fixture()
     let two = fixture.two

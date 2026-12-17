@@ -101,11 +101,13 @@ import Testing
   @Test func offersToMoveItToTheSpaceHoldingItsFolderFirst() {
     #expect(
       SpaceArrange.strayChoices(stray("t1")).map(\.action) == [
-        .move, .other(""), .catchall, .archive("/s/20261201-one"), .archive("/s/20261202-two"), .close, .keep, nil,
+        .keepHere, .move, .other(""), .catchall, .archive("/s/20261201-one"), .archive("/s/20261202-two"), .close,
+        .keep,
+        nil,
       ])
     #expect(
       SpaceArrange.strayChoices(stray("t1", holder: nil)).map(\.action) == [
-        .other(""), .catchall, .archive("/s/20261201-one"), .close, .keep, nil,
+        .keepHere, .other(""), .catchall, .archive("/s/20261201-one"), .close, .keep, nil,
       ])
   }
 
@@ -115,10 +117,10 @@ import Testing
     #expect(SpaceArrange.strayChoices(wandered).first?.action == .sendBack)
     #expect(SpaceArrange.strayChoices(wandered).first?.label == "Send it back: cd to /s/20261201-one/api")
     wandered.program = "claude"
-    #expect(SpaceArrange.strayChoices(wandered).first?.action == .move)
+    #expect(SpaceArrange.strayChoices(wandered).first?.action == .keepHere)
     wandered.program = "-zsh"
     wandered.startFolder = "/elsewhere"
-    #expect(SpaceArrange.strayChoices(wandered).first?.action == .move)
+    #expect(SpaceArrange.strayChoices(wandered).first?.action == .keepHere)
   }
 
   @Test func offersToRestoreAnArchivedLabeledSpaceRatherThanArchivingIt() {
@@ -132,7 +134,7 @@ import Testing
 
   @Test func followsEachAnswer() throws {
     #expect(
-      try decide([stray("t1"), stray("t2"), stray("t3", holder: nil)], answers: [0, 6, 1]) == [
+      try decide([stray("t1"), stray("t2"), stray("t3", holder: nil)], answers: [1, 7, 2]) == [
         .move, .keep, .catchall,
       ])
   }
@@ -140,26 +142,26 @@ import Testing
   @Test func movesItToAnotherSpacePickedOrSkipsItWhenNoneIs() throws {
     var picks: [String?] = ["/s/20261203-three", nil]
     let decided = try SpaceArrange.decideStrays(
-      [stray("t1"), stray("t2")], pickSpace: { _ in picks.removeFirst() }, ask: { _, _ in 1 })
+      [stray("t1"), stray("t2")], pickSpace: { _ in picks.removeFirst() }, ask: { _, _ in 2 })
     #expect(decided.map(\.action) == [.other("/s/20261203-three"), .keep])
   }
 
   @Test func archivesItsLabeledSpace() throws {
-    #expect(try decide([stray("t1")], answers: [3]) == [.archive("/s/20261201-one")])
+    #expect(try decide([stray("t1")], answers: [4]) == [.archive("/s/20261201-one")])
   }
 
   @Test func keepsEveryRemainingOneWithoutAsking() throws {
     var asked: [String] = []
     let decided = try SpaceArrange.decideStrays([stray("t1"), stray("t2"), stray("t3")]) { stray, _ in
       asked.append(stray.terminal)
-      return asked.count == 1 ? 2 : 7
+      return asked.count == 1 ? 3 : 8
     }
     #expect(decided.map(\.action) == [.catchall, .keep, .keep])
     #expect(asked == ["t1", "t2"])
   }
 
   @Test func keepsTheRestWithNoTerminalToAsk() throws {
-    #expect(try decide([stray("t1"), stray("t2")], answers: [0]) == [.move, .keep])
+    #expect(try decide([stray("t1"), stray("t2")], answers: [1]) == [.move, .keep])
     #expect(try decide([stray("t1"), stray("t2")], answers: []) == [.keep, .keep])
   }
 
