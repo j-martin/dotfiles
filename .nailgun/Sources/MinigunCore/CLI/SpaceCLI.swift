@@ -62,7 +62,7 @@ public enum SpaceCLI {
                                                  --root) unless it exists, printing its path
         plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
                                                  label, else its folder; catchall when none holds it), for jm-space
-        arrange [--dry-run] [--close-unmanaged] [--open-missing] [--keep-strays] [--return-to <terminal>]
+        arrange [--dry-run] [--close-unmanaged] [--ask-missing|--open-missing] [--keep-strays] [--return-to <terminal>]
                                                  Lay Herdr out after the spaces: every terminal to its space (as
                                                  plan says, its jm.space label, else its folder) with adopt, from
                                                  unmanaged Herdr spaces (no space's, or a second one of a space)
@@ -75,11 +75,12 @@ public enum SpaceCLI {
                                                  one holding its folder (space rm), close its pane, skip it, or
                                                  skip every remaining one (Esc, no
                                                  terminal to ask and --keep-strays keep them all); the emptied
-                                                 Herdr spaces closed, then for each dated space without a Herdr
-                                                 space, asks: open one (also resuming its last sessions when it
-                                                 has some, as resume --last), remove the space (rm), skip it, open
-                                                 or skip every remaining one (--open-missing opens them all
-                                                 without asking, as for undated ones), each Herdr space named after
+                                                 Herdr spaces closed; the dated spaces without a Herdr space
+                                                 (no pane, no agent) are left, told once; --ask-missing asks for
+                                                 each: open one (also resuming its last sessions when it has some,
+                                                 as resume --last), remove the space (rm), skip it, open or skip
+                                                 every remaining one; --open-missing opens them all without
+                                                 asking, as for undated ones; each Herdr space named after
                                                  its space; the unmanaged ones left get a ⚠️, or close with their
                                                  terminals with --close-unmanaged; last, the Herdr spaces are
                                                  ordered by the spaces' latest activity, dated spaces first, then
@@ -1058,6 +1059,7 @@ public enum SpaceCLI {
           try reopen(sessions, in: recorded, herdr: LiveHerdr())
         }
       }, strayPrompter: arguments.flag("keep-strays") ? nil : prompter)
+    arrange.askMissing = arguments.flag("ask-missing")
     arrange.restore = { path in
       let folder = (path as NSString).lastPathComponent
       guard let archived = SpaceStore(root: settings.root).list(archived: true).first(where: { $0.folder == folder })

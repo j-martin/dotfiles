@@ -89,6 +89,9 @@ public enum SpaceCommands {
       id: "layout", title: "Every Space with Its Herdr Panes (JSON)", kind: .cli(["layout", "--json"]),
       needsSpace: false),
     SpaceCommand(id: "arrange", title: "Arrange Herdr After the Spaces", kind: .cli(["arrange"]), needsSpace: false),
+    SpaceCommand(
+      id: "arrange-ask", title: "Arrange Herdr, Asking About the Spaces Without Panes…",
+      kind: .cli(["arrange", "--ask-missing"]), needsSpace: false),
     SpaceCommand(id: "rm-done", title: "Remove a Done Space…", kind: .cli(["rm", "--done"]), needsSpace: false),
     SpaceCommand(id: "rm-pick", title: "Remove Spaces…", kind: .cli(["rm", "--pick"]), needsSpace: false),
     SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),

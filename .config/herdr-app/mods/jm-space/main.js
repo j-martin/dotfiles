@@ -25,7 +25,8 @@
 // in a Herdr space that is no space's, as the other moves do, unlabeled.
 // "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
 // `space arrange` (nailgun on macOS, else minigun) in an interactive zsh: it moves every terminal to its space (its
-// label, else its folder), closes the emptied Herdr spaces and asks about the spaces without one, then goes back to
+// label, else its folder), closes the emptied Herdr spaces and leaves the spaces without one, told once (`--ask-missing`
+// asks), then goes back to
 // the pane it was asked from (`--return-to`); the shell stays.
 // "Close the idle shells…" first picks how long a shell must have been idle (no command started or ended in it,
 // see `idleSeconds`): any time, or 1, 2, 3, 5, 8, 13 or 21 hours. Then it shows each zsh or bash

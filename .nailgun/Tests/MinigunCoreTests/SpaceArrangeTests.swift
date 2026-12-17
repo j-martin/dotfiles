@@ -57,6 +57,15 @@ import Testing
       try decide([one, two], answers: [SpaceArrange.resumeChoice, 0]).map(\.action) == [.openResuming, .open])
   }
 
+  @Test func tellsAboutTheSpacesLeftWithoutAHerdrSpaceAndTheFlagsOpeningThem() {
+    #expect(SpaceArrange.skippedHint([]) == nil)
+    #expect(
+      SpaceArrange.skippedHint([one]) == "Left 1 space without a Herdr space (\(one.displayName)): "
+        + "space arrange --ask-missing asks about each, --open-missing opens them all")
+    let many = (1...4).map { Space(path: "/s/2026120\($0)-x\($0)") }
+    #expect(SpaceArrange.skippedHint(many)?.hasPrefix("Left 4 spaces without a Herdr space (x1, x2, x3, …)") == true)
+  }
+
   @Test func opensAnUndatedSpaceWithoutAsking() throws {
     var lefts: [Int] = []
     let decided = try SpaceArrange.decide([catchall, one, two]) { _, left in

@@ -26,6 +26,9 @@ public struct SpaceArrange {
   public var resume: (Space) throws -> Void
   /// Asks what to do with each stray terminal, nil to keep them all in their labeled spaces.
   public var strayPrompter: Prompter?
+  /// Whether to ask about each dated space without a Herdr space (`--ask-missing`); else they are skipped, told once
+  /// with the flag that asks.
+  public var askMissing = false
   /// Restores the archived space whose path was the one given (`space restore`), returning nil when aborted.
   public var restore: (String) throws -> Space? = { _ in nil }
   /// Returns the last lines of the terminal at the address, shown beside the question about a stray; nil without.
@@ -181,6 +184,18 @@ public struct SpaceArrange {
       kept.whole = move.whole && kept.terminals.count == move.terminals.count
       return kept
     }
+  }
+
+  /// Returns what tells about the dated spaces without a Herdr space `skipped` without asking, with the flags that
+  /// open them; nil for none.
+  public static func skippedHint(_ skipped: [Space]) -> String? {
+    guard !skipped.isEmpty else {
+      return nil
+    }
+    let names = skipped.map(\.displayName)
+    let listed = names.prefix(3).joined(separator: ", ") + (names.count > 3 ? ", …" : "")
+    return "Left \(skipped.count) space\(skipped.count == 1 ? "" : "s") without a Herdr space (\(listed)): "
+      + "space arrange --ask-missing asks about each, --open-missing opens them all"
   }
 
   /// What to do with a space without a Herdr space.
@@ -585,7 +600,12 @@ public struct SpaceArrange {
 
   /// Opens a Herdr space for each of `missing`, removes or skips it, as `decide` says from `prompter`'s answers, every
   /// one opened without a `prompter`; only telling with `dryRun`.
-  private func handleMissing(_ missing: [Space], dryRun: Bool, herdr: LiveHerdr) throws {
+  private func handleMissing(_ all: [Space], dryRun: Bool, herdr: LiveHerdr) throws {
+    let skipped = prompter != nil && !askMissing ? all.filter { SpaceName.date(of: $0.folder) != nil } : []
+    if let hint = Self.skippedHint(skipped) {
+      report(hint)
+    }
+    let missing = all.filter { space in !skipped.contains { $0.path == space.path } }
     if dryRun {
       for space in missing {
         if prompter != nil, SpaceName.date(of: space.folder) != nil {
