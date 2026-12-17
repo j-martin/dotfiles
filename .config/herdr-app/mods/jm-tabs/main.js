@@ -9,6 +9,7 @@ import { Button, h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   spaces,
   panes,
+  focused,
   checking,
   run,
   openOverlay,
@@ -23,6 +24,7 @@ import {
   terminals,
 } from "herdr";
 import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf } from "./notes.js";
+import { unzoomOnNavigation } from "./unzoom.js";
 import {
   SIDEBAR,
   DEFAULT_SIDEBAR_WIDTH,
@@ -165,6 +167,7 @@ export default class Tabs extends View {
       return;
     }
     this.pressed = null;
+    this.previousFocus = null;
     this.scroll = ScrollHandle.new();
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     this.shown = [];
@@ -385,6 +388,18 @@ export default class Tabs extends View {
     const active = shown.findIndex((tab) => tab.active);
     const selected = shown[active]?.id;
     const allPanes = panes();
+    const currentFocus = focused();
+    if (!checking() && currentFocus?.tab) {
+      const unzoom = unzoomOnNavigation(this.previousFocus, currentFocus, allPanes);
+      if (currentFocus.pane || this.previousFocus?.tab !== currentFocus.tab) {
+        this.previousFocus = {
+          tab: currentFocus.tab,
+          pane: currentFocus.pane,
+          zoomed: allPanes.some((pane) => pane.pane === currentFocus.pane && pane.zoomed),
+        };
+      }
+      if (unzoom) run("pane.zoom", { pane: unzoom });
+    }
     const allNotes = notesOf(terminals(), allPanes, spaces());
     const blocksOf = (id) => noteBlocks(allNotes, "tab", id, allPanes, spaces());
     const root = layout(),

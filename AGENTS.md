@@ -198,6 +198,8 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
 
 # Herdr
 
+- In the `jm-main` layout, leaving a zoomed pane or its tab unzooms it, including navigation between spaces.
+  The `jm-tabs` mod watches the focused pane and tab; opening a popup alone does not unzoom.
 - When running inside Herdr (`hc` is available), start background sub-agents as Herdr terminals instead of in-process sub-agents (e.g. Claude Code's `Agent` tool), so they show up under their parent in Herdr.
   - Start: `hc run --bg --json --name "$HC_TERMINAL_ID-<short-name>" --label jm.parent="$HC_TERMINAL_ID" claude "<task>"` (one per sub-agent).
     `$HC_TERMINAL_ID` is your own terminal's address.
