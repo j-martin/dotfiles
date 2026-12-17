@@ -232,7 +232,7 @@ private struct ReviewRepo {
     _ = try #require(try foreground.create(url: review.url, date: date, populate: false))
     let picked = try foreground.pickOtherPullRequests(url: review.url)
     #expect(picked == [other])
-    #expect(SpaceReview.pickArguments(picked) == ["--pick", other])
+    #expect(SpaceReview.pickArguments(picked) == ["--pick-pr", other])
     let unattended = ScriptedPrompter()
     let space = try SpaceReview(
       actions: review.workspace.actions(unattended), pullRequests: source, interactive: false, picked: picked

@@ -1,0 +1,18 @@
+import Testing
+
+@testable import MinigunCore
+
+@Suite struct SpaceCLIArgumentsTests {
+  @Test func pickIsAFlagOfRmAndNote() throws {
+    for command in ["rm", "note"] {
+      let parsed = try Arguments([command, "--pick"], valued: SpaceCLI.valuedOptions)
+      #expect(parsed.flag("pick"))
+    }
+  }
+
+  @Test func reviewTakesThePullRequestsPickedWithPickPR() throws {
+    let parsed = try Arguments(
+      ["review", "url", "--populate"] + SpaceReview.pickArguments(["a", "b"]), valued: SpaceCLI.valuedOptions)
+    #expect(parsed.values("pick-pr") == ["a", "b"])
+  }
+}

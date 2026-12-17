@@ -203,10 +203,10 @@ public struct SpaceReview {
     return try pick(others, of: tickets)
   }
 
-  /// Returns the arguments of `space review --populate` checking out `picked` without asking: a `--pick` per PR,
+  /// Returns the arguments of `space review --populate` checking out `picked` without asking: a `--pick-pr` per PR,
   /// `--no-pick` for none.
   public static func pickArguments(_ picked: [String]) -> [String] {
-    return picked.isEmpty ? ["--no-pick"] : picked.flatMap { ["--pick", $0] }
+    return picked.isEmpty ? ["--no-pick"] : picked.flatMap { ["--pick-pr", $0] }
   }
 
   /// Returns the folder of the worktree of the PR: `<repo>-<number>`, numbered when taken.

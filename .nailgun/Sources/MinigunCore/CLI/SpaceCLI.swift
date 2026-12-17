@@ -6,6 +6,12 @@ public enum SpaceCLI {
   public static let version = "0.1.0"
 
   /// Returns the usage text of `program`, e.g. `minigun` or `nailgun space`.
+  /// The options of every command that take a value; any other `--option` is a flag, e.g. `rm --pick`.
+  static let valuedOptions: Set<String> = [
+    "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
+    "tab", "name", "terminal", "return-to", "origin", "details", "until", "agent", "pick-pr", "scope",
+  ]
+
   /// The commands' short aliases (`nailgun s a` runs `space arrange`) and their `--help`.
   public static let commandHelp = CommandHelp(
     aliases: [
@@ -361,10 +367,7 @@ public enum SpaceCLI {
       }
       let parsed = try Arguments(
         Array(arguments.dropFirst()),
-        valued: [
-          "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
-          "tab", "name", "terminal", "return-to", "origin", "details", "until", "agent", "pick", "scope",
-        ], short: ["a": "all"])
+        valued: valuedOptions, short: ["a": "all"])
       if parsed.flag("symlink") {
         throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
       }
@@ -390,7 +393,7 @@ public enum SpaceCLI {
         }
         return try review(
           url, settings: settings, prompter: prompter, populateOnly: parsed.flag("populate"),
-          picked: parsed.flag("no-pick") ? [] : parsed.values("pick").isEmpty ? nil : parsed.values("pick"))
+          picked: parsed.flag("no-pick") ? [] : parsed.values("pick-pr").isEmpty ? nil : parsed.values("pick-pr"))
       case "add":
         return try add(parsed, settings: settings, prompter: prompter)
       case "list":
@@ -546,7 +549,7 @@ public enum SpaceCLI {
 
   /// Creates the review space of a PR. In a Herdr terminal the other PRs of its tickets are picked here, then it is
   /// filled in a background `hc` terminal labeled with the space, which notes in this one when done; `populateOnly`
-  /// is that filling, unattended, checking out the PRs `picked` (`--pick`, `--no-pick`).
+  /// is that filling, unattended, checking out the PRs `picked` (`--pick-pr`, `--no-pick`).
   private static func review(
     _ url: String, settings: SpacesSettings, prompter: Prompter, populateOnly: Bool = false,
     picked: [String]? = nil
