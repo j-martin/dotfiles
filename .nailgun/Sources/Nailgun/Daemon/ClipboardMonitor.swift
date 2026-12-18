@@ -27,6 +27,8 @@ final class ClipboardMonitor {
   /// Change count of the pasteboard when ⌘C was pressed to copy a selection, nil when none is pending.
   private var selectionAfterChange: Int?
   private var selectionDeadline = Date.distantPast
+  /// Seconds the alert of a copy shows, unless a key is typed first.
+  static let alertSeconds: TimeInterval = 6
   /// Seconds the copy of a double ⌘C is waited for.
   private static let mergeWindow: TimeInterval = 1.5
   /// Largest copied image recorded, in bytes.
@@ -136,9 +138,10 @@ final class ClipboardMonitor {
     }
   }
 
-  /// Shows what was copied, unless nailgun copied it, as it says so itself. While it shows, the keys of its
-  /// `ClipKeyAction.alertActions` run them while an app of `ClipKeyAction.alertApps` is frontmost, e.g. Slack or Brave,
-  /// and reach the app otherwise, e.g. Emacs, and once it is gone.
+  /// Shows what was copied, unless nailgun copied it, as it says so itself, for `alertSeconds` or until a key is
+  /// typed. While it shows, the keys of its `ClipKeyAction.alertActions` run them while an app of
+  /// `ClipKeyAction.alertApps` is frontmost, e.g. Slack or Brave, and reach the app otherwise, e.g. Emacs, and once it
+  /// is gone.
   private func alert(_ entry: ClipboardEntry, changeCount: Int) {
     guard changeCount != Pasteboard.ownChangeCount else {
       return
@@ -146,7 +149,7 @@ final class ClipboardMonitor {
     endAlertKeys()
     let message =
       alertKeysWork ? ClipKeyAction.alertMessage(for: entry, inApp: frontmostApp) : entry.alertText()
-    let alert = Alert.show(message)
+    let alert = Alert.show(message, seconds: Self.alertSeconds, untilTyping: true)
     let id = UUID()
     shownAlert = (id, entry, alert)
     updateAlertHotkeys()

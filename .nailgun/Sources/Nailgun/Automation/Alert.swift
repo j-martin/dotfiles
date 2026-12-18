@@ -2,8 +2,9 @@ import AppKit
 import NailgunCore
 
 /// Short messages in a rounded box at the top of the main screen (or the one asked for), just under the menu bar and the notch, stacked
-/// downward when several are shown. Typing while they show moves them to the bottom of the screen, unless the text
-/// cursor is in its lower half; they go back to the top once they are all closed.
+/// downward when several are shown. Typing while they show closes those shown until typing, and moves the others to
+/// the bottom of the screen, unless the text cursor is in its lower half; they go back to the top once they are all
+/// closed.
 final class Alert {
   private static var shown: [Alert] = []
   private static var edge = AlertLayout.Edge.top
@@ -12,13 +13,15 @@ final class Alert {
 
   private let panel: NSPanel
   private let screen: NSScreen?
+  private let untilTyping: Bool
   private var closed = false
 
   /// Called once, when the alert closes, early or not.
   var onClose: (() -> Void)?
 
-  private init(_ message: String, screen: NSScreen?) {
+  private init(_ message: String, screen: NSScreen?, untilTyping: Bool) {
     self.screen = screen
+    self.untilTyping = untilTyping
     let label = NSTextField(labelWithString: message)
     label.font = .systemFont(ofSize: 20)
     label.textColor = .white
@@ -43,10 +46,13 @@ final class Alert {
     panel.contentView = box
   }
 
-  /// Shows `message` for `seconds` on `screen` (the main screen when nil), and returns the alert, to close it earlier.
+  /// Shows `message` for `seconds` on `screen` (the main screen when nil), closing it earlier once a key is typed when
+  /// `untilTyping`, and returns the alert, to close it earlier.
   @discardableResult
-  static func show(_ message: String, seconds: TimeInterval = 2, on screen: NSScreen? = nil) -> Alert {
-    let alert = Alert(message, screen: screen)
+  static func show(
+    _ message: String, seconds: TimeInterval = 2, on screen: NSScreen? = nil, untilTyping: Bool = false
+  ) -> Alert {
+    let alert = Alert(message, screen: screen, untilTyping: untilTyping)
     shown.append(alert)
     watchTyping()
     layout()
@@ -79,6 +85,9 @@ final class Alert {
     }
     keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { event in
       if event.modifierFlags.intersection([.command, .control]).isEmpty {
+        for alert in shown where alert.untilTyping {
+          alert.close()
+        }
         moveAwayFromCaret()
       }
     }
