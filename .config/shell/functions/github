@@ -607,3 +607,36 @@ _gh_action_sha() {
   {"ref": "${action}", "sha": "${repository}@${sha}", "allowTag": true}
 EOF
 }
+
+# Prints my open PRs as JSON lines: `url`, `title`, `repository`, `draft`, `created_at` and `reviewers`, the GitHub
+# logins whose review is still requested (GitHub drops a request once its reviewer reviews).
+__github_my_open_prs() {
+  gh api graphql --field query='
+    query {
+      search(query: "is:pr is:open author:@me archived:false", type: ISSUE, first: 100) {
+        nodes {
+          ... on PullRequest {
+            url title isDraft createdAt
+            repository { nameWithOwner }
+            reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
+          }
+        }
+      }
+    }' --jq '.data.search.nodes[]
+      | {url, title, repository: .repository.nameWithOwner, draft: .isDraft, created_at: .createdAt,
+        reviewers: [.reviewRequests.nodes[].requestedReviewer.login | select(. != null)]}'
+}
+
+# Opens one of my open PRs, picked with fzf (the arguments being the query), in the browser.
+_github_browse_my_pr() {
+  local prs
+  prs="$(__github_my_open_prs)" || return 1
+  if [[ -z "${prs}" ]]; then
+    _info 'No open PR.'
+    return 0
+  fi
+  local picked
+  picked="$(jq --raw-output '"\(.url)\t\(.repository)\t\(if .draft then "[draft] " else "" end)\(.title)"' <<< "${prs}" \
+    | _fzf "$*" --delimiter '\t' --with-nth 2,3)" || return 1
+  _safe_open "$(cut -f 1 <<< "${picked}")"
+}
