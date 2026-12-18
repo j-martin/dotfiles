@@ -7,6 +7,8 @@ import NailgunCore
 ///   `jiraTickets`, the URLs of the pull requests and issues they find added to the clipboard history when missing,
 ///   below its latest entry so the clipboard is left alone. The first one ignores the repositories of the `githubIgnoredRepositories` setting, e.g. in
 ///   `~/.config/private/nailgun.yaml`.
+/// - `nailgun sync all` on demand, the `schedules.syncAll` action (the menu bar's Sync Reminders and Spaces), logged
+///   as `syncAll`.
 /// - `nailgun snippets generate`, every 12 hours, logged as `snippetsGenerator`, and at start when the output
 ///   directory has no YAML files.
 ///
@@ -17,6 +19,7 @@ final class SchedulesModule: Module {
 
   private static let defaultSyncInterval: TimeInterval = 5 * 60
   private static let syncTimeout: TimeInterval = 2 * 60
+  private static let syncAllTimeout: TimeInterval = 15 * 60
   private static let defaultGenerateInterval: TimeInterval = 12 * 60 * 60
   private static let generateTimeout: TimeInterval = 10 * 60
   private static let snippetsDirectory = Paths.expand("~/.local/share/nailgun/snippets")
@@ -46,6 +49,8 @@ final class SchedulesModule: Module {
       })
     github.start()
     jira.start()
+    let all = scheduled(logger: "syncAll", interval: 0, timeout: Self.syncAllTimeout, arguments: { ["sync", "all"] })
+    context.automation.register("schedules.syncAll") { _ in all.run() }
 
     let generateInterval =
       context.settings.value("snippetsGenerateInterval", as: Double.self) ?? Self.defaultGenerateInterval

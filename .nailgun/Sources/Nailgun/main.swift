@@ -24,7 +24,8 @@ let usage = """
     browser|finder <command>                 Script apps with Apple Events, see `browser help`
     display|messages <command>               Set the brightness and send iMessages, see `display help`
     snippets generate --output-dir <dir>     Generate snippet groups from GitHub and GCP
-    sync github-reviews|jira [options]       Sync PRs to review, mentions and my own PRs, or Jira issues, to Reminders
+    sync github-reviews|jira|all [options]   Sync PRs to review, mentions and my own PRs, or Jira issues, to Reminders;
+                                             all syncs both, then every space (space sync --all)
     scene <name...>                          Turn on a Home Assistant scene, e.g. `scene office_light on`
     activity-hours [--days <n>]              Print the unlocked time of each recent day
     logs [--lines <n>] [--follow]            Print the last entries of the log as JSON lines, then follow it
@@ -142,6 +143,7 @@ case "sync":
   switch arguments.dropFirst().first {
   case "github-reviews": GitHubReviewsSync.run(Array(arguments.dropFirst(2)))
   case "jira": JiraSync.run(Array(arguments.dropFirst(2)))
+  case "all": SyncAll.run(Array(arguments.dropFirst(2)))
   default: fail(usage)
   }
 case "scene":

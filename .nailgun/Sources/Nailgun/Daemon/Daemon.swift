@@ -1557,6 +1557,9 @@ final class Daemon {
         self?.later { $0.automation.run(action: "reminders.addTodo") }
       },
       ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
+      ActionItem("Sync Reminders and Spaces") { [weak self] in
+        self?.later { $0.automation.run(action: "schedules.syncAll") }
+      },
     ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {
