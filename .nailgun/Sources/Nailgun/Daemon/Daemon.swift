@@ -608,7 +608,9 @@ final class Daemon {
                   snippet, id: index, withoutGroup: searched != SnippetMatcher.allTab, config: config)
               }
               if searched == SnippetMatcher.allTab || searched == Self.clipboardTab {
-                rows += FuzzyMatcher.exactFirst(Array(clips.indices), query: query) { clips[$0].searchText }.map {
+                rows += FuzzyMatcher.exactFirst(
+                  Array(clips.indices), query: query, text: { clips[$0].searchText }, own: { clips[$0].text }
+                ).map {
                   index in
                   let entry = clips[index]
                   return Self.clipRow(
@@ -739,7 +741,9 @@ final class Daemon {
               if searched?.isGrouped == true {
                 listed = ClipboardKind.groups(found).map { $0[0] }
               }
-              var rows: [PickerRow] = FuzzyMatcher.exactFirst(listed, query: query) { found[$0].searchText }.map {
+              var rows: [PickerRow] = FuzzyMatcher.exactFirst(
+                listed, query: query, text: { found[$0].searchText }, own: { found[$0].text }
+              ).map {
                 index in
                 let entry = found[index]
                 let count = entry.groupKey.flatMap { foundCopies[$0]?.count } ?? 1

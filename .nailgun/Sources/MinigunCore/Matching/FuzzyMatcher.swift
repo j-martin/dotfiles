@@ -334,26 +334,33 @@ public enum FuzzyMatcher {
   }
 
   /// Returns the items of `items` matching `query` in their order (e.g. clipboard recency), those holding the whole query
-  /// exactly (see `FuzzyMatch.exact`) first: a long text matches most fuzzy queries, burying the item searched for. An
+  /// exactly (see `FuzzyMatch.exact`) first: a long text matches most fuzzy queries, burying the item searched for.
+  /// With `own`, the item's own text (e.g. a clip's, `text` adding its metadata), the items whose own text holds the
+  /// query exactly come first of all: the copies of pages titled after the query bury those holding it otherwise. An
   /// empty query keeps every item.
-  public static func exactFirst<Item>(_ items: [Item], query: String, text: (Item) -> String) -> [Item] {
+  public static func exactFirst<Item>(
+    _ items: [Item], query: String, text: (Item) -> String, own: ((Item) -> String)? = nil
+  ) -> [Item] {
     let parsed = parsed(query)
     guard !parsed.isEmpty else {
       return items
     }
+    var ownExact: [Item] = []
     var exact: [Item] = []
     var others: [Item] = []
     for item in items {
       guard let match = parsed.match(text(item)) else {
         continue
       }
-      if match.exact {
-        exact.append(item)
-      } else {
+      if !match.exact {
         others.append(item)
+      } else if let own, parsed.match(own(item))?.exact == true {
+        ownExact.append(item)
+      } else {
+        exact.append(item)
       }
     }
-    return exact + others
+    return ownExact + exact + others
   }
 
   /// Returns whether `text` matches `query`, for the pickers that keep their own order (e.g. clipboard recency). The

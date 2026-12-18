@@ -24,6 +24,15 @@ import Testing
         == ["a fix the login", "fix the login b", "fix later the login", "fixed: the login"])
   }
 
+  @Test func putsTheItemsHoldingTheQueryInTheirOwnTextFirst() {
+    let items = [
+      (own: "https://github.com/o/r/pull/1", title: "Jira sync"), (own: "@Jira mark as cancelled", title: ""),
+    ]
+    #expect(
+      FuzzyMatcher.exactFirst(items, query: "jira", text: { $0.own + " " + $0.title }, own: { $0.own }).map(\.own)
+        == ["@Jira mark as cancelled", "https://github.com/o/r/pull/1"])
+  }
+
   @Test func keepsEveryItemInOrderWithoutQuery() {
     #expect(FuzzyMatcher.exactFirst(["b", "a"], query: " ", text: { $0 }) == ["b", "a"])
   }
