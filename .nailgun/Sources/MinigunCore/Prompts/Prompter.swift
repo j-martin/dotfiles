@@ -16,9 +16,9 @@ public protocol Prompter {
   /// Returns the index of the picked item, the highlighted one's `details` shown, as they arrive, where the prompter can,
   /// e.g. under the list in the terminal.
   func pickOne(_ title: String, items: [String], details: PickerDetails) throws -> Int
-  /// Returns the tab and the index in it of the item picked among `tabs`, the first one shown first, with the key of
-  /// its tab pressed on it, when one was.
-  func pickOne(_ title: String, tabs: [PickerTab]) throws -> TabPick
+  /// Returns the tab and the index in it of the item picked among `tabs`, the `selected` one shown first, with the key
+  /// of its tab pressed on it, when one was.
+  func pickOne(_ title: String, tabs: [PickerTab], selected: Int) throws -> TabPick
   /// Returns the text typed, `initial` when nothing is.
   func text(_ title: String, initial: String) throws -> String
   /// Returns whether the answer is yes.
@@ -116,8 +116,13 @@ extension Prompter {
     return try pickOne(title, items: items)
   }
 
-  /// Picks among the items of every tab at once, each item after its tab's title, for a prompter without tabs.
+  /// Returns the tab and the index in it of the item picked among `tabs`, the first one shown first.
   public func pickOne(_ title: String, tabs: [PickerTab]) throws -> TabPick {
+    return try pickOne(title, tabs: tabs, selected: 0)
+  }
+
+  /// Picks among the items of every tab at once, each item after its tab's title, for a prompter without tabs.
+  public func pickOne(_ title: String, tabs: [PickerTab], selected: Int) throws -> TabPick {
     let entries = tabs.indices.flatMap { tab in tabs[tab].items.indices.map { (tab: tab, item: $0) } }
     let labels = entries.map {
       tabs.count == 1 ? tabs[$0.tab].items[$0.item] : "\(tabs[$0.tab].title): \(tabs[$0.tab].items[$0.item])"
@@ -193,11 +198,11 @@ public struct TerminalPrompter: Prompter {
     return first
   }
 
-  public func pickOne(_ title: String, tabs: [PickerTab]) throws -> TabPick {
+  public func pickOne(_ title: String, tabs: [PickerTab], selected: Int) throws -> TabPick {
     guard interactiveCheck() else {
       throw PromptCancelled("No terminal for: \(title)")
     }
-    return try TerminalPicker.run(title: title, tabs: tabs, allowPipedInput: allowPipedInput)
+    return try TerminalPicker.run(title: title, tabs: tabs, selected: selected, allowPipedInput: allowPipedInput)
   }
 
   public func text(_ title: String, initial: String) throws -> String {

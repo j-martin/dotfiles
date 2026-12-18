@@ -80,6 +80,13 @@ import Testing
     #expect(PromptProtocol.detail(in: script.written[1])?.text == "about b")
   }
 
+  @Test func asksToShowTheSelectedTabFirst() throws {
+    let script = Script([PromptProtocol.line(PromptAnswer(picked: [0]))])
+    let tabs = (0..<3).map { PickerTab(title: "\($0)", items: ["a"]) }
+    #expect(try script.prompter.pickOne("Space", tabs: tabs, selected: 1) == TabPick(tab: 1, item: 0))
+    #expect(PromptProtocol.request(in: script.written[0])?.tab == 1)
+  }
+
   @Test func readsAKeyPressedInATab() throws {
     let script = Script([PromptProtocol.line(PromptAnswer(key: "t", highlighted: 2, tab: 3))])
     let tabs = (0..<4).map { PickerTab(title: "\($0)", items: ["a", "b", "c"]) }

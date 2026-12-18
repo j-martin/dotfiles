@@ -18,19 +18,23 @@ public struct PromptRequest: Codable, Equatable, Sendable {
   public var keys: [PromptKey]?
   /// The tabs of a pick among tabs, instead of `items`, answered with `PromptAnswer.tab`.
   public var tabs: [PromptTab]?
+  /// The tab of `tabs` shown first, the first one when nil.
+  public var tab: Int?
 
   enum CodingKeys: String, CodingKey {
-    case kind, title, items, multiple, preselected, initial, keys, tabs
+    case kind, title, items, multiple, preselected, initial, keys, tabs, tab
     case defaultAnswer = "default"
   }
 
   /// Returns a request.
   public init(
     kind: Kind, title: String, items: [String]? = nil, multiple: Bool? = nil, preselected: [Int]? = nil,
-    initial: String? = nil, defaultAnswer: Bool? = nil, keys: [PromptKey]? = nil, tabs: [PromptTab]? = nil
+    initial: String? = nil, defaultAnswer: Bool? = nil, keys: [PromptKey]? = nil, tabs: [PromptTab]? = nil,
+    tab: Int? = nil
   ) {
     self.keys = keys
     self.tabs = tabs
+    self.tab = tab
     self.kind = kind
     self.title = title
     self.items = items
@@ -249,7 +253,7 @@ public struct JSONPrompter: Prompter {
     return try pickOne(title, tabs: [PickerTab(title: "", items: items, details: details)]).item
   }
 
-  public func pickOne(_ title: String, tabs: [PickerTab]) throws -> TabPick {
+  public func pickOne(_ title: String, tabs: [PickerTab], selected: Int) throws -> TabPick {
     let request = PromptRequest(
       kind: .pick, title: title,
       tabs: tabs.map {
@@ -257,7 +261,7 @@ public struct JSONPrompter: Prompter {
           title: $0.title, items: $0.items, searchTerms: $0.searchTerms, searchOnlyFrom: $0.searchOnlyFrom,
           keys: $0.keys.isEmpty ? nil : $0.keys,
           details: $0.details == nil ? nil : true)
-      })
+      }, tab: selected == 0 ? nil : selected)
     write(PromptProtocol.line(request))
     let stream = DetailsStream(tabs.map(\.details), write: write)
     stream.start()
@@ -270,7 +274,7 @@ public struct JSONPrompter: Prompter {
       guard let answer = PromptProtocol.answer(in: line) else {
         break
       }
-      let tab = answer.tab ?? 0
+      let tab = answer.tab ?? selected
       if let key = answer.key, let highlighted = answer.highlighted {
         return TabPick(tab: tab, item: highlighted, key: key, query: answer.query)
       }

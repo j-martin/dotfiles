@@ -90,9 +90,11 @@ struct PickerRequest {
   /// Returns details of a row, e.g. the ways to paste a clip and where it was copied from, each shown in an overlay
   /// under its preview, in order.
   var details: ((PickerRow) -> [PickerPreview])? = nil
-  /// Tabs shown above the rows, the first one selected, switched with the left and right arrow keys, a click, ⌃ and
-  /// their first letter (see `PickerTabs.jump`), or tab then a fuzzy search of their names.
+  /// Tabs shown above the rows, the `tab` one selected first, switched with the left and right arrow keys, a click, ⌃
+  /// and their first letter (see `PickerTabs.jump`), or tab then a fuzzy search of their names.
   var tabs: [String] = []
+  /// The index of the tab of `tabs` selected first.
+  var tab = 0
   /// Called with the index of the tab switched to, before the rows are read again.
   var onTab: ((Int) -> Void)? = nil
   /// Shortcuts acting on the highlighted row, checked before the picker's own.
@@ -371,7 +373,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     chooseOnceSearched = nil
     rows = []
     table.reloadData()
-    showTabs(request.tabs)
+    showTabs(request.tabs, selected: request.tab)
     position()
     panel.makeKeyAndOrderFront(nil)
     Self.markOpen(true)
@@ -407,7 +409,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       display: true)
   }
 
-  private func showTabs(_ tabs: [String]) {
+  private func showTabs(_ tabs: [String], selected: Int) {
     tabTitles = tabs
     for button in tabButtons {
       button.removeFromSuperview()
@@ -424,7 +426,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     tabScroll.isHidden = tabs.isEmpty
     tabScrollHeight.constant = tabs.isEmpty ? 0 : tabsHeight
-    selectTab(0)
+    selectTab(tabs.indices.contains(selected) ? selected : 0)
   }
 
   private func selectTab(_ index: Int) {

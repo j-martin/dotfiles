@@ -21,13 +21,14 @@ public enum TerminalPicker {
     ).outcome
   }
 
-  /// Returns the tab and the index in it of the item picked among `tabs`, switched with ←/→ and ⇥/⇧⇥, the query kept
-  /// from one to the other; throws `PromptCancelled` on esc or without a terminal.
+  /// Returns the tab and the index in it of the item picked among `tabs`, the `selected` one shown first, switched with
+  /// ←/→ and ⇥/⇧⇥, the query kept from one to the other; throws `PromptCancelled` on esc or without a terminal.
   public static func run(
-    title: String, tabs: [PickerTab], tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
+    title: String, tabs: [PickerTab], selected: Int = 0, tolerance: TypoTolerance = .standard,
+    allowPipedInput: Bool = false
   ) throws -> TabPick {
     let (tab, outcome, query) = try loop(
-      title: title, tabs: tabs, multiple: false, preselected: [], keys: [], tolerance: tolerance,
+      title: title, tabs: tabs, selected: selected, multiple: false, preselected: [], keys: [], tolerance: tolerance,
       allowPipedInput: allowPipedInput)
     switch outcome {
     case .picked(let picked):
@@ -41,7 +42,7 @@ public enum TerminalPicker {
   }
 
   private static func loop(
-    title: String, tabs: [PickerTab], multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
+    title: String, tabs: [PickerTab], selected: Int = 0, multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
     tolerance: TypoTolerance, allowPipedInput: Bool
   ) throws -> (tab: Int, outcome: PickOutcome, query: String) {
     guard TerminalPrompter.isInteractive(allowPipedInput: allowPipedInput) else {
@@ -73,7 +74,7 @@ public enum TerminalPicker {
       return model
     }
     let titles = tabs.count > 1 ? tabs.map(\.title) : []
-    var tab = 0
+    var tab = tabs.indices.contains(selected) ? selected : 0
     var top = 0
     var drawn: Int?
     while true {

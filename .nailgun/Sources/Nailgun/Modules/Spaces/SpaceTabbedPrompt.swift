@@ -20,6 +20,7 @@ final class SpaceTabbedPrompt {
     self.request = request
     self.tabs = request.tabs ?? []
     self.send = send
+    self.tab = request.tab.flatMap { (request.tabs ?? []).indices.contains($0) ? $0 : nil } ?? 0
   }
 
   /// Shows the picker, calling `completion` with the answer, an empty one when cancelled.
@@ -46,6 +47,7 @@ final class SpaceTabbedPrompt {
       },
       message: message)
     picker.tabs = tabs.count > 1 ? tabs.map(\.title) : []
+    picker.tab = tab
     picker.onTab = { [self] index in
       tab = index
       if let pickerID {

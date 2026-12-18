@@ -267,17 +267,17 @@ public enum SpaceCLI {
                                                  Print a folder of the current space (else this Herdr terminal's),
                                                  else of the space picked (or named; every space with --all,
                                                  alias -a), then of its root or repository picked, then of the folder or
-                                                 file picked under it (a file opened with nailgun open), each picker
-                                                 with Agents and Panes tabs (←/→ or ⇥): the Herdr agents and
-                                                 closed agent sessions, then the other terminals, of every
-                                                 space, the space's, then the folder's, to focus or resume
-                                                 (printing nothing), then GitHub, Jira and Links tabs: the PRs,
-                                                 tickets and other context URLs of every space, then the space's,
-                                                 opened in the browser, the PRs' and tickets' details under the
-                                                 list, a PR merged with ⌃E, a ticket moved with ⌃T; the
-                                                 highlighted space's or repository's details under the list (what cs
-                                                 uses); ⌃B goes back to the picker before (from the repositories to every
-                                                 space, even when it started in the current one); --terminal
+                                                 file picked under it (a file opened with nailgun open), in one picker
+                                                 whose tabs (←/→ or ⇥) are always Spaces, Repositories (of the space
+                                                 picked, shown first in a space), Files (of the folder picked), Agents
+                                                 and Panes: the Herdr agents and closed agent sessions, then the
+                                                 other terminals, of every space, the space's, then the folder's, to
+                                                 focus or resume (printing nothing), then GitHub, Jira and Links: the
+                                                 PRs, tickets and other context URLs of every space, then the
+                                                 space's, opened in the browser, the PRs' and tickets' details under
+                                                 the list, a PR merged with ⌃E, a ticket moved with ⌃T, and Archived;
+                                                 the highlighted space's or repository's details under the list (what
+                                                 cs uses); --terminal
                                                  <address> starts in the space of that Herdr terminal (what
                                                  hyper+s uses when Herdr is in front); in the space it started in,
                                                  only its repositories are offered; --switch (the default in a Herdr
