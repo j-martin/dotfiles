@@ -144,8 +144,8 @@ struct FakePullRequests: PullRequestSource {
   var byMention: [String: [String]] = [:]
   var reviewsByURL: [String: [PullRequestReview]] = [:]
 
-  func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo] {
-    return byBranch[repo + " " + branch] ?? []
+  func pullRequests(repository: String, branch: String) throws -> [PullRequestInfo] {
+    return byBranch[repository + " " + branch] ?? []
   }
 
   func pullRequest(url: String) throws -> PullRequestInfo {
@@ -169,10 +169,11 @@ struct FakePullRequests: PullRequestSource {
 
   @Test func findsTheBranchPRsAndRefreshesTheTasks() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    try Shell.run("git", ["-C", repo.path, "remote", "add", "origin", "git@github.com:org/api.git"])
+    let space = try actions.create(
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
+    try Shell.run("git", ["-C", repository.path, "remote", "add", "origin", "git@github.com:org/api.git"])
     let url = "https://github.com/org/api/pull/7"
     let tracker = FakeTracker()
     tracker.tasks = [
@@ -197,7 +198,7 @@ struct FakePullRequests: PullRequestSource {
   @Test func keepsWhatItCannotFetch() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     try actions.addPullRequest("https://github.com/org/api/pull/7", state: "draft", to: space)
     let synced = try SpaceNetworkSync(
       settings: workspace.settings, trackers: FakeTracker().trackers, pullRequests: FakePullRequests(), report: { _ in }
@@ -209,7 +210,7 @@ struct FakePullRequests: PullRequestSource {
   @Test func remindsToCloseTheTicketOnceTheLastPRIsMerged() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     let url = "https://github.com/org/api/pull/7"
     try actions.addPullRequest(url, state: "open", to: space)
     let tracker = FakeTracker()
@@ -228,7 +229,7 @@ struct FakePullRequests: PullRequestSource {
   /// Returns the space `PLT-1 fix login` with the open PR `url` by `me`, snoozed at `date`.
   private func snoozedSpace(_ workspace: Workspace, url: String) throws -> (Space, SpaceStore) {
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     try actions.addPullRequest(url, state: "open", to: space)
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
     try SpaceYAML.replace(key: "snoozed", with: SpaceSnooze(since: date).value, in: text).write(
@@ -298,7 +299,7 @@ struct FakePullRequests: PullRequestSource {
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix the login redirect")]
     let prompter = ScriptedPrompter()
     prompter.texts = ["Fix the login"]
-    let space = try actions(workspace, tracker, prompter).create(typed: "PLT-1", date: date, repos: [])
+    let space = try actions(workspace, tracker, prompter).create(typed: "PLT-1", date: date, repositories: [])
     #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
   }
 
@@ -308,8 +309,9 @@ struct FakePullRequests: PullRequestSource {
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .toDo)]
     tracker.offered = [TrackerTransition(id: "11", name: "Start", to: "In Progress", stage: .inProgress)]
     let space = try actions(workspace, tracker, ScriptedPrompter()).create(
-      typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
-    #expect(space.config.repos.map(\.branch) == ["feat/PLT-1/fix"])
+      typed: "PLT-1 fix", date: date,
+      repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))], type: "feat")
+    #expect(space.config.repositories.map(\.branch) == ["feat/PLT-1/fix"])
     #expect(tracker.applied.map(\.id) == ["11"])
     #expect(tracker.assigned == ["PLT-1"])
   }
@@ -324,8 +326,9 @@ struct FakePullRequests: PullRequestSource {
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
     let space = try actions(workspace, tracker, prompter).create(
-      typed: "PLT-1 login", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
-    #expect(space.config.repos.map(\.branch) == ["feat/PLT-3/add-the-logout"])
+      typed: "PLT-1 login", date: date,
+      repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))], type: "feat")
+    #expect(space.config.repositories.map(\.branch) == ["feat/PLT-3/add-the-logout"])
     #expect(space.config.tasks.map(\.key) == ["PLT-1", "PLT-3"])
   }
 

@@ -1,14 +1,14 @@
 import Foundation
 
-/// A repo to add to a space.
-public struct RepoRequest: Equatable, Sendable {
-  public var repo: LocalRepo
+/// A repository to add to a space.
+public struct RepositoryRequest: Equatable, Sendable {
+  public var repository: LocalRepository
   /// The existing branch a worktree checks out, instead of a new one named from the branch template.
   public var branch: String?
 
   /// Returns a request.
-  public init(repo: LocalRepo, branch: String? = nil) {
-    self.repo = repo
+  public init(repository: LocalRepository, branch: String? = nil) {
+    self.repository = repository
     self.branch = branch
   }
 }
@@ -70,13 +70,15 @@ public struct SpaceActions {
     } else {
       text += "tasks: []\n"
     }
-    text += "contexts: []\nrepos: []\nprs: []\n"
+    text += "contexts: []\nrepositories: []\nprs: []\n"
     return text
   }
 
   /// Creates the space for `typed` (a name, a ticket or its URL, e.g. `PLT-1234 fix login`) made on `date`, with
-  /// `repos`. When a space already has the ticket, asks whether to use it instead. Returns the space.
-  public func create(typed: String, date: Date = Date(), repos: [RepoRequest], type: String? = nil) throws -> Space {
+  /// `repositories`. When a space already has the ticket, asks whether to use it instead. Returns the space.
+  public func create(typed: String, date: Date = Date(), repositories: [RepositoryRequest], type: String? = nil) throws
+    -> Space
+  {
     let typed = SpaceName.typed(typed)
     guard !SpaceName.name(typed: typed).isEmpty else {
       throw SpaceStore.Failure(description: "A space needs a name or a ticket")
@@ -95,7 +97,7 @@ public struct SpaceActions {
     try Self.template(ticket: ticket, type: ephemeral?.type ?? .work, subtype: ephemeral?.subtype).write(
       toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     report("Created \(Paths.abbreviate(path))")
-    return try add(to: store.load(path), repos: repos, type: type)
+    return try add(to: store.load(path), repositories: repositories, type: type)
   }
 
   /// Returns the URL of `ticket` in its tracker (see `SpaceTransitions.link`), `ticket` itself without trackers.
@@ -147,61 +149,63 @@ public struct SpaceActions {
     return nil
   }
 
-  /// Adds `repos` to `space` as worktrees, on new branches named from the branch template unless a request names its
+  /// Adds `repositories` to `space` as worktrees, on new branches named from the branch template unless a request names its
   /// branch. Returns the space once synced.
-  public func add(to space: Space, repos: [RepoRequest], type: String? = nil) throws -> Space {
-    if !repos.isEmpty {
-      report("Fetching \(repos.map(\.repo.name).joined(separator: ", "))…")
+  public func add(to space: Space, repositories: [RepositoryRequest], type: String? = nil) throws -> Space {
+    if !repositories.isEmpty {
+      report("Fetching \(repositories.map(\.repository.name).joined(separator: ", "))…")
     }
-    let fetchFailures = SpaceGit.fetch(repos.map(\.repo.path))
-    for (repo, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
-      report("Could not fetch \(Paths.abbreviate(repo)), branching from what it has: \(message)")
+    let fetchFailures = SpaceGit.fetch(repositories.map(\.repository.path))
+    for (repository, message) in fetchFailures.sorted(by: { $0.key < $1.key }) {
+      report("Could not fetch \(Paths.abbreviate(repository)), branching from what it has: \(message)")
     }
-    let named = repos.filter { $0.branch == nil }
+    let named = repositories.filter { $0.branch == nil }
     let choices = try pickChildren(of: try branchChoices(for: named, in: space, givenType: type), in: space)
     var taken = Set(((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []))
     let names = Set(
-      space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") }
-        + repos.map(\.repo.name))
+      space.config.repositories.map { $0.repository.split(separator: "/").suffix(2).joined(separator: "/") }
+        + repositories.map(\.repository.name))
     let basenames = names.map { ($0 as NSString).lastPathComponent }
     let clashing = Set(basenames.filter { name in basenames.filter { $0 == name }.count > 1 })
     var failures: [String] = []
-    var planned: [(repo: String, folder: String, branch: String)] = []
+    var planned: [(repository: String, folder: String, branch: String)] = []
     var branches: [String: Set<String>] = [:]
-    for request in repos {
-      let basename = (request.repo.name as NSString).lastPathComponent
+    for request in repositories {
+      let basename = (request.repository.name as NSString).lastPathComponent
       let orgPrefix = clashing.contains(basename)
       if let branch = request.branch {
         let folder = WorktreeName.folder(
-          repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+          repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
         taken.insert(folder)
-        branches[request.repo.path, default: []].insert(branch)
-        planned.append((request.repo.path, folder, branch))
+        branches[request.repository.path, default: []].insert(branch)
+        planned.append((request.repository.path, folder, branch))
         continue
       }
-      let choice = choices[request.repo.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-      let branchWanted = branchName(in: space, repo: request.repo.name, choice: choice)
-      let creating = branches[request.repo.path] ?? []
-      guard let wanted = try takeOver(branchWanted, repo: request.repo, into: space, planned: creating) else {
-        failures.append("\(request.repo.name): skipped, \(branchWanted) is checked out elsewhere")
+      let choice = choices[request.repository.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
+      let branchWanted = branchName(in: space, repository: request.repository.name, choice: choice)
+      let creating = branches[request.repository.path] ?? []
+      guard let wanted = try takeOver(branchWanted, repository: request.repository, into: space, planned: creating)
+      else {
+        failures.append("\(request.repository.name): skipped, \(branchWanted) is checked out elsewhere")
         continue
       }
       guard
         let branch = try resolveRefConflict(
-          wanted, repo: request.repo, planned: branches[request.repo.path] ?? [])
+          wanted, repository: request.repository, planned: branches[request.repository.path] ?? [])
       else {
-        failures.append("\(request.repo.name): skipped, \(wanted) cannot be created")
+        failures.append("\(request.repository.name): skipped, \(wanted) cannot be created")
         continue
       }
-      let folder = WorktreeName.folder(repo: request.repo.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+      let folder = WorktreeName.folder(
+        repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
       taken.insert(folder)
-      branches[request.repo.path, default: []].insert(branch)
-      planned.append((request.repo.path, folder, branch))
+      branches[request.repository.path, default: []].insert(branch)
+      planned.append((request.repository.path, folder, branch))
     }
     failures += addWorktrees(planned, in: space)
     report("Updating \(space.folder)…")
     let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
-    let branchTickets = named.compactMap { choices[$0.repo.name]?.ticket }
+    let branchTickets = named.compactMap { choices[$0.repository.name]?.ticket }
     startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
     guard failures.isEmpty else {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
@@ -209,25 +213,27 @@ public struct SpaceActions {
     return synced
   }
 
-  /// Returns the branch to check out in `repo` for `branch` in `space`: itself when free; when a worktree outside the
+  /// Returns the branch to check out in `repository` for `branch` in `space`: itself when free; when a worktree outside the
   /// space has it checked out, asks to take it over (first: that worktree detached, the branch checked out in the
-  /// space), use a free `branch-2`, or skip the repo (nil). A second worktree of the space, or no terminal to ask
+  /// space), use a free `branch-2`, or skip the repository (nil). A second worktree of the space, or no terminal to ask
   /// (e.g. an agent's `space create`), gets the free name. `planned` are the branches about to be created in it.
-  func takeOver(_ branch: String, repo: LocalRepo, into space: Space, planned: Set<String>) throws -> String? {
-    let free = SpaceGit.freeBranch(branch, in: repo.path, taken: planned)
-    guard free != branch, !planned.contains(branch), let holder = SpaceGit.worktree(of: branch, in: repo.path),
+  func takeOver(_ branch: String, repository: LocalRepository, into space: Space, planned: Set<String>) throws
+    -> String?
+  {
+    let free = SpaceGit.freeBranch(branch, in: repository.path, taken: planned)
+    guard free != branch, !planned.contains(branch), let holder = SpaceGit.worktree(of: branch, in: repository.path),
       !SpaceStore.normalize(holder).hasPrefix(SpaceStore.normalize(space.path) + "/")
     else {
       return free
     }
     let items = [
       "Take it over: detach \(Paths.abbreviate(holder)) and check \(branch) out here", "Use \(free)",
-      "Skip \(repo.name)",
+      "Skip \(repository.name)",
     ]
     let picked: Int
     do {
       picked = try prompter.pickOne(
-        "\(repo.name): \(branch) is checked out in \(Paths.abbreviate(holder))", items: items, preselected: 0)
+        "\(repository.name): \(branch) is checked out in \(Paths.abbreviate(holder))", items: items, preselected: 0)
     } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
       return free
     }
@@ -243,25 +249,26 @@ public struct SpaceActions {
     }
   }
 
-  /// Returns `branch` when git can create it in `repo` (or it exists), else asks what to do as an existing branch
+  /// Returns `branch` when git can create it in `repository` (or it exists), else asks what to do as an existing branch
   /// stands in its way (`SpaceGit.refConflict`), e.g. `feat/login/allow-x` for `feat/login`: a free name offered,
-  /// the existing branch when not checked out, another name typed, or skipping the repo (nil). `planned` are the
+  /// the existing branch when not checked out, another name typed, or skipping the repository (nil). `planned` are the
   /// branches about to be created in it.
-  func resolveRefConflict(_ branch: String, repo: LocalRepo, planned: Set<String>) throws -> String? {
-    let existing = SpaceGit.localBranches(in: repo.path) + planned
+  func resolveRefConflict(_ branch: String, repository: LocalRepository, planned: Set<String>) throws -> String? {
+    let existing = SpaceGit.localBranches(in: repository.path) + planned
     var candidate = branch
     while !existing.contains(candidate), let conflict = SpaceGit.refConflict(candidate, among: existing) {
       let free = SpaceGit.freeRefName(candidate, conflict: conflict, among: existing)
-      let reusable = !planned.contains(conflict) && !SpaceGit.isCheckedOut(conflict, in: repo.path)
+      let reusable = !planned.contains(conflict) && !SpaceGit.isCheckedOut(conflict, in: repository.path)
       var items = ["Use \(free)"]
       if reusable {
         items.append("Use the existing \(conflict)")
       }
-      items += ["Type another name…", "Skip \(repo.name)"]
+      items += ["Type another name…", "Skip \(repository.name)"]
       let picked: Int
       do {
         picked = try prompter.pickOne(
-          "\(repo.name): \(candidate) cannot be created, the branch \(conflict) exists", items: items, preselected: 0)
+          "\(repository.name): \(candidate) cannot be created, the branch \(conflict) exists", items: items,
+          preselected: 0)
       } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
         picked = 0
       }
@@ -270,7 +277,8 @@ public struct SpaceActions {
       } else if reusable && picked == 1 {
         candidate = conflict
       } else if picked == items.count - 2 {
-        let typed = try prompter.text("Branch of \(repo.name)", initial: free).trimmingCharacters(in: .whitespaces)
+        let typed = try prompter.text("Branch of \(repository.name)", initial: free).trimmingCharacters(
+          in: .whitespaces)
         guard !typed.isEmpty else {
           return nil
         }
@@ -282,29 +290,31 @@ public struct SpaceActions {
     return candidate
   }
 
-  /// Adds the `planned` worktrees to `space`, those of different repos at once, and returns the failures.
-  private func addWorktrees(_ planned: [(repo: String, folder: String, branch: String)], in space: Space) -> [String] {
+  /// Adds the `planned` worktrees to `space`, those of different repositories at once, and returns the failures.
+  private func addWorktrees(_ planned: [(repository: String, folder: String, branch: String)], in space: Space)
+    -> [String]
+  {
     var order: [String] = []
-    var byRepo: [String: [(folder: String, branch: String)]] = [:]
+    var byRepository: [String: [(folder: String, branch: String)]] = [:]
     for item in planned {
-      if byRepo[item.repo] == nil {
-        order.append(item.repo)
+      if byRepository[item.repository] == nil {
+        order.append(item.repository)
       }
-      byRepo[item.repo, default: []].append((item.folder, item.branch))
+      byRepository[item.repository, default: []].append((item.folder, item.branch))
     }
     if !planned.isEmpty {
       report("Adding \(planned.map(\.folder).joined(separator: ", "))…")
     }
-    let groups = Concurrent.Shared((order: order, byRepo: byRepo, report: report))
+    let groups = Concurrent.Shared((order: order, byRepository: byRepository, report: report))
     let failures = Concurrent.Locked([String]())
     Concurrent.perform(order.count) { index in
-      let repo = groups.value.order[index]
-      for (folder, branch) in groups.value.byRepo[repo] ?? [] {
+      let repository = groups.value.order[index]
+      for (folder, branch) in groups.value.byRepository[repository] ?? [] {
         do {
-          try SpaceGit.addWorktree(repo: repo, path: space.path + "/" + folder, branch: branch)
+          try SpaceGit.addWorktree(repository: repository, path: space.path + "/" + folder, branch: branch)
           groups.value.report("Added \(folder) on \(branch)")
         } catch {
-          let name = repo.split(separator: "/").suffix(2).joined(separator: "/")
+          let name = repository.split(separator: "/").suffix(2).joined(separator: "/")
           failures.withLock { $0.append("\(name): could not add \(folder) on \(branch): \(error)") }
         }
       }
@@ -438,13 +448,13 @@ public struct SpaceActions {
         "Issue of the epic \(ticket)", items: children.map { "\($0.key): \($0.title) (\($0.status))" })
       picked[ticket] = children[index]
     }
-    for (repo, choice) in choices {
+    for (repository, choice) in choices {
       var updated = choice
       if let ticket = choice.ticket, let child = picked[ticket] {
         updated.ticket = child.key
         updated.title = child.title
       }
-      replaced[repo] = updated
+      replaced[repository] = updated
     }
     try record(tasks: picked.values.map(\.key).sorted(), in: space)
     return replaced
@@ -504,10 +514,10 @@ public struct SpaceActions {
     }
   }
 
-  /// Returns the branch name of a new worktree of `repo` in `space`: the ticket chosen, and as the title the space
+  /// Returns the branch name of a new worktree of `repository` in `space`: the ticket chosen, and as the title the space
   /// name's words for the folder's ticket, else the choice's or the task's title.
-  public func branchName(in space: Space, repo: String, choice: BranchChoice) -> String {
-    let template = settings.branchTemplate(space: space.config, repo: repo)
+  public func branchName(in space: Space, repository: String, choice: BranchChoice) -> String {
+    let template = settings.branchTemplate(space: space.config, repository: repository)
     let folderTicket = SpaceName.ticket(in: SpaceName.undated(space.folder))
     let task = space.config.tasks.first { $0.key == choice.ticket }
     var title = SpaceName.undated(space.folder)
@@ -522,9 +532,9 @@ public struct SpaceActions {
     return template.render(type: choice.type, ticket: choice.ticket, title: title)
   }
 
-  /// Returns the branch of each worktree repo: the type `givenType`, else asked, and the ticket picked among the
-  /// space's when it has several (the folder's preselected); asked once for every repo, or for each.
-  public func branchChoices(for worktrees: [RepoRequest], in space: Space, givenType: String?) throws -> [String:
+  /// Returns the branch of each worktree repository: the type `givenType`, else asked, and the ticket picked among the
+  /// space's when it has several (the folder's preselected); asked once for every repository, or for each.
+  public func branchChoices(for worktrees: [RepositoryRequest], in space: Space, givenType: String?) throws -> [String:
     BranchChoice]
   {
     guard !worktrees.isEmpty else {
@@ -534,7 +544,7 @@ public struct SpaceActions {
     let asksTicket = tickets.count > 1
     if let givenType, !asksTicket {
       let choice = BranchChoice(type: givenType, ticket: tickets.first)
-      return Dictionary(worktrees.map { ($0.repo.name, choice) }, uniquingKeysWith: { first, _ in first })
+      return Dictionary(worktrees.map { ($0.repository.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
     let question = givenType == nil ? (asksTicket ? "branch type and ticket" : "branch type") : "ticket"
     let same: Bool
@@ -542,7 +552,7 @@ public struct SpaceActions {
       same = true
     } else {
       do {
-        same = try prompter.confirm("Same \(question) for every repo?", default: true)
+        same = try prompter.confirm("Same \(question) for every repository?", default: true)
       } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
         same = true
       }
@@ -573,11 +583,11 @@ public struct SpaceActions {
     }
     if same {
       let choice = try ask("")
-      return Dictionary(worktrees.map { ($0.repo.name, choice) }, uniquingKeysWith: { first, _ in first })
+      return Dictionary(worktrees.map { ($0.repository.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
     var result: [String: BranchChoice] = [:]
     for request in worktrees {
-      result[request.repo.name] = try ask(" of \(request.repo.name)")
+      result[request.repository.name] = try ask(" of \(request.repository.name)")
     }
     return result
   }

@@ -87,7 +87,7 @@ extension SpaceCLI {
   }
 
   /// Runs `space scratch [--] <prompt...>`: asks the title of a new scratch space, prefilled with the prompt's first
-  /// words (`SpaceScratch.title`), creates `scratch <title>` without repos, the time naming it when the title is
+  /// words (`SpaceScratch.title`), creates `scratch <title>` without repositories, the time naming it when the title is
   /// empty, then opens a tab of its Herdr space starting an agent on the prompt (`SpaceScratch.program`), focused once
   /// started, and prints its folder. What the clipboard picker's scratch agent runs.
   static func scratch(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -102,7 +102,8 @@ extension SpaceCLI {
       formatter.dateFormat = "HHmm"
       title = formatter.string(from: Date())
     }
-    let space = try trackedActions(settings: settings, prompter: prompter).create(typed: "scratch " + title, repos: [])
+    let space = try trackedActions(settings: settings, prompter: prompter).create(
+      typed: "scratch " + title, repositories: [])
     let herdr = LiveHerdr()
     let reply = try herdr.open(
       space, folder: space.path, argv: SpaceScratch.program(prompt: prompt), tabName: nil, window: nil)
@@ -210,7 +211,7 @@ extension SpaceCLI {
   }
 
   /// Returns the space to run in a folder and the folder through it: `$__SPACE_PATH` when set, else the one space
-  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repo is added to as a worktree,
+  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repository is added to as a worktree,
   /// the folder then taken in that worktree.
   static func spaceTarget(of folder: String, settings: SpacesSettings, prompter: Prompter) throws -> (Space, String) {
     let store = SpaceStore(root: settings.root)
@@ -222,7 +223,7 @@ extension SpaceCLI {
       return (holding[0].space, folder)
     }
     let choice = try prompter.pickOne(
-      "\(Paths.abbreviate(folder)) is in no space", items: ["Run in catchall", "Add its repo to a space"])
+      "\(Paths.abbreviate(folder)) is in no space", items: ["Run in catchall", "Add its repository to a space"])
     if choice == 0 {
       return (try store.ensureCatchall(), folder)
     }
@@ -231,15 +232,16 @@ extension SpaceCLI {
         .map({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }),
       !root.isEmpty
     else {
-      throw SpaceStore.Failure(description: "\(folder) is not in a repo")
+      throw SpaceStore.Failure(description: "\(folder) is not in a repository")
     }
     let spaces = store.list()
     let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.folder))]
-    let request = try Arguments(["--repo", root], valued: ["repo"])
-    let repos = try requestedRepos(request, settings: settings, prompter: prompter)
-    let added = try trackedActions(settings: settings, prompter: prompter).add(to: picked, repos: repos, type: nil)
-    let before = Set(picked.config.repos.map(\.path))
-    guard let worktree = added.config.repos.first(where: { !before.contains($0.path) }) else {
+    let request = try Arguments(["--repository", root], valued: ["repository"])
+    let repositories = try requestedRepositories(request, settings: settings, prompter: prompter)
+    let added = try trackedActions(settings: settings, prompter: prompter).add(
+      to: picked, repositories: repositories, type: nil)
+    let before = Set(picked.config.repositories.map(\.path))
+    guard let worktree = added.config.repositories.first(where: { !before.contains($0.path) }) else {
       return (added, added.path)
     }
     let (folderPath, rootPath) = (SpaceStore.normalize(folder), SpaceStore.normalize(root))
@@ -247,7 +249,7 @@ extension SpaceCLI {
     return (added, added.path + "/" + worktree.path + inside)
   }
 
-  /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repo (see
+  /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repository (see
   /// `SpaceRun.spaceChoices`), then a folder of it, then an agent or zsh (`SpaceRun.agent(for:...)` when set). Returns
   /// the folder and the command, empty for zsh.
   private static func pickRun(
@@ -259,7 +261,7 @@ extension SpaceCLI {
     let picked =
       !query.isEmpty && choices.spaces.count == 1
       ? choices.spaces[0] : choices.spaces[try prompter.pickOne("Space", items: choices.labels)]
-    let space = try picked ?? startFromRepo(query: query, settings: settings, prompter: prompter)
+    let space = try picked ?? startFromRepository(query: query, settings: settings, prompter: prompter)
     let folders = SpaceRun.folders(of: space)
     let folder =
       folders.count == 1
@@ -274,22 +276,22 @@ extension SpaceCLI {
     return (folder.path, tool == "zsh" ? [] : [tool])
   }
 
-  /// Picks a local clone, those matching `query` when some do, asks the name of a new space, the repo's by default, and
+  /// Picks a local clone, those matching `query` when some do, asks the name of a new space, the repository's by default, and
   /// creates the space with a worktree of it.
-  private static func startFromRepo(query: String, settings: SpacesSettings, prompter: Prompter) throws -> Space {
-    let clones = LocalRepos.list(checkouts: settings.checkouts)
+  private static func startFromRepository(query: String, settings: SpacesSettings, prompter: Prompter) throws -> Space {
+    let clones = LocalRepositories.list(checkouts: settings.checkouts)
     let matching = clones.filter { FuzzyMatcher.matches($0.name, query: query) }
     let offered = query.isEmpty || matching.isEmpty ? clones : matching
     guard !offered.isEmpty else {
-      throw SpaceStore.Failure(description: "No repo in \(settings.checkouts)")
+      throw SpaceStore.Failure(description: "No repository in \(settings.checkouts)")
     }
-    let repo = offered[try prompter.pickOne("Repo of the new space", items: offered.map(\.name))]
-    let typed = SpaceName.typed(try prompter.text("Space name", initial: SpaceRun.spaceName(for: repo)))
-    let request = try Arguments(["--repo", repo.path], valued: ["repo"])
-    let repos = try requestedRepos(request, settings: settings, prompter: prompter)
+    let repository = offered[try prompter.pickOne("Repository of the new space", items: offered.map(\.name))]
+    let typed = SpaceName.typed(try prompter.text("Space name", initial: SpaceRun.spaceName(for: repository)))
+    let request = try Arguments(["--repository", repository.path], valued: ["repository"])
+    let repositories = try requestedRepositories(request, settings: settings, prompter: prompter)
     let actions = trackedActions(settings: settings, prompter: prompter)
-    let space = try actions.create(typed: typed, repos: repos, type: nil)
-    printError("Started the space \(space.displayName) with \(repo.name)")
+    let space = try actions.create(typed: typed, repositories: repositories, type: nil)
+    printError("Started the space \(space.displayName) with \(repository.name)")
     return space
   }
 

@@ -70,7 +70,7 @@ public struct SpaceStore: Sendable {
   }
 
   /// Returns the space in `path`, with an empty configuration when its `space.yaml` is missing, failing when it is
-  /// invalid (e.g. a repo of `kind: symlink`).
+  /// invalid (e.g. a repository of `kind: symlink`).
   public func loadChecked(_ path: String) throws -> Space {
     let space = Space(path: path)
     guard let text = try? String(contentsOfFile: space.configPath, encoding: .utf8) else {
@@ -121,8 +121,8 @@ public struct SpaceStore: Sendable {
   /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
   /// `contexts/` links that hold it. Paths are compared as given, not resolved, so a path through a `contexts/` link
   /// still matches its space. Several spaces sharing the deepest match (a folder linked into each) are all returned.
-  /// Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) or a link to it holds nothing, so a repo
-  /// of the home folder is not taken as one of its repos.
+  /// Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) or a link to it holds nothing, so a repository
+  /// of the home folder is not taken as one of its repositories.
   public func which(_ path: String, homeRoot: Bool = true) -> [Match] {
     return which(path, homeRoot: homeRoot, among: list())
   }

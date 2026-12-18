@@ -5,7 +5,7 @@ import Foundation
 extension SpaceCLI {
   /// Runs `space show <space> [folder] [--focus]`: selects the Herdr space of the space, else opens one named after it
   /// with a shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is
-  /// installed. A main checkout one of its repos links is taken through the link. With `--focus`, a shown Herdr space
+  /// installed. A main checkout one of its repositories links is taken through the link. With `--focus`, a shown Herdr space
   /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. A Herdr space
   /// opened anew offers to resume the sessions open when the space was last used (`space resume --last`). Prints the
   /// folder first, for the shell to `cd` to even when Herdr fails.
@@ -244,9 +244,9 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space repo`: prints the folder of a repo of the one space holding the current folder: the one it is in,
+  /// Runs `space repository`: prints the folder of a repository of the one space holding the current folder: the one it is in,
   /// else the space's only one, else the one picked (what `hbp` and `hpc` run in at a space root).
-  static func repo(settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+  static func repository(settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let cwd = FileManager.default.currentDirectoryPath
     guard let space = SpaceStore(root: settings.root).holding(cwd) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(cwd)) is not in a space")
@@ -254,25 +254,25 @@ extension SpaceCLI {
     let each = SpaceGitEach(space: space)
     let targets = each.targets
     guard !targets.isEmpty else {
-      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repos")
+      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repositories")
     }
     if let target = each.target(holding: cwd) ?? (targets.count == 1 ? targets[0] : nil) {
       print(target.path)
       return 0
     }
-    print(targets[try prompter.pickOne("Repo of \(space.displayName)", items: targets.map(\.name))].path)
+    print(targets[try prompter.pickOne("Repository of \(space.displayName)", items: targets.map(\.name))].path)
     return 0
   }
 
   /// Runs `space cd [space] [--all] [--[no-]switch]`: prints the folder picked in the space named, else the one space
   /// holding the current folder (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
-  /// holding the current folder first, then the latest; then its root or one of its repos, then a folder or file under
-  /// it (`SpaceCd.files`, a file opened with `nailgun open`, its content or entries under the list), the highlighted space's or repo's details (branch, PR,
+  /// holding the current folder first, then the latest; then its root or one of its repositories, then a folder or file under
+  /// it (`SpaceCd.files`, a file opened with `nailgun open`, its content or entries under the list), the highlighted space's or repository's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. Each picker has
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repos are offered; a pasted PR URL or ticket also finds the repos of every space, in the space and repo pickers (`SpaceCd.repoRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repositories are offered; a pasted PR URL or ticket also finds the repositories of every space, in the space and repository pickers (`SpaceCd.repositoryRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -317,15 +317,17 @@ extension SpaceCLI {
           throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
         }
         let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: settings)) }
-        let repos = SpaceCd.repoRows(of: spaces)
+        let repositories = SpaceCd.repositoryRows(of: spaces)
         let details = SpaceCd.load(
-          keys: spaces.map(SpaceCd.rootKey) + repos.map { SpaceCd.choices(in: $0.space)[$0.choice].key }, cache: cache,
+          keys: spaces.map(SpaceCd.rootKey) + repositories.map { SpaceCd.choices(in: $0.space)[$0.choice].key },
+          cache: cache,
           prepare: liveHerdr
         ) { herdr, index in
           index < spaces.count
             ? SpaceCd.rootDetails(of: spaces[index], herdr: herdr)
             : SpaceCd.details(
-              of: repos[index - spaces.count].space, choice: repos[index - spaces.count].choice, herdr: herdr)
+              of: repositories[index - spaces.count].space, choice: repositories[index - spaces.count].choice,
+              herdr: herdr)
         }
         let archived = store.list(archived: true)
         let archivedDetails = SpaceCd.load(
@@ -337,16 +339,16 @@ extension SpaceCLI {
         switch try pick(
           "Space",
           tab: PickerTab(
-            title: "Spaces", items: labels + repos.map(\.label),
-            searchTerms: spaces.map(SpaceCd.searchTerms) + repos.map(\.terms), searchOnlyFrom: spaces.count,
+            title: "Spaces", items: labels + repositories.map(\.label),
+            searchTerms: spaces.map(SpaceCd.searchTerms) + repositories.map(\.terms), searchOnlyFrom: spaces.count,
             details: details),
           agents: agents(spaces, nil),
           links: links(spaces), withSpace: true, back: false, archived: archived.isEmpty ? nil : archivedTab,
           context: context)
         {
         case .item(let index, _) where index >= spaces.count:
-          let repo = repos[index - spaces.count]
-          step = .files(repo.space, repo.choice)
+          let repository = repositories[index - spaces.count]
+          step = .files(repository.space, repository.choice)
         case .item(let index, let query):
           let space = spaces[index]
           if let query, let choice = SpaceCd.matchingChoice(for: query, in: space) {
@@ -368,7 +370,7 @@ extension SpaceCLI {
           step = .files(space, offered[0])
           continue
         }
-        let elsewhere = SpaceCd.repoRows(of: store.list(), excluding: space.path)
+        let elsewhere = SpaceCd.repositoryRows(of: store.list(), excluding: space.path)
         let keys = offered.map { choices[$0].key } + elsewhere.map { SpaceCd.choices(in: $0.space)[$0.choice].key }
         let details = SpaceCd.load(keys: keys, cache: cache, prepare: liveHerdr) { herdr, index in
           index < offered.count
@@ -380,15 +382,15 @@ extension SpaceCLI {
         switch try pick(
           "Folder of \(space.displayName)",
           tab: PickerTab(
-            title: "Repos", items: offered.map { choices[$0].label } + elsewhere.map(\.label),
+            title: "Repositories", items: offered.map { choices[$0].label } + elsewhere.map(\.label),
             searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
             details: details),
           agents: agents([space], nil),
           links: links([space]), withSpace: false, back: true, context: context)
         {
         case .item(let index, _) where index >= offered.count:
-          let repo = elsewhere[index - offered.count]
-          step = .files(repo.space, repo.choice)
+          let repository = elsewhere[index - offered.count]
+          step = .files(repository.space, repository.choice)
         case .item(let index, _): step = .files(space, offered[index])
         case .back, .archived: step = .spaces
         case .done: return 0
@@ -429,7 +431,7 @@ extension SpaceCLI {
     return try SpaceRemoval(actions: actions, terminals: HerdrTerminals()).restore(space)
   }
 
-  /// Where `space cd` is: picking a space, a folder of a space (its root or a repo), or a file or folder under one.
+  /// Where `space cd` is: picking a space, a folder of a space (its root or a repository), or a file or folder under one.
   private enum CdStep {
     case spaces
     case folders(Space)
@@ -650,8 +652,8 @@ extension SpaceCLI {
       })
   }
 
-  /// Runs `space git <arguments>`: runs git with `arguments` in each repo of the one space holding the current folder
-  /// (what the shell's `git` does at a space folder that is not itself a repo), each output under a header, after a
+  /// Runs `space git <arguments>`: runs git with `arguments` in each repository of the one space holding the current folder
+  /// (what the shell's `git` does at a space folder that is not itself a repository), each output under a header, after a
   /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go
   /// through one `less`. Fails when a run fails, with the last failing status.
   static func gitEach(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
@@ -662,7 +664,7 @@ extension SpaceCLI {
     let each = SpaceGitEach(space: space)
     let targets = each.targets
     guard !targets.isEmpty else {
-      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repos")
+      throw SpaceStore.Failure(description: "The space \(space.displayName) has no repositories")
     }
     let warning = each.warning(arguments, count: targets.count)
     printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
@@ -705,8 +707,8 @@ extension SpaceCLI {
     return status
   }
 
-  /// Runs the `git log` of `arguments` in every repo of `targets` at once, writing their commits interleaved, newest
-  /// first, each under its repo's name (see `SpaceGitLog`), to `pager` else stdout: each repo lists its commits
+  /// Runs the `git log` of `arguments` in every repository of `targets` at once, writing their commits interleaved, newest
+  /// first, each under its repository's name (see `SpaceGitLog`), to `pager` else stdout: each repository lists its commits
   /// through a pipe, and a commit is only shown once the pager reads that far, so nothing streams forever.
   private static func interleavedLog(
     _ arguments: [String], targets: [SpaceGitEach.Target], pager: (process: AttachedProcess, input: Int32)?,

@@ -30,7 +30,7 @@ public struct SnippetChoice: Equatable, Sendable, Codable {
   public var text: String
   public var subText: String?
   /// Answer given to the snippet, the text when not set. Its `{{ name }}` placeholders are replaced by the previous
-  /// answers, so a choice can hold a whole template, e.g. a Markdown link to `{{ repo }}`.
+  /// answers, so a choice can hold a whole template, e.g. a Markdown link to `{{ repository }}`.
   public var value: String
 
   public init(text: String, subText: String? = nil, value: String? = nil) {

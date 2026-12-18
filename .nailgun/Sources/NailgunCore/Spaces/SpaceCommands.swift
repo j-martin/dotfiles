@@ -63,7 +63,7 @@ public enum SpaceCommands {
       kind: .cli(["create", "--from-checkout", "--show"]), needsSpace: false),
     SpaceCommand(id: "open", title: "Open Space…", kind: .open, needsSpace: false),
     SpaceCommand(
-      id: "cd", title: "Go to a Space, a Repo, an Agent or a Link…", kind: .cli(["cd", "--switch", "--all"]),
+      id: "cd", title: "Go to a Space, a Repository, an Agent or a Link…", kind: .cli(["cd", "--switch", "--all"]),
       needsSpace: false),
     SpaceCommand(
       id: "resume-all", title: "Resume Any Session…", kind: .cli(["resume", "--all"]), needsSpace: false),
@@ -94,7 +94,7 @@ public enum SpaceCommands {
       kind: .cli(["arrange", "--ask-missing"]), needsSpace: false),
     SpaceCommand(id: "rm-done", title: "Remove a Done Space…", kind: .cli(["rm", "--done"]), needsSpace: false),
     SpaceCommand(id: "rm-pick", title: "Remove Spaces…", kind: .cli(["rm", "--pick"]), needsSpace: false),
-    SpaceCommand(id: "add", title: "Add Repos…", kind: .cli(["add"]), needsSpace: true),
+    SpaceCommand(id: "add", title: "Add Repositories…", kind: .cli(["add"]), needsSpace: true),
     SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
     SpaceCommand(id: "handoff", title: "Hand Off to an Agent", kind: .cli(["handoff"]), needsSpace: true),
     SpaceCommand(id: "resume", title: "Resume a Session…", kind: .cli(["resume"]), needsSpace: true),
@@ -118,7 +118,7 @@ public enum SpaceCommands {
     SpaceCommand(
       id: "rename-folder", title: "Rename the Space and Its Folder…", kind: .cli(["rename", "--folder"]),
       needsSpace: true),
-    SpaceCommand(id: "move", title: "Move Repos…", kind: .cli(["move"]), needsSpace: true),
+    SpaceCommand(id: "move", title: "Move Repositories…", kind: .cli(["move"]), needsSpace: true),
     SpaceCommand(id: "merge", title: "Merge Its Pull Requests…", kind: .cli(["merge"]), needsSpace: true),
     SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
     SpaceCommand(

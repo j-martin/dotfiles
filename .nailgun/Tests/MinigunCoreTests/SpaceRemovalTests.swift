@@ -53,8 +53,9 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   private func space(_ workspace: Workspace) throws -> Space {
     let created = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
-    return try workspace.worktree(try workspace.repo("org/docs"), in: created)
+      typed: "PLT-1 fix", date: date,
+      repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))], type: "feat")
+    return try workspace.worktree(try workspace.repository("org/docs"), in: created)
   }
 
   @Test func archivesKeepingTheBranches() throws {
@@ -98,8 +99,8 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   @Test func leavingEveryRemainingTicketAsksNoMore() throws {
     let workspace = try Workspace()
-    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
-    let second = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-2 two", date: date, repos: [])
+    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
+    let second = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-2 two", date: date, repositories: [])
     let prompter = ScriptedPrompter()
     prompter.picks = [[2]]
     let removed = SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
@@ -110,7 +111,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   @Test func aTicketTheSyncSawDoneIsNotOffered() throws {
     let workspace = try Workspace()
-    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
     space.config.tasks = [SpaceTask(key: "PLT-1", status: "Done", done: true)]
     let prompter = ScriptedPrompter()
     try SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
@@ -120,7 +121,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   @Test func aTicketAlreadyDoneInItsTrackerIsNotOffered() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
     let tracker = FakeTracker()
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", status: "Closed", stage: .done)]
     let prompter = ScriptedPrompter()
@@ -135,7 +136,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   @Test func theDoneQuestionShowsTheTicketTitle() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
     let tracker = FakeTracker()
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix the login", stage: .inProgress)]
     let prompter = ScriptedPrompter()
@@ -148,7 +149,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
 
   @Test func keepingTheTicketsAsksNothing() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
     let prompter = ScriptedPrompter()
     try SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
       .remove(space, tickets: TicketQuestions(leaveAll: true))
@@ -247,7 +248,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let workspace = try Workspace()
     let first = try space(workspace)
     let second = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repos: [])
+      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repositories: [])
     let removed = SpaceRemoval(actions: workspace.actions(ScriptedPrompter()), terminals: FakeTerminals())
       .remove([first, second], force: true)
     #expect(removed.archived.count == 2)
@@ -261,7 +262,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let first = try space(workspace)
     try "x".write(toFile: first.path + "/api-plt-1/new.txt", atomically: true, encoding: .utf8)
     let second = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repos: [])
+      typed: "PLT-2 other", date: date.addingTimeInterval(86400), repositories: [])
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     let removed = SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals())
@@ -275,7 +276,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let workspace = try Workspace()
     let active = try space(workspace)
     let empty = try workspace.actions(ScriptedPrompter()).create(
-      typed: "nothing", date: date.addingTimeInterval(86400), repos: [])
+      typed: "nothing", date: date.addingTimeInterval(86400), repositories: [])
     let offered = SpaceRemoval.offered(
       [active, empty], settings: workspace.settings, now: Date().addingTimeInterval(86400 * 30))
     #expect(offered.spaces.map(\.folder) == [active.folder, empty.folder])
@@ -287,7 +288,8 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let space = try space(workspace)
     let anyway = ScriptedPrompter()
     anyway.picks = [[1]]
-    _ = try workspace.actions(anyway).create(typed: "PLT-1 other", date: date.addingTimeInterval(86400), repos: [])
+    _ = try workspace.actions(anyway).create(
+      typed: "PLT-1 other", date: date.addingTimeInterval(86400), repositories: [])
     let tracker = FakeTracker()
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix", stage: .inProgress)]
     tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
@@ -310,7 +312,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(restored.path == space.path)
     #expect(SpaceGit.branch(at: space.path + "/api-plt-1") == "feat/PLT-1/fix")
     #expect(SpaceGit.branch(at: space.path + "/docs") == space.folder + "/docs")
-    #expect(restored.config.repos.count == 2)
+    #expect(restored.config.repositories.count == 2)
   }
 
   @Test func createOffersToRestoreAnArchivedSpaceOfTheTicket() throws {
@@ -320,7 +322,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     try SpaceRemoval(actions: actions, terminals: FakeTerminals()).remove(space)
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
-    let restored = try workspace.actions(prompter).create(typed: "PLT-1 again", date: date, repos: [])
+    let restored = try workspace.actions(prompter).create(typed: "PLT-1 again", date: date, repositories: [])
     #expect(restored.path == space.path)
     #expect(prompter.asked == ["PLT-1 already has a space"])
   }

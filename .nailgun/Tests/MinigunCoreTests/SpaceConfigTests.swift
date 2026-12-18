@@ -56,6 +56,11 @@ import Yams
     #expect(try SpaceConfig.parse("---\n") == SpaceConfig())
   }
 
+  @Test func readsTheReposKeyWrittenBefore() throws {
+    let config = try SpaceConfig.parse("repos:\n  - path: api\n    repo: ~/src/api\n")
+    #expect(config.repositories == [SpaceRepository(path: "api", repository: "~/src/api")])
+  }
+
   @Test func readsBareTaskKeys() throws {
     #expect(try SpaceConfig.parse("tasks:\n  - PLT-1240\n").tasks == [SpaceTask(key: "PLT-1240")])
   }
@@ -97,7 +102,7 @@ import Yams
   }
 
   @Test func readsNullKeysAsEmpty() throws {
-    #expect(try SpaceConfig.parse("name: x\ntasks:\nrepos:\n").repos == [])
+    #expect(try SpaceConfig.parse("name: x\ntasks:\nrepositories:\n").repositories == [])
   }
 
   @Test func readsIgnoredContexts() throws {
@@ -112,8 +117,8 @@ import Yams
     name: thing # keep me
     tasks:
     - PLT-1
-    # about repos
-    repos: []
+    # about repositories
+    repositories: []
     contexts:
       - ~/notes # mine
 
@@ -126,7 +131,7 @@ import Yams
 
   @Test func keepsTheCommentBeforeTheNextKey() {
     let edited = SpaceYAML.replace(key: "tasks", with: .list([]), in: text)
-    #expect(edited.contains("tasks: []\n# about repos\nrepos: []"))
+    #expect(edited.contains("tasks: []\n# about repositories\nrepositories: []"))
   }
 
   @Test func appendsAMissingKey() {
@@ -136,19 +141,24 @@ import Yams
   }
 
   @Test func writesObjectsLeavingNilKeysOut() {
-    let repo = SpaceRepo(path: "infra-PLT-1", repo: "~/src/github.com/org/infra", branch: "feat/PLT-1/x")
-    let edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: [repo]), in: "repos: []\n")
-    #expect(edited == "repos:\n  - path: infra-PLT-1\n    repo: ~/src/github.com/org/infra\n    branch: feat/PLT-1/x\n")
+    let repository = SpaceRepository(
+      path: "infra-PLT-1", repository: "~/src/github.com/org/infra", branch: "feat/PLT-1/x")
+    let edited = SpaceYAML.replace(
+      key: "repositories", with: SpaceYAML.value(of: [repository]), in: "repositories: []\n")
+    #expect(
+      edited
+        == "repositories:\n  - path: infra-PLT-1\n    repository: ~/src/github.com/org/infra\n    branch: feat/PLT-1/x\n"
+    )
   }
 
   @Test func readsAWorktreeKind() throws {
-    let config = try SpaceConfig.parse("repos:\n  - path: api\n    repo: org/api\n    kind: worktree\n")
-    #expect(config.repos == [SpaceRepo(path: "api", repo: "org/api")])
+    let config = try SpaceConfig.parse("repositories:\n  - path: api\n    repository: org/api\n    kind: worktree\n")
+    #expect(config.repositories == [SpaceRepository(path: "api", repository: "org/api")])
   }
 
-  @Test func rejectsASymlinkedRepo() {
+  @Test func rejectsASymlinkedRepository() {
     #expect(throws: SpaceStore.Failure.self) {
-      try SpaceConfig.parse("repos:\n  - path: api\n    repo: org/api\n    kind: symlink\n")
+      try SpaceConfig.parse("repositories:\n  - path: api\n    repository: org/api\n    kind: symlink\n")
     }
   }
 
@@ -164,10 +174,10 @@ import Yams
   @Test func roundTrips() throws {
     let config = SpaceConfig(
       tasks: [SpaceTask(tracker: "jira", key: "PLT-1", title: "Fix: the thing", status: "To Do")],
-      repos: [SpaceRepo(path: "api-123", repo: "~/src/x/api", ticket: "123")],
+      repositories: [SpaceRepository(path: "api-123", repository: "~/src/x/api", ticket: "123")],
       prs: [SpacePullRequest(url: "https://github.com/o/r/pull/1", state: "merged")])
     var edited = SpaceYAML.replace(key: "tasks", with: SpaceYAML.value(of: config.tasks), in: "")
-    edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: config.repos), in: edited)
+    edited = SpaceYAML.replace(key: "repositories", with: SpaceYAML.value(of: config.repositories), in: edited)
     edited = SpaceYAML.replace(key: "prs", with: SpaceYAML.value(of: config.prs), in: edited)
     #expect(try SpaceConfig.parse(edited) == config)
   }
@@ -187,7 +197,7 @@ import Yams
   @Test func recordingTheOriginWritesItAfterTheType() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repos: []))
+    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repositories: []))
     #expect(space.config.origin == url)
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
     #expect(text.contains("type: work\norigin: \(url)\n"))
@@ -196,14 +206,14 @@ import Yams
   @Test func recordingTheOriginAddsItAsAContext() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repos: []))
+    let space = try actions.record(origin: url, in: try actions.create(typed: "PLT-1 fix login", repositories: []))
     #expect(space.config.contexts == [SpaceContext(url: url, note: SpaceActions.originNote)])
   }
 
   @Test func originMustBeAURL() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", repositories: [])
     #expect(throws: SpaceStore.Failure.self) { try actions.record(origin: "a thread", in: space) }
   }
 }

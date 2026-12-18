@@ -6,9 +6,9 @@ import Testing
 @Suite struct SpaceRenameTests {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
-  private func ticketOnly(_ workspace: Workspace, repos: [RepoRequest] = []) throws -> Space {
+  private func ticketOnly(_ workspace: Workspace, repositories: [RepositoryRequest] = []) throws -> Space {
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1", date: date, repos: repos, type: "feat")
+    let space = try actions.create(typed: "PLT-1", date: date, repositories: repositories, type: "feat")
     let file = space.path + "/" + Space.configFile
     let text = try String(contentsOfFile: file, encoding: .utf8)
     try text.replacingOccurrences(of: "  - PLT-1\n", with: "  - key: PLT-1\n    title: Fix the login\n").write(
@@ -23,7 +23,7 @@ import Testing
 
   @Test func proposesNothingForANamedSpace() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix", date: date, repositories: [])
     #expect(SpaceRename.proposal(for: space) == nil)
   }
 
@@ -56,8 +56,8 @@ import Testing
 
   @Test func renamesTheFolderKeepingItsWorktreesTerminalsAndSessions() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
-    let space = try ticketOnly(workspace, repos: [RepoRequest(repo: repo)])
+    let repository = try workspace.repository("org/api")
+    let space = try ticketOnly(workspace, repositories: [RepositoryRequest(repository: repository)])
     let projects = try workspace.temp.folder("claude-projects")
     let old = space.path + "/api-plt-1"
     try FileManager.default.createDirectory(
@@ -71,7 +71,7 @@ import Testing
     #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
     #expect(!FileManager.default.fileExists(atPath: space.path))
     #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-plt-1").isEmpty)
-    #expect(try SpaceGit.git(["worktree", "list"], in: repo.path).contains(renamed.path + "/api-plt-1"))
+    #expect(try SpaceGit.git(["worktree", "list"], in: repository.path).contains(renamed.path + "/api-plt-1"))
     #expect(terminals.labels["t1"] == renamed.path)
     #expect(
       FileManager.default.fileExists(
@@ -142,7 +142,7 @@ import Testing
     let actions = workspace.actions(ScriptedPrompter())
     let ticket = try ticketOnly(workspace)
     let review = try actions.store.rename(
-      try actions.create(typed: "review api 1", date: date, repos: []), to: "review api#1")
+      try actions.create(typed: "review api 1", date: date, repositories: []), to: "review api#1")
     let catchall = try actions.store.ensureUndated("catchall")
     #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll())
     #expect(actions.store.load(ticket.path).config.name == "PLT-1-fix-login")

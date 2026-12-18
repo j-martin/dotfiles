@@ -563,7 +563,7 @@ Upstream (fdad5552a006) renamed the keymap to =evil-visualstar/mode-map= but
      (add-hook 'magit-status-mode-hook 'jm/git-status-mode-config)
 
      (defun jm/magit-github-repository ()
-       "Returns the `owner/repo' of the GitHub origin of the magit repository, like `_git_repo'."
+       "Returns the `owner/repository' of the GitHub origin of the magit repository, like `_git_repository'."
        (let ((url (or (magit-get "remote" "origin" "url") (user-error "No origin remote"))))
          (replace-regexp-in-string "\\`.*github\\.com[:/]\\|\\.git\\'" "" url)))
 
@@ -616,10 +616,10 @@ https://github.com/syl20bnr/spacemacs/issues/15089
  (setq auto-mode-alist (delete '("/git-rebase-todo$" . helm-ls-git-rebase-todo-mode) auto-mode-alist))
 #+end_src
 
-*** Dotfiles (bare repo in ~/.files.git)
+*** Dotfiles (bare repository in ~/.files.git)
 Equivalent of =git --work-tree=$HOME --git-dir=$HOME/.files.git=. Any magit
 command run from under =$HOME=, outside another repository (e.g. the status
-buffer, or visiting a file from a diff), uses the dotfiles repo.
+buffer, or visiting a file from a diff), uses the dotfiles repository.
 #+begin_src emacs-lisp :results none
   (defvar jm/dotfiles-git-dir (expand-file-name "~/.files.git"))
   (defvar jm/dotfiles-work-tree (expand-file-name "~/"))
@@ -650,29 +650,29 @@ buffer, or visiting a file from a diff), uses the dotfiles repo.
     (require 'magit)
     (magit-status-setup-buffer jm/dotfiles-work-tree))
 
-  (defun jm/magit-space-repo ()
-    "Return a repo of the space holding the current folder, asked when several, outside its repos."
-    (unless (jm/space-in-repo-p default-directory)
+  (defun jm/magit-space-repository ()
+    "Return a repository of the space holding the current folder, asked when several, outside its repositories."
+    (unless (jm/space-in-repository-p default-directory)
       (when-let* ((root (jm/space-holding)))
-        (when-let* ((repos (jm/space-repos root)))
-          (jm/space-pick-repo (cons root repos))))))
+        (when-let* ((repositories (jm/space-repositories root)))
+          (jm/space-pick-repository (cons root repositories))))))
 
   (defun jm/magit-status ()
-    "Open magit for the current repo, or a repo of the current space at its root."
+    "Open magit for the current repository, or a repository of the current space at its root."
     (interactive)
     (require 'magit)
-    (if-let* ((repo (and (not current-prefix-arg) (jm/magit-space-repo))))
-        (magit-status-setup-buffer repo)
+    (if-let* ((repository (and (not current-prefix-arg) (jm/magit-space-repository))))
+        (magit-status-setup-buffer repository)
       (call-interactively #'magit-status)))
 
   (defun jm/magit-status-or-dotfiles ()
-    "Open magit for the current repo, a repo of the current space, or the dotfiles repo when in none."
+    "Open magit for the current repository, a repository of the current space, or the dotfiles repository when in none."
     (interactive)
     (require 'magit)
     (if (or current-prefix-arg
             (magit-toplevel)
             (when-let* ((root (jm/space-holding)))
-              (jm/space-repos root)))
+              (jm/space-repositories root)))
         (jm/magit-status)
       (jm/magit-dotfiles)))
 #+end_src
@@ -766,7 +766,7 @@ it makes magit a fair bit faster.
 
       (defun jm/execute-in-previous-buffer (fn)
       "This is required for org-capture-template function because some commands,
-      e.g. git would be run from the org file which is in a different repo."
+      e.g. git would be run from the org file which is in a different repository."
         (let ((initial-buffer (current-buffer)))
           (set-buffer (car (buffer-list)))
           (let ((output (funcall fn)))
@@ -866,7 +866,7 @@ it makes magit a fair bit faster.
 
 *** Dotfiles support
 Files under =$HOME= that are not inside another repository belong to the
-dotfiles repo (see =jm/dotfiles-file-p=), so point git at it.
+dotfiles repository (see =jm/dotfiles-file-p=), so point git at it.
  #+begin_src emacs-lisp :results none
    (defun jm/git-link-dotfiles (fn &rest args)
      (let ((process-environment
@@ -1039,10 +1039,10 @@ helm-core calls it with the optional =no-properties= argument.
 * Functions
 ** Spaces
 Nailgun spaces (=~/src/spaces=, see =nailgun space help=): the space holding a
-folder and its repos come from =nailgun space holding= and =nailgun space which
+folder and its repositories come from =nailgun space holding= and =nailgun space which
 --json=, cached for a minute, so the commands below only ask on a cache miss
 (about 15 ms each). Project commands are scoped to the space when it has
-several repos, or when the folder is not in one of its repos (the space root).
+several repositories, or when the folder is not in one of its repositories (the space root).
 #+begin_src emacs-lisp :results none
   (defvar jm/space-cache (make-hash-table :test #'equal)
     "Answers of `nailgun space', keyed by (KIND . FOLDER), each value (TIME . ANSWER).")
@@ -1051,7 +1051,7 @@ several repos, or when the folder is not in one of its repos (the space root).
     "How long an answer of `nailgun space' stays in `jm/space-cache'.")
 
   (defun jm/space-cache-clear ()
-    "Forget the cached answers of `nailgun space', e.g. after adding a repo to a space."
+    "Forget the cached answers of `nailgun space', e.g. after adding a repository to a space."
     (interactive)
     (clrhash jm/space-cache))
 
@@ -1087,53 +1087,53 @@ several repos, or when the folder is not in one of its repos (the space root).
                               (unless (or (null line) (string-empty-p line))
                                 (car (split-string line "\t")))))))))
 
-  (defun jm/space-repos (root)
-    "Return the folders of the repos of the space ROOT, relative to it, that exist."
-    (jm/space--cached 'repos root
+  (defun jm/space-repositories (root)
+    "Return the folders of the repositories of the space ROOT, relative to it, that exist."
+    (jm/space--cached 'repositories root
                       (lambda ()
                         (let* ((json (jm/space--command "which" root "--json"))
                                (matches (and json (json-parse-string json :object-type 'alist :array-type 'list)))
-                               (repos (alist-get 'repos (alist-get 'config (alist-get 'space (car matches))))))
+                               (repositories (alist-get 'repositories (alist-get 'config (alist-get 'space (car matches))))))
                           (seq-filter (lambda (path) (file-directory-p (expand-file-name path root)))
-                                      (mapcar (lambda (repo) (alist-get 'path repo)) repos))))))
+                                      (mapcar (lambda (repository) (alist-get 'path repository)) repositories))))))
 
-  (defun jm/space-in-repo-p (directory)
+  (defun jm/space-in-repository-p (directory)
     "Non-nil when DIRECTORY is in a git repository other than the dotfiles (`~/.git` holds the space roots too)."
     (let ((top (locate-dominating-file directory ".git")))
       (and top (not (file-equal-p top jm/dotfiles-work-tree)))))
 
   (defun jm/space-scope (&optional directory)
-    "Return (ROOT . REPOS) when the space holding DIRECTORY scopes project commands, else nil.
-It does when it has several repos, or when DIRECTORY is not in one of them (the space root)."
+    "Return (ROOT . REPOSITORIES) when the space holding DIRECTORY scopes project commands, else nil.
+It does when it has several repositories, or when DIRECTORY is not in one of them (the space root)."
     (let* ((directory (or directory default-directory))
            (root (jm/space-holding directory))
-           (repos (and root (jm/space-repos root))))
-      (when (and repos (or (cdr repos) (not (jm/space-in-repo-p directory))))
-        (cons root repos))))
+           (repositories (and root (jm/space-repositories root))))
+      (when (and repositories (or (cdr repositories) (not (jm/space-in-repository-p directory))))
+        (cons root repositories))))
 
-  (defun jm/space-pick-repo (scope)
-    "Return the folder of a repo of the space SCOPE, (ROOT . REPOS), asking when it has several."
+  (defun jm/space-pick-repository (scope)
+    "Return the folder of a repository of the space SCOPE, (ROOT . REPOSITORIES), asking when it has several."
     (let ((root (car scope))
-          (repos (cdr scope)))
-      (expand-file-name (if (cdr repos)
-                            (completing-read (format "Repo of %s: " (file-name-nondirectory root)) repos nil t)
-                          (car repos))
+          (repositories (cdr scope)))
+      (expand-file-name (if (cdr repositories)
+                            (completing-read (format "Repository of %s: " (file-name-nondirectory root)) repositories nil t)
+                          (car repositories))
                         root)))
 
-  (defun jm/space-files (root repos)
-    "Return the files of the REPOS of the space ROOT, tracked or not ignored, relative to ROOT."
-    (mapcan (lambda (repo)
-              (let ((default-directory (file-name-as-directory (expand-file-name repo root))))
-                (mapcar (lambda (file) (concat repo "/" file))
+  (defun jm/space-files (root repositories)
+    "Return the files of the REPOSITORIES of the space ROOT, tracked or not ignored, relative to ROOT."
+    (mapcan (lambda (repository)
+              (let ((default-directory (file-name-as-directory (expand-file-name repository root))))
+                (mapcar (lambda (file) (concat repository "/" file))
                         (process-lines-ignore-status "git" "ls-files" "--cached" "--others" "--exclude-standard"))))
-            repos))
+            repositories))
 
   (defun jm/space-find-file-action (_candidate)
     "Visit the files marked in `jm/space-find-file', each candidate's value its absolute path."
     (mapc #'find-file (helm-marked-candidates)))
 
   (defun jm/space-find-file ()
-    "Find a file of the repos of the current space, else of the project (`helm-projectile-find-file')."
+    "Find a file of the repositories of the current space, else of the project (`helm-projectile-find-file')."
     (interactive)
     (if-let* ((scope (jm/space-scope)))
         (let ((root (car scope)))
@@ -1144,19 +1144,19 @@ It does when it has several repos, or when DIRECTORY is not in one of them (the 
                 :buffer "*helm space files*"))
       (call-interactively #'helm-projectile-find-file)))
 
-  (defun jm/space--helm-do-ag (helm-do-ag repos &optional basedir _targets default-input)
-    "Call HELM-DO-AG in BASEDIR on the folders REPOS, for `jm/space-rg'."
-    (funcall helm-do-ag basedir repos default-input))
+  (defun jm/space--helm-do-ag (helm-do-ag repositories &optional basedir _targets default-input)
+    "Call HELM-DO-AG in BASEDIR on the folders REPOSITORIES, for `jm/space-rg'."
+    (funcall helm-do-ag basedir repositories default-input))
 
-  (defun jm/space-rg (repos root)
-    "Search the REPOS of the space ROOT with `spacemacs/helm-files-do-rg'.
-REPOS are given as `rg' targets instead of ROOT, so the rest of the space folder is left out."
+  (defun jm/space-rg (repositories root)
+    "Search the REPOSITORIES of the space ROOT with `spacemacs/helm-files-do-rg'.
+REPOSITORIES are given as `rg' targets instead of ROOT, so the rest of the space folder is left out."
     (cl-letf (((symbol-function 'helm-do-ag)
-               (apply-partially #'jm/space--helm-do-ag (symbol-function 'helm-do-ag) repos)))
+               (apply-partially #'jm/space--helm-do-ag (symbol-function 'helm-do-ag) repositories)))
       (spacemacs/helm-files-do-rg root)))
 
   (defun jm/space-search ()
-    "Search the repos of the current space, else the project (`spacemacs/helm-project-smart-do-search')."
+    "Search the repositories of the current space, else the project (`spacemacs/helm-project-smart-do-search')."
     (interactive)
     (if-let* ((scope (jm/space-scope)))
         (jm/space-rg (cdr scope) (car scope))
@@ -1208,7 +1208,7 @@ REPOS are given as `rg' targets instead of ROOT, so the rest of the space folder
   (defun jm/github-open-pr ()
     (interactive)
     (let ((branch (jm/git-current-branch))
-          (repo (jm/github-repository-url)))
+          (repository (jm/github-repository-url)))
       (start-process "bub pr" nil "bub" "workflow" "pr")))
 
   (defun jm/git-current-branch ()

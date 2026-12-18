@@ -70,10 +70,10 @@ import Testing
 
   @Test func readsTheRegisteredWorktreesOfAClone() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let worktree = workspace.temp.path + "/wt"
-    try Shell.run("git", ["-C", repo.path, "worktree", "add", "--quiet", worktree, "-b", "b"])
-    let registered = SpaceOrphanRemoval.registeredWorktrees(of: repo.path)
+    try Shell.run("git", ["-C", repository.path, "worktree", "add", "--quiet", worktree, "-b", "b"])
+    let registered = SpaceOrphanRemoval.registeredWorktrees(of: repository.path)
     #expect(registered.map { ($0 as NSString).lastPathComponent } == ["wt"])
   }
 

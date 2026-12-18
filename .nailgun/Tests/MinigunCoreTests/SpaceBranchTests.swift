@@ -8,7 +8,8 @@ import Testing
 
   private func space(_ workspace: Workspace, typed: String) throws -> Space {
     return try workspace.actions(ScriptedPrompter()).create(
-      typed: typed, date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))], type: "feat")
+      typed: typed, date: date, repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))],
+      type: "feat")
   }
 
   @Test func namesTheBranchFromTheTemplateAndTheTicket() throws {
@@ -26,14 +27,15 @@ import Testing
     let workspace = try Workspace()
     let space = try space(workspace, typed: "thing")
     let helper = SpaceBranch(actions: workspace.actions(ScriptedPrompter()))
-    #expect(try helper.name(title: "Fix", at: space.path + "/" + space.config.repos[0].path, givenType: nil) == nil)
+    #expect(
+      try helper.name(title: "Fix", at: space.path + "/" + space.config.repositories[0].path, givenType: nil) == nil)
   }
 
   @Test func namesNothingOutsideASpace() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/web")
+    let repository = try workspace.repository("org/web")
     let helper = SpaceBranch(actions: workspace.actions(ScriptedPrompter()))
-    #expect(try helper.name(title: "Fix", at: repo.path, givenType: "fix") == nil)
+    #expect(try helper.name(title: "Fix", at: repository.path, givenType: "fix") == nil)
   }
 
   @Test func locatesTheWorktreeAndItsCheckout() throws {
@@ -41,7 +43,7 @@ import Testing
     let space = try space(workspace, typed: "PLT-1 fix login")
     let location = SpaceBranch(actions: workspace.actions(ScriptedPrompter())).locate(
       space.path + "/api-plt-1/src")
-    #expect(location?.repo.name == "org/api")
+    #expect(location?.repository.name == "org/api")
     #expect(location?.folder == space.path + "/api-plt-1")
   }
 
@@ -52,13 +54,13 @@ import Testing
     let folder = try helper.addWorktree(branch: "fix/PLT-1/handle-token", at: space.path + "/api-plt-1")
     #expect(folder == space.path + "/api-plt-1-handle")
     #expect(SpaceGit.branch(at: folder) == "fix/PLT-1/handle-token")
-    #expect(SpaceStore(root: workspace.settings.root).load(space.path).config.repos.count == 2)
+    #expect(SpaceStore(root: workspace.settings.root).load(space.path).config.repositories.count == 2)
   }
 
   @Test func refusesAMainCheckout() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/web")
+    let repository = try workspace.repository("org/web")
     let helper = SpaceBranch(actions: workspace.actions(ScriptedPrompter()))
-    #expect(throws: SpaceStore.Failure.self) { try helper.addWorktree(branch: "b", at: repo.path) }
+    #expect(throws: SpaceStore.Failure.self) { try helper.addWorktree(branch: "b", at: repository.path) }
   }
 }

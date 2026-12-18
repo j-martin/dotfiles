@@ -138,8 +138,8 @@ _agent_home_files() {
   _agent_home_tracked_files | grep --invert-match '/'
 }
 
-# A regular repo is any work tree that is not a submodule of the dotfiles repo
-_agent_in_regular_repo() {
+# A regular repository is any work tree that is not a submodule of the dotfiles repository
+_agent_in_regular_repository() {
   local top
   top=$(command git rev-parse --show-toplevel 2> /dev/null) || return 1
   ! _agent_home_submodules | grep --quiet --line-regexp --fixed-strings "${top#"$HOME"/}"
@@ -296,7 +296,7 @@ __agent_review_message() {
 # Asks Claude for a clearer message for `HEAD`, based on its diff, then updates the commit with it, edited or not,
 # unless skipped (`__agent_review_message`). Keeps the current message on failure, so it can run from
 # `git rebase --exec`.
-# GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repo.
+# GIT_DIR/GIT_WORK_TREE are inherited, so this also works for the dotfiles repository.
 _agent_enhance_commit_message() {
   local proposed message
   proposed="$(__agent_proposed_message HEAD)" || return 0
@@ -448,7 +448,7 @@ __agent_scratch_throwaway() {
   local tool="$1" title dir
   shift
   title="$(__agent_scratch_title "${1:-}")"
-  dir="$(_space create "scratch ${title}" --no-repos --no-show --no-agent < /dev/null)" || return 1
+  dir="$(_space create "scratch ${title}" --no-repositories --no-show --no-agent < /dev/null)" || return 1
   _info "Scratch space: ${dir}, archived once the agent exits"
   if [[ -n "${HC_TERMINAL_ID:-}" ]]; then
     # Its own Herdr space: the agent's tab archives the space, closing that Herdr space, once the agent exits.
@@ -487,7 +487,7 @@ __agent_edit_prompt() {
 # from ~/.config, where the dotfiles AGENTS.md lives, regardless of the current directory, in the `dotfiles` space
 # (standing for `~`, made when missing), so jm-space keeps it there.
 # A first argument not starting with `-` is the prompt, e.g. `_agent_home "work on the todos"`.
-# Uses `$DOTFILES_AGENT`, else OpenCode (keeping `$AGENT` for other repos and spaces).
+# Uses `$DOTFILES_AGENT`, else OpenCode (keeping `$AGENT` for other repositories and spaces).
 _agent_home() {
   local tool
   tool=$(_agent_home_tool)
@@ -524,20 +524,20 @@ _agent_home() {
 }
 
 # In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
-# repo, or fall back to _agent_home. Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
+# repository, or fall back to _agent_home. Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
 _agent() {
   if _space_available && _space which --no-home-root . > /dev/null 2>&1; then
     __space_agent_start "$(_agent_tool)" 'default' "$@"
     return
   fi
-  if _agent_in_regular_repo; then
+  if _agent_in_regular_repository; then
     _agent_run "$(_agent_tool)" "$@"
     return
   fi
   _agent_home "$@"
 }
 
-# Sets up agent TODOs in the current repo (its root, else the current directory): appends the instructions of
+# Sets up agent TODOs in the current repository (its root, else the current directory): appends the instructions of
 # `~/.config/agents/todo-instructions.md` to its AGENTS.md (created when missing, left alone when they are already
 # there), creates its TODO.md when missing, and keeps the agents' CONCLUSIONS.md out of git (`.git/info/exclude`).
 _agent_todo_init() {
@@ -742,8 +742,8 @@ _agent_claude_permissions() {
 }
 
 # Prints the folders whose Claude sessions `ars` lists: in a space, its root (its worktrees are under it); else the
-# current repo and its worktrees, those in spaces included.
-_agent_claude_repo_dirs() {
+# current repository and its worktrees, those in spaces included.
+_agent_claude_repository_dirs() {
   local space=''
   if _space_available; then
     space="$(_space which --no-home-root . 2> /dev/null | head -n 1)"
@@ -811,7 +811,7 @@ _agent_claude_resume() {
   local dir
   while IFS= read -r dir; do
     dirs+=("${dir}")
-  done < <(_agent_claude_repo_dirs)
+  done < <(_agent_claude_repository_dirs)
   local session
   session="$(_agent_claude_sessions "${dirs[@]}" \
     | _fzf "$*" --delimiter $'\t' --with-nth 1..4 --tabstop 2)" || return 1

@@ -57,7 +57,8 @@ public enum GitHubReviews {
   /// Returns the search query of the pull requests matching `query`, excluding the repositories of
   /// `ignoredRepositories`, comma separated `owner/name`.
   public static func searchQuery(query: String, ignoredRepositories: String) -> String {
-    return (query.split(whereSeparator: \.isWhitespace).map(String.init) + ignoredReposQualifiers(ignoredRepositories))
+    return
+      (query.split(whereSeparator: \.isWhitespace).map(String.init) + ignoredRepositoriesQualifiers(ignoredRepositories))
       .joined(separator: " ")
   }
 
@@ -107,8 +108,8 @@ public enum GitHubReviews {
     return items.prefix(searchLimit).map(\.pullRequest)
   }
 
-  /// Converts a comma-separated list of OWNER/REPO into GitHub search exclusion qualifiers.
-  public static func ignoredReposQualifiers(_ value: String) -> [String] {
+  /// Converts a comma-separated list of OWNER/REPOSITORY into GitHub search exclusion qualifiers.
+  public static func ignoredRepositoriesQualifiers(_ value: String) -> [String] {
     return value.split(separator: ",", omittingEmptySubsequences: false)
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
       .filter { !$0.isEmpty }

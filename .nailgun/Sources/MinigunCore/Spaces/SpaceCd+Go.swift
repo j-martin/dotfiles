@@ -55,13 +55,13 @@ extension SpaceCd {
   }
 
   /// Returns the Files tab of the folder `choice` of `space` (its root at 0): the folder itself first (`show` when
-  /// `switching`, else `cd`), then the folders and files git knows of under it (under each repo for the root),
+  /// `switching`, else `cd`), then the folders and files git knows of under it (under each repository for the root),
   /// tracked or untracked and not ignored, in path order.
   public static func files(
     from choice: Choice, rootChoice: Bool, of space: Space, switching: Bool, git: Git = runGit
   ) -> [Go] {
     let go: (String) -> Go = { switching ? .show($0) : .cd($0) }
-    let folders = rootChoice ? space.config.repos.map { space.path + "/" + $0.path } : [choice.path]
+    let folders = rootChoice ? space.config.repositories.map { space.path + "/" + $0.path } : [choice.path]
     let under = folders.flatMap { folder -> [Go] in
       let listed = git(["ls-files", "--cached", "--others", "--exclude-standard"], folder) ?? ""
       let entries = tree(of: listed.split(separator: "\n").map(String.init)).map { entry in

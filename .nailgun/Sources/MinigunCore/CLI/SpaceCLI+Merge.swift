@@ -2,7 +2,7 @@ import Foundation
 
 extension SpaceCLI {
   /// Runs `space merge [space]`: syncs the space (the current one by default), merges the open PRs picked (all but the
-  /// drafts preselected) with `gh pr merge` and the repo's method (`SpaceMerge.plan`: now when ready, else `--auto`),
+  /// drafts preselected) with `gh pr merge` and the repository's method (`SpaceMerge.plan`: now when ready, else `--auto`),
   /// then, once every PR is merged, asks to remove the space (offering Done for its tickets), else offers Done only.
   static func merge(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     return try merge(
@@ -64,7 +64,7 @@ extension SpaceCLI {
         try? Shell.runJSON(
           SpaceMerge.Methods.self, "gh",
           [
-            "repo", "view", "\(reference.owner)/\(reference.repo)", "--json",
+            "repo", "view", "\(reference.owner)/\(reference.repository)", "--json",
             "squashMergeAllowed,mergeCommitAllowed,rebaseMergeAllowed",
           ])
       }

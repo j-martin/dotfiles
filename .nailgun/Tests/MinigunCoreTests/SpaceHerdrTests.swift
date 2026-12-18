@@ -6,7 +6,7 @@ import Testing
 @Suite struct SpaceHerdrTests {
   private let space = Space(
     path: "/spaces/20261215-PLT-1-fix-login",
-    config: SpaceConfig(repos: [SpaceRepo(path: "api-plt-1", repo: "~/src/github.com/org/api")]))
+    config: SpaceConfig(repositories: [SpaceRepository(path: "api-plt-1", repository: "~/src/github.com/org/api")]))
   private let layout = HerdrWindow(spaces: [
     .init(
       id: "w1", name: "PLT-1-fix-login", folder: "/spaces/20261215-PLT-1-fix-login",
@@ -85,7 +85,7 @@ import Testing
     #expect(SpaceHerdr.short(blocks) == "Ship by Friday +2")
   }
 
-  @Test func aRepoShowsTheNotesOfThePanesInItsFolderThenOfTheirTabs() {
+  @Test func aRepositoryShowsTheNotesOfThePanesInItsFolderThenOfTheirTabs() {
     let blocks = notes().blocks(of: space, folder: "/spaces/20261215-PLT-1-fix-login/api-plt-1")
     #expect(blocks.map(\.label) == ["Pane \"claude\" of \"api\"", "Tab \"api\""])
     #expect(SpaceHerdr.short(blocks) == "Waits for the review … +1")
@@ -109,8 +109,8 @@ import Testing
   @Test func theCdDetailsCarryTheNotes() {
     let root = SpaceCd.details(of: space, choice: 0, herdr: notes()) { _, _ in nil }
     #expect(root.contains("Notes:\nSpace: Ship by Friday"))
-    let repo = SpaceCd.details(of: space, choice: 1, herdr: notes()) { _, _ in nil }
-    #expect(repo.contains("Notes:\nPane \"claude\" of \"api\": Waits for the review of the login fix"))
+    let repository = SpaceCd.details(of: space, choice: 1, herdr: notes()) { _, _ in nil }
+    #expect(repository.contains("Notes:\nPane \"claude\" of \"api\": Waits for the review of the login fix"))
   }
 
   @Test func aSpacesTerminalsAreItsTabsThenTheLabeledOnesNoTabShows() {
@@ -125,14 +125,14 @@ import Testing
       ])
   }
 
-  @Test func theOverviewGroupsTheTerminalsByRepo() {
+  @Test func theOverviewGroupsTheTerminalsByRepository() {
     let overview = SpaceCd.rootDetails(of: space, herdr: notes()) { arguments, _ in
       ["status": "## feat/x...origin/feat/x [ahead 1]\n M a.swift", "log": "3 hours ago"][arguments[0]]
     }
     #expect(
       overview.contains(
         """
-        Repos (1):
+        Repositories (1):
           api-plt-1  ⎇ feat/x [ahead 1] · 1 change · 3 hours ago
               ▸ claude (working) · tab "api"
               ▸ zsh · tab "api"

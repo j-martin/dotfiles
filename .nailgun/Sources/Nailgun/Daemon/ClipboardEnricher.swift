@@ -3,7 +3,7 @@ import NailgunCore
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied
 /// pull request URL, the Jira issue of a copied Jira URL or issue key and the Confluence page of a Confluence URL (see
-/// `JiraClipConfig`), the commit of a SHA
+/// `AtlassianSettings`), the commit of a SHA
 /// copied in Herdr, from the repository of its focused pane, and the page the text was copied from, e.g. the active
 /// browser tab.
 final class ClipboardEnricher {
@@ -16,12 +16,12 @@ final class ClipboardEnricher {
   /// Most pull request clips refreshed when a picker opens.
   private static let maxRefreshed = 30
   /// Returns the Jira settings, nil without them.
-  private let jiraConfig: () -> JiraClipConfig?
+  private let jiraConfig: () -> AtlassianSettings?
   /// The Jira client, made from the keyring on `queue` the first time an issue is looked up.
   private var jira: JiraClient?
 
   /// - Parameter jiraConfig: Returns the Jira settings, read on the main thread for each copy.
-  init(contexts: AppContexts, monitor: ClipboardMonitor, jiraConfig: @escaping () -> JiraClipConfig?) {
+  init(contexts: AppContexts, monitor: ClipboardMonitor, jiraConfig: @escaping () -> AtlassianSettings?) {
     self.contexts = contexts
     self.monitor = monitor
     self.jiraConfig = jiraConfig

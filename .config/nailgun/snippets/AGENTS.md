@@ -46,15 +46,15 @@ Example, `github.yaml`:
 - trigger: pr
   description: Pull request link
   prompts:
-    - name: repo
+    - name: repository
       label: 'Repository, owner/name'
     - name: format
       strict: true
       choices:
         - text: Markdown
-          value: '[{{ repo }}](https://github.com/{{ repo }})'
+          value: '[{{ repository }}](https://github.com/{{ repository }})'
         - text: URL
-          value: 'https://github.com/{{ repo }}'
+          value: 'https://github.com/{{ repository }}'
   text: '{{ format }}'
 ```
 

@@ -134,7 +134,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   public var agentPatterns: [String]
   /// Interval of the focus polling while Herdr is frontmost.
   public var pollSeconds: Double
-  /// Agent `sendFileReference` can start in the repo and space of what it prompts about.
+  /// Agent `sendFileReference` can start in the repository and space of what it prompts about.
   public var newAgent: NewAgent
 
   public static let defaults = HerdrSettings(

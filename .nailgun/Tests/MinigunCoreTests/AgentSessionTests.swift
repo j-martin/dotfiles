@@ -104,7 +104,7 @@ import Testing
   @Test func recordsTheSessionsOfASpaceAndWhichAreOpen() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     let rows = #"[{"id":"o1","directory":"\#(space.path)","title":"Plan","time_updated":1800000000000}]"#
     let finder = AgentSessionFinder(home: workspace.temp.path) { _ in Data(rows.utf8) }
     let terminals = [SessionTerminal(cwd: "/elsewhere", space: space.path, session: "claude:k9")]
@@ -118,7 +118,7 @@ import Testing
   @Test func keepsTheOpenMarksWhileNoAgentRunsInTheSpace() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     let finder = AgentSessionFinder(home: workspace.temp.path) { _ in nil }
     let agent = [SessionTerminal(cwd: space.path, space: space.path, session: "claude:k9")]
     try SpaceSessions.record([space], store: actions.store, finder: finder, terminals: agent)

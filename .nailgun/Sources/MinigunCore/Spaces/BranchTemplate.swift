@@ -18,14 +18,14 @@ public struct BranchTemplate: Equatable, Sendable {
     self.maxTitleLength = maxTitleLength
   }
 
-  /// Returns the template that applies to `repo` (`<org>/<repo>`): the space's, else the repo's, else its org's in
+  /// Returns the template that applies to `repository` (`<org>/<repository>`): the space's, else the repository's, else its org's in
   /// `branches`, else `global`, else `standard`.
   public static func resolve(
-    space: String?, repo: String?, branches: [String: String], global: String?, maxTitleLength: Int?
+    space: String?, repository: String?, branches: [String: String], global: String?, maxTitleLength: Int?
   ) -> BranchTemplate {
-    let org = repo.flatMap { $0.split(separator: "/").first.map(String.init) }
+    let org = repository.flatMap { $0.split(separator: "/").first.map(String.init) }
     let chosen =
-      nonEmpty(space) ?? repo.flatMap { nonEmpty(branches[$0]) } ?? org.flatMap { nonEmpty(branches[$0]) }
+      nonEmpty(space) ?? repository.flatMap { nonEmpty(branches[$0]) } ?? org.flatMap { nonEmpty(branches[$0]) }
       ?? nonEmpty(global) ?? standard
     return BranchTemplate(chosen, maxTitleLength: maxTitleLength ?? standardTitleLength)
   }

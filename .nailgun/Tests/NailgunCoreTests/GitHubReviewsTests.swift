@@ -46,8 +46,8 @@ import Testing
     #expect(changes.complete == [ReminderUpdate(id: "stale")])
   }
 
-  @Test func ignoredReposQualifiersSkipsTheEmptyRepositories() {
-    #expect(GitHubReviews.ignoredReposQualifiers(" o/a, ,o/b") == ["-repo:o/a", "-repo:o/b"])
+  @Test func ignoredRepositoriesQualifiersSkipsTheEmptyRepositories() {
+    #expect(GitHubReviews.ignoredRepositoriesQualifiers(" o/a, ,o/b") == ["-repo:o/a", "-repo:o/b"])
   }
 
   @Test func searchQueryJoinsTheTermsAndExcludesTheIgnoredRepositories() {

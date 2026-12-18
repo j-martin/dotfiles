@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-_git_repo() {
+_git_repository() {
   git config --get remote.origin.url \
     | sed 's#https://github.com/##; s#.git$##; s#git@github.com:##'
 }
@@ -11,7 +11,7 @@ _git_org_name() {
     | cut -d. -f1
 }
 
-_git_repo_name() {
+_git_repository_name() {
   git config --get remote.origin.url \
     | cut -d/ -f2 \
     | cut -d. -f1
@@ -339,12 +339,12 @@ _git_root_dir() {
   git rev-parse --show-toplevel
 }
 
-# Adds a worktree of this repo, on a new branch, to a space (`space add --repo`): the one given, else the current one,
+# Adds a worktree of this repository, on a new branch, to a space (`space add --repository`): the one given, else the current one,
 # else the one picked, then goes to it.
 _git_new_worktree() {
   local space="${1:-}"
-  local main_repo
-  main_repo="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')" || return 1
+  local main_repository
+  main_repository="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')" || return 1
   if [[ -z "${space}" ]]; then
     space="$(_space holding 2> /dev/null | cut -f 1)"
   fi
@@ -352,26 +352,26 @@ _git_new_worktree() {
     space="$(_space list | cut -f 1 | __fzf --height 12 --reverse --prompt 'Add a worktree to> ')" || return 1
   fi
   local folders folder
-  folders="$(_space add --space "${space}" --repo "${main_repo}" --folders)" || return 1
+  folders="$(_space add --space "${space}" --repository "${main_repository}" --folders)" || return 1
   folder="${folders##*$'\n'}"
   cd "${folder}" || _error "Failed to switch to '${folder}'"
 }
 
-# Goes to another worktree of this repo, picked, or adds one to a space (`gw [space]`, see `_git_new_worktree`): inside
+# Goes to another worktree of this repository, picked, or adds one to a space (`gw [space]`, see `_git_new_worktree`): inside
 # a space, it always adds one there.
 _git_switch_worktree() {
   if [[ -n "$1" ]] || { _space_available && _space holding > /dev/null 2>&1; }; then
     _git_new_worktree "$1"
     return
   fi
-  local cur_repo
-  cur_repo="$(_git_root_dir)" || return 1
+  local cur_repository
+  cur_repository="$(_git_root_dir)" || return 1
   git worktree prune
   local new_entry="[new worktree]"
   local others
   others="$(git worktree list --porcelain \
     | awk '/^worktree /{sub(/^worktree /, ""); print}' \
-    | grep --invert-match --line-regexp --fixed-strings "${cur_repo}")"
+    | grep --invert-match --line-regexp --fixed-strings "${cur_repository}")"
   if [[ -z "${others}" ]]; then
     _git_new_worktree
     return
@@ -466,7 +466,7 @@ _git_checkout_branch_or_worktree() {
   elif [[ "${selected}" == "${remove_entry}" ]]; then
     git worktree remove "${worktree}" || return 1
     if [[ -n "${space_path}" ]]; then
-      _space sync --local --space "${space_path}" > /dev/null || _warn "Could not update the repos of ${space_name}"
+      _space sync --local --space "${space_path}" > /dev/null || _warn "Could not update the repositories of ${space_name}"
     fi
     git checkout "${branch}"
   fi
@@ -482,7 +482,7 @@ _git_get_pr_message() {
     | _unfill
 }
 
-# Clones a repo (`<repo>` in GITHUB_WORK_ORG, `<org>/<repo>` or a URL) into ~/src/<forge>/<org>/<repo> unless it is
+# Clones a repository (`<repository>` in GITHUB_WORK_ORG, `<org>/<repository>` or a URL) into ~/src/<forge>/<org>/<repository> unless it is
 # there, then goes to it: through `space clone` when nailgun or minigun is installed.
 _git_clone() {
   local repository="$1"
@@ -505,30 +505,30 @@ __git_clone_plain() {
     repository="github.com/${repository}"
   fi
 
-  local repo_dir
-  repo_dir="${src_dir}/$(sed -E "s#https://##; s/\.git$//" <<< "${repository}" \
+  local repository_dir
+  repository_dir="${src_dir}/$(sed -E "s#https://##; s/\.git$//" <<< "${repository}" \
     | awk 'BEGIN{FS="/"; OFS="/"} {print $1, $2, $3}')"
 
-  local repo
-  repo="$(sed -E "s#https://##; s/\.git$//" <<< "${repository}" \
+  local repository
+  repository="$(sed -E "s#https://##; s/\.git$//" <<< "${repository}" \
     | awk -F/ '{print "git@" $1 ":" $2 "/" $3}')"
 
-  if [[ ! -d "${repo_dir}" ]]; then
-    mkdir -p "$(dirname "${repo_dir}")"
+  if [[ ! -d "${repository_dir}" ]]; then
+    mkdir -p "$(dirname "${repository_dir}")"
     (
       unset -f git
-      \git clone "$repo" "${repo_dir}"
+      \git clone "$repository" "${repository_dir}"
     ) || return
   fi
 
-  __git_clone_cd "${repo_dir}"
+  __git_clone_cd "${repository_dir}"
 }
 
 __git_clone_cd() {
   if cd "$1"; then
     _info "Moved to '$PWD'..."
   else
-    _info 'Failed to change repo_dir...'
+    _info 'Failed to change repository_dir...'
   fi
 }
 
@@ -538,8 +538,8 @@ _git_delete_commit() {
 }
 
 _git_list_files_not_under_source_control() {
-  local repo_dir="$1"
-  find "${repo_dir}" \( -type d -exec test -d '{}'/.git \; -prune \) -o -print
+  local repository_dir="$1"
+  find "${repository_dir}" \( -type d -exec test -d '{}'/.git \; -prune \) -o -print
 }
 
 _git_compare_releases() {

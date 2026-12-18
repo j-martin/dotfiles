@@ -14,7 +14,7 @@ import Testing
 
   @Test func listsTheBranchChangesAndTheUntrackedOnesByPath() {
     let changes = SpaceChanges.changes(
-      in: "/s/api", repo: "api",
+      in: "/s/api", repository: "api",
       git: git([
         "merge-base": "abc", "diff base": "M\0b.swift\0A\0a b.swift\0D\0c.swift\0", "diff HEAD": "b.swift\0",
         "ls-files": "new.txt\0",
@@ -28,7 +28,7 @@ import Testing
 
   @Test func withoutABaseOnlyTheUncommittedChanges() {
     var bases: [String] = []
-    let changes = SpaceChanges.changes(in: "/s/x", repo: "x") { arguments, _ in
+    let changes = SpaceChanges.changes(in: "/s/x", repository: "x") { arguments, _ in
       if arguments.contains("--name-status") {
         bases.append(arguments.last ?? "")
         return "M\0a\0"

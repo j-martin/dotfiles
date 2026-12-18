@@ -9,7 +9,7 @@ import Testing
   @Test(arguments: [
     ("https://team.slack.com/archives/C1/p2", "Slack"), ("https://notes.granola.ai/d/abc", "Granola"),
     ("https://x.atlassian.net/wiki/spaces/P/pages/1", "Confluence"), ("https://x.atlassian.net/browse/PLT-1", "Jira"),
-    ("https://docs.google.com/document/d/1", "Google Docs"), ("https://github.com/org/repo/pull/1", "GitHub"),
+    ("https://docs.google.com/document/d/1", "Google Docs"), ("https://github.com/org/repository/pull/1", "GitHub"),
     ("https://example.com/a", "Links"),
   ])
   func detectsTheKindFromTheHost(_ url: String, _ title: String) {
@@ -20,9 +20,10 @@ import Testing
     let notes = try workspace.temp.folder("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
     let space = try workspace.worktree(
-      try workspace.repo("org/docs"),
+      try workspace.repository("org/docs"),
       in: try actions.create(
-        typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: try workspace.repo("org/api"))],
+        typed: "PLT-1 fix login", date: date,
+        repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))],
         type: "feat"))
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
       .replacingOccurrences(
@@ -32,7 +33,7 @@ import Testing
     return try SpaceSync(settings: workspace.settings).syncLocal(space, store: actions.store)
   }
 
-  @Test func listsTheReposTasksAndContexts() throws {
+  @Test func listsTheRepositoriesTasksAndContexts() throws {
     let workspace = try Workspace()
     let text = SpaceAgentsFile.render(try space(workspace))
     #expect(text.contains("- `api-plt-1/`: worktree of"))
@@ -51,7 +52,7 @@ import Testing
     let text = SpaceAgentsFile.render(space)
     #expect(text.contains("## Related Slack threads"))
     #expect(text.contains("`minigun space context add <thread url> --note \"<why>\" --space \(space.folder)`"))
-    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repos: [])
+    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
     #expect(!SpaceAgentsFile.render(empty).contains("## Related Slack threads"))
   }
 
@@ -61,18 +62,19 @@ import Testing
     #expect(SpaceAgentsFile.render(space).contains("--label jm.space=\(space.path)"))
   }
 
-  @Test func tellsToAddAMissingRepoWithSpaceAdd() throws {
+  @Test func tellsToAddAMissingRepositoryWithSpaceAdd() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
     #expect(
-      SpaceAgentsFile.render(space).contains("`minigun space add --space \(space.folder) --repo <org/repo> --folders`"))
-    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repos: [])
-    #expect(SpaceAgentsFile.render(empty).contains("minigun space add --space \(empty.folder) --repo"))
+      SpaceAgentsFile.render(space).contains(
+        "`minigun space add --space \(space.folder) --repository <org/repository> --folders`"))
+    let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
+    #expect(SpaceAgentsFile.render(empty).contains("minigun space add --space \(empty.folder) --repository"))
   }
 
   @Test func makesNotesTheOutputOfAScratchSpace() throws {
     let workspace = try Workspace()
-    let scratch = try workspace.actions(ScriptedPrompter()).create(typed: "scratch ask", date: date, repos: [])
+    let scratch = try workspace.actions(ScriptedPrompter()).create(typed: "scratch ask", date: date, repositories: [])
     #expect(SpaceAgentsFile.render(scratch).contains("`NOTES.md` is the output of this space"))
   }
 

@@ -39,11 +39,11 @@ public struct PullRequestInfo: Equatable, Sendable {
 
 /// Where the network sync finds pull requests.
 public protocol PullRequestSource {
-  /// Returns the pull requests of `branch` in `repo` (`<owner>/<name>`), any state.
-  func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo]
+  /// Returns the pull requests of `branch` in `repository` (`<owner>/<name>`), any state.
+  func pullRequests(repository: String, branch: String) throws -> [PullRequestInfo]
   /// Returns the pull request at `url`.
   func pullRequest(url: String) throws -> PullRequestInfo
-  /// Returns the URLs of the pull requests of `owner`'s repos mentioning `text`, e.g. a ticket, whatever their state.
+  /// Returns the URLs of the pull requests of `owner`'s repositories mentioning `text`, e.g. a ticket, whatever their state.
   func pullRequests(mentioning text: String, owner: String) throws -> [String]
   /// Returns the reviews of the pull request at `url`, its author unknown (`pullRequestAuthor` nil).
   func reviews(url: String) throws -> [PullRequestReview]
@@ -114,10 +114,10 @@ public struct GitHubPullRequests: PullRequestSource {
     }
   }
 
-  public func pullRequests(repo: String, branch: String) throws -> [PullRequestInfo] {
-    let owner = repo.split(separator: "/").first.map(String.init) ?? repo
+  public func pullRequests(repository: String, branch: String) throws -> [PullRequestInfo] {
+    let owner = repository.split(separator: "/").first.map(String.init) ?? repository
     let head = (owner + ":" + branch).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? branch
-    return try api.items(Pull.self, "repos/\(repo)/pulls?state=all&per_page=30&head=\(head)").map(\.info)
+    return try api.items(Pull.self, "repos/\(repository)/pulls?state=all&per_page=30&head=\(head)").map(\.info)
   }
 
   struct Review: Decodable {
@@ -217,7 +217,7 @@ public struct SpaceNetworkSync {
   }
 
   /// Returns `<owner>/<name>` of the GitHub `origin` of the repository at `path`, nil for another forge or none.
-  public static func gitHubRepo(at path: String) -> String? {
+  public static func gitHubRepository(at path: String) -> String? {
     guard let url = try? SpaceGit.git(["remote", "get-url", "origin"], in: path), let target = GitClone.target(url),
       target.path.hasPrefix("github.com/")
     else {
@@ -346,13 +346,14 @@ public struct SpaceNetworkSync {
         return PullRequestInfo(url: pr.url, state: pr.state ?? "open")
       }
     }
-    let worktrees = space.config.repos.filter { $0.branch != nil }
-    let ofBranches = each(worktrees) { sync, repo -> [PullRequestInfo] in
-      guard let branch = repo.branch, let name = Self.gitHubRepo(at: space.path + "/" + repo.path) else {
+    let worktrees = space.config.repositories.filter { $0.branch != nil }
+    let ofBranches = each(worktrees) { sync, repository -> [PullRequestInfo] in
+      guard let branch = repository.branch, let name = Self.gitHubRepository(at: space.path + "/" + repository.path)
+      else {
         return []
       }
       do {
-        return try sync.pullRequests!.pullRequests(repo: name, branch: branch)
+        return try sync.pullRequests!.pullRequests(repository: name, branch: branch)
       } catch {
         sync.report("Could not list the PRs of \(name) \(branch): \(error)")
         return []
@@ -368,7 +369,7 @@ public struct SpaceNetworkSync {
   /// a task its tracker cannot fetch is kept as it was.
   func fetchTasks(of space: Space, titles: [String]) -> [SpaceTask] {
     var tasks = space.config.tasks
-    var keys = space.tickets + space.config.repos.compactMap(\.ticket)
+    var keys = space.tickets + space.config.repositories.compactMap(\.ticket)
     keys += titles.compactMap { SpaceName.ticket(in: $0) }
     for key in keys where !tasks.contains(where: { $0.key == key }) {
       tasks.append(SpaceTask(key: key))

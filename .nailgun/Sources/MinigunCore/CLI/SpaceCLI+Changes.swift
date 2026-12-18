@@ -1,7 +1,7 @@
 import Foundation
 
 extension SpaceCLI {
-  /// Runs `space changes [space] [--space <space>] [--json] [--pick]`: prints the files changed in each repo of the
+  /// Runs `space changes [space] [--space <space>] [--json] [--pick]`: prints the files changed in each repository of the
   /// space (`SpaceChanges`), committed on its branch or not, untracked ones included; `--pick` picks one and opens it
   /// with `nailgun open`.
   static func changes(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -18,7 +18,7 @@ extension SpaceCLI {
       return 0
     }
     guard !changes.isEmpty else {
-      throw SpaceStore.Failure(description: "No changed files in the repos of \(space.displayName)")
+      throw SpaceStore.Failure(description: "No changed files in the repositories of \(space.displayName)")
     }
     let index = try prompter.pickOne(
       "Changed file of \(space.displayName)", items: changes.map(SpaceChanges.label),

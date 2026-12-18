@@ -4,7 +4,7 @@ import Testing
 @testable import MinigunCore
 
 @Suite struct PickerModelTests {
-  let repos = ["org/api", "org/infra", "org/web", "other/infra"]
+  let repositories = ["org/api", "org/infra", "org/web", "other/infra"]
 
   private func type(_ text: String, into model: inout PickerModel) {
     for character in text {
@@ -13,13 +13,13 @@ import Testing
   }
 
   @Test func filtersAsYouType() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     type("infra", into: &model)
     #expect(model.rows.map(\.index) == [1, 3])
   }
 
   @Test func endsOnAKeyWithTheHighlightedAndMarkedRows() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [0])
     model.keys = ["f"]
     _ = model.handle(.down)
     #expect(model.handle(.control("f")) == .key("f", highlighted: 1, marked: [0]))
@@ -27,44 +27,44 @@ import Testing
   }
 
   @Test func picksTheHighlightedRow() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     _ = model.handle(.down)
     #expect(model.handle(.enter) == .done([1]))
   }
 
   @Test func startsOnThePreselectedRow() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [2])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [2])
     #expect(model.handle(.enter) == .done([2]))
   }
 
   @Test func listsPreselectedItemsFirstAndMarked() {
-    let model = PickerModel(items: repos, multiple: true, preselected: [2, 3])
+    let model = PickerModel(items: repositories, multiple: true, preselected: [2, 3])
     #expect(model.rows.map(\.index) == [2, 3, 0, 1])
     #expect(model.marked == [2, 3])
   }
 
   @Test func tabMarksAndMovesDown() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [])
     _ = model.handle(.tab)
     _ = model.handle(.tab)
     #expect(model.handle(.enter) == .done([0, 1]))
   }
 
   @Test func tabUnmarksAMarkedRow() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [0])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [0])
     _ = model.handle(.tab)
     #expect(model.marked.isEmpty)
   }
 
   @Test func shiftTabMarksEveryShownRow() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [2])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [2])
     type("infra", into: &model)
     _ = model.handle(.shiftTab)
     #expect(model.marked == [2, 1, 3])
   }
 
   @Test func shiftTabUnmarksEveryShownRowWhenAllAreMarked() {
-    var model = PickerModel(items: repos, multiple: true, preselected: Set(repos.indices))
+    var model = PickerModel(items: repositories, multiple: true, preselected: Set(repositories.indices))
     _ = model.handle(.shiftTab)
     #expect(model.marked.isEmpty)
   }
@@ -75,7 +75,7 @@ import Testing
   }
 
   @Test func marksSurviveFiltering() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [])
     _ = model.handle(.tab)
     type("web", into: &model)
     _ = model.handle(.tab)
@@ -83,31 +83,31 @@ import Testing
   }
 
   @Test func enterWithoutMarksPicksTheHighlightedRow() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [])
     #expect(model.handle(.enter) == .done([0]))
   }
 
   @Test func controlAMarksEveryShownRow() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [])
     type("infra", into: &model)
     _ = model.handle(.control("a"))
     #expect(model.marked == [1, 3])
   }
 
   @Test func controlWDeletesAWord() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     type("org infra", into: &model)
     _ = model.handle(.control("w"))
     #expect(model.query == "org ")
   }
 
   @Test func escapeCancels() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     #expect(model.handle(.escape) == .cancelled)
   }
 
   @Test func controlNAndPMove() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     _ = model.handle(.control("n"))
     _ = model.handle(.control("n"))
     _ = model.handle(.control("p"))
@@ -115,7 +115,7 @@ import Testing
   }
 
   @Test func findsWithATypo() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     type("infar", into: &model)
     #expect(model.rows.map(\.index) == [1, 3])
   }
@@ -133,22 +133,22 @@ import Testing
   }
 
   @Test func rendersMarksAndMatches() {
-    var model = PickerModel(items: repos, multiple: true, preselected: [1])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [1])
     type("inf", into: &model)
-    let screen = TerminalPicker.render(model, title: "Repos", top: 0, columns: 80)
+    let screen = TerminalPicker.render(model, title: "Repositories", top: 0, columns: 80)
     #expect(screen.contains("2/4  (1 marked)"))
     #expect(screen.contains("● "))
   }
 
   @Test func rendersTheDetailsOfTheHighlightedItemUnderTheList() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     model.pageSize = 4
-    let details = PickerDetails(texts: repos.map { "Details of \($0)\nsecond line\nthird line" })
+    let details = PickerDetails(texts: repositories.map { "Details of \($0)\nsecond line\nthird line" })
     let screen = TerminalPicker.render(
-      model, title: "Repos", top: 0, columns: 40, detail: { details.text($0) }, previewHeight: 3)
+      model, title: "Repositories", top: 0, columns: 40, detail: { details.text($0) }, previewHeight: 3)
     let lines = screen.components(separatedBy: "\r\n")
     #expect(lines[7].contains("─"))
-    #expect(lines[8] == "Details of \(repos[model.highlighted!])")
+    #expect(lines[8] == "Details of \(repositories[model.highlighted!])")
     #expect(lines[9].hasPrefix("second line"))
     #expect(!screen.contains("third line"))
   }
@@ -164,14 +164,14 @@ import Testing
   }
 
   @Test func theQueryTypedInATabFiltersTheNextOne() {
-    var model = PickerModel(items: repos, multiple: false, preselected: [])
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
     model.setQuery("web")
     #expect(model.rows.map(\.index) == [2])
     #expect(model.query == "web")
   }
 
   @Test func rendersTheTabsUnderTheTitle() {
-    let model = PickerModel(items: repos, multiple: false, preselected: [])
+    let model = PickerModel(items: repositories, multiple: false, preselected: [])
     let screen = TerminalPicker.render(model, title: "Space", top: 0, columns: 80, tabs: ["Spaces", "Agents"], tab: 1)
     let lines = screen.components(separatedBy: "\r\n")
     #expect(lines[1].contains("Spaces") && lines[1].contains("\u{1B}[7;1m Agents "))

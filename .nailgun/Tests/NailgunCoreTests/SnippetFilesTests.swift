@@ -6,12 +6,12 @@ import Testing
 @Suite struct PromptTests {
   @Test func rowsOfferTheTypedTextAfterTheMatchingChoices() {
     let prompt = SnippetPrompt(
-      name: "repo", choices: [SnippetChoice(text: "nailgun"), SnippetChoice(text: "dotfiles")])
+      name: "repository", choices: [SnippetChoice(text: "nailgun"), SnippetChoice(text: "dotfiles")])
     #expect(SnippetPrompts.rows(prompt, query: "nail").map(\.text) == ["nailgun", "nail"])
   }
 
   @Test func rowsDoNotOfferTheTypedTextWhenAChoiceIsExactlyIt() {
-    let prompt = SnippetPrompt(name: "repo", choices: [SnippetChoice(text: "dotfiles")])
+    let prompt = SnippetPrompt(name: "repository", choices: [SnippetChoice(text: "dotfiles")])
     #expect(SnippetPrompts.rows(prompt, query: "dotfiles").map(\.text) == ["dotfiles"])
   }
 
@@ -26,21 +26,24 @@ import Testing
 
   @Test func fillReplacesThePlaceholdersAndKeepsUnknownOnes() {
     #expect(
-      SnippetPrompts.fill("{{ repo }}#{{number}} {{ .Values.x }} {{ other }}", values: ["repo": "a/b", "number": "1"])
+      SnippetPrompts.fill(
+        "{{ repository }}#{{number}} {{ .Values.x }} {{ other }}", values: ["repository": "a/b", "number": "1"])
         == "a/b#1 {{ .Values.x }} {{ other }}")
   }
 
   @Test func textKeepsThePlaceholdersOfASnippetWithoutPrompts() {
-    #expect(SnippetPrompts.text(of: Snippet(text: "{{ repo }}"), values: ["repo": "x"]) == "{{ repo }}")
+    #expect(
+      SnippetPrompts.text(of: Snippet(text: "{{ repository }}"), values: ["repository": "x"]) == "{{ repository }}")
   }
 
   @Test func answerFillsAChoiceTemplateWithThePreviousAnswers() {
-    let choice = SnippetChoice(text: "URL", value: "https://github.com/{{ repo }}/pull/{{ number }}")
-    #expect(SnippetPrompts.answer(choice, values: ["repo": "a/b", "number": "3"]) == "https://github.com/a/b/pull/3")
+    let choice = SnippetChoice(text: "URL", value: "https://github.com/{{ repository }}/pull/{{ number }}")
+    #expect(
+      SnippetPrompts.answer(choice, values: ["repository": "a/b", "number": "3"]) == "https://github.com/a/b/pull/3")
   }
 
   @Test func placeholderCountsThePrompts() {
-    let prompt = SnippetPrompt(name: "repo", label: "Repository")
+    let prompt = SnippetPrompt(name: "repository", label: "Repository")
     #expect(SnippetPrompts.placeholder(prompt, index: 1, count: 2) == "Repository (1/2)")
     #expect(SnippetPrompts.placeholder(prompt, index: 1, count: 1) == "Repository")
   }
@@ -151,11 +154,12 @@ import Testing
         Snippet(
           trigger: "pr", text: "{{ format }}",
           prompts: [
-            SnippetPrompt(name: "repo", label: "Repository, owner/name"),
+            SnippetPrompt(name: "repository", label: "Repository, owner/name"),
             SnippetPrompt(
               name: "format",
               choices: [
-                SnippetChoice(text: "URL", value: "https://x/{{ repo }}\nsecond line"), SnippetChoice(text: "Raw"),
+                SnippetChoice(text: "URL", value: "https://x/{{ repository }}\nsecond line"),
+                SnippetChoice(text: "Raw"),
               ],
               strict: true),
           ], description: "Pull request", prefix: "", skipVocabulary: true)

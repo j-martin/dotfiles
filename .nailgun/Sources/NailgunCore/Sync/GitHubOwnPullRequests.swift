@@ -76,7 +76,7 @@ public enum GitHubOwnPullRequests {
   public static func searchQuery(ignoredRepositories: String) -> String {
     return
       (["is:pr", "is:open", "archived:false", "author:@me"]
-      + GitHubReviews.ignoredReposQualifiers(ignoredRepositories)).joined(separator: " ")
+      + GitHubReviews.ignoredRepositoriesQualifiers(ignoredRepositories)).joined(separator: " ")
   }
 
   /// Returns the pull requests of an answer to `query`.

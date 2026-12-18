@@ -1,22 +1,22 @@
 import Foundation
 
-/// Clones into `~/src/<forge>/<org>/<repo>`, like the shell's `_git_clone` (what `gco` uses).
+/// Clones into `~/src/<forge>/<org>/<repository>`, like the shell's `_git_clone` (what `gco` uses).
 public enum GitClone {
   /// Where a reference is cloned from and to.
   public struct Target: Equatable, Sendable {
-    /// `<forge>/<org>/<repo>`, e.g. `github.com/org/infra`.
+    /// `<forge>/<org>/<repository>`, e.g. `github.com/org/infra`.
     public var path: String
     /// The SSH URL, e.g. `git@github.com:org/infra`.
     public var url: String
 
-    /// `<org>/<repo>`.
+    /// `<org>/<repository>`.
     public var name: String {
       return path.split(separator: "/").dropFirst().joined(separator: "/")
     }
   }
 
-  /// Returns the target of `reference`: `<repo>` (in `defaultOrg`, `GITHUB_WORK_ORG` by default), `<org>/<repo>`,
-  /// `github.com/<org>/<repo>` or an `https://` URL, nil when it names no repo, e.g. a local path.
+  /// Returns the target of `reference`: `<repository>` (in `defaultOrg`, `GITHUB_WORK_ORG` by default), `<org>/<repository>`,
+  /// `github.com/<org>/<repository>` or an `https://` URL, nil when it names no repository, e.g. a local path.
   public static func target(
     _ reference: String, defaultOrg: String? = ProcessInfo.processInfo.environment["GITHUB_WORK_ORG"]
   ) -> Target? {

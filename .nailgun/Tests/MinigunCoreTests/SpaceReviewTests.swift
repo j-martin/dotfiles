@@ -4,15 +4,15 @@ import Testing
 @testable import MinigunCore
 
 /// A clone of `org/api` whose origin is a bare repository holding the PR 7 at `refs/pull/7/head`.
-private struct ReviewRepo {
+private struct ReviewRepository {
   let workspace: Workspace
-  let checkout: LocalRepo
+  let checkout: LocalRepository
   let remote: String
   let url = "https://github.com/org/api/pull/7"
 
   init() throws {
     workspace = try Workspace()
-    checkout = try workspace.repo("org/api")
+    checkout = try workspace.repository("org/api")
     remote = workspace.temp.path + "/remote.git"
     try Shell.run("git", ["clone", "--quiet", "--bare", checkout.path, remote])
     try Shell.run("git", ["-C", checkout.path, "remote", "add", "origin", remote])
@@ -51,7 +51,7 @@ private struct ReviewRepo {
     #expect(SpaceName.undated(folder) == "PLT-9-fix-login-redirect")
   }
 
-  @Test func namesTheFolderWithoutTicketAfterTheRepoNumberAndTitle() throws {
+  @Test func namesTheFolderWithoutTicketAfterTheRepositoryNumberAndTitle() throws {
     let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123"))
     let folder = SpaceReview.folder(reference, title: "Fix login redirect", head: "fix", date: date)
     #expect(SpaceName.undated(folder) == "infra-123-fix-login-redirect")
@@ -85,7 +85,7 @@ private struct ReviewRepo {
   }
 
   @Test func createsAWorktreeOnThePRHeadFilledFromThePR() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info(body: "Thread: https://t.slack.com/archives/C1/p2")])
     let actions = review.workspace.actions(ScriptedPrompter())
     let contexts = SpaceContextFinder(
@@ -137,7 +137,7 @@ private struct ReviewRepo {
   }
 
   @Test func fillsTheWorkSpaceOfAPRAsAReviewSpace() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -153,13 +153,13 @@ private struct ReviewRepo {
         url: review.url, date: date))
     #expect(space.config.type == .work)
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(space.config.repos.map(\.path) == ["api-7", "api-8"])
+    #expect(space.config.repositories.map(\.path) == ["api-7", "api-8"])
     let notes = try String(contentsOfFile: space.path + "/NOTES.md", encoding: .utf8)
     #expect(notes.hasPrefix("# api#7: Fix the login"))
   }
 
   @Test func checksOutTheOtherPRsOfItsTicket() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -174,7 +174,7 @@ private struct ReviewRepo {
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
     #expect(space.config.prs.map(\.url) == [review.url, other])
-    #expect(space.config.repos.map(\.path) == ["api-7", "api-8"])
+    #expect(space.config.repositories.map(\.path) == ["api-7", "api-8"])
     #expect(space.start == space.path + "/api-7")
     #expect(SpaceGit.branch(at: space.path + "/api-8") == "feat/PLT-5/other")
     #expect(prompter.asked == ["Other PRs of PLT-5 to check out"])
@@ -182,7 +182,7 @@ private struct ReviewRepo {
 
   @Test(arguments: [[], [0]])
   func leavesOutTheOtherPRsOfItsTicketNotPicked(_ picks: [Int]) throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -196,11 +196,11 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).create(
         url: review.url, date: date))
-    #expect(space.config.repos.map(\.path) == ["api-7"])
+    #expect(space.config.repositories.map(\.path) == ["api-7"])
   }
 
   @Test func checksOutNoOtherPRUnattended() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -212,12 +212,12 @@ private struct ReviewRepo {
     let space = try #require(
       try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source, interactive: false).create(
         url: review.url, date: date))
-    #expect(space.config.repos.map(\.path) == ["api-7"])
+    #expect(space.config.repositories.map(\.path) == ["api-7"])
     #expect(prompter.asked.isEmpty)
   }
 
   @Test func picksTheOtherPRsBeforeFillingTheSpaceUnattended() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -237,7 +237,7 @@ private struct ReviewRepo {
     let space = try SpaceReview(
       actions: review.workspace.actions(unattended), pullRequests: source, interactive: false, picked: picked
     ).populate(url: review.url)
-    #expect(space.config.repos.map(\.path) == ["api-7", "api-8"])
+    #expect(space.config.repositories.map(\.path) == ["api-7", "api-8"])
     #expect(unattended.asked.isEmpty)
   }
 
@@ -269,7 +269,7 @@ private struct ReviewRepo {
   }
 
   @Test func preselectsNoneOfTheOtherPRs() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     let other = "https://github.com/org/api/pull/8"
     var otherInfo = review.info()
@@ -294,15 +294,15 @@ private struct ReviewRepo {
     #expect(SpaceReview.tickets(in: "PLT-7720 fix\nTicket: PL-1234\nFixes OPS-1", worktree: temp.path) == ["PLT-7720"])
   }
 
-  @Test func groupsThePRsByRepoInTheirOrder() {
+  @Test func groupsThePRsByRepositoryInTheirOrder() {
     let urls = [
       "https://github.com/org/api/pull/1", "https://github.com/org/web/pull/2", "https://github.com/Org/API/pull/3",
     ]
-    #expect(SpaceReview.byRepo(urls) == [[urls[0], urls[2]], [urls[1]]])
+    #expect(SpaceReview.byRepository(urls) == [[urls[0], urls[2]], [urls[1]]])
   }
 
   @Test func detachesAnotherPRWhoseBranchIsCheckedOutElsewhereWithoutAsking() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try review.push(commit: "PLT-5 other", number: 8)
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/8/head"])
     try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/other", "FETCH_HEAD"])
@@ -323,7 +323,7 @@ private struct ReviewRepo {
   }
 
   @Test func detachesWhenTheBranchClashesByCaseWithALocalOne() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try Shell.run("git", ["-C", review.checkout.path, "branch", "feat/plt-5/other"])
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let space = try #require(
@@ -334,7 +334,7 @@ private struct ReviewRepo {
   }
 
   @Test func movesTheBranchHereWhenItIsCheckedOutElsewhere() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
     try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
     let prompter = ScriptedPrompter()
@@ -348,7 +348,7 @@ private struct ReviewRepo {
   }
 
   @Test func checksOutDetachedWhenPickedWhileTheBranchIsCheckedOutElsewhere() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     try Shell.run("git", ["-C", review.checkout.path, "fetch", "--quiet", "origin", "refs/pull/7/head"])
     try Shell.run("git", ["-C", review.checkout.path, "checkout", "--quiet", "-b", "feat/PLT-5/fix", "FETCH_HEAD"])
     let prompter = ScriptedPrompter()
@@ -362,14 +362,14 @@ private struct ReviewRepo {
   }
 
   @Test func asksWhereTheBranchGoesInOneLine() {
-    let reference = SpaceReview.Reference(owner: "org", repo: "api", number: 7)
+    let reference = SpaceReview.Reference(owner: "org", repository: "api", number: 7)
     #expect(
       SpaceReview.branchQuestion(reference, head: "feat/PLT-5/fix", folder: "~/src/api")
         == "org/api#7: its branch feat/PLT-5/fix is checked out in ~/src/api")
   }
 
   @Test func fillsTheSpaceLaterWhenAskedTo() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info(body: "")])
     let actions = review.workspace.actions(ScriptedPrompter())
     let contexts = SpaceContextFinder(
@@ -382,12 +382,12 @@ private struct ReviewRepo {
   }
 
   @Test func namesItsTerminalWithinWhatHcAllows() throws {
-    let reference = SpaceReview.Reference(owner: "org", repo: String(repeating: "a", count: 40), number: 123)
+    let reference = SpaceReview.Reference(owner: "org", repository: String(repeating: "a", count: 40), number: 123)
     #expect(SpaceReview.terminalName(reference) == "review-" + String(repeating: "a", count: 21) + "-123")
   }
 
   @Test func returnsTheExistingReviewSpace() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let reviewer = SpaceReview(actions: review.workspace.actions(ScriptedPrompter()), pullRequests: source)
     let first = try #require(try reviewer.create(url: review.url, date: date))
@@ -395,7 +395,7 @@ private struct ReviewRepo {
   }
 
   @Test func createsATaskSpaceNamedAfterThePRWithItCheckedOut() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let actions = review.workspace.actions(ScriptedPrompter())
     let space = try #require(
@@ -403,11 +403,11 @@ private struct ReviewRepo {
     #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-login", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(space.config.repos.map(\.path) == ["api-7"])
+    #expect(space.config.repositories.map(\.path) == ["api-7"])
   }
 
   @Test func opensTheSpaceAlreadyHoldingThePR() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let actions = review.workspace.actions(ScriptedPrompter())
     let first = try #require(
@@ -417,24 +417,24 @@ private struct ReviewRepo {
     let second = try SpaceReview(actions: review.workspace.actions(prompter), pullRequests: source).createSpace(
       url: review.url, date: date)
     #expect(second?.path == first.path)
-    #expect(second?.config.repos.map(\.path) == ["api-7"])
+    #expect(second?.config.repositories.map(\.path) == ["api-7"])
   }
 
   @Test func checksAPROutAsAWorktreeOfASpace() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let actions = review.workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "my thing", date: date, repos: [])
+    let space = try actions.create(typed: "my thing", date: date, repositories: [])
     let worktree = try SpaceReview(actions: actions, pullRequests: source).checkOut(url: review.url, into: space)
     #expect(worktree == space.path + "/api-7")
     #expect(SpaceGit.branch(at: space.path + "/api-7") == "feat/PLT-5/fix")
     let updated = actions.store.load(space.path)
     #expect(updated.config.prs == [SpacePullRequest(url: review.url, state: "open")])
-    #expect(updated.config.repos.map(\.path) == ["api-7"])
+    #expect(updated.config.repositories.map(\.path) == ["api-7"])
   }
 
   @Test func findsTheReviewSpaceOfAPRInAStore() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     let actions = review.workspace.actions(ScriptedPrompter())
     let first = try #require(
@@ -444,7 +444,7 @@ private struct ReviewRepo {
   }
 
   @Test func refreshMovesToTheNewHeadAndListsTheCommits() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     let source = FakePullRequests(byURL: [review.url: review.info()])
     var actions = review.workspace.actions(ScriptedPrompter())
     var reports: [String] = []
@@ -461,7 +461,7 @@ private struct ReviewRepo {
   }
 
   @Test func refreshTellsWhenThePRIsMerged() throws {
-    let review = try ReviewRepo()
+    let review = try ReviewRepository()
     var reports: [String] = []
     var actions = review.workspace.actions(ScriptedPrompter())
     let space = try #require(

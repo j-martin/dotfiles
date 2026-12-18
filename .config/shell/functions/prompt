@@ -5,7 +5,7 @@ __PROMPT_SPACE_MAX=20
 __PROMPT_BRANCH_MAX=30
 
 # Shortens the theme's prompt (oh-my-zsh `robbyrussell`) in a space (`~/src/spaces/<date>-<name>/<worktree>`): the
-# space name without its date, cut to 20 characters, then `›` and the repo of the worktree, and the git branch cut to
+# space name without its date, cut to 20 characters, then `›` and the repository of the worktree, and the git branch cut to
 # 30 characters, e.g. `➜ PLT-7741-failed-buil… › actions git:(fix/PLT-7741/failed-builds-in-…)`. Elsewhere the
 # prompt is the theme's. Runs before `_herdr_prompt`, which turns the folder outside spaces into the full path.
 _prompt_setup() {
@@ -13,7 +13,7 @@ _prompt_setup() {
     return
   fi
   if [[ -z "${__PROMPT_GIT_PREFIX+set}" ]]; then
-    typeset -gA __PROMPT_REPOS
+    typeset -gA __PROMPT_REPOSITORIES
     __PROMPT_GIT_PREFIX="${ZSH_THEME_GIT_PROMPT_PREFIX}"
     __PROMPT_GIT_DIRTY="${ZSH_THEME_GIT_PROMPT_DIRTY}"
     __PROMPT_GIT_CLEAN="${ZSH_THEME_GIT_PROMPT_CLEAN}"
@@ -43,9 +43,9 @@ __prompt_update() {
   fi
 }
 
-# Sets `__PROMPT_FOLDER` to the short prompt folder of a folder in a space, `<space> › <repo>[/…]/<folder>`, empty
+# Sets `__PROMPT_FOLDER` to the short prompt folder of a folder in a space, `<space> › <repository>[/…]/<folder>`, empty
 # outside spaces, the space name without its date and cut to `__PROMPT_SPACE_MAX` characters. Sets it rather than
-# printing it, so the repo cache (`__prompt_repo_name`) is not lost in a subshell.
+# printing it, so the repository cache (`__prompt_repository_name`) is not lost in a subshell.
 __prompt_space_folder() {
   local folder="$1"
   local relative="${folder#"${__PROMPT_SPACES_DIR}"/}"
@@ -74,8 +74,8 @@ __prompt_space_folder() {
     inside="${rest#*/}"
   fi
   local worktree_dir="${__PROMPT_SPACES_DIR}/${relative%%/*}/${worktree}"
-  __prompt_repo_name "${worktree_dir}"
-  local name="${__PROMPT_REPOS[${worktree_dir}]}"
+  __prompt_repository_name "${worktree_dir}"
+  local name="${__PROMPT_REPOSITORIES[${worktree_dir}]}"
   if [[ "${inside}" == */* ]]; then
     name+="/…/${inside##*/}"
   elif [[ -n "${inside}" ]]; then
@@ -85,18 +85,18 @@ __prompt_space_folder() {
   __PROMPT_FOLDER="${name//\%/%%}"
 }
 
-# Caches in `__PROMPT_REPOS` the repo name of a worktree of a space, the folder holding its git common dir, so `git`
-# runs once per worktree and shell. The worktree's own name when it is not a repo.
-__prompt_repo_name() {
+# Caches in `__PROMPT_REPOSITORIES` the repository name of a worktree of a space, the folder holding its git common dir, so `git`
+# runs once per worktree and shell. The worktree's own name when it is not a repository.
+__prompt_repository_name() {
   local worktree="$1"
   local common
-  if [[ -z "${__PROMPT_REPOS[${worktree}]:-}" ]]; then
+  if [[ -z "${__PROMPT_REPOSITORIES[${worktree}]:-}" ]]; then
     if common="$(command git -C "${worktree}" rev-parse --path-format=absolute --git-common-dir 2> /dev/null)"; then
       common="${common%/.git}"
       common="${common%.git}"
-      __PROMPT_REPOS[${worktree}]="${common##*/}"
+      __PROMPT_REPOSITORIES[${worktree}]="${common##*/}"
     else
-      __PROMPT_REPOS[${worktree}]="${worktree##*/}"
+      __PROMPT_REPOSITORIES[${worktree}]="${worktree##*/}"
     fi
   fi
 }

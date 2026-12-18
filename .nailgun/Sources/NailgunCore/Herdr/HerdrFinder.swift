@@ -314,12 +314,12 @@ public enum HerdrFinder {
     return result
   }
 
-  /// Returns the closest folder holding the path with a `.git`, its repo or worktree root.
-  public static func repoRoot(of path: String, exists: (String) -> Bool) -> String? {
+  /// Returns the closest folder holding the path with a `.git`, its repository or worktree root.
+  public static func repositoryRoot(of path: String, exists: (String) -> Bool) -> String? {
     return GitRepository.root(of: path, exists: exists)
   }
 
-  /// Returns whether an agent or space in the folder is about the path: inside its repo root, else holding the path.
+  /// Returns whether an agent or space in the folder is about the path: inside its repository root, else holding the path.
   public static func relates(folder: String?, path: String?, root: String?) -> Bool {
     if let root {
       return isUnder(folder, folder: root)
@@ -340,7 +340,7 @@ public enum HerdrFinder {
 
   /// Returns the panes of all spaces and tabs about the path: the agents, then the other terminals, each in layout
   /// order. A terminal relates by its live folder or the one it started in, from `cwds` by address, or by being in
-  /// the path's space `inSpace`, e.g. the agent at the space root about a file of one of its repos.
+  /// the path's space `inSpace`, e.g. the agent at the space root about a file of one of its repositories.
   public static func findRelated(
     _ layout: HerdrLayout?, path: String, root: String?, cwds: [String: [String]], patterns: [String],
     inSpace: HerdrSpaceMatch? = nil

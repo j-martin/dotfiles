@@ -18,7 +18,7 @@ public enum SpaceMerge {
     }
   }
 
-  /// The merge methods a repo allows, as `gh repo view --json squashMergeAllowed,mergeCommitAllowed,…` gives them.
+  /// The merge methods a repository allows, as `gh repo view --json squashMergeAllowed,mergeCommitAllowed,…` gives them.
   public struct Methods: Decodable, Equatable, Sendable {
     public var squashMergeAllowed: Bool
     public var mergeCommitAllowed: Bool
@@ -49,7 +49,7 @@ public enum SpaceMerge {
   /// The states of `merge` the PR is merged in now: ready, or its checks failing without being required.
   static let mergeableNow: Set<String> = ["CLEAN", "UNSTABLE", "HAS_HOOKS"]
 
-  /// Returns what is done with the pull request in `state` of a repo allowing `methods`.
+  /// Returns what is done with the pull request in `state` of a repository allowing `methods`.
   public static func plan(_ state: PullRequestState, methods: Methods?) -> Plan {
     switch state.state {
     case "MERGED": return .skip("already merged")
@@ -60,7 +60,7 @@ public enum SpaceMerge {
       return .skip("a draft")
     }
     guard let flag = methods?.flag else {
-      return .skip("its repo allows no merge method")
+      return .skip("its repository allows no merge method")
     }
     if state.mergeStateStatus == "DIRTY" {
       return .skip("it has conflicts")
@@ -119,7 +119,7 @@ public enum SpaceMerge {
       return nil
     }
     let names = open.map { pr in
-      SpaceReview.reference(pr.url).map { "\($0.repo)#\($0.number)" + (pr.state == "draft" ? " (draft)" : "") }
+      SpaceReview.reference(pr.url).map { "\($0.repository)#\($0.number)" + (pr.state == "draft" ? " (draft)" : "") }
         ?? pr.url
     }
     return "\(open.count) PR(s) of \(space.displayName) still open: \(names.joined(separator: ", "))"
@@ -137,7 +137,7 @@ public enum SpaceMerge {
     }
     let wasOpen = Set(before.filter(isOpen).map(\.url))
     let merged = after.filter { $0.state == "merged" && wasOpen.contains($0.url) }.map(\.url)
-    let names = merged.map { url in SpaceReview.reference(url).map { "\($0.repo)#\($0.number)" } ?? url }
+    let names = merged.map { url in SpaceReview.reference(url).map { "\($0.repository)#\($0.number)" } ?? url }
     let statuses = open.map { "\($0.key) is \($0.status ?? "open")" }.joined(separator: ", ")
     let which = names.isEmpty ? "" : " (\(names.joined(separator: ", ")))"
     return SpaceWake(

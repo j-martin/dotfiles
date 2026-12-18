@@ -18,7 +18,7 @@ public enum SpaceIntake {
   /// contexts, `command` being how it runs `space` and `space` the `--space` argument naming the space.
   public static func relatedThreads(command: String, space: String) -> String {
     return "Search Slack (the Slack MCP, `slack_search_public_and_private`) for each ticket key and each PR (its URL "
-      + "and `<repo>#<number>`) for the threads discussing them; add each one not already a context of the space, "
+      + "and `<repository>#<number>`) for the threads discussing them; add each one not already a context of the space, "
       + "with a few words on why it matters: `\(command) context add <thread url> --note \"<why>\" --space \(space)`."
   }
   /// The first prompt of the agent `space handoff` starts.
@@ -117,24 +117,24 @@ public enum SpaceIntake {
       ## Steps
 
       1. Read the input. \(reading)
-      2. Find the repos involved: search the clones in `~/src` for what the input names, and the repos the input \
-      mentions. \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the \
+      2. Find the repositories involved: search the clones in `~/src` for what the input names, and the repositories the input \
+      mentions. \(searching) Propose the repositories (`org/repository`), one line each saying why, then STOP and wait for the \
       user to confirm or change them.
       3. Draft a ticket following any additional instructions below. Show the draft (title, type, description, \
       acceptance criteria), then STOP and wait for the user's OK before creating it. Create it once approved and give \
       its key.
-      4. Create the space: `\(command) create <TICKET> --repo <org/repo>...\(originOption) --no-show`, one `--repo` per \
-      confirmed repo.\(originNote) It prints the space's path.
+      4. Create the space: `\(command) create <TICKET> --repository <org/repository>...\(originOption) --no-show`, one `--repository` per \
+      confirmed repository.\(originNote) It prints the space's path.
       5. Find the related Slack threads, the origin aside: \(relatedThreads(command: command, space: "<space path>"))
       6. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
-      will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
+      will do the work, standing on its own: the goal, what to do, the repositories and what changes in each, the \
       acceptance criteria, the open questions, the related threads found, \(originLink).
       7. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """ + extraInstructions(instructions)
   }
 
-  /// Returns the brief of an intake of the Jira `ticket`: no ticket to draft, the space started on it once its repos
+  /// Returns the brief of an intake of the Jira `ticket`: no ticket to draft, the space started on it once its repositories
   /// are confirmed, with optional private `instructions` appended.
   static func ticketBrief(
     _ ticket: String, input: String, details: String?, command: String, instructions: String? = nil
@@ -162,15 +162,15 @@ public enum SpaceIntake {
 
       1. Read \(ticket) with the Atlassian MCP (`getJiraIssue`, its description, comments and links), and the Slack \
       thread it links when it has one (Slack MCP, `slack_read_thread`).
-      2. Find the repos involved: search the clones in `~/src` for what the ticket names, and the repos it mentions. \
-      \(searching) Propose the repos (`org/repo`), one line each saying why, then STOP and wait for the user to \
+      2. Find the repositories involved: search the clones in `~/src` for what the ticket names, and the repositories it mentions. \
+      \(searching) Propose the repositories (`org/repository`), one line each saying why, then STOP and wait for the user to \
       confirm or change them.
-      3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repo <org/repo>... \
-      [--origin <slack thread url>] --no-show`, one `--repo` per confirmed repo, `--origin` only when the \
+      3. Create the space: `\(command) create \(ticket)-<short-title-slug> --type <type> --repository <org/repository>... \
+      [--origin <slack thread url>] --no-show`, one `--repository` per confirmed repository, `--origin` only when the \
       ticket links a Slack thread. It prints the space's path.
       4. Find the related Slack threads, the one it links aside: \(relatedThreads(command: command, space: "<space path>"))
       5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
-      will do the work, standing on its own: the goal, what to do, the repos and what changes in each, the \
+      will do the work, standing on its own: the goal, what to do, the repositories and what changes in each, the \
       acceptance criteria, the open questions, the related threads found, and the ticket.
       6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.

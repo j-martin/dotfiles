@@ -5,19 +5,19 @@ import Yams
 public struct SpacesSettings: Equatable, Sendable, Decodable {
   /// The folder holding the spaces.
   public var root: String
-  /// The folder holding the clones, `<root>/<forge>/<org>/<repo>`.
+  /// The folder holding the clones, `<root>/<forge>/<org>/<repository>`.
   public var checkouts: String
   /// The global branch template.
   public var branch: String?
-  /// Branch templates by `<org>` or `<org>/<repo>`.
+  /// Branch templates by `<org>` or `<org>/<repository>`.
   public var branches: [String: String]
   /// The maximum length of a branch's `{title}`.
   public var branchTitleLength: Int?
   /// The tracker of tasks that name none.
   public var defaultTracker: String
-  /// The repos the repo picker lists first, `<org>/<repo>`, merged across the settings files (⌃F in the picker saves
+  /// The repositories the repository picker lists first, `<org>/<repository>`, merged across the settings files (⌃F in the picker saves
   /// them in the private one).
-  public var favoriteRepos: [String]
+  public var favoriteRepositories: [String]
   /// The hosts, or `<host>/<path prefix>`, whose links in tickets and PRs become the space's contexts, merged across
   /// the settings files.
   public var contextSources: [String]
@@ -39,7 +39,8 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public static let defaultContextSources = ["slack.com", "atlassian.net/wiki", "granola.ai", "docs.google.com"]
 
   enum CodingKeys: String, CodingKey {
-    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, favoriteRepos, contextSources, ideProject
+    case root, checkouts, branch, branches, branchTitleLength, defaultTracker, favoriteRepositories, contextSources,
+      ideProject
     case archiveDays, scratchIdleDays, staleDays, ephemeralDays, intakeInstructions
   }
 
@@ -47,7 +48,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   public init(
     root: String = SpaceStore.defaultRoot, checkouts: String = "~/src", branch: String? = nil,
     branches: [String: String] = [:], branchTitleLength: Int? = nil, defaultTracker: String = "jira",
-    favoriteRepos: [String] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
+    favoriteRepositories: [String] = [], contextSources: [String] = SpacesSettings.defaultContextSources,
     ideProject: Bool = true, archiveDays: Int = 30, scratchIdleDays: Int = 7, staleDays: Int = 14,
     ephemeralDays: Int = 3, intakeInstructions: String? = nil
   ) {
@@ -57,7 +58,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     self.branches = branches
     self.branchTitleLength = branchTitleLength
     self.defaultTracker = defaultTracker
-    self.favoriteRepos = favoriteRepos
+    self.favoriteRepositories = favoriteRepositories
     self.contextSources = contextSources
     self.ideProject = ideProject
     self.archiveDays = archiveDays
@@ -77,7 +78,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
       branches: try container.decodeIfPresent([String: String].self, forKey: .branches) ?? [:],
       branchTitleLength: try container.decodeIfPresent(Int.self, forKey: .branchTitleLength),
       defaultTracker: try container.decodeIfPresent(String.self, forKey: .defaultTracker) ?? "jira",
-      favoriteRepos: try container.decodeIfPresent([String].self, forKey: .favoriteRepos) ?? [],
+      favoriteRepositories: try container.decodeIfPresent([String].self, forKey: .favoriteRepositories) ?? [],
       contextSources: try container.decodeIfPresent([String].self, forKey: .contextSources) ?? [],
       ideProject: try container.decodeIfPresent(Bool.self, forKey: .ideProject) ?? true,
       archiveDays: try container.decodeIfPresent(Int.self, forKey: .archiveDays) ?? 30,
@@ -88,7 +89,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
   }
 
   /// Returns the settings from the `spaces` mapping of each file in `paths`, a later file's sub-keys winning, except
-  /// `favoriteRepos`, merged, and `contextSources`, added to the default ones.
+  /// `favoriteRepositories`, merged, and `contextSources`, added to the default ones.
   public static func load(
     paths: [String] = [YAMLSettings.publicPath, YAMLSettings.privatePath],
     onError: (String, Error) -> Void = { _, _ in }
@@ -101,9 +102,9 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
         continue
       }
       for (key, value) in spaces {
-        if key == "favoriteRepos" {
-          for repo in value.sequence?.compactMap(\.string) ?? [] where !favorites.contains(repo) {
-            favorites.append(repo)
+        if key == "favoriteRepositories" {
+          for repository in value.sequence?.compactMap(\.string) ?? [] where !favorites.contains(repository) {
+            favorites.append(repository)
           }
           continue
         }
@@ -119,7 +120,7 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     }
     do {
       var settings = try YAMLDecoder().decode(SpacesSettings.self, from: Node.mapping(Node.Mapping(pairs)))
-      settings.favoriteRepos = favorites
+      settings.favoriteRepositories = favorites
       settings.contextSources = sources
       return settings
     } catch {
@@ -128,9 +129,10 @@ public struct SpacesSettings: Equatable, Sendable, Decodable {
     }
   }
 
-  /// Returns the branch template for `repo` (`<org>/<repo>`) in `space`.
-  public func branchTemplate(space: SpaceConfig?, repo: String?) -> BranchTemplate {
+  /// Returns the branch template for `repository` (`<org>/<repository>`) in `space`.
+  public func branchTemplate(space: SpaceConfig?, repository: String?) -> BranchTemplate {
     return BranchTemplate.resolve(
-      space: space?.branch, repo: repo, branches: branches, global: branch, maxTitleLength: branchTitleLength)
+      space: space?.branch, repository: repository, branches: branches, global: branch,
+      maxTitleLength: branchTitleLength)
   }
 }

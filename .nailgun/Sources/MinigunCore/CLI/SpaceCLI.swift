@@ -8,7 +8,7 @@ public enum SpaceCLI {
   /// Returns the usage text of `program`, e.g. `minigun` or `nailgun space`.
   /// The options of every command that take a value; any other `--option` is a flag, e.g. `rm --pick`.
   static let valuedOptions: Set<String> = [
-    "repo", "type", "space", "title", "select", "note", "to", "review", "root", "from",
+    "repository", "type", "space", "title", "select", "note", "to", "review", "root", "from",
     "tab", "name", "terminal", "return-to", "origin", "details", "until", "agent", "pick-pr", "scope",
   ]
 
@@ -22,7 +22,8 @@ public enum SpaceCLI {
       "lb": "label", "ly": "layout", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune",
       "r": "run",
       "re": "review",
-      "rn": "rename", "ro": "repo", "rp": "repos", "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch",
+      "rn": "rename", "repo": "repository", "repos": "repositories", "ro": "repository", "rp": "repositories",
+      "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch",
       "sd": "send",
       "se": "sessions",
       "sn": "snooze", "st": "status", "sy": "sync", "ti": "title", "nt": "note",
@@ -36,20 +37,20 @@ public enum SpaceCLI {
       Usage: \(program) <command> [options]
 
       Commands:
-        create <name|ticket|url> [--repo <org/repo|path>]... [--type <type>]
-               [--no-repos] [--pick-child] [--from <folder>] [--from-checkout] [--show] [--no-show] [--no-agent]
+        create <name|ticket|url> [--repository <org/repository|path>]... [--type <type>]
+               [--no-repositories] [--pick-child] [--from <folder>] [--from-checkout] [--show] [--no-show] [--no-agent]
                [--origin <url>]
                                                  Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
-                                                 repos as worktrees on new branches, cloning missing
-                                                 ones; without repos, picks them (favorites first, ⌃F
+                                                 repositories as worktrees on new branches, cloning missing
+                                                 ones; without repositories, picks them (favorites first, ⌃F
                                                  adds or removes one, saved privately); prints its
                                                  path (alias msc), then, in a Herdr terminal or with --show (the
                                                  Spaces menu's Create Space…) unless --no-show, shows its Herdr
-                                                 space, opened with a shell in its only repo (else its root); a ticket's URL is its key, its title fetched; a PR
+                                                 space, opened with a shell in its only repository (else its root); a ticket's URL is its key, its title fetched; a PR
                                                  URL names it after the PR's ticket and title, the PR checked out,
                                                  filled as a review space is (type: work); --review <url> makes a
                                                  review space instead (type: ephemeral); in a checkout on a branch
-                                                 other than its default one, asks to create it from that repo and
+                                                 other than its default one, asks to create it from that repository and
                                                  branch (--from <folder> without asking, --from-checkout picks a
                                                  clone): the branch moves to the space's worktree and the checkout
                                                  is detached, its uncommitted changes moved along; --origin sets
@@ -92,12 +93,12 @@ public enum SpaceCLI {
                                                  checked out, and NOTES.md; in Herdr, the other PRs are picked
                                                  first, then a background hc terminal fills it), or return the one
                                                  it has, printing its path; sync keeps it on the PR's head
-        add [--space <space>] [--repo …]... [--type <type>] [--folders]
-                                                 Add repos to the current space, picked as create does, printing its
-                                                 path, or with --folders those of the repos added
+        add [--space <space>] [--repository …]... [--type <type>] [--folders]
+                                                 Add repositories to the current space, picked as create does, printing its
+                                                 path, or with --folders those of the repositories added
                                                  (alias msa; gw uses --folders); when an existing branch keeps git
                                                  from creating a worktree's branch (e.g. feat/x/y for feat/x), asks:
-                                                 a free name, that branch, another name or skipping the repo
+                                                 a free name, that branch, another name or skipping the repository
         context add <url|folder> [--note <why>] [--space <space>]
                                                  Add a context to the space: a folder linked in contexts/, or a URL
                                                  listed in its AGENTS.md (alias msx)
@@ -113,20 +114,20 @@ public enum SpaceCLI {
                                                  asks for the epic itself or one of its open issues
         agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
                                                  folders agents need (--add-dir), one per line (what msg uses)
-        branch <commit title> [--type <type>]   Print the branch of a commit in the space repo of the current folder,
+        branch <commit title> [--type <type>]   Print the branch of a commit in the space repository of the current folder,
                                                  from the branch template and the space's ticket (what gnc uses);
                                                  prints nothing outside a space with a ticket
-        worktree <branch>                        Add a worktree of the current space worktree's repo on the new
+        worktree <branch>                        Add a worktree of the current space worktree's repository on the new
                                                  branch, from origin/HEAD, printing its folder (what gnc uses)
-        repos [--refresh] [--json]               List the GitHub repos of the picker (cached, refreshed daily in the
-                                                 background), fetching them again with --refresh
-        clone <repo|org/repo|url>...             Clone into ~/src/<forge>/<org>/<repo> unless there, printing the
+        repositories [--refresh] [--json]        List the GitHub repositories of the picker (cached, refreshed daily in
+                                                 the background), fetching them again with --refresh (alias repos, rp)
+        clone <repository|org/repository|url>... Clone into ~/src/<forge>/<org>/<repository> unless there, printing the
                                                  folders (what gco uses)
         list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
                                                  machines hc reaches, as <machine>:<folder> (alias msl); marked done,
                                                  PRs closed (a ticket open), stale (untouched for
                                                  spaces.staleDays, spaces.ephemeralDays for an ephemeral review or
-                                                 scratch space) or empty (no repos, tasks, PRs, contexts nor files,
+                                                 scratch space) or empty (no repositories, tasks, PRs, contexts nor files,
                                                  NOTES.md blank), as the space pickers are
         layout [--json]                          Print every space with its Herdr space, tabs and panes, each pane's
                                                  terminal (program, status, folders, command, sub-agents) with its
@@ -136,7 +137,7 @@ public enum SpaceCLI {
         which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
                                                  space linking it when several do; with --no-home-root, a `root: ~`
                                                  space (dotfiles) holds nothing
-        sync [--space <space>] [--local]         Sync space.yaml: repos and contexts/ links, then (unless --local) the
+        sync [--space <space>] [--local]         Sync space.yaml: repositories and contexts/ links, then (unless --local) the
                                                  PRs of its branches and their states, and its tasks from their
                                                  trackers (alias msy), offering to rename a space named only after its
                                                  ticket, or after none, after the ticket's title (<ticket>-<title>),
@@ -164,7 +165,7 @@ public enum SpaceCLI {
                                                  --archive asks which to remove instead, offering Done for the
                                                  merged ones' tickets
         move [folder]... [--to <space|new name>] [--space <space>]
-                                                 Move repos of the space to another space or a new one, with their
+                                                 Move repositories of the space to another space or a new one, with their
                                                  tickets, PRs and Claude sessions, printing the target (alias msm)
         rename [name] [--space <space>] [--folder]
                                                  Rename the space's name and Herdr space, its folder kept so IDEs and
@@ -193,7 +194,7 @@ public enum SpaceCLI {
                                                  it; --force asks nothing (Herdr's Delete space confirms first): busy
                                                  agents ended, dirty worktrees removed, tickets left alone
         merge [space]                            Sync the space (the current one by default), merge the open PRs
-                                                 picked (the drafts unpicked) with gh and the repo's method (squash
+                                                 picked (the drafts unpicked) with gh and the repository's method (squash
                                                  when allowed): now when ready, else once their checks and reviews
                                                  pass (--auto); once every PR is merged, ask to remove the space
                                                  (offering Done for its tickets), else offer Done (alias msmr); the
@@ -217,20 +218,20 @@ public enum SpaceCLI {
                                                  default, in a new tab of the Herdr space of its space, a shell pane
                                                  below it; without arguments, or with one word neither a path nor a
                                                  command (--command: it is one), picks a space filtered by it, or
-                                                 starts one from a local repo (a worktree of it), then its root or a
-                                                 repo, then claude, copilot, opencode or zsh ($AGENT when set);
+                                                 starts one from a local repository (a worktree of it), then its root or a
+                                                 repository, then claude, copilot, opencode or zsh ($AGENT when set);
                                                  when this terminal is in that space and This pane is picked, prints
                                                  the folder and the command for the shell to run (what hrun uses)
         target [folder]                          Print the space to run in the folder and the folder through it, tab
                                                  separated: $__SPACE_PATH, else the space holding it, else asks for
-                                                 catchall or a space to add its repo to
+                                                 catchall or a space to add its repository to
         open <space> [folder] [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
                                                  Herdr space of the space (its start folder by default; creates
                                                  catchall when named; $__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
         show <space> [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
                                                  the folder, its start by default (a review space's PR worktree, the
-                                                 only repo of a space with one),
+                                                 only repository of a space with one),
                                                  printing the folder for the shell to cd to (what msc and msm use);
                                                  --focus focuses its terminal in the folder, else opens a tab there
                                                  (what gcof uses); a Herdr space opened anew offers to resume the
@@ -248,7 +249,7 @@ public enum SpaceCLI {
                                                  uses); --clear removes the label (jm-space moving out of a space)
         title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
                                                  or --terminal's: how an agent names itself, e.g. after its ticket,
-                                                 repo and task (alias ti)
+                                                 repository and task (alias ti)
         note [--scope pane|tab|space] <text...> [--terminal <address>]
                                                  Put the note of this Herdr terminal's tab (the default), pane or
                                                  space (or --terminal's), replacing the one it has (jm.note.<scope>,
@@ -259,13 +260,13 @@ public enum SpaceCLI {
         holding [folder]                         Print the folder and name, tab separated, of the one space holding
                                                  the folder, a `root: ~` space not counting (what gw uses)
         ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
-        repo                                     Print the folder of the repo of the space holding the current folder:
-                                                 the one it is in, else its only one, else the one picked (what hbp
-                                                 and hpc run in at a space root) (alias ro)
+        repository                               Print the folder of the repository of the space holding the current
+                                                 folder: the one it is in, else its only one, else the one picked
+                                                 (what hbp and hpc run in at a space root) (alias repo, ro)
         cd [space] [--all] [--[no-]switch] [--terminal <address>]
                                                  Print a folder of the current space (else this Herdr terminal's),
                                                  else of the space picked (or named; every space with --all,
-                                                 alias -a), then of its root or repo picked, then of the folder or
+                                                 alias -a), then of its root or repository picked, then of the folder or
                                                  file picked under it (a file opened with nailgun open), each picker
                                                  with Agents and Panes tabs (←/→ or ⇥): the Herdr agents and
                                                  closed agent sessions, then the other terminals, of every
@@ -274,25 +275,25 @@ public enum SpaceCLI {
                                                  tickets and other context URLs of every space, then the space's,
                                                  opened in the browser, the PRs' and tickets' details under the
                                                  list, a PR merged with ⌃E, a ticket moved with ⌃T; the
-                                                 highlighted space's or repo's details under the list (what cs
-                                                 uses); ⌃B goes back to the picker before (from the repos to every
+                                                 highlighted space's or repository's details under the list (what cs
+                                                 uses); ⌃B goes back to the picker before (from the repositories to every
                                                  space, even when it started in the current one); --terminal
                                                  <address> starts in the space of that Herdr terminal (what
                                                  hyper+s uses when Herdr is in front); in the space it started in,
-                                                 only its repos are offered; --switch (the default in a Herdr
+                                                 only its repositories are offered; --switch (the default in a Herdr
                                                  terminal) shows the folder in Herdr, its space opened, instead of
                                                  printing it, --no-switch prints it
         changes [space] [--space <space>] [--json] [--pick]
-                                                 Print the files changed in each repo of the space (the current one
+                                                 Print the files changed in each repository of the space (the current one
                                                  by default): since its branch left origin/HEAD, committed or not,
                                                  untracked ones included, ignored ones not, e.g. `M* api/a.swift`
                                                  (* uncommitted, ? untracked); --pick picks one and opens it with
                                                  nailgun open (what msch and mschp use)
-        git <git arguments...>                   Run git in each repo of the space holding the current folder, each
+        git <git arguments...>                   Run git in each repository of the space holding the current folder, each
                                                  output under a header, after a warning (what git does at a space
-                                                 folder that is not itself a repo)
+                                                 folder that is not itself a repository)
         history [git arguments...]               Run git (log --stat by default) on the spaces' history: a local
-                                                 repo of every space's space.yaml and notes, archived ones too,
+                                                 repository of every space's space.yaml and notes, archived ones too,
                                                  committed by sync and rm, its git folder <root>/.history.git
                                                  (alias hi)
         scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
@@ -303,7 +304,7 @@ public enum SpaceCLI {
                                                  in a tab named intake of the Herdr space of the intake space, in its
                                                  own folder of it (<date-time>-<slug>): it reads the input (a Slack
                                                  thread through the Slack MCP, the user's latest message weighing
-                                                 most) and the details, proposes the repos and drafts a PLT ticket
+                                                 most) and the details, proposes the repositories and drafts a PLT ticket
                                                  (the jc skill), each confirmed by the user, then creates the space
                                                  (create --origin), writes the Handoff of its NOTES.md and hands off
                                                  (aliases msi, msf); without a request, it asks for it before
@@ -465,8 +466,8 @@ public enum SpaceCLI {
         return try branch(parsed, settings: settings, prompter: prompter)
       case "worktree":
         return try worktree(parsed, settings: settings, prompter: prompter)
-      case "repos":
-        return try repos(parsed)
+      case "repositories":
+        return try repositories(parsed)
       case "clone":
         return try clone(parsed, settings: settings)
       case "pick":
@@ -516,8 +517,8 @@ public enum SpaceCLI {
         return try note(parsed, prompter: prompter)
       case "holding":
         return holding(parsed, settings: settings)
-      case "repo":
-        return try repo(settings: settings, prompter: prompter)
+      case "repository":
+        return try repository(settings: settings, prompter: prompter)
       case "cd":
         return try cd(parsed, settings: settings, prompter: prompter)
       case "ticket":
@@ -562,7 +563,8 @@ public enum SpaceCLI {
     }
     for suggestion in plan.suggestions {
       print(
-        "catchall terminals in \(Paths.abbreviate(suggestion.repo)): " + suggestion.terminals.joined(separator: " "))
+        "catchall terminals in \(Paths.abbreviate(suggestion.repository)): "
+          + suggestion.terminals.joined(separator: " "))
     }
     return 0
   }
@@ -637,9 +639,9 @@ public enum SpaceCLI {
     if arguments.flag("pick-child"), arguments.positionals.count == 1 {
       typed = try actions.pickEpicOrChild(typed)
     }
-    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter)
+    let repositories = try requestedRepositories(arguments, settings: settings, prompter: prompter)
     let agent = agentToStart(arguments)
-    let space = try actions.create(typed: typed, repos: repos, type: arguments.value("type"))
+    let space = try actions.create(typed: typed, repositories: repositories, type: arguments.value("type"))
     return try created(space, arguments, actions: actions, agent: agent)
   }
 
@@ -661,7 +663,7 @@ public enum SpaceCLI {
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
   /// then, when it shows (see `showsCreated`), shows its Herdr space,
-  /// opened with a shell in its `start` folder (its only repo's, else its root), a failure only reported, and starts
+  /// opened with a shell in its `start` folder (its only repository's, else its root), a failure only reported, and starts
   /// `agent` (see `agentToStart`) at its root in a new tab, focused.
   private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions, agent: String?) throws
     -> Int32
@@ -694,13 +696,13 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the checkout `create` takes the repo and branch of: `--from`'s, the one picked among the clones on a
+  /// Returns the checkout `create` takes the repository and branch of: `--from`'s, the one picked among the clones on a
   /// branch with `--from-checkout`, else the current folder's when it is on a branch other than its default one and
-  /// the answer to using it is yes; none with repos given or a PR URL typed, or in the spaces folder.
+  /// the answer to using it is yes; none with repositories given or a PR URL typed, or in the spaces folder.
   private static func checkoutToCreateFrom(
     _ arguments: Arguments, typed: String, settings: SpacesSettings, prompter: Prompter
   ) throws -> SpaceCheckout? {
-    let clones = LocalRepos.list(checkouts: settings.checkouts)
+    let clones = LocalRepositories.list(checkouts: settings.checkouts)
     if let from = arguments.value("from") {
       let folder = Paths.resolve(from, base: FileManager.default.currentDirectoryPath)
       guard let checkout = SpaceFromCheckout.checkout(at: folder, clones: clones) else {
@@ -714,10 +716,10 @@ public enum SpaceCLI {
         throw SpaceStore.Failure(description: "No clone in \(settings.checkouts) is on a branch other than its default")
       }
       let picked = try prompter.pickOne(
-        "Checkout to create the space from", items: candidates.map { "\($0.repo.name) on \($0.branch)" })
+        "Checkout to create the space from", items: candidates.map { "\($0.repository.name) on \($0.branch)" })
       return candidates[picked]
     }
-    let given = !arguments.values("repo").isEmpty || arguments.flag("no-repos")
+    let given = !arguments.values("repository").isEmpty || arguments.flag("no-repositories")
     let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
     let root = SpaceStore.normalize(Paths.expand(settings.root))
     guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil, current != root,
@@ -725,11 +727,12 @@ public enum SpaceCLI {
     else {
       return nil
     }
-    let question = "Create it from \(checkout.repo.name) on \(checkout.branch), moving the branch to its worktree?"
+    let question =
+      "Create it from \(checkout.repository.name) on \(checkout.branch), moving the branch to its worktree?"
     return try prompter.confirm(question, default: true) ? checkout : nil
   }
 
-  /// Creates the task space of the PR at `url` with it checked out, and the repos of `--repo`
+  /// Creates the task space of the PR at `url` with it checked out, and the repositories of `--repository`
   /// only, printing its path.
   private static func createFromPullRequest(
     _ url: String, _ arguments: Arguments, actions: SpaceActions, settings: SpacesSettings, prompter: Prompter
@@ -737,8 +740,9 @@ public enum SpaceCLI {
     guard let api = try? GitHubClient.api() else {
       throw SpaceStore.Failure(description: "A space of a PR needs a GitHub token")
     }
-    let repos =
-      arguments.values("repo").isEmpty ? [] : try requestedRepos(arguments, settings: settings, prompter: prompter)
+    let repositories =
+      arguments.values("repository").isEmpty
+      ? [] : try requestedRepositories(arguments, settings: settings, prompter: prompter)
     let agent = agentToStart(arguments)
     let interactive = !(prompter is TerminalPrompter) || TerminalPrompter.isInteractive()
     let review = SpaceReview(
@@ -746,7 +750,7 @@ public enum SpaceCLI {
       contexts: SpaceContextFinder(actions: actions, interactive: interactive, trustHost: trustPrivateSource),
       interactive: interactive)
     guard
-      let space = try review.createSpace(url: url, repos: repos, type: arguments.value("type"))
+      let space = try review.createSpace(url: url, repositories: repositories, type: arguments.value("type"))
     else {
       return 1
     }
@@ -755,44 +759,46 @@ public enum SpaceCLI {
 
   private static func add(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let present = Set(space.config.repos.map { $0.repo.split(separator: "/").suffix(2).joined(separator: "/") })
-    let repos = try requestedRepos(arguments, settings: settings, prompter: prompter, exclude: present)
-    guard !repos.isEmpty else {
-      printError("No repo to add")
+    let present = Set(
+      space.config.repositories.map { $0.repository.split(separator: "/").suffix(2).joined(separator: "/") })
+    let repositories = try requestedRepositories(arguments, settings: settings, prompter: prompter, exclude: present)
+    guard !repositories.isEmpty else {
+      printError("No repository to add")
       return 1
     }
     let actions = trackedActions(settings: settings, prompter: prompter)
-    let added = try actions.add(to: space, repos: repos, type: arguments.value("type"))
+    let added = try actions.add(to: space, repositories: repositories, type: arguments.value("type"))
     guard arguments.flag("folders") else {
       print(added.path)
       return 0
     }
-    let before = Set(space.config.repos.map(\.path))
-    for repo in added.config.repos where !before.contains(repo.path) {
-      print(added.path + "/" + repo.path)
+    let before = Set(space.config.repositories.map(\.path))
+    for repository in added.config.repositories where !before.contains(repository.path) {
+      print(added.path + "/" + repository.path)
     }
     return 0
   }
 
-  /// Returns the repos of `--repo` (even one `exclude` names, e.g. a second worktree of a repo), cloned when missing,
-  /// else those picked, but those `exclude` names; none with `--no-repos`.
-  static func requestedRepos(
+  /// Returns the repositories of `--repository` (even one `exclude` names, e.g. a second worktree of a repository), cloned when missing,
+  /// else those picked, but those `exclude` names; none with `--no-repositories`.
+  static func requestedRepositories(
     _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, exclude: Set<String> = []
-  ) throws -> [RepoRequest] {
-    let clones = LocalRepos.list(checkouts: settings.checkouts)
-    var rows: [RepoPicker.Row] = []
-    for reference in arguments.values("repo") {
-      if let clone = LocalRepos.resolve(reference, in: clones) {
-        rows.append(RepoPicker.Row(repo: clone.name, source: "cloned", path: clone.path))
+  ) throws -> [RepositoryRequest] {
+    let clones = LocalRepositories.list(checkouts: settings.checkouts)
+    var rows: [RepositoryPicker.Row] = []
+    for reference in arguments.values("repository") {
+      if let clone = LocalRepositories.resolve(reference, in: clones) {
+        rows.append(RepositoryPicker.Row(repository: clone.name, source: "cloned", path: clone.path))
       } else if let target = GitClone.target(reference) {
-        rows.append(RepoPicker.Row(repo: target.name, source: nil))
+        rows.append(RepositoryPicker.Row(repository: target.name, source: nil))
       } else {
-        throw SpaceStore.Failure(description: "\(reference) names no repo")
+        throw SpaceStore.Failure(description: "\(reference) names no repository")
       }
     }
-    let explicit = !rows.isEmpty || arguments.flag("no-repos")
-    let picker = RepoPicker(
-      settings: settings, prompter: prompter, report: printError, gitHubRepos: explicit ? [] : gitHubRepos(),
+    let explicit = !rows.isEmpty || arguments.flag("no-repositories")
+    let picker = RepositoryPicker(
+      settings: settings, prompter: prompter, report: printError,
+      gitHubRepositories: explicit ? [] : gitHubRepositories(),
       saveFavorites: savePrivateFavorites)
     if explicit {
       return try picker.resolve(rows, clones: clones)
@@ -800,54 +806,56 @@ public enum SpaceCLI {
     return try picker.pick(exclude: exclude)
   }
 
-  /// Returns the cached GitHub repos: fetched now when there is no cache yet, and refreshed in the background when it
+  /// Returns the cached GitHub repositories: fetched now when there is no cache yet, and refreshed in the background when it
   /// is older than a day.
-  private static func gitHubRepos() -> [String] {
-    if let cache = GitHubRepoList.load() {
+  private static func gitHubRepositories() -> [String] {
+    if let cache = GitHubRepositoryList.load() {
       if Date().timeIntervalSince(cache.updated) > 24 * 3600 {
         refreshInBackground()
       }
-      return cache.repos
+      return cache.repositories
     }
     guard GitHubClient.hasToken else {
       return []
     }
-    printError("Fetching your GitHub repos once, `space repos --refresh` fetches them again…")
+    printError("Fetching your GitHub repositories once, `space repositories --refresh` fetches them again…")
     do {
-      return try GitHubRepoList.refresh(try GitHubClient.api()).repos
+      return try GitHubRepositoryList.refresh(try GitHubClient.api()).repositories
     } catch {
-      printError("Could not list your GitHub repos, showing the clones only: \(error)")
+      printError("Could not list your GitHub repositories, showing the clones only: \(error)")
       return []
     }
   }
 
-  /// Starts `<this program> space repos --refresh` without waiting for it.
+  /// Starts `<this program> space repositories --refresh` without waiting for it.
   private static func refreshInBackground() {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-    process.arguments = ["space", "repos", "--refresh"]
+    process.arguments = ["space", "repositories", "--refresh"]
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     try? process.run()
   }
 
-  /// Writes `favorites` to `spaces.favoriteRepos` of the private settings.
+  /// Writes `favorites` to `spaces.favoriteRepositories` of the private settings.
   private static func savePrivateFavorites(_ favorites: [String]) throws {
-    try SpacesSettingsFile.editPrivate { SpacesSettingsFile.setList("favoriteRepos", to: favorites, in: $0) }
+    try SpacesSettingsFile.editPrivate { SpacesSettingsFile.setList("favoriteRepositories", to: favorites, in: $0) }
   }
 
   private static func trustPrivateSource(_ host: String) throws {
     try SpacesSettingsFile.editPrivate { SpacesSettingsFile.appendContextSource(host, to: $0) }
   }
 
-  private static func repos(_ arguments: Arguments) throws -> Int32 {
-    let repos = arguments.flag("refresh") ? try GitHubRepoList.refresh(try GitHubClient.api()).repos : gitHubRepos()
+  private static func repositories(_ arguments: Arguments) throws -> Int32 {
+    let repositories =
+      arguments.flag("refresh")
+      ? try GitHubRepositoryList.refresh(try GitHubClient.api()).repositories : gitHubRepositories()
     if arguments.flag("json") {
-      printJSON(repos)
+      printJSON(repositories)
     } else {
-      for repo in repos {
-        print(repo)
+      for repository in repositories {
+        print(repository)
       }
     }
     return 0
@@ -856,12 +864,12 @@ public enum SpaceCLI {
   private static func clone(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
     let targets = try arguments.positionals.map { reference -> GitClone.Target in
       guard let target = GitClone.target(reference) else {
-        throw SpaceStore.Failure(description: "\(reference) names no repo; a bare name needs GITHUB_WORK_ORG")
+        throw SpaceStore.Failure(description: "\(reference) names no repository; a bare name needs GITHUB_WORK_ORG")
       }
       return target
     }
     guard !targets.isEmpty else {
-      throw SpaceStore.Failure(description: "clone needs a repo, e.g. `clone org/repo`")
+      throw SpaceStore.Failure(description: "clone needs a repository, e.g. `clone org/repository`")
     }
     let result = GitClone.clone(targets, checkouts: settings.checkouts)
     for target in targets {
@@ -966,15 +974,15 @@ public enum SpaceCLI {
 
   private static func move(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let source = try currentSpace(arguments, settings: settings, prompter: prompter)
-    let repos = source.config.repos
-    guard !repos.isEmpty else {
-      throw SpaceStore.Failure(description: "\(source.folder) has no repo")
+    let repositories = source.config.repositories
+    guard !repositories.isEmpty else {
+      throw SpaceStore.Failure(description: "\(source.folder) has no repository")
     }
     var paths = arguments.positionals
     if paths.isEmpty {
       let picked = try prompter.pick(
-        "Repos to move", items: repos.map(\.path), multiple: true, preselected: [])
-      paths = picked.map { repos[$0].path }
+        "Repositories to move", items: repositories.map(\.path), multiple: true, preselected: [])
+      paths = picked.map { repositories[$0].path }
     }
     guard !paths.isEmpty else {
       return 1
@@ -983,13 +991,13 @@ public enum SpaceCLI {
     let actions = trackedActions(settings: settings, prompter: prompter)
     let target: Space
     if let name = arguments.value("to") {
-      target = try store.find(name) ?? actions.create(typed: name, repos: [])
+      target = try store.find(name) ?? actions.create(typed: name, repositories: [])
     } else {
       let others = store.list().filter { $0.path != source.path }
       let items = ["A new space…"] + others.map(\.folder)
       let picked = try prompter.pickOne("Move to", items: items, preselected: others.isEmpty ? 0 : 1)
       if picked == 0 {
-        target = try actions.create(typed: try prompter.text("New space name or ticket", initial: ""), repos: [])
+        target = try actions.create(typed: try prompter.text("New space name or ticket", initial: ""), repositories: [])
       } else {
         target = others[picked - 1]
       }
@@ -1462,7 +1470,7 @@ public enum SpaceCLI {
     let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
     guard let location = helper.locate(FileManager.default.currentDirectoryPath),
       let branch = SpaceGit.branch(at: location.folder),
-      let key = settings.branchTemplate(space: space.config, repo: location.repo.name).ticket(in: branch)
+      let key = settings.branchTemplate(space: space.config, repository: location.repository.name).ticket(in: branch)
     else {
       return nil
     }
@@ -1631,10 +1639,12 @@ public enum SpaceCLI {
     }
     let reviews = spaces.filter { $0.kind == .review }
     for space in spaces where space.kind != .review {
-      let repos = space.config.repos.count
+      let repositories = space.config.repositories.count
       let ticket = space.ticket.map { " · \($0)" } ?? ""
       let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
-      print("\(space.folder)\t\(space.displayName)\(ticket) · \(repos) repo\(repos == 1 ? "" : "s")\(mark)")
+      print(
+        "\(space.folder)\t\(space.displayName)\(ticket) · \(repositories) repository\(repositories == 1 ? "" : "s")\(mark)"
+      )
     }
     if !reviews.isEmpty {
       print("\nReviews")
@@ -1642,7 +1652,7 @@ public enum SpaceCLI {
     for space in reviews {
       let pr = space.config.prs.first
       let reference = pr.flatMap { SpaceReview.reference($0.url) }
-      let label = reference.map { "\($0.repo)#\($0.number)" } ?? space.displayName
+      let label = reference.map { "\($0.repository)#\($0.number)" } ?? space.displayName
       print("\(space.folder)\t\(label) · \(pr?.state ?? "unknown")")
     }
     if arguments.flag("machines") {

@@ -191,7 +191,7 @@ __herdr_prompt_finish() {
 }
 
 # Runs the command in the folder, the current one by default, in a new tab of the Herdr space of its space, e.g.
-# `hrun npm test` or `hrun ~/src/repo claude`; without arguments, or with a query, e.g. `hrun catalog`, picks a space,
+# `hrun npm test` or `hrun ~/src/repository claude`; without arguments, or with a query, e.g. `hrun catalog`, picks a space,
 # a folder of it and an agent or zsh. The logic is `space run` (see `space help`); this only runs the command in this
 # pane, after a `cd`, when that is picked, since a program cannot change its shell's folder.
 _herdr_run() {

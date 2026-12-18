@@ -48,7 +48,7 @@ import Testing
     #expect(SpaceGitLog.Commit(line: "not a commit") == nil)
   }
 
-  @Test func theNewestCommitComesNextTheFirstRepoOnATie() {
+  @Test func theNewestCommitComesNextTheFirstRepositoryOnATie() {
     let commit = { (time: Int) in SpaceGitLog.Commit(line: "h\t\(time)") }
     #expect(SpaceGitLog.next([commit(1), commit(3), nil, commit(2)]) == 1)
     #expect(SpaceGitLog.next([commit(2), commit(2)]) == 0)

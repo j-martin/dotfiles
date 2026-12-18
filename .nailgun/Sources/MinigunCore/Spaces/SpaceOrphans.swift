@@ -82,7 +82,7 @@ public struct SpaceOrphanRemoval {
   public var checkouts: String
   public var report: (String) -> Void
 
-  /// Returns the removal of the orphans of the spaces of `root`, whose repos are cloned in `checkouts`.
+  /// Returns the removal of the orphans of the spaces of `root`, whose repositories are cloned in `checkouts`.
   public init(root: String, checkouts: String, report: @escaping (String) -> Void) {
     self.root = root
     self.checkouts = checkouts
@@ -124,7 +124,7 @@ public struct SpaceOrphanRemoval {
     }
   }
 
-  /// Returns the worktrees registered in the repo at `path`, read from `.git/worktrees/*/gitdir` rather than by
+  /// Returns the worktrees registered in the repository at `path`, read from `.git/worktrees/*/gitdir` rather than by
   /// running `git` in each clone.
   static func registeredWorktrees(of path: String) -> [String] {
     let folder = path + "/.git/worktrees"
@@ -138,17 +138,17 @@ public struct SpaceOrphanRemoval {
   }
 
   private func removeWorktrees(exists: (String) -> Bool) {
-    let repos = LocalRepos.list(checkouts: checkouts)
-    report("Looking for the worktrees of gone spaces in \(repos.count) clones…")
-    let gone = repos.map { repo in
-      Self.registeredWorktrees(of: repo.path).filter { SpaceOrphans.isGone($0, root: root, exists: exists) }
+    let repositories = LocalRepositories.list(checkouts: checkouts)
+    report("Looking for the worktrees of gone spaces in \(repositories.count) clones…")
+    let gone = repositories.map { repository in
+      Self.registeredWorktrees(of: repository.path).filter { SpaceOrphans.isGone($0, root: root, exists: exists) }
     }
     let removal = Concurrent.Shared(self)
-    Concurrent.perform(repos.count) { index in
+    Concurrent.perform(repositories.count) { index in
       for path in gone[index] {
-        if (try? SpaceGit.git(["worktree", "remove", "--force", path], in: repos[index].path)) != nil {
+        if (try? SpaceGit.git(["worktree", "remove", "--force", path], in: repositories[index].path)) != nil {
           removal.value.report(
-            "Unregistered the worktree \(Paths.abbreviate(path)) of \(repos[index].name), its space is gone")
+            "Unregistered the worktree \(Paths.abbreviate(path)) of \(repositories[index].name), its space is gone")
         }
       }
     }

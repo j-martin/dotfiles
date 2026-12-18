@@ -1,9 +1,9 @@
 import Foundation
 
-/// The local part of `space sync`: `repos` from the space's folders, the `contexts/` links and the generated
+/// The local part of `space sync`: `repositories` from the space's folders, the `contexts/` links and the generated
 /// `AGENTS.md`.
 public struct SpaceSync {
-  /// Entries of a space folder that are not repos.
+  /// Entries of a space folder that are not repositories.
   public static let reserved: Set<String> = [
     Space.configFile, SpaceAgentsFile.name, SpaceAgentsFile.claudeName, SpaceAgentsFile.notesName, "contexts",
     SpaceLock.file,
@@ -22,23 +22,23 @@ public struct SpaceSync {
     self.report = report
   }
 
-  /// Returns the repos found in `space`'s folder, in its folders or one level down (e.g. `group/api`): worktrees, of a
+  /// Returns the repositories found in `space`'s folder, in its folders or one level down (e.g. `group/api`): worktrees, of a
   /// regular or a bare repository, and clones; those already listed keep their place, new ones are appended by folder.
-  public func repos(of space: Space) -> [SpaceRepo] {
-    var found: [String: SpaceRepo] = [:]
+  public func repositories(of space: Space) -> [SpaceRepository] {
+    var found: [String: SpaceRepository] = [:]
     for name in Self.folders(in: space.path) where !Self.reserved.contains(name) {
-      if let repo = repo(folder: name, in: space) {
-        found[name] = repo
+      if let repository = repository(folder: name, in: space) {
+        found[name] = repository
         continue
       }
       for child in Self.folders(in: space.path + "/" + name) {
         let folder = name + "/" + child
-        if let repo = repo(folder: folder, in: space) {
-          found[folder] = repo
+        if let repository = repository(folder: folder, in: space) {
+          found[folder] = repository
         }
       }
     }
-    var result = space.config.repos.compactMap { found.removeValue(forKey: $0.path) }
+    var result = space.config.repositories.compactMap { found.removeValue(forKey: $0.path) }
     result += found.values.sorted { $0.path < $1.path }
     return result
   }
@@ -53,8 +53,8 @@ public struct SpaceSync {
     }
   }
 
-  /// Returns the repo at `folder` of `space`, a worktree or a clone (its own checkout), nil when it is neither.
-  private func repo(folder: String, in space: Space) -> SpaceRepo? {
+  /// Returns the repository at `folder` of `space`, a worktree or a clone (its own checkout), nil when it is neither.
+  private func repository(folder: String, in space: Space) -> SpaceRepository? {
     let path = space.path + "/" + folder
     if let main = SpaceGit.mainCheckout(ofWorktree: path) {
       return entry(folder: folder, checkout: main, branch: SpaceGit.branch(at: path), in: space)
@@ -65,17 +65,17 @@ public struct SpaceSync {
     return nil
   }
 
-  private func entry(folder: String, checkout: String, branch: String?, in space: Space) -> SpaceRepo {
-    let name = Self.repoName(checkout: checkout, isClone: checkout == space.path + "/" + folder)
-    let ticket = branch.flatMap { settings.branchTemplate(space: space.config, repo: name).ticket(in: $0) }
-    return SpaceRepo(path: folder, repo: Paths.abbreviate(checkout), branch: branch, ticket: ticket)
+  private func entry(folder: String, checkout: String, branch: String?, in space: Space) -> SpaceRepository {
+    let name = Self.repositoryName(checkout: checkout, isClone: checkout == space.path + "/" + folder)
+    let ticket = branch.flatMap { settings.branchTemplate(space: space.config, repository: name).ticket(in: $0) }
+    return SpaceRepository(path: folder, repository: Paths.abbreviate(checkout), branch: branch, ticket: ticket)
   }
 
   /// Returns the `<owner>/<name>` of `checkout`: its last two folders (`.git` dropped, for a bare repository), or for a
   /// clone in a space, its GitHub `origin`, else its folder.
-  static func repoName(checkout: String, isClone: Bool) -> String {
+  static func repositoryName(checkout: String, isClone: Bool) -> String {
     if isClone {
-      return SpaceNetworkSync.gitHubRepo(at: checkout) ?? (checkout as NSString).lastPathComponent
+      return SpaceNetworkSync.gitHubRepository(at: checkout) ?? (checkout as NSString).lastPathComponent
     }
     let name = checkout.split(separator: "/").suffix(2).joined(separator: "/")
     return name.hasSuffix(".git") ? String(name.dropLast(4)) : name
@@ -138,18 +138,19 @@ public struct SpaceSync {
   /// Returns the warnings of the clones of `space` (not worktrees) that are the only copy of some of their work, see
   /// `SpaceGit.unsavedWork`: `space rm` archives a clone with its space, and `space prune` deletes the archives.
   public static func unsavedClones(of space: Space) -> [String] {
-    return space.config.repos.compactMap { repo in
-      let folder = space.path + "/" + repo.path
-      guard Paths.expand(repo.repo) == folder, let reasons = SpaceGit.unsavedWork(ofClone: folder) else {
+    return space.config.repositories.compactMap { repository in
+      let folder = space.path + "/" + repository.path
+      guard Paths.expand(repository.repository) == folder, let reasons = SpaceGit.unsavedWork(ofClone: folder) else {
         return nil
       }
-      return "\(space.folder)/\(repo.path) is the only copy of its work (\(reasons)): `space rm` would archive it, "
+      return
+        "\(space.folder)/\(repository.path) is the only copy of its work (\(reasons)): `space rm` would archive it, "
         + "later deleted with the archives; push it or move it out of the space"
     }
   }
 
-  /// Syncs the local part of `space` under its lock: the `contexts/` links, `repos` written back to `space.yaml` when
-  /// they changed, and `AGENTS.md`. Returns the space as written.
+  /// Syncs the local part of `space` under its lock: the `contexts/` links, `repositories` written back to `space.yaml` when
+  /// they changed or are still under `repos`, and `AGENTS.md`. Returns the space as written.
   @discardableResult
   public func syncLocal(_ space: Space, store: SpaceStore) throws -> Space {
     let synced = try SpaceLock.with(space: space.path) {
@@ -169,10 +170,13 @@ public struct SpaceSync {
       if edited.split(separator: "\n").contains(where: { $0.hasPrefix("groups:") }) {
         edited = SpaceYAML.remove(key: "groups", in: edited)
       }
-      let repos = repos(of: current)
-      if repos != current.config.repos {
-        edited = SpaceYAML.replace(key: "repos", with: SpaceYAML.value(of: repos), in: edited)
-        current.config.repos = repos
+      let repositories = repositories(of: current)
+      let legacy = edited.split(separator: "\n").contains { $0.hasPrefix("repos:") }
+      if repositories != current.config.repositories || legacy {
+        edited = SpaceYAML.replace(
+          key: "repositories", with: SpaceYAML.value(of: repositories), in: edited, after: legacy ? "repos" : nil)
+        edited = legacy ? SpaceYAML.remove(key: "repos", in: edited) : edited
+        current.config.repositories = repositories
       }
       if edited != text {
         try edited.write(toFile: current.configPath, atomically: true, encoding: .utf8)

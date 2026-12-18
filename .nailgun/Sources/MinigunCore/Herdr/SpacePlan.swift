@@ -158,7 +158,7 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
     }
     return liveCwds[terminal] ?? cwds[terminal]
   }
-  /// The top-level entries of the home folder its own repo tracks (`.config`, `bin`, ...); nil when unknown, every
+  /// The top-level entries of the home folder its own repository tracks (`.config`, `bin`, ...); nil when unknown, every
   /// entry then counting.
   public var homeEntries: Set<String>?
 
@@ -177,7 +177,7 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
 /// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
 /// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its folder is
 /// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its folder is the home
-/// folder or under an entry the home folder's own repo tracks, else to `catchall`, and is left alone when several
+/// folder or under an entry the home folder's own repository tracks, else to `catchall`, and is left alone when several
 /// spaces hold it (ambiguous). A labeled terminal whose live folder another space holds, or none, is a stray: its label
 /// still wins, `space arrange` asking what to do with it.
 public struct SpacePlan: Encodable, Equatable, Sendable {
@@ -237,9 +237,9 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
   /// The shells a terminal runs when idle.
   static let shells: Set<String> = ["zsh", "bash", "fish", "sh"]
 
-  /// `catchall` terminals sharing a repo, worth a space of their own (`msc`, then moving them there).
+  /// `catchall` terminals sharing a repository, worth a space of their own (`msc`, then moving them there).
   public struct Suggestion: Encodable, Equatable, Sendable {
-    public var repo: String
+    public var repository: String
     public var terminals: [String]
   }
 
@@ -260,7 +260,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     }
     let home = SpaceStore.normalize(Paths.expand("~"))
     let homeSpaces = spaces.filter { SpaceStore.normalize($0.root) == home }
-    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repo, not of a repo under it nor of an
+    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repository, not of a repository under it nor of an
     /// entry it does not track (e.g. `~/src`).
     func homeSpace(of cwd: String) -> String? {
       let folder = SpaceStore.normalize(cwd)
@@ -272,8 +272,8 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
       {
         return nil
       }
-      let repo = GitRepository.root(of: folder, exists: { FileManager.default.fileExists(atPath: $0) })
-      return repo == nil || repo == home ? homeSpaces[0].path : nil
+      let repository = GitRepository.root(of: folder, exists: { FileManager.default.fileExists(atPath: $0) })
+      return repository == nil || repository == home ? homeSpaces[0].path : nil
     }
     let local = layout.spaces.filter { $0.machine == nil }
     func path(ofHerdr space: HerdrWindow.HerdrSpace) -> String? {
@@ -357,22 +357,22 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
         }
       }
     }
-    var byRepo: [String: [String]] = [:]
-    var repoOrder: [String] = []
+    var byRepository: [String: [String]] = [:]
+    var repositoryOrder: [String] = []
     for (terminal, cwd) in inCatchall {
-      guard let repo = GitRepository.root(of: cwd, exists: { FileManager.default.fileExists(atPath: $0) }),
-        repo != home
+      guard let repository = GitRepository.root(of: cwd, exists: { FileManager.default.fileExists(atPath: $0) }),
+        repository != home
       else {
         continue
       }
-      if byRepo[repo] == nil {
-        repoOrder.append(repo)
+      if byRepository[repository] == nil {
+        repositoryOrder.append(repository)
       }
-      byRepo[repo, default: []].append(terminal)
+      byRepository[repository, default: []].append(terminal)
     }
-    plan.suggestions = repoOrder.compactMap { repo in
-      let terminals = byRepo[repo] ?? []
-      return terminals.count > 1 ? Suggestion(repo: repo, terminals: terminals) : nil
+    plan.suggestions = repositoryOrder.compactMap { repository in
+      let terminals = byRepository[repository] ?? []
+      return terminals.count > 1 ? Suggestion(repository: repository, terminals: terminals) : nil
     }
     return plan
   }
@@ -388,7 +388,7 @@ public struct LiveHerdr {
   }
 
   /// Returns the terminals' folders, the `jm.space` label of those carrying one of the `spaces`' paths, or one of the
-  /// `archived` spaces' paths before they were archived, and the top-level entries the home folder's own repo tracks.
+  /// `archived` spaces' paths before they were archived, and the top-level entries the home folder's own repository tracks.
   public func facts(spaces: [String], archived: Set<String> = []) throws -> HerdrTerminalFacts {
     let wanted = Set(spaces)
     var facts = HerdrTerminalFacts(homeEntries: homeEntries())
@@ -408,7 +408,7 @@ public struct LiveHerdr {
     return facts
   }
 
-  /// The top-level entries the home folder's own repo tracks, nil when it is no repo or git cannot list them.
+  /// The top-level entries the home folder's own repository tracks, nil when it is no repository or git cannot list them.
   private func homeEntries() -> Set<String>? {
     let home = SpaceStore.normalize(Paths.expand("~"))
     guard GitRepository.root(of: home, exists: { FileManager.default.fileExists(atPath: $0) }) == home,

@@ -126,7 +126,7 @@ final class Daemon {
       clipboard: clipboard)
     let settings = context.settings
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
-      settings.value("jiraClipboard", as: JiraClipConfig.self)
+      settings.value("atlassian", as: AtlassianSettings.self).flatMap { $0.hasSite ? $0 : nil }
     }
     clipboard.onRecordText = { [weak self] entry in
       self?.flagSecret(entry)

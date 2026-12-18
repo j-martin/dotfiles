@@ -2,7 +2,7 @@ import Foundation
 
 /// What Herdr shows of a space: its terminals (agents and shells), and the notes `space note` puts on its panes, tabs and
 /// Herdr space, grouped as jm-spaces shows them: a space shows its own note, then its tabs' and their panes' (a note
-/// bubbles up to what holds it); a repo, the notes of the panes in its folder, then of their tabs. A row shows the
+/// bubbles up to what holds it); a repository, the notes of the panes in its folder, then of their tabs. A row shows the
 /// first one's first words and "+N" for the others.
 public struct SpaceHerdr: Sendable {
   /// A note and where it is, e.g. `Tab "review"`.
@@ -109,7 +109,7 @@ public struct SpaceHerdr: Sendable {
     return blocks
   }
 
-  /// Returns the notes of the panes of `space`'s Herdr space in `folder` (a repo of the space), then of their tabs.
+  /// Returns the notes of the panes of `space`'s Herdr space in `folder` (a repository of the space), then of their tabs.
   public func blocks(of space: Space, folder: String) -> [Block] {
     guard let herdr = herdrSpace(of: space) else {
       return []

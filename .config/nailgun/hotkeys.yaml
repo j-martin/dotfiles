@@ -85,7 +85,7 @@ global:
     app: Claude
   - key: h
     action: herdr.focusSource
-    description: Herdr - Focus the pane, picking when several, else the space, of the repo or folder of the focused window
+    description: Herdr - Focus the pane, picking when several, else the space, of the repository or folder of the focused window
   - key: i
     action: herdr.focusNext
     description: Herdr - Activate it, then focus the next agent that needs you, else done, else working
@@ -163,7 +163,7 @@ global:
     description: Reminders - Add
   - key: s
     action: spaces.cd
-    description: Spaces - Go to a space, a repo, an agent, a PR, a ticket or a link (`space cd --switch`, its tabs and details beside the picker)
+    description: Spaces - Go to a space, a repository, an agent, a PR, a ticket or a link (`space cd --switch`, its tabs and details beside the picker)
   - key: s
     shift: true
     action: herdr.sendToLastAgent

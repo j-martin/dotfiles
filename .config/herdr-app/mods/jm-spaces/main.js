@@ -1,14 +1,14 @@
 // Workspace spaces: stable colored avatars, grouped by machine when more than one is known. After a space's name, for
-// one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repo count. Agent state lives
+// one standing for a space of ~/src/spaces (`space which` on its folder), its ticket and repository count. Agent state lives
 // in the agents list, not here. Click to switch, right-click for its menu (jm-menu, with the space commands), drag to
 // reorder. jm: shows each space's ctrl+N number after its name. Under the shown space, a tree of its tabs, each with
-// its title (its name when named, else its first agent's title, see ./repos.js), its note and its pane count (a click
+// its title (its name when named, else its first agent's title, see ./repositories.js), its note and its pane count (a click
 // shows the tab and its first pane), followed by its panes, named (an agent's program then its title, what `space
 // title` names; another pane's name, else its program's, a shell's last command, its `jm.last-command` label, in
 // parentheses) with their note and folder (under the space, else in full): a click shows the pane, or, for a pane
 // outside the space, shows it and opens jm-space's move picker on it (the space holding its folder offered first, any
-// space or tab picked). keys.json's `jm-spaces.N` (cmd+shift+N) goes to the Nth repo of the space (space.yaml, see
-// ./repos.js): its first pane, else a new tab in it (named repo/branch/#PR).
+// space or tab picked). keys.json's `jm-spaces.N` (cmd+shift+N) goes to the Nth repository of the space (space.yaml, see
+// ./repositories.js): its first pane, else a new tab in it (named repository/branch/#PR).
 // A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
 // shows its first words in blue after its name, every note on hover, as tab and pane rows do their own; a click on a
 // note shows it (jm-note) and a right-click offers to edit or delete it (jm-menu).
@@ -40,12 +40,12 @@ import {
   panesIn,
   relativeFolder,
   shortPath,
-  spaceRepos,
+  spaceRepositories,
   tabName,
   tabsIn,
   within,
   withFolders,
-} from "./repos.js";
+} from "./repositories.js";
 import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
 
 function find(node, id) {
@@ -68,7 +68,7 @@ const SIDE_MIN = 48;
 // What a space's note keeps of the row when its name is long.
 const NOTE_MIN = 44;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
-// How often a space's ticket and repos are read again.
+// How often a space's ticket and repositories are read again.
 const FALLBACK = 60000;
 // What a stored color name looks like on an avatar (the same in every mod
 // that draws space avatars): one strong color per hue, light and dark alike.
@@ -96,7 +96,7 @@ const SPACE_SCRIPT =
 
 export default class Spaces extends View {
   init(_props, cx) {
-    this.homes = {}; // folder -> { ticket, repos } of the space it stands for, null: none
+    this.homes = {}; // folder -> { ticket, repositories } of the space it stands for, null: none
     this.homesAt = {}; // folder -> when it was last read
     // Spaces made while this runs wait (at most a moment) for their space, so their tail shows at once.
     this.shown = new Set(spaces().map((s) => s.id));
@@ -124,7 +124,7 @@ export default class Spaces extends View {
     cx.timer.every(250, (cx) => this.checkNew(cx));
     cx.spawn(async (cx) => {
       for (;;) {
-        this.openNthRepo(await nextCommand());
+        this.openNthRepository(await nextCommand());
         cx.notify();
       }
     });
@@ -199,7 +199,7 @@ export default class Spaces extends View {
     });
   }
 
-  // The space of ~/src/spaces holding a folder (nailgun on macOS, else minigun): its ticket, repo count and repos.
+  // The space of ~/src/spaces holding a folder (nailgun on macOS, else minigun): its ticket, repository count and repositories.
   readHome(folder, cx) {
     this.homesAt[folder] = Date.now();
     cx.spawn(async (cx) => {
@@ -211,13 +211,18 @@ export default class Spaces extends View {
         if (r.code === 0) {
           const found = JSON.parse(r.stdout);
           const match = found.length === 1 ? found[0] : null;
-          const repos = match?.space.config.repos ?? [];
+          const repositories = match?.space.config.repositories ?? [];
           home = match
             ? {
                 ticket: match.space.ticket ?? null,
-                repos: repos.length,
+                repositories: repositories.length,
                 path: match.space.path,
-                list: spaceRepos(match.space.path, repos, match.space.config.prs ?? [], match.space.config.tasks ?? []),
+                list: spaceRepositories(
+                  match.space.path,
+                  repositories,
+                  match.space.config.prs ?? [],
+                  match.space.config.tasks ?? [],
+                ),
               }
             : null;
         }
@@ -564,9 +569,9 @@ export default class Spaces extends View {
     });
   }
 
-  // The panes of a space in a repo of it.
-  panesOf(w, home, repo) {
-    return panesIn(repo, this.spacePanes(w));
+  // The panes of a space in a repository of it.
+  panesOf(w, home, repository) {
+    return panesIn(repository, this.spacePanes(w));
   }
 
   // The terminal panes of a space, each with its folder (see withFolders).
@@ -578,25 +583,25 @@ export default class Spaces extends View {
     );
   }
 
-  // Goes to a repo of a space: its first pane, else a new tab of the space in it (named repo/branch/#PR).
-  openRepo(w, repo, inside) {
+  // Goes to a repository of a space: its first pane, else a new tab of the space in it (named repository/branch/#PR).
+  openRepository(w, repository, inside) {
     const first = inside[0];
     if (first) {
       run("tab.select", { id: first.tab });
       run("pane.focus", { pane: first.pane });
     } else {
-      run("tab.new", { space: w.id, folder: repo.folder, name: tabName(repo) });
+      run("tab.new", { space: w.id, folder: repository.folder, name: tabName(repository) });
     }
   }
 
-  // keys.json's `jm-spaces.N` (cmd+shift+N): the Nth repo of the shown space's tree, as a click on it.
-  openNthRepo(command) {
+  // keys.json's `jm-spaces.N` (cmd+shift+N): the Nth repository of the shown space's tree, as a click on it.
+  openNthRepository(command) {
     const n = Number(command);
     if (!Number.isInteger(n) || n < 1) return;
     const w = spaces().find((s) => s.active);
     const home = w?.folder ? this.homes[w.folder] : null;
-    const repo = home?.list?.[n - 1];
-    if (repo) this.openRepo(w, repo, this.panesOf(w, home, repo));
+    const repository = home?.list?.[n - 1];
+    if (repository) this.openRepository(w, repository, this.panesOf(w, home, repository));
   }
 
   // Under the shown space, a tree of the tabs of its Herdr space, each followed by its panes, with their folder under
@@ -661,7 +666,7 @@ export default class Spaces extends View {
     });
   }
 
-  // A row of the repo tree, after its tree lines `lines` (one per level, the last its own branch).
+  // A row of the repository tree, after its tree lines `lines` (one per level, the last its own branch).
   treeRow(id, t, lines) {
     return h_flex()
       .id(id)
@@ -698,10 +703,10 @@ export default class Spaces extends View {
     });
   }
 
-  // After the name, the space's ticket and repo count: "PLT-1234 \u00b7 3 repos".
+  // After the name, the space's ticket and repository count: "PLT-1234 \u00b7 3 repositories".
   spaceTail(home, t) {
-    const repos = `${home.repos} repo${home.repos === 1 ? "" : "s"}`;
-    const text = [home.ticket, repos].filter(Boolean).join(" \u00b7 ");
+    const repositories = `${home.repositories} repository${home.repositories === 1 ? "" : "s"}`;
+    const text = [home.ticket, repositories].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
       .min_w(SIDE_MIN)

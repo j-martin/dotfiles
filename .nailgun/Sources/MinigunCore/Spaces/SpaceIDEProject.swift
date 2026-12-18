@@ -1,7 +1,7 @@
 import Foundation
 
 /// The JetBrains (GoLand, IntelliJ) project of a space, `<space>/.idea/`: one module rooted at the space, `contexts/`
-/// excluded, a git mapping per repo, and the repos' toolchains. Files nailgun does not own (workspace, run
+/// excluded, a git mapping per repository, and the repositories' toolchains. Files nailgun does not own (workspace, run
 /// configurations) are kept, only the `GOROOT` of `workspace.xml` being set.
 public struct SpaceIDEProject {
   public static let folder = ".idea"
@@ -9,7 +9,7 @@ public struct SpaceIDEProject {
 
   /// mise's install folder.
   public var installs: String
-  /// Installs the tools a repo names but mise lacks, without waiting, e.g. `mise install` in the background.
+  /// Installs the tools a repository names but mise lacks, without waiting, e.g. `mise install` in the background.
   public var install: (String) -> Void
   public var report: (String) -> Void
 
@@ -23,12 +23,12 @@ public struct SpaceIDEProject {
     self.report = report
   }
 
-  /// Runs `mise install` in `repo` in the background, its output dropped.
-  public static func miseInstall(_ repo: String) {
+  /// Runs `mise install` in `repository` in the background, its output dropped.
+  public static func miseInstall(_ repository: String) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["mise", "install", "--quiet"]
-    process.currentDirectoryURL = URL(fileURLWithPath: repo)
+    process.currentDirectoryURL = URL(fileURLWithPath: repository)
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
     try? process.run()
@@ -41,11 +41,11 @@ public struct SpaceIDEProject {
     var home: String?
   }
 
-  /// Returns the toolchains of `space`'s repos, starting the install of those missing.
+  /// Returns the toolchains of `space`'s repositories, starting the install of those missing.
   func toolchains(of space: Space) -> [Toolchain] {
-    var asked: [String: (version: String, repo: String)] = [:]
-    for repo in space.config.repos {
-      let path = space.path + "/" + repo.path
+    var asked: [String: (version: String, repository: String)] = [:]
+    for repository in space.config.repositories {
+      let path = space.path + "/" + repository.path
       for (tool, version) in Toolchains.detect(at: path) {
         if let current = asked[tool], current.version.compare(version, options: .numeric) != .orderedAscending {
           continue
@@ -59,8 +59,8 @@ public struct SpaceIDEProject {
         return nil
       }
       let home = Toolchains.installed(tool, asked.version, installs: installs)
-      if home == nil, !missing.contains(asked.repo) {
-        missing.append(asked.repo)
+      if home == nil, !missing.contains(asked.repository) {
+        missing.append(asked.repository)
         report("\(tool) \(asked.version) is not installed: installing it in the background, sync again after")
       }
       return Toolchain(tool: tool, version: asked.version, home: home)
@@ -146,8 +146,8 @@ public struct SpaceIDEProject {
 
   private func vcs(_ space: Space) -> String {
     var lines = ["  <component name=\"VcsDirectoryMappings\">"]
-    for repo in space.config.repos {
-      lines.append("    <mapping directory=\"$PROJECT_DIR$/\(Self.escape(repo.path))\" vcs=\"Git\" />")
+    for repository in space.config.repositories {
+      lines.append("    <mapping directory=\"$PROJECT_DIR$/\(Self.escape(repository.path))\" vcs=\"Git\" />")
     }
     lines.append("  </component>")
     return xml(lines)

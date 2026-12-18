@@ -11,7 +11,7 @@
 // longer matches, and reopened when it matches again. Its title, which includes the Jira status,
 // is updated when the issue changes.
 //
-// The issues in a status of the `jiraIgnoredStatuses` setting (e.g. `[Backlog, Blocked]`) are left out, as if they
+// The issues in a status of the `atlassian.ignoredStatuses` setting (e.g. `[Backlog, Blocked]`) are left out, as if they
 // did not match.
 //
 // Reminders completed because their issue no longer matches get a note line, see autoCompleted.
@@ -81,7 +81,7 @@ enum JiraSync {
     let client = try JiraClient.fromKeyring(
       get: { try Keyring.get(service: $0, account: $1) },
       send: { try HTTP.request($0, $1, headers: $2, json: $3) })
-    let ignored = settings.value("jiraIgnoredStatuses", as: [String].self) ?? []
+    let ignored = settings.value("atlassian", as: AtlassianSettings.self)?.ignoredStatuses ?? []
     var issues: [JiraIssue]
     do {
       issues = JiraReminders.withoutIgnored(try client.search(jql), statuses: ignored)

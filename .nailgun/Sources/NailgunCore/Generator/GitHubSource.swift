@@ -4,8 +4,8 @@ import Foundation
 /// members and SAML identities of each.
 public struct GitHubSource: Sendable {
   var orgs: @Sendable () throws -> [String]
-  /// The `<org>/<repo>` names of the repositories of an organization that are not archived.
-  var repos: @Sendable (_ org: String) throws -> [String]
+  /// The `<org>/<repository>` names of the repositories of an organization that are not archived.
+  var repositories: @Sendable (_ org: String) throws -> [String]
   var teams: @Sendable (_ org: String) throws -> [GitHubTeams.Team]
   var members: @Sendable (_ org: String) throws -> [GitHubCoworkers.Member]
   /// The SAML identities linked to a user.
@@ -13,13 +13,13 @@ public struct GitHubSource: Sendable {
 
   init(
     orgs: @escaping @Sendable () throws -> [String],
-    repos: @escaping @Sendable (String) throws -> [String] = { _ in [] },
+    repositories: @escaping @Sendable (String) throws -> [String] = { _ in [] },
     teams: @escaping @Sendable (String) throws -> [GitHubTeams.Team] = { _ in [] },
     members: @escaping @Sendable (String) throws -> [GitHubCoworkers.Member] = { _ in [] },
     identities: @escaping @Sendable (String) throws -> [GitHubCoworkers.SAMLIdentity] = { _ in [] }
   ) {
     self.orgs = orgs
-    self.repos = repos
+    self.repositories = repositories
     self.teams = teams
     self.members = members
     self.identities = identities
@@ -33,8 +33,8 @@ public struct GitHubSource: Sendable {
   /// Returns the source reading GitHub's API.
   public static func live(_ api: GitHubAPI) -> GitHubSource {
     return GitHubSource(
-      orgs: { try GitHubRepoList.orgs(api) },
-      repos: { org in try GitHubRepoList.repos(api, org: org) },
+      orgs: { try GitHubRepositoryList.orgs(api) },
+      repositories: { org in try GitHubRepositoryList.repositories(api, org: org) },
       teams: { org in
         try api.items(Team.self, "orgs/\(org)/teams?per_page=100").map { team in
           GitHubTeams.Team(slug: team.slug, name: team.name.flatMap { $0.isEmpty ? nil : $0 } ?? team.slug)

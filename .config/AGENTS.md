@@ -53,12 +53,12 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 
 # Git
 
-- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repo.
-  They live in the bare repo `~/.files.git` with `~` as the work tree.
+- The dotfiles (`~`, including `~/.config`, `~/bin`, `~/.nailgun`, ...) are NOT a regular git repository.
+  They live in the bare repository `~/.files.git` with `~` as the work tree.
   `~/.config/shell/setup/bootstrap` creates a `~/.git` gitfile pointing to it (so IDEs like IntelliJ find it), but it may be missing, in which case plain `git` fails with `fatal: not a git repository`.
   - Always run git commands for them as `git --work-tree="$HOME" --git-dir="$HOME/.files.git" <args>` (e.g. `status`, `diff`, `add`, `commit`, `log`).
   - The `home` alias/function (`~/.config/shell/aliases/home`) does the same but is not loaded in non-interactive agent shells, so do not rely on it.
-  - Only use plain `git` inside directories that are their own repo (e.g. vendored submodules, `~/src/...`).
+  - Only use plain `git` inside directories that are their own repository (e.g. vendored submodules, `~/src/...`).
     When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - `git sync` (`~/bin/git-sync`, `h sync` and `hsync` for the dotfiles) runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`), e.g. the dotfiles' nailgun reload.
   Put what must follow a sync there, not in a shell wrapper that `h sync` would skip.

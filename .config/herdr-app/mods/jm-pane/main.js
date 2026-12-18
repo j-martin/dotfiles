@@ -4,12 +4,12 @@
 // "alt-<n>": "jm-pane.<n>", and the header whose number is <n> focuses its pane.
 // A click on the program's name shows the process tree of its terminal (../jm-process-tree).
 // It also shows the pane's folder and git branch, instead of the shell prompt; a click copies either. A warning
-// follows the branch while its repo has uncommitted changes, then the exit code of the shell's last command, green when
+// follows the branch while its repository has uncommitted changes, then the exit code of the shell's last command, green when
 // 0, red otherwise, which ~/.config/shell/functions/herdr puts in the terminal's `jm.exit` label; a click on it copies
 // that command, from its `jm.last-command` label.
-// At a space root (~/src/spaces, `space which`), the branch gives way to the space's summary: its ticket, repo count and
-// uncommitted changes across its repos. A terminal labelled with a space (`jm.space`) whose folder is outside it (its
-// folder and the repos it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
+// At a space root (~/src/spaces, `space which`), the branch gives way to the space's summary: its ticket, repository count and
+// uncommitted changes across its repositories. A terminal labelled with a space (`jm.space`) whose folder is outside it (its
+// folder and the repositories it links) gets an orange-ish dark header, flagging a shell that wandered off its space.
 // The focused pane's header records when it got the focus, and every header the commands its shell runs (that label),
 // in the history jm-goto's Recent group lists (`HISTORY`, persisted in shared.json).
 // A pane with a note (its terminal's `jm.note.pane` label, see ./notes.js) shows its first words in a blue pill, all
@@ -239,11 +239,11 @@ export default class Pane extends View {
     this.lastCommand = "";
     /** @type {string | null} the space the terminal is labelled with */
     this.label = null;
-    /** @type {string[]} the real folders of the labelled space: itself and the repos it links */
+    /** @type {string[]} the real folders of the labelled space: itself and the repositories it links */
     this.labelRoots = [];
     /** @type {string | null} the folder the space summary was read for */
     this.summaryFor = null;
-    /** @type {{ ticket: string | null, repos: string[] } | null} the space whose root the pane is at */
+    /** @type {{ ticket: string | null, repositories: string[] } | null} the space whose root the pane is at */
     this.space = null;
     this.refreshDirty(cx);
     this.refreshExit(cx);
@@ -269,7 +269,7 @@ export default class Pane extends View {
   }
 
   /**
-   * Counts the uncommitted changes of the pane's repo, submodules ignored, redrawing when the count changes.
+   * Counts the uncommitted changes of the pane's repository, submodules ignored, redrawing when the count changes.
    * @param {any} cx
    */
   refreshDirty(cx) {
@@ -293,7 +293,7 @@ export default class Pane extends View {
         });
         if (r.code === 0) dirty = r.stdout.split("\n").filter(Boolean).length;
       } catch {
-        // Not a repo plain git can read, e.g. the dotfiles' bare repo: no warning.
+        // Not a repository plain git can read, e.g. the dotfiles' bare repository: no warning.
       }
       this.checking = false;
       if (dirty !== this.dirty) {
@@ -304,7 +304,7 @@ export default class Pane extends View {
   }
 
   /**
-   * At a space root, reads the space (once per folder) and counts the uncommitted changes across its repos, redrawing
+   * At a space root, reads the space (once per folder) and counts the uncommitted changes across its repositories, redrawing
    * when they change.
    * @param {any} cx
    * @param {string} cwd
@@ -321,7 +321,7 @@ export default class Pane extends View {
           if (match) {
             space = {
               ticket: match.space.ticket ?? null,
-              repos: (match.space.config.repos ?? []).map((r) => `${cwd}/${r.path}`),
+              repositories: (match.space.config.repositories ?? []).map((r) => `${cwd}/${r.path}`),
             };
           }
         } catch {
@@ -331,15 +331,15 @@ export default class Pane extends View {
         cx.notify();
       }
       let dirty = 0;
-      for (const repo of this.space?.repos ?? []) {
+      for (const repository of this.space?.repositories ?? []) {
         try {
           const r = await exec("git", ["--no-optional-locks", "status", "--porcelain", "--ignore-submodules=all"], {
-            cwd: repo,
+            cwd: repository,
             timeout: 3000,
           });
           if (r.code === 0) dirty += r.stdout.split("\n").filter(Boolean).length;
         } catch {
-          // A repo it cannot read counts for nothing.
+          // A repository it cannot read counts for nothing.
         }
       }
       this.checking = false;
@@ -351,7 +351,7 @@ export default class Pane extends View {
   }
 
   /**
-   * Reads the real folders of the space the terminal is labelled with: the space and the repos it links.
+   * Reads the real folders of the space the terminal is labelled with: the space and the repositories it links.
    * @param {any} cx
    * @param {string} label
    */
@@ -514,13 +514,15 @@ export default class Pane extends View {
   }
 
   /**
-   * The space summary at its root, e.g. `PLT-1234 · 3 repos · 5 changed`.
+   * The space summary at its root, e.g. `PLT-1234 · 3 repositories · 5 changed`.
    * @param {any} t
    */
   spaceSummary(t) {
-    const space = /** @type {{ ticket: string | null, repos: string[] }} */ (this.space);
-    const repos = `${space.repos.length} repo${space.repos.length === 1 ? "" : "s"}`;
-    const text = [space.ticket, repos, ...(this.dirty ? [`${this.dirty} changed`] : [])].filter(Boolean).join(" · ");
+    const space = /** @type {{ ticket: string | null, repositories: string[] }} */ (this.space);
+    const repositories = `${space.repositories.length} repository${space.repositories.length === 1 ? "" : "s"}`;
+    const text = [space.ticket, repositories, ...(this.dirty ? [`${this.dirty} changed`] : [])]
+      .filter(Boolean)
+      .join(" · ");
     return this.warning(this.dirty ? t.blocked : t.accent, text, "The space at this folder");
   }
 

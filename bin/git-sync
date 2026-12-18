@@ -14,7 +14,7 @@
 # `10-move`; one failing fails the sync. `post-pull` hooks get the commits before and after the pull as
 # `GIT_SYNC_BEFORE` and `GIT_SYNC_AFTER`, and run even when there is nothing to push.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`,
-# so this also works for the dotfiles repo via `_git_or_home`/`home`.
+# so this also works for the dotfiles repository via `_git_or_home`/`home`.
 
 set -o errexit
 set -o pipefail

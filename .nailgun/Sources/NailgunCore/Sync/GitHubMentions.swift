@@ -96,7 +96,7 @@ public enum GitHubMentions {
     formatter.formatOptions = [.withFullDate]
     return
       (["is:pr", "mentions:@me", "updated:>=" + formatter.string(from: since)]
-      + GitHubReviews.ignoredReposQualifiers(ignoredRepositories)).joined(separator: " ")
+      + GitHubReviews.ignoredRepositoriesQualifiers(ignoredRepositories)).joined(separator: " ")
   }
 
   /// Returns the login of the user and the pull requests of an answer to `query`.

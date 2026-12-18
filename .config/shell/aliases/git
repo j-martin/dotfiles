@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
 cg() {
-  local repo_name="$1"
-  cd "$(find ~/src -maxdepth 4 -type d -name '.git' | sed 's#.git$##' | fzf --select-1 --query "'${repo_name}")" || return
+  local repository_name="$1"
+  cd "$(find ~/src -maxdepth 4 -type d -name '.git' | sed 's#.git$##' | fzf --select-1 --query "'${repository_name}")" || return
 }
 
 alias gl='git pull --tags --force'

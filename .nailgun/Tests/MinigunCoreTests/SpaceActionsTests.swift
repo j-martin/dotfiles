@@ -61,23 +61,24 @@ struct Workspace {
   }
 
   /// Creates the repository `~/src/github.com/<name>` with one commit and returns it.
-  func repo(_ name: String) throws -> LocalRepo {
+  func repository(_ name: String) throws -> LocalRepository {
     let path = try temp.folder("src/github.com/" + name)
     try Shell.run("git", ["-C", path, "init", "--quiet", "--initial-branch=main"])
     try Shell.run(
       "git", ["-C", path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "i"])
-    return LocalRepo(path: path, name: name)
+    return LocalRepository(path: path, name: name)
   }
 
   func actions(_ prompter: Prompter) -> SpaceActions {
     return SpaceActions(settings: settings, prompter: prompter, report: { _ in })
   }
 
-  /// Adds a worktree of `repo` in `space` as `folder` (its basename by default), on a branch named after the space
+  /// Adds a worktree of `repository` in `space` as `folder` (its basename by default), on a branch named after the space
   /// and the folder, and returns the space once synced.
-  func worktree(_ repo: LocalRepo, in space: Space, as folder: String? = nil) throws -> Space {
-    let name = folder ?? (repo.name as NSString).lastPathComponent
-    try SpaceGit.addWorktree(repo: repo.path, path: space.path + "/" + name, branch: space.folder + "/" + name)
+  func worktree(_ repository: LocalRepository, in space: Space, as folder: String? = nil) throws -> Space {
+    let name = folder ?? (repository.name as NSString).lastPathComponent
+    try SpaceGit.addWorktree(
+      repository: repository.path, path: space.path + "/" + name, branch: space.folder + "/" + name)
     return try SpaceSync(settings: settings, report: { _ in }).syncLocal(space, store: SpaceStore(root: settings.root))
   }
 }
@@ -87,26 +88,26 @@ struct Workspace {
 
   @Test func createsTheFolderAndItsConfig() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repositories: [])
     #expect(space.config.tasks == [SpaceTask(key: "PLT-1")])
     #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
   }
 
   @Test func newSpacesAreWorkSpaces() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repositories: [])
     #expect(space.config.type == .work)
   }
 
   @Test func addsAWorktreeOnATemplateBranch() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let space = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
     #expect(
-      space.config.repos == [
-        SpaceRepo(
-          path: "infra-plt-1", repo: Paths.abbreviate(infra.path),
+      space.config.repositories == [
+        SpaceRepository(
+          path: "infra-plt-1", repository: Paths.abbreviate(infra.path),
           branch: "fix/PLT-1/fix-login",
           ticket: "PLT-1")
       ])
@@ -114,32 +115,34 @@ struct Workspace {
 
   @Test func addsASecondWorktreeOfARepoOnItsOwnBranch() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
-    let added = try actions.add(to: space, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(added.config.repos.map(\.path) == ["infra-plt-1", "infra-plt-1-fix"])
-    #expect(added.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
+    let space = try actions.create(
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    let added = try actions.add(to: space, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    #expect(added.config.repositories.map(\.path) == ["infra-plt-1", "infra-plt-1-fix"])
+    #expect(added.config.repositories.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
   @Test func addsTwoWorktreesOfARepoAtOnceOnTheirOwnBranches() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let space = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra), RepoRequest(repo: infra)], type: "fix")
-    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
+      typed: "PLT-1 fix login", date: date,
+      repositories: [RepositoryRequest(repository: infra), RepositoryRequest(repository: infra)], type: "fix")
+    #expect(space.config.repositories.map(\.branch) == ["fix/PLT-1/fix-login", "fix/PLT-1/fix-login-2"])
   }
 
   @Test func takesOverABranchCheckedOutElsewhereWhenAsked() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let elsewhere = workspace.temp.path + "/elsewhere"
     try Shell.run("git", ["-C", infra.path, "worktree", "add", "--quiet", "-b", "fix/PLT-1/fix-login", elsewhere])
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
     let space = try workspace.actions(prompter).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login"])
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    #expect(space.config.repositories.map(\.branch) == ["fix/PLT-1/fix-login"])
     #expect(prompter.asked.last?.contains("fix/PLT-1/fix-login is checked out in") == true)
     #expect(prompter.preselections.last == [0])
     #expect(SpaceGit.branch(at: elsewhere) == nil)
@@ -147,14 +150,14 @@ struct Workspace {
 
   @Test func usesAFreeNameForABranchCheckedOutElsewhereWhenAsked() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let elsewhere = workspace.temp.path + "/elsewhere"
     try Shell.run("git", ["-C", infra.path, "worktree", "add", "--quiet", "-b", "fix/PLT-1/fix-login", elsewhere])
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     let space = try workspace.actions(prompter).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login-2"])
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    #expect(space.config.repositories.map(\.branch) == ["fix/PLT-1/fix-login-2"])
     #expect(SpaceGit.branch(at: elsewhere) == "fix/PLT-1/fix-login")
   }
 
@@ -168,36 +171,36 @@ struct Workspace {
 
   @Test func offersAFreeNameWhenABranchUnderItExists() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1/fix-login/allow-x"])
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
     let space = try workspace.actions(prompter).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1/fix-login-2"])
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    #expect(space.config.repositories.map(\.branch) == ["fix/PLT-1/fix-login-2"])
     #expect(prompter.asked.last?.contains("the branch fix/PLT-1/fix-login/allow-x exists") == true)
   }
 
   @Test func reusesTheBranchStandingInTheWay() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1"])
     let prompter = ScriptedPrompter()
     prompter.picks = [[1]]
     let space = try workspace.actions(prompter).create(
-      typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
-    #expect(space.config.repos.map(\.branch) == ["fix/PLT-1"])
+      typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
+    #expect(space.config.repositories.map(\.branch) == ["fix/PLT-1"])
   }
 
-  @Test func skipsTheRepoWhenAsked() throws {
+  @Test func skipsTheRepositoryWhenAsked() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     try Shell.run("git", ["-C", infra.path, "branch", "fix/PLT-1"])
     let prompter = ScriptedPrompter()
     prompter.picks = [[3]]
     #expect(throws: SpaceStore.Failure.self) {
       try workspace.actions(prompter).create(
-        typed: "PLT-1 fix login", date: date, repos: [RepoRequest(repo: infra)], type: "fix")
+        typed: "PLT-1 fix login", date: date, repositories: [RepositoryRequest(repository: infra)], type: "fix")
     }
   }
 
@@ -206,42 +209,46 @@ struct Workspace {
     let prompter = ScriptedPrompter()
     prompter.confirms = [true]
     prompter.picks = [[1]]
-    let repos = [try workspace.repo("org/api"), try workspace.repo("org/web")].map { RepoRequest(repo: $0) }
-    let space = try workspace.actions(prompter).create(typed: "thing", date: date, repos: repos)
-    #expect(space.config.repos.map(\.branch) == ["fix/thing", "fix/thing"])
+    let repositories = [try workspace.repository("org/api"), try workspace.repository("org/web")].map {
+      RepositoryRequest(repository: $0)
+    }
+    let space = try workspace.actions(prompter).create(typed: "thing", date: date, repositories: repositories)
+    #expect(space.config.repositories.map(\.branch) == ["fix/thing", "fix/thing"])
   }
 
   @Test func picksTheTicketAmongTheSpaceTasks() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    var space = try actions.create(typed: "PLT-1 fix login", date: date, repos: [])
+    var space = try actions.create(typed: "PLT-1 fix login", date: date, repositories: [])
     space.config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2", title: "Add the logout")]
     let prompter = ScriptedPrompter()
     prompter.picks = [[0], [1]]
     let added = try workspace.actions(prompter).add(
-      to: space, repos: [RepoRequest(repo: try workspace.repo("org/api"))])
-    #expect(added.config.repos.map(\.branch) == ["feat/PLT-2/add-the-logout"])
-    #expect(added.config.repos.map(\.path) == ["api-plt-2"])
+      to: space, repositories: [RepositoryRequest(repository: try workspace.repository("org/api"))])
+    #expect(added.config.repositories.map(\.branch) == ["feat/PLT-2/add-the-logout"])
+    #expect(added.config.repositories.map(\.path) == ["api-plt-2"])
   }
 
-  @Test func asksTheTicketOfEachRepo() throws {
+  @Test func asksTheTicketOfEachRepository() throws {
     let workspace = try Workspace()
-    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repos: [])
+    var space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repositories: [])
     space.config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2", title: "Add the logout")]
     let prompter = ScriptedPrompter()
     prompter.confirms = [false]
     prompter.picks = [[0], [1]]
-    let repos = [try workspace.repo("org/api"), try workspace.repo("org/web")].map { RepoRequest(repo: $0) }
-    let added = try workspace.actions(prompter).add(to: space, repos: repos, type: "fix")
-    #expect(Set(added.config.repos.compactMap(\.branch)) == ["fix/PLT-1/fix-login", "fix/PLT-2/add-the-logout"])
-    #expect(prompter.asked.first == "Same ticket for every repo?")
+    let repositories = [try workspace.repository("org/api"), try workspace.repository("org/web")].map {
+      RepositoryRequest(repository: $0)
+    }
+    let added = try workspace.actions(prompter).add(to: space, repositories: repositories, type: "fix")
+    #expect(Set(added.config.repositories.compactMap(\.branch)) == ["fix/PLT-1/fix-login", "fix/PLT-2/add-the-logout"])
+    #expect(prompter.asked.first == "Same ticket for every repository?")
   }
 
   @Test func addsAFolderContextAndLinksIt() throws {
     let workspace = try Workspace()
     let notes = try workspace.temp.folder("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     let added = try actions.addContext("notes/projectx", note: "Specs", to: space, base: workspace.temp.path)
     #expect(added.config.contexts == [SpaceContext(path: Paths.abbreviate(notes), note: "Specs")])
     #expect(try FileManager.default.destinationOfSymbolicLink(atPath: space.path + "/contexts/projectx") == notes)
@@ -250,7 +257,7 @@ struct Workspace {
   @Test func addsAURLOnceKeepingItsNote() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     try actions.addContext("https://team.slack.com/archives/C1", note: "Channel", to: space)
     let added = try actions.addContext("https://team.slack.com/archives/C1", note: nil, to: space)
     #expect(added.config.contexts == [SpaceContext(url: "https://team.slack.com/archives/C1", note: "Channel")])
@@ -259,7 +266,7 @@ struct Workspace {
   @Test func unignoresAURLAddedAgain() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8) + "contexts_ignored:\n  - https://x.io/a\n"
     try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
     let added = try actions.addContext("https://x.io/a", note: nil, to: space)
@@ -269,71 +276,73 @@ struct Workspace {
   @Test func refusesAMissingFolder() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     #expect(throws: SpaceStore.Failure.self) { try actions.addContext("nope", note: nil, to: space) }
   }
 
   @Test func appendsAPullRequestOnce() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     try actions.addPullRequest("https://github.com/org/api/pull/1", state: "draft", to: space)
     let added = try actions.addPullRequest("https://github.com/org/api/pull/1", state: "open", to: space)
     #expect(added.config.prs == [SpacePullRequest(url: "https://github.com/org/api/pull/1", state: "open")])
     #expect(try String(contentsOfFile: space.path + "/AGENTS.md", encoding: .utf8).contains("pull/1> (open)"))
   }
 
-  @Test func syncSkipsASymlinkedRepo() throws {
+  @Test func syncSkipsASymlinkedRepository() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
-    let created = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let infra = try workspace.repository("org/infra")
+    let created = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     try FileManager.default.createSymbolicLink(atPath: created.path + "/infra", withDestinationPath: infra.path)
     let space = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
       created, store: SpaceStore(root: workspace.settings.root))
-    #expect(space.config.repos.isEmpty)
+    #expect(space.config.repositories.isEmpty)
   }
 
-  @Test func prefixesTheOrgOfReposSharingABasename() throws {
+  @Test func prefixesTheOrgOfRepositoriesSharingABasename() throws {
     let workspace = try Workspace()
-    let repos = [try workspace.repo("a/infra"), try workspace.repo("b/infra")].map { RepoRequest(repo: $0) }
+    let repositories = [try workspace.repository("a/infra"), try workspace.repository("b/infra")].map {
+      RepositoryRequest(repository: $0)
+    }
     let space = try workspace.actions(ScriptedPrompter()).create(
-      typed: "PLT-2", date: date, repos: repos, type: "feat")
-    #expect(space.config.repos.map(\.path) == ["a-infra-plt-2", "b-infra-plt-2"])
+      typed: "PLT-2", date: date, repositories: repositories, type: "feat")
+    #expect(space.config.repositories.map(\.path) == ["a-infra-plt-2", "b-infra-plt-2"])
   }
 
   @Test func createsTheSpaceOfATicketURLAsOfItsKey() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(
-      typed: "https://acme.atlassian.net/browse/PLT-9", date: date, repos: [])
+      typed: "https://acme.atlassian.net/browse/PLT-9", date: date, repositories: [])
     #expect(space.folder == SpaceName.folder(name: "PLT-9", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-9"])
   }
 
   @Test func opensTheSpaceAlreadyHoldingTheTicket() throws {
     let workspace = try Workspace()
-    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-3 one", date: date, repos: [])
+    let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-3 one", date: date, repositories: [])
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
-    let second = try workspace.actions(prompter).create(typed: "PLT-3 two", date: date, repos: [])
+    let second = try workspace.actions(prompter).create(typed: "PLT-3 two", date: date, repositories: [])
     #expect(second.path == first.path)
   }
 
   @Test func syncKeepsCommentsAndOtherKeys() throws {
     let workspace = try Workspace()
-    let infra = try workspace.repo("org/infra")
+    let infra = try workspace.repository("org/infra")
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
-    let text = "# mine\nname: Mine # keep\nrepos: []\n"
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
+    let text = "# mine\nname: Mine # keep\nrepositories: []\n"
     try text.write(toFile: space.configPath, atomically: true, encoding: .utf8)
-    _ = try actions.add(to: space, repos: [RepoRequest(repo: infra)], type: "feat")
+    _ = try actions.add(to: space, repositories: [RepositoryRequest(repository: infra)], type: "feat")
     let written = try String(contentsOfFile: space.configPath, encoding: .utf8)
-    #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepos:\n  - path: infra-thing\n"))
+    #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepositories:\n  - path: infra-thing\n"))
   }
 
   @Test func syncLinksFolderContexts() throws {
     let workspace = try Workspace()
     let notes = try workspace.temp.folder("notes/projectx")
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     try "contexts:\n  - \(notes)\n  - https://x.slack.com/archives/C1\n".write(
       toFile: space.configPath, atomically: true, encoding: .utf8)
     try SpaceSync(settings: workspace.settings).syncLocal(space, store: SpaceStore(root: workspace.settings.root))
@@ -343,7 +352,7 @@ struct Workspace {
 
   @Test func syncRemovesUnlistedContextLinks() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     try workspace.temp.folder("spaces/\(space.folder)/contexts")
     try workspace.temp.link("spaces/\(space.folder)/contexts/old", to: "/tmp")
     try SpaceSync(settings: workspace.settings).syncLocal(space, store: SpaceStore(root: workspace.settings.root))
@@ -358,9 +367,9 @@ struct Workspace {
 
   @Test func listsTheClones() throws {
     let workspace = try Workspace()
-    _ = try workspace.repo("org/infra")
+    _ = try workspace.repository("org/infra")
     try workspace.temp.folder("src/spaces/20261205-a/infra-PLT-1/.git")
-    #expect(LocalRepos.list(checkouts: workspace.settings.checkouts).map(\.name) == ["org/infra"])
+    #expect(LocalRepositories.list(checkouts: workspace.settings.checkouts).map(\.name) == ["org/infra"])
   }
 }
 
@@ -378,8 +387,14 @@ struct Workspace {
   }
 
   @Test func collectsRepeatedOptions() throws {
-    let arguments = try Arguments(["x", "--repo", "a", "--repo=b", "--json"], valued: ["repo"])
-    #expect(arguments.values("repo") == ["a", "b"])
+    let arguments = try Arguments(["x", "--repository", "a", "--repository=b", "--json"], valued: ["repository"])
+    #expect(arguments.values("repository") == ["a", "b"])
+  }
+
+  @Test func readsTheShortNamesOfOptions() throws {
+    let arguments = try Arguments(["--repo", "a", "--repository", "b", "--no-repos"], valued: ["repository"])
+    #expect(arguments.values("repository") == ["a", "b"])
+    #expect(arguments.flag("no-repositories"))
   }
 
   @Test func keepsPositionals() throws {
@@ -392,7 +407,7 @@ struct Workspace {
 
   @Test func failsWithoutAValue() {
     #expect(throws: Arguments.Failure.self) {
-      try Arguments(["--repo"], valued: ["repo"])
+      try Arguments(["--repository"], valued: ["repository"])
     }
   }
 }
@@ -457,11 +472,11 @@ struct Workspace {
     var config = SpaceConfig()
     config.tasks = [SpaceTask(key: "PLT-1"), SpaceTask(key: "PLT-2")]
     let space = Space(path: temp.path + "/20261216-PLT-1-fix", config: config)
-    let repos = [
-      RepoRequest(repo: LocalRepo(path: "/src/org/api", name: "org/api")),
-      RepoRequest(repo: LocalRepo(path: "/src/org/web", name: "org/web")),
+    let repositories = [
+      RepositoryRequest(repository: LocalRepository(path: "/src/org/api", name: "org/api")),
+      RepositoryRequest(repository: LocalRepository(path: "/src/org/web", name: "org/web")),
     ]
-    let choices = try actions.branchChoices(for: repos, in: space, givenType: nil)
+    let choices = try actions.branchChoices(for: repositories, in: space, givenType: nil)
     #expect(choices["org/api"] == BranchChoice(type: "feat", ticket: "PLT-1"))
     #expect(choices["org/web"] == BranchChoice(type: "feat", ticket: "PLT-1"))
   }

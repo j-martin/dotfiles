@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Lists the files under the current folder for fzf (`FZF_DEFAULT_COMMAND`), like `rg --files`. `~` is the work tree of
-# the dotfiles repo (`~/.git`), whose `~/.gitignore` ignores everything but the dotfiles: in a folder only it covers
-# (no repo of its own), the files git sees (tracked, or untracked and not ignored), else, when it sees none (e.g.
-# `~/Downloads`, `~/src/spaces`), the files without the ignore files of the folders above, the repos below keeping
+# the dotfiles repository (`~/.git`), whose `~/.gitignore` ignores everything but the dotfiles: in a folder only it covers
+# (no repository of its own), the files git sees (tracked, or untracked and not ignored), else, when it sees none (e.g.
+# `~/Downloads`, `~/src/spaces`), the files without the ignore files of the folders above, the repositories below keeping
 # theirs.
 
 __fzf_files() {

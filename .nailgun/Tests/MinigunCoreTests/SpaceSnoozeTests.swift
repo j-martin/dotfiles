@@ -99,7 +99,7 @@ import Testing
   @Test func snoozesThenWakesASpaceByHand() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: since, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: since, repositories: [])
     try SpaceSnoozes.snooze(space, until: "2027-02-01", store: actions.store, now: since)
     #expect(actions.store.load(space.path).config.snoozed == SpaceSnooze(since: since, until: "2027-02-01"))
     try SpaceSnoozes.wake(space, store: actions.store)
@@ -109,7 +109,7 @@ import Testing
   @Test func refusesAnUntilThatIsNotADay() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: since, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: since, repositories: [])
     #expect(throws: SpaceStore.Failure.self) {
       try SpaceSnoozes.snooze(space, until: "friday", store: actions.store)
     }
@@ -118,7 +118,7 @@ import Testing
   @Test func listsTheWokenSpacesUntilAcknowledged() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix login", date: since, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix login", date: since, repositories: [])
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
     try SpaceYAML.replace(key: "woke", with: SpaceWake(at: since, reason: "PLT-1 is In Review").value, in: text)
       .write(toFile: space.configPath, atomically: true, encoding: .utf8)

@@ -11,7 +11,7 @@ public struct SpacesHistory {
   /// The author of its commits, not the user: they record the machine's upkeep.
   static let author = ["-c", "user.name=Spaces", "-c", "user.email=spaces@localhost", "-c", "commit.gpgsign=false"]
   /// What it tracks: each space's `space.yaml` and Markdown notes (its `notes/` folders too), the archived spaces'
-  /// and the intake folders' alike, never the repos' worktrees, the `contexts/` links nor the generated `AGENTS.md`
+  /// and the intake folders' alike, never the repositories' worktrees, the `contexts/` links nor the generated `AGENTS.md`
   /// and `CLAUDE.md`.
   static let exclude = """
     # The spaces' own files only (see `SpacesHistory`): everything else is ignored.

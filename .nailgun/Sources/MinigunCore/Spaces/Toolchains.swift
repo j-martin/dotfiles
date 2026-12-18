@@ -1,12 +1,12 @@
 import Foundation
 
-/// The toolchains a repo asks for (Go, Node, Java, Python), from its `mise.toml` or `.tool-versions`, else from its own
+/// The toolchains a repository asks for (Go, Node, Java, Python), from its `mise.toml` or `.tool-versions`, else from its own
 /// files, and where mise installs them.
 public enum Toolchains {
   /// The tools a JetBrains project configures, by their mise name.
   public static let tools = ["go", "node", "java", "python"]
 
-  /// Returns the versions the repo at `path` asks for, by tool.
+  /// Returns the versions the repository at `path` asks for, by tool.
   public static func detect(at path: String) -> [String: String] {
     var versions = fromFiles(at: path)
     for (tool, version) in fromToolVersions(read(path + "/.tool-versions")) {
@@ -59,7 +59,7 @@ public enum Toolchains {
     return versions
   }
 
-  /// Returns the versions named by the repo's own files: `go.mod`, `.nvmrc`/`.node-version`, `.java-version`,
+  /// Returns the versions named by the repository's own files: `go.mod`, `.nvmrc`/`.node-version`, `.java-version`,
   /// `.python-version`.
   static func fromFiles(at path: String) -> [String: String] {
     var versions: [String: String] = [:]

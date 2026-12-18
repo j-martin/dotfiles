@@ -22,17 +22,18 @@ import Testing
 
   @Test func sendsAPickAndReadsThePickedItems() throws {
     let script = Script([PromptProtocol.line(PromptAnswer(picked: [2, 0]))])
-    #expect(try script.prompter.pick("Repos", items: ["a", "b", "c"], multiple: true, preselected: [2]) == [2, 0])
+    #expect(
+      try script.prompter.pick("Repositories", items: ["a", "b", "c"], multiple: true, preselected: [2]) == [2, 0])
     #expect(
       PromptProtocol.request(in: script.written[0])
-        == PromptRequest(kind: .pick, title: "Repos", items: ["a", "b", "c"], multiple: true, preselected: [2]))
+        == PromptRequest(kind: .pick, title: "Repositories", items: ["a", "b", "c"], multiple: true, preselected: [2]))
   }
 
   @Test func sendsTheKeysAndReadsTheKeyPressed() throws {
     let key = PromptKey(key: "f", title: "favorite")
     let script = Script([PromptProtocol.line(PromptAnswer(picked: [0], key: "f", highlighted: 2))])
     #expect(
-      try script.prompter.pick("Repos", items: ["a", "b", "c"], multiple: true, preselected: [], keys: [key])
+      try script.prompter.pick("Repositories", items: ["a", "b", "c"], multiple: true, preselected: [], keys: [key])
         == .key("f", highlighted: 2, marked: [0]))
     #expect(PromptProtocol.request(in: script.written[0])?.keys == [key])
   }

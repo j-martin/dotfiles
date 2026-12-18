@@ -27,15 +27,16 @@ private func githubFixture(failOrg: String = "") -> GitHubSource {
     })
 }
 
-/// GitHub whose organizations are First, with `repos` and `teams`, and empty.
-private func perOrgFixture(repos: [String] = [], teams: [GitHubTeams.Team] = []) -> GitHubSource {
+/// GitHub whose organizations are First, with `repositories` and `teams`, and empty.
+private func perOrgFixture(repositories: [String] = [], teams: [GitHubTeams.Team] = []) -> GitHubSource {
   return GitHubSource(
-    orgs: { ["First", "empty"] }, repos: { $0 == "First" ? repos : [] }, teams: { $0 == "First" ? teams : [] })
+    orgs: { ["First", "empty"] }, repositories: { $0 == "First" ? repositories : [] },
+    teams: { $0 == "First" ? teams : [] })
 }
 
 /// GitHub whose only organization is first, failing every other call.
 private let failingOrgFixture = GitHubSource(
-  orgs: { ["first"] }, repos: { _ in throw GeneratorError("permission denied") },
+  orgs: { ["first"] }, repositories: { _ in throw GeneratorError("permission denied") },
   teams: { _ in throw GeneratorError("permission denied") })
 
 @Suite struct GeneratorGitHubTests {
@@ -171,27 +172,28 @@ private let failingOrgFixture = GitHubSource(
     }
   }
 
-  @Test func generateReposWritesAFilePerOrganization() throws {
+  @Test func generateRepositoriesWritesAFilePerOrganization() throws {
     let directory = try GeneratorFixture.temporaryDirectory()
-    try GeneratorFixture.write("{}", to: "github-repos-left.yaml", in: directory)
-    try GitHubRepos.generate(
-      GeneratorFixture.context(directory: directory, github: perOrgFixture(repos: ["First/zed", "First/api"])))
+    try GeneratorFixture.write("{}", to: "github-repositories-left.yaml", in: directory)
+    try GeneratorFixture.write("{}", to: "github-repos-first.yaml", in: directory)
+    try GitHubRepositories.generate(
+      GeneratorFixture.context(directory: directory, github: perOrgFixture(repositories: ["First/zed", "First/api"])))
     #expect(
-      try GeneratorFixture.group("github-repos-first.yaml", in: directory)
+      try GeneratorFixture.group("github-repositories-first.yaml", in: directory)
         == GeneratedGroup(
-          name: "GitHub - Repo - First",
+          name: "GitHub - Repository - First",
           unsorted: [.init(description: "api", text: "First/api"), .init(description: "zed", text: "First/zed")]))
-    #expect(try GeneratorFixture.files(in: directory) == ["github-repos-first.yaml"])
+    #expect(try GeneratorFixture.files(in: directory) == ["github-repositories-first.yaml"])
   }
 
-  @Test func generateReposKeepsExistingFilesOnFailure() throws {
+  @Test func generateRepositoriesKeepsExistingFilesOnFailure() throws {
     let directory = try GeneratorFixture.temporaryDirectory()
-    try GeneratorFixture.write("{}", to: "github-repos-first.yaml", in: directory)
+    try GeneratorFixture.write("{}", to: "github-repositories-first.yaml", in: directory)
     let error = #expect(throws: GeneratorError.self) {
-      try GitHubRepos.generate(GeneratorFixture.context(directory: directory, github: failingOrgFixture))
+      try GitHubRepositories.generate(GeneratorFixture.context(directory: directory, github: failingOrgFixture))
     }
     #expect(error?.description.contains("first") == true)
-    #expect(try GeneratorFixture.read("github-repos-first.yaml", in: directory) == "{}")
+    #expect(try GeneratorFixture.read("github-repositories-first.yaml", in: directory) == "{}")
   }
 
   @Test func generateTeamsWritesAFilePerOrganization() throws {

@@ -27,7 +27,7 @@ function place(s) {
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
 
-// The space of ~/src/spaces holding a folder (its root, or a repo in it, as a space opened in its only repo is),
+// The space of ~/src/spaces holding a folder (its root, or a repository in it, as a space opened in its only repository is),
 // through nailgun (macOS) else minigun, null when none or several do: its path and tasks.
 async function spaceAt(folder, on) {
   try {
@@ -166,7 +166,10 @@ function items(p, home) {
       return [
         ["Rename", "space.rename", { id: tg.id }],
         ...(home
-          ? [spaceCommand("Add repo", "msa", tg.id, home.path), spaceCommand("Start agent", "msg", tg.id, home.path)]
+          ? [
+              spaceCommand("Add repository", "msa", tg.id, home.path),
+              spaceCommand("Start agent", "msg", tg.id, home.path),
+            ]
           : []),
         ...noteItem("space", tg.id, tabTerminals((spaces().find((s) => s.id === tg.id)?.tabs ?? []).map((t) => t.id))),
         ["Close", "space.close", { id: tg.id }],
@@ -293,7 +296,7 @@ export default class Menu extends View {
             .when(
               i > 0 &&
                 (it[1].endsWith(".close") ||
-                  (it[1] === "space-command" && it[0] === "Add repo") ||
+                  (it[1] === "space-command" && it[0] === "Add repository") ||
                   (["open-url", "none"].includes(list[i - 1][1]) && !["open-url", "none"].includes(it[1])) ||
                   (it[3] === "ticket" && list[i - 1][3] !== "ticket") ||
                   it[1] === "app.help" ||

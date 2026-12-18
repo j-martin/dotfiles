@@ -4,7 +4,7 @@ import Testing
 @testable import MinigunCore
 
 @Suite struct SpaceRunTests {
-  private let folders: Set<String> = ["/src/repo", "."]
+  private let folders: Set<String> = ["/src/repository", "."]
   private let commands: Set<String> = ["npm", "claude", "ll"]
 
   private func request(_ arguments: [String]) throws -> SpaceRun.Request {
@@ -16,7 +16,7 @@ import Testing
   @Test func theSpacePickerStartsWithANewSpaceFromARepo() {
     let spaces = [Space(path: "/spaces/20261206-a"), Space(path: "/spaces/20261206-b")]
     let choices = SpaceRun.spaceChoices(spaces, query: "")
-    #expect(choices.labels == [SpaceRun.newFromRepo, "20261206-a", "20261206-b"])
+    #expect(choices.labels == [SpaceRun.newFromRepository, "20261206-a", "20261206-b"])
     #expect(choices.spaces.first == .some(nil))
   }
 
@@ -27,11 +27,12 @@ import Testing
   }
 
   @Test func aQueryMatchingNoSpaceOffersTheNewSpace() {
-    #expect(SpaceRun.spaceChoices([Space(path: "/spaces/20261206-a")], query: "zzz").labels == [SpaceRun.newFromRepo])
+    #expect(
+      SpaceRun.spaceChoices([Space(path: "/spaces/20261206-a")], query: "zzz").labels == [SpaceRun.newFromRepository])
   }
 
   @Test func aSpaceFromARepoIsNamedAfterIt() {
-    #expect(SpaceRun.spaceName(for: LocalRepo(path: "/src/github.com/org/infra", name: "org/infra")) == "infra")
+    #expect(SpaceRun.spaceName(for: LocalRepository(path: "/src/github.com/org/infra", name: "org/infra")) == "infra")
   }
 
   @Test func noArgumentsPicks() throws {
@@ -47,7 +48,7 @@ import Testing
   }
 
   @Test func aFolderFirstIsWhereTheRestRuns() throws {
-    #expect(try request(["/src/repo", "claude"]) == .run(folder: "/src/repo", command: ["claude"]))
+    #expect(try request(["/src/repository", "claude"]) == .run(folder: "/src/repository", command: ["claude"]))
   }
 
   @Test func aFolderAloneRunsAShell() throws {
@@ -62,9 +63,9 @@ import Testing
     #expect(throws: SpaceStore.Failure.self) { try request(["/nope", "npm"]) }
   }
 
-  @Test func foldersAreTheRootThenTheRepos() {
+  @Test func foldersAreTheRootThenTheRepositories() {
     var config = SpaceConfig()
-    config.repos = [SpaceRepo(path: "infra", repo: "org/infra")]
+    config.repositories = [SpaceRepository(path: "infra", repository: "org/infra")]
     let space = Space(path: "/spaces/20261206-a", config: config)
     #expect(
       SpaceRun.folders(of: space) == [
@@ -225,7 +226,8 @@ import Testing
 
   @Test func briefCreatesTheSpaceWithItsOriginThenHandsOff() {
     let brief = SpaceIntake.brief(input: slack, command: "nailgun space")
-    #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>... --origin \(slack) --no-show`"))
+    #expect(
+      brief.contains("`nailgun space create <TICKET> --repository <org/repository>... --origin \(slack) --no-show`"))
     #expect(brief.contains("`## Handoff` section"))
     #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
   }
@@ -323,7 +325,8 @@ import Testing
 
   @Test func briefWithoutInputAddsTheOriginOnlyForASingleURL() {
     let brief = SpaceIntake.brief(input: " \n", command: "nailgun space")
-    #expect(brief.contains("`nailgun space create <TICKET> --repo <org/repo>...[ --origin <url>] --no-show`"))
+    #expect(
+      brief.contains("`nailgun space create <TICKET> --repository <org/repository>...[ --origin <url>] --no-show`"))
     #expect(brief.contains("`--origin <url>` only when the request is a single URL"))
   }
 

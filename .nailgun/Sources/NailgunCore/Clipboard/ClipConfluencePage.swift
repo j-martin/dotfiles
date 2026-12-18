@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Confluence page a copied URL refers to, on the Jira site under its `confluencePath` (see `JiraClipConfig`).
+/// The Confluence page a copied URL refers to, on the Jira site under its `confluencePath` (see `AtlassianSettings`).
 public struct ClipConfluencePage: Hashable, Sendable, Codable {
   public var url: String
   /// Key of its space, e.g. `ENG` in `/wiki/spaces/ENG/pages/123/Title`.
@@ -18,7 +18,7 @@ public struct ClipConfluencePage: Hashable, Sendable, Codable {
   }
 
   /// Returns the page `text` refers to: a URL of the Jira site under `confluencePath`, nil for another text.
-  public static func parse(_ text: String, config: JiraClipConfig) -> ClipConfluencePage? {
+  public static func parse(_ text: String, config: AtlassianSettings) -> ClipConfluencePage? {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     var base = config.url
     while base.hasSuffix("/") {

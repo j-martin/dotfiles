@@ -11,13 +11,13 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   case prsClosed = "prs-closed"
   /// Not done and untouched for `spaces.staleDays` (`spaces.ephemeralDays` for an ephemeral space).
   case stale
-  /// Nothing in it: no repos, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, untouched for
+  /// Nothing in it: no repositories, tasks, PRs or contexts, no file of its own and a blank `NOTES.md`, untouched for
   /// `emptyGrace`. It can be closed like a done one.
   case empty
   /// Hidden until something happens (`space snooze`), unless done or empty.
   case snoozed
 
-  /// Seconds a new empty space is left alone, e.g. while its first repo is added or a scratch agent starts.
+  /// Seconds a new empty space is left alone, e.g. while its first repository is added or a scratch agent starts.
   public static let emptyGrace: TimeInterval = 3600
 
   /// The mark the pickers show, nil for an active space.
@@ -58,7 +58,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
       return .active
     }
     let config = space.config
-    if !holdsFiles, config.repos.isEmpty, config.tasks.isEmpty, config.prs.isEmpty, config.contexts.isEmpty,
+    if !holdsFiles, config.repositories.isEmpty, config.tasks.isEmpty, config.prs.isEmpty, config.contexts.isEmpty,
       (lastActivity ?? .distantPast) < now.addingTimeInterval(-emptyGrace)
     {
       return .empty
@@ -100,7 +100,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   }
 
   /// Returns whether `space` holds something of its own: a visible entry besides the generated ones (`space.yaml`,
-  /// `AGENTS.md`, `CLAUDE.md`, `contexts/`, ...), e.g. a repo folder or a note, or a `NOTES.md` that is not blank.
+  /// `AGENTS.md`, `CLAUDE.md`, `contexts/`, ...), e.g. a repository folder or a note, or a `NOTES.md` that is not blank.
   public static func holdsFiles(_ space: Space) -> Bool {
     let entries = (try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []
     if entries.contains(where: { !$0.hasPrefix(".") && !SpaceSync.reserved.contains($0) }) {
@@ -116,8 +116,8 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   public static func lastActivity(of space: Space) -> Date? {
     let created = (try? FileManager.default.attributesOfItem(atPath: space.path))?[.creationDate] as? Date
     var paths = [space.path + "/NOTES.md"]
-    for repo in space.config.repos {
-      let folder = space.path + "/" + repo.path
+    for repository in space.config.repositories {
+      let folder = space.path + "/" + repository.path
       paths.append(folder)
       if let gitDirectory = gitDirectory(of: folder) {
         paths += [gitDirectory + "/HEAD", gitDirectory + "/index", gitDirectory + "/logs/HEAD"]

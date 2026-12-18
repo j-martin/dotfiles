@@ -109,7 +109,7 @@ __copy_reference() {
   echo "[copied] ${target}"
 }
 
-# A ~/.git gitfile lets tools that only look for .git (e.g. IntelliJ) find the bare repo
+# A ~/.git gitfile lets tools that only look for .git (e.g. IntelliJ) find the bare repository
 __gitfile() {
   local gitfile="${HOME}/.git"
   __home config core.worktree "${HOME}"

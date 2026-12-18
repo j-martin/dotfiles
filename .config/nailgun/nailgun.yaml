@@ -86,9 +86,16 @@ remindersLists:
 # naming the list they would go to, e.g. to check `remindersLists`.
 remindersDryRun: false
 
-# Jira statuses whose issues get no reminder (`nailgun sync jira`), case ignored, e.g. `[Backlog, Blocked]`: their
-# reminders are completed as for an issue that no longer matches.
-jiraIgnoredStatuses: []
+# Atlassian (Jira and Confluence), one key, set in ~/.config/private/nailgun.yaml, whose `atlassian` replaces this one:
+# the Jira site (`url`) whose copied issue URLs, and issue keys of `projects`, become Jira clips, its URLs under
+# `confluencePath` (`/wiki` by default) Confluence clips, and the statuses whose issues get no reminder (`nailgun sync
+# jira`), case ignored, e.g. `[Backlog, Blocked]`: their reminders are completed as for an issue that no longer
+# matches. The issues are looked up with the `jira` keyring service.
+atlassian:
+  url: ""
+  projects: []
+  confluencePath: /wiki
+  ignoredStatuses: []
 
 # Repositories, `owner/name`, left out of the GitHub review reminders, set in ~/.config/private/nailgun.yaml.
 githubIgnoredRepositories: []
@@ -137,8 +144,7 @@ snippets:
 logFiles:
   - ~/Library/Logs/nailgun/logs.sqlite
 
-# Copied Jira issue URLs and keys become Jira clips with `jiraClipboard: {url: <site>, projects: [<key>, ...]}` in
-# ~/.config/private/nailgun.yaml, looked up with the `jira` keyring service like `nailgun sync jira`.
+# The clipboard history; copied Jira issue URLs and keys become Jira clips with the `atlassian` settings above.
 clipboard:
   # Entries are kept this many days, and at most `size` of them.
   retentionDays: 7

@@ -6,22 +6,22 @@ public struct SpaceCheckout: Equatable, Sendable {
   /// The checkout's folder: the clone's main checkout, or one of its worktrees.
   public var folder: String
   /// The clone the worktree is added to.
-  public var repo: LocalRepo
+  public var repository: LocalRepository
   public var branch: String
 
   /// Returns a checkout.
-  public init(folder: String, repo: LocalRepo, branch: String) {
+  public init(folder: String, repository: LocalRepository, branch: String) {
     self.folder = folder
-    self.repo = repo
+    self.repository = repository
     self.branch = branch
   }
 }
 
-/// `space create` from the repo and branch of a checkout (`--from`, `--from-checkout`, or asked in one).
+/// `space create` from the repository and branch of a checkout (`--from`, `--from-checkout`, or asked in one).
 public enum SpaceFromCheckout {
-  /// Returns the checkout holding `path` when it is on a branch other than its repo's default one, nil otherwise.
-  /// `clones` names its repo, else its last two folders do.
-  public static func checkout(at path: String, clones: [LocalRepo]) -> SpaceCheckout? {
+  /// Returns the checkout holding `path` when it is on a branch other than its repository's default one, nil otherwise.
+  /// `clones` names its repository, else its last two folders do.
+  public static func checkout(at path: String, clones: [LocalRepository]) -> SpaceCheckout? {
     let manager = FileManager.default
     guard let folder = GitRepository.root(of: SpaceStore.normalize(path), exists: { manager.fileExists(atPath: $0) }),
       let branch = SpaceGit.branch(at: folder)
@@ -33,12 +33,12 @@ public enum SpaceFromCheckout {
       return nil
     }
     let name = main.split(separator: "/").suffix(2).joined(separator: "/")
-    let repo = clones.first { $0.path == main } ?? LocalRepo(path: main, name: name)
-    return SpaceCheckout(folder: folder, repo: repo, branch: branch)
+    let repository = clones.first { $0.path == main } ?? LocalRepository(path: main, name: name)
+    return SpaceCheckout(folder: folder, repository: repository, branch: branch)
   }
 
   /// Returns the clones of `clones` whose main checkout is on a branch other than their default one.
-  public static func candidates(_ clones: [LocalRepo]) -> [SpaceCheckout] {
+  public static func candidates(_ clones: [LocalRepository]) -> [SpaceCheckout] {
     return clones.compactMap { clone in
       guard let branch = SpaceGit.branch(at: clone.path), !["main", "master"].contains(branch) else {
         return nil
@@ -47,9 +47,10 @@ public enum SpaceFromCheckout {
     }
   }
 
-  /// Returns the default branch of `repo`, from `origin/HEAD`; nil without one.
-  public static func defaultBranch(of repo: String) -> String? {
-    guard let head = try? SpaceGit.git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], in: repo),
+  /// Returns the default branch of `repository`, from `origin/HEAD`; nil without one.
+  public static func defaultBranch(of repository: String) -> String? {
+    guard
+      let head = try? SpaceGit.git(["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], in: repository),
       head.hasPrefix("origin/")
     else {
       return nil
@@ -87,7 +88,7 @@ public enum SpaceFromCheckout {
 }
 
 extension SpaceActions {
-  /// Creates the space for `typed` (see `create(typed:date:repos:type:)`) with `checkout`'s branch as a worktree, its
+  /// Creates the space for `typed` (see `create(typed:date:repositories:type:)`) with `checkout`'s branch as a worktree, its
   /// checkout detached. Uncommitted changes there are asked about: moved to the worktree, or cancelled. Should it fail, the checkout gets its branch and changes back. Returns the space.
   public func create(
     typed: String, from checkout: SpaceCheckout, date: Date = Date(), type: String? = nil
@@ -107,19 +108,21 @@ extension SpaceActions {
     }
     try SpaceGit.git(["switch", "--quiet", "--detach"], in: checkout.folder)
     report("Detached \(Paths.abbreviate(checkout.folder)) from \(checkout.branch)")
-    let request = RepoRequest(repo: checkout.repo, branch: checkout.branch)
+    let request = RepositoryRequest(repository: checkout.repository, branch: checkout.branch)
     var space: Space
     do {
-      space = try create(typed: typed, date: date, repos: [request], type: type)
-      if !SpaceGit.isCheckedOut(checkout.branch, in: checkout.repo.path) {
-        space = try add(to: space, repos: [request], type: type)
+      space = try create(typed: typed, date: date, repositories: [request], type: type)
+      if !SpaceGit.isCheckedOut(checkout.branch, in: checkout.repository.path) {
+        space = try add(to: space, repositories: [request], type: type)
       }
     } catch {
       restore(checkout, stashed: stashed)
       throw error
     }
     if stashed {
-      let worktree = space.config.repos.first { SpaceGit.branch(at: space.path + "/" + $0.path) == checkout.branch }
+      let worktree = space.config.repositories.first {
+        SpaceGit.branch(at: space.path + "/" + $0.path) == checkout.branch
+      }
       let folder = worktree.map { space.path + "/" + $0.path }
       do {
         guard let folder else {
@@ -128,7 +131,7 @@ extension SpaceActions {
         try SpaceGit.git(["stash", "pop", "--quiet"], in: folder)
         report("Moved the uncommitted changes to \(Paths.abbreviate(folder))")
       } catch {
-        report("Could not apply the uncommitted changes, still in the stash of \(checkout.repo.name): \(error)")
+        report("Could not apply the uncommitted changes, still in the stash of \(checkout.repository.name): \(error)")
       }
     }
     return space
@@ -136,7 +139,7 @@ extension SpaceActions {
 
   /// Puts `checkout` back on its branch, unless a worktree has it, and its stashed changes back.
   private func restore(_ checkout: SpaceCheckout, stashed: Bool) {
-    guard !SpaceGit.isCheckedOut(checkout.branch, in: checkout.repo.path) else {
+    guard !SpaceGit.isCheckedOut(checkout.branch, in: checkout.repository.path) else {
       return
     }
     do {

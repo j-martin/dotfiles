@@ -1,14 +1,14 @@
 // @ts-check
-// The repos of a space of ~/src/spaces and the panes of the space tree; no Herdr imports, so node can test it.
+// The repositories of a space of ~/src/spaces and the panes of the space tree; no Herdr imports, so node can test it.
 
 /**
- * @typedef {{ path: string, repo?: string, branch?: string, ticket?: string }} RepoConfig a `repos` entry of
+ * @typedef {{ path: string, repository?: string, branch?: string, ticket?: string }} RepositoryConfig a `repositories` entry of
  *   space.yaml
  * @typedef {{ url: string, state?: string, title?: string, branch?: string }} PrConfig a `prs` entry of space.yaml
  * @typedef {{ key: string, title?: string, url?: string }} TaskConfig a `tasks` entry of space.yaml
- * @typedef {{ url: string, number: string, state: string, title: string }} Pr a pull request of a repo
- * @typedef {{ key: string, title: string, url: string }} Ticket a ticket of a repo, with its link
- * @typedef {{ name: string, branch: string, folder: string, prs: Pr[], tickets: Ticket[] }} Repo a worktree of a
+ * @typedef {{ url: string, number: string, state: string, title: string }} Pr a pull request of a repository
+ * @typedef {{ key: string, title: string, url: string }} Ticket a ticket of a repository, with its link
+ * @typedef {{ name: string, branch: string, folder: string, prs: Pr[], tickets: Ticket[] }} Repository a worktree of a
  *   space: its branch (space.yaml's, empty when unknown), its folder, its pull requests (the open ones first) and
  *   tickets
  */
@@ -20,38 +20,39 @@ const TICKET = /\b([A-Z][A-Z0-9]+-\d+)\b/i;
 const STATES = ["open", "draft", "merged", "closed"];
 
 /**
- * The `org/repo` of a GitHub PR URL, null for another URL.
+ * The `org/repository` of a GitHub PR URL, null for another URL.
  * @param {string} url
  * @returns {string | null}
  */
-export const prRepo = (url) => /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1].toLowerCase() ?? null;
+export const prRepository = (url) =>
+  /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(url)?.[1].toLowerCase() ?? null;
 
 /**
- * The `org/repo` a repo entry stands for: the last two parts of its checkout (`~/src/github.com/org/repo`) or slug.
- * @param {RepoConfig} r
+ * The `org/repository` a repository entry stands for: the last two parts of its checkout (`~/src/github.com/org/repository`) or slug.
+ * @param {RepositoryConfig} r
  * @returns {string | null}
  */
-export const repoSlug = (r) => {
-  const parts = (r.repo ?? "").replace(/\/+$/, "").split("/").filter(Boolean);
+export const repositorySlug = (r) => {
+  const parts = (r.repository ?? "").replace(/\/+$/, "").split("/").filter(Boolean);
   return parts.length >= 2 ? parts.slice(-2).join("/").toLowerCase() : null;
 };
 
 /**
- * The PRs of a repo entry among the space's: those of its GitHub repo and, when both are known, of its branch; the open
+ * The PRs of a repository entry among the space's: those of its GitHub repository and, when both are known, of its branch; the open
  * and draft ones first, then the most recent.
- * @param {RepoConfig} r
+ * @param {RepositoryConfig} r
  * @param {PrConfig[]} prs
  * @returns {Pr[]}
  */
 export const prsOf = (r, prs) => {
-  const slug = repoSlug(r);
+  const slug = repositorySlug(r);
   const rank = (/** @type {PrConfig} */ p) => {
     const at = STATES.indexOf(p.state ?? "open");
     return at < 0 ? STATES.length : at;
   };
   return prs
     .map((p, i) => ({ p, i }))
-    .filter(({ p }) => slug && prRepo(p.url) === slug && (!p.branch || !r.branch || p.branch === r.branch))
+    .filter(({ p }) => slug && prRepository(p.url) === slug && (!p.branch || !r.branch || p.branch === r.branch))
     .sort((a, b) => rank(a.p) - rank(b.p) || b.i - a.i)
     .map(({ p }) => ({
       url: p.url,
@@ -62,9 +63,9 @@ export const prsOf = (r, prs) => {
 };
 
 /**
- * The tickets of a repo entry: its own (`ticket`, else a key in its branch) when the space has it, else the space's.
+ * The tickets of a repository entry: its own (`ticket`, else a key in its branch) when the space has it, else the space's.
  * Tickets without a link are left out.
- * @param {RepoConfig} r
+ * @param {RepositoryConfig} r
  * @param {TaskConfig[]} tasks
  * @returns {Ticket[]}
  */
@@ -76,15 +77,15 @@ export const ticketsOf = (r, tasks) => {
 };
 
 /**
- * The repos of the space at `spacePath`, from its space.yaml `repos`, `prs` and `tasks`.
+ * The repositories of the space at `spacePath`, from its space.yaml `repositories`, `prs` and `tasks`.
  * @param {string} spacePath
- * @param {RepoConfig[]} repos
+ * @param {RepositoryConfig[]} repositories
  * @param {PrConfig[]} [prs]
  * @param {TaskConfig[]} [tasks]
- * @returns {Repo[]}
+ * @returns {Repository[]}
  */
-export const spaceRepos = (spacePath, repos, prs = [], tasks = []) =>
-  repos.map((r) => ({
+export const spaceRepositories = (spacePath, repositories, prs = [], tasks = []) =>
+  repositories.map((r) => ({
     name: r.path,
     branch: r.branch ?? "",
     folder: `${spacePath}/${r.path}`,
@@ -93,12 +94,14 @@ export const spaceRepos = (spacePath, repos, prs = [], tasks = []) =>
   }));
 
 /**
- * The name of a tab opened in a repo: `repo/branch/#PR`, leaving out what it lacks.
- * @param {Pick<Repo, "name" | "branch" | "prs">} repo
+ * The name of a tab opened in a repository: `repository/branch/#PR`, leaving out what it lacks.
+ * @param {Pick<Repository, "name" | "branch" | "prs">} repository
  * @returns {string}
  */
-export const tabName = (repo) =>
-  [repo.name, repo.branch, repo.prs[0] ? `#${repo.prs[0].number}` : ""].filter(Boolean).join("/");
+export const tabName = (repository) =>
+  [repository.name, repository.branch, repository.prs[0] ? `#${repository.prs[0].number}` : ""]
+    .filter(Boolean)
+    .join("/");
 
 /**
  * Whether `cwd` is in `folder` or under it.
@@ -109,16 +112,16 @@ export const tabName = (repo) =>
 export const within = (cwd, folder) => cwd === folder || cwd.startsWith(folder + "/");
 
 /**
- * The panes in a repo: those whose folder is in its folder or under it.
+ * The panes in a repository: those whose folder is in its folder or under it.
  * @template {{ cwd?: string | null }} P
- * @param {Repo} repo
+ * @param {Repository} repository
  * @param {P[]} panes
  * @returns {P[]}
  */
-export const panesIn = (repo, panes) => panes.filter((p) => p.cwd && within(p.cwd, repo.folder));
+export const panesIn = (repository, panes) => panes.filter((p) => p.cwd && within(p.cwd, repository.folder));
 
 /**
- * The tabs holding panes `inside` (e.g. a repo's), in the order of `tabs`, each with those of its panes.
+ * The tabs holding panes `inside` (e.g. a repository's), in the order of `tabs`, each with those of its panes.
  * @template {{ tab: string }} P
  * @template {{ id: string }} T
  * @param {P[]} inside

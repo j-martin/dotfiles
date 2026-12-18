@@ -1,13 +1,13 @@
 import Foundation
 
-/// The files changed in each repo of a space, what `space changes` lists: those its branch changed since it left
+/// The files changed in each repository of a space, what `space changes` lists: those its branch changed since it left
 /// `origin/HEAD` (committed or not), and the untracked ones git does not ignore.
 public enum SpaceChanges {
   /// A changed file.
   public struct Change: Equatable, Codable, Sendable {
-    /// The repo's folder in the space.
-    public var repo: String
-    /// Its path in the repo.
+    /// The repository's folder in the space.
+    public var repository: String
+    /// Its path in the repository.
     public var path: String
     /// Its absolute path.
     public var file: String
@@ -20,16 +20,16 @@ public enum SpaceChanges {
   /// Runs git with the arguments in the folder, returning its output, nil when it fails.
   public typealias Git = ([String], String) -> String?
 
-  /// Returns the changes of every repo of `space` whose folder exists, in `space.yaml`'s order, each repo's by path.
+  /// Returns the changes of every repository of `space` whose folder exists, in `space.yaml`'s order, each repository's by path.
   public static func of(_ space: Space, git: Git = SpaceCd.runGit) -> [Change] {
     return SpaceGitEach(space: space).targets.flatMap { target in
-      changes(in: target.path, repo: target.name, git: git)
+      changes(in: target.path, repository: target.name, git: git)
     }
   }
 
-  /// Returns the changes of the repo at `path`, named `repo`: against the merge base of `HEAD` and `origin/HEAD`, else,
+  /// Returns the changes of the repository at `path`, named `repository`: against the merge base of `HEAD` and `origin/HEAD`, else,
   /// without one, against `HEAD`.
-  public static func changes(in path: String, repo: String, git: Git) -> [Change] {
+  public static func changes(in path: String, repository: String, git: Git) -> [Change] {
     let base = git(["merge-base", "HEAD", "origin/HEAD"], path).flatMap { $0.isEmpty ? nil : $0 } ?? "HEAD"
     let options = ["-c", "core.quotePath=false"]
     let diffed = statuses(git(options + ["diff", "--name-status", "--no-renames", "-z", base], path) ?? "")
@@ -38,7 +38,7 @@ public enum SpaceChanges {
     let all = diffed + untracked.map { (status: "?", path: $0) }
     return all.sorted { $0.path < $1.path }.map { entry in
       Change(
-        repo: repo, path: entry.path, file: path + "/" + entry.path, status: entry.status,
+        repository: repository, path: entry.path, file: path + "/" + entry.path, status: entry.status,
         uncommitted: entry.status == "?" || uncommitted.contains(entry.path))
     }
   }
@@ -56,6 +56,6 @@ public enum SpaceChanges {
 
   /// Returns the line of `change`, e.g. `M* api-plt-1/Sources/a.swift`, `*` marking an uncommitted one.
   public static func label(_ change: Change) -> String {
-    return change.status + (change.uncommitted ? "*" : " ") + " " + change.repo + "/" + change.path
+    return change.status + (change.uncommitted ? "*" : " ") + " " + change.repository + "/" + change.path
   }
 }

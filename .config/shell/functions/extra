@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 
-# Prints --no-ignore-vcs when git ignores the current folder itself, e.g. a folder under `~` held by no repo but the dotfiles, whose `.gitignore` ignores everything.
+# Prints --no-ignore-vcs when git ignores the current folder itself, e.g. a folder under `~` held by no repository but the dotfiles, whose `.gitignore` ignores everything.
 __rg_ignore_flags() {
   if git check-ignore --quiet . 2> /dev/null; then
     echo '--no-ignore-vcs'
   fi
 }
 
-# Prints, NUL separated, the files the dotfiles repo tracks under the current folder when it is in `~` and in no repo
+# Prints, NUL separated, the files the dotfiles repository tracks under the current folder when it is in `~` and in no repository
 # of its own; nothing elsewhere. `~/.gitignore` ignores everything, most of these files being force-added, so ripgrep
 # walking `~` finds almost none of them, and with no ignore at all it walks millions (`Library`, `src`, `.local`, ...).
 __rg_home_files() {
@@ -38,7 +38,7 @@ __rg_has_path() {
   return 1
 }
 
-# Searches with ripgrep, paged, with context: in the dotfiles repo (`__rg_home_files`), the files it tracks unless a path
+# Searches with ripgrep, paged, with context: in the dotfiles repository (`__rg_home_files`), the files it tracks unless a path
 # is given; else the current folder, its git ignores skipped when git ignores the folder itself (`__rg_ignore_flags`).
 # Extra ripgrep flags, e.g. `--no-ignore`, go first.
 # Not named _rg: that would shadow ripgrep's zsh completion for rg.
@@ -46,14 +46,14 @@ _rg_less() {
   __rg_search '' "$@"
 }
 
-# Like `_rg_less` (`uu`), ignoring no file: no `.gitignore`, `.ignore` nor `.rgignore`, and in the dotfiles repo
+# Like `_rg_less` (`uu`), ignoring no file: no `.gitignore`, `.ignore` nor `.rgignore`, and in the dotfiles repository
 # every file of the current folder, not only the tracked ones.
 _rg_less_all() {
   __rg_search '--no-ignore' "$@"
 }
 
 # Runs `_rg_less`'s search with the ripgrep flag `extra`, none when empty, then the arguments; with `extra`, never
-# scoped to the dotfiles repo's tracked files.
+# scoped to the dotfiles repository's tracked files.
 __rg_search() {
   local extra="$1"
   shift
@@ -134,7 +134,7 @@ _circle_statuses() {
 }
 
 _circle_status() {
-  _circle "project/github/$(_git_repo)" \
+  _circle "project/github/$(_git_repository)" \
     | _circle_format_status
 }
 
@@ -147,21 +147,21 @@ _circle_format_status() {
 }
 
 _circle_branch() {
-  _circle "project/github/$(_git_repo)/tree/$(urlencode "$(_git_current_branch)")" \
+  _circle "project/github/$(_git_repository)/tree/$(urlencode "$(_git_current_branch)")" \
     | _circle_format_status
 }
 
 _circle_follow() {
-  _circle "project/github/$(_git_repo)/follow" 'POST'
+  _circle "project/github/$(_git_repository)/follow" 'POST'
 }
 
 _circle_trigger() {
-  _circle "project/github/$(_git_repo)/tree/$(urlencode "$(_git_current_branch)")" 'POST'
+  _circle "project/github/$(_git_repository)/tree/$(urlencode "$(_git_current_branch)")" 'POST'
 }
 
 _circle_detail_build() {
   local build="$1"
-  _circle "project/github/$(_git_repo)/${build}" \
+  _circle "project/github/$(_git_repository)/${build}" \
     | jq -r '.circle_yml.string, (.steps[] | .name, (.actions[] | "\(.index) | \(.status) | \(.output_url)"))'
 }
 

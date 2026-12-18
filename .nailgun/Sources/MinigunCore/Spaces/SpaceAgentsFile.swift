@@ -1,6 +1,6 @@
 import Foundation
 
-/// The generated `<space>/AGENTS.md` (with `CLAUDE.md` linking to it): the space's repos, tasks, PRs and contexts for
+/// The generated `<space>/AGENTS.md` (with `CLAUDE.md` linking to it): the space's repositories, tasks, PRs and contexts for
 /// the agents started in it, and the coordinator rules for the agent at its root.
 public enum SpaceAgentsFile {
   public static let name = "AGENTS.md"
@@ -60,7 +60,7 @@ public enum SpaceAgentsFile {
       "This folder is a space: one project or task, holding a git worktree per branch. "
         + "`minigun space which .` tells where you are.")
     lines.append("")
-    lines.append(contentsOf: repoLines(space))
+    lines.append(contentsOf: repositoryLines(space))
     lines.append(contentsOf: taskLines(space))
     lines.append(contentsOf: pullRequestLines(space))
     lines.append(contentsOf: contextLines(space))
@@ -126,18 +126,19 @@ public enum SpaceAgentsFile {
     ]
   }
 
-  private static func repoLines(_ space: Space) -> [String] {
-    var lines = ["## Repos", ""]
+  private static func repositoryLines(_ space: Space) -> [String] {
+    var lines = ["## Repositories", ""]
     let adding =
-      "To work in a repo that is not here, add it to this space first: `minigun space add --space \(space.folder) "
-      + "--repo <org/repo> --folders` adds a worktree on a new branch and prints its folder, then work in that "
+      "To work in a repository that is not here, add it to this space first: `minigun space add --space \(space.folder) "
+      + "--repository <org/repository> --folders` adds a worktree on a new branch and prints its folder, then work in that "
       + "folder. Never clone it, work in its main checkout or `git worktree add` it elsewhere."
-    guard !space.config.repos.isEmpty else {
+    guard !space.config.repositories.isEmpty else {
       return lines + ["None yet.", "", adding, ""]
     }
-    for repo in space.config.repos {
-      let branch = repo.branch.map { " on `\($0)`" } ?? ""
-      lines.append("- `\(repo.path)/`: worktree of `\(Paths.abbreviate(Paths.expand(repo.repo)))`\(branch)")
+    for repository in space.config.repositories {
+      let branch = repository.branch.map { " on `\($0)`" } ?? ""
+      lines.append(
+        "- `\(repository.path)/`: worktree of `\(Paths.abbreviate(Paths.expand(repository.repository)))`\(branch)")
     }
     lines.append("")
     lines.append(
@@ -262,20 +263,20 @@ public enum SpaceAgentsFile {
     return [
       "## Working at the space root",
       "",
-      "An agent started at the space root coordinates the work across its repos:",
+      "An agent started at the space root coordinates the work across its repositories:",
       "",
-      "1. Plan the work across the repos above first.",
-      "2. A small change in a single repo: do it yourself, in that repo's folder.",
-      "3. Otherwise start a sub-agent per repo to change (several per repo when the work splits into independent "
-        + "parts), each from that repo's folder so it reads the repo's own `AGENTS.md`/`CLAUDE.md`: "
-        + "`hc run --bg --json --cwd <repo folder> --name \"$HC_TERMINAL_ID-<repo>-<part>\" "
+      "1. Plan the work across the repositories above first.",
+      "2. A small change in a single repository: do it yourself, in that repository's folder.",
+      "3. Otherwise start a sub-agent per repository to change (several per repository when the work splits into independent "
+        + "parts), each from that repository's folder so it reads the repository's own `AGENTS.md`/`CLAUDE.md`: "
+        + "`hc run --bg --json --cwd <repository folder> --name \"$HC_TERMINAL_ID-<repository>-<part>\" "
         + "--label jm.parent=\"$HC_TERMINAL_ID\" --label jm.space=\(space.path) claude \"<brief>\"`, the name under 32 "
-        + "characters. Keep the `address` it prints. The brief names the repo, the task, and what it must not touch.",
+        + "characters. Keep the `address` it prints. The brief names the repository, the task, and what it must not touch.",
       "4. Wait with `hc wait --children any` (never `sleep`), read each result with `hc read <address>`, follow up "
         + "with `hc send <address> \"<text>\"`, then close it with `hc kill <address>` and `hc rm <address>`. Your "
         + "sub-agents are only `hc ls --label jm.parent=\"$HC_TERMINAL_ID\"`: never act on another terminal, even "
         + "one named alike.",
-      "5. Review and reconcile the results across repos (shared contracts, versions, PR order) before reporting.",
+      "5. Review and reconcile the results across repositories (shared contracts, versions, PR order) before reporting.",
       "",
     ]
   }

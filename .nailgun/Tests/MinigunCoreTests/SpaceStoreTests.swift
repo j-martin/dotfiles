@@ -102,9 +102,9 @@ final class TemporaryFolder {
     let temp = try TemporaryFolder()
     try temp.file("spaces/dotfiles/space.yaml", "root: \"~\"\n")
     let store = SpaceStore(root: temp.path + "/spaces")
-    let repo = Paths.expand("~/src/github.com/org/x")
-    #expect(store.which(repo).map(\.space.folder) == ["dotfiles"])
-    #expect(store.which(repo, homeRoot: false).isEmpty)
+    let repository = Paths.expand("~/src/github.com/org/x")
+    #expect(store.which(repository).map(\.space.folder) == ["dotfiles"])
+    #expect(store.which(repository, homeRoot: false).isEmpty)
   }
 
   @Test func whichCanLeaveOutAHomeSymlink() throws {
@@ -112,9 +112,9 @@ final class TemporaryFolder {
     try temp.folder("spaces/20261206-scratch/contexts")
     try temp.link("spaces/20261206-scratch/contexts/jm", to: Paths.expand("~"))
     let store = SpaceStore(root: temp.path + "/spaces")
-    let repo = Paths.expand("~/src/github.com/org/x")
-    #expect(store.which(repo).map(\.space.folder) == ["20261206-scratch"])
-    #expect(store.which(repo, homeRoot: false).isEmpty)
+    let repository = Paths.expand("~/src/github.com/org/x")
+    #expect(store.which(repository).map(\.space.folder) == ["20261206-scratch"])
+    #expect(store.which(repository, homeRoot: false).isEmpty)
   }
 
   @Test func holdingTakesTheOneSpace() throws {
@@ -132,25 +132,26 @@ final class TemporaryFolder {
 
   @Test func whichMapsARealPathThroughAContextLink() throws {
     let temp = try TemporaryFolder()
-    let repo = try temp.folder("src/org/infra")
+    let repository = try temp.folder("src/org/infra")
     try temp.folder("spaces/20261205-a/contexts")
-    try temp.link("spaces/20261205-a/contexts/infra", to: repo)
-    let matches = SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go")
+    try temp.link("spaces/20261205-a/contexts/infra", to: repository)
+    let matches = SpaceStore(root: temp.path + "/spaces").which(repository + "/x.go")
     #expect(matches.map(\.path) == [temp.path + "/spaces/20261205-a/contexts/infra/x.go"])
   }
 
   @Test func whichIgnoresATopLevelSymlink() throws {
     let temp = try TemporaryFolder()
-    let repo = try temp.folder("src/org/infra")
+    let repository = try temp.folder("src/org/infra")
     try temp.folder("spaces/20261205-a")
-    try temp.link("spaces/20261205-a/infra", to: repo)
-    #expect(SpaceStore(root: temp.path + "/spaces").which(repo + "/x.go").isEmpty)
+    try temp.link("spaces/20261205-a/infra", to: repository)
+    #expect(SpaceStore(root: temp.path + "/spaces").which(repository + "/x.go").isEmpty)
   }
 
-  @Test func loadCheckedFailsOnASymlinkedRepo() throws {
+  @Test func loadCheckedFailsOnASymlinkedRepository() throws {
     let temp = try TemporaryFolder()
     let path = try temp.folder("spaces/20261205-a")
-    try temp.file("spaces/20261205-a/space.yaml", "repos:\n  - path: infra\n    repo: org/infra\n    kind: symlink\n")
+    try temp.file(
+      "spaces/20261205-a/space.yaml", "repositories:\n  - path: infra\n    repository: org/infra\n    kind: symlink\n")
     #expect(throws: SpaceStore.Failure.self) {
       try SpaceStore(root: temp.path + "/spaces").loadChecked(path)
     }
@@ -158,25 +159,25 @@ final class TemporaryFolder {
 
   @Test func foldersOfASpaceAreItsFolderRootAndLinkTargets() throws {
     let temp = try TemporaryFolder()
-    let repo = try temp.folder("src/org/infra")
+    let repository = try temp.folder("src/org/infra")
     let path = try temp.folder("spaces/20261205-a")
     try temp.folder("spaces/20261205-a/contexts")
-    try temp.link("spaces/20261205-a/contexts/infra", to: repo)
+    try temp.link("spaces/20261205-a/contexts/infra", to: repository)
     try "root: \"~\"\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
     let store = SpaceStore(root: temp.path + "/spaces")
     let space = store.load(path)
-    #expect(store.folders(of: space, homeRoot: false) == [path, repo])
-    #expect(store.folders(of: space) == [path, Paths.expand("~"), repo])
+    #expect(store.folders(of: space, homeRoot: false) == [path, repository])
+    #expect(store.folders(of: space) == [path, Paths.expand("~"), repository])
   }
 
   @Test func whichReturnsEverySpaceLinkingARepo() throws {
     let temp = try TemporaryFolder()
-    let repo = try temp.folder("src/org/infra")
+    let repository = try temp.folder("src/org/infra")
     for space in ["20261205-a", "20261204-b"] {
       try temp.folder("spaces/\(space)/contexts")
-      try temp.link("spaces/\(space)/contexts/infra", to: repo)
+      try temp.link("spaces/\(space)/contexts/infra", to: repository)
     }
-    let matches = SpaceStore(root: temp.path + "/spaces").which(repo)
+    let matches = SpaceStore(root: temp.path + "/spaces").which(repository)
     #expect(Set(matches.map(\.space.folder)) == ["20261205-a", "20261204-b"])
   }
 
@@ -224,17 +225,17 @@ final class TemporaryFolder {
     #expect(space.start == "/spaces/20261205-PLT-1-fix")
   }
 
-  @Test func startsASpaceWithOneRepoInIt() {
+  @Test func startsASpaceWithOneRepositoryInIt() {
     var config = SpaceConfig()
-    config.repos = [SpaceRepo(path: "api", repo: "org/api")]
+    config.repositories = [SpaceRepository(path: "api", repository: "org/api")]
     let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
     #expect(space.start == "/spaces/20261205-PLT-1-fix/api")
   }
 
-  @Test func startsASpaceWithSeveralReposAtItsRoot() {
+  @Test func startsASpaceWithSeveralRepositoriesAtItsRoot() {
     var config = SpaceConfig()
-    config.repos = [
-      SpaceRepo(path: "api", repo: "org/api"), SpaceRepo(path: "web", repo: "org/web"),
+    config.repositories = [
+      SpaceRepository(path: "api", repository: "org/api"), SpaceRepository(path: "web", repository: "org/web"),
     ]
     let space = Space(path: "/spaces/20261205-PLT-1-fix", config: config)
     #expect(space.start == space.path)
@@ -249,33 +250,33 @@ final class TemporaryFolder {
 }
 
 @Suite struct WorktreeNameTests {
-  @Test func namesAfterTheRepoAndTheTicket() {
-    let name = WorktreeName.folder(repo: "org/infra", branch: "feat/PLT-1/fix-it", orgPrefix: false, taken: [])
+  @Test func namesAfterTheRepositoryAndTheTicket() {
+    let name = WorktreeName.folder(repository: "org/infra", branch: "feat/PLT-1/fix-it", orgPrefix: false, taken: [])
     #expect(name == "infra-plt-1")
   }
 
   @Test func addsAWordOfTheBranchAtATimeWhenTaken() {
     let name = WorktreeName.folder(
-      repo: "org/infra", branch: "feat/PLT-1/fix-login-redirect", orgPrefix: false,
+      repository: "org/infra", branch: "feat/PLT-1/fix-login-redirect", orgPrefix: false,
       taken: ["infra-plt-1", "infra-plt-1-fix"])
     #expect(name == "infra-plt-1-fix-login")
   }
 
   @Test func namesAfterTwoWordsOfABranchWithoutTicket() {
     let name = WorktreeName.folder(
-      repo: "org/devtools", branch: "fix/no-jira-ticket/prevent-failure-background-browser-tab", orgPrefix: false,
+      repository: "org/devtools", branch: "fix/no-jira-ticket/prevent-failure-background-browser-tab", orgPrefix: false,
       taken: [])
     #expect(name == "devtools-prevent-failure")
   }
 
   @Test func prefixesTheOrg() {
-    let name = WorktreeName.folder(repo: "org/infra", branch: "feat/PLT-1/fix", orgPrefix: true, taken: [])
+    let name = WorktreeName.folder(repository: "org/infra", branch: "feat/PLT-1/fix", orgPrefix: true, taken: [])
     #expect(name == "org-infra-plt-1")
   }
 
   @Test func numbersWhenEveryNameIsTaken() {
     let name = WorktreeName.folder(
-      repo: "org/infra", branch: "feat/PLT-1/x", orgPrefix: false,
+      repository: "org/infra", branch: "feat/PLT-1/x", orgPrefix: false,
       taken: ["infra-plt-1", "infra-plt-1-x", "infra-plt-1-x-2"])
     #expect(name == "infra-plt-1-x-3")
   }

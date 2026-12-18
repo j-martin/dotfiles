@@ -14,7 +14,7 @@ import Testing
     #expect(SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "BLOCKED"), methods: squash) == .auto("--squash"))
   }
 
-  @Test func theRepoMethodIsUsedWhenSquashIsNotAllowed() {
+  @Test func theRepositoryMethodIsUsedWhenSquashIsNotAllowed() {
     let rebase = SpaceMerge.Methods(squashMergeAllowed: false, mergeCommitAllowed: false, rebaseMergeAllowed: true)
     #expect(SpaceMerge.plan(.init(state: "OPEN", mergeStateStatus: "CLEAN"), methods: rebase) == .merge("--rebase"))
   }

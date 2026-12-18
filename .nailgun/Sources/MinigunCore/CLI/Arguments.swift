@@ -12,8 +12,12 @@ public struct Arguments {
     public var description: String
   }
 
+  /// The short names of options, e.g. `--repo` for `--repository`, read as their full names.
+  public static let shortNames = ["repo": "repository", "no-repos": "no-repositories"]
+
   /// Parses `arguments`, `valued` naming the options that take a value and `short` the flags a letter stands for, e.g.
-  /// `-a` for `--all` (another `-x` stays a positional); `--` ends the options.
+  /// `-a` for `--all` (another `-x` stays a positional); `--` ends the options, and the `shortNames` of options are
+  /// read as their full names.
   public init(_ arguments: [String], valued: Set<String>, short: [Character: String] = [:]) throws {
     var index = 0
     var onlyPositionals = false
@@ -40,6 +44,7 @@ public struct Arguments {
         inline = String(name[name.index(after: equals)...])
         name = String(name[..<equals])
       }
+      name = Self.shortNames[name] ?? name
       if valued.contains(name) {
         if let inline {
           options[name, default: []].append(inline)

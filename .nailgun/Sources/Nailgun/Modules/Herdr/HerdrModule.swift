@@ -15,7 +15,7 @@ private enum HerdrNewTarget {
   case space(Space)
   /// In the shown Herdr space, by id, else a new one: nothing to prompt about is a file.
   case shown(String?)
-  /// The repo of the file, if any, is in no space: asked.
+  /// The repository of the file, if any, is in no space: asked.
   case stray(root: String?)
 }
 
@@ -336,8 +336,8 @@ final class HerdrModule: Module {
     return HerdrSource(path: path, line: file["line"] as? Int, endLine: file["endLine"] as? Int)
   }
 
-  private func repoRoot(of path: String) -> String? {
-    return HerdrFinder.repoRoot(of: path) { FileManager.default.fileExists(atPath: $0) }
+  private func repositoryRoot(of path: String) -> String? {
+    return HerdrFinder.repositoryRoot(of: path) { FileManager.default.fileExists(atPath: $0) }
   }
 
   /// Calls `completion` on the main queue with what the focused pane shows: its space, tab and agent, working
@@ -371,7 +371,7 @@ final class HerdrModule: Module {
 
   // MARK: focusSource
 
-  /// Shows the Herdr pane about what the focused window shows, e.g. the GoLand file: in its repo, else holding it, by
+  /// Shows the Herdr pane about what the focused window shows, e.g. the GoLand file: in its repository, else holding it, by
   /// the live or start folder of its terminal, or in its space of `~/src/spaces`, in any Herdr space and tab. A picker
   /// lists them, agents first, when several match. Without one, the Herdr space of its space, else just Herdr.
   private func focusSource() {
@@ -387,7 +387,7 @@ final class HerdrModule: Module {
           DispatchQueue.main.async { AppSwitcher.launchOrCycleFocus(Self.appName) }
           return
         }
-        let root = repoRoot(of: path)
+        let root = repositoryRoot(of: path)
         let cwds = client.terminalFolders(layout)
         let inSpace = HerdrSpaceFinder.find(path, store: Self.spaceStore(), layout: layout)
         let matches = HerdrFinder.findRelated(
@@ -445,8 +445,8 @@ final class HerdrModule: Module {
   /// Shows a picker to type the prompt in, about a reference to what the focused window shows: an `@` reference to the
   /// editor or Obsidian file and selected lines, or to the working directory of Herdr and Finder. Other apps,
   /// e.g. Brave, add what their window shows, like its URL, and the selection as a quote after the prompt. Lists the
-  /// active agent, the one of the shown Herdr tab focused last, whatever its repo, and the agents about the same repo,
-  /// else holding the path, then a row starting a new agent with the prompt in that repo and its space, then the
+  /// active agent, the one of the shown Herdr tab focused last, whatever its repository, and the agents about the same repository,
+  /// else holding the path, then a row starting a new agent with the prompt in that repository and its space, then the
   /// other agents, each in order of `HerdrFinder.orderAgents`. Without a path, every agent
   /// comes first and the new one goes in the shown space. Picking an agent pastes the prompt into it without Enter,
   /// to finish it in Herdr; picking the new one starts it with the prompt. Escape goes back to the app focused before.
@@ -624,7 +624,7 @@ final class HerdrModule: Module {
       let agents = HerdrFinder.orderAgents(
         terminals, last: last, preferred: focusedHere?.terminal, patterns: patterns, program: program)
       let path = file?.path
-      let root = path.flatMap(repoRoot)
+      let root = path.flatMap(repositoryRoot)
       let cwds = path != nil ? layout.map { client.terminalFolders($0, known: allDetails) } ?? [:] : [:]
       let inSpace = path.flatMap { HerdrSpaceFinder.find($0, store: Self.spaceStore(), layout: layout) }
       let shownSpace = path == nil ? layout?.spaces.first(where: \.active) : nil
@@ -1158,8 +1158,8 @@ final class HerdrModule: Module {
   }
 
   /// Asks the first prompt of a new `agent`, starting with `initial`, and where it starts: `target` (described by
-  /// `destination`; catchall for a repo in no space), a new space, asked its title, or a space picked next, `root`, the
-  /// repo of the file, added to it. Then calls `start` with the prompt and the place; `cancel` on escape.
+  /// `destination`; catchall for a repository in no space), a new space, asked its title, or a space picked next, `root`, the
+  /// repository of the file, added to it. Then calls `start` with the prompt and the place; `cancel` on escape.
   private func startPrompt(
     _ agent: HerdrSettings.NewAgent, initial: String, note: String?, target: HerdrNewTarget, destination: String,
     root: String?, preview: @escaping (String) -> String, cancel: @escaping () -> Void,
@@ -1223,8 +1223,8 @@ final class HerdrModule: Module {
           }
           queue.async { [self] in
             do {
-              let repos = root.map { ["--repo", $0, "--type", "feat"] } ?? ["--no-repos"]
-              let output = try Shell.run(binary, ["space", "create", title] + repos)
+              let repositories = root.map { ["--repository", $0, "--type", "feat"] } ?? ["--no-repositories"]
+              let output = try Shell.run(binary, ["space", "create", title] + repositories)
               let path = String(decoding: output, as: UTF8.self).split(separator: "\n").last.map(String.init) ?? ""
               completion(Self.spaceStore().load(path))
             } catch {
@@ -1256,7 +1256,8 @@ final class HerdrModule: Module {
               let binary = Bundle.main.executablePath
             {
               do {
-                _ = try Shell.run(binary, ["space", "add", "--space", space.path, "--repo", root, "--type", "feat"])
+                _ = try Shell.run(
+                  binary, ["space", "add", "--space", space.path, "--repository", root, "--type", "feat"])
               } catch {
                 log("Could not add \(root) to \(space.path): \(error)", level: "error")
               }
@@ -1346,7 +1347,7 @@ final class HerdrModule: Module {
   }
 
   /// Starts the agent with the prompt `prompt(folder, space)` gives as its first message: at the root of the space,
-  /// in the shown Herdr space, or, for a repo in no space, in `catchall` or at the root of a space it is added to,
+  /// in the shown Herdr space, or, for a repository in no space, in `catchall` or at the root of a space it is added to,
   /// asked first.
   private func startAgent(
     _ agent: HerdrSettings.NewAgent, target: HerdrNewTarget, folder: String?,
@@ -1376,15 +1377,15 @@ final class HerdrModule: Module {
     }
   }
 
-  /// Asks where a new agent for a repo in no space runs: in `catchall`, or in a space a worktree of the repo is added
+  /// Asks where a new agent for a repository in no space runs: in `catchall`, or in a space a worktree of the repository is added
   /// to. Calls `completion` off the main thread with the space, not at all when cancelled or failing.
   private func askSpace(for root: String?, folder: String?, completion: @escaping (Space) -> Void) {
     let store = Self.spaceStore()
     let spaces = root != nil ? store.list().filter { $0.folder != SpaceName.catchall } : []
-    let repo = root.map { ($0 as NSString).lastPathComponent } ?? ""
+    let repository = root.map { ($0 as NSString).lastPathComponent } ?? ""
     let rows =
       [PickerRow(text: "Run in catchall", subText: folder ?? "", id: -1)]
-      + spaces.enumerated().map { PickerRow(text: "Add \(repo) to \($1.displayName)", subText: $1.path, id: $0) }
+      + spaces.enumerated().map { PickerRow(text: "Add \(repository) to \($1.displayName)", subText: $1.path, id: $0) }
     DispatchQueue.main.async {
       Picker.shared.show(
         PickerRequest(
@@ -1404,7 +1405,7 @@ final class HerdrModule: Module {
                   return
                 }
                 _ = try Shell.run(
-                  binary, ["space", "add", "--space", spaces[row.id].path, "--repo", root, "--type", "feat"])
+                  binary, ["space", "add", "--space", spaces[row.id].path, "--repository", root, "--type", "feat"])
                 completion(store.load(spaces[row.id].path))
               } catch {
                 log("Could not place \(root ?? folder ?? "") in a space: \(error)", level: "error")

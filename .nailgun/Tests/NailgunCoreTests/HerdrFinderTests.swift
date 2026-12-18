@@ -300,14 +300,14 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(!HerdrFinder.isUnder(nil, folder: "/src/app"))
   }
 
-  @Test func repoRootIsTheClosestFolderWithAGit() {
+  @Test func repositoryRootIsTheClosestFolderWithAGit() {
     let exists: (String) -> Bool = { $0 == "/src/app/.git" || $0 == "/src/app/vendor/lib/.git" }
-    #expect(HerdrFinder.repoRoot(of: "/src/app/pkg/a.go", exists: exists) == "/src/app")
-    #expect(HerdrFinder.repoRoot(of: "/src/app/vendor/lib/", exists: exists) == "/src/app/vendor/lib")
-    #expect(HerdrFinder.repoRoot(of: "/home/.zshrc", exists: exists) == nil)
+    #expect(HerdrFinder.repositoryRoot(of: "/src/app/pkg/a.go", exists: exists) == "/src/app")
+    #expect(HerdrFinder.repositoryRoot(of: "/src/app/vendor/lib/", exists: exists) == "/src/app/vendor/lib")
+    #expect(HerdrFinder.repositoryRoot(of: "/home/.zshrc", exists: exists) == nil)
   }
 
-  @Test func relatesFoldersInsideTheRepoElseHoldingThePath() {
+  @Test func relatesFoldersInsideTheRepositoryElseHoldingThePath() {
     #expect(HerdrFinder.relates(folder: "/src/app/pkg", path: "/src/app/a.go", root: "/src/app"))
     #expect(!HerdrFinder.relates(folder: "/src", path: "/src/app/a.go", root: "/src/app"))
     #expect(HerdrFinder.relates(folder: "/home", path: "/home/.config/a.txt", root: nil))

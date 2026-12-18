@@ -6,7 +6,7 @@ public enum SpaceKind: String, Sendable, Codable {
   case task
   /// `<date>-scratch-<title>`.
   case scratch
-  /// `subtype: review` (`type: review` before), or, for the spaces made before, `<date>-review-<repo>-<number>-<title>`
+  /// `subtype: review` (`type: review` before), or, for the spaces made before, `<date>-review-<repository>-<number>-<title>`
   /// without a `type`.
   case review
   /// Undated, e.g. `dotfiles` or `catchall`.
@@ -144,11 +144,12 @@ public enum SpaceName {
   }
 
   /// Returns the name of a new space for a pull request: the ticket of its title, else of its head branch, followed by
-  /// a few words of its title (`shortWords`), e.g. `PLT-1234-fix-login`, else `<repo>-<number>-<words>`.
-  public static func name(repo: String, number: Int, title: String, head: String?, maxLength: Int = 60) -> String {
+  /// a few words of its title (`shortWords`), e.g. `PLT-1234-fix-login`, else `<repository>-<number>-<words>`.
+  public static func name(repository: String, number: Int, title: String, head: String?, maxLength: Int = 60) -> String
+  {
     let words = shortWords(title)
     guard let key = ticket(in: title) ?? head.flatMap({ ticket(in: $0) }) else {
-      return Slug.make(([repo, String(number)] + words).joined(separator: "-"), maxLength: maxLength)
+      return Slug.make(([repository, String(number)] + words).joined(separator: "-"), maxLength: maxLength)
     }
     return ([key] + words).joined(separator: "-")
   }

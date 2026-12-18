@@ -15,13 +15,13 @@ import Testing
       Toolchains.fromToolVersions("golang 1.25.1\nnodejs 22.1.0\n# python 3\n") == ["go": "1.25.1", "node": "22.1.0"])
   }
 
-  @Test func prefersMiseOverTheRepoFiles() throws {
+  @Test func prefersMiseOverTheRepositoryFiles() throws {
     let temp = try TemporaryFolder()
-    let repo = try temp.folder("repo")
-    _ = try temp.file("repo/go.mod", "module x\n\ngo 1.24\n")
-    _ = try temp.file("repo/.nvmrc", "v20.1.0\n")
-    _ = try temp.file("repo/mise.toml", "[tools]\ngo = \"1.26\"\n")
-    #expect(Toolchains.detect(at: repo) == ["go": "1.26", "node": "20.1.0"])
+    let repository = try temp.folder("repository")
+    _ = try temp.file("repository/go.mod", "module x\n\ngo 1.24\n")
+    _ = try temp.file("repository/.nvmrc", "v20.1.0\n")
+    _ = try temp.file("repository/mise.toml", "[tools]\ngo = \"1.26\"\n")
+    #expect(Toolchains.detect(at: repository) == ["go": "1.26", "node": "20.1.0"])
   }
 
   @Test func findsTheHighestInstalledVersionAPrefixNames() throws {
@@ -40,19 +40,19 @@ import Testing
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
   private func space(_ workspace: Workspace, goVersion: String) throws -> Space {
-    let repo = try workspace.repo("org/api")
-    try "module x\n\ngo \(goVersion)\n".write(toFile: repo.path + "/go.mod", atomically: true, encoding: .utf8)
-    try Shell.run("git", ["-C", repo.path, "add", "go.mod"])
+    let repository = try workspace.repository("org/api")
+    try "module x\n\ngo \(goVersion)\n".write(toFile: repository.path + "/go.mod", atomically: true, encoding: .utf8)
+    try Shell.run("git", ["-C", repository.path, "add", "go.mod"])
     try Shell.run(
-      "git", ["-C", repo.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "go"])
+      "git", ["-C", repository.path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "go"])
     var settings = workspace.settings
     settings.ideProject = false
     let space = try SpaceActions(settings: settings, prompter: ScriptedPrompter(), report: { _ in }).create(
-      typed: "thing", date: date, repos: [])
-    return try workspace.worktree(repo, in: space)
+      typed: "thing", date: date, repositories: [])
+    return try workspace.worktree(repository, in: space)
   }
 
-  @Test func writesAModuleRootedAtTheSpaceWithTheRepoMappingsAndGoroot() throws {
+  @Test func writesAModuleRootedAtTheSpaceWithTheRepositoryMappingsAndGoroot() throws {
     let workspace = try Workspace()
     let space = try space(workspace, goVersion: "1.26")
     let go = try workspace.temp.folder("installs/go/1.26.3")
@@ -95,7 +95,7 @@ import Testing
 
   @Test func syncWritesTheProject() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     #expect(FileManager.default.fileExists(atPath: space.path + "/.idea/space.iml"))
   }
 
@@ -104,7 +104,7 @@ import Testing
     var settings = workspace.settings
     settings.ideProject = false
     let actions = SpaceActions(settings: settings, prompter: ScriptedPrompter(), report: { _ in })
-    let space = try actions.create(typed: "home", date: date, repos: [])
+    let space = try actions.create(typed: "home", date: date, repositories: [])
     try "root: ~\n".write(toFile: space.configPath, atomically: true, encoding: .utf8)
     try SpaceIDEProject(install: { _ in }, report: { _ in }).write(actions.store.load(space.path))
     #expect(!FileManager.default.fileExists(atPath: space.path + "/.idea"))

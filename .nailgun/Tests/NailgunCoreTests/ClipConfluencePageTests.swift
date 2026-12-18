@@ -4,7 +4,7 @@ import Testing
 @testable import NailgunCore
 
 @Suite struct ClipConfluencePageTests {
-  private let config = JiraClipConfig(url: "https://example.atlassian.net", projects: ["ABC"])
+  private let config = AtlassianSettings(url: "https://example.atlassian.net", projects: ["ABC"])
 
   @Test func parsesAPageURL() {
     let page = ClipConfluencePage.parse(
@@ -19,7 +19,7 @@ import Testing
   }
 
   @Test func usesTheConfiguredPath() {
-    let custom = JiraClipConfig(url: "https://example.com/", projects: [], confluencePath: "/confluence")
+    let custom = AtlassianSettings(url: "https://example.com/", projects: [], confluencePath: "/confluence")
     #expect(ClipConfluencePage.parse("https://example.com/confluence/display/X", config: custom)?.space == nil)
     #expect(ClipConfluencePage.parse("https://example.com/wiki/x", config: custom) == nil)
   }
@@ -31,8 +31,14 @@ import Testing
   }
 
   @Test func decodesTheDefaultPath() throws {
-    let config = try JSONDecoder().decode(JiraClipConfig.self, from: Data(#"{"url": "u", "projects": []}"#.utf8))
+    let config = try JSONDecoder().decode(AtlassianSettings.self, from: Data(#"{"url": "u", "projects": []}"#.utf8))
     #expect(config.confluencePath == "/wiki")
+  }
+
+  @Test func decodesTheIgnoredStatusesAlone() throws {
+    let config = try JSONDecoder().decode(AtlassianSettings.self, from: Data(#"{"ignoredStatuses": ["Backlog"]}"#.utf8))
+    #expect(config == AtlassianSettings(ignoredStatuses: ["Backlog"]))
+    #expect(!config.hasSite)
   }
 }
 

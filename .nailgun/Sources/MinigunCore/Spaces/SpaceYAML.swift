@@ -136,12 +136,12 @@ public enum SpaceYAML {
       })
   }
 
-  /// Returns `repos` as written by sync.
-  public static func value(of repos: [SpaceRepo]) -> Value {
+  /// Returns `repositories` as written by sync.
+  public static func value(of repositories: [SpaceRepository]) -> Value {
     return .list(
-      repos.map {
+      repositories.map {
         .object([
-          ("path", $0.path), ("repo", $0.repo), ("branch", $0.branch), ("ticket", $0.ticket),
+          ("path", $0.path), ("repository", $0.repository), ("branch", $0.branch), ("ticket", $0.ticket),
         ])
       })
   }

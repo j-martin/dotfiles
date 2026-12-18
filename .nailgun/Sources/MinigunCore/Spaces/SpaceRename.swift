@@ -75,14 +75,14 @@ public struct SpaceRename {
     }
     let herdr = terminals.herdrSpace(of: space)
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
-    for repo in space.config.repos {
-      let folder = target + "/" + repo.path
+    for repository in space.config.repositories {
+      let folder = target + "/" + repository.path
       if FileManager.default.fileExists(atPath: folder) {
         try SpaceGit.git(["worktree", "repair"], in: folder)
       }
     }
     let move = SpaceMove(actions: actions, terminals: terminals, claudeProjects: claudeProjects)
-    let folders = [space.path] + space.config.repos.map { space.path + "/" + $0.path } + inside.map(\.cwd)
+    let folders = [space.path] + space.config.repositories.map { space.path + "/" + $0.path } + inside.map(\.cwd)
     for folder in Set(folders) where folder == space.path || folder.hasPrefix(space.path + "/") {
       move.rekeySessions(from: folder, to: target + folder.dropFirst(space.path.count))
     }

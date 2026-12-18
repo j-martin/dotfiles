@@ -1,32 +1,43 @@
 import Foundation
 
-/// The Jira settings of the clipboard history, the `jiraClipboard` key of `~/.config/private/nailgun.yaml`: the `url` of the
-/// Jira site, e.g. `https://example.atlassian.net`, the `projects` whose bare issue keys, e.g. `ABC-123`, are Jira
-/// clips, and the `confluencePath` of the Confluence pages on the same site, `/wiki` by default. The issues are looked
-/// up with the `jira` keyring service, like `nailgun sync jira`.
-public struct JiraClipConfig: Equatable, Sendable, Decodable {
+/// The Atlassian settings, the `atlassian` key of the settings: the `url` of the Jira site, e.g.
+/// `https://example.atlassian.net`, the `projects` whose bare issue keys, e.g. `ABC-123`, are Jira clips, the
+/// `confluencePath` of the Confluence pages on the same site, `/wiki` by default, and the `ignoredStatuses` whose
+/// issues `nailgun sync jira` gives no reminder, case ignored. The issues are looked up with the `jira` keyring service.
+public struct AtlassianSettings: Equatable, Sendable, Decodable {
   public var url: String
   public var projects: [String]
   public var confluencePath: String
+  public var ignoredStatuses: [String]
 
   public static let defaultConfluencePath = "/wiki"
 
-  public init(url: String, projects: [String], confluencePath: String = defaultConfluencePath) {
+  public init(
+    url: String = "", projects: [String] = [], confluencePath: String = defaultConfluencePath,
+    ignoredStatuses: [String] = []
+  ) {
     self.url = url
     self.projects = projects
     self.confluencePath = confluencePath
+    self.ignoredStatuses = ignoredStatuses
   }
 
   private enum CodingKeys: String, CodingKey {
-    case url, projects, confluencePath
+    case url, projects, confluencePath, ignoredStatuses
   }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    url = try container.decode(String.self, forKey: .url)
-    projects = try container.decode([String].self, forKey: .projects)
+    url = try container.decodeIfPresent(String.self, forKey: .url) ?? ""
+    projects = try container.decodeIfPresent([String].self, forKey: .projects) ?? []
     confluencePath =
       try container.decodeIfPresent(String.self, forKey: .confluencePath) ?? Self.defaultConfluencePath
+    ignoredStatuses = try container.decodeIfPresent([String].self, forKey: .ignoredStatuses) ?? []
+  }
+
+  /// Whether a Jira site is set, without which no clip is a Jira or Confluence clip.
+  public var hasSite: Bool {
+    return !url.isEmpty
   }
 }
 
@@ -57,7 +68,7 @@ public struct ClipJiraIssue: Hashable, Sendable, Codable {
 
   /// Returns the issue `text` refers to, nil for another text: a bare key of one of the `projects`, a browse URL of
   /// the Jira site, or one of its board URLs with a `selectedIssue`.
-  public static func parse(_ text: String, config: JiraClipConfig) -> ClipJiraIssue? {
+  public static func parse(_ text: String, config: AtlassianSettings) -> ClipJiraIssue? {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if let match = text.wholeMatch(of: keyPattern) {
       return config.projects.contains(String(match.output.1)) ? issue(text, config: config) : nil
@@ -77,7 +88,7 @@ public struct ClipJiraIssue: Hashable, Sendable, Codable {
     return issue(key, config: config)
   }
 
-  private static func issue(_ key: String, config: JiraClipConfig) -> ClipJiraIssue {
+  private static func issue(_ key: String, config: AtlassianSettings) -> ClipJiraIssue {
     return ClipJiraIssue(key: key, url: JiraReminders.issueURL(baseURL: config.url, key: key))
   }
 

@@ -3,7 +3,7 @@ import Testing
 @testable import NailgunCore
 
 @Suite struct ClipJiraIssueTests {
-  private let config = JiraClipConfig(url: "https://example.atlassian.net/", projects: ["ABC", "PLT"])
+  private let config = AtlassianSettings(url: "https://example.atlassian.net/", projects: ["ABC", "PLT"])
 
   @Test func parsesABareKeyOfAProject() {
     #expect(

@@ -1,10 +1,10 @@
 import Foundation
 
 /// A clone in the checkouts folder, e.g. `~/src/github.com/org/infra`.
-public struct LocalRepo: Equatable, Hashable, Sendable {
+public struct LocalRepository: Equatable, Hashable, Sendable {
   /// The clone's folder, expanded.
   public var path: String
-  /// `<org>/<repo>`.
+  /// `<org>/<repository>`.
   public var name: String
 
   /// Returns a clone.
@@ -14,31 +14,31 @@ public struct LocalRepo: Equatable, Hashable, Sendable {
   }
 }
 
-/// The clones of `~/src/<forge>/<org>/<repo>`.
-public enum LocalRepos {
+/// The clones of `~/src/<forge>/<org>/<repository>`.
+public enum LocalRepositories {
   /// Folders of the checkouts folder that hold no forge.
   static let skipped: Set<String> = ["spaces", "worktrees"]
 
   /// Returns the clones in `checkouts`, sorted by name.
-  public static func list(checkouts: String) -> [LocalRepo] {
+  public static func list(checkouts: String) -> [LocalRepository] {
     let root = Paths.expand(checkouts)
     let manager = FileManager.default
-    var repos: [LocalRepo] = []
+    var repositories: [LocalRepository] = []
     for forge in children(of: root) where !skipped.contains(forge) {
       for org in children(of: root + "/" + forge) {
-        for repo in children(of: root + "/" + forge + "/" + org) {
-          let path = [root, forge, org, repo].joined(separator: "/")
+        for repository in children(of: root + "/" + forge + "/" + org) {
+          let path = [root, forge, org, repository].joined(separator: "/")
           if manager.fileExists(atPath: path + "/.git") {
-            repos.append(LocalRepo(path: path, name: org + "/" + repo))
+            repositories.append(LocalRepository(path: path, name: org + "/" + repository))
           }
         }
       }
     }
-    return repos.sorted { $0.name < $1.name }
+    return repositories.sorted { $0.name < $1.name }
   }
 
-  /// Returns the clone named by `reference`: a path to a repository, or `<org>/<repo>` among `repos`.
-  public static func resolve(_ reference: String, in repos: [LocalRepo]) -> LocalRepo? {
+  /// Returns the clone named by `reference`: a path to a repository, or `<org>/<repository>` among `repositories`.
+  public static func resolve(_ reference: String, in repositories: [LocalRepository]) -> LocalRepository? {
     let expanded = Paths.expand(reference)
     if expanded.hasPrefix("/") || reference.hasPrefix(".") {
       let path = SpaceStore.normalize(Paths.resolve(reference, base: FileManager.default.currentDirectoryPath))
@@ -47,9 +47,9 @@ public enum LocalRepos {
       }
       let parts = path.split(separator: "/").map(String.init)
       let name = parts.suffix(2).joined(separator: "/")
-      return repos.first { $0.path == path } ?? LocalRepo(path: path, name: name)
+      return repositories.first { $0.path == path } ?? LocalRepository(path: path, name: name)
     }
-    return repos.first { $0.name == reference } ?? repos.first { $0.name.hasSuffix("/" + reference) }
+    return repositories.first { $0.name == reference } ?? repositories.first { $0.name.hasSuffix("/" + reference) }
   }
 
   static func children(of folder: String) -> [String] {

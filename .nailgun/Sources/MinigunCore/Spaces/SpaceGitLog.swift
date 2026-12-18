@@ -1,9 +1,9 @@
 import Foundation
 
-/// `git log` run at a space folder that is not itself a repo (`space git log`, `gll`): the commits of every repo of the
-/// space interleaved, newest first, each under its repo's name, listed lazily as the pager reads them.
+/// `git log` run at a space folder that is not itself a repository (`space git log`, `gll`): the commits of every repository of the
+/// space interleaved, newest first, each under its repository's name, listed lazily as the pager reads them.
 public enum SpaceGitLog {
-  /// The log options that do not survive showing the commits one at a time, which keep the repo after repo output.
+  /// The log options that do not survive showing the commits one at a time, which keep the repository after repository output.
   static let sequential: Set<String> = ["--graph", "--reverse", "-g", "--walk-reflogs", "--no-walk", "--do-walk"]
 
   /// Returns `arguments` with their command replaced by what its git alias stands for (`dl` for
@@ -76,7 +76,7 @@ public enum SpaceGitLog {
     public var revisions: [String]
     public var paths: [String]
 
-    /// The command listing the commits of a repo, one `<hash>\t<commit time>` line each, newest first.
+    /// The command listing the commits of a repository, one `<hash>\t<commit time>` line each, newest first.
     public var listing: [String] {
       return global + ["log"] + options + revisions + ["--no-patch", "--format=%H%x09%ct", "--"] + paths
     }
@@ -112,7 +112,7 @@ public enum SpaceGitLog {
     return parts
   }
 
-  /// A commit a repo listed: its hash and commit time.
+  /// A commit a repository listed: its hash and commit time.
   public struct Commit: Equatable {
     public var hash: String
     public var time: Int
@@ -128,8 +128,8 @@ public enum SpaceGitLog {
     }
   }
 
-  /// Returns the index of the repo whose next commit comes first, the newest, the first repo on a tie; nil once
-  /// every repo is done (`nil` heads).
+  /// Returns the index of the repository whose next commit comes first, the newest, the first repository on a tie; nil once
+  /// every repository is done (`nil` heads).
   public static func next(_ heads: [Commit?]) -> Int? {
     var best: Int?
     for (index, head) in heads.enumerated() {

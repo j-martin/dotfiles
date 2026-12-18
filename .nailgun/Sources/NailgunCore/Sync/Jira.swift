@@ -80,7 +80,7 @@ public enum JiraReminders {
   public static let defaultJQL =
     "assignee = currentUser() AND statusCategory != Done AND (status NOT IN (Inbox, Backlog) OR updated >= -2w)"
 
-  /// Returns `issues` without those in one of the `ignored` statuses (the `jiraIgnoredStatuses` setting), case and
+  /// Returns `issues` without those in one of the `ignored` statuses (the `atlassian.ignoredStatuses` setting), case and
   /// surrounding spaces ignored: their reminders are completed as for an issue no longer matching.
   public static func withoutIgnored(_ issues: [JiraIssue], statuses ignored: [String]) -> [JiraIssue] {
     let normalize = { (status: String) in status.trimmingCharacters(in: .whitespaces).lowercased() }

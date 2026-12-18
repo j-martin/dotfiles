@@ -80,7 +80,7 @@ import Testing
       SpaceStatus.closable([work, review], settings: settings, now: now).map(\.folder) == [review.folder, work.folder])
   }
 
-  @Test func isEmptyWithoutReposTasksPRsContextsOrFiles() {
+  @Test func isEmptyWithoutRepositoriesTasksPRsContextsOrFiles() {
     let empty = SpaceStatus.of(
       space(), lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)
     #expect(empty == .empty)
@@ -95,7 +95,7 @@ import Testing
 
   @Test func isNotEmptyWithARepo() {
     var held = space()
-    held.config.repos = [SpaceRepo(path: "api-feat-x", repo: "~/src/github.com/org/api")]
+    held.config.repositories = [SpaceRepository(path: "api-feat-x", repository: "~/src/github.com/org/api")]
     let status = SpaceStatus.of(
       held, lastActivity: now.addingTimeInterval(-7200), staleDays: 14, holdsFiles: false, now: now)
     #expect(status == .active)
@@ -142,7 +142,7 @@ import Testing
   @Test func readsTheGitFolderOfAWorktree() throws {
     let temp = try TemporaryFolder()
     let worktree = try temp.folder("worktree")
-    try "gitdir: /repo/.git/worktrees/w\n".write(toFile: worktree + "/.git", atomically: true, encoding: .utf8)
-    #expect(SpaceStatus.gitDirectory(of: worktree) == "/repo/.git/worktrees/w")
+    try "gitdir: /repository/.git/worktrees/w\n".write(toFile: worktree + "/.git", atomically: true, encoding: .utf8)
+    #expect(SpaceStatus.gitDirectory(of: worktree) == "/repository/.git/worktrees/w")
   }
 }

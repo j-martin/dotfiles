@@ -1,8 +1,8 @@
 import Foundation
 
-/// A git command run in every repo of a space, what `space git` does at a space folder that is not itself a repo.
+/// A git command run in every repository of a space, what `space git` does at a space folder that is not itself a repository.
 public struct SpaceGitEach {
-  /// A repo the command runs in: its folder in the space and its path.
+  /// A repository the command runs in: its folder in the space and its path.
   public struct Target: Equatable {
     public var name: String
     public var path: String
@@ -15,27 +15,28 @@ public struct SpaceGitEach {
     self.space = space
   }
 
-  /// The repos the command runs in, in `space.yaml`'s order: those whose folder exists.
+  /// The repositories the command runs in, in `space.yaml`'s order: those whose folder exists.
   public var targets: [Target] {
-    return space.config.repos.compactMap { repo in
-      let path = space.path + "/" + repo.path
+    return space.config.repositories.compactMap { repository in
+      let path = space.path + "/" + repository.path
       var isFolder: ObjCBool = false
       guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
         return nil
       }
-      return Target(name: repo.path, path: path)
+      return Target(name: repository.path, path: path)
     }
   }
 
-  /// The repo whose folder is `folder` or holds it, nil when `folder` is in none of them (e.g. the space root).
+  /// The repository whose folder is `folder` or holds it, nil when `folder` is in none of them (e.g. the space root).
   public func target(holding folder: String) -> Target? {
     return targets.first { folder == $0.path || folder.hasPrefix($0.path + "/") }
   }
 
-  /// The warning printed before running `arguments` in `count` repos.
+  /// The warning printed before running `arguments` in `count` repositories.
   public func warning(_ arguments: [String], count: Int) -> String {
     let command = (["git"] + arguments).map(Self.shellWord).joined(separator: " ")
-    return "warning: not in a repo, running `\(command)` in the \(count) repos of the space \(space.displayName)"
+    return
+      "warning: not in a repository, running `\(command)` in the \(count) repositories of the space \(space.displayName)"
   }
 
   private static func shellWord(_ text: String) -> String {
@@ -46,13 +47,13 @@ public struct SpaceGitEach {
     return Shell.quote(text)
   }
 
-  /// The environment of git run in each repo: its own pager off, and with `color`, the colors forced on in the external
+  /// The environment of git run in each repository: its own pager off, and with `color`, the colors forced on in the external
   /// diff tools too (`difft`), which otherwise drop them when writing to the shared pager rather than a terminal.
   public static func environment(color: Bool) -> [String: String] {
     return color ? ["GIT_PAGER": "cat", "DFT_COLOR": "always"] : ["GIT_PAGER": "cat"]
   }
 
-  /// The git commands whose output git pages: run in each repo, their outputs go through one pager.
+  /// The git commands whose output git pages: run in each repository, their outputs go through one pager.
   public static let pagedCommands: Set<String> = [
     "blame", "branch", "diff", "grep", "log", "reflog", "shortlog", "show", "tag", "whatchanged",
   ]
@@ -72,7 +73,7 @@ public struct SpaceGitEach {
     return nil
   }
 
-  /// Returns the `LESS` of the one pager of every repo's output: `less` (git's own `FRX` when unset) with `-F`, `-R`
+  /// Returns the `LESS` of the one pager of every repository's output: `less` (git's own `FRX` when unset) with `-F`, `-R`
   /// and `-X`, so it quits when the output fits, shows the colors and leaves the output on screen.
   public static func pagerLess(_ less: String?) -> String {
     guard let less, !less.isEmpty else {
@@ -81,7 +82,7 @@ public struct SpaceGitEach {
     return less + " -F -R -X"
   }
 
-  /// The line heading the output of the repo `target`.
+  /// The line heading the output of the repository `target`.
   public static func header(_ target: Target, color: Bool) -> String {
     let text = "==> \(target.name)"
     return color ? "\u{1B}[1;34m\(text)\u{1B}[0m" : text

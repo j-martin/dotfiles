@@ -12,10 +12,11 @@ import Testing
 
   @Test func movesAWorktreeWithItsTicketAndSessions() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    let target = try actions.create(typed: "other", date: date, repos: [])
+    let source = try actions.create(
+      typed: "PLT-1 fix", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repositories: [])
     let projects = try workspace.temp.folder("claude-projects")
     let old = source.path + "/api-plt-1"
     try FileManager.default.createDirectory(
@@ -25,9 +26,9 @@ import Testing
         ["api-plt-1"], from: source, to: target))
     #expect(SpaceGit.branch(at: target.path + "/api-plt-1") == "feat/PLT-1/fix")
     #expect(!FileManager.default.fileExists(atPath: old))
-    #expect(moved.config.repos.map(\.path) == ["api-plt-1"])
+    #expect(moved.config.repositories.map(\.path) == ["api-plt-1"])
     #expect(moved.config.tasks.map(\.key).contains("PLT-1"))
-    #expect(actions.store.load(source.path).config.repos.isEmpty)
+    #expect(actions.store.load(source.path).config.repositories.isEmpty)
     #expect(
       FileManager.default.fileExists(
         atPath: projects + "/" + SpaceMove.claudeProjectName(target.path + "/api-plt-1")))
@@ -35,23 +36,24 @@ import Testing
 
   @Test func movesAWorktreeUnderAFreeName() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/docs")
+    let repository = try workspace.repository("org/docs")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try workspace.worktree(repo, in: try actions.create(typed: "one", date: date, repos: []))
-    let target = try workspace.worktree(repo, in: try actions.create(typed: "two", date: date, repos: []))
+    let source = try workspace.worktree(repository, in: try actions.create(typed: "one", date: date, repositories: []))
+    let target = try workspace.worktree(repository, in: try actions.create(typed: "two", date: date, repositories: []))
     let moved = try #require(
       try SpaceMove(actions: actions, terminals: FakeTerminals(), claudeProjects: workspace.temp.path).move(
         ["docs"], from: source, to: target))
     #expect(SpaceGit.branch(at: target.path + "/docs-2") == source.folder + "/docs")
-    #expect(Set(moved.config.repos.map(\.path)) == ["docs", "docs-2"])
+    #expect(Set(moved.config.repositories.map(\.path)) == ["docs", "docs-2"])
   }
 
   @Test func labelsItsTerminalsWithTheTargetAndSendsShellsAlong() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    let target = try actions.create(typed: "other", date: date, repos: [])
+    let source = try actions.create(
+      typed: "PLT-1 fix", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repositories: [])
     let terminals = FakeTerminals()
     terminals.running = [
       SpaceTerminal(address: "t1", cwd: source.path + "/api-plt-1/src"),
@@ -66,10 +68,11 @@ import Testing
 
   @Test func restartsAnIdleAgentWithASessionInTheNewFolder() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    let target = try actions.create(typed: "other", date: date, repos: [])
+    let source = try actions.create(
+      typed: "PLT-1 fix", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repositories: [])
     let terminals = FakeTerminals()
     terminals.running = [
       SpaceTerminal(
@@ -84,10 +87,11 @@ import Testing
 
   @Test func refusesWhileAnAgentWorksInAMovedFolder() throws {
     let workspace = try Workspace()
-    let repo = try workspace.repo("org/api")
+    let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
-    let source = try actions.create(typed: "PLT-1 fix", date: date, repos: [RepoRequest(repo: repo)], type: "feat")
-    let target = try actions.create(typed: "other", date: date, repos: [])
+    let source = try actions.create(
+      typed: "PLT-1 fix", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
+    let target = try actions.create(typed: "other", date: date, repositories: [])
     let terminals = FakeTerminals()
     terminals.running = [
       SpaceTerminal(

@@ -28,8 +28,8 @@ private func fakeAPI(
       default: throw GitHubAPI.Failure("unexpected \(path)")
       }
     }
-    let repos = try api.items([String: String].self, "orgs/a/repos?per_page=100")
-    #expect(repos.compactMap { $0["full_name"] } == ["a/x", "a/y"])
+    let repositories = try api.items([String: String].self, "orgs/a/repos?per_page=100")
+    #expect(repositories.compactMap { $0["full_name"] } == ["a/x", "a/y"])
   }
 
   @Test func followsTheGraphQLPageInfoWithTheEndCursor() throws {
@@ -66,7 +66,7 @@ private func fakeAPI(
   }
 }
 
-@Suite struct GitHubRepoListTests {
+@Suite struct GitHubRepositoryListTests {
   let api = fakeAPI { _, path, _ in
     switch path {
     case "user/orgs?per_page=100": return (#"[{"login":"acme"},{"login":"beta"}]"#, nil)
@@ -80,15 +80,16 @@ private func fakeAPI(
   }
 
   @Test func listsOrganizationAndOwnRepositoriesWithoutArchivedOnes() throws {
-    #expect(try GitHubRepoList.fetch(api) == ["acme/a", "beta/b", "jane/dotfiles"])
+    #expect(try GitHubRepositoryList.fetch(api) == ["acme/a", "beta/b", "jane/dotfiles"])
   }
 
   @Test func cachesTheList() throws {
-    let path = NSTemporaryDirectory() + "minigun-repos-\(UUID().uuidString).json"
+    let path = NSTemporaryDirectory() + "minigun-repositories-\(UUID().uuidString).json"
     defer { try? FileManager.default.removeItem(atPath: path) }
     let now = Date(timeIntervalSince1970: 1_796_000_000)
-    try GitHubRepoList.refresh(api, cache: path, now: now)
+    try GitHubRepositoryList.refresh(api, cache: path, now: now)
     #expect(
-      GitHubRepoList.load(path) == GitHubRepoList.Cache(updated: now, repos: ["acme/a", "beta/b", "jane/dotfiles"]))
+      GitHubRepositoryList.load(path)
+        == GitHubRepositoryList.Cache(updated: now, repositories: ["acme/a", "beta/b", "jane/dotfiles"]))
   }
 }

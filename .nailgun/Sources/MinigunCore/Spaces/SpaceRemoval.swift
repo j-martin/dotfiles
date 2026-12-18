@@ -241,8 +241,8 @@ public struct SpaceRemoval {
         throw SpaceStore.Failure(description: "Could not end every terminal:\n" + failed.joined(separator: "\n"))
       }
     }
-    for repo in space.config.repos {
-      let folder = space.path + "/" + repo.path
+    for repository in space.config.repositories {
+      let folder = space.path + "/" + repository.path
       guard FileManager.default.fileExists(atPath: folder) else {
         continue
       }
@@ -251,20 +251,20 @@ public struct SpaceRemoval {
       let dirty = !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       if dirty, !force {
         let choice = try prompter.pickOne(
-          "\(repo.path) has uncommitted changes:\n\(Self.uncommitted(status))",
+          "\(repository.path) has uncommitted changes:\n\(Self.uncommitted(status))",
           items: ["Remove it anyway, losing them", "Abort"], preselected: 1)
         guard choice == 0 else {
           return nil
         }
       }
       if SpaceGit.isClone(at: folder) {
-        actions.report("Archiving \(repo.path) with the space, a clone")
+        actions.report("Archiving \(repository.path) with the space, a clone")
         continue
       }
-      let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repo.repo)
-      actions.report("Removing \(repo.path)…")
+      let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repository.repository)
+      actions.report("Removing \(repository.path)…")
       try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
-      actions.report("Removed \(repo.path)" + (repo.branch.map { ", keeping \($0)" } ?? ""))
+      actions.report("Removed \(repository.path)" + (repository.branch.map { ", keeping \($0)" } ?? ""))
     }
     if !force {
       try offerDone(space, questions: tickets)
@@ -390,21 +390,21 @@ public struct SpaceRemoval {
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
     try? FileManager.default.removeItem(atPath: target + "/" + SpaceMaintenance.archivedAtFile)
     var failures: [String] = []
-    for repo in space.config.repos {
-      let folder = target + "/" + repo.path
-      let checkout = Paths.expand(repo.repo)
+    for repository in space.config.repositories {
+      let folder = target + "/" + repository.path
+      let checkout = Paths.expand(repository.repository)
       if SpaceGit.isClone(at: folder) {
         continue
       }
       do {
-        guard let branch = repo.branch else {
-          failures.append("\(repo.path): no branch recorded")
+        guard let branch = repository.branch else {
+          failures.append("\(repository.path): no branch recorded")
           continue
         }
-        try SpaceGit.addWorktree(repo: checkout, path: folder, branch: branch)
-        actions.report("Restored \(repo.path)")
+        try SpaceGit.addWorktree(repository: checkout, path: folder, branch: branch)
+        actions.report("Restored \(repository.path)")
       } catch {
-        failures.append("\(repo.path): \(error)")
+        failures.append("\(repository.path): \(error)")
       }
     }
     let restored = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(

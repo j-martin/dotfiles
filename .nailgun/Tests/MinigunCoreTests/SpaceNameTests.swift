@@ -87,19 +87,19 @@ import Testing
 
   @Test func namesAPullRequestAfterTheTicketOfItsTitle() {
     #expect(
-      SpaceName.name(repo: "infra", number: 7, title: "fix(PLT-7775): codify SOAR admin", head: "main")
+      SpaceName.name(repository: "infra", number: 7, title: "fix(PLT-7775): codify SOAR admin", head: "main")
         == "PLT-7775-codify-soar-admin")
   }
 
   @Test func namesAPullRequestAfterTheTicketOfItsBranch() {
     #expect(
-      SpaceName.name(repo: "infra", number: 7, title: "Codify SOAR admin", head: "fix/PLT-7775/soar")
+      SpaceName.name(repository: "infra", number: 7, title: "Codify SOAR admin", head: "fix/PLT-7775/soar")
         == "PLT-7775-codify-soar-admin")
   }
 
-  @Test func namesAPullRequestWithoutTicketAfterItsRepoAndNumber() {
+  @Test func namesAPullRequestWithoutTicketAfterItsRepositoryAndNumber() {
     #expect(
-      SpaceName.name(repo: "Infra", number: 7, title: "Codify SOAR admin", head: "soar")
+      SpaceName.name(repository: "Infra", number: 7, title: "Codify SOAR admin", head: "soar")
         == "infra-7-codify-soar-admin")
   }
 
@@ -133,16 +133,17 @@ import Testing
     #expect(BranchTemplate().ticket(in: "jm/PLT-9-thing") == "PLT-9")
   }
 
-  @Test func resolvesTheRepoBeforeItsOrg() {
+  @Test func resolvesTheRepositoryBeforeItsOrg() {
     let template = BranchTemplate.resolve(
-      space: nil, repo: "org/api", branches: ["org": "{type}/{title}", "org/api": "{ticket}/{title}"], global: nil,
+      space: nil, repository: "org/api", branches: ["org": "{type}/{title}", "org/api": "{ticket}/{title}"],
+      global: nil,
       maxTitleLength: nil)
     #expect(template.template == "{ticket}/{title}")
   }
 
   @Test func resolvesTheSpaceFirst() {
     let template = BranchTemplate.resolve(
-      space: "{title}", repo: "org/api", branches: ["org": "{type}/{title}"], global: nil, maxTitleLength: nil)
+      space: "{title}", repository: "org/api", branches: ["org": "{type}/{title}"], global: nil, maxTitleLength: nil)
     #expect(template.template == "{title}")
   }
 }

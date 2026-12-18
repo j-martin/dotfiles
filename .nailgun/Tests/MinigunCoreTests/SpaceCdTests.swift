@@ -7,9 +7,9 @@ import Testing
   private let space = Space(
     path: "/spaces/20261215-PLT-1-fix-login",
     config: SpaceConfig(
-      repos: [
-        SpaceRepo(path: "api-plt-1", repo: "~/src/github.com/org/api", branch: "feat/PLT-1/fix-login"),
-        SpaceRepo(path: "infra-plt-1", repo: "~/src/github.com/org/infra"),
+      repositories: [
+        SpaceRepository(path: "api-plt-1", repository: "~/src/github.com/org/api", branch: "feat/PLT-1/fix-login"),
+        SpaceRepository(path: "infra-plt-1", repository: "~/src/github.com/org/infra"),
       ],
       prs: [
         SpacePullRequest(
@@ -18,7 +18,7 @@ import Testing
         SpacePullRequest(url: "https://github.com/org/web/pull/3", state: "merged", branch: "feat/PLT-1/fix-login"),
       ]))
 
-  @Test func listsTheRootFirstThenTheReposByNameOnly() {
+  @Test func listsTheRootFirstThenTheRepositoriesByNameOnly() {
     let choices = SpaceCd.choices(in: space)
     #expect(
       choices.map(\.path) == [
@@ -29,7 +29,7 @@ import Testing
     #expect(choices[0].key == SpaceCd.rootKey(of: space))
   }
 
-  @Test func offersOnlyTheReposInTheSpaceItStartedIn() {
+  @Test func offersOnlyTheRepositoriesInTheSpaceItStartedIn() {
     #expect(SpaceCd.offered(in: space, withRoot: true) == [0, 1, 2])
     #expect(SpaceCd.offered(in: space, withRoot: false) == [1, 2])
     #expect(SpaceCd.offered(in: Space(path: "/spaces/empty", config: SpaceConfig()), withRoot: false) == [0])
@@ -114,11 +114,11 @@ import Testing
   }
 
   @Test func takesTheOnlyPROfARepoWhoseBranchSyncHasNotRead() {
-    let repo = SpaceRepo(path: "api-plt-1", repo: "~/src/github.com/org/api")
+    let repository = SpaceRepository(path: "api-plt-1", repository: "~/src/github.com/org/api")
     let pr = SpacePullRequest(url: "https://github.com/org/api/pull/12")
-    #expect(SpaceCd.pullRequest(of: repo, branch: "x", in: [pr]) == pr)
+    #expect(SpaceCd.pullRequest(of: repository, branch: "x", in: [pr]) == pr)
     let other = SpacePullRequest(url: "https://github.com/org/api/pull/13", branch: "y")
-    #expect(SpaceCd.pullRequest(of: repo, branch: "x", in: [other]) == nil)
+    #expect(SpaceCd.pullRequest(of: repository, branch: "x", in: [other]) == nil)
   }
 }
 
@@ -131,12 +131,12 @@ import Testing
     #expect(SpaceCd.normalizeQuery("login") == "login")
   }
 
-  @Test func pickerMatchesSpaceAndRepoRowsFromPastedPRAndJiraURLs() {
+  @Test func pickerMatchesSpaceAndRepositoryRowsFromPastedPRAndJiraURLs() {
     var config = SpaceConfig()
     config.tasks = [SpaceTask(key: "PLT-10"), SpaceTask(key: "PLT-20")]
-    config.repos = [
-      SpaceRepo(path: "api-plt-10", repo: "org/api", branch: "feat/PLT-10/fix"),
-      SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui"),
+    config.repositories = [
+      SpaceRepository(path: "api-plt-10", repository: "org/api", branch: "feat/PLT-10/fix"),
+      SpaceRepository(path: "web-plt-20", repository: "org/web", branch: "feat/PLT-20/ui"),
     ]
     config.prs = [
       SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")
@@ -154,24 +154,26 @@ import Testing
     #expect(spaceModel.rows.map(\.index) == [0])
 
     let choices = SpaceCd.choices(in: space)
-    var repoModel = PickerModel(
+    var repositoryModel = PickerModel(
       items: choices.map(\.label), searchTerms: SpaceCd.searchTerms(forChoicesIn: space),
       multiple: false, preselected: [])
-    repoModel.setQuery("https://github.com/org/web/pull/99")
-    #expect(repoModel.rows.map(\.index) == [2])
-    repoModel.setQuery("https://acme.atlassian.net/browse/PLT-20")
-    #expect(repoModel.rows.map(\.index) == [2])
+    repositoryModel.setQuery("https://github.com/org/web/pull/99")
+    #expect(repositoryModel.rows.map(\.index) == [2])
+    repositoryModel.setQuery("https://acme.atlassian.net/browse/PLT-20")
+    #expect(repositoryModel.rows.map(\.index) == [2])
   }
 
-  @Test func aPastedReferenceAlsoFindsTheReposOfEverySpace() {
+  @Test func aPastedReferenceAlsoFindsTheRepositoriesOfEverySpace() {
     var config = SpaceConfig()
-    config.repos = [SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui")]
+    config.repositories = [SpaceRepository(path: "web-plt-20", repository: "org/web", branch: "feat/PLT-20/ui")]
     config.prs = [SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")]
     let other = Space(path: "/spaces/20261216-PLT-20-ui", config: config)
     let here = Space(
       path: "/spaces/20261217-PLT-30-api",
-      config: SpaceConfig(repos: [SpaceRepo(path: "api-plt-30", repo: "org/api", branch: "feat/PLT-30/api")]))
-    let elsewhere = SpaceCd.repoRows(of: [here, other], excluding: here.path)
+      config: SpaceConfig(repositories: [
+        SpaceRepository(path: "api-plt-30", repository: "org/api", branch: "feat/PLT-30/api")
+      ]))
+    let elsewhere = SpaceCd.repositoryRows(of: [here, other], excluding: here.path)
     #expect(elsewhere.map(\.label) == ["PLT-20-ui › web-plt-20"])
     #expect(elsewhere.map(\.choice) == [1])
 
@@ -197,12 +199,12 @@ import Testing
     #expect(SpaceCd.lists(5, searchOnlyFrom: nil, query: ""))
   }
 
-  @Test func matchingChoiceFindsTheUniqueRepoForAPRURLOrTicket() {
+  @Test func matchingChoiceFindsTheUniqueRepositoryForAPRURLOrTicket() {
     var config = SpaceConfig()
     config.tasks = [SpaceTask(key: "PLT-10"), SpaceTask(key: "PLT-20")]
-    config.repos = [
-      SpaceRepo(path: "api-plt-10", repo: "org/api", branch: "feat/PLT-10/fix"),
-      SpaceRepo(path: "web-plt-20", repo: "org/web", branch: "feat/PLT-20/ui"),
+    config.repositories = [
+      SpaceRepository(path: "api-plt-10", repository: "org/api", branch: "feat/PLT-10/fix"),
+      SpaceRepository(path: "web-plt-20", repository: "org/web", branch: "feat/PLT-20/ui"),
     ]
     config.prs = [
       SpacePullRequest(url: "https://github.com/org/web/pull/99", branch: "feat/PLT-20/ui")
@@ -214,7 +216,7 @@ import Testing
     #expect(SpaceCd.matchingChoice(for: "https://github.com/org/missing/pull/1", in: space) == nil)
   }
 
-  @Test func resolveFindsSpaceAndRepoByPRURLOrTicket() throws {
+  @Test func resolveFindsSpaceAndRepositoryByPRURLOrTicket() throws {
     let temp = try TemporaryFolder()
     let spaceDir = temp.path + "/20261216-PLT-10-fix"
     try FileManager.default.createDirectory(atPath: spaceDir, withIntermediateDirectories: true)
@@ -222,12 +224,12 @@ import Testing
       tasks:
         - PLT-10
         - PLT-20
-      repos:
+      repositories:
         - path: api-plt-10
-          repo: org/api
+          repository: org/api
           branch: feat/PLT-10/fix
         - path: web-plt-20
-          repo: org/web
+          repository: org/web
           branch: feat/PLT-20/ui
       prs:
         - url: https://github.com/org/web/pull/99

@@ -5,16 +5,16 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import { mentionInAgent } from "./agent.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
+const scans = (globalThis[Symbol.for("herdr.repositoryStatus.v2")] ??= new Map());
 
-async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
-  const repo = JSON.stringify([on, root]),
+async function repositoryStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
+  const repository = JSON.stringify([on, root]),
     now = Date.now();
   for (const [key, scan] of scans) {
     if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(key);
   }
   while (current()) {
-    let scan = scans.get(repo);
+    let scan = scans.get(repository);
     const pending = scan && !scan.pollAt && !scan.task.is_done();
     const reusable =
       scan?.status?.code === 0 &&
@@ -50,10 +50,10 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
           const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
           next.watchAt = finished + delay;
           next.pollAt = finished + Math.max(10000, delay);
-          if (next.status?.code !== 0 && scans.get(repo) === next) scans.delete(repo);
+          if (next.status?.code !== 0 && scans.get(repository) === next) scans.delete(repository);
         }
       });
-      scans.set(repo, next);
+      scans.set(repository, next);
       scan = next;
     }
     // Resume through our own host task, so another copy's close cannot cancel our follow-up work.
@@ -79,19 +79,19 @@ const key = () => JSON.stringify(location());
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
 
-// The repo folders of the space of ~/src/spaces at a folder, through nailgun (macOS) else minigun, null when the
+// The repository folders of the space of ~/src/spaces at a folder, through nailgun (macOS) else minigun, null when the
 // folder is no space root.
-async function spaceRepos(folder, on) {
+async function spaceRepositories(folder, on) {
   try {
     const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
     const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
-    return space ? (space.config.repos ?? []).map((repo) => `${folder}/${repo.path}`) : null;
+    return space ? (space.config.repositories ?? []).map((repository) => `${folder}/${repository.path}`) : null;
   } catch {
     return null;
   }
 }
 
-// Adds the marks of a `git status --porcelain -z` scan of the repo at `root` (as the tree reaches it) to `marks`,
+// Adds the marks of a `git status --porcelain -z` scan of the repository at `root` (as the tree reaches it) to `marks`,
 // and returns whether it has changes.
 function addMarks(marks, root, status) {
   if (status?.code !== 0) return false;
@@ -275,7 +275,7 @@ export default class Files extends View {
         let covered = dirtyAtListing;
         if (top?.code === 0) {
           const root = top.stdout.trim();
-          const scan = await repoStatus(root, on, request, cx, () => this.context === context);
+          const scan = await repositoryStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;
           context.lastStatus = started;
@@ -286,11 +286,11 @@ export default class Files extends View {
           addMarks(marks, root, status);
         } else {
           context.watchAt = Date.now();
-          // At a space root, each repo folder is marked when it has changes, and its files as in the repo.
-          for (const repo of (await spaceRepos(cwd, on)) ?? []) {
-            const scan = await repoStatus(repo, on, request, cx, () => this.context === context);
+          // At a space root, each repository folder is marked when it has changes, and its files as in the repository.
+          for (const repository of (await spaceRepositories(cwd, on)) ?? []) {
+            const scan = await repositoryStatus(repository, on, request, cx, () => this.context === context);
             if (!scan || !this.current(context)) return;
-            if (addMarks(marks, repo, scan.status)) marks[repo] = "M";
+            if (addMarks(marks, repository, scan.status)) marks[repository] = "M";
           }
         }
         if (!this.current(context)) return;

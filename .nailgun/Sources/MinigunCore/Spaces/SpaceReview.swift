@@ -29,15 +29,15 @@ public struct SpaceReview {
   /// The parts of a PR URL.
   public struct Reference: Equatable, Sendable {
     public var owner: String
-    public var repo: String
+    public var repository: String
     public var number: Int
 
-    /// `<owner>/<repo>`.
+    /// `<owner>/<repository>`.
     public var name: String {
-      return owner + "/" + repo
+      return owner + "/" + repository
     }
 
-    /// Whether it is the same PR as `other`, the case of their repos aside.
+    /// Whether it is the same PR as `other`, the case of their repositories aside.
     public func isSamePullRequest(as other: Reference) -> Bool {
       return name.lowercased() == other.name.lowercased() && number == other.number
     }
@@ -54,13 +54,13 @@ public struct SpaceReview {
     else {
       return nil
     }
-    return Reference(owner: String(match.1), repo: String(match.2), number: number)
+    return Reference(owner: String(match.1), repository: String(match.2), number: number)
   }
 
   /// Returns the folder name of a review space, named as a work space of the PR is (see
   /// `SpaceName.name(repo:number:title:head:)`), e.g. `<date>-PLT-1234-fix-the-login`.
   public static func folder(_ reference: Reference, title: String, head: String?, date: Date) -> String {
-    let name = SpaceName.name(repo: reference.repo, number: reference.number, title: title, head: head)
+    let name = SpaceName.name(repository: reference.repository, number: reference.number, title: title, head: head)
     return SpaceName.folder(name: name, date: date)
   }
 
@@ -68,7 +68,7 @@ public struct SpaceReview {
   /// 32 characters, as `hc` allows.
   public static func terminalName(_ reference: Reference) -> String {
     let number = "-\(reference.number)"
-    return String(("review-" + Slug.make(reference.repo)).prefix(32 - number.count)) + number
+    return String(("review-" + Slug.make(reference.repository)).prefix(32 - number.count)) + number
   }
 
   /// Returns the review space the PR at `url` already has, nil when none or not a PR URL.
@@ -119,18 +119,20 @@ public struct SpaceReview {
   }
 
   /// Creates the work space of the PR at `url`, named after its ticket and title (see
-  /// `SpaceName.name(repo:number:title:head:)`), or opens the one already holding its ticket, with `repos` and the PR
+  /// `SpaceName.name(repo:number:title:head:)`), or opens the one already holding its ticket, with `repositories` and the PR
   /// checked out unless the space has it, then fills it as a review space is (see `populate`). Returns the space, nil
   /// when aborted.
-  public func createSpace(url: String, date: Date = Date(), repos: [RepoRequest] = [], type: String? = nil) throws
+  public func createSpace(url: String, date: Date = Date(), repositories: [RepositoryRequest] = [], type: String? = nil)
+    throws
     -> Space?
   {
     guard let reference = Self.reference(url) else {
       throw SpaceStore.Failure(description: "\(url) is not a GitHub pull request")
     }
     let pr = try pullRequests.pullRequest(url: url)
-    let name = SpaceName.name(repo: reference.repo, number: reference.number, title: pr.title, head: pr.head)
-    let space = try actions.create(typed: name, date: date, repos: repos, type: type)
+    let name = SpaceName.name(
+      repository: reference.repository, number: reference.number, title: pr.title, head: pr.head)
+    let space = try actions.create(typed: name, date: date, repositories: repositories, type: type)
     if space.config.prs.contains(where: { $0.url == url }) {
       return space
     }
@@ -209,9 +211,9 @@ public struct SpaceReview {
     return picked.isEmpty ? ["--no-pick"] : picked.flatMap { ["--pick-pr", $0] }
   }
 
-  /// Returns the folder of the worktree of the PR: `<repo>-<number>`, numbered when taken.
+  /// Returns the folder of the worktree of the PR: `<repository>-<number>`, numbered when taken.
   static func worktreeFolder(_ reference: Reference, taken: Set<String>) -> String {
-    let base = "\(reference.repo)-\(reference.number)"
+    let base = "\(reference.repository)-\(reference.number)"
     var folder = base
     var number = 2
     while taken.contains(folder) {
@@ -347,7 +349,7 @@ public struct SpaceReview {
     try writeNotes(of: pr, reference: reference, in: space)
     var populated = actions.store.load(space.path)
     if let contexts {
-      let note = "from \(reference.repo)#\(reference.number)"
+      let note = "from \(reference.repository)#\(reference.number)"
       populated = try contexts.record(
         ContextLinks.urls(in: pr.body ?? "").map { FoundLink(url: $0, note: note) }, in: populated)
     }
@@ -364,7 +366,7 @@ public struct SpaceReview {
   }
 
   /// Checks out into `space`, detached when their branch is checked out elsewhere, the PRs (merged and closed included)
-  /// of `owner`'s repos mentioning one of `tickets`, but the reviewed one, that are picked (see `pick(_:of:)`); a
+  /// of `owner`'s repositories mentioning one of `tickets`, but the reviewed one, that are picked (see `pick(_:of:)`); a
   /// failing one is reported and skipped, the others left out are reported with the command checking them out.
   private func checkOutPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, into space: Space
@@ -379,7 +381,7 @@ public struct SpaceReview {
       actions.report("Left \(Self.label(url)) out: `space pr checkout \(url)` checks it out")
     }
     let added = Concurrent.Locked([String: (String, PullRequestInfo)]())
-    let groups = Self.byRepo(picked)
+    let groups = Self.byRepository(picked)
     Concurrent.perform(groups.count) { index in
       for url in groups[index] {
         do {
@@ -400,7 +402,7 @@ public struct SpaceReview {
     }
   }
 
-  /// Returns the PRs (merged and closed included) of `owner`'s repos mentioning one of `tickets`, but the reviewed
+  /// Returns the PRs (merged and closed included) of `owner`'s repositories mentioning one of `tickets`, but the reviewed
   /// one and those `known`, each once.
   private func otherPullRequests(
     of tickets: [String], besides reference: Reference, owner: String, known: [String]
@@ -468,7 +470,7 @@ public struct SpaceReview {
     }.map(\.element)
   }
 
-  /// Returns the line of the PR at `url` in the pick of the PRs to check out: `<owner>/<repo>#<number>`, its state and
+  /// Returns the line of the PR at `url` in the pick of the PRs to check out: `<owner>/<repository>#<number>`, its state and
   /// last activity, and its title when known.
   static func pickItem(_ url: String, info: PullRequestInfo?, now: Date = Date()) -> String {
     guard let info else {
@@ -478,19 +480,19 @@ public struct SpaceReview {
     return "\(label(url)) (\(state))" + (info.title.isEmpty ? "" : " \(info.title)")
   }
 
-  /// Returns the tickets of `text`, but the examples of the PR templates of the repo checked out in `worktree`.
+  /// Returns the tickets of `text`, but the examples of the PR templates of the repository checked out in `worktree`.
   static func tickets(in text: String, worktree: String) -> [String] {
     let examples = Set(SpaceName.tickets(in: pullRequestTemplates(in: worktree)))
     return SpaceName.tickets(in: text).filter { !examples.contains($0) }
   }
 
-  /// The files GitHub fills a new PR's body from, relative to the repo.
+  /// The files GitHub fills a new PR's body from, relative to the repository.
   static let templateFiles = [
     ".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md", "pull_request_template.md",
     "PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md", "docs/PULL_REQUEST_TEMPLATE.md",
   ]
 
-  /// Returns the PR templates of the repo checked out in `worktree`, whose example tickets, e.g. `PL-1234`, are none
+  /// Returns the PR templates of the repository checked out in `worktree`, whose example tickets, e.g. `PL-1234`, are none
   /// of the PR's.
   static func pullRequestTemplates(in worktree: String) -> String {
     let folder = worktree + "/.github/PULL_REQUEST_TEMPLATE"
@@ -501,22 +503,22 @@ public struct SpaceReview {
       .joined(separator: "\n")
   }
 
-  /// Returns `<owner>/<repo>#<number>` for a PR URL, the URL for another.
+  /// Returns `<owner>/<repository>#<number>` for a PR URL, the URL for another.
   static func label(_ url: String) -> String {
     return reference(url).map { "\($0.name)#\($0.number)" } ?? url
   }
 
-  /// Returns the PR URLs grouped by repo, in their order: the worktrees of a repo are added one at a time, each repo's
+  /// Returns the PR URLs grouped by repository, in their order: the worktrees of a repository are added one at a time, each repository's
   /// beside the others'.
-  static func byRepo(_ urls: [String]) -> [[String]] {
+  static func byRepository(_ urls: [String]) -> [[String]] {
     var groups: [String: Int] = [:]
     var result: [[String]] = []
     for url in urls {
-      let repo = Self.reference(url)?.name.lowercased() ?? url
-      if let index = groups[repo] {
+      let repository = Self.reference(url)?.name.lowercased() ?? url
+      if let index = groups[repository] {
         result[index].append(url)
       } else {
-        groups[repo] = result.count
+        groups[repository] = result.count
         result.append([url])
       }
     }
@@ -546,7 +548,7 @@ public struct SpaceReview {
     guard !FileManager.default.fileExists(atPath: path) else {
       return
     }
-    let heading = (space.kind == .review ? "Review " : "") + "\(reference.repo)#\(reference.number): \(pr.title)"
+    let heading = (space.kind == .review ? "Review " : "") + "\(reference.repository)#\(reference.number): \(pr.title)"
     var lines = ["# " + heading, "", "- <\(pr.url)>"]
     if let author = pr.author {
       lines.append("- Author: \(author)")
@@ -573,11 +575,11 @@ public struct SpaceReview {
     do {
       let pr = try pullRequests.pullRequest(url: url)
       if pr.state == "merged" || pr.state == "closed" {
-        actions.report("\(reference.repo)#\(reference.number) is \(pr.state): `msr` archives \(space.folder)")
+        actions.report("\(reference.repository)#\(reference.number) is \(pr.state): `msr` archives \(space.folder)")
         return
       }
-      for repo in space.config.repos {
-        try fastForward(space.path + "/" + repo.path, to: reference, base: pr.base, in: space)
+      for repository in space.config.repositories {
+        try fastForward(space.path + "/" + repository.path, to: reference, base: pr.base, in: space)
       }
     } catch {
       actions.report("Could not refresh the review of \(url): \(error)")
@@ -588,7 +590,7 @@ public struct SpaceReview {
     guard let checkout = SpaceGit.mainCheckout(ofWorktree: worktree) else {
       return
     }
-    if let name = SpaceNetworkSync.gitHubRepo(at: checkout), name.lowercased() != reference.name.lowercased() {
+    if let name = SpaceNetworkSync.gitHubRepository(at: checkout), name.lowercased() != reference.name.lowercased() {
       return
     }
     try fetch(reference, base: base, in: checkout)

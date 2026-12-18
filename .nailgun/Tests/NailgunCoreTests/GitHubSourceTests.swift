@@ -29,7 +29,7 @@ private func fakeAPI(
         }
       })
     #expect(try source.orgs() == ["acme"])
-    #expect(try source.repos("acme") == ["acme/a"])
+    #expect(try source.repositories("acme") == ["acme/a"])
     #expect(try source.teams("acme") == [.init(slug: "sre", name: "SRE"), .init(slug: "ops", name: "ops")])
   }
 

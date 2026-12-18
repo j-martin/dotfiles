@@ -23,8 +23,8 @@ extension SpaceCd {
     ("GitHub", .pullRequest), ("Jira", .ticket), ("Links", .context),
   ]
 
-  /// The key going back to the picker before (⌃B, ⌘B in nailgun's picker): from the files to the repos, from the
-  /// repos to every space, even when `cd` started in the current space.
+  /// The key going back to the picker before (⌃B, ⌘B in nailgun's picker): from the files to the repositories, from the
+  /// repositories to every space, even when `cd` started in the current space.
   public static let backKey = PromptKey(key: "b", title: "back")
 
   /// The key merging the PR highlighted (⌃E, ⌘E in nailgun's picker): ⌃M is ⏎ in a terminal.
@@ -65,7 +65,7 @@ extension SpaceCd {
     }
   }
 
-  /// Returns the row of `pr`: its repo and number, state and title, e.g. `api#12 · open · Fix the login`.
+  /// Returns the row of `pr`: its repository and number, state and title, e.g. `api#12 · open · Fix the login`.
   static func label(of pr: SpacePullRequest) -> String {
     let parts = pr.url.split(separator: "/")
     let name =

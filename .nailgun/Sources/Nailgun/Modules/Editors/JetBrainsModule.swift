@@ -163,7 +163,7 @@ final class JetBrainsModule: Module {
     guard listing.succeeded, matches.count == 1 else {
       return nil
     }
-    guard let top = HerdrFinder.repoRoot(of: root, exists: { FileManager.default.fileExists(atPath: $0) }) else {
+    guard let top = HerdrFinder.repositoryRoot(of: root, exists: { FileManager.default.fileExists(atPath: $0) }) else {
       return nil
     }
     return top + "/" + matches[0]

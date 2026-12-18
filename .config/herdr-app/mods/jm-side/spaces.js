@@ -1,5 +1,5 @@
 // Workspace spaces adapted from Herdr's shipped spaces mod. Worktrees sit under their checkout,
-// grouped by machine when more than one is known. After a space's name, the repo
+// grouped by machine when more than one is known. After a space's name, the repository
 // its first terminal is in now, only where unusual: branch, ahead/behind. Agent state lives in the agents list, not here. Click to
 // switch, right-click for its menu, drag to reorder.
 
@@ -50,15 +50,15 @@ const RAIL_CELL = 32;
 const SIDE_MIN = 48;
 const railCell = (el) => h_flex().flex_none().justify_center().child(el);
 const base = (path) => path.replace(/\/+$/, "").split("/").pop();
-// A repo's name from its git folder: the folder holding .git, a bare repo's own
-// name, or the folder holding a hidden bare repo (<project>/.bare).
-const repoName = (common) => {
+// A repository's name from its git folder: the folder holding .git, a bare repository's own
+// name, or the folder holding a hidden bare repository (<project>/.bare).
+const repositoryName = (common) => {
   if (common.endsWith("/.git")) return base(common.slice(0, -5));
   const own = base(common);
   return own === ".bare" ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/, "");
 };
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
-// for this often, in repos the list shows, while the window is in front.
+// for this often, in repositories the list shows, while the window is in front.
 const FALLBACK = 60000;
 // Places looked at together (two git runs each). All at once, a few hundred spaces
 // run out of the app's open files (256 when started from the Dock on macOS) or
@@ -145,16 +145,16 @@ export async function coreMachines() {
 export class SpaceList {
   constructor(cx, persist) {
     this.persist = persist;
-    this.git = {}; // location key -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.git = {}; // location key -> { name, branch, ahead, behind, repository, linked }, null: not a repository
     this.checked = {}; // location key -> when it was last looked at
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
     this.busy = {}; // pane -> an agent working or a program in front of its shell
     this.ready = {}; // machine -> its layout was readable at the last look
     this.at = {}; // space -> its location key at the last look
-    this.watching = new Map(); // local repos' pending folder watches
+    this.watching = new Map(); // local repositories' pending folder watches
     // Spaces made while this runs wait (at most a moment) for their git, so a
-    // worktree appears under its repo instead of jumping there.
+    // worktree appears under its repository instead of jumping there.
     this.shown = new Set(spaces().map((s) => s.id));
     this.born = {};
     this.pressed = null;
@@ -202,7 +202,7 @@ export class SpaceList {
 
   // Places whose git could have changed: new ones (a new space, a cd), where a
   // command or an agent's turn just ended (a checkout, a commit, edits), those on
-  // a machine that is back, and repos in view whose fallback is due.
+  // a machine that is back, and repositories in view whose fallback is due.
   due(now, sp, ps, ms) {
     // Moved there: what it knew of that place may be old.
     const { spaceByTab, locations } = spaceLocations(sp, ps);
@@ -216,14 +216,14 @@ export class SpaceList {
         delete this.checked[k];
         this.unsure.delete(k);
       }
-    const repos = new Set(
+    const repositories = new Set(
       Object.values(this.git)
         .filter(Boolean)
-        .map((g) => g.repo),
+        .map((g) => g.repository),
     );
-    for (const [repo, pending] of this.watching)
-      if (!repos.has(JSON.stringify([null, repo]))) {
-        this.watching.delete(repo);
+    for (const [repository, pending] of this.watching)
+      if (!repositories.has(JSON.stringify([null, repository]))) {
+        this.watching.delete(repository);
         pending.cancel();
       }
     const due = new Set([...keys].filter((k) => !(k in this.git)));
@@ -234,7 +234,7 @@ export class SpaceList {
       const space = spaceByTab.get(p.tab);
       if (!p.terminal || !space) continue;
       busy[p.pane] = p.status === "working" || !(p.program?.shell || p.program?.agent);
-      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepo(at[space], keys).forEach((k) => due.add(k));
+      if (this.busy[p.pane] && !busy[p.pane]) this.sameRepository(at[space], keys).forEach((k) => due.add(k));
     }
     this.busy = busy;
     const returned = new Set();
@@ -257,10 +257,10 @@ export class SpaceList {
     return due;
   }
 
-  // `key` and the other places in its repo (a commit there moves their ahead/behind).
-  sameRepo(key, keys) {
-    const repo = this.git[key]?.repo;
-    return [key, ...(repo ? [...keys].filter((k) => this.git[k]?.repo === repo) : [])];
+  // `key` and the other places in its repository (a commit there moves their ahead/behind).
+  sameRepository(key, keys) {
+    const repository = this.git[key]?.repository;
+    return [key, ...(repository ? [...keys].filter((k) => this.git[k]?.repository === repository) : [])];
   }
 
   refreshMachines(cx) {
@@ -355,7 +355,7 @@ export class SpaceList {
     });
   }
 
-  // One place's git: branch, ahead/behind, its repo.
+  // One place's git: branch, ahead/behind, its repository.
   async check(key, cx) {
     const [on, cwd] = JSON.parse(key);
     this.checked[key] = Date.now();
@@ -368,32 +368,32 @@ export class SpaceList {
         exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
-        // Only git's own "no" is remembered as no repo; anything else is asked again.
+        // Only git's own "no" is remembered as no repository; anything else is asked again.
         if (!/not a git repository/i.test(r.code !== 0 ? r.stderr : common.stderr)) {
           this.unsure.add(key);
           this.git[key] ??= null;
         } else this.git[key] = null;
         return;
       }
-      // The repo's own .git folder names it; a worktree's top differs from it.
+      // The repository's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""),
-        repo = common.stdout.replace(/\n$/, "");
+        repository = common.stdout.replace(/\n$/, "");
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
-      const name = repoName(repo);
+      const name = repositoryName(repository);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
       const info = {
         name,
         branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
         ahead,
         behind,
-        repo: JSON.stringify([on, repo]),
-        linked: repo !== `${top}/.git`,
+        repository: JSON.stringify([on, repository]),
+        linked: repository !== `${top}/.git`,
       };
       this.git[key] = info;
-      if (!on) this.watch(repo, cx);
+      if (!on) this.watch(repository, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
@@ -401,25 +401,25 @@ export class SpaceList {
     }
   }
 
-  watch(repo, cx) {
-    if (this.watching.has(repo)) return;
-    const pending = watchFolder(repo);
-    this.watching.set(repo, pending);
+  watch(repository, cx) {
+    if (this.watching.has(repository)) return;
+    const pending = watchFolder(repository);
+    this.watching.set(repository, pending);
     cx.spawn(async (cx) => {
       let current = pending;
       try {
         for (;;) {
           await current;
-          if (this.watching.get(repo) !== current) return;
-          const mine = JSON.stringify([null, repo]);
-          const keys = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
+          if (this.watching.get(repository) !== current) return;
+          const mine = JSON.stringify([null, repository]);
+          const keys = Object.keys(this.git).filter((k) => this.git[k]?.repository === mine);
           if (!keys.length) break;
           this.refreshGit(keys, cx);
-          current = watchFolder(repo);
-          this.watching.set(repo, current);
+          current = watchFolder(repository);
+          this.watching.set(repository, current);
         }
       } catch {}
-      if (this.watching.get(repo) === current) this.watching.delete(repo);
+      if (this.watching.get(repository) === current) this.watching.delete(repository);
     });
   }
 
@@ -444,22 +444,22 @@ export class SpaceList {
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500)) this.shown.add(w.id);
       return { w, i, g: this.git[key] ?? null };
     });
-    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
-    const nested = (r) => r.g?.linked && mains.has(r.g.repo);
+    const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repository));
+    const nested = (r) => r.g?.linked && mains.has(r.g.repository);
     const worktrees = new Map();
     for (const r of list) {
       if (!nested(r)) continue;
-      if (!worktrees.has(r.g.repo)) worktrees.set(r.g.repo, []);
-      worktrees.get(r.g.repo).push({ ...r, tree: true });
+      if (!worktrees.has(r.g.repository)) worktrees.set(r.g.repository, []);
+      worktrees.get(r.g.repository).push({ ...r, tree: true });
     }
     const out = [];
-    const placed = new Set(); // repos whose worktrees are listed (under the first of its spaces)
+    const placed = new Set(); // repositories whose worktrees are listed (under the first of its spaces)
     for (const r of list) {
       if (nested(r)) continue;
       out.push({ ...r, tree: false });
-      if (!r.g || r.g.linked || placed.has(r.g.repo)) continue;
-      placed.add(r.g.repo);
-      for (const k of worktrees.get(r.g.repo) ?? []) out.push(k);
+      if (!r.g || r.g.linked || placed.has(r.g.repository)) continue;
+      placed.add(r.g.repository);
+      for (const k of worktrees.get(r.g.repository) ?? []) out.push(k);
     }
     // Simulate the batch so later indexes include earlier moves. An attempted
     // write can lose a sync conflict: allow the echo to settle before retrying.
@@ -762,7 +762,7 @@ export class SpaceList {
     });
   }
 
-  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
+  // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repository or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one. When the row is full, it
   // and the name both start from their text's width and give way in proportion.
@@ -776,8 +776,8 @@ export class SpaceList {
       return text === fullName || text === label;
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
-    const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
+    const repository = tree || same(g.name) ? "" : g.name;
+    const where = [repository, branch].filter(Boolean).join(" \u00b7 ");
     return h_flex()
       .flex_auto()
       .min_w(where ? SIDE_MIN : 0)

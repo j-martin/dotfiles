@@ -154,8 +154,8 @@ _github_prs_missing_commit() {
     _error "Unknown commit or ref: ${ref}"
     return 1
   fi
-  local repo
-  repo="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')" || return 1
+  local repository
+  repository="$(gh repo view --json nameWithOwner --jq '.nameWithOwner')" || return 1
   local prs
   prs="$(gh pr list --state open --limit 1000 --json number,title,url,author,headRefName,headRefOid,updatedAt \
     "${list_flags[@]}")" || return 1
@@ -167,7 +167,7 @@ _github_prs_missing_commit() {
   local missing
   missing="$(
     jq --compact-output '.[]' <<< "${prs}" | while read -r pr; do
-      __github_pr_missing_commit "${repo}" "${sha}" "${pr}"
+      __github_pr_missing_commit "${repository}" "${sha}" "${pr}"
     done | jq --slurp '.'
   )"
   echo "${missing}"
@@ -176,13 +176,13 @@ _github_prs_missing_commit() {
 
 # Prints `$3`, a PR of `gh pr list`, as the JSON of `_github_prs_missing_commit` when its head does not contain `$2`.
 __github_pr_missing_commit() {
-  local repo="$1"
+  local repository="$1"
   local sha="$2"
   local pr="$3"
   local head
   head="$(jq --raw-output '.headRefOid' <<< "${pr}")"
   local comparison
-  if ! comparison="$(gh api "repos/${repo}/compare/${sha}...${head}?per_page=1" \
+  if ! comparison="$(gh api "repos/${repository}/compare/${sha}...${head}?per_page=1" \
     --jq '{status, behind_by}' 2> /dev/null)"; then
     comparison='{"status": "unknown", "behind_by": null}'
   fi
@@ -202,32 +202,32 @@ _github_prs_by_author() {
       ""'
 }
 
-_github_repos() {
+_github_repositories() {
   _github 'user/repos?per_page=200'
 }
 
-_github_repo_names() {
-  _github_repos | jq -r '.[].full_name'
+_github_repository_names() {
+  _github_repositories | jq -r '.[].full_name'
 }
 
-_github_repo_urls() {
-  for name in $(_github_repo_names); do
-    __github_repo_url "$name"
+_github_repository_urls() {
+  for name in $(_github_repository_names); do
+    __github_repository_url "$name"
   done
 }
 
-__github_repo_url() {
-  local repo="$1"
-  local repo_url="https://github.com/$repo"
-  echo "<a href=\"$repo_url\">$1</a>"
-  echo "<a href=\"$repo_url/issues\">$1 - Issues</a>"
-  echo "<a href=\"$repo_url/issues/new\">$1 - New Issues</a>"
-  echo "<a href=\"$repo_url/pulls\">$1 - Pull Requests</a>"
-  echo "<a href=\"$repo_url/branches\">$1 - Branches</a>"
+__github_repository_url() {
+  local repository="$1"
+  local repository_url="https://github.com/$repository"
+  echo "<a href=\"$repository_url\">$1</a>"
+  echo "<a href=\"$repository_url/issues\">$1 - Issues</a>"
+  echo "<a href=\"$repository_url/issues/new\">$1 - New Issues</a>"
+  echo "<a href=\"$repository_url/pulls\">$1 - Pull Requests</a>"
+  echo "<a href=\"$repository_url/branches\">$1 - Branches</a>"
 }
 
-_github_pick_repo() {
-  _github_repos \
+_github_pick_repository() {
+  _github_repositories \
     | jq -r '.[].git_url' \
     | _fzf "$1"
 }
@@ -238,9 +238,9 @@ _github_current_branch_pr_number() {
 }
 
 _github_current_branch_pr() {
-  _github "repos/$(_git_repo)/pulls" \
+  _github "repos/$(_git_repository)/pulls" \
     --method GET \
-    --field head="$(dirname "$(_git_repo)"):$(_git_current_branch)"
+    --field head="$(dirname "$(_git_repository)"):$(_git_current_branch)"
 }
 
 _github_open_url() {
@@ -249,7 +249,7 @@ _github_open_url() {
 
 _github_commit_url() {
   local commit="$1"
-  echo "https://github.com/$(_git_repo)/commit/${commit}"
+  echo "https://github.com/$(_git_repository)/commit/${commit}"
 }
 
 _github_copy_commit_url() {
@@ -258,21 +258,21 @@ _github_copy_commit_url() {
     | _clipboard_copy
 }
 
-# Copies the URL of the PR of a commit, in the repo picked at a space root (`_space_in_repo`).
+# Copies the URL of the PR of a commit, in the repository picked at a space root (`_space_in_repository`).
 _github_copy_pr_url_for_commit() {
   local commit="$1"
-  _space_in_repo _github_pull_request_for_commit "${commit}" \
+  _space_in_repository _github_pull_request_for_commit "${commit}" \
     | _clipboard_copy
 }
 
-# Opens the PR of the current branch, else GitHub's page to open one, in the repo picked at a space root
-# (`_space_in_repo`).
+# Opens the PR of the current branch, else GitHub's page to open one, in the repository picked at a space root
+# (`_space_in_repository`).
 _github_browse_pr() {
-  _space_in_repo __github_browse_pr
+  _space_in_repository __github_browse_pr
 }
 
 __github_browse_pr() {
-  gh pr view --web || open "${GITHUB_URL}/$(_git_repo)/pull/new/$(_git_current_branch_url)"
+  gh pr view --web || open "${GITHUB_URL}/$(_git_repository)/pull/new/$(_git_current_branch_url)"
 }
 
 _github_open_commit() {
@@ -295,19 +295,19 @@ _github_open_pr_for_commit() {
 }
 
 _github_pick_url() {
-  CACHE_TTL=86400 _cached _github_repo_urls \
+  CACHE_TTL=86400 _cached _github_repository_urls \
     | _fzf "https://github.com//$*"
 }
 
-_github_repo_issues() {
-  _github "repos/$(_git_repo)/issues" \
+_github_repository_issues() {
+  _github "repos/$(_git_repository)/issues" \
     | _github_format_issues
 }
 
 _github_issues() {
   _github "issues?assignee=$(_github_user)" \
-    | REPO="$(_git_repo)" jq -r \
-      '.[] | if (env.REPO == .repository.full_name) then "" else .repository.full_name end + "#\(.number | tostring)-\(.title)"'
+    | REPOSITORY="$(_git_repository)" jq -r \
+      '.[] | if (env.REPOSITORY == .repository.full_name) then "" else .repository.full_name end + "#\(.number | tostring)-\(.title)"'
 }
 
 _github_issues_search() {
@@ -346,8 +346,8 @@ _github_org() {
   git config --get github.org
 }
 
-_github_repo_assigned_issues() {
-  _github "repos/$(_git_repo)/issues?assignee=$(_github_user)" \
+_github_repository_assigned_issues() {
+  _github "repos/$(_git_repository)/issues?assignee=$(_github_user)" \
     | _github_format_issues
 }
 
@@ -358,7 +358,7 @@ _github_create_issue() {
   local labels="${4:-"$(_github_team)"}"
   local payload
   payload="$(jo title="$title" body="$body" assignee="$assignee" labels="$(jo -a "$labels")")"
-  _github_post "repos/$(_git_repo)/issues" "$payload"
+  _github_post "repos/$(_git_repository)/issues" "$payload"
 }
 
 _github_new_branch() {
@@ -405,7 +405,7 @@ _github_issues_list() {
 }
 
 _github_open_current_branch() {
-  _safe_open "https://github.com/$(_git_repo)/tree/$(_git_current_branch)"
+  _safe_open "https://github.com/$(_git_repository)/tree/$(_git_current_branch)"
 }
 
 _github_current_branch_pr_comments() {
@@ -413,7 +413,7 @@ _github_current_branch_pr_comments() {
   if [[ -z "${pr_number}" ]]; then
     pr_number="$(_github_current_branch_pr_number)"
   fi
-  _github "repos/$(_git_repo)/pulls/${pr_number}/comments" \
+  _github "repos/$(_git_repository)/pulls/${pr_number}/comments" \
     | jq '.[] | "\(.in_reply_to_id // .id) \(.created_at) \(.user.login)\n\(.body)\n"' \
     | sort \
     | jq -r . \
@@ -422,11 +422,11 @@ _github_current_branch_pr_comments() {
 
 _github_pull_request_for_commit() {
   local commit_hash="$1"
-  _github "repos/$(_git_repo)/commits/${commit_hash}/pulls" \
+  _github "repos/$(_git_repository)/commits/${commit_hash}/pulls" \
     | jq -r ".[].html_url"
 }
 
-_github_subscribe_to_team_repos() {
+_github_subscribe_to_team_repositories() {
   local org="$1"
   local team="$2"
   for url in $(_github "orgs/${org}/teams/${team}/repos?per_page=100" | jq -r '.[] | .subscription_url'); do
@@ -437,7 +437,7 @@ _github_subscribe_to_team_repos() {
 
 __github_pick_run() {
   local query="$1"
-  gh api "repos/$(_git_repo)/commits/$(git rev-parse HEAD)/check-runs" \
+  gh api "repos/$(_git_repository)/commits/$(git rev-parse HEAD)/check-runs" \
     | jq -r '.check_runs[] | "\(.name)\t\(.status)\t\(.conclusion)\t\(.details_url)"' \
     | grep --invert-match 'Wiz' \
     | grep --invert-match 'gitstream' \
@@ -517,11 +517,11 @@ _github_pr_with_reviewer() {
     "$@"
 }
 
-_git_clone_all_org_repos() {
+_git_clone_all_org_repositories() {
   local org="${1:-nestoca}"
-  for repo in $(gh repo list "${org}" --json name,isArchived --limit 200 \
+  for repository in $(gh repo list "${org}" --json name,isArchived --limit 200 \
     | jq --raw-output '.[] | select(.isArchived | not).name'); do
-    _git_clone "${repo}"
+    _git_clone "${repository}"
   done
 }
 
@@ -549,13 +549,13 @@ _github_rate_limit() {
     | jq '.rate | {percentUsage: (.used / .limit * 10000 | round /100), reset: (.reset | strftime("%Y-%m-%d %H:%M:%S UTC"))}'
 }
 
-_github_list_repo_secrets() {
+_github_list_repository_secrets() {
   local owner="${2:-nestoca}"
-  local repo="$1"
+  local repository="$1"
   gh api \
     -H "Accept: application/vnd.github+json" \
     -H "X-GitHub-Api-Version: 2022-11-28" \
-    "https://api.github.com/repos/${owner}/${repo}/actions/secrets"
+    "https://api.github.com/repos/${owner}/${repository}/actions/secrets"
 }
 
 # Clones the repository of the PR at `url` when missing, then checks out its branch, or switches to the worktree
@@ -577,20 +577,20 @@ _git_checkout_pr_from_url() {
   _herdr_run "${folder}"
 }
 
-_github_list_all_org_repo_secrets() {
+_github_list_all_org_repository_secrets() {
   local org="${1:-nestoca}"
   local limit="${2:-500}"
 
   echo "Fetching repository secrets for org: ${org}"
   echo ""
 
-  for repo in $(gh repo list "${org}" --json name,isArchived --limit "${limit}" \
+  for repository in $(gh repo list "${org}" --json name,isArchived --limit "${limit}" \
     | jq --raw-output '.[] | select(.isArchived | not).name' | sort); do
-    echo "==> https://github.com/${org}/${repo}/settings/secrets/actions"
+    echo "==> https://github.com/${org}/${repository}/settings/secrets/actions"
     gh api \
       -H "Accept: application/vnd.github+json" \
       -H "X-GitHub-Api-Version: 2022-11-28" \
-      "repos/${org}/${repo}/actions/secrets" \
+      "repos/${org}/${repository}/actions/secrets" \
       | jq -r '.secrets[]? | "  - \(.name) (updated: \(.updated_at))"'
     echo ""
   done
@@ -598,12 +598,12 @@ _github_list_all_org_repo_secrets() {
 
 _gh_action_sha() {
   local action="$1" # e.g. google-github-actions/setup-gcloud@v3
-  local repo="${action%@*}"
+  local repository="${action%@*}"
   local ref="${action#*@}"
 
   local sha
-  sha=$(gh api "repos/${repo}/commits/${ref}" --jq '.sha')
+  sha=$(gh api "repos/${repository}/commits/${ref}" --jq '.sha')
   cat << EOF
-  {"ref": "${action}", "sha": "${repo}@${sha}", "allowTag": true}
+  {"ref": "${action}", "sha": "${repository}@${sha}", "allowTag": true}
 EOF
 }

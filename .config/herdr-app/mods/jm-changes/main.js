@@ -4,16 +4,16 @@ import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, setting
 import { mentionInAgent } from "./agent.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
+const scans = (globalThis[Symbol.for("herdr.repositoryStatus.v2")] ??= new Map());
 
-async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
-  const repo = JSON.stringify([on, root]),
+async function repositoryStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
+  const repository = JSON.stringify([on, root]),
     now = Date.now();
   for (const [key, scan] of scans) {
     if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(key);
   }
   while (current()) {
-    let scan = scans.get(repo);
+    let scan = scans.get(repository);
     const pending = scan && !scan.pollAt && !scan.task.is_done();
     const reusable =
       scan?.status?.code === 0 &&
@@ -49,10 +49,10 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
           const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
           next.watchAt = finished + delay;
           next.pollAt = finished + Math.max(10000, delay);
-          if (next.status?.code !== 0 && scans.get(repo) === next) scans.delete(repo);
+          if (next.status?.code !== 0 && scans.get(repository) === next) scans.delete(repository);
         }
       });
-      scans.set(repo, next);
+      scans.set(repository, next);
       scan = next;
     }
     // Resume through our own host task, so another copy's close cannot cancel our follow-up work.
@@ -73,7 +73,7 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on };
 }
 const place = () => JSON.stringify(location());
-// The repo entered from a space root's overview, per place: the panel then shows it as if the pane were in it.
+// The repository entered from a space root's overview, per place: the panel then shows it as if the pane were in it.
 const entered = new Map();
 const key = () => {
   const p = place();
@@ -84,30 +84,33 @@ const key = () => {
 const SPACE_SCRIPT =
   'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
 
-// The repos of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else minigun, null when
+// The repositories of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else minigun, null when
 // the folder is no space root.
-async function spaceRepos(folder, on) {
+async function spaceRepositories(folder, on) {
   try {
     const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });
     const space = r.code === 0 ? JSON.parse(r.stdout).find((m) => m.space.path === folder)?.space : null;
     if (!space) return null;
     return {
       name: space.name,
-      repos: (space.config.repos ?? []).map((repo) => ({ name: repo.path, path: `${folder}/${repo.path}` })),
+      repositories: (space.config.repositories ?? []).map((repository) => ({
+        name: repository.path,
+        path: `${folder}/${repository.path}`,
+      })),
     };
   } catch {
     return null;
   }
 }
 
-// A repo's branch and number of changed files, for the overview.
-async function repoSummary(repo, on) {
+// A repository's branch and number of changed files, for the overview.
+async function repositorySummary(repository, on) {
   const [branch, status] = await Promise.all([
-    exec("git", ["branch", "--show-current"], { cwd: repo.path, on }),
-    exec("git", [...READ, "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: repo.path, on }),
+    exec("git", ["branch", "--show-current"], { cwd: repository.path, on }),
+    exec("git", [...READ, "status", "--porcelain=v1", "-z", "--untracked-files=all"], { cwd: repository.path, on }),
   ]);
   return {
-    ...repo,
+    ...repository,
     branch: branch.code === 0 ? branch.stdout.trim() || "detached" : "missing",
     changes: status.code === 0 ? status.stdout.split("\0").filter(Boolean).length : null,
   };
@@ -227,8 +230,8 @@ export default class Changes extends View {
   refresh(cx, force = false) {
     const { cwd: here, on } = location(),
       next = key(),
-      repo = entered.get(place())?.path;
-    const cwd = repo ?? here;
+      repository = entered.get(place())?.path;
+    const cwd = repository ?? here;
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
@@ -275,17 +278,17 @@ export default class Changes extends View {
           this.files = [];
           this.setLines([]);
           this.open = null;
-          const space = repo ? null : await spaceRepos(cwd, on);
-          const repos = space && (await Promise.all(space.repos.map((r) => repoSummary(r, on))));
+          const space = repository ? null : await spaceRepositories(cwd, on);
+          const repositories = space && (await Promise.all(space.repositories.map((r) => repositorySummary(r, on))));
           if (!this.current(context)) return;
-          this.space = space && { name: space.name, repos };
+          this.space = space && { name: space.name, repositories };
           this.error = space ? null : "Not a git repository";
           return;
         }
         const root = top.stdout.trim(),
           git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
-        const scan = await repoStatus(root, on, request, cx, () => this.context === context);
+        const scan = await repositoryStatus(root, on, request, cx, () => this.context === context);
         if (!scan || !this.current(context)) return;
         const { status, started, pollAt, watchAt } = scan;
         context.lastStatus = started;
@@ -412,9 +415,9 @@ export default class Changes extends View {
     this.gutterChars = Math.max(4, String(Math.max(0, ...this.rows.map((row) => row.number ?? 0))).length);
   }
 
-  // Shows a repo of the space overview, or the overview again with null.
-  enter(repo, cx) {
-    if (repo) entered.set(place(), { path: repo.path, space: this.space?.name });
+  // Shows a repository of the space overview, or the overview again with null.
+  enter(repository, cx) {
+    if (repository) entered.set(place(), { path: repository.path, space: this.space?.name });
     else entered.delete(place());
     this.refresh(cx);
     cx.notify();
@@ -533,7 +536,7 @@ export default class Changes extends View {
     else this.refreshIfDue(cx);
     const t = theme(),
       inside = entered.get(place()),
-      overview = !this.root && this.space ? this.space.repos : null,
+      overview = !this.root && this.space ? this.space.repositories : null,
       size = settings().font_size,
       add = this.files.reduce((n, f) => n + f.add, 0),
       del = this.files.reduce((n, f) => n + f.del, 0);
@@ -578,7 +581,7 @@ export default class Changes extends View {
                 .border_color(t.border)
                 .text_size(10)
                 .text_color(t.muted)
-                .child(overview ? `${overview.length} repos` : `${this.files.length} files`),
+                .child(overview ? `${overview.length} repositories` : `${this.files.length} files`),
             )
             .child(div().flex_1())
             .child(div().text_size(11).text_color(t.ansi2).child(`+${add}`))
@@ -620,7 +623,7 @@ export default class Changes extends View {
                 .children(
                   (overview ?? []).map((r) =>
                     h_flex()
-                      .id(`repo-${r.name}`)
+                      .id(`repository-${r.name}`)
                       .h(28)
                       .flex_none()
                       .px(8)
@@ -699,7 +702,7 @@ export default class Changes extends View {
                             : this.root
                               ? "No uncommitted changes"
                               : this.space
-                                ? "No repos in this space"
+                                ? "No repositories in this space"
                                 : "No folder"),
                       ),
                   ),

@@ -2,10 +2,10 @@ import Foundation
 
 /// The git commands the spaces run.
 public enum SpaceGit {
-  /// Runs `git` with `arguments` in `repo` and returns its trimmed output.
+  /// Runs `git` with `arguments` in `repository` and returns its trimmed output.
   @discardableResult
-  public static func git(_ arguments: [String], in repo: String) throws -> String {
-    let output = try Shell.run("git", ["-C", repo] + arguments)
+  public static func git(_ arguments: [String], in repository: String) throws -> String {
+    let output = try Shell.run("git", ["-C", repository] + arguments)
     return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
@@ -31,23 +31,23 @@ public enum SpaceGit {
     return reasons.isEmpty ? nil : reasons.joined(separator: ", ")
   }
 
-  /// Returns whether `repo` has an `origin` remote.
-  public static func hasOrigin(_ repo: String) -> Bool {
-    return (try? git(["remote", "get-url", "origin"], in: repo)) != nil
+  /// Returns whether `repository` has an `origin` remote.
+  public static func hasOrigin(_ repository: String) -> Bool {
+    return (try? git(["remote", "get-url", "origin"], in: repository)) != nil
   }
 
-  /// Fetches `origin` in each of `repos` that has one, in parallel, and returns the failures by repo.
-  public static func fetch(_ repos: [String]) -> [String: String] {
+  /// Fetches `origin` in each of `repositories` that has one, in parallel, and returns the failures by repository.
+  public static func fetch(_ repositories: [String]) -> [String: String] {
     let failures = Failures()
-    DispatchQueue.concurrentPerform(iterations: repos.count) { index in
-      let repo = repos[index]
-      guard hasOrigin(repo) else {
+    DispatchQueue.concurrentPerform(iterations: repositories.count) { index in
+      let repository = repositories[index]
+      guard hasOrigin(repository) else {
         return
       }
       do {
-        try git(["fetch", "--quiet", "origin"], in: repo)
+        try git(["fetch", "--quiet", "origin"], in: repository)
       } catch {
-        failures.add(repo, "\(error)")
+        failures.add(repository, "\(error)")
       }
     }
     return failures.all
@@ -55,31 +55,31 @@ public enum SpaceGit {
 
   /// Returns the commit new branches start from: `origin/HEAD`, set from the remote when missing, else `HEAD` for a
   /// repository without `origin`.
-  public static func base(of repo: String) throws -> String {
-    guard hasOrigin(repo) else {
+  public static func base(of repository: String) throws -> String {
+    guard hasOrigin(repository) else {
       return "HEAD"
     }
-    if (try? git(["rev-parse", "--verify", "--quiet", "origin/HEAD"], in: repo)) == nil {
-      try git(["remote", "set-head", "origin", "--auto"], in: repo)
+    if (try? git(["rev-parse", "--verify", "--quiet", "origin/HEAD"], in: repository)) == nil {
+      try git(["remote", "set-head", "origin", "--auto"], in: repository)
     }
     return "origin/HEAD"
   }
 
-  /// Returns whether `branch` exists locally in `repo`.
-  public static func hasBranch(_ branch: String, in repo: String) -> Bool {
-    return (try? git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], in: repo)) != nil
+  /// Returns whether `branch` exists locally in `repository`.
+  public static func hasBranch(_ branch: String, in repository: String) -> Bool {
+    return (try? git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], in: repository)) != nil
   }
 
-  /// Returns the local branch of `repo` that a new `branch` would clash with on a case-insensitive disk (macOS's): one
+  /// Returns the local branch of `repository` that a new `branch` would clash with on a case-insensitive disk (macOS's): one
   /// whose name, or a folder of it, differs from `branch`'s only by case, e.g. `fix/PLT-1/a` for `fix/plt-1/b`; nil
   /// for none.
-  public static func caseClash(_ branch: String, in repo: String) -> String? {
-    return caseClash(branch, among: localBranches(in: repo))
+  public static func caseClash(_ branch: String, in repository: String) -> String? {
+    return caseClash(branch, among: localBranches(in: repository))
   }
 
-  /// Returns the local branches of `repo`, e.g. `feat/PLT-1/fix`.
-  public static func localBranches(in repo: String) -> [String] {
-    let output = (try? git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], in: repo)) ?? ""
+  /// Returns the local branches of `repository`, e.g. `feat/PLT-1/fix`.
+  public static func localBranches(in repository: String) -> [String] {
+    let output = (try? git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"], in: repository)) ?? ""
     return output.split(separator: "\n").map(String.init)
   }
 
@@ -132,16 +132,16 @@ public enum SpaceGit {
     }
   }
 
-  /// Adds a worktree of `repo` at `path` on `branch`: the existing branch, else a new one from `base(of:)`.
-  /// Returns whether `branch` is checked out in one of the worktrees of `repo`, its main checkout included.
-  public static func isCheckedOut(_ branch: String, in repo: String) -> Bool {
-    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repo)) ?? ""
+  /// Adds a worktree of `repository` at `path` on `branch`: the existing branch, else a new one from `base(of:)`.
+  /// Returns whether `branch` is checked out in one of the worktrees of `repository`, its main checkout included.
+  public static func isCheckedOut(_ branch: String, in repository: String) -> Bool {
+    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repository)) ?? ""
     return worktrees.split(separator: "\n").contains { $0 == "branch refs/heads/\(branch)" }
   }
 
-  /// Returns the worktree of `repo` (its main checkout included) where `branch` is checked out, nil when none is.
-  public static func worktree(of branch: String, in repo: String) -> String? {
-    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repo)) ?? ""
+  /// Returns the worktree of `repository` (its main checkout included) where `branch` is checked out, nil when none is.
+  public static func worktree(of branch: String, in repository: String) -> String? {
+    let worktrees = (try? git(["worktree", "list", "--porcelain"], in: repository)) ?? ""
     return worktree(of: branch, porcelain: worktrees)
   }
 
@@ -167,24 +167,24 @@ public enum SpaceGit {
     try git(["switch", "--detach"], in: path)
   }
 
-  /// Returns `branch`, else the first of `branch-2`, `branch-3`… not checked out in a worktree of `repo`, so a second
-  /// worktree of a repo gets its own branch; a branch only kept (e.g. by `msr`) is reused. The branches of `taken`,
+  /// Returns `branch`, else the first of `branch-2`, `branch-3`… not checked out in a worktree of `repository`, so a second
+  /// worktree of a repository gets its own branch; a branch only kept (e.g. by `msr`) is reused. The branches of `taken`,
   /// about to be checked out, count as checked out.
-  public static func freeBranch(_ branch: String, in repo: String, taken: Set<String> = []) -> String {
+  public static func freeBranch(_ branch: String, in repository: String, taken: Set<String> = []) -> String {
     var candidate = branch
     var number = 2
-    while taken.contains(candidate) || isCheckedOut(candidate, in: repo) {
+    while taken.contains(candidate) || isCheckedOut(candidate, in: repository) {
       candidate = "\(branch)-\(number)"
       number += 1
     }
     return candidate
   }
 
-  public static func addWorktree(repo: String, path: String, branch: String) throws {
-    if hasBranch(branch, in: repo) {
-      try git(["worktree", "add", "--quiet", path, branch], in: repo)
+  public static func addWorktree(repository: String, path: String, branch: String) throws {
+    if hasBranch(branch, in: repository) {
+      try git(["worktree", "add", "--quiet", path, branch], in: repository)
     } else {
-      try git(["worktree", "add", "--quiet", "-b", branch, path, try base(of: repo)], in: repo)
+      try git(["worktree", "add", "--quiet", "-b", branch, path, try base(of: repository)], in: repository)
     }
   }
 

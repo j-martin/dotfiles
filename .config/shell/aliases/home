@@ -24,7 +24,7 @@ if [ -n "$ZSH_VERSION" ]; then
   alias hot='noglob _home_todo_add'
   alias htos='noglob _home_todo_add_sync'
 fi
-# Agents expect plain git; outside a repo the fallback silently targets the home repo.
+# Agents expect plain git; outside a repository the fallback silently targets the home repository.
 if [ -z "${AI_AGENT}${CLAUDECODE}${COPILOT_CLI}${OPENCODE}${CURSOR_AGENT}${GEMINI_CLI}${CODEX_SANDBOX}" ]; then
   # A function, not an alias: aliases are expanded when ~/.config/shell/functions are defined, before this file loads.
   unalias git 2> /dev/null

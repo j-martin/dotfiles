@@ -47,7 +47,7 @@ import Testing
 
   @Test func addsKnownLinksOnceWithTheirSource() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     let found = [FoundLink(url: slack, note: "from PLT-1"), FoundLink(url: slack, note: "from PLT-2")]
     let recorded = try finder(workspace, ScriptedPrompter()).record(found, in: space)
     #expect(recorded.config.contexts == [SpaceContext(url: slack, note: "from PLT-1")])
@@ -57,7 +57,7 @@ import Testing
   @Test func neverAddsBackARemovedLink() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "thing", date: date, repos: [])
+    let space = try actions.create(typed: "thing", date: date, repositories: [])
     let found = [FoundLink(url: slack, note: "from PLT-1")]
     try finder(workspace, ScriptedPrompter()).record(found, in: space)
     let text = try String(contentsOfFile: space.configPath, encoding: .utf8)
@@ -70,7 +70,7 @@ import Testing
 
   @Test func asksAboutUnknownLinksAndRemembersIgnoredHosts() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     let prompter = ScriptedPrompter()
     prompter.picks = [[3]]
     let found = [
@@ -86,7 +86,7 @@ import Testing
 
   @Test func trustsAHostAddingItsOtherLinksWithoutAsking() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     let prompter = ScriptedPrompter()
     prompter.picks = [[2]]
     var trusted: [String] = []
@@ -111,7 +111,7 @@ import Testing
 
   @Test func leavesUnknownLinksWhenItCannotAsk() throws {
     let workspace = try Workspace()
-    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repos: [])
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     let recorded = try finder(workspace, ScriptedPrompter(), interactive: false).record(
       [FoundLink(url: "https://tool.example/a", note: "from PLT-1")], in: space)
     #expect(recorded.config.contexts.isEmpty)
@@ -120,7 +120,7 @@ import Testing
   @Test func syncAddsTheLinksOfTheTickets() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
-    let space = try actions.create(typed: "PLT-1 fix", date: date, repos: [])
+    let space = try actions.create(typed: "PLT-1 fix", date: date, repositories: [])
     let tracker = FakeTracker()
     tracker.tasks = ["PLT-1": TrackerTask(key: "PLT-1", title: "Fix")]
     tracker.taskLinks = ["PLT-1": [slack, "https://x.atlassian.net/browse/PLT-3"]]

@@ -23,15 +23,15 @@ public struct SpaceMove {
     return String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
   }
 
-  /// Moves the repos of `source` in the folders `paths` to `target`. Returns the target once synced, nil when
+  /// Moves the repositories of `source` in the folders `paths` to `target`. Returns the target once synced, nil when
   /// aborted because an agent is busy in a moved folder.
   @discardableResult
   public func move(_ paths: [String], from source: Space, to target: Space) throws -> Space? {
     guard source.path != target.path else {
       throw SpaceStore.Failure(description: "\(source.folder) is already where they are")
     }
-    let repos = source.config.repos.filter { paths.contains($0.path) }
-    let folders = repos.map { source.path + "/" + $0.path }
+    let repositories = source.config.repositories.filter { paths.contains($0.path) }
+    let folders = repositories.map { source.path + "/" + $0.path }
     let inside = try terminals.terminals(of: source).filter { terminal in
       folders.contains { terminal.cwd == $0 || terminal.cwd.hasPrefix($0 + "/") }
     }
@@ -41,28 +41,28 @@ public struct SpaceMove {
     }
     var taken = Set((try? FileManager.default.contentsOfDirectory(atPath: target.path)) ?? [])
     var moved: [(from: String, to: String)] = []
-    for repo in repos {
-      let from = source.path + "/" + repo.path
-      var name = repo.path
+    for repository in repositories {
+      let from = source.path + "/" + repository.path
+      var name = repository.path
       var number = 2
       while taken.contains(name) {
-        name = repo.path + "-\(number)"
+        name = repository.path + "-\(number)"
         number += 1
       }
       let to = target.path + "/" + name
-      actions.report("Moving \(repo.path) to \(target.folder)…")
+      actions.report("Moving \(repository.path) to \(target.folder)…")
       try FileManager.default.createDirectory(
         atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
       if SpaceGit.isClone(at: from) {
         try FileManager.default.moveItem(atPath: from, toPath: to)
       } else {
-        let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repo.repo)
+        let checkout = SpaceGit.mainCheckout(ofWorktree: from) ?? Paths.expand(repository.repository)
         try SpaceGit.git(["worktree", "move", from, to], in: checkout)
       }
       taken.insert(name)
       moved.append((from, to))
       rekeySessions(from: from, to: to)
-      actions.report("Moved \(repo.path) to \(target.folder)" + (name == repo.path ? "" : " as \(name)"))
+      actions.report("Moved \(repository.path) to \(target.folder)" + (name == repository.path ? "" : " as \(name)"))
     }
     let move = Concurrent.Shared((self, moved))
     Concurrent.perform(inside.count) { index in
@@ -70,9 +70,9 @@ public struct SpaceMove {
     }
     let sync = SpaceSync(settings: actions.settings, report: actions.report)
     try sync.syncLocal(source, store: actions.store)
-    let tickets = repos.compactMap(\.ticket)
+    let tickets = repositories.compactMap(\.ticket)
     try actions.record(tasks: tickets, in: target)
-    let names = repos.compactMap { SpaceNetworkSync.gitHubRepo(at: Paths.expand($0.repo)) }
+    let names = repositories.compactMap { SpaceNetworkSync.gitHubRepository(at: Paths.expand($0.repository)) }
     for pr in source.config.prs where names.contains(where: { pr.url.contains("github.com/\($0)/pull/") }) {
       try actions.addPullRequest(pr.url, state: pr.state ?? "open", to: target)
     }

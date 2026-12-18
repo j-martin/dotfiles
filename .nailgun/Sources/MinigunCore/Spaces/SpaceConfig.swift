@@ -82,48 +82,58 @@ public struct SpaceContext: Equatable, Sendable, Codable {
   }
 }
 
-/// A repo of a space, a worktree of its main checkout, as sync lists it.
-public struct SpaceRepo: Equatable, Sendable, Codable {
+/// A repository of a space, a worktree of its main checkout, as sync lists it.
+public struct SpaceRepository: Equatable, Sendable, Codable {
   /// The folder in the space, e.g. `infra-feat-plt-1234-fix-login`.
   public var path: String
   /// The main checkout, e.g. `~/src/github.com/org/infra`.
-  public var repo: String
+  public var repository: String
   public var branch: String?
   public var ticket: String?
 
-  /// Returns a repo.
-  public init(path: String, repo: String, branch: String? = nil, ticket: String? = nil) {
+  /// Returns a repository.
+  public init(path: String, repository: String, branch: String? = nil, ticket: String? = nil) {
     self.path = path
-    self.repo = repo
+    self.repository = repository
     self.branch = branch
     self.ticket = ticket
   }
 
   enum CodingKeys: String, CodingKey {
-    case path, repo, kind, branch, ticket
+    case path, repository, kind, branch, ticket
   }
 
-  /// Decodes a repo, failing on a `kind` other than `worktree` (e.g. the `symlink` of spaces made before they only
+  /// The keys written before `repository` was spelled out, still read.
+  enum LegacyKeys: String, CodingKey {
+    case repository = "repo"
+  }
+
+  /// Decodes a repository, failing on a `kind` other than `worktree` (e.g. the `symlink` of spaces made before they only
   /// held worktrees).
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let path = try container.decode(String.self, forKey: .path)
     if let kind = try container.decodeIfPresent(String.self, forKey: .kind), kind != "worktree" {
       throw SpaceStore.Failure(
-        description: "repo \(path) has `kind: \(kind)`: spaces only hold worktrees, symlinked repos are no longer "
+        description:
+          "repository \(path) has `kind: \(kind)`: spaces only hold worktrees, symlinked repositories are no longer "
           + "supported: remove the link and its entry, then add a worktree with `space add`")
     }
+    let legacy = try decoder.container(keyedBy: LegacyKeys.self)
+    let repository =
+      try container.decodeIfPresent(String.self, forKey: .repository)
+      ?? legacy.decode(String.self, forKey: .repository)
     self.init(
-      path: path, repo: try container.decode(String.self, forKey: .repo),
+      path: path, repository: repository,
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
       ticket: try container.decodeIfPresent(String.self, forKey: .ticket))
   }
 
-  /// Encodes the repo without its `kind`.
+  /// Encodes the repository without its `kind`.
   public func encode(to encoder: Encoder) throws {
     var container = encoder.container(keyedBy: CodingKeys.self)
     try container.encode(path, forKey: .path)
-    try container.encode(repo, forKey: .repo)
+    try container.encode(repository, forKey: .repository)
     try container.encodeIfPresent(branch, forKey: .branch)
     try container.encodeIfPresent(ticket, forKey: .ticket)
   }
@@ -192,7 +202,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var tasks: [SpaceTask]
   public var contexts: [SpaceContext]
   public var contextsIgnored: [String]
-  public var repos: [SpaceRepo]
+  public var repositories: [SpaceRepository]
   public var prs: [SpacePullRequest]
   /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
   /// ready and asks its participants to review.
@@ -205,15 +215,21 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var sessions: [AgentSession]
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, tasks, contexts, repos, prs, origin, snoozed, woke, sessions
+    case name, type, subtype, root, branch, tasks, contexts, repositories, prs, origin, snoozed, woke, sessions
     case contextsIgnored = "contexts_ignored"
+  }
+
+  /// The keys written before `repositories` was spelled out, still read; sync rewrites them.
+  enum LegacyKeys: String, CodingKey {
+    case repositories = "repos"
   }
 
   /// Returns a configuration.
   public init(
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
-    contextsIgnored: [String] = [], repos: [SpaceRepo] = [], prs: [SpacePullRequest] = [], origin: String? = nil,
+    contextsIgnored: [String] = [], repositories: [SpaceRepository] = [], prs: [SpacePullRequest] = [],
+    origin: String? = nil,
     snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil, sessions: [AgentSession] = []
   ) {
     self.name = name
@@ -224,7 +240,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.tasks = tasks
     self.contexts = contexts
     self.contextsIgnored = contextsIgnored
-    self.repos = repos
+    self.repositories = repositories
     self.prs = prs
     self.origin = origin
     self.snoozed = snoozed
@@ -235,6 +251,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
+    let legacy = try decoder.container(keyedBy: LegacyKeys.self)
     let homeRoot = try container.contains(.root) && container.decodeNil(forKey: .root)
     self.init(
       name: try container.decodeIfPresent(String.self, forKey: .name),
@@ -247,7 +264,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       tasks: try container.decodeIfPresent([SpaceTask].self, forKey: .tasks) ?? [],
       contexts: try container.decodeIfPresent([SpaceContext].self, forKey: .contexts) ?? [],
       contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
-      repos: try container.decodeIfPresent([SpaceRepo].self, forKey: .repos) ?? [],
+      repositories: try container.decodeIfPresent([SpaceRepository].self, forKey: .repositories)
+        ?? legacy.decodeIfPresent([SpaceRepository].self, forKey: .repositories) ?? [],
       prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
       origin: try container.decodeIfPresent(String.self, forKey: .origin),
       snoozed: try? container.decodeIfPresent(SpaceSnooze.self, forKey: .snoozed),

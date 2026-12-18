@@ -1,7 +1,7 @@
 // Writes snippet groups, one JSON file each, loaded from the output directory by `nailgun daemon`:
 //   - coworkers-github-<organization>.yaml and coworkers-email-<organization>.yaml, the members of each organization
 //     of the authenticated user, see GitHubCoworkers.swift.
-//   - github-repos-<organization>.yaml, the repositories of each organization of the authenticated user, see GitHubRepos.swift.
+//   - github-repositories-<organization>.yaml, the repositories of each organization of the authenticated user, see GitHubRepositories.swift.
 //   - github-teams-<organization>.yaml, the teams of each organization of the authenticated user, see GitHubTeams.swift.
 //   - gcp-organizations.yaml, gcp-billing-accounts.yaml and gcp-projects-<organization>.yaml, the GCP organizations
 //     and billing accounts visible to gcloud, and the projects of each organization, see GCPProjects.swift.
@@ -45,7 +45,7 @@ enum SnippetsGenerator {
     var sources: [(String, (GeneratorContext) throws -> Void)] = []
     if github {
       sources += [
-        ("github", GitHubCoworkers.generate), ("github-repos", GitHubRepos.generate),
+        ("github", GitHubCoworkers.generate), ("github-repositories", GitHubRepositories.generate),
         ("github-teams", GitHubTeams.generate),
       ]
     }

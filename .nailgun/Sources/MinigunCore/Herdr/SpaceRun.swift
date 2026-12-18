@@ -38,11 +38,11 @@ public enum SpaceRun {
 
   /// The agents and shell `space run` offers when picking, the shell last.
   public static let tools = ["claude", "copilot", "opencode", "zsh"]
-  /// The row of the space picker starting a space from a local repo, picked next.
-  public static let newFromRepo = "Start a space from a repo"
+  /// The row of the space picker starting a space from a local repository, picked next.
+  public static let newFromRepository = "Start a space from a repository"
 
   /// The space picker of `space run`: the spaces matching `query`, all without one, and first, without a query or
-  /// when no space matches it, the row starting a space from a repo. `space` is nil for that row.
+  /// when no space matches it, the row starting a space from a repository. `space` is nil for that row.
   public struct SpaceChoices: Equatable, Sendable {
     public var labels: [String]
     public var spaces: [Space?]
@@ -56,13 +56,13 @@ public enum SpaceRun {
     let matching = spaces.filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
     let offerNew = query.isEmpty || matching.isEmpty
     return SpaceChoices(
-      labels: (offerNew ? [newFromRepo] : []) + matching.map(label),
+      labels: (offerNew ? [newFromRepository] : []) + matching.map(label),
       spaces: (offerNew ? [nil] : []) + matching.map { Optional($0) })
   }
 
-  /// Returns the name a space started from `repo` gets by default: the repo without its org, e.g. `infra`.
-  public static func spaceName(for repo: LocalRepo) -> String {
-    return String(repo.name.split(separator: "/").last ?? Substring(repo.name))
+  /// Returns the name a space started from `repository` gets by default: the repository without its org, e.g. `infra`.
+  public static func spaceName(for repository: LocalRepository) -> String {
+    return String(repository.name.split(separator: "/").last ?? Substring(repository.name))
   }
 
   /// Returns the request of `arguments`: a pick without any or with a single word that is neither a path nor a
@@ -98,10 +98,10 @@ public enum SpaceRun {
     }
   }
 
-  /// Returns the folders of `space` to run in: its root, then each of its repos.
+  /// Returns the folders of `space` to run in: its root, then each of its repositories.
   public static func folders(of space: Space) -> [Folder] {
     return [Folder(path: space.root, label: "\(space.displayName) (root)")]
-      + space.config.repos.map { Folder(path: space.path + "/" + $0.path, label: $0.path) }
+      + space.config.repositories.map { Folder(path: space.path + "/" + $0.path, label: $0.path) }
   }
 
   /// Returns the index of the one folder whose label `query` matches, nil when none or several do.
@@ -141,7 +141,7 @@ public enum SpaceRun {
   }
 
   /// Returns the program of a Herdr terminal starting the agent `tool` at the root of its space, as `msg` does (its
-  /// repos added, Claude trusting them), then zsh.
+  /// repositories added, Claude trusting them), then zsh.
   public static func agentProgram(tool: String) -> [String] {
     return [
       "env", "__HOME_SYNC_QUIET=1", "AGENT=\(tool)", "zsh", "-i", "-c",
