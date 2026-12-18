@@ -323,6 +323,15 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     #expect(!SnippetMatcher.matchesQuery(snippet, query: "gh merge"))
   }
 
+  @Test func matchingTiersPutTheSnippetsNamedAfterTheQueryFirst() {
+    let snippets = [
+      Snippet(text: "Just a long reminder about the review"),
+      Snippet(text: "ask the jira bot", description: "Bot"),
+      Snippet(text: "@Jira summarize the thread", description: "Prompt - Jira New Ticket"),
+    ]
+    #expect(SnippetMatcher.matchingTiers(snippets, query: "jira") == [[2], [1], [0]])
+  }
+
   @Test func groupsListsTheNamesInOrderOfFirstAppearanceWithCounts() {
     #expect(
       groups == [

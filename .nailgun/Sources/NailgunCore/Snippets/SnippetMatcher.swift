@@ -242,13 +242,26 @@ public enum SnippetMatcher {
   /// Returns whether `query` matches the label, triggers, group aliases and text of `snippet` with the shared picker
   /// matcher.
   public static func matchesQuery(_ snippet: Snippet, query: String) -> Bool {
-    let haystack = [
-      label(snippet),
-      snippet.triggers.joined(separator: " "),
-      (snippet.keywords ?? []).joined(separator: " "),
-      preview(snippet),
-    ].joined(separator: " ")
-    return FuzzyMatcher.matches(haystack, query: query)
+    return FuzzyMatcher.matches(searchText(snippet), query: query)
+  }
+
+  /// Returns the indices of the `snippets` matching `query` (see `matchesQuery`) in tiers (`FuzzyMatcher.exactTiers`):
+  /// those whose label, triggers or group aliases hold the query exactly, the other exact matches (in their text),
+  /// then the others, each in the order of `snippets`.
+  public static func matchingTiers(_ snippets: [Snippet], query: String) -> [[Int]] {
+    return FuzzyMatcher.exactTiers(
+      Array(snippets.indices), query: query, text: { searchText(snippets[$0]) }, own: { name(snippets[$0]) })
+  }
+
+  /// The label, triggers and group aliases of `snippet`, what names it.
+  private static func name(_ snippet: Snippet) -> String {
+    return [label(snippet), snippet.triggers.joined(separator: " "), (snippet.keywords ?? []).joined(separator: " ")]
+      .joined(separator: " ")
+  }
+
+  /// The text the pickers search for `snippet`: its name, then its text.
+  private static func searchText(_ snippet: Snippet) -> String {
+    return name(snippet) + " " + preview(snippet)
   }
 
   /// Returns the length, in characters, of the longest trigger or alias.

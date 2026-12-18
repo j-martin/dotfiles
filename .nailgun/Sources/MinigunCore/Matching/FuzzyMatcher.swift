@@ -341,9 +341,18 @@ public enum FuzzyMatcher {
   public static func exactFirst<Item>(
     _ items: [Item], query: String, text: (Item) -> String, own: ((Item) -> String)? = nil
   ) -> [Item] {
+    return exactTiers(items, query: query, text: text, own: own).flatMap { $0 }
+  }
+
+  /// Returns the tiers of `exactFirst`, each in the order of `items`: those whose `own` text holds `query` exactly,
+  /// the other exact matches, then the other matches, so pickers listing several kinds of items (e.g. clips and
+  /// snippets) can interleave them tier by tier. An empty query puts every item in the last tier.
+  public static func exactTiers<Item>(
+    _ items: [Item], query: String, text: (Item) -> String, own: ((Item) -> String)? = nil
+  ) -> [[Item]] {
     let parsed = parsed(query)
     guard !parsed.isEmpty else {
-      return items
+      return [[], [], items]
     }
     var ownExact: [Item] = []
     var exact: [Item] = []
@@ -360,7 +369,15 @@ public enum FuzzyMatcher {
         exact.append(item)
       }
     }
-    return ownExact + exact + others
+    return [ownExact, exact, others]
+  }
+
+  /// Returns `first` and `second`, two lists of `exactTiers`, merged tier by tier, `first`'s items before `second`'s
+  /// in each tier.
+  public static func interleave<Item>(_ first: [[Item]], _ second: [[Item]]) -> [Item] {
+    return (0..<max(first.count, second.count)).flatMap { tier in
+      (first.indices.contains(tier) ? first[tier] : []) + (second.indices.contains(tier) ? second[tier] : [])
+    }
   }
 
   /// Returns whether `text` matches `query`, for the pickers that keep their own order (e.g. clipboard recency). The

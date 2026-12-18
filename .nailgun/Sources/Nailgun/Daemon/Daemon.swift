@@ -382,11 +382,8 @@ final class Daemon {
       PickerRequest(
         placeholder: placeholder,
         rows: { query in
-          snippets.enumerated().compactMap { index, snippet in
-            guard SnippetMatcher.matchesQuery(snippet, query: query) else {
-              return nil
-            }
-            return Self.snippetRow(snippet, id: index, withoutGroup: withoutGroup, config: config)
+          SnippetMatcher.matchingTiers(snippets, query: query).flatMap { $0 }.map { index in
+            Self.snippetRow(snippets[index], id: index, withoutGroup: withoutGroup, config: config)
           }
         },
         onChoose: { [weak self] row, _ in
@@ -600,25 +597,26 @@ final class Daemon {
           let listed = tab == Self.clipboardTab ? [] : SnippetMatcher.inTab(all, tab: tab)
           return PickerSearch(
             rows: {
-              var rows: [PickerRow] = listed.enumerated().compactMap { index, snippet in
-                guard SnippetMatcher.matchesQuery(snippet, query: query) else {
-                  return nil
+              let snippetRows = SnippetMatcher.matchingTiers(listed, query: query).map { tier in
+                tier.map { index in
+                  Self.snippetRow(
+                    listed[index], id: index, withoutGroup: searched != SnippetMatcher.allTab, config: config)
                 }
-                return Self.snippetRow(
-                  snippet, id: index, withoutGroup: searched != SnippetMatcher.allTab, config: config)
               }
-              if searched == SnippetMatcher.allTab || searched == Self.clipboardTab {
-                rows += FuzzyMatcher.exactFirst(
-                  Array(clips.indices), query: query, text: { clips[$0].searchText }, own: { clips[$0].text }
-                ).map {
-                  index in
+              guard searched == SnippetMatcher.allTab || searched == Self.clipboardTab else {
+                return snippetRows.flatMap { $0 }
+              }
+              let clipRows = FuzzyMatcher.exactTiers(
+                Array(clips.indices), query: query, text: { clips[$0].searchText }, own: { clips[$0].text }
+              ).map { tier in
+                tier.map { index in
                   let entry = clips[index]
                   return Self.clipRow(
                     entry, id: -index - 1, formatter: formatter,
                     group: searched == SnippetMatcher.allTab ? Self.clipboardTab : nil, copies: copies(entry).count)
                 }
               }
-              return rows
+              return FuzzyMatcher.interleave(snippetRows, clipRows)
             },
             finish: { rows in
               snippets = listed
@@ -741,21 +739,22 @@ final class Daemon {
               if searched?.isGrouped == true {
                 listed = ClipboardKind.groups(found).map { $0[0] }
               }
-              var rows: [PickerRow] = FuzzyMatcher.exactFirst(
+              let clipRows = FuzzyMatcher.exactTiers(
                 listed, query: query, text: { found[$0].searchText }, own: { found[$0].text }
-              ).map {
-                index in
-                let entry = found[index]
-                let count = entry.groupKey.flatMap { foundCopies[$0]?.count } ?? 1
-                return Self.clipRow(entry, id: index, formatter: formatter, copies: count)
-              }
-              if searched == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty {
-                rows += snippets.enumerated().compactMap { index, snippet in
-                  SnippetMatcher.matchesQuery(snippet, query: query)
-                    ? Self.snippetRow(snippet, id: -index - 1, withoutGroup: false, config: config) : nil
+              ).map { tier in
+                tier.map { index in
+                  let entry = found[index]
+                  let count = entry.groupKey.flatMap { foundCopies[$0]?.count } ?? 1
+                  return Self.clipRow(entry, id: index, formatter: formatter, copies: count)
                 }
               }
-              return rows
+              guard searched == nil, !query.trimmingCharacters(in: .whitespaces).isEmpty else {
+                return clipRows.flatMap { $0 }
+              }
+              let snippetRows = SnippetMatcher.matchingTiers(snippets, query: query).map { tier in
+                tier.map { Self.snippetRow(snippets[$0], id: -$0 - 1, withoutGroup: false, config: config) }
+              }
+              return FuzzyMatcher.interleave(clipRows, snippetRows)
             },
             finish: { rows in
               entries = found

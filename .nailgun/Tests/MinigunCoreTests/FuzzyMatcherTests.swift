@@ -33,6 +33,10 @@ import Testing
         == ["@Jira mark as cancelled", "https://github.com/o/r/pull/1"])
   }
 
+  @Test func interleavesTwoListsTierByTier() {
+    #expect(FuzzyMatcher.interleave([["a"], [], ["b"]], [["1"], ["2"], []]) == ["a", "1", "2", "b"])
+  }
+
   @Test func keepsEveryItemInOrderWithoutQuery() {
     #expect(FuzzyMatcher.exactFirst(["b", "a"], query: " ", text: { $0 }) == ["b", "a"])
   }
