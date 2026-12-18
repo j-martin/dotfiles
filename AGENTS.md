@@ -93,7 +93,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
   - `AGENTS.md` (with `CLAUDE.md` a symlink to it): generated, never edit it by hand; edit `space.yaml` or `NOTES.md` instead.
     With tickets or PRs, it asks the agent to search Slack for the threads about them and add them as contexts.
 - Current space first: a command acting on one space acts on the space holding the current folder when run in one (e.g. `space cd` going straight to its repositories), else, in a Herdr terminal, on the dated space of the terminal (its `jm.space` label, else the Herdr space showing it), and picks among every space only outside one; `--all` (`-a`, the short form every `space` command takes) picks among every space even in one.
-  New commands follow that.
+  Every command taking a space (e.g. `space open`, `show`, `close`, `rm`, `snooze`) takes it as optional, resolved that way, a picker when no space is current, rather than failing for want of it; new commands follow that.
 - Where you are: `space which .` (`--json` for the whole space; `space holding` and `space ticket` for the one space holding a folder and its ticket; `space repository` (`n s ro`) for the folder of the repository you are in, else its only one, else the one picked, where `hbp` and `hpc` run at a space root), the `jm.space` label of your Herdr terminal (`hc get "$HC_TERMINAL_ID" --json`), and the tasks, repositories, PRs and contexts listed in the space's `AGENTS.md`.
 - Worktrees:
   - Their folders are kept short: `<repository>-<ticket>` (e.g. `infra-plt-1`), a word of the branch added at a time when taken, else `<repository>-<two words of the branch>`.

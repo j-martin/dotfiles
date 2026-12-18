@@ -225,18 +225,18 @@ public enum SpaceCLI {
         target [folder]                          Print the space to run in the folder and the folder through it, tab
                                                  separated: $__SPACE_PATH, else the space holding it, else asks for
                                                  catchall or a space to add its repository to
-        open <space> [folder] [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
+        open [space] [folder] [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
                                                  Herdr space of the space (its start folder by default; creates
                                                  catchall when named; $__AGENT_TAB_NAME names it), else a new
                                                  Herdr space, labeled jm.space, printing Herdr's reply
-        show <space> [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
+        show [space] [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
                                                  the folder, its start by default (a review space's PR worktree, the
                                                  only repository of a space with one),
                                                  printing the folder for the shell to cd to (what msc and msm use);
                                                  --focus focuses its terminal in the folder, else opens a tab there
                                                  (what gcof uses); a Herdr space opened anew offers to resume the
                                                  sessions open when the space was last used (resume --last)
-        close <space>                            Close the Herdr space of the space, its folder possibly gone (what
+        close [space]                            Close the Herdr space of the space, its folder possibly gone (what
                                                  msr uses)
         adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
                                                  Move running terminals to the tab, else a new tab (named --name) of
@@ -478,7 +478,7 @@ public enum SpaceCLI {
       case "target":
         return try printTarget(parsed, settings: settings, prompter: prompter)
       case "open":
-        return try openInHerdr(parsed, settings: settings)
+        return try openInHerdr(parsed, settings: settings, prompter: prompter)
       case "scratch":
         return try scratch(parsed, settings: settings, prompter: prompter)
       case "intake":
@@ -508,7 +508,7 @@ public enum SpaceCLI {
       case "show":
         return try show(parsed, settings: settings, prompter: prompter)
       case "close":
-        return try close(parsed, settings: settings)
+        return try close(parsed, settings: settings, prompter: prompter)
       case "label":
         return label(parsed, settings: settings)
       case "title":

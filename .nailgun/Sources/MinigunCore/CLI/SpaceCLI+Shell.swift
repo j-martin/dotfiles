@@ -3,20 +3,16 @@ import Foundation
 /// `space show`, `space close`, `space label`, `space holding`, `space ticket` and `space git`: what the shell
 /// wrappers (`msc`, `msr`, `msg`, `gnc`, `gw`, `git`...) need of a space and its Herdr space, so they only `cd`.
 extension SpaceCLI {
-  /// Runs `space show <space> [folder] [--focus]`: selects the Herdr space of the space, else opens one named after it
+  /// Runs `space show [space] [folder] [--focus]`: selects the Herdr space of the space (the current one, else the one
+  /// picked, without one), else opens one named after it
   /// with a shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is
   /// installed. A main checkout one of its repositories links is taken through the link. With `--focus`, a shown Herdr space
   /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. A Herdr space
   /// opened anew offers to resume the sessions open when the space was last used (`space resume --last`). Prints the
   /// folder first, for the shell to `cd` to even when Herdr fails.
   static func show(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    guard let name = arguments.positionals.first else {
-      throw SpaceStore.Failure(description: "space show needs a space")
-    }
     let store = SpaceStore(root: settings.root)
-    guard let space = store.find(name) else {
-      throw SpaceStore.Failure(description: "No space \(name)")
-    }
+    let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
     let folder =
       arguments.positionals.dropFirst().first.map { inside(space, Paths.expand($0), store: store) }
       ?? space.start
@@ -65,22 +61,27 @@ extension SpaceCLI {
     return path
   }
 
-  /// Runs `space close <space>`: closes the Herdr space of the space, when the Herdr app is installed. The space may
-  /// be a path already removed, e.g. by `space rm`.
-  static func close(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
-    guard let name = arguments.positionals.first else {
-      throw SpaceStore.Failure(description: "space close needs a space")
-    }
+  /// Runs `space close [space]`: closes the Herdr space of the space (the current one, else the one picked, without
+  /// one), when the Herdr app is installed. The space may be a path already removed, e.g. by `space rm`.
+  static func close(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     guard HerdrSocket.isAvailable else {
       return 0
     }
     let store = SpaceStore(root: settings.root)
-    let space = store.find(name) ?? store.load(Paths.expand(name))
+    guard let name = arguments.positionals.first else {
+      try closeHerdrSpace(of: try currentSpace(arguments, settings: settings, prompter: prompter))
+      return 0
+    }
+    try closeHerdrSpace(of: store.find(name) ?? store.load(Paths.expand(name)))
+    return 0
+  }
+
+  /// Closes the Herdr space of `space`, when it has one.
+  private static func closeHerdrSpace(of space: Space) throws {
     let herdr = LiveHerdr()
     if let shown = try herdr.layout().space(of: space, labeled: []) {
       try herdr.close(shown.id)
     }
-    return 0
   }
 
   /// Runs `space label [folder] [--terminal <address>]... [--clear]`: labels this Herdr terminal (`$HC_TERMINAL_ID`),

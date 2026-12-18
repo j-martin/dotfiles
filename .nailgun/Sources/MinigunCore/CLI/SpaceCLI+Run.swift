@@ -58,11 +58,16 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space open <space> [folder] [--] [argv...]`: opens a terminal in the folder (its `start` by default) running
+  /// Runs `space open [space] [folder] [--] [argv...]`: opens a terminal in the folder (its `start` by default) running
   /// `argv` (a shell without) in the Herdr space of the space (a new tab named `$__AGENT_TAB_NAME` when set), see
-  /// `LiveHerdr.open`, and prints Herdr's reply. Ensures `catchall` exists when named.
-  static func openInHerdr(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
-    let target = try SpaceRun.openTarget(arguments.positionals, in: SpaceStore(root: settings.root))
+  /// `LiveHerdr.open`, and prints Herdr's reply. Ensures `catchall` exists when named. Without a space, the current
+  /// one, else the one picked.
+  static func openInHerdr(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    var positionals = arguments.positionals
+    if positionals.isEmpty {
+      positionals = [try currentSpace(arguments, settings: settings, prompter: prompter).path]
+    }
+    let target = try SpaceRun.openTarget(positionals, in: SpaceStore(root: settings.root))
     let reply = try LiveHerdr().open(
       target.space, folder: target.folder, argv: target.argv,
       tabName: ProcessInfo.processInfo.environment["__AGENT_TAB_NAME"], window: nil)
