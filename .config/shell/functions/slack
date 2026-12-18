@@ -23,3 +23,49 @@ _slack_username() {
 _slack_icon() {
   keyring get system slack_bot_icon
 }
+
+# Prints the Slack user token, which posts as me, failing with how to set it when missing.
+_slack_user_token() {
+  if ! keyring get system slack_user_token 2> /dev/null; then
+    _error 'No Slack user token: add one with keyring set system slack_user_token (scopes chat:write, im:write, users:read.email).'
+    return 1
+  fi
+}
+
+# Prints the Slack user ID of the email `$1`.
+_slack_user_id() {
+  local email="$1"
+  local token
+  token="$(_slack_user_token)" || return 1
+  local answer
+  answer="$(curl --fail --silent --get --header "Authorization: Bearer ${token}" \
+    --data-urlencode "email=${email}" 'https://slack.com/api/users.lookupByEmail')" || return 1
+  if [[ "$(jq --raw-output '.ok' <<< "${answer}")" != 'true' ]]; then
+    _error "No Slack user for ${email}: $(jq --raw-output '.error' <<< "${answer}")"
+    return 1
+  fi
+  jq --raw-output '.user.id' <<< "${answer}"
+}
+
+# Sends the text `$2` as me to the Slack user ID `$1`, in our direct messages.
+_slack_dm() {
+  local user_id="$1"
+  local text="$2"
+  local token
+  token="$(_slack_user_token)" || return 1
+  local opened
+  opened="$(curl --fail --silent --header "Authorization: Bearer ${token}" \
+    --data "users=${user_id}" 'https://slack.com/api/conversations.open')" || return 1
+  if [[ "$(jq --raw-output '.ok' <<< "${opened}")" != 'true' ]]; then
+    _error "Could not open the direct messages with ${user_id}: $(jq --raw-output '.error' <<< "${opened}")"
+    return 1
+  fi
+  local answer
+  answer="$(curl --fail --silent --header "Authorization: Bearer ${token}" \
+    --data "channel=$(jq --raw-output '.channel.id' <<< "${opened}")" --data-urlencode "text=${text}" \
+    'https://slack.com/api/chat.postMessage')" || return 1
+  if [[ "$(jq --raw-output '.ok' <<< "${answer}")" != 'true' ]]; then
+    _error "Could not message ${user_id}: $(jq --raw-output '.error' <<< "${answer}")"
+    return 1
+  fi
+}

@@ -640,3 +640,88 @@ _github_browse_my_pr() {
     | _fzf "$*" --delimiter '\t' --with-nth 2,3)" || return 1
   _safe_open "$(cut -f 1 <<< "${picked}")"
 }
+
+# Prints the email of the coworker whose GitHub login is `$1`, from the coworker snippets (login -> name -> email).
+__github_coworker_email() {
+  local login="$1"
+  local snippets="${HOME}/.local/share/nailgun/snippets"
+  local name
+  name="$(LOGIN="${login}" yq '.snippets[] | select(.text == strenv(LOGIN)) | .description' \
+    "${snippets}"/coworkers-github-*.yaml | head -n 1)"
+  if [[ -z "${name}" ]]; then
+    _error "No coworker with the GitHub login ${login} in ${snippets}/coworkers-github-*.yaml"
+    return 1
+  fi
+  local email
+  email="$(NAME="${name}" yq '.snippets[] | select(.description == strenv(NAME)) | .text' \
+    "${snippets}"/coworkers-email-*.yaml | head -n 1)"
+  if [[ -z "${email}" ]]; then
+    _error "No email for ${name} (${login}) in ${snippets}/coworkers-email-*.yaml"
+    return 1
+  fi
+  echo "${email}"
+}
+
+# Asks each reviewer of my open, non-draft PRs who has not reviewed them yet to review them, in a Slack direct
+# message from me, each one shown and confirmed before it is sent. `--dry-run` only shows them.
+_github_nudge_reviewers() {
+  local dry_run=false
+  if [[ "${1:-}" == '--dry-run' ]]; then
+    dry_run=true
+  elif [[ ! -t 0 || ! -t 2 ]]; then
+    _error 'Each message is confirmed at a terminal before it is sent: run it in one, or with --dry-run.'
+    return 1
+  fi
+  local prs
+  prs="$(__github_my_open_prs)" || return 1
+  local reviewers
+  reviewers="$(jq --slurp --compact-output \
+    '[.[] | select(.draft | not) | . as $pr | .reviewers[] | {login: ., pr: ($pr | {url, title})}]
+      | group_by(.login)[] | {login: .[0].login, prs: map(.pr)}' <<< "${prs}")"
+  if [[ -z "${reviewers}" ]]; then
+    _info 'No PR waiting for a review.'
+    return 0
+  fi
+  local reviewer
+  while read -r reviewer <&3; do
+    __github_nudge_reviewer "${reviewer}" "${dry_run}"
+  done 3<<< "${reviewers}"
+}
+
+# Shows the message asking the reviewer `$1` (`{login, prs}`) to review their PRs, then sends it once confirmed,
+# unless `$2` is `true` (a dry run).
+__github_nudge_reviewer() {
+  local reviewer="$1"
+  local dry_run="$2"
+  local login
+  login="$(jq --raw-output '.login' <<< "${reviewer}")"
+  local email
+  email="$(__github_coworker_email "${login}")" || return 0
+  local first_name
+  first_name="$(cut -d . -f 1 <<< "${email%%@*}")"
+  first_name="$(tr '[:lower:]' '[:upper:]' <<< "${first_name:0:1}")${first_name:1}"
+  local text
+  text="$(
+    echo "🤖 Automated reminder, a bot sending it for $(git config --global user.name) (\`_github_nudge_reviewers\`)."
+    echo "Hi ${first_name}, these PRs are waiting for your review:"
+    jq --raw-output '.prs[] | "• <\(.url)|\(.title)>"' <<< "${reviewer}"
+  )"
+  echo >&2
+  _info "To ${login} (${email}):"
+  echo >&2 "${text}"
+  if [[ "${dry_run}" == 'true' ]]; then
+    return 0
+  fi
+  printf >&2 'Send it? [y/N] '
+  local answer
+  read -r answer
+  if [[ "${answer}" != [yY]* ]]; then
+    _info "Skipped ${login}."
+    return 0
+  fi
+  local user_id
+  user_id="$(_slack_user_id "${email}")" || return 0
+  if _slack_dm "${user_id}" "${text}"; then
+    _info "Sent to ${login}."
+  fi
+}
