@@ -318,6 +318,21 @@ struct Workspace {
     #expect(space.config.tasks.map(\.key) == ["PLT-9"])
   }
 
+  @Test func reusesTheScratchSpaceOfTheSameName() throws {
+    let workspace = try Workspace()
+    let first = try workspace.actions(ScriptedPrompter()).create(typed: "scratch notes", date: date, repositories: [])
+    let second = try workspace.actions(ScriptedPrompter()).create(typed: "scratch notes", date: date, repositories: [])
+    #expect(second.path == first.path)
+  }
+
+  @Test func failsOnAnotherSpaceOfTheSameName() throws {
+    let workspace = try Workspace()
+    _ = try workspace.actions(ScriptedPrompter()).create(typed: "notes", date: date, repositories: [])
+    #expect(throws: SpaceStore.Failure.self) {
+      try workspace.actions(ScriptedPrompter()).create(typed: "notes", date: date, repositories: [])
+    }
+  }
+
   @Test func opensTheSpaceAlreadyHoldingTheTicket() throws {
     let workspace = try Workspace()
     let first = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-3 one", date: date, repositories: [])

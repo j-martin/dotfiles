@@ -75,7 +75,8 @@ public struct SpaceActions {
   }
 
   /// Creates the space for `typed` (a name, a ticket or its URL, e.g. `PLT-1234 fix login`) made on `date`, with
-  /// `repositories`. When a space already has the ticket, asks whether to use it instead. Returns the space.
+  /// `repositories`. When a space already has the ticket, asks whether to use it instead, and a scratch space of the
+  /// same folder is reused. Returns the space.
   public func create(typed: String, date: Date = Date(), repositories: [RepositoryRequest], type: String? = nil) throws
     -> Space
   {
@@ -90,6 +91,10 @@ public struct SpaceActions {
     let name = SpaceName.name(typed: typed, title: try ticketTitle(typed: typed, ticket: ticket))
     let path = store.root + "/" + SpaceName.folder(name: name, date: date)
     guard !FileManager.default.fileExists(atPath: path) else {
+      if Space(path: path).ephemeralType?.subtype == .scratch, let scratch = try? store.loadChecked(path) {
+        report("Reusing \(Paths.abbreviate(path))")
+        return scratch
+      }
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
     }
     try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
