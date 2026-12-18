@@ -39,17 +39,22 @@ public struct TrackerTask: Equatable, Sendable {
 }
 
 /// A field to fill for a transition, with its options when it has a fixed set.
-public struct TrackerField: Equatable, Sendable {
+public struct TrackerField: Equatable, Sendable, Codable {
   public var id: String
   public var name: String
   public var options: [JiraField.Option]
   public var isArray: Bool
+  /// Whether it is the task's assignee, set to the authenticated user rather than asked.
+  public var isAssignee: Bool
 
-  public init(id: String, name: String, options: [JiraField.Option] = [], isArray: Bool = false) {
+  public init(
+    id: String, name: String, options: [JiraField.Option] = [], isArray: Bool = false, isAssignee: Bool = false
+  ) {
     self.id = id
     self.name = name
     self.options = options
     self.isArray = isArray
+    self.isAssignee = isAssignee
   }
 }
 
@@ -94,6 +99,29 @@ public struct TrackerMissingFields: Error, CustomStringConvertible {
   }
 }
 
+/// A transition refused with messages only, e.g. a Jira workflow validator's `Classification and Assignee are
+/// Required`, naming the fields to set on the task first.
+public struct TrackerRefused: Error, CustomStringConvertible {
+  public var messages: [String]
+
+  public init(messages: [String]) {
+    self.messages = messages
+  }
+
+  public var description: String {
+    return messages.joined(separator: " ")
+  }
+
+  /// Returns the fields of `fields` its messages name, as whole words, case ignored.
+  public func named(among fields: [TrackerField]) -> [TrackerField] {
+    let text = description
+    return fields.filter { field in
+      let pattern = "\\b" + NSRegularExpression.escapedPattern(for: field.name) + "\\b"
+      return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+  }
+}
+
 /// A task tracker: Jira today, GitHub issues or Linear later, without changing the space model.
 public protocol Tracker {
   /// Its name in `space.yaml` `tasks[].tracker`, e.g. `jira`.
@@ -109,6 +137,11 @@ public protocol Tracker {
   func transition(_ key: String, _ transition: TrackerTransition, values: [String: TrackerFieldValue]) throws
   /// Assigns the task to the authenticated user.
   func assignToMe(_ key: String) throws
+  /// Returns the fields of the task that can be set, with their options, those last read for its project unless
+  /// `refresh`; none for a tracker without them.
+  func editableFields(_ key: String, refresh: Bool) throws -> [TrackerField]
+  /// Sets the `values` of fields of the task.
+  func update(_ key: String, values: [String: TrackerFieldValue]) throws
   /// Returns the task's URL.
   func url(of key: String) -> String
   /// Returns the links in the task (its description and attached links), for the space's contexts.
@@ -130,6 +163,16 @@ extension Tracker {
   /// Returns no links, for a tracker that cannot tell.
   public func links(of key: String) throws -> [String] {
     return []
+  }
+
+  /// Returns no field, for a tracker that cannot tell.
+  public func editableFields(_ key: String, refresh: Bool) throws -> [TrackerField] {
+    return []
+  }
+
+  /// Fails, for a tracker whose tasks cannot be edited.
+  public func update(_ key: String, values: [String: TrackerFieldValue]) throws {
+    throw SpaceStore.Failure(description: "\(name) cannot set the fields of \(key)")
   }
 }
 
@@ -178,10 +221,16 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
   public let name = "jira"
   let client: JiraClient
   private let accountId = Concurrent.Locked<String?>(nil)
+  /// Where the editable fields of each project are cached, e.g. a field's allowed values.
+  let fieldsCache: String
+
+  /// The default `fieldsCache`.
+  public static let defaultFieldsCache = Paths.expand("~/.local/share/nailgun/jira-fields.json")
 
   /// Returns the tracker over `client`.
-  public init(client: JiraClient) {
+  public init(client: JiraClient, fieldsCache: String = JiraTracker.defaultFieldsCache) {
     self.client = client
+    self.fieldsCache = fieldsCache
   }
 
   static func stage(_ category: String) -> TrackerTask.Stage {
@@ -238,6 +287,45 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
   }
 
   public func transition(_ key: String, _ transition: TrackerTransition, values: [String: TrackerFieldValue]) throws {
+    do {
+      try client.transition(key, id: transition.id, fields: Self.fields(values))
+    } catch {
+      if let missing = Self.missingFields(in: "\(error)") {
+        throw missing
+      }
+      if let refused = Self.refusal(in: "\(error)") {
+        throw refused
+      }
+      throw error
+    }
+  }
+
+  public func update(_ key: String, values: [String: TrackerFieldValue]) throws {
+    try client.update(key, fields: Self.fields(values))
+  }
+
+  /// Returns the fields of the issue that can be set, cached by project in `fieldsCache`, read again when `refresh`
+  /// or not cached; its assignee marked as such.
+  public func editableFields(_ key: String, refresh: Bool) throws -> [TrackerField] {
+    let project = String(key.prefix { $0 != "-" })
+    var cache =
+      (try? JSONDecoder().decode(
+        [String: [TrackerField]].self, from: Data(contentsOf: URL(fileURLWithPath: fieldsCache)))) ?? [:]
+    if !refresh, let cached = cache[project] {
+      return cached
+    }
+    let fields = try client.editableFields(key).map {
+      TrackerField(id: $0.id, name: $0.name, options: $0.options, isArray: $0.isArray, isAssignee: $0.id == "assignee")
+    }
+    cache[project] = fields
+    try? FileManager.default.createDirectory(
+      atPath: (fieldsCache as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try? JSONEncoder().encode(cache).write(to: URL(fileURLWithPath: fieldsCache), options: .atomic)
+    return fields
+  }
+
+  /// Returns `values` as Jira field values: `{id}` for options, the text otherwise.
+  static func fields(_ values: [String: TrackerFieldValue]) -> [String: Any] {
     var fields: [String: Any] = [:]
     for (id, value) in values {
       switch value {
@@ -246,14 +334,20 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
       case .text(let text): fields[id] = text
       }
     }
-    do {
-      try client.transition(key, id: transition.id, fields: fields)
-    } catch {
-      if let missing = Self.missingFields(in: "\(error)") {
-        throw missing
-      }
-      throw error
+    return fields
+  }
+
+  /// Returns the `errorMessages` of a refused request without field `errors`, e.g. a workflow validator's
+  /// `{"errorMessages":["Classification and Assignee are Required"],"errors":{}}`.
+  static func refusal(in message: String) -> TrackerRefused? {
+    guard let start = message.firstIndex(of: "{"), let end = message.lastIndex(of: "}"),
+      let data = String(message[start...end]).data(using: .utf8),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      let messages = object["errorMessages"] as? [String], !messages.isEmpty
+    else {
+      return nil
     }
+    return TrackerRefused(messages: messages)
   }
 
   /// Returns the fields named in a refused request's `errors`, e.g. `{"errors":{"customfield_1":"... is required"}}`.

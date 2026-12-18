@@ -9,6 +9,9 @@ class FakeTracker: Tracker {
   var tasks: [String: TrackerTask] = [:]
   var offered: [TrackerTransition] = []
   var refuseOnce: TrackerMissingFields?
+  var refusedOnce: TrackerRefused?
+  var editable: [TrackerField] = []
+  var updated: [(key: String, values: [String: TrackerFieldValue])] = []
   var applied: [(key: String, id: String, values: [String: TrackerFieldValue])] = []
   var assigned: [String] = []
   var taskLinks: [String: [String]] = [:]
@@ -37,11 +40,23 @@ class FakeTracker: Tracker {
       refuseOnce = nil
       throw refusal
     }
+    if let refused = refusedOnce {
+      refusedOnce = nil
+      throw refused
+    }
     applied.append((key, transition.id, values))
   }
 
   func assignToMe(_ key: String) throws {
     assigned.append(key)
+  }
+
+  func editableFields(_ key: String, refresh: Bool) throws -> [TrackerField] {
+    return editable
+  }
+
+  func update(_ key: String, values: [String: TrackerFieldValue]) throws {
+    updated.append((key, values))
   }
 
   func url(of key: String) -> String {
@@ -93,6 +108,36 @@ class FakeTracker: Tracker {
     #expect(tracker.applied.first?.values == ["customfield_1": .text("A typo")])
   }
 
+  @Test func setsTheFieldsARefusalNamesThenTriesAgain() throws {
+    let tracker = FakeTracker()
+    tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
+    tracker.refusedOnce = TrackerRefused(messages: ["Classification and Assignee are Required"])
+    tracker.editable = [
+      TrackerField(id: "assignee", name: "Assignee", isAssignee: true),
+      TrackerField(
+        id: "customfield_7", name: "Classification",
+        options: [.init(id: "1", label: "Bug"), .init(id: "2", label: "N/A")]),
+      TrackerField(id: "summary", name: "Summary"),
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    try SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+      .transition("AB-1", tracker: nil, filter: nil)
+    #expect(tracker.assigned == ["AB-1"])
+    #expect(tracker.updated.first?.values == ["customfield_7": .option("2")])
+    #expect(tracker.applied.map(\.id) == ["31"])
+  }
+
+  @Test func rethrowsARefusalNamingNoField() {
+    let tracker = FakeTracker()
+    tracker.offered = [TrackerTransition(id: "31", name: "Close", to: "Done", stage: .done)]
+    tracker.refusedOnce = TrackerRefused(messages: ["Not allowed"])
+    #expect(throws: TrackerRefused.self) {
+      try SpaceTransitions(trackers: tracker.trackers, prompter: ScriptedPrompter(), report: { _ in })
+        .transition("AB-1", tracker: nil, filter: nil)
+    }
+  }
+
   @Test func movesAToDoTaskToInProgressOnly() throws {
     let tracker = FakeTracker()
     tracker.tasks = [
@@ -129,6 +174,40 @@ class FakeTracker: Tracker {
       #"POST /x: https://x answered 400: {"errorMessages":[],"errors":{"customfield_1":"Root cause is required"}}"#
     #expect(JiraTracker.missingFields(in: message)?.fields.map(\.id) == ["customfield_1"])
     #expect(JiraTracker.missingFields(in: "timeout") == nil)
+  }
+
+  @Test func readsTheMessagesOfARefusalWithoutFields() {
+    let message =
+      #"POST /x: https://x answered 400: {"errorMessages":["Classification and Assignee are Required"],"errors":{}}"#
+    #expect(JiraTracker.missingFields(in: message) == nil)
+    #expect(JiraTracker.refusal(in: message)?.messages == ["Classification and Assignee are Required"])
+  }
+
+  @Test func aRefusalNamesWholeFieldNamesOnly() {
+    let refused = TrackerRefused(messages: ["Classification and Assignee are Required"])
+    let fields = ["Class", "Classification", "assignee", "Sign"].map { TrackerField(id: $0, name: $0) }
+    #expect(refused.named(among: fields).map(\.name) == ["Classification", "assignee"])
+  }
+
+  @Test func cachesTheEditableFieldsByProject() throws {
+    let cache = NSTemporaryDirectory() + "jira-fields-\(UUID().uuidString).json"
+    defer { try? FileManager.default.removeItem(atPath: cache) }
+    var requests = 0
+    let client = JiraClient(baseURL: "https://x", email: "e", token: "t") { _, _, _, _ in
+      requests += 1
+      return Data(
+        #"{"fields":{"assignee":{"name":"Assignee"},"customfield_7":{"name":"Classification","allowedValues":[{"id":"2","value":"N/A"}]}}}"#
+          .utf8)
+    }
+    let tracker = JiraTracker(client: client, fieldsCache: cache)
+    let fields = try tracker.editableFields("PLT-1", refresh: false)
+    #expect(fields.map(\.name) == ["Assignee", "Classification"])
+    #expect(fields.first?.isAssignee == true)
+    #expect(fields.last?.options == [.init(id: "2", label: "N/A")])
+    #expect(try tracker.editableFields("PLT-2", refresh: false) == fields)
+    #expect(requests == 1)
+    _ = try tracker.editableFields("PLT-2", refresh: true)
+    #expect(requests == 2)
   }
 
   @Test(arguments: [("new", TrackerTask.Stage.toDo), ("indeterminate", .inProgress), ("done", .done), ("", .unknown)])

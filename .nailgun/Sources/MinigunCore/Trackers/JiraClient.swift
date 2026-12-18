@@ -72,7 +72,7 @@ public struct JiraIssue: Equatable, Sendable, Decodable {
 /// A field of a transition's screen, with its allowed values when it has a fixed set.
 public struct JiraField: Equatable, Sendable {
   /// An allowed value: its id and what it shows.
-  public struct Option: Equatable, Sendable {
+  public struct Option: Equatable, Sendable, Codable {
     public var id: String
     public var label: String
 
@@ -96,6 +96,40 @@ public struct JiraField: Equatable, Sendable {
     self.required = required
     self.options = options
     self.isArray = isArray
+  }
+}
+
+/// A field as Jira describes it in a transition's screen or an issue's edit metadata.
+struct JiraRawField: Decodable {
+  var name: String?
+  var required: Bool?
+  var schema: Schema?
+  var allowedValues: [Value]?
+
+  struct Schema: Decodable {
+    var type: String?
+  }
+
+  struct Value: Decodable {
+    var id: String?
+    var name: String?
+    var value: String?
+    var displayName: String?
+    var accountId: String?
+  }
+
+  /// Returns the fields of `raw`, by id, sorted by name.
+  static func fields(_ raw: [String: JiraRawField]) -> [JiraField] {
+    return raw.map { id, field in
+      JiraField(
+        id: id, name: field.name ?? id, required: field.required ?? false,
+        options: (field.allowedValues ?? []).compactMap { value in
+          guard let id = value.id ?? value.accountId else {
+            return nil
+          }
+          return JiraField.Option(id: id, label: value.name ?? value.value ?? value.displayName ?? id)
+        }, isArray: field.schema?.type == "array")
+    }.sorted { $0.name < $1.name }
   }
 }
 
@@ -130,41 +164,13 @@ public struct JiraTransition: Equatable, Sendable, Decodable {
     var key: String?
   }
 
-  private struct Field: Decodable {
-    var name: String?
-    var required: Bool?
-    var schema: Schema?
-    var allowedValues: [Value]?
-  }
-
-  private struct Schema: Decodable {
-    var type: String?
-  }
-
-  private struct Value: Decodable {
-    var id: String?
-    var name: String?
-    var value: String?
-    var displayName: String?
-    var accountId: String?
-  }
-
   /// Decodes `{ id, name, to: { name, statusCategory: { key } }, fields: { <id>: { name, required, allowedValues } } }`,
   /// the missing fields being empty.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let status = try container.decodeIfPresent(Status.self, forKey: .to)
-    let raw = (try? container.decodeIfPresent([String: Field].self, forKey: .fields)) ?? [:]
-    let fields = raw.map { id, field in
-      JiraField(
-        id: id, name: field.name ?? id, required: field.required ?? false,
-        options: (field.allowedValues ?? []).compactMap { value in
-          guard let id = value.id ?? value.accountId else {
-            return nil
-          }
-          return JiraField.Option(id: id, label: value.name ?? value.value ?? value.displayName ?? id)
-        }, isArray: field.schema?.type == "array")
-    }.sorted { $0.name < $1.name }
+    let raw = (try? container.decodeIfPresent([String: JiraRawField].self, forKey: .fields)) ?? [:]
+    let fields = JiraRawField.fields(raw)
     self.init(
       id: try container.decodeIfPresent(String.self, forKey: .id) ?? "", to: status?.name ?? "",
       category: status?.statusCategory?.key ?? "",
@@ -285,6 +291,10 @@ public struct JiraClient {
     var transitions: [JiraTransition]?
   }
 
+  private struct EditMeta: Decodable {
+    var fields: [String: JiraRawField]?
+  }
+
   private struct Myself: Decodable {
     var accountId: String
   }
@@ -396,6 +406,19 @@ public struct JiraClient {
       throw JiraError("no transition to \"\(target)\" among \(transitions.count) available")
     }
     try send(method: "POST", path: path, body: ["transition": ["id": transition.id]])
+  }
+
+  /// Returns the fields of the issue that can be edited, with their allowed values (its edit metadata).
+  public func editableFields(_ key: String) throws -> [JiraField] {
+    try Self.validate(key)
+    return JiraRawField.fields(
+      try request("GET", "/rest/api/3/issue/\(key)/editmeta", as: EditMeta.self).fields ?? [:])
+  }
+
+  /// Sets fields of the issue, e.g. `["customfield_10010": ["id": "1"]]`.
+  public func update(_ key: String, fields: [String: Any]) throws {
+    try Self.validate(key)
+    try send(method: "PUT", path: "/rest/api/3/issue/\(key)", body: ["fields": fields])
   }
 
   /// Returns the account id of the authenticated user.

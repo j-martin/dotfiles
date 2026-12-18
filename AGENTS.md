@@ -120,6 +120,7 @@ Work happens in spaces: one folder per project or task under `~/src/spaces`, hol
     - `--prompts json` (each prompt a JSON line on stderr, its answer read on stdin) answers the prompts left, when no flag skips one.
 - Tasks: Jira by default.
   Move a ticket with `space transition` (it asks for the fields the transition needs), and only when asked to.
+  A transition refused for fields of the ticket itself (e.g. a Jira validator's `Classification and Assignee are Required`, `space rm`'s Done included) has them set first, then is tried again: the assignee to you, the others picked among their values, the editable fields of each project cached in `~/.local/share/nailgun/jira-fields.json` (read again when one is missing); without a terminal to ask, it fails as before.
   The exception: when you start working on a ticket still To Do, move it to In Progress with `space transition --start` (from its worktree, else every ticket of the space; the Spaces menu's Start Its Tickets), as `space create` and `space add` do; a ticket whose transition needs more fields stays To Do: tell the user. Never in a review space.
   The `space` reports and questions (e.g. `space rm`'s Done) name a ticket by its URL, so it can be clicked, also in nailgun's picker.
 - PRs: create them with the usual `gh pr create` flow, which appends them to `space.yaml` `prs`.
