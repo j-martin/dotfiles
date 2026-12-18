@@ -373,6 +373,12 @@ extension SpaceCLI {
         return 0
       case .archived(let index):
         if let restored = try restore(archived[index], settings: settings, prompter: prompter) {
+          guard !switching else {
+            if try showInHerdr(restored, folder: restored.start, focus: false) {
+              offerResume(restored, settings: settings, prompter: prompter)
+            }
+            return 0
+          }
           selection = .picked(restored, offered: SpaceCd.offered(in: restored, withRoot: true))
         }
       case .done: return 0

@@ -159,12 +159,11 @@ _space_rm() {
   _space close "${space}"
 }
 
-# Restores an archived space (`space restore [space]`), then goes to it and shows its Herdr space.
+# Restores an archived space (`space restore [space]`, which opens its Herdr space), then goes to it.
 _space_restore() {
   local space
   space="$(_space restore "$@")" || return
   cd "${space}" || return
-  _space show "${space}" "${space}" > /dev/null
 }
 
 # Starts an agent at the root of a space (`msg [claude|copilot|opencode|local] [prompt]`): the current space, else the one

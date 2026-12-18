@@ -200,8 +200,9 @@ public enum SpaceCLI {
                                                  (offering Done for its tickets), else offer Done (alias msmr); the
                                                  sync adds a reminder when a space's last PR is merged elsewhere
                                                  while a ticket is open
-        restore [space]                          Move an archived space back with its worktrees, printing its
-                                                 path
+        restore [space] [--no-show]              Move an archived space back with its worktrees, printing its
+                                                 path, then open its Herdr space (unless --no-show), offering to
+                                                 resume its last sessions
         transition [state] [--space <space>] [--start]
                                                  Transition the ticket (the branch's in a worktree, else picked),
                                                  asking for the fields its screen requires (alias mst); --start
@@ -1245,7 +1246,11 @@ public enum SpaceCLI {
       space = archived[try prompter.pickOne("Restore", items: archived.map(\.folder))]
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    print(try SpaceRemoval(actions: actions, terminals: HerdrTerminals()).restore(space).path)
+    let restored = try SpaceRemoval(actions: actions, terminals: HerdrTerminals()).restore(space)
+    print(restored.path)
+    if !arguments.flag("no-show"), try showInHerdr(restored, folder: restored.start, focus: false) {
+      offerResume(restored, settings: settings, prompter: prompter)
+    }
     return 0
   }
 
