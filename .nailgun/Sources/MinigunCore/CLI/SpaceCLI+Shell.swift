@@ -272,7 +272,7 @@ extension SpaceCLI {
   /// Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
   /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
   /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repositories are offered; a pasted PR URL or ticket also finds the repositories of every space, in the space and repository pickers (`SpaceCd.repositoryRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repositories are offered; a pasted PR URL or ticket also finds the repositories of every space, in the space and repository pickers (`SpaceCd.repositoryRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it, except a folder of the space of the terminal whose shell runs it, still printed for it to `cd` to.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -291,7 +291,9 @@ extension SpaceCLI {
     let links = { (spaces: [Space]) in
       SpaceCd.links(of: spaces) { task in try? trackers.tracker(task.tracker).url(of: task.key) }
     }
-    let context = CdContext(cache: cache, settings: settings, prompter: prompter, switching: switching)
+    let context = CdContext(
+      cache: cache, settings: settings, prompter: prompter, switching: switching,
+      fromShell: arguments.value("terminal") == nil)
     var step: CdStep = .spaces
     var inside: Space?
     if let name = arguments.positionals.first {
@@ -401,7 +403,7 @@ extension SpaceCLI {
         let files = SpaceCd.files(from: choices[folder], rootChoice: folder == 0, of: space, switching: switching)
         let folderAgents = agents([space], folder == 0 ? nil : base)
         if files.count == 1, folderAgents.isEmpty {
-          try go(to: files[0], in: space, switching: switching)
+          try go(to: files[0], in: space, context: context)
           return 0
         }
         switch try pick(
@@ -412,7 +414,7 @@ extension SpaceCLI {
           agents: folderAgents, links: links([space]), withSpace: false, back: true, context: context)
         {
         case .item(let index, _):
-          try go(to: files[index], in: space, switching: switching)
+          try go(to: files[index], in: space, context: context)
           return 0
         case .back, .archived:
           step = SpaceCd.offered(in: space, withRoot: space.path != inside?.path).count > 1 ? .folders(space) : .spaces
@@ -444,6 +446,9 @@ extension SpaceCLI {
     var settings: SpacesSettings
     var prompter: Prompter
     var switching: Bool
+    /// Whether it runs in the shell of this Herdr terminal (`$HC_TERMINAL_ID`), which `cd`s to the folder printed,
+    /// rather than for `--terminal`, e.g. nailgun's picker.
+    var fromShell: Bool
   }
 
   /// What a `cd` picker picked: an item of its first tab, `back` to the picker before it (⌃B), else `done` once a
@@ -500,7 +505,7 @@ extension SpaceCLI {
       return .archived(picked.item)
     case 1...agentTabs.count:
       let agent = groups[picked.tab - 1].rows[picked.item]
-      try go(to: agent.go, in: agent.space, switching: context.switching)
+      try go(to: agent.go, in: agent.space, context: context)
     default:
       let link = linkGroups[picked.tab - 1 - agentTabs.count][picked.item]
       if picked.key == SpaceCd.mergeKey.key, link.kind == .pullRequest {
@@ -555,18 +560,22 @@ extension SpaceCLI {
   }
 
   /// Goes to `go` of `space`: prints the folder for the shell to `cd` to (a file's, opened with `nailgun open`, unless
-  /// `switching`), or acts in Herdr, printing nothing.
-  private static func go(to go: SpaceCd.Go, in space: Space, switching: Bool) throws {
+  /// `switching`), or acts in Herdr, printing nothing; a folder of the space of this Herdr terminal's shell is printed
+  /// for it to `cd` to, rather than shown in another pane or a new tab.
+  private static func go(to go: SpaceCd.Go, in space: Space, context: CdContext) throws {
     let herdr = LiveHerdr()
     switch go {
     case .cd(let path):
+      print(path)
+    case .show(let path)
+    where context.fromShell && terminalSpace(SpaceStore(root: context.settings.root))?.path == space.path:
       print(path)
     case .show(let path):
       try showInHerdr(space, folder: path, focus: true)
     case .open(let path):
       let folder = (path as NSString).deletingLastPathComponent
       try open(file: path, in: folder)
-      if !switching {
+      if !context.switching {
         print(folder)
       }
     case .focus(let member) where member.shown:
