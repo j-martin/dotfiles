@@ -126,7 +126,7 @@ _macos_apps() {
 
   # The rest of the setup needs the freshly installed tools (npm, code, ...)
   eval "$(/opt/homebrew/bin/brew shellenv)"
-  export PATH="$HOME/.local/share/mise/shims:$HOME/.local/bin:$PATH"
+  _path_prepend "$HOME/.local/share/mise/shims" "$HOME/.local/bin"
 
   _info 'Installing nailgun.'
   mise --cd "$HOME" run nailgun:install

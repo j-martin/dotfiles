@@ -67,7 +67,12 @@ if [[ -x /opt/homebrew/bin/brew ]]; then
   export HOMEBREW_PREFIX=/opt/homebrew
   export HOMEBREW_CELLAR=/opt/homebrew/Cellar
   export HOMEBREW_REPOSITORY=/opt/homebrew
-  path=(/opt/homebrew/bin /opt/homebrew/sbin $path)
+  for brew_dir in /opt/homebrew/sbin /opt/homebrew/bin; do
+    if [[ ":${PATH}:" != *":${brew_dir}:"* ]]; then
+      path=("${brew_dir}" $path)
+    fi
+  done
+  unset brew_dir
   fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
   if [[ -n ${MANPATH-} ]]; then
     export MANPATH=":${MANPATH#:}"

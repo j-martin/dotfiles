@@ -8,6 +8,51 @@ FMT_YELLOW="\e[33m"
 
 FMT_BOLD="\e[1m"
 
+# Prepends each directory to `PATH` (keeping the arguments' left-to-right precedence) if it is not already present.
+_path_prepend() {
+  local dir prefix=''
+  for dir in "$@"; do
+    if [[ "${dir}" != '/' ]]; then
+      dir="${dir%/}"
+    fi
+    if [[ -z "${dir}" ]] || [[ ":${prefix}:${PATH}:" == *":${dir}:"* ]]; then
+      continue
+    fi
+    if [[ -n "${prefix}" ]]; then
+      prefix="${prefix}:${dir}"
+    else
+      prefix="${dir}"
+    fi
+  done
+  if [[ -n "${prefix}" ]]; then
+    if [[ -n "${PATH}" ]]; then
+      PATH="${prefix}:${PATH}"
+    else
+      PATH="${prefix}"
+    fi
+    export PATH
+  fi
+}
+
+# Appends each directory to `PATH` if it is not already present.
+_path_append() {
+  local dir
+  for dir in "$@"; do
+    if [[ "${dir}" != '/' ]]; then
+      dir="${dir%/}"
+    fi
+    if [[ -z "${dir}" ]] || [[ ":${PATH}:" == *":${dir}:"* ]]; then
+      continue
+    fi
+    if [[ -n "${PATH}" ]]; then
+      PATH="${PATH}:${dir}"
+    else
+      PATH="${dir}"
+    fi
+  done
+  export PATH
+}
+
 _echo_green_bold() {
   echo -e "${FMT_GREEN}${FMT_BOLD}${*}${FMT_END}"
 }

@@ -66,9 +66,11 @@ fi
 # otherwise complete compadd flags instead of falling back to file paths.
 if [[ -n "${ZSH_VERSION:-}" ]]; then
   unset '_postpatcomps[_*]'
+  # Deduplicate `PATH` entries added by external scripts (e.g. OrbStack, inherited env).
+  typeset -U path
 fi
 
-export PATH="$GOPATH/bin:$HOME/bin:$HOME/.config/shell/utils:$HOME/.local/bin:$PATH"
+_path_prepend "$GOPATH/bin" "$HOME/bin" "$HOME/.config/shell/utils" "$HOME/.local/bin"
 
 export PAGER='less -SRi'
 export HOSTNAME="$HOST"
