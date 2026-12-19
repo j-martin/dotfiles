@@ -4,57 +4,81 @@ import Testing
 import Yams
 
 @Suite struct DictationHistoryTests {
-  private func record(_ id: String, corrected: String? = nil) -> DictationRecord {
-    return DictationRecord(
-      id: id, createdAt: "2026-12-19T10:00:00Z", audioFilepath: "/tmp/\(id).wav", duration: 2.5,
-      rawText: "open her door", pastedText: "open her door", correctedText: corrected, app: "com.apple.Notes")
-  }
+  @Test func readsTheLegacyHistoryWithItsClips() throws {
+    let content = """
+      {"app":"dev.herdr.app","audioFilepath":"/data/wavs/a.wav","createdAt":"2026-12-19T22:22:45Z","duration":9.5,\
+      "id":"a","pastedText":"Open Herdr 😭","rawText":"open her door crying emoji","correctedText":"Open Herdr"}
 
-  @Test func roundTripsTheHistoryAsJSONLines() throws {
-    let records = [record("a"), record("b", corrected: "Open Herdr")]
-    let encoded = try DictationHistory.encode(records)
-    #expect(encoded.split(separator: "\n").count == 2)
-    #expect(try DictationHistory.parse(encoded + "\n\n") == records)
+      {"audioFilepath":"/data/wavs/b.wav","createdAt":"2026-12-19T22:23:00Z","duration":2,"id":"b",\
+      "pastedText":"","rawText":"hello"}
+      """
+    let legacy = try DictationHistory.legacy(content)
+    #expect(legacy.map(\.audioFilepath) == ["/data/wavs/a.wav", "/data/wavs/b.wav"])
+    #expect(
+      legacy[0].record
+        == DictationRecord(
+          id: "a", createdAt: "2026-12-19T22:22:45Z", duration: 9.5, rawText: "open her door crying emoji",
+          pastedText: "Open Herdr 😭", correctedText: "Open Herdr", app: "dev.herdr.app"))
+    #expect(legacy[1].record.correctedText == nil)
   }
 
   @Test func reportsTheLineOfInvalidJSON() {
     #expect(throws: DictationManifest.Failure.self) {
-      try DictationHistory.parse("\n{nope}\n")
+      try DictationHistory.legacy("\n{nope}\n")
     }
-  }
-
-  @Test func correctsOnlyTheRecordOfTheID() throws {
-    let records = [record("a"), record("b")]
-    let corrected = try #require(DictationHistory.correcting(records, id: "b", text: "  Open Herdr \n"))
-    #expect(corrected[0].correctedText == nil)
-    #expect(corrected[1].correctedText == "Open Herdr")
-    #expect(
-      corrected[1].manifestEntry == DictationEntry(audioFilepath: "/tmp/b.wav", duration: 2.5, text: "Open Herdr"))
-  }
-
-  @Test func refusesAnEmptyCorrectionOrAnUnknownID() {
-    #expect(DictationHistory.correcting([record("a")], id: "a", text: "  ") == nil)
-    #expect(DictationHistory.correcting([record("a")], id: "z", text: "text") == nil)
-  }
-
-  @Test func leavesUncorrectedRecordsOutOfTheManifest() {
-    #expect(record("a").manifestEntry == nil)
-  }
-
-  @Test func upsertsManifestEntriesByAudioFile() {
-    let first = DictationEntry(audioFilepath: "/tmp/a.wav", duration: 1, text: "one")
-    let other = DictationEntry(audioFilepath: "/tmp/b.wav", duration: 1, text: "two")
-    let fixed = DictationEntry(audioFilepath: "/tmp/a.wav", duration: 1, text: "won")
-    #expect(DictationManifest.upsert([first], other) == [first, other])
-    #expect(DictationManifest.upsert([first, other], fixed) == [fixed, other])
   }
 
   @Test func putsEveryFileUnderTheDataDirectory() {
     let paths = DictationPaths(dataDir: "/data")
-    #expect(paths.wavsDir == "/data/wavs")
-    #expect(paths.historyPath == "/data/history.jsonl")
-    #expect(paths.rawManifestPath == "/data/raw_manifest.jsonl")
+    #expect(paths.databasePath == "/data/dictations.sqlite")
     #expect(paths.modelDir == "/data/model")
+    #expect(paths.legacyHistoryPath == "/data/history.jsonl")
+  }
+}
+
+@Suite struct DictationDatabaseTests {
+  private func temporaryDatabase() throws -> (DictationDatabase, String) {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-\(UUID().uuidString)").path
+    return (try DictationDatabase(path: dir + "/dictations.sqlite"), dir)
+  }
+
+  private func record(_ id: String, at time: String) -> DictationRecord {
+    return DictationRecord(
+      id: id, createdAt: time, duration: 2.5, rawText: "open her door", pastedText: "open her door",
+      app: "com.apple.Notes")
+  }
+
+  @Test func savesDictationsAndReadsTheLastOne() throws {
+    let (database, _) = try temporaryDatabase()
+    #expect(try database.last() == nil)
+    try database.insert(record("b", at: "2026-12-19T10:00:01Z"), audio: Data([1]))
+    try database.insert(record("a", at: "2026-12-19T10:00:00Z"), audio: Data([2]))
+    #expect(try database.records().map(\.id) == ["a", "b"])
+    #expect(try database.last() == record("b", at: "2026-12-19T10:00:01Z"))
+    #expect(try database.contains(id: "a"))
+    #expect(try !database.contains(id: "z"))
+  }
+
+  @Test func correctsADictationAndCountsTheCorrectedOnes() throws {
+    let (database, _) = try temporaryDatabase()
+    try database.insert(record("a", at: "1"), audio: Data())
+    try database.insert(record("b", at: "2"), audio: Data())
+    #expect(try database.correct(id: "a", text: "  Open Herdr \n") == 1)
+    #expect(try database.correct(id: "a", text: "Open Herdr.") == 1)
+    #expect(try database.correct(id: "b", text: "Open nailgun") == 2)
+    #expect(try database.correct(id: "z", text: "nothing") == nil)
+    #expect(try database.correct(id: "a", text: "  ") == nil)
+    #expect(try database.records().map(\.correctedText) == ["Open Herdr.", "Open nailgun"])
+  }
+
+  @Test func exportsTheClipsOfTheCorrectedDictationsOnly() throws {
+    let (database, dir) = try temporaryDatabase()
+    try database.insert(record("a", at: "1"), audio: Data([1, 2, 3]))
+    try database.insert(record("b", at: "2"), audio: Data([4]))
+    try database.correct(id: "a", text: "Open Herdr")
+    let entries = try database.exportCorrected(to: dir + "/clips")
+    #expect(entries == [DictationEntry(audioFilepath: dir + "/clips/a.flac", duration: 2.5, text: "Open Herdr")])
+    #expect(FileManager.default.contents(atPath: dir + "/clips/a.flac") == Data([1, 2, 3]))
   }
 }
 
@@ -86,40 +110,5 @@ import Yams
     let custom = try YAMLDecoder().decode(
       DictationSettings.self, from: "{key: 118, editKey: 36, dataDir: /data}")
     #expect(custom == DictationSettings(enabled: false, key: 118, editKey: 36, dataDir: "/data"))
-  }
-}
-
-@Suite struct DictationStoreTests {
-  private func temporaryStore() throws -> DictationStore {
-    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-\(UUID().uuidString)").path
-    return DictationStore(paths: DictationPaths(dataDir: dir))
-  }
-
-  private func record(_ id: String) -> DictationRecord {
-    return DictationRecord(
-      id: id, createdAt: "2026-12-19T10:00:00Z", audioFilepath: "/tmp/\(id).wav", duration: 2,
-      rawText: "open her door", pastedText: "open her door")
-  }
-
-  @Test func appendsRecordsAndReadsTheLastOne() throws {
-    let store = try temporaryStore()
-    #expect(try store.last() == nil)
-    try store.append(record("a"))
-    try store.append(record("b"))
-    #expect(try store.records().map(\.id) == ["a", "b"])
-    #expect(try store.last()?.id == "b")
-  }
-
-  @Test func savesACorrectionInTheHistoryAndTheManifestOnce() throws {
-    let store = try temporaryStore()
-    try store.append(record("a"))
-    try store.append(record("b"))
-    #expect(try store.correct(id: "a", text: "Open Herdr") == 1)
-    #expect(try store.correct(id: "a", text: "Open Herdr.") == 1)
-    #expect(try store.correct(id: "b", text: "Open nailgun") == 2)
-    #expect(try store.correct(id: "z", text: "nothing") == nil)
-    #expect(try store.records().map(\.correctedText) == ["Open Herdr.", "Open nailgun"])
-    let manifest = try DictationManifest.parse(String(contentsOfFile: store.paths.rawManifestPath, encoding: .utf8))
-    #expect(manifest.map(\.text) == ["Open Herdr.", "Open nailgun"])
   }
 }

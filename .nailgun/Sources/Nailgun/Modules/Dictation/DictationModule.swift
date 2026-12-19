@@ -22,10 +22,12 @@ final class DictationModule: Module {
 
   private let context: ModuleContext
   private let settings: DictationSettings
-  private let store: DictationStore
+  private let paths: DictationPaths
+  /// Opened on `queue` once needed, only used there.
+  private var database: DictationDatabase?
   private let recorder = DictationRecorder()
   private let transcriber = DictationTranscriber()
-  /// Serial queue of the files: clips, history and manifest.
+  /// Serial queue of the database.
   private let queue = DispatchQueue(label: "nailgun.dictation", qos: .userInitiated)
   private var keyTap: CFMachPort?
   private var latch = HoldKeyLatch()
@@ -44,7 +46,7 @@ final class DictationModule: Module {
   init(context: ModuleContext) {
     self.context = context
     settings = context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
-    store = DictationStore(paths: DictationPaths(dataDir: settings.dataDir))
+    paths = DictationPaths(dataDir: settings.dataDir)
     vocabularySource = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.source
   }
 
@@ -62,13 +64,58 @@ final class DictationModule: Module {
     }
     loadModel()
     tapKey()
+    queue.async { [weak self] in
+      self?.importLegacyHistory()
+    }
+  }
+
+  /// Returns the database, opening it the first time; call it on `queue`.
+  private func openDatabase() throws -> DictationDatabase {
+    if let database {
+      return database
+    }
+    let opened = try DictationDatabase(path: paths.databasePath)
+    database = opened
+    return opened
+  }
+
+  /// Imports the JSON lines history and its WAVs from before the database once, the clips encoded as FLAC, then
+  /// removes them, keeping the history renamed `.migrated`. Runs on `queue`.
+  private func importLegacyHistory() {
+    let manager = FileManager.default
+    guard manager.fileExists(atPath: paths.legacyHistoryPath) else {
+      return
+    }
+    do {
+      let database = try openDatabase()
+      let legacy = try DictationHistory.legacy(String(contentsOfFile: paths.legacyHistoryPath, encoding: .utf8))
+      var imported = 0
+      for dictation in legacy where try !database.contains(id: dictation.record.id) {
+        guard manager.fileExists(atPath: dictation.audioFilepath) else {
+          log("Skipped the dictation \(dictation.record.id): its clip \(dictation.audioFilepath) is missing", "warning")
+          continue
+        }
+        let audio = try DictationRecorder.encode(DictationRecorder.read(path: dictation.audioFilepath))
+        var record = dictation.record
+        record.audioFormat = DictationRecorder.audioFormat
+        try database.insert(record, audio: audio)
+        imported += 1
+      }
+      try manager.moveItem(atPath: paths.legacyHistoryPath, toPath: paths.legacyHistoryPath + ".migrated")
+      for path in [paths.legacyWavsDir, paths.legacyManifestPath] where manager.fileExists(atPath: path) {
+        try manager.removeItem(atPath: path)
+      }
+      log("Imported \(imported) dictations into \(paths.databasePath)", "info")
+    } catch {
+      log("Could not import the dictation history \(paths.legacyHistoryPath): \(error)", "error")
+    }
   }
 
   // MARK: Model
 
   private func loadModel() {
     log("Loading the dictation model", "info")
-    transcriber.load(modelDir: store.paths.modelDir) { [weak self] result in
+    transcriber.load(modelDir: paths.modelDir) { [weak self] result in
       switch result {
       case .success(let description):
         self?.log("Loaded the \(description)", "info")
@@ -335,21 +382,19 @@ final class DictationModule: Module {
     save(clip: clip, heard: heard ?? text, pasted: pasted, corrected: corrected)
   }
 
-  /// Saves the clip as a WAV and its record in the history, adding it to the training manifest when `corrected`.
+  /// Saves the dictation with its clip, encoded as FLAC, in the database: `nailgun dictation fine-tune` trains on it
+  /// once `corrected`.
   private func save(clip: Clip, heard: String, pasted: String, corrected: String?) {
     let id = UUID().uuidString.lowercased()
     let record = DictationRecord(
-      id: id, createdAt: ISO8601DateFormatter().string(from: Date()),
-      audioFilepath: (store.paths.wavsDir as NSString).appendingPathComponent(id + ".wav"), duration: clip.duration,
-      rawText: heard, pastedText: pasted, app: clip.app)
-    queue.async { [store, weak self] in
+      id: id, createdAt: ISO8601DateFormatter().string(from: Date()), duration: clip.duration, rawText: heard,
+      pastedText: pasted, correctedText: corrected, app: clip.app, audioFormat: DictationRecorder.audioFormat)
+    queue.async { [weak self] in
       do {
-        try FileManager.default.createDirectory(atPath: store.paths.wavsDir, withIntermediateDirectories: true)
-        try DictationRecorder.writeWAV(clip.samples, to: record.audioFilepath)
-        try store.append(record)
-        if let corrected {
-          try store.correct(id: id, text: corrected)
+        guard let self else {
+          return
         }
+        try self.openDatabase().insert(record, audio: DictationRecorder.encode(clip.samples))
       } catch {
         self?.log("Could not save the dictation \(id): \(error)", "error")
       }
@@ -381,16 +426,19 @@ final class DictationModule: Module {
   /// Asks what was actually said in the last dictation, starting from what the model heard, and saves it for
   /// `nailgun dictation fine-tune`.
   private func correctLast() {
-    queue.async { [store, weak self] in
-      let last = Result { try store.last() }
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      let last = Result { try self.openDatabase().last() }
       DispatchQueue.main.async {
         switch last {
         case .success(let record?):
-          self?.promptCorrection(record)
+          self.promptCorrection(record)
         case .success(nil):
           Alert.show("Dictation - Nothing dictated yet")
         case .failure(let error):
-          self?.log("Could not read the dictation history: \(error)", "error")
+          self.log("Could not read the dictation history: \(error)", "error")
           Alert.show("Dictation - Could not read the history (see logs)")
         }
       }
@@ -421,8 +469,11 @@ final class DictationModule: Module {
   }
 
   private func saveCorrection(id: String, text: String) {
-    queue.async { [store, weak self] in
-      let saved = Result { try store.correct(id: id, text: text) }
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      let saved = Result { try self.openDatabase().correct(id: id, text: text) }
       DispatchQueue.main.async {
         switch saved {
         case .success(let count?):
@@ -430,7 +481,7 @@ final class DictationModule: Module {
         case .success(nil):
           Alert.show("Dictation - Nothing saved: empty text")
         case .failure(let error):
-          self?.log("Could not save the correction of \(id): \(error)", "error")
+          self.log("Could not save the correction of \(id): \(error)", "error")
           Alert.show("Dictation - Could not save the correction (see logs)")
         }
       }

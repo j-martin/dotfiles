@@ -56,26 +56,52 @@ final class DictationRecorder {
     return lock.withLock { samples }
   }
 
-  /// Writes `samples` to `path` as a 16-bit 16 kHz mono WAV.
-  static func writeWAV(_ samples: [Float], to path: String) throws {
+  /// The file extension of `encode`'s format, stored with each clip.
+  static let audioFormat = "flac"
+
+  /// Returns `samples` encoded as 16-bit 16 kHz mono FLAC, lossless at about 60% of a WAV.
+  static func encode(_ samples: [Float]) throws -> Data {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".flac")
+    defer { try? FileManager.default.removeItem(at: url) }
     let settings: [String: Any] = [
-      AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
-      AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+      AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
+      AVLinearPCMBitDepthKey: 16,
     ]
-    let file = try AVAudioFile(
-      forWriting: URL(fileURLWithPath: path), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    do {
+      // Int16 samples, so the encoder takes a 16-bit source: from Float32 it encodes 24 bits, twice the size.
+      let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatInt16, interleaved: false)
+      guard
+        let format = AVAudioFormat(
+          commonFormat: .pcmFormatInt16, sampleRate: sampleRate, channels: 1, interleaved: false),
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+      else {
+        throw NSError(
+          domain: "nailgun.dictation", code: 3, userInfo: [NSLocalizedDescriptionKey: "Cannot buffer the clip"])
+      }
+      buffer.frameLength = AVAudioFrameCount(samples.count)
+      if let channel = buffer.int16ChannelData?[0] {
+        for (index, sample) in samples.enumerated() {
+          channel[index] = Int16((max(-1, min(1, sample)) * Float(Int16.max)).rounded())
+        }
+      }
+      try file.write(from: buffer)
+    }
+    return try Data(contentsOf: url)
+  }
+
+  /// Returns the samples of the 16 kHz mono audio file at `path`, e.g. a clip of the legacy history.
+  static func read(path: String) throws -> [Float] {
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
     guard
-      let format = AVAudioFormat(
-        commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
-      let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count))
+      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
     else {
-      return
+      return []
     }
-    buffer.frameLength = AVAudioFrameCount(samples.count)
-    samples.withUnsafeBufferPointer { source in
-      buffer.floatChannelData?[0].update(from: source.baseAddress!, count: samples.count)
+    try file.read(into: buffer)
+    guard let channel = buffer.floatChannelData?[0] else {
+      return []
     }
-    try file.write(from: buffer)
+    return Array(UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
   }
 
   private func append(_ buffer: AVAudioPCMBuffer) {

@@ -60,9 +60,9 @@ public struct DictationFineTuneOptions: Equatable, Sendable {
     return DictationPaths(dataDir: dataDir)
   }
 
-  /// Path to the raw JSONL manifest in `dataDir`.
-  public var rawManifestPath: String {
-    return paths.rawManifestPath
+  /// Directory the clips of the corrected dictations are exported to for training.
+  public var clipsDir: String {
+    return (manifestsDir as NSString).appendingPathComponent("clips")
   }
 
   /// Directory for prepared `train_manifest.jsonl` and `val_manifest.jsonl`.

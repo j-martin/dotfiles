@@ -1,0 +1,193 @@
+import Foundation
+import SQLite3
+
+/// The SQLite database of the dictations: one row per dictation, its text and its clip, encoded (FLAC) as a blob. WAL
+/// mode, so the daemon writes while `nailgun dictation fine-tune` reads.
+public final class DictationDatabase {
+  /// Raised when SQLite fails, with its message.
+  public struct Failure: Error, CustomStringConvertible {
+    public var description: String
+  }
+
+  private static let schema = """
+    CREATE TABLE IF NOT EXISTS dictations (
+      id TEXT PRIMARY KEY,
+      created_at TEXT NOT NULL,
+      duration REAL NOT NULL,
+      raw_text TEXT NOT NULL,
+      pasted_text TEXT NOT NULL,
+      corrected_text TEXT,
+      app TEXT,
+      audio_format TEXT NOT NULL,
+      audio BLOB NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS dictations_created_at ON dictations (created_at)
+    """
+
+  private static let columns = "id, created_at, duration, raw_text, pasted_text, corrected_text, app, audio_format"
+  private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+
+  private let db: OpaquePointer?
+
+  /// Opens the database at `path`, creating it and its directory when missing.
+  public init(path: String) throws {
+    try FileManager.default.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    var db: OpaquePointer?
+    guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+      let error = Self.failure(db)
+      sqlite3_close(db)
+      throw error
+    }
+    self.db = db
+    sqlite3_busy_timeout(db, 5000)
+    try execute("PRAGMA journal_mode = WAL")
+    try execute(Self.schema)
+  }
+
+  deinit {
+    sqlite3_close(db)
+  }
+
+  /// Saves `record` with its clip, `audio` encoded as its `audioFormat`, replacing a dictation of the same id.
+  public func insert(_ record: DictationRecord, audio: Data) throws {
+    let statement = try prepare(
+      "INSERT OR REPLACE INTO dictations (\(Self.columns), audio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, record.id)
+    bind(statement, 2, record.createdAt)
+    sqlite3_bind_double(statement, 3, record.duration)
+    bind(statement, 4, record.rawText)
+    bind(statement, 5, record.pastedText)
+    bind(statement, 6, record.correctedText)
+    bind(statement, 7, record.app)
+    bind(statement, 8, record.audioFormat)
+    _ = audio.withUnsafeBytes { bytes in
+      sqlite3_bind_blob(statement, 9, bytes.baseAddress, Int32(bytes.count), Self.transient)
+    }
+    try step(statement)
+  }
+
+  /// Returns whether a dictation of `id` is saved.
+  public func contains(id: String) throws -> Bool {
+    let statement = try prepare("SELECT 1 FROM dictations WHERE id = ?")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, id)
+    return sqlite3_step(statement) == SQLITE_ROW
+  }
+
+  /// Returns the latest dictation, nil when there is none.
+  public func last() throws -> DictationRecord? {
+    let statement = try prepare(
+      "SELECT \(Self.columns) FROM dictations ORDER BY created_at DESC, rowid DESC LIMIT 1")
+    defer { sqlite3_finalize(statement) }
+    return sqlite3_step(statement) == SQLITE_ROW ? record(statement) : nil
+  }
+
+  /// Returns every dictation, oldest first, without their clips.
+  public func records() throws -> [DictationRecord] {
+    let statement = try prepare("SELECT \(Self.columns) FROM dictations ORDER BY created_at, rowid")
+    defer { sqlite3_finalize(statement) }
+    var records: [DictationRecord] = []
+    while sqlite3_step(statement) == SQLITE_ROW {
+      records.append(record(statement))
+    }
+    return records
+  }
+
+  /// Saves `text`, trimmed, as what was said in the dictation of `id`; returns the number of corrected dictations,
+  /// nil when there is no such dictation or the text is empty.
+  @discardableResult
+  public func correct(id: String, text: String) throws -> Int? {
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else {
+      return nil
+    }
+    let statement = try prepare("UPDATE dictations SET corrected_text = ? WHERE id = ?")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, trimmed)
+    bind(statement, 2, id)
+    try step(statement)
+    guard sqlite3_changes(db) > 0 else {
+      return nil
+    }
+    return try correctedCount()
+  }
+
+  /// Returns the number of corrected dictations, the ones `nailgun dictation fine-tune` trains on.
+  public func correctedCount() throws -> Int {
+    let statement = try prepare("SELECT COUNT(*) FROM dictations WHERE corrected_text IS NOT NULL")
+    defer { sqlite3_finalize(statement) }
+    return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
+  }
+
+  /// Writes the clip of each corrected dictation to `directory` as `<id>.<format>` and returns their training
+  /// entries, oldest first.
+  public func exportCorrected(to directory: String) throws -> [DictationEntry] {
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+    let statement = try prepare(
+      """
+      SELECT id, duration, corrected_text, audio_format, audio FROM dictations
+      WHERE corrected_text IS NOT NULL ORDER BY created_at, rowid
+      """)
+    defer { sqlite3_finalize(statement) }
+    var entries: [DictationEntry] = []
+    while sqlite3_step(statement) == SQLITE_ROW {
+      let path = (directory as NSString).appendingPathComponent(
+        text(statement, 0) + "." + text(statement, 3))
+      let count = Int(sqlite3_column_bytes(statement, 4))
+      let audio = sqlite3_column_blob(statement, 4).map { Data(bytes: $0, count: count) } ?? Data()
+      try audio.write(to: URL(fileURLWithPath: path))
+      entries.append(
+        DictationEntry(audioFilepath: path, duration: sqlite3_column_double(statement, 1), text: text(statement, 2)))
+    }
+    return entries
+  }
+
+  private func record(_ statement: OpaquePointer?) -> DictationRecord {
+    return DictationRecord(
+      id: text(statement, 0), createdAt: text(statement, 1), duration: sqlite3_column_double(statement, 2),
+      rawText: text(statement, 3), pastedText: text(statement, 4), correctedText: optionalText(statement, 5),
+      app: optionalText(statement, 6), audioFormat: text(statement, 7))
+  }
+
+  private func text(_ statement: OpaquePointer?, _ column: Int32) -> String {
+    return optionalText(statement, column) ?? ""
+  }
+
+  private func optionalText(_ statement: OpaquePointer?, _ column: Int32) -> String? {
+    return sqlite3_column_text(statement, column).map { String(cString: $0) }
+  }
+
+  private func bind(_ statement: OpaquePointer?, _ index: Int32, _ value: String?) {
+    if let value {
+      sqlite3_bind_text(statement, index, value, -1, Self.transient)
+    } else {
+      sqlite3_bind_null(statement, index)
+    }
+  }
+
+  private func step(_ statement: OpaquePointer?) throws {
+    guard sqlite3_step(statement) == SQLITE_DONE else {
+      throw Self.failure(db)
+    }
+  }
+
+  private func prepare(_ sql: String) throws -> OpaquePointer? {
+    var statement: OpaquePointer?
+    guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
+      throw Self.failure(db)
+    }
+    return statement
+  }
+
+  private func execute(_ sql: String) throws {
+    guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+      throw Self.failure(db)
+    }
+  }
+
+  private static func failure(_ db: OpaquePointer?) -> Failure {
+    return Failure(description: db.map { String(cString: sqlite3_errmsg($0)) } ?? "could not open the database")
+  }
+}

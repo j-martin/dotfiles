@@ -42,12 +42,14 @@ enum DictationCommand {
     }
 
     let fm = FileManager.default
-    guard fm.fileExists(atPath: options.rawManifestPath) else {
-      fail("Raw manifest not found at \(options.rawManifestPath). Record audio clips there or pass --data-dir.")
+    guard fm.fileExists(atPath: options.paths.databasePath) else {
+      fail("No dictations at \(options.paths.databasePath): dictate, then correct with Correct Last Dictation….")
     }
-
-    let rawContent = try String(contentsOfFile: options.rawManifestPath, encoding: .utf8)
-    let rawEntries = try DictationManifest.parse(rawContent)
+    if fm.fileExists(atPath: options.clipsDir) {
+      try fm.removeItem(atPath: options.clipsDir)
+    }
+    let rawEntries = try DictationDatabase(path: options.paths.databasePath).exportCorrected(to: options.clipsDir)
+    print("Exported \(rawEntries.count) corrected dictations to \(options.clipsDir)")
     let normalizedDir = (options.manifestsDir as NSString).appendingPathComponent("normalized_wavs")
 
     var normalizedEntries: [DictationEntry] = []
