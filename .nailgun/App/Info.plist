@@ -28,6 +28,8 @@
   <string>Nailgun syncs pull requests, Jira issues and Slack to-dos to Reminders.</string>
   <key>NSRemindersUsageDescription</key>
   <string>Nailgun syncs pull requests, Jira issues and Slack to-dos to Reminders.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Nailgun records your dictations to transcribe them, and to fine-tune its speech model on your voice.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>Nailgun reads the Wi-Fi network name to turn Tailscale on or off.</string>
   <key>NSLocationUsageDescription</key>

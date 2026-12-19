@@ -1565,6 +1565,9 @@ final class Daemon {
       ActionItem("Sync Reminders and Spaces") { [weak self] in
         self?.later { $0.automation.run(action: "schedules.syncAll") }
       },
+      ActionItem("Correct Last Dictation…") { [weak self] in
+        self?.later { $0.automation.run(action: "dictation.correctLast") }
+      },
       ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
     ])
     let recent = clipboard.history.entries.prefix(5)

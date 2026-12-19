@@ -73,6 +73,10 @@ global:
   - key: d
     action: selection.search
     description: Search selection
+  - key: d
+    shift: true
+    action: dictation.correctLast
+    description: Dictation - Correct the last one, saving what was said to fine-tune the model on
   - key: e
     action: snippets.pickEmoji
     description: Snippets - Pick an emoji and paste

@@ -23,7 +23,7 @@ public struct DictationEntry: Equatable, Sendable, Codable {
 /// Options parsed for `nailgun dictation fine-tune`.
 public struct DictationFineTuneOptions: Equatable, Sendable {
   /// Root directory holding `wavs/`, `raw_manifest.jsonl`, `manifests/`, `outputs/`, and `cache/`.
-  public var dataDir: String = Paths.expand("~/.local/share/nailgun/dictation")
+  public var dataDir: String = DictationPaths.defaultDataDir
   /// Optional explicit epoch count (nil lets the NeMo script pick CUDA vs. CPU defaults).
   public var epochs: Int? = nil
   /// Optional explicit batch size.
@@ -42,24 +42,29 @@ public struct DictationFineTuneOptions: Equatable, Sendable {
   public var replayManifest: String? = nil
   /// Fraction of training clips added from `replayManifest`.
   public var replayRatio: Double = 0.1
-  /// MacParakeet vocabulary JSON used for target-word recall reporting and import.
+  /// Vocabulary JSON whose anchor words get their recall reported.
   public var vocabularyPath: String = Paths.expand("~/.config/macparakeet/vocabulary.json")
   /// Whether to 6-bit palettize the CoreML encoder to match stock ANE footprint.
   public var quantizeEncoder: Bool = true
   /// Evaluate baseline WER without fine-tuning or swapping models.
   public var evalOnly: Bool = false
-  /// Skip CoreML conversion and MacParakeet swap after fine-tuning.
+  /// Skip the CoreML conversion and install after fine-tuning.
   public var skipSwap: Bool = false
-  /// Restore the backed-up stock MacParakeet model and exit.
+  /// Remove the fine-tuned model, going back to the stock one, and exit.
   public var restore: Bool = false
   /// Print usage help and exit.
   public var showHelp: Bool = false
 
   public init() {}
 
+  /// The dictation files under `dataDir`.
+  public var paths: DictationPaths {
+    return DictationPaths(dataDir: dataDir)
+  }
+
   /// Path to the raw JSONL manifest in `dataDir`.
   public var rawManifestPath: String {
-    return (dataDir as NSString).appendingPathComponent("raw_manifest.jsonl")
+    return paths.rawManifestPath
   }
 
   /// Directory for prepared `train_manifest.jsonl` and `val_manifest.jsonl`.
@@ -210,7 +215,8 @@ public enum DictationCLI {
     Usage: nailgun dictation fine-tune [options]
 
     Fine-tune NVIDIA Parakeet TDT 0.6B v3 on personal speech recordings, convert to
-    FluidAudio CoreML, and swap into MacParakeet's local cache.
+    FluidAudio CoreML, and install it as the model of nailgun's dictation. The clips are the
+    dictations corrected with `dictation.correctLast` (Correct Last Dictation… in the menu bar).
 
     Subcommands:
       fine-tune (train)          Fine-tune the local dictation model and install it
@@ -223,11 +229,11 @@ public enum DictationCLI {
       --val-ratio <fraction>     Validation split ratio (default: 0.1)
       --replay-manifest <path>   Optional general-English JSONL mixed into train split only
       --replay-ratio <fraction>  Fraction of replay clips to mix in (default: 0.1)
-      --vocabulary <path>        MacParakeet vocabulary JSON for per-word recall and import
+      --vocabulary <path>        Vocabulary JSON whose anchor words get their recall reported
       --no-quantize              Keep FP16 CoreML encoder instead of 6-bit palettization
       --eval-only                Evaluate baseline WER on the validation split and exit
-      --skip-swap                Export the .nemo checkpoint without CoreML conversion or swap
-      --restore                  Restore the backed-up stock MacParakeet model and relaunch
+      --skip-swap                Export the .nemo checkpoint without CoreML conversion or install
+      --restore                  Remove the fine-tuned model, going back to the stock one
       --help                     Show this help
     """
 

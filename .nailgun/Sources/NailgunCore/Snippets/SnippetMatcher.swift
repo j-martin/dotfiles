@@ -47,6 +47,13 @@ public struct RenderedSnippet: Equatable, Sendable {
   public var cursorBack: Int
   /// Trailing spaces and tabs, typed after pasting since apps trim them.
   public var trailing: String
+
+  /// Returns the paste of `text`, typing `trailing` after it, then moving the cursor `cursorBack` characters left.
+  public init(text: String, cursorBack: Int = 0, trailing: String = "") {
+    self.text = text
+    self.cursorBack = cursorBack
+    self.trailing = trailing
+  }
 }
 
 /// Summary of a snippet group in the group picker.

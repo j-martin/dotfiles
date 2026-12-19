@@ -41,8 +41,8 @@ let usage = """
                                              `machine help` (alias m)
     space <command> [options]                Project/task spaces in ~/src/spaces, the same commands as `minigun`,
                                              see `space help` (alias s)
-    dictation fine-tune [options]            Fine-tune Parakeet TDT v3 on personal speech recordings and swap into
-                                             MacParakeet, see `dictation --help` (alias dt)
+    dictation fine-tune [options]            Fine-tune Parakeet TDT v3 on your corrected dictations and install it
+                                             for the daemon's dictation, see `dictation --help` (alias dt)
     help                                     Show this help
   """
 

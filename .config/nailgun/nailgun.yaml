@@ -28,11 +28,20 @@ audioOutputMutedCheckSeconds: 60
 # Read when the daemon starts.
 audioPauseWhileHeldKeys:
   - 99
-# The same, by the bundle identifier of the app they wait for, only while it runs: 118 is F4, MacParakeet's dictation
-# key (set in its settings).
-audioPauseWhileHeldKeysOfApps:
-  com.macparakeet.MacParakeet:
-    - 118
+  # F4, the key of nailgun's dictation (see `dictation`).
+  - 118
+# The same, by the bundle identifier of the app they wait for, only while it runs, e.g. {com.example.App: [118]}.
+audioPauseWhileHeldKeysOfApps: {}
+
+# Push-to-talk dictation with Parakeet TDT v3, in the daemon: hold `key` (a virtual key code, 118 is F4) to dictate, or
+# tap it twice to keep dictating until pressed again or Escape; the transcript is pasted with the replacements of the
+# `vocabulary` file. Each clip and what was heard go to `dataDir` (`~/.local/share/nailgun/dictation` by default);
+# `dictation.correctLast` (hyper + shift + D) saves what was actually said, which `nailgun dictation fine-tune` trains
+# the model on. Read when the daemon starts.
+dictation:
+  enabled: true
+  key: 118
+  vocabulary: ~/.config/macparakeet/vocabulary.json
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
@@ -135,7 +144,7 @@ snippets:
   # files of the same name.
   newSnippetsFile: ~/.config/private/snippets/new.yaml
 
-  # Emoji words and recognition-time anchor words for MacParakeet dictation, regenerated when the source changes.
+  # Emoji words and recognition-time anchor words for dictation, regenerated when the source changes.
   vocabulary:
     source: snippets/emojis.yaml
     path: ~/.config/macparakeet/vocabulary.json

@@ -3,14 +3,12 @@ import MinigunCore
 import NailgunCore
 
 /// `nailgun dictation fine-tune [options]`: prepares manifests, fine-tunes Parakeet TDT v3 with NeMo,
-/// converts to FluidAudio CoreML, and swaps into MacParakeet's local cache.
+/// converts to FluidAudio CoreML, and installs it as the model of the daemon's dictation.
 enum DictationCommand {
   private static let mobiusRepoURL = "https://github.com/FluidInference/mobius.git"
-  private static let macParakeetApp = "/Applications/MacParakeet.app"
-  private static let macParakeetCLI = "/Applications/MacParakeet.app/Contents/MacOS/macparakeet-cli"
-  private static let fluidAudioModelsDir = Paths.expand("~/Library/Application Support/FluidAudio/Models")
-  private static let targetModelDir = fluidAudioModelsDir + "/parakeet-tdt-0.6b-v3"
-  private static let backupModelDir = fluidAudioModelsDir + "/parakeet-tdt-0.6b-v3.stock-backup"
+  /// The stock model FluidAudio downloads once, for the daemon's dictation: the base the fine-tuned bundles go on.
+  private static let stockModelDir = Paths.expand(
+    "~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3-coreml")
 
   static func run(_ arguments: [String]) {
     let options: DictationFineTuneOptions
@@ -26,7 +24,7 @@ enum DictationCommand {
 
     do {
       if options.restore {
-        try restoreStock(vocabularyPath: options.vocabularyPath)
+        try restoreStock(modelDir: options.paths.modelDir)
         return
       }
       try runFineTuningPipeline(options)
@@ -124,9 +122,10 @@ enum DictationCommand {
     guard fm.fileExists(atPath: options.nemoOutputPath) else {
       fail("Expected fine-tuned NeMo archive not found: \(options.nemoOutputPath)")
     }
-    guard fm.fileExists(atPath: targetModelDir) else {
+    guard fm.fileExists(atPath: stockModelDir) else {
       fail(
-        "MacParakeet v3 cache not found at \(targetModelDir). Open MacParakeet once to download parakeet-tdt-0.6b-v3.")
+        "Stock model not found at \(stockModelDir). Enable `dictation` in nailgun.yaml so the daemon downloads it once."
+      )
     }
 
     let mobiusDir = (options.cacheDir as NSString).appendingPathComponent("mobius")
@@ -195,76 +194,45 @@ enum DictationCommand {
       to: (stagedDir as NSString).appendingPathComponent("Preprocessor.mlmodelc"),
       tmpDir: compileTmp)
 
-    stopMacParakeet()
-    if !fm.fileExists(atPath: backupModelDir) {
-      print("Backing up stock MacParakeet model to \(backupModelDir)...")
-      try fm.copyItem(atPath: targetModelDir, toPath: backupModelDir)
+    let modelDir = options.paths.modelDir
+    print("Installing the fine-tuned model in \(modelDir)...")
+    if fm.fileExists(atPath: modelDir) {
+      try fm.removeItem(atPath: modelDir)
     }
-
-    print("Swapping compiled .mlmodelc bundles into \(targetModelDir)...")
+    try fm.copyItem(atPath: stockModelDir, toPath: modelDir)
     for bundle in ["Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc", "Preprocessor.mlmodelc"] {
-      let dest = (targetModelDir as NSString).appendingPathComponent(bundle)
+      let dest = (modelDir as NSString).appendingPathComponent(bundle)
       if fm.fileExists(atPath: dest) {
         try fm.removeItem(atPath: dest)
       }
       try fm.copyItem(atPath: (stagedDir as NSString).appendingPathComponent(bundle), toPath: dest)
     }
-
-    configureAndStartMacParakeet(vocabularyPath: options.vocabularyPath)
-    print("Done! MacParakeet is running your fine-tuned Parakeet TDT v3 model.")
+    reloadDaemonModel()
+    print("Done! nailgun's dictation now uses your fine-tuned Parakeet TDT v3 model.")
     print("Run `nailgun dictation fine-tune --restore` anytime to switch back to stock.")
   }
 
-  private static func restoreStock(vocabularyPath: String) throws {
+  /// Removes the fine-tuned model, so the daemon goes back to the stock one.
+  private static func restoreStock(modelDir: String) throws {
     let fm = FileManager.default
-    guard fm.fileExists(atPath: backupModelDir) else {
-      fail("No stock backup found at \(backupModelDir)")
-    }
-    stopMacParakeet()
-    if fm.fileExists(atPath: targetModelDir) {
-      try fm.removeItem(atPath: targetModelDir)
-    }
-    try fm.copyItem(atPath: backupModelDir, toPath: targetModelDir)
-    print("Restored stock model to \(targetModelDir)")
-    configureAndStartMacParakeet(vocabularyPath: vocabularyPath)
-  }
-
-  private static func stopMacParakeet() {
-    guard isMacParakeetRunning() else {
+    guard fm.fileExists(atPath: modelDir) else {
+      print("No fine-tuned model at \(modelDir): the stock model is already in use.")
       return
     }
-    print("Quitting MacParakeet...")
-    _ = try? Shell.run("osascript", ["-e", "tell application \"MacParakeet\" to quit"])
-    for _ in 0..<10 {
-      if !isMacParakeetRunning() {
-        return
-      }
-      Thread.sleep(forTimeInterval: 1.0)
-    }
-    _ = try? Shell.run("pkill", ["-x", "MacParakeet"])
-    Thread.sleep(forTimeInterval: 1.0)
+    try fm.removeItem(atPath: modelDir)
+    print("Removed the fine-tuned model \(modelDir)")
+    reloadDaemonModel()
   }
 
-  private static func isMacParakeetRunning() -> Bool {
-    return (try? Shell.run("pgrep", ["-x", "MacParakeet"])) != nil
-  }
-
-  private static func configureAndStartMacParakeet(vocabularyPath: String) {
-    let fm = FileManager.default
-    let cli = Shell.which("macparakeet-cli") ?? (fm.isExecutableFile(atPath: macParakeetCLI) ? macParakeetCLI : nil)
-    if let cli {
-      print("Configuring MacParakeet (parakeet-v3)...")
-      _ = try? Shell.run(cli, ["config", "set", "speech-engine", "parakeet"])
-      _ = try? Shell.run(cli, ["config", "set", "parakeet-model", "v3"])
-      _ = try? Shell.run(cli, ["config", "set", "custom-vocabulary-boosting", "off"])
-      if fm.fileExists(atPath: vocabularyPath) {
-        _ = try? Shell.run(cli, ["vocab", "import", "--input", vocabularyPath, "--policy", "replace"])
-      }
+  /// Asks the running daemon to load the dictation model again.
+  private static func reloadDaemonModel() {
+    guard let binary = Bundle.main.executablePath,
+      (try? Shell.run(binary, ["action", "dictation.reloadModel"])) != nil
+    else {
+      print("Could not reach the daemon: restart it to load the model.")
+      return
     }
-    if fm.fileExists(atPath: macParakeetApp) {
-      print("Launching MacParakeet...")
-      _ = try? Shell.run("open", ["-a", macParakeetApp])
-    }
+    print("Asked the daemon to load the model again.")
   }
 
   private static func compileMLPackage(_ src: String, to dest: String, tmpDir: String) throws {
