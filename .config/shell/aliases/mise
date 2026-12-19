@@ -14,6 +14,7 @@ mubc() { mise bootstrap packages use brew-cask:"$1"; }
 # Bootstrap packages (Homebrew formulae and casks through mise, `~/bin/brew` sending `brew install` there too)
 alias mbd="mise bootstrap packages import --global"
 alias mbc="_mise_bootstrap_prune"
+alias mbk="_mise_bootstrap_check"
 alias mbo="_mise_bootstrap_origins"
 alias mbm="_mise_bootstrap_migrate"
 alias mbu="mise bootstrap packages use --global" # mbu brew:<formula> or mbu brew-cask:<cask>

@@ -51,6 +51,11 @@ run = [
   "node --test .config/herdr-app/mods/*/*.test.js",
 ]
 
+[tasks."packages:check"]
+description = "Check for declared brew/brew-cask packages deleted manually: reinstall, ignore, or remove from config"
+raw = true
+run = '''bash -c 'source "$HOME/.config/shell/functions/logging"; source "$HOME/.config/shell/functions/base"; source "$HOME/.config/shell/functions/mise"; _mise_bootstrap_check' '''
+
 [tasks."packages:prune"]
 description = "List the brew formulae and casks no config declares, then uninstall them after confirming each prune"
 raw = true
@@ -65,7 +70,13 @@ run = [
 description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
 alias = "nailgun"
 dir = "{{env.HOME}}/.nailgun"
-run = ["mise trust --quiet .", "mise install", "mise run signing", "mise run setup", "mise run check"]
+run = [
+  "mise trust --quiet .",
+  "mise install",
+  "mise run signing",
+  "mise run setup",
+  "mise run check",
+]
 
 [tasks."minigun:install"]
 description = "Install `minigun`, the space commands without the app, e.g. on a Linux box"

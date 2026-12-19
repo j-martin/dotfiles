@@ -275,6 +275,78 @@ __mise_bootstrap_migrate_package() {
   fi
 }
 
+# Removes `"$1" = ...` from whichever mise config file under `~/.config/mise/` declares it.
+__mise_bootstrap_remove_from_config() {
+  local package="$1" file escaped found=0
+  # shellcheck disable=SC2016
+  escaped="$(printf '%s' "${package}" | sed 's/[.[\*^$()+?{|\\]/\\&/g')"
+  for file in "${HOME}/.config/mise/config.toml" "${HOME}"/.config/mise/conf.d/*.toml; do
+    if [[ ! -f "${file}" ]]; then
+      continue
+    fi
+    if grep --quiet --extended-regexp "^[[:space:]]*\"${escaped}\"[[:space:]]*=" "${file}"; then
+      __mise_sed_in_place "/^[[:space:]]*\"${escaped}\"[[:space:]]*=/d" "${file}"
+      _info "Removed ${package} from ${file}"
+      found=1
+    fi
+  done
+  if [[ "${found}" -eq 0 ]]; then
+    _warn "Could not find ${package} in ~/.config/mise/"
+  fi
+}
+
+# Checks for declared `brew:` and `brew-cask:` packages that were deleted manually (uninstalled from Homebrew, or a
+# cask whose `.app` was removed from `/Applications` and `~/Applications`), skipping those in `bootstrap-ignored.txt`.
+# Offers an fzf multi-select picker to reinstall them with mise (⏎), ignore them permanently (⌃X), or remove them from
+# the mise config (⌃D).
+_mise_bootstrap_check() {
+  local status missing_casks rows picked key line package reason
+  status="$(mise bootstrap packages status --json 2> /dev/null)" || return
+  missing_casks="$(__mise_bootstrap_missing_casks | jq --raw-input --slurp --compact-output 'split("\n") | map(select(. != ""))')"
+  rows="$(jq --raw-output --argjson missing_casks "${missing_casks}" '
+    [
+      (.brew.packages // [] | .[] | select(.state != "installed") | ["brew:" + .package, "not installed"]),
+      (.["brew-cask"].packages // [] | .[] | (.package | split("/")[-1]) as $token |
+        if .state != "installed" then ["brew-cask:" + .package, "not installed"]
+        elif ($missing_casks | index($token)) then ["brew-cask:" + .package, "app deleted"]
+        else empty end)
+    ] | .[] | @tsv' <<< "${status}" | sort --unique)"
+  if [[ -f "${__MISE_BOOTSTRAP_IGNORED}" ]]; then
+    rows="$(grep --invert-match --fixed-strings --file=<(grep --invert-match '^#' "${__MISE_BOOTSTRAP_IGNORED}" \
+      | sed '/^$/d; s/$/\t/') <<< "${rows}")"
+  fi
+  if [[ -z "${rows}" ]]; then
+    _info 'Every declared Homebrew package is installed'
+    return 0
+  fi
+  picked="$(column -t -s $'\t' <<< "${rows}" | __fzf --multi --no-select-1 --expect=ctrl-x,ctrl-d --query "$*" \
+    --header 'Missing mise packages: ⏎ reinstall · ⌃X ignore · ⌃D remove from config · ⇥ select several')" || return 1
+  key="$(head -n 1 <<< "${picked}")"
+  while IFS= read -r line; do
+    package="${line%% *}"
+    if [[ -z "${package}" ]]; then
+      continue
+    fi
+    reason="${line#"${package}"}"
+    if [[ "${key}" == 'ctrl-x' ]]; then
+      echo "${package}" >> "${__MISE_BOOTSTRAP_IGNORED}"
+      _info "Ignoring ${package} in ${__MISE_BOOTSTRAP_IGNORED}"
+    elif [[ "${key}" == 'ctrl-d' ]]; then
+      __mise_bootstrap_remove_from_config "${package}"
+      if [[ "${reason}" == *'app deleted'* ]]; then
+        __mise_bootstrap_brew_uninstall "${package}"
+      fi
+    else
+      if [[ "${reason}" == *'app deleted'* ]]; then
+        __mise_bootstrap_brew_uninstall "${package}"
+      fi
+      _info "Reinstalling ${package} with mise"
+      mise bootstrap packages apply --yes "${package}"
+    fi
+  done < <(tail -n +2 <<< "${picked}")
+  return 0
+}
+
 # Upgrade everything mise manages: tools, then bootstrap packages.
 # `mise bootstrap packages upgrade` leaves casks that self-update (e.g. goland)
 # unchanged, so those are upgraded with `brew upgrade --greedy`.
