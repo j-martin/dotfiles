@@ -89,7 +89,7 @@ public struct Snippet: Equatable, Sendable, Codable {
   public var prefix: String?
   /// Overrides the group suffix, including with an empty string.
   public var suffix: SnippetSuffix?
-  /// Excludes the snippet from the MacParakeet vocabulary export.
+  /// Excludes the snippet from the dictation vocabulary.
   public var skipVocabulary: Bool?
   /// Other triggers for the same text, e.g. `:ss:` for `:sweat_smile:`.
   public var aliases: [String]?

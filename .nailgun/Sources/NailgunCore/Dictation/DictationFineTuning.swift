@@ -42,8 +42,6 @@ public struct DictationFineTuneOptions: Equatable, Sendable {
   public var replayManifest: String? = nil
   /// Fraction of training clips added from `replayManifest`.
   public var replayRatio: Double = 0.1
-  /// Vocabulary JSON whose anchor words get their recall reported.
-  public var vocabularyPath: String = Paths.expand("~/.config/macparakeet/vocabulary.json")
   /// Whether to 6-bit palettize the CoreML encoder to match stock ANE footprint.
   public var quantizeEncoder: Bool = true
   /// Evaluate baseline WER without fine-tuning or swapping models.
@@ -216,7 +214,8 @@ public enum DictationCLI {
 
     Fine-tune NVIDIA Parakeet TDT 0.6B v3 on personal speech recordings, convert to
     FluidAudio CoreML, and install it as the model of nailgun's dictation. The clips are the
-    dictations corrected with `dictation.correctLast` (Correct Last Dictation… in the menu bar).
+    dictations corrected with `dictation.correctLast` (Correct Last Dictation… in the menu bar); the
+    recall of the anchor words of `snippets.vocabulary.words` in nailgun.yaml is reported.
 
     Subcommands:
       fine-tune (train)          Fine-tune the local dictation model and install it
@@ -229,7 +228,6 @@ public enum DictationCLI {
       --val-ratio <fraction>     Validation split ratio (default: 0.1)
       --replay-manifest <path>   Optional general-English JSONL mixed into train split only
       --replay-ratio <fraction>  Fraction of replay clips to mix in (default: 0.1)
-      --vocabulary <path>        Vocabulary JSON whose anchor words get their recall reported
       --no-quantize              Keep FP16 CoreML encoder instead of 6-bit palettization
       --eval-only                Evaluate baseline WER on the validation split and exit
       --skip-swap                Export the .nemo checkpoint without CoreML conversion or install
@@ -292,7 +290,7 @@ public enum DictationCLI {
         options.restore = true
         index += 1
       case "--data-dir", "--epochs", "--batch-size", "--lr", "--val-ratio", "--min-duration", "--max-duration",
-        "--seed", "--replay-manifest", "--replay-ratio", "--vocabulary":
+        "--seed", "--replay-manifest", "--replay-ratio":
         guard index + 1 < arguments.count else {
           throw Failure.missingValue(arg)
         }
@@ -329,8 +327,6 @@ public enum DictationCLI {
         case "--replay-ratio":
           guard let value = Double(raw), value >= 0 else { throw Failure.invalidValue(option: arg, value: raw) }
           options.replayRatio = value
-        case "--vocabulary":
-          options.vocabularyPath = Paths.expand(raw)
         default:
           break
         }

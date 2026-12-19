@@ -97,8 +97,11 @@ enum DictationCommand {
       "--val-manifest", valManifestPath,
       "--output-dir", options.outputDir,
       "--lr", String(options.learningRate),
-      "--vocabulary", options.vocabularyPath,
     ]
+    let words = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.words ?? []
+    if !words.isEmpty {
+      trainArgs += ["--words"] + words
+    }
     if let epochs = options.epochs {
       trainArgs += ["--epochs", String(epochs)]
     }

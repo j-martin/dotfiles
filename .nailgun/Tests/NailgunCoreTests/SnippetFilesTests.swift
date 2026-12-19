@@ -252,63 +252,6 @@ import Testing
   }
 }
 
-@Suite struct VocabularyTests {
-  private let snippets = [
-    Snippet(trigger: ":)", text: "🙂", description: "smiling emoji"),
-    Snippet(trigger: ":x:", text: "x"),
-    Snippet(trigger: ":s:", text: "s", description: "skipped", skipVocabulary: true),
-  ]
-
-  @Test func buildsWordsFromDescribedSnippets() {
-    let document = Vocabulary.build(existing: nil, snippets: snippets, now: "2026-01-01T00:00:00Z")
-    let words = document["customWords"] as? [[String: Any]]
-    #expect(words?.count == 1)
-    #expect(words?.first?["word"] as? String == "smiling emoji")
-    #expect(words?.first?["isEnabled"] as? Bool == true)
-  }
-
-  @Test func keepsTheCreationDateEnabledStateAndOtherFields() {
-    let existing: [String: Any] = [
-      "exportedAt": "x",
-      "customWords": [["word": "smiling emoji", "replacement": "🙂", "isEnabled": false, "createdAt": "old"]],
-    ]
-    let document = Vocabulary.build(existing: existing, snippets: snippets, now: "new")
-    let word = (document["customWords"] as? [[String: Any]])?.first
-    #expect(word?["createdAt"] as? String == "old" && word?["isEnabled"] as? Bool == false)
-    #expect(document["exportedAt"] as? String == "x")
-    #expect(!Vocabulary.hasChanged(existing: existing, updated: document))
-    #expect(Vocabulary.hasChanged(existing: nil, updated: document))
-  }
-
-  @Test func appendsAnchorWordsWithoutReplacement() {
-    let existing: [String: Any] = [
-      "customWords": [["word": "mise", "isEnabled": false, "createdAt": "old"]]
-    ]
-    let document = Vocabulary.build(
-      existing: existing,
-      snippets: snippets,
-      words: ["mise", "  Herdr  ", "", "MISE", "smiling emoji"],
-      now: "2026-01-01T00:00:00Z")
-    let words = document["customWords"] as? [[String: Any]]
-    #expect(words?.count == 3)
-    #expect(words?[1]["word"] as? String == "mise")
-    #expect(words?[1]["replacement"] == nil)
-    #expect(words?[1]["isEnabled"] as? Bool == false)
-    #expect(words?[1]["createdAt"] as? String == "old")
-    #expect(words?[2]["word"] as? String == "Herdr")
-    #expect(words?[2]["replacement"] == nil)
-    #expect(words?[2]["isEnabled"] as? Bool == true)
-  }
-
-  @Test func encodesKeysInAStableOrderWithEscapes() {
-    let encoded = Vocabulary.encode(["version": 1, "schema": "s", "customWords": [["word": "a\"\\\n"]]])
-    #expect(
-      encoded
-        == "{\n  \"schema\": \"s\",\n  \"version\": 1,\n  \"customWords\": [\n    {\n      \"word\": \"a\\\"\\\\\\n\"\n    }\n  ]\n}\n"
-    )
-  }
-}
-
 @Suite struct VocabularyErrorTests {
   @Test func reportsMissingDescriptionsAndDuplicates() {
     let errors = Vocabulary.errors(

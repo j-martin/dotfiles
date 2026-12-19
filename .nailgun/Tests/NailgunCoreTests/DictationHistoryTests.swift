@@ -71,23 +71,21 @@ import Yams
     #expect(replacements.apply(to: "one dollar") == "one $1\\")
   }
 
-  @Test func readsTheEnabledWordsWithAReplacementFromTheVocabulary() {
-    let vocabulary: [String: Any] = [
-      "customWords": [
-        ["word": "crying emoji", "replacement": "😭", "isEnabled": true],
-        ["word": "smiling emoji", "replacement": "🙂", "isEnabled": false],
-        ["word": "Herdr", "isEnabled": true],
-      ]
+  @Test func readsTheDescribedSnippetsNotSkipped() {
+    let snippets = [
+      Snippet(trigger: ":cry:", text: "😭", description: "crying emoji"),
+      Snippet(trigger: ":x:", text: "x"),
+      Snippet(trigger: ":s:", text: "s", description: "skipped", skipVocabulary: true),
     ]
-    #expect(DictationReplacements(vocabulary: vocabulary) == DictationReplacements([("crying emoji", "😭")]))
+    #expect(DictationReplacements(snippets: snippets) == DictationReplacements([("crying emoji", "😭")]))
   }
 
   @Test func decodesTheSettingsWithDefaults() throws {
     let defaults = try YAMLDecoder().decode(DictationSettings.self, from: "enabled: true")
     #expect(defaults == DictationSettings(enabled: true, key: 99, editKey: 48, dataDir: DictationPaths.defaultDataDir))
     let custom = try YAMLDecoder().decode(
-      DictationSettings.self, from: "{key: 118, editKey: 36, dataDir: /data, vocabulary: /v.json}")
-    #expect(custom == DictationSettings(enabled: false, key: 118, editKey: 36, dataDir: "/data", vocabulary: "/v.json"))
+      DictationSettings.self, from: "{key: 118, editKey: 36, dataDir: /data}")
+    #expect(custom == DictationSettings(enabled: false, key: 118, editKey: 36, dataDir: "/data"))
   }
 }
 

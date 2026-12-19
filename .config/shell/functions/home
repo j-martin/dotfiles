@@ -359,9 +359,5 @@ _home_snapshot_packages() {
 
 # Dumps all machine-local app configs consumed by ~/.config/shell/setup/setup into the dotfiles.
 _home_setup_dump() {
-  if __macparakeet_cli > /dev/null 2>&1; then
-    _macparakeet_config_export
-  else
-    _info 'macparakeet-cli not found; skipping MacParakeet config export.'
-  fi
+  _info 'No machine-local app config to dump.'
 }

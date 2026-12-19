@@ -1,8 +1,8 @@
 import Foundation
 import MinigunCore
 
-/// The vocabulary replacements applied to a transcript before pasting it, e.g. "crying emoji" -> 😭, read from the
-/// `customWords` of the vocabulary file `Vocabulary.build` writes.
+/// The vocabulary replacements applied to a transcript before pasting it, e.g. "crying emoji" -> 😭, from the snippets
+/// of `snippets.vocabulary.source`.
 public struct DictationReplacements: Equatable, Sendable {
   /// Spoken words and their replacement, the longest words first so they win over the words they contain.
   public private(set) var words: [(word: String, replacement: String)]
@@ -15,17 +15,15 @@ public struct DictationReplacements: Equatable, Sendable {
       .sorted { $0.word.count > $1.word.count }
   }
 
-  /// Returns the enabled custom words of a vocabulary document that have a replacement, the anchor words having none.
-  public init(vocabulary: [String: Any]) {
-    let entries = (vocabulary["customWords"] as? [[String: Any]]) ?? []
+  /// Returns the replacements of the vocabulary snippets: each description, the spoken word, by its text, except the
+  /// snippets with `skipVocabulary`.
+  public init(snippets: [Snippet]) {
     self.init(
-      entries.compactMap { entry in
-        guard let word = entry["word"] as? String, let replacement = entry["replacement"] as? String,
-          (entry["isEnabled"] as? Bool) ?? true
-        else {
+      snippets.compactMap { snippet in
+        guard let word = snippet.description, snippet.skipVocabulary != true else {
           return nil
         }
-        return (word, replacement)
+        return (word, snippet.text)
       })
   }
 
@@ -60,21 +58,18 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var editKey: Int
   /// Root of the history, clips, training data and fine-tuned model.
   public var dataDir: String
-  /// Vocabulary file whose replacements apply to the transcripts, see `DictationReplacements`.
-  public var vocabulary: String?
 
   public init(
-    enabled: Bool = false, key: Int = 99, editKey: Int = 48, dataDir: String? = nil, vocabulary: String? = nil
+    enabled: Bool = false, key: Int = 99, editKey: Int = 48, dataDir: String? = nil
   ) {
     self.enabled = enabled
     self.key = key
     self.editKey = editKey
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
-    self.vocabulary = vocabulary
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, editKey, dataDir, vocabulary
+    case enabled, key, editKey, dataDir
   }
 
   public init(from decoder: Decoder) throws {
@@ -83,7 +78,6 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
       key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 99,
       editKey: try container.decodeIfPresent(Int.self, forKey: .editKey) ?? 48,
-      dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand),
-      vocabulary: try container.decodeIfPresent(String.self, forKey: .vocabulary).map(Paths.expand))
+      dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand))
   }
 }

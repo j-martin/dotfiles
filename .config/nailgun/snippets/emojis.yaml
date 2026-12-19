@@ -1,4 +1,4 @@
-# Emoji snippets, also written to the MacParakeet vocabulary: `description` is the spoken word, `text` the replacement.
+# Emoji snippets, also the dictation vocabulary: `description` is the spoken word, `text` the replacement.
 # Like Slack, emoticons such as ':)' expand as typed, other emojis use their name, e.g. ':rofl:'.
 # `aliases` are extra triggers, e.g. ':ss:', they are not added to the vocabulary.
 

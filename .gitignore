@@ -10,8 +10,6 @@
 !/.config/mise/*
 !/.config/nailgun/
 !/.config/nailgun/**
-!/.config/macparakeet/
-!/.config/macparakeet/**
 !/bin/
 /bin/*
 !/bin/AGENTS.md

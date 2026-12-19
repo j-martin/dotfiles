@@ -7,7 +7,7 @@ set -o errexit
 set -o pipefail
 set -o errtrace
 
-for file in logging home ssh macos macparakeet herdr agents jetbrains; do
+for file in logging home ssh macos herdr agents jetbrains; do
   # shellcheck source=/dev/null
   source "$HOME/.config/shell/functions/${file}"
 done
@@ -22,7 +22,6 @@ _main() {
   _macos_apps
   _macos_customizations
   _macos_default_apps
-  _macos_macparakeet
   _ssh_keys_only
   _herdr_layout
   _agent_claude_permissions

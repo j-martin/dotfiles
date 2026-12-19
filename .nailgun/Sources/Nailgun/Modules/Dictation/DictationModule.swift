@@ -4,10 +4,11 @@ import NailgunCore
 
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again or Escape is. What plays is paused
-/// meanwhile, and an overlay shows the transcript live. Once the key is released the transcript, with the vocabulary
-/// replacements, is pasted into the focused app; the `editKey` (Tab by default), pressed while dictating, stops and
-/// opens the picker on it instead, the edit saved as what was said. Each clip and what the model heard go to the history; `dictation.correctLast` saves what was
-/// actually said, adding the clip to the manifest `nailgun dictation fine-tune` trains the model on.
+/// meanwhile, and an overlay shows the transcript live. Once the key is released the transcript, with the
+/// replacements of the vocabulary snippets, is pasted into the focused app; the `editKey` (Tab by default), pressed
+/// while dictating, stops and opens the picker on it instead, the edit saved as what was said. Each clip and what the
+/// model heard go to the history; `dictation.correctLast` saves what was actually said, adding the clip to the
+/// manifest `nailgun dictation fine-tune` trains the model on.
 final class DictationModule: Module {
   static let name = "dictation"
   /// Recordings shorter than this, in seconds, are dropped, e.g. a key tapped once by mistake, which records until
@@ -30,6 +31,9 @@ final class DictationModule: Module {
   private var latch = HoldKeyLatch()
   /// Whether the edit key went down while dictating, so its release is swallowed too.
   private var swallowingEditKey = false
+  /// The snippet file of the vocabulary, see `replacements`.
+  private let vocabularySource: String?
+  private var vocabulary: (modified: Date?, replacements: DictationReplacements)?
   private var listening: Alert?
   private var previewTimer: Timer?
   /// Whether a preview transcription is running, so they never pile up.
@@ -41,6 +45,7 @@ final class DictationModule: Module {
     self.context = context
     settings = context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
     store = DictationStore(paths: DictationPaths(dataDir: settings.dataDir))
+    vocabularySource = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.source
   }
 
   func start() {
@@ -338,13 +343,24 @@ final class DictationModule: Module {
     }
   }
 
+  /// Returns the replacements of the vocabulary snippets (`snippets.vocabulary.source`), read again when the file
+  /// changes.
   private func replacements() -> DictationReplacements {
-    guard let path = settings.vocabulary, let data = FileManager.default.contents(atPath: path),
-      let document = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    else {
+    guard let source = vocabularySource else {
       return DictationReplacements([])
     }
-    return DictationReplacements(vocabulary: document)
+    let modified = (try? FileManager.default.attributesOfItem(atPath: source))?[.modificationDate] as? Date
+    if let cached = vocabulary, cached.modified == modified {
+      return cached.replacements
+    }
+    var loaded = DictationReplacements([])
+    do {
+      loaded = DictationReplacements(snippets: try SnippetLoader.loadFile(path: source).0.snippets)
+    } catch {
+      log("Could not read the vocabulary snippets of \(source): \(error)", "error")
+    }
+    vocabulary = (modified, loaded)
+    return loaded
   }
 
   // MARK: Correction

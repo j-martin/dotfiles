@@ -123,20 +123,6 @@ def _patch_tdt_loss_for_cpu(model: nemo_asr.models.EncDecRNNTBPEModel) -> None:
             inner.loss = _tdt_loss_torch
 
 
-def load_anchor_words(vocabulary_path: Path) -> List[str]:
-    """Load recognition-time anchor words (entries without replacement) from a MacParakeet vocabulary JSON."""
-    if not vocabulary_path.exists():
-        return []
-    data = json.loads(vocabulary_path.read_text(encoding="utf-8"))
-    anchors: List[str] = []
-    for entry in data.get("customWords", []):
-        if entry.get("isEnabled", True) and not entry.get("replacement"):
-            word = str(entry.get("word", "")).strip()
-            if word:
-                anchors.append(word)
-    return anchors
-
-
 def evaluate_wer(
     model: nemo_asr.models.EncDecRNNTBPEModel,
     manifest_path: Path,
@@ -195,17 +181,17 @@ def main() -> None:
     parser.add_argument("--warmup-ratio", type=float, default=0.1)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument(
-        "--vocabulary",
-        type=Path,
-        default=Path.home() / ".config/macparakeet/vocabulary.json",
-        help="Optional MacParakeet vocabulary JSON used to report per-word recall.",
+        "--words",
+        nargs="*",
+        default=[],
+        help="Anchor words whose recall is reported, e.g. tool names.",
     )
     parser.add_argument("--eval-only", action="store_true", help="Evaluate baseline WER and exit.")
     args = parser.parse_args()
 
     pl.seed_everything(args.seed, workers=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    target_words = load_anchor_words(args.vocabulary)
+    target_words = [word.strip() for word in args.words if word.strip()]
 
     print(f"Loading pretrained model: {args.model_id} (accelerator: {'cuda' if has_cuda else 'cpu'})")
     model = nemo_asr.models.EncDecRNNTBPEModel.from_pretrained(model_name=args.model_id)

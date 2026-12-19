@@ -13,7 +13,7 @@ It lives in this folder since it is the working folder of `dot-agent`.
   Convert existing `Taskfile.yml` files to `mise.toml` when touching them.
 - Iterate on the `AGENTS.md` file to add new rules and instructions, and update the snippets library accordingly based on the instructions you are given during regular prompting.
 - Only add a customization to `~/.config/shell/setup/setup` (high-level steps only, the logic in shared `~/.config/shell/functions`) if it cannot be committed as a text file or symlink in the home dir, or if it lives outside the home dir.
-  Whenever a setup step imports a machine-local app config stored in the dotfiles (such as `~/.config/macparakeet/config.json`), also add its matching export to `_home_setup_dump` in `~/.config/shell/functions/home` so all setup configs can be dumped in one command.
+  Whenever a setup step imports a machine-local app config stored in the dotfiles (such as an app's settings exported as JSON), also add its matching export to `_home_setup_dump` in `~/.config/shell/functions/home` so all setup configs can be dumped in one command.
 - Never run `brew install`.
   Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install them with `mise bootstrap packages apply`.
   `~/bin/brew` shims Homebrew so a `brew install` (from a script or a habit) goes through mise too; the `mb*` aliases (`mbu`, `mbo`, `mbm`, `mbc`, `mbd`) manage the packages.

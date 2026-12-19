@@ -26,7 +26,7 @@ audioOutputMutedCheckSeconds: 60
 
 # Push-to-talk dictation with Parakeet TDT v3, in the daemon: hold `key` (a virtual key code, 99 is F3) to dictate, or
 # tap it twice to keep dictating until pressed again or Escape. What plays is paused meanwhile and an overlay shows the
-# transcript live; it is pasted on release with the replacements of the `vocabulary` file. `editKey` (48 is Tab),
+# transcript live; it is pasted on release with the replacements of `snippets.vocabulary`. `editKey` (48 is Tab),
 # pressed while dictating, stops and edits it first in the picker instead, the edit saved as what was said. Each clip and what was heard go to `dataDir`
 # (`~/.local/share/nailgun/dictation` by default); `dictation.correctLast` (hyper + shift + D) saves what was actually
 # said, which `nailgun dictation fine-tune` trains the model on. Read when the daemon starts.
@@ -34,7 +34,6 @@ dictation:
   enabled: true
   key: 99
   editKey: 48
-  vocabulary: ~/.config/macparakeet/vocabulary.json
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
@@ -137,17 +136,17 @@ snippets:
   # files of the same name.
   newSnippetsFile: ~/.config/private/snippets/new.yaml
 
-  # Emoji words and recognition-time anchor words for dictation, regenerated when the source changes.
+  # The dictation vocabulary: the descriptions of the `source` snippets are spoken words, replaced by their text when
+  # dictating (`skipVocabulary: true` leaves one out), read again when the file changes; `words` are anchor words whose
+  # recall `nailgun dictation fine-tune` reports.
   vocabulary:
     source: snippets/emojis.yaml
-    path: ~/.config/macparakeet/vocabulary.json
     words:
       - mise
       - Herdr
       - nailgun
       - minigun
       - opencode
-      - MacParakeet
       - Granola
 
 # Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun logs`) or JSON Lines files.

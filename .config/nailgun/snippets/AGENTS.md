@@ -20,7 +20,7 @@ Snippet fields, see `Snippet` in `~/.nailgun/Sources/NailgunCore/Snippets/Snippe
   Placeholders: `{cursor}`, `{date:short}`, `{time:short}`, `{clipboard}`, `{clipboard:quote}` (the clipboard as a Markdown quote), `{clipboard:code}` (as a code block), `{clipboard:inline}` (as inline code, as is over several lines), `{clipboard:details}` (in a collapsible `<details>` block, its summary at the cursor), the same as the clipboard picker's ⌘M (`Markdown` in `NailgunCore/Text`), `{clipboard:link}` (the Markdown link of the clipboard, titled from the clipboard history's metadata of
   a copy of it, the latest knowing its title, like ⌘M in the clipboard picker, else `[{cursor}](clipboard)`), `{clipboard:N}` (the Nth latest text clip of the clipboard history, up to 20, e.g. `clips.yaml`'s `;c2`).
 - `trigger`, typed between the group `prefix` and `suffix` to expand it, none for snippets only in the picker.
-- `description`, the label in the picker, also the spoken word of the emojis in the MacParakeet vocabulary.
+- `description`, the label in the picker, also the spoken word of the emojis in the dictation vocabulary (`snippets.vocabulary` in `nailgun.yaml`), replaced by the snippet's text.
 - `aliases`, other triggers, `prefix` and `suffix` overriding the group ones, `skipVocabulary`.
 - `suffix` is a string, a list of strings, any of them ending the trigger, or `sentence`, any punctuation ending a word in a sentence.
   The one typed is added back after the text, except a whitespace one longer than a character.

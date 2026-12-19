@@ -38,25 +38,22 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     return newSnippetsFile.map { ($0 as NSString).deletingLastPathComponent }
   }
 
-  /// The MacParakeet vocabulary written from the snippets of a file and optional anchor words.
+  /// The dictation vocabulary: the snippets of a file, whose descriptions are spoken words replaced by their text,
+  /// and anchor words, whose recall `nailgun dictation fine-tune` reports.
   public struct VocabularyConfig: Equatable, Sendable, Codable {
     /// Snippet file whose descriptions are the spoken words, e.g. the emojis.
     public var source: String
-    /// Vocabulary JSON file, only rewritten when its words change.
-    public var path: String
-    /// Recognition-time anchor words (no replacement) for MacParakeet custom vocabulary boosting.
+    /// Words the model should recognize, e.g. tool names, without a replacement.
     public var words: [String] = []
 
-    public init(source: String, path: String, words: [String] = []) {
+    public init(source: String, words: [String] = []) {
       self.source = source
-      self.path = path
       self.words = words
     }
 
     public init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       source = try container.decode(String.self, forKey: .source)
-      path = try container.decode(String.self, forKey: .path)
       words = try container.decodeIfPresent([String].self, forKey: .words) ?? []
     }
   }
@@ -137,10 +134,7 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     config.directories = config.directories.map { Paths.resolve($0, base: base) }
     config.newSnippetsFile = config.newSnippetsFile.map { Paths.resolve($0, base: base) }
     config.vocabulary = config.vocabulary.map {
-      VocabularyConfig(
-        source: Paths.resolve($0.source, base: base),
-        path: Paths.resolve($0.path, base: base),
-        words: $0.words)
+      VocabularyConfig(source: Paths.resolve($0.source, base: base), words: $0.words)
     }
     config.clipboard.path = Paths.resolve(config.clipboard.path, base: base)
     config.logFiles = config.logFiles.map { Paths.resolve($0, base: base) }
