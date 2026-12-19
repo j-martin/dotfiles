@@ -41,6 +41,8 @@ let usage = """
                                              `machine help` (alias m)
     space <command> [options]                Project/task spaces in ~/src/spaces, the same commands as `minigun`,
                                              see `space help` (alias s)
+    dictation fine-tune [options]            Fine-tune Parakeet TDT v3 on personal speech recordings and swap into
+                                             MacParakeet, see `dictation --help` (alias dt)
     help                                     Show this help
   """
 
@@ -66,6 +68,7 @@ func takeOption(_ name: String, from arguments: inout [String]) -> String? {
 let commandHelp = CommandHelp(
   aliases: [
     "a": "action", "ah": "activity-hours", "br": "browser", "cb": "clipboard", "d": "daemon", "di": "display",
+    "dt": "dictation",
     "f": "finder", "j": "jobs", "l": "logs", "m": "machine", "msg": "messages", "o": "open", "q": "quit",
     "rem": "reminders",
     "rl": "reload", "s": "space", "sc": "scene", "si": "secure-input", "sn": "send", "sp": "snippets", "st": "start",
@@ -74,7 +77,7 @@ let commandHelp = CommandHelp(
   passThrough: ["send", "action", "open"])
 
 let arguments = commandHelp.expand(Array(CommandLine.arguments.dropFirst()))
-if arguments.first != "space", let topic = commandHelp.helpTopic(arguments) {
+if arguments.first != "space", arguments.first != "dictation", let topic = commandHelp.helpTopic(arguments) {
   guard let entries = commandHelp.entries(of: topic, in: usage) else {
     fail("No command \(topic)\n\n" + usage)
   }
@@ -159,6 +162,8 @@ case "secure-input":
   SecureInputCommand.run(Array(arguments.dropFirst()))
 case "open":
   OpenCommand.run(Array(arguments.dropFirst()))
+case "dictation":
+  DictationCommand.run(Array(arguments.dropFirst()))
 case nil, "help", "--help":
   print(usage + "\n\nAliases: \(commandHelp.listing). `<command> --help` (or `help <command>`) shows one command.")
 default:

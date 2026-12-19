@@ -280,6 +280,26 @@ import Testing
     #expect(Vocabulary.hasChanged(existing: nil, updated: document))
   }
 
+  @Test func appendsAnchorWordsWithoutReplacement() {
+    let existing: [String: Any] = [
+      "customWords": [["word": "mise", "isEnabled": false, "createdAt": "old"]]
+    ]
+    let document = Vocabulary.build(
+      existing: existing,
+      snippets: snippets,
+      words: ["mise", "  Herdr  ", "", "MISE", "smiling emoji"],
+      now: "2026-01-01T00:00:00Z")
+    let words = document["customWords"] as? [[String: Any]]
+    #expect(words?.count == 3)
+    #expect(words?[1]["word"] as? String == "mise")
+    #expect(words?[1]["replacement"] == nil)
+    #expect(words?[1]["isEnabled"] as? Bool == false)
+    #expect(words?[1]["createdAt"] as? String == "old")
+    #expect(words?[2]["word"] as? String == "Herdr")
+    #expect(words?[2]["replacement"] == nil)
+    #expect(words?[2]["isEnabled"] as? Bool == true)
+  }
+
   @Test func encodesKeysInAStableOrderWithEscapes() {
     let encoded = Vocabulary.encode(["version": 1, "schema": "s", "customWords": [["word": "a\"\\\n"]]])
     #expect(

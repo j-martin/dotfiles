@@ -1565,6 +1565,7 @@ final class Daemon {
       ActionItem("Sync Reminders and Spaces") { [weak self] in
         self?.later { $0.automation.run(action: "schedules.syncAll") }
       },
+      ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
     ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {
@@ -1666,6 +1667,24 @@ final class Daemon {
         [config, Paths.expand(HotkeyConfig.defaultPath), Settings.publicPath, Settings.privatePath],
         snippets, other,
       ], home: NSHomeDirectory(), isDirectory: OpenMenu.fileSystemIsDirectory)
+  }
+
+  /// Runs `nailgun dictation fine-tune` in the background, reporting completion or failure through an alert.
+  private static func fineTuneDictation() {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    Alert.show("Fine-tuning dictation model…")
+    ProcessRunner.start(binary, ["dictation", "fine-tune"], timeout: 1800) { result in
+      if result.succeeded {
+        Alert.show("Dictation model fine-tuned and installed")
+      } else {
+        Output.log(
+          "Dictation fine-tuning failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))",
+          level: "error", logger: "dictation")
+        Alert.show("Dictation fine-tuning failed (see logs)")
+      }
+    }
   }
 
   /// Runs `nailgun reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this

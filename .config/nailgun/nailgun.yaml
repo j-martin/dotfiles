@@ -135,10 +135,18 @@ snippets:
   # files of the same name.
   newSnippetsFile: ~/.config/private/snippets/new.yaml
 
-  # Emoji words for MacParakeet dictation, regenerated when the source changes.
+  # Emoji words and recognition-time anchor words for MacParakeet dictation, regenerated when the source changes.
   vocabulary:
     source: snippets/emojis.yaml
     path: ~/.config/macparakeet/vocabulary.json
+    words:
+      - mise
+      - Herdr
+      - nailgun
+      - minigun
+      - opencode
+      - MacParakeet
+      - Granola
 
 # Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun logs`) or JSON Lines files.
 logFiles:

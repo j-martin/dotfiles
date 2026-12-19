@@ -10,9 +10,12 @@ public enum Vocabulary {
 
   private static let wordFields = ["word", "replacement", "isEnabled", "createdAt"]
 
-  /// Returns `existing` with its custom words replaced by the snippets that have a description.
+  /// Returns `existing` with its custom words replaced by the snippets that have a description and optional anchor
+  /// words (entries without a replacement, used for recognition-time boosting).
   /// Words already present keep their creation date and enabled state.
-  public static func build(existing: [String: Any]?, snippets: [Snippet], now: String) -> [String: Any] {
+  public static func build(
+    existing: [String: Any]?, snippets: [Snippet], words anchorWords: [String] = [], now: String
+  ) -> [String: Any] {
     var document: [String: Any] = [
       "schema": "macparakeet.vocabulary", "version": 1, "customWords": [Any](), "textSnippets": [Any](),
     ]
@@ -22,23 +25,37 @@ public enum Vocabulary {
     }
     for word in (existing?["customWords"] as? [[String: Any]]) ?? [] {
       if let name = word["word"] as? String {
-        previousByWord[name] = word
+        previousByWord[name.lowercased()] = word
       }
     }
-    var words: [[String: Any]] = []
+    var entries: [[String: Any]] = []
+    var seen = Set<String>()
     for snippet in snippets {
       guard let desc = snippet.description, snippet.skipVocabulary != true else {
         continue
       }
-      let previous = previousByWord[desc]
-      words.append([
+      seen.insert(desc.lowercased())
+      let previous = previousByWord[desc.lowercased()]
+      entries.append([
         "word": desc,
         "replacement": snippet.text,
         "isEnabled": (previous?["isEnabled"] as? Bool) ?? true,
         "createdAt": (previous?["createdAt"] as? String) ?? now,
       ])
     }
-    document["customWords"] = words
+    for rawWord in anchorWords {
+      let word = rawWord.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !word.isEmpty, seen.insert(word.lowercased()).inserted else {
+        continue
+      }
+      let previous = previousByWord[word.lowercased()]
+      entries.append([
+        "word": word,
+        "isEnabled": (previous?["isEnabled"] as? Bool) ?? true,
+        "createdAt": (previous?["createdAt"] as? String) ?? now,
+      ])
+    }
+    document["customWords"] = entries
     return document
   }
 

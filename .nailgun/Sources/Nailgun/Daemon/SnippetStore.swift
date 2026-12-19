@@ -95,7 +95,8 @@ final class SnippetStore {
         existing = try JSONSerialization.jsonObject(with: data) as? [String: Any]
       }
       let now = ISO8601DateFormatter().string(from: Date())
-      let updated = Vocabulary.build(existing: existing, snippets: group.snippets, now: now)
+      let updated = Vocabulary.build(
+        existing: existing, snippets: group.snippets, words: vocabulary.words, now: now)
       if !Vocabulary.hasChanged(existing: existing, updated: updated) {
         return
       }
