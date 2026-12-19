@@ -132,7 +132,6 @@ case "reminders":
   AppRelaunch.forReminders(arguments)
   RemindersCommand.run(Array(arguments.dropFirst()))
 case "todo":
-  AppRelaunch.forReminders(arguments)
   TodoCommand.run(Array(arguments.dropFirst()))
 case "browser", "finder":
   AppsCommand.run(arguments)

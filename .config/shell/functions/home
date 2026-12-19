@@ -3,8 +3,6 @@
 # Holds `fetch failed` when the last background fetch of the dotfiles failed, empty otherwise.
 __HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
 __HOME_SYNC_FETCH_TTL_MINUTES=60
-# A file per task, so tasks added on several machines never conflict, see `.config/AGENTS.md`.
-__HOME_TODO_TYPES=".config/nailgun/todo-types.yaml"
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -91,32 +89,6 @@ _home_aliases_from_git() {
   done < <(alias)
 }
 
-# Prints the change types of `todo-types.yaml` in nailgun's config, one per line, most common first.
-__home_todo_types() {
-  yq '.[]' "$HOME/${__HOME_TODO_TYPES}" 2> /dev/null
-}
-
-# Prints the line typed after the prompt, prefilled with the optional value, edited with readline (bash's `read -e`,
-# run by bash for zsh too). Ctrl+C is ignored and Ctrl+D only ends an empty line, so a slip never loses the text:
-# Enter on an empty line, or Ctrl+D, cancels, printing nothing.
-__home_prompt() {
-  local prompt="$1"
-  local placeholder="${2:-}"
-  local value="${3:-}"
-  if [[ -n "${placeholder}" ]]; then
-    printf '\033[2m%s (Ctrl+C is ignored, an empty line cancels)\033[0m\n' "${placeholder}" >&2
-  fi
-  # shellcheck disable=SC2016 # Expanded by the inner bash.
-  bash -c '
-    saved="$(stty -g)"
-    trap "stty \"${saved}\"" EXIT
-    stty intr undef
-    if read -e -r -i "$2" -p "$1" answer; then
-      printf "%s\n" "${answer}"
-    fi
-  ' _ "${prompt}" "${value}"
-}
-
 # Commits only the dotfile `file` as `<component>, <message>`, the message being the arguments after the file, else
 # `default`, required when empty, e.g. `__home_commit_file agent 'more rules' .config/AGENTS.md`.
 __home_commit_file() {
@@ -169,74 +141,16 @@ __home_todo_available() {
   fi
 }
 
-# Adds a task to the dotfiles todos, a reminder of the `Dotfiles` list titled `<type>: <task>` (`nailgun todo add`):
-# asks the task unless given as arguments, then picks the type of `todo-types.yaml` with fzf, the task shown above it (or a
-# new one, added there). The task is async, an agent can do it alone; `_home_todo_add_sync` adds one that needs the
-# user. nailgun's Reminders hotkey adds them too, asking the type once the Dotfiles list is picked. `hta`
-# (`_home_todo_agent`) starts the dotfiles agent on the tasks.
+# Adds a task to the dotfiles todos (`nailgun todo add`), asking for the task and type interactively when omitted.
 _home_todo_add() {
-  __home_todo_add false "$@"
-}
-
-# Like `_home_todo_add`, for a synchronous task, `synchronous: true`, which involves the user: testing on the machine,
-# decisions, hardware, ...
-_home_todo_add_sync() {
-  __home_todo_add true "$@"
-}
-
-# Prints the change type picked for `task` among `todo-types.yaml`'s, or a new one typed after `new type…`, added there.
-# A query matching no type, or an empty new type, asks again; only esc gives up, returning 1.
-__home_todo_pick_type() {
-  local task="$1"
-  local header="${task}"
-  local output fzf_status query type
-  while true; do
-    output="$( (__home_todo_types && echo 'new type…') | __fzf --no-sort --print-query --prompt 'Type> ' \
-      --header "${header}" --header-first)"
-    fzf_status=$?
-    if [[ "${fzf_status}" -eq 130 ]]; then
-      return 1
-    fi
-    query="$(sed -n 1p <<< "${output}")"
-    type="$(sed -n 2p <<< "${output}")"
-    if [[ "${type}" == 'new type…' ]]; then
-      type="$(__home_prompt 'Type: ' 'e.g. nailgun, picker' "${query}")"
-      if [[ -z "${type}" ]]; then
-        header="${task}"$'\n''No type given: pick one, or new type…'
-        continue
-      fi
-      T_NAME="${type}" yq --inplace '. += [strenv(T_NAME)]' "$HOME/${__HOME_TODO_TYPES}" || return 1
-    fi
-    if [[ -n "${type}" ]]; then
-      printf '%s\n' "${type}"
-      return 0
-    fi
-    header="${task}"$'\n'"No type matches \`${query}\`: pick one, or new type… (esc gives up)"
-  done
-}
-
-__home_todo_add() {
-  local synchronous="$1"
-  shift
-  local task="$*"
-  local type notes='' id
   __home_todo_available || return 1
-  if [[ -z "${task}" ]]; then
-    task="$(__home_prompt 'Task: ' 'what to do')"
-  fi
-  if [[ -z "${task}" ]]; then
-    _error 'No task given'
-    return 1
-  fi
-  if ! type="$(__home_todo_pick_type "${task}")"; then
-    _error "No type picked, the task was not added: ${task}"
-    return 1
-  fi
-  if [[ "${synchronous}" == true ]]; then
-    notes='synchronous: true'
-  fi
-  id="$(nailgun todo add --type "${type}" --notes "${notes}" -- "${task}")" || return 1
-  _info "Added to the Dotfiles reminders: ${type}: ${task} (${id})"
+  nailgun todo add -- "$@"
+}
+
+# Like `_home_todo_add`, for a synchronous task (`synchronous: true`).
+_home_todo_add_sync() {
+  __home_todo_available || return 1
+  nailgun todo add --synchronous -- "$@"
 }
 
 # Tells the dotfiles agent to work on the TODO tasks: the agent of the Herdr tab named `todo` when live, else a new

@@ -84,6 +84,31 @@ public enum DotfilesTodo {
     return todos + questions
   }
 
+  /// What starts the notes of a synchronous todo.
+  public static let synchronousPrefix = "synchronous: true"
+
+  /// Returns `notes` prefixed with `synchronous: true` when `synchronous` is true and not already present.
+  public static func synchronousNotes(_ notes: String?, synchronous: Bool) -> String? {
+    let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard synchronous else {
+      return trimmed.isEmpty ? nil : trimmed
+    }
+    if trimmed.hasPrefix(synchronousPrefix) {
+      return trimmed
+    }
+    return trimmed.isEmpty ? synchronousPrefix : synchronousPrefix + "\n\n" + trimmed
+  }
+
+  /// Returns `yaml` with `- <type>` appended unless `type` is already listed (or blank).
+  public static func appendingType(_ type: String, to yaml: String) -> String {
+    let trimmed = type.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, !types(yaml: yaml).contains(trimmed) else {
+      return yaml
+    }
+    let separator = yaml.isEmpty || yaml.hasSuffix("\n") ? "" : "\n"
+    return yaml + separator + "- \(trimmed)\n"
+  }
+
   /// Returns the types offered when adding a todo, from `todo-types.yaml`'s list, most common first.
   public static func types(yaml: String) -> [String] {
     return yaml.split(separator: "\n").compactMap { line in

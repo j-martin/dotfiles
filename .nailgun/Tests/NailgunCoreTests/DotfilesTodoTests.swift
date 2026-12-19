@@ -52,4 +52,20 @@ import Testing
         "nailgun, space/herdr", "shell",
       ])
   }
+
+  @Test func prefixesSynchronousNotesOnce() {
+    #expect(DotfilesTodo.synchronousNotes(nil, synchronous: false) == nil)
+    #expect(DotfilesTodo.synchronousNotes("context", synchronous: false) == "context")
+    #expect(DotfilesTodo.synchronousNotes(nil, synchronous: true) == "synchronous: true")
+    #expect(DotfilesTodo.synchronousNotes("context", synchronous: true) == "synchronous: true\n\ncontext")
+    #expect(DotfilesTodo.synchronousNotes("synchronous: true\nmore", synchronous: true) == "synchronous: true\nmore")
+  }
+
+  @Test func appendsANewTypeOnceToTypesYAML() {
+    let initial = "- nailgun\n- shell\n"
+    #expect(DotfilesTodo.appendingType("herdr", to: initial) == "- nailgun\n- shell\n- herdr\n")
+    #expect(DotfilesTodo.appendingType("shell", to: initial) == initial)
+    #expect(DotfilesTodo.appendingType(" ", to: initial) == initial)
+    #expect(DotfilesTodo.appendingType("herdr", to: "- nailgun") == "- nailgun\n- herdr\n")
+  }
 }

@@ -1,5 +1,6 @@
 import EventKit
 import Foundation
+import MinigunCore
 import NailgunCore
 
 /// `nailgun todo ...`: the dotfiles todos and questions, reminders of the `Dotfiles` list (see `DotfilesTodo`), what
@@ -9,8 +10,9 @@ enum TodoCommand {
     Usage: nailgun todo <command>
       list [--json] [--all]                    Print the open todos, then the questions (Q: …), each
                                                `<id>\\t<title>`; --all adds the completed ones
-      add [--type <type>] [--notes <text>] <text>...
-                                               Add a todo, titled `<type>: <text>`
+      add [--type <type>] [--notes <text>] [--synchronous] [text...]
+                                               Add a todo, titled `<type>: <text>` (asks task and type interactively
+                                               when omitted)
       ask [--notes <text>] <question>...       Add a question for the user, titled `Q: <question>`
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
@@ -22,39 +24,94 @@ enum TodoCommand {
 
   /// Runs the `todo` subcommand in `arguments`.
   static func run(_ arguments: [String]) {
-    guard let command = arguments.first, command != "help" else {
+    guard let command = arguments.first, command != "help", command != "--help", command != "-h" else {
       print(usage)
       exit(arguments.isEmpty ? 1 : 0)
     }
     do {
-      let parsed = try Arguments(Array(arguments.dropFirst()), valued: ["type", "notes", "summary"])
-      let text = parsed.positionals.joined(separator: " ")
+      let parsed = try Arguments(
+        Array(arguments.dropFirst()), valued: ["type", "notes", "summary"], short: ["s": "synchronous"])
       switch command {
       case "list":
+        AppRelaunch.forReminders(["todo"] + arguments)
         try list(json: parsed.flag("json"), all: parsed.flag("all"))
       case "add":
-        guard !text.isEmpty else {
-          fail("Usage: nailgun todo add [--type <type>] [--notes <text>] <text>...")
-        }
-        print(try add(DotfilesTodo.title(text: text, type: parsed.value("type")), notes: parsed.value("notes")))
+        try runAdd(parsed)
       case "ask":
+        let text = parsed.positionals.joined(separator: " ")
         guard !text.isEmpty else {
           fail("Usage: nailgun todo ask [--notes <text>] <question>...")
         }
+        AppRelaunch.forReminders(["todo"] + arguments)
         print(try add(DotfilesTodo.question(text), notes: parsed.value("notes")))
       case "done":
         guard let id = parsed.positionals.first else {
           fail("Usage: nailgun todo done <id> [--summary <text>]")
         }
+        AppRelaunch.forReminders(["todo"] + arguments)
         try complete(id, summary: parsed.value("summary"))
       case "types":
         print(types().joined(separator: "\n"))
       default:
         fail(usage)
       }
+    } catch let cancelled as PromptCancelled {
+      fail("\(cancelled)")
     } catch {
       fail("\(error)")
     }
+  }
+
+  /// Resolves task, type, and notes (prompting interactively in the terminal when omitted), then saves to Reminders
+  /// (relaunching as Nailgun.app if this terminal lacks Reminders access).
+  private static func runAdd(_ parsed: Arguments) throws {
+    let prompter = TerminalPrompter()
+    var text = parsed.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    if text.isEmpty {
+      text = try prompter.text("Task", initial: "").trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !text.isEmpty else {
+        fail("No task given")
+      }
+    }
+    var type = parsed.value("type")?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if type == nil, TerminalPrompter.isInteractive() {
+      type = try pickType(for: text, prompter: prompter)
+    }
+    let notes = DotfilesTodo.synchronousNotes(parsed.value("notes"), synchronous: parsed.flag("synchronous"))
+    var relaunch = ["todo", "add"]
+    if let type, !type.isEmpty {
+      relaunch += ["--type", type]
+    }
+    if let notes, !notes.isEmpty {
+      relaunch += ["--notes", notes]
+    }
+    relaunch += ["--", text]
+    AppRelaunch.forReminders(relaunch)
+    let title = DotfilesTodo.title(text: text, type: type)
+    let id = try add(title, notes: notes)
+    FileHandle.standardError.write(Data("Added to \(DotfilesTodo.list): \(title) (\(id))\n".utf8))
+    print(id)
+  }
+
+  /// Picks a todo type from `todo-types.yaml` (or adds a new one to it).
+  private static func pickType(for task: String, prompter: Prompter) throws -> String {
+    let known = types()
+    let items = known + ["new type…"]
+    let index = try prompter.pickOne("Type for: \(task)", items: items)
+    if index < known.count {
+      return known[index]
+    }
+    let created = try prompter.text("New type (e.g. nailgun, picker)", initial: "")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !created.isEmpty else {
+      fail("No type given, the task was not added: \(task)")
+    }
+    let existing = (try? String(contentsOfFile: typesPath, encoding: .utf8)) ?? ""
+    let updated = DotfilesTodo.appendingType(created, to: existing)
+    if updated != existing {
+      try updated.write(toFile: typesPath, atomically: true, encoding: .utf8)
+    }
+    return created
   }
 
   /// Returns the types offered, most common first.
