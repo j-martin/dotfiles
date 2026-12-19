@@ -100,8 +100,8 @@ _fzf_pick() {
   local query="$1"
   fzf -0 -1 --header-lines=1 --query "'${query}" \
     | awk '{print $1}' || {
-      _fatal "Could not find '${query}'"
-    }
+    _fatal "Could not find '${query}'"
+  }
 }
 
 _k8s_pick_resource() {
