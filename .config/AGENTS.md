@@ -131,8 +131,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
   Shell functions and agents (e.g. `hc run` sub-agents) keep using the `hc` CLI.
 - Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `minigun`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
-- A command's prompts go through `Prompter`: nailgun's picker when triggered from the UI, the terminal picker when run in a terminal.
-  Never `fzf` or a terminal prompt from the UI.
+- A command's prompts go through `Prompter`: nailgun's one shared `Picker` (`Sources/Nailgun/Daemon/Picker.swift`) when triggered from the UI, and `TerminalPrompter` when run in a terminal.
+  Never `fzf` or a terminal prompt from the UI, and never build a separate custom picker or text-prompt window: reuse `Picker` everywhere so features like `⇧⏎`/`⌥⏎` multi-line input, tabs, previews, and shortcuts work uniformly across every picker.
 - All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space tasks transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
   Never `contains`, `hasPrefix` or `lowercased()` comparisons of a query; improve the matcher instead.
 - A picker searching much data (e.g. the clipboard history) searches with `PickerRequest.search`, its matching and the checks of each item (e.g. a clip's kind) on a background queue, so typing never waits; only what touches main-thread state (e.g. the icon cache) goes in its `finish`.

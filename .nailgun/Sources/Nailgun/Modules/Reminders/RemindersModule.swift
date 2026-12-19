@@ -140,7 +140,6 @@ final class RemindersModule: Module {
           : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
         query: ReminderPrompt.initialQuery(
           oneLine: draft.oneLine, contextTitle: draft.context?.title, empty: draft.list != nil),
-        multiline: true,
         rows: { query in
           ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
             .enumerated().map { index, row in
