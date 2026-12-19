@@ -17,8 +17,8 @@ final class DictationModule: Module {
   private static let escapeKeyCode: Int64 = 53
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
-  /// Characters of the live preview shown at most, its end kept.
-  private static let previewLength = 280
+  /// Lines of the live preview's transcript at most, its start cut so its end shows.
+  private static let previewLines = 4
 
   private let context: ModuleContext
   private let settings: DictationSettings
@@ -238,7 +238,7 @@ final class DictationModule: Module {
         return
       }
       let shown = self.replacements().apply(to: text)
-      let tail = shown.count > Self.previewLength ? "…" + shown.suffix(Self.previewLength) : shown
+      let tail = TextTail.fitting(shown) { Alert.lines(of: $0) <= Self.previewLines }
       self.listening?.update(self.previewPrefix + "\n" + tail)
     }
   }

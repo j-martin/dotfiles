@@ -7,6 +7,9 @@ import NailgunCore
 /// closed.
 final class Alert {
   private static var shown: [Alert] = []
+  private static let font = NSFont.systemFont(ofSize: 20)
+  /// Width of the text, wrapped beyond it.
+  private static let maxWidth: CGFloat = 900
   private static var edge = AlertLayout.Edge.top
   private static var keyMonitor: Any?
   private static var locatingCaret = false
@@ -24,11 +27,11 @@ final class Alert {
     self.screen = screen
     self.untilTyping = untilTyping
     label = NSTextField(labelWithString: message)
-    label.font = .systemFont(ofSize: 20)
+    label.font = Self.font
     label.textColor = .white
     label.alignment = .center
     label.maximumNumberOfLines = 0
-    label.preferredMaxLayoutWidth = 900
+    label.preferredMaxLayoutWidth = Self.maxWidth
     let size = label.fittingSize
     let frame = NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 24)
     panel = NSPanel(
@@ -62,6 +65,15 @@ final class Alert {
       alert?.close()
     }
     return alert
+  }
+
+  /// Returns the lines `text` takes once wrapped in an alert, e.g. to cut a long message to a few.
+  static func lines(of text: String) -> Int {
+    let bounds = (text as NSString).boundingRect(
+      with: NSSize(width: maxWidth, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+    let layout = NSLayoutManager()
+    return max(1, Int((bounds.height / layout.defaultLineHeight(for: font)).rounded()))
   }
 
   /// Replaces its message, resizing it, e.g. a live transcript.
