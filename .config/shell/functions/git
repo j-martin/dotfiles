@@ -282,7 +282,7 @@ _git_new_branch_and_commit_from_new_issue() {
 __git_space_ticket_or_assigned() {
   local ticket=''
   if _space_available; then
-    ticket="$(_space ticket 2> /dev/null)"
+    ticket="$(_space tasks current 2> /dev/null)"
   fi
   if [[ -n "${ticket}" ]]; then
     printf '%s\n' "${ticket}"
@@ -302,7 +302,7 @@ _git_new_branch_and_commit() {
   local branch=''
   local in_space_worktree='false'
   if _space_available; then
-    branch="$(_space branch "${title}")" || return
+    branch="$(_space repositories branch "${title}")" || return
     if [[ -f "$(git rev-parse --show-toplevel)/.git" ]] && _space which --no-home-root . > /dev/null; then
       in_space_worktree='true'
     fi
@@ -321,7 +321,7 @@ _git_new_branch_and_commit() {
 __git_move_staged_to_new_worktree() {
   local branch="$1"
   local folder
-  folder="$(_space worktree "${branch}")" || return
+  folder="$(_space repositories worktree "${branch}")" || return
   if ! git diff --cached --quiet; then
     git stash push --staged --quiet --message "gnc ${branch}" || return
     if ! git -C "${folder}" stash apply --index --quiet; then
@@ -346,13 +346,13 @@ _git_new_worktree() {
   local main_repository
   main_repository="$(git worktree list --porcelain | awk '/^worktree /{sub(/^worktree /, ""); print; exit}')" || return 1
   if [[ -z "${space}" ]]; then
-    space="$(_space holding 2> /dev/null | cut -f 1)"
+    space="$(_space which --holding 2> /dev/null | cut -f 1)"
   fi
   if [[ -z "${space}" ]]; then
     space="$(_space list | cut -f 1 | __fzf --height 12 --reverse --prompt 'Add a worktree to> ')" || return 1
   fi
   local folders folder
-  folders="$(_space add --space "${space}" --repository "${main_repository}" --folders)" || return 1
+  folders="$(_space repositories add --space "${space}" --repository "${main_repository}" --folders)" || return 1
   folder="${folders##*$'\n'}"
   cd "${folder}" || _error "Failed to switch to '${folder}'"
 }
@@ -360,7 +360,7 @@ _git_new_worktree() {
 # Goes to another worktree of this repository, picked, or adds one to a space (`gw [space]`, see `_git_new_worktree`): inside
 # a space, it always adds one there.
 _git_switch_worktree() {
-  if [[ -n "$1" ]] || { _space_available && _space holding > /dev/null 2>&1; }; then
+  if [[ -n "$1" ]] || { _space_available && _space which --holding > /dev/null 2>&1; }; then
     _git_new_worktree "$1"
     return
   fi
@@ -432,7 +432,7 @@ _git_checkout_branch_or_worktree() {
   fi
   local space=''
   if _space_available; then
-    space="$(_space holding "${worktree}" 2> /dev/null)"
+    space="$(_space which --holding "${worktree}" 2> /dev/null)"
   fi
   local space_path="${space%%$'\t'*}"
   local space_name="${space#*$'\t'}"
@@ -457,7 +457,7 @@ _git_checkout_branch_or_worktree() {
   if [[ -z "${selected}" ]]; then
     return
   elif [[ "${selected}" == "${space_entry}" ]]; then
-    _space show "${space_path}" "${worktree}" --focus > /dev/null
+    _space herdr show "${space_path}" "${worktree}" --focus > /dev/null
   elif [[ "${selected}" == "${switch_entry}" ]]; then
     cd "${worktree}" || _error "Failed to switch to '${worktree}'"
   elif [[ "${selected}" == "${detach_entry}" ]]; then
@@ -488,7 +488,7 @@ _git_clone() {
   local repository="$1"
   if _space_available; then
     local folder
-    folder="$(_space clone "${repository}")" || return
+    folder="$(_space repositories clone "${repository}")" || return
     __git_clone_cd "${folder}"
     return
   fi

@@ -35,13 +35,13 @@ struct SpaceCommandsTests {
     let context = try #require(SpaceCommands.command("context"))
     #expect(
       context.arguments(space: "/s/a", answer: "https://x")
-        == ["context", "add", "https://x", "--space", "/s/a", "--prompts", "json"])
+        == ["contexts", "add", "https://x", "--space", "/s/a", "--prompts", "json"])
     #expect(
       try #require(SpaceCommands.command("sync")).arguments(space: nil, answer: nil) == ["sync", "--prompts", "json"])
     #expect(try #require(SpaceCommands.command("agent")).arguments(space: "/s/a", answer: nil).isEmpty)
     #expect(
       try #require(SpaceCommands.command("intake")).arguments(space: nil, answer: "fix the login")
-        == ["intake", "fix the login", "--prompts", "json"])
+        == ["create", "intake", "fix the login", "--prompts", "json"])
   }
 
   @Test func cdStartsInTheSpaceOfTheFocusedHerdrTerminal() throws {

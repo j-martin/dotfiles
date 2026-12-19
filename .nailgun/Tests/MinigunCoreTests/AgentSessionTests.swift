@@ -191,8 +191,8 @@ import Testing
   }
 
   @Test func aliasesRunResumeAndSessions() {
-    #expect(SpaceCLI.commandHelp.expand(["ru", "--last"]) == ["resume", "--last"])
-    #expect(SpaceCLI.commandHelp.expand(["se"]) == ["sessions"])
+    #expect(SpaceCLI.commandTree.expand(["ag", "ru", "--last"]) == ["agents", "resume", "--last"])
+    #expect(SpaceCLI.commandTree.expand(["ag", "se"]) == ["agents", "sessions"])
   }
 }
 
@@ -217,6 +217,6 @@ import Testing
   }
 
   @Test func sdRunsSend() {
-    #expect(SpaceCLI.commandHelp.expand(["sd", "fix"]) == ["send", "fix"])
+    #expect(SpaceCLI.commandTree.expand(["ag", "sd", "fix"]) == ["agents", "send", "fix"])
   }
 }

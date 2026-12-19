@@ -66,15 +66,16 @@ public enum SpaceCommands {
       id: "cd", title: "Go to a Space, a Repository, an Agent or a Link…", kind: .cli(["cd", "--switch", "--all"]),
       needsSpace: false),
     SpaceCommand(
-      id: "resume-all", title: "Resume Any Session…", kind: .cli(["resume", "--all"]), needsSpace: false),
+      id: "resume-all", title: "Resume Any Session…", kind: .cli(["agents", "resume", "--all"]), needsSpace: false),
     SpaceCommand(
-      id: "review", title: "Review a Pull Request…", kind: .cli(["review"]), needsSpace: false, asks: "Pull request URL"
+      id: "review", title: "Review a Pull Request…", kind: .cli(["create", "review"]), needsSpace: false,
+      asks: "Pull request URL"
     ),
     SpaceCommand(
-      id: "checkout", title: "Check Out a Pull Request…", kind: .cli(["pr", "checkout"]), needsSpace: false,
+      id: "checkout", title: "Check Out a Pull Request…", kind: .cli(["prs", "checkout"]), needsSpace: false,
       asks: "Pull request URL"),
     SpaceCommand(
-      id: "intake", title: "Start Work From a Request (Intake)…", kind: .cli(["intake"]), needsSpace: false,
+      id: "intake", title: "Start Work From a Request (Intake)…", kind: .cli(["create", "intake"]), needsSpace: false,
       asks: "Slack URL, URL or text"),
     SpaceCommand(id: "restore", title: "Restore an Archived Space…", kind: .cli(["restore"]), needsSpace: false),
     SpaceCommand(
@@ -86,43 +87,46 @@ public enum SpaceCommands {
       id: "status", title: "Status of Every Space, Removing the Done Ones…", kind: .cli(["status", "--remove"]),
       needsSpace: false),
     SpaceCommand(
-      id: "layout", title: "Every Space with Its Herdr Panes (JSON)", kind: .cli(["layout", "--json"]),
+      id: "layout", title: "Every Space with Its Herdr Panes (JSON)", kind: .cli(["herdr", "layout", "--json"]),
       needsSpace: false),
-    SpaceCommand(id: "arrange", title: "Arrange Herdr After the Spaces", kind: .cli(["arrange"]), needsSpace: false),
+    SpaceCommand(
+      id: "arrange", title: "Arrange Herdr After the Spaces", kind: .cli(["herdr", "arrange"]), needsSpace: false),
     SpaceCommand(
       id: "arrange-ask", title: "Arrange Herdr, Asking About the Spaces Without Panes…",
-      kind: .cli(["arrange", "--ask-missing"]), needsSpace: false),
-    SpaceCommand(id: "rm-done", title: "Remove a Done Space…", kind: .cli(["rm", "--done"]), needsSpace: false),
-    SpaceCommand(id: "rm-pick", title: "Remove Spaces…", kind: .cli(["rm", "--pick"]), needsSpace: false),
-    SpaceCommand(id: "add", title: "Add Repositories…", kind: .cli(["add"]), needsSpace: true),
+      kind: .cli(["herdr", "arrange", "--ask-missing"]), needsSpace: false),
+    SpaceCommand(id: "rm-done", title: "Remove a Done Space…", kind: .cli(["delete", "--done"]), needsSpace: false),
+    SpaceCommand(id: "rm-pick", title: "Remove Spaces…", kind: .cli(["delete", "--all"]), needsSpace: false),
+    SpaceCommand(id: "add", title: "Add Repositories…", kind: .cli(["repositories", "add"]), needsSpace: true),
     SpaceCommand(id: "agent", title: "Start an Agent", kind: .terminal("msg"), needsSpace: true),
-    SpaceCommand(id: "handoff", title: "Hand Off to an Agent", kind: .cli(["handoff"]), needsSpace: true),
-    SpaceCommand(id: "resume", title: "Resume a Session…", kind: .cli(["resume"]), needsSpace: true),
+    SpaceCommand(id: "handoff", title: "Hand Off to an Agent", kind: .cli(["agents", "handoff"]), needsSpace: true),
+    SpaceCommand(id: "resume", title: "Resume a Session…", kind: .cli(["agents", "resume"]), needsSpace: true),
     SpaceCommand(
-      id: "resume-last", title: "Reopen Its Last Sessions", kind: .cli(["resume", "--last"]), needsSpace: true),
+      id: "resume-last", title: "Reopen Its Last Sessions", kind: .cli(["agents", "resume", "--last"]),
+      needsSpace: true),
     SpaceCommand(
-      id: "send", title: "Prompt One of Its Agents…", kind: .cli(["send"]), needsSpace: true, asks: "Prompt"),
+      id: "send", title: "Prompt One of Its Agents…", kind: .cli(["agents", "send"]), needsSpace: true, asks: "Prompt"),
     SpaceCommand(
-      id: "context", title: "Add a Context…", kind: .cli(["context", "add"]), needsSpace: true, asks: "URL or folder"),
-    SpaceCommand(id: "transition", title: "Transition the Ticket…", kind: .cli(["transition"]), needsSpace: true),
+      id: "context", title: "Add a Context…", kind: .cli(["contexts", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(
-      id: "start", title: "Start Its Tickets (To Do to In Progress)", kind: .cli(["transition", "--start"]),
+      id: "transition", title: "Transition the Ticket…", kind: .cli(["tasks", "transition"]), needsSpace: true),
+    SpaceCommand(
+      id: "start", title: "Start Its Tickets (To Do to In Progress)", kind: .cli(["tasks", "transition", "--start"]),
       needsSpace: true),
     SpaceCommand(
       id: "snooze", title: "Snooze Until a Review or a Ticket Change", kind: .cli(["snooze"]), needsSpace: true),
     SpaceCommand(id: "wake", title: "Wake the Space", kind: .cli(["wake"]), needsSpace: true),
     SpaceCommand(id: "browse", title: "Browse the Ticket or a PR…", kind: .cli(["browse"]), needsSpace: true),
-    SpaceCommand(id: "changes", title: "Open a Changed File…", kind: .cli(["changes", "--pick"]), needsSpace: true),
+    SpaceCommand(id: "changes", title: "Open a Changed File…", kind: .cli(["changes", "--open"]), needsSpace: true),
     SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
     SpaceCommand(id: "rename", title: "Rename the Space…", kind: .cli(["rename"]), needsSpace: true),
     SpaceCommand(
       id: "rename-folder", title: "Rename the Space and Its Folder…", kind: .cli(["rename", "--folder"]),
       needsSpace: true),
-    SpaceCommand(id: "move", title: "Move Repositories…", kind: .cli(["move"]), needsSpace: true),
-    SpaceCommand(id: "merge", title: "Merge Its Pull Requests…", kind: .cli(["merge"]), needsSpace: true),
-    SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["rm"]), needsSpace: true),
+    SpaceCommand(id: "move", title: "Move Repositories…", kind: .cli(["repositories", "move"]), needsSpace: true),
+    SpaceCommand(id: "merge", title: "Merge Its Pull Requests…", kind: .cli(["prs", "merge"]), needsSpace: true),
+    SpaceCommand(id: "rm", title: "Remove the Space…", kind: .cli(["delete"]), needsSpace: true),
     SpaceCommand(
-      id: "rm-keep", title: "Remove the Space, Keeping Its Tickets…", kind: .cli(["rm", "--keep-tickets"]),
+      id: "rm-keep", title: "Remove the Space, Keeping Its Tickets…", kind: .cli(["delete", "--keep-tickets"]),
       needsSpace: true),
   ]
 

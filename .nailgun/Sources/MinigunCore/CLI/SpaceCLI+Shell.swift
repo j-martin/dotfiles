@@ -137,15 +137,26 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space note [--scope pane|tab|space] <text...> [--terminal <address>]`, a put: the note of the tab (by
-  /// default), the pane or the space of this terminal (`$HC_TERMINAL_ID`), or `--terminal`, becomes its label
-  /// (`jm.note.tab`, `jm.note.pane`, `jm.note.space`, and when it was put in `<label>.at`): a pane's on its terminal, a tab's or a space's on that terminal,
-  /// taken off the other terminals of the tab or the space so it has one note. `--delete` takes it off all of them.
-  /// A sub-agent's note goes on the nearest ancestor with a pane, whose tab it belongs to.
-  static func note(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
-    if arguments.flag("pick") {
+  /// Runs `space notes set [--scope pane|tab|space] <text...> [--terminal <address>]`: sets the note of the tab
+  /// (default), pane, or space of this terminal (`$HC_TERMINAL_ID`) or `--terminal`.
+  static func noteSet(_ arguments: Arguments) throws -> Int32 {
+    let text = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else {
+      throw SpaceStore.Failure(description: "Give the note's text: space notes set <text>")
+    }
+    return try applyNote(arguments, text: text, delete: false)
+  }
+
+  /// Runs `space notes delete [--scope pane|tab|space] [--terminal <address>] [--all]`: deletes the note of this
+  /// terminal's tab/pane/space, or with `--all` picks among every note across Herdr terminals.
+  static func noteDelete(_ arguments: Arguments, prompter: Prompter) throws -> Int32 {
+    if arguments.flag("all") {
       return try pickNotes(prompter: prompter)
     }
+    return try applyNote(arguments, text: "", delete: true)
+  }
+
+  private static func applyNote(_ arguments: Arguments, text: String, delete: Bool) throws -> Int32 {
     guard
       let given = arguments.value("terminal") ?? ProcessInfo.processInfo.environment["HC_TERMINAL_ID"],
       !given.isEmpty, HcSocket.isAvailable
@@ -155,11 +166,6 @@ extension SpaceCLI {
     let named = arguments.value("scope") ?? NoteScope.tab.rawValue
     guard let scope = NoteScope(rawValue: named) else {
       throw SpaceStore.Failure(description: "--scope is pane, tab or space, not \(named)")
-    }
-    let text = arguments.positionals.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-    let delete = arguments.flag("delete")
-    if delete == !text.isEmpty {
-      throw SpaceStore.Failure(description: "Give either the note's text or --delete")
     }
     let layout = HerdrSocket.isAvailable ? try LiveHerdr().layout() : nil
     var terminal = given

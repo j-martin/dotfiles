@@ -1,0 +1,542 @@
+import Foundation
+
+extension SpaceCLI {
+  /// The hierarchical `gcloud`-style command tree of `nailgun space` / `minigun space`.
+  public static let commandTree = CommandTree(
+    nodes: [
+      CommandTree.Node(
+        name: "create", aliases: ["c"],
+        summary: "Create a space (work, review, scratch, intake, undated)",
+        detail: """
+          <name|ticket|url> [--repository <org/repository|path>]... [--type <type>]
+                 [--no-repositories] [--pick-child] [--from <folder>] [--from-checkout]
+                 [--show] [--no-show] [--no-agent] [--origin <url>]
+
+            Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and worktrees on new branches,
+            cloning missing repositories. Without --repository, picks them (favorites first, ⌃F toggles).
+            A ticket key/URL fetches its title; a PR URL checks it out in a new work space.
+            In a checkout on a non-default branch, asks to move that branch into the new space
+            (--from <folder> or --from-checkout). --origin sets space.yaml origin and adds it as a context.
+            In a Herdr terminal or with --show (unless --no-show), opens its Herdr space and starts an
+            agent at its root (unless --no-agent).
+          """,
+        children: [
+          CommandTree.Node(
+            name: "review", aliases: ["re"],
+            summary: "Create a review space for a GitHub PR",
+            detail: """
+              <pr url>
+
+                Create the ephemeral review space of a GitHub PR (a worktree on its head, its tickets,
+                links, related PRs, other PRs of its tickets picked and checked out, and NOTES.md), or
+                return the existing one, printing its path.
+              """),
+          CommandTree.Node(
+            name: "scratch", aliases: ["sc"],
+            summary: "Create a scratch space and start an agent on a prompt",
+            detail: """
+              [--] <prompt...>
+
+                Create a scratch space (its title asked, prefilled with the prompt's first words) and
+                start an agent on the prompt in a tab of its Herdr space.
+              """),
+          CommandTree.Node(
+            name: "intake", aliases: ["i", "f", "from"],
+            summary: "Start work from a Slack thread, URL, or request",
+            detail: """
+              [--details <text>] [--dry-run] [--] [slack url|url|text...]
+
+                Start Claude in a tab of the intake Herdr space (in its own folder under
+                ~/src/spaces/intake/<date-time>-<slug>) to read the request, propose repositories, draft
+                a ticket, create the space, write NOTES.md's Handoff, and hand off. --dry-run prints the
+                brief instead.
+              """),
+          CommandTree.Node(
+            name: "undated", aliases: ["u"],
+            summary: "Ensure an undated space exists (e.g. dotfiles, catchall)",
+            detail: """
+              <name> [--root <folder>]
+
+                Create the undated space <name> (e.g. dotfiles standing for --root) unless it already
+                exists, printing its path.
+              """),
+        ],
+        runnable: true),
+      CommandTree.Node(
+        name: "list", aliases: ["l"],
+        summary: "List spaces",
+        detail: """
+          [--archived] [--json] [--machines]
+
+            List spaces, most recent first, marked done, PRs closed, stale, empty, or snoozed.
+            --machines also lists spaces on connected Herdr machines as <machine>:<folder>.
+          """),
+      CommandTree.Node(
+        name: "status", aliases: ["st"],
+        summary: "Sync and show status of every space",
+        detail: """
+          [--no-sync] [--json] [--remove]
+
+            Sync every space (unless --no-sync) and print a table of tasks done, PRs merged/closed/open,
+            status, and next action. --remove then opens the multi-select delete picker with those rows.
+          """),
+      CommandTree.Node(
+        name: "sync", aliases: ["sy"],
+        summary: "Sync space.yaml, PRs, tasks, sessions, and Herdr names",
+        detail: """
+          [--space <space>] [--local] [--all]
+
+            Sync repositories, contexts/, PRs, tasks, agent sessions, and Herdr space names (putting
+            back paneless terminals). --local skips network calls. --all syncs every space unattended
+            and prints the closable ones.
+          """),
+      CommandTree.Node(
+        name: "rename", aliases: ["rn"],
+        summary: "Rename a space and its Herdr space",
+        detail: """
+          [name] [--space <space>] [--folder] [--all]
+
+            Rename the space's name and Herdr space, keeping its folder unless --folder is passed.
+            --all renames every dated space after the name sync proposes.
+          """),
+      CommandTree.Node(
+        name: "delete", aliases: ["rm", "d"],
+        summary: "Archive and remove space(s)",
+        detail: """
+          [space] [--space <space>] [--all] [--done] [--force] [--keep-tickets]
+
+            Sync first (unless --force), ask about open PRs, end terminals, remove worktrees (keeping
+            branches), offer Done for open tickets, archive to .archive/, and close its Herdr space.
+            Outside a space (or with --all / -a inside one), opens a multi-select picker of dated spaces
+            with closable ones preselected. --done picks among closable spaces. --force asks nothing.
+          """),
+      CommandTree.Node(
+        name: "restore", aliases: ["rs"],
+        summary: "Restore an archived space",
+        detail: """
+          [space] [--no-show]
+
+            Move an archived space back with its worktrees, printing its path, and open its Herdr space
+            (offering to resume its last sessions) unless --no-show.
+          """),
+      CommandTree.Node(
+        name: "prune", aliases: ["pn"],
+        summary: "Clean up old archives, idle intake/scratch, and merged spaces",
+        detail: """
+          [--archive]
+
+            Clean up orphaned Herdr spaces/terminals/worktrees, delete archives older than
+            spaces.archiveDays, archive idle intake folders, and report idle scratch and all-merged
+            spaces (--archive offers to remove them).
+          """),
+      CommandTree.Node(
+        name: "snooze", aliases: ["sn"],
+        summary: "Hide a space until a review, ticket change, or date",
+        detail: """
+          [space] [--until <YYYY-MM-DD>]
+
+            Close the space's Herdr space and hide it until a PR review from someone else, a ticket
+            status change, or the given date.
+          """),
+      CommandTree.Node(
+        name: "wake", aliases: ["wa"],
+        summary: "Wake a snoozed space (or list pending wakes)",
+        detail: """
+          [space] [--pending] [--json] [--ack]
+
+            Wake the space by hand. With --pending, print spaces woken by sync not yet acknowledged
+            (--json for structured output, --ack to clear them).
+          """),
+      CommandTree.Node(
+        name: "cd", aliases: [],
+        summary: "Fuzzy-find a space, repository, file, agent, pane, PR, ticket, or link",
+        detail: """
+          [space] [--all] [--[no-]switch] [--terminal <address>]
+
+            Tabbed picker across Spaces, Repositories, Files, Agents, Panes, GitHub, Jira, Links, and
+            Archived. In a Herdr terminal (or with --switch), shows the target in Herdr (or cds in the
+            current pane for the same space); --no-switch prints the folder.
+          """),
+      CommandTree.Node(
+        name: "browse", aliases: ["br"],
+        summary: "Open the space's ticket or a PR in the browser",
+        detail: """
+          [--space <space>]
+
+            Open the ticket or one of the space's PRs in the browser.
+          """),
+      CommandTree.Node(
+        name: "changes", aliases: ["ch"],
+        summary: "List or open files changed in a space's repositories",
+        detail: """
+          [space] [--space <space>] [--json] [--open]
+
+            Print files changed in each repository since its branch left origin/HEAD (committed,
+            uncommitted, and untracked). --open (-o) picks one and opens it with nailgun open.
+          """),
+      CommandTree.Node(
+        name: "history", aliases: ["hi"],
+        summary: "Run git on the spaces' local history repository",
+        detail: """
+          [git arguments...]
+
+            Run git (log --stat by default) on the local history repository of every space's space.yaml
+            and Markdown notes.
+          """,
+        passThrough: true),
+      CommandTree.Node(
+        name: "which", aliases: ["w"],
+        summary: "Print the space holding a path",
+        detail: """
+          [path] [--json] [--no-home-root] [--holding]
+
+            Print the space holding a path (current folder by default). --no-home-root ignores root: ~
+            spaces (dotfiles). --holding prints `<path>\\t<name>` for the single space holding the folder
+            and exits non-zero when none or several do.
+          """),
+      CommandTree.Node(
+        name: "pick", aliases: ["pk"],
+        summary: "Pick lines from stdin with the terminal fuzzy picker",
+        detail: """
+          [--multi] [--title <title>] [--select <line>]...
+
+            Pick lines from stdin using the shared fuzzy matcher, printing the picked lines.
+          """),
+      CommandTree.Node(
+        name: "version", aliases: ["v"],
+        summary: "Print the version",
+        detail: """
+
+            Print the minigun/space CLI version.
+          """),
+
+      // MARK: - Command Groups
+
+      CommandTree.Node(
+        name: "repositories", aliases: ["repos", "repo", "r"],
+        summary: "Manage repositories, worktrees, and git in spaces",
+        children: [
+          CommandTree.Node(
+            name: "add", aliases: ["a"],
+            summary: "Add repositories to a space",
+            detail: """
+              [--space <space>] [--repository <org/repository|path>]... [--type <type>] [--folders]
+
+                Add repositories to the current space as worktrees (picking them if --repository is
+                omitted), printing the space path or (with --folders) the added worktree paths.
+              """),
+          CommandTree.Node(
+            name: "list", aliases: ["l"],
+            summary: "List GitHub repositories from the picker cache",
+            detail: """
+              [--refresh] [--json]
+
+                List the GitHub repositories cached for the picker; --refresh fetches them again.
+              """),
+          CommandTree.Node(
+            name: "move", aliases: ["m"],
+            summary: "Move repositories to another space or a new one",
+            detail: """
+              [folder]... [--to <space|new name>] [--space <space>]
+
+                Move repositories of the current space to another space or a new one, along with their
+                tickets, PRs, and Claude sessions, printing the target path.
+              """),
+          CommandTree.Node(
+            name: "clone", aliases: ["cl"],
+            summary: "Clone repositories into ~/src/<forge>/<org>/<repository>",
+            detail: """
+              <repository|org/repository|url>...
+
+                Clone each repository into the local checkouts tree unless already present, printing
+                the folders.
+              """),
+          CommandTree.Node(
+            name: "current", aliases: ["cur"],
+            summary: "Print the current or picked repository folder of a space",
+            detail: """
+
+                Print the folder of the repository of the current space: the one you are in, else its
+                only one, else the one picked.
+              """),
+          CommandTree.Node(
+            name: "branch", aliases: ["b"],
+            summary: "Print the branch name for a commit title",
+            detail: """
+              <commit title> [--type <type>]
+
+                Print the branch name from the branch template and the current space's ticket.
+              """),
+          CommandTree.Node(
+            name: "worktree", aliases: ["wt"],
+            summary: "Add a worktree of the current repository on a new branch",
+            detail: """
+              <branch>
+
+                Add a worktree of the current space worktree's repository on <branch> from origin/HEAD,
+                printing its folder.
+              """),
+          CommandTree.Node(
+            name: "git", aliases: ["g"],
+            summary: "Run git in each repository of the current space",
+            detail: """
+              <git arguments...>
+
+                Run git in each repository of the space holding the current folder, paging diff/log/show
+                through one less (log interleaved newest first).
+              """,
+            passThrough: true),
+        ]),
+      CommandTree.Node(
+        name: "prs", aliases: ["pr", "p"],
+        summary: "Manage pull requests in spaces",
+        children: [
+          CommandTree.Node(
+            name: "add", aliases: ["a"],
+            summary: "Append a pull request to the space's prs",
+            detail: """
+              <url> [--draft] [--space <space>]
+
+                Record a pull request URL in the space's space.yaml.
+              """),
+          CommandTree.Node(
+            name: "checkout", aliases: ["co"],
+            summary: "Check out a GitHub PR as a worktree",
+            detail: """
+              <url> [--space <space>] [--new]
+
+                Check out a GitHub PR on its head branch in the space and record it in prs. Outside a
+                space, offers creating a new work space first (--new without asking).
+              """),
+          CommandTree.Node(
+            name: "merge", aliases: ["m"],
+            summary: "Merge open pull requests of a space",
+            detail: """
+              [space] [--space <space>]
+
+                Sync the space, merge the picked open PRs with gh (now when ready, else --auto), and
+                offer removing the space or marking its tickets Done once all are merged.
+              """),
+        ]),
+      CommandTree.Node(
+        name: "tasks", aliases: ["task", "t"],
+        summary: "Manage Jira/tracker tickets in spaces",
+        children: [
+          CommandTree.Node(
+            name: "add", aliases: ["a"],
+            summary: "Add tickets to the space's tasks",
+            detail: """
+              <ticket>... [--space <space>] [--pick-child]
+
+                Record tickets in the space's space.yaml; --pick-child offers an epic or its open issues.
+              """),
+          CommandTree.Node(
+            name: "transition", aliases: ["tr"],
+            summary: "Transition a ticket's status",
+            detail: """
+              [state] [--space <space>] [--start]
+
+                Transition the branch's or picked ticket, prompting for required fields. --start moves To
+                Do tickets to In Progress and assigns them to you.
+              """),
+          CommandTree.Node(
+            name: "current", aliases: ["cur"],
+            summary: "Print the ticket of the space holding a folder",
+            detail: """
+              [folder]
+
+                Print the ticket key of the single space holding the folder (current folder by default).
+              """),
+        ]),
+      CommandTree.Node(
+        name: "contexts", aliases: ["context", "cx"],
+        summary: "Manage space contexts",
+        children: [
+          CommandTree.Node(
+            name: "add", aliases: ["a"],
+            summary: "Add a folder or URL context to a space",
+            detail: """
+              <url|folder> [--note <why>] [--space <space>]
+
+                Link a folder in contexts/ or add a URL context to space.yaml and AGENTS.md.
+              """)
+        ]),
+      CommandTree.Node(
+        name: "agents", aliases: ["agent", "ag"],
+        summary: "Start, prompt, and manage AI agents and sessions",
+        children: [
+          CommandTree.Node(
+            name: "start", aliases: ["st"],
+            summary: "Regenerate AGENTS.md and print agent root and --add-dir folders",
+            detail: """
+              [--space <space>]
+
+                Regenerate the space's AGENTS.md, then print its root and extra context folders one per
+                line (used by msg).
+              """),
+          CommandTree.Node(
+            name: "send", aliases: ["sd"],
+            summary: "Send a prompt to a running agent in a space",
+            detail: """
+              [--space <space>] [--agent <address>] [--] [text...]
+
+                Type text (or piped stdin, or prompted) with Enter into a running agent in the space.
+              """),
+          CommandTree.Node(
+            name: "handoff", aliases: ["ho"],
+            summary: "Hand off a space to Claude on NOTES.md's Handoff",
+            detail: """
+              [space] [--space <space>] [--close-caller] [--dry-run]
+
+                Start Claude at the space's root in a new Herdr tab on NOTES.md's Handoff; --close-caller
+                ends the calling Herdr terminal.
+              """),
+          CommandTree.Node(
+            name: "title", aliases: ["ti"],
+            summary: "Name this agent's Herdr tab or pane",
+            detail: """
+              <title> [--terminal <address>]
+
+                Name this agent's Herdr tab (or pane when shared with another agent).
+              """),
+          CommandTree.Node(
+            name: "sessions", aliases: ["se"],
+            summary: "List agent sessions recorded in a space",
+            detail: """
+              [space] [--all] [--json]
+
+                Print Claude, Copilot, and OpenCode sessions recorded in the space (all spaces with --all).
+              """),
+          CommandTree.Node(
+            name: "resume", aliases: ["ru"],
+            summary: "Resume an agent session in a space",
+            detail: """
+              [space] [--last] [--all]
+
+                Pick and reopen a recorded agent session in a new Herdr tab (or focus one still running).
+                --last reopens sessions open when agents last ran; --all picks across every space.
+              """),
+        ]),
+      CommandTree.Node(
+        name: "herdr", aliases: ["h"],
+        summary: "Manage Herdr spaces, tabs, and panes",
+        children: [
+          CommandTree.Node(
+            name: "show", aliases: ["s"],
+            summary: "Select or open a space's Herdr space",
+            detail: """
+              [space] [folder] [--focus]
+
+                Select the space's Herdr space, or open one with a shell in the folder (offering to
+                resume its last sessions), printing the folder. --focus focuses a terminal in the folder
+                or opens a tab there.
+              """),
+          CommandTree.Node(
+            name: "open", aliases: ["o"],
+            summary: "Open a terminal in a new tab of a space's Herdr space",
+            detail: """
+              [space] [folder] [--] [argv...]
+
+                Open a terminal running argv (a shell without) in a new tab of the space's Herdr space,
+                labeled jm.space.
+              """,
+            passThrough: true),
+          CommandTree.Node(
+            name: "close", aliases: ["clo"],
+            summary: "Close a space's Herdr space",
+            detail: """
+              [space]
+
+                Close the Herdr space of the space (even if its folder is already gone).
+              """),
+          CommandTree.Node(
+            name: "run", aliases: ["r"],
+            summary: "Run a command or agent in a new tab of a space",
+            detail: """
+              [--command] [--] [folder] [command...]
+
+                Run a command or agent in a new tab of the space's Herdr space (picking space, folder,
+                and agent when called without arguments).
+              """,
+            passThrough: true),
+          CommandTree.Node(
+            name: "arrange", aliases: ["a"],
+            summary: "Lay Herdr out after the spaces",
+            detail: """
+              [--dry-run] [--close-unmanaged] [--ask-missing|--open-missing] [--keep-strays]
+              [--return-to <terminal>]
+
+                Move every Herdr terminal to its space, ask about stray terminals, close emptied Herdr
+                spaces, optionally open missing spaces, order spaces by activity, and return focus.
+              """),
+          CommandTree.Node(
+            name: "plan", aliases: ["p"],
+            summary: "Print the moves that put every Herdr terminal in its space",
+            detail: """
+              [--json]
+
+                Print the terminal moves needed to put every Herdr terminal in its space.
+              """),
+          CommandTree.Node(
+            name: "layout", aliases: ["ly"],
+            summary: "Print every space with its Herdr tabs, panes, terminals, and labels",
+            detail: """
+              [--json]
+
+                Print every space with its Herdr space, tabs, panes, terminals, and labels.
+              """),
+          CommandTree.Node(
+            name: "adopt", aliases: ["ado"],
+            summary: "Move running terminals into a space's Herdr space",
+            detail: """
+              <space> <terminal>... [--tab <id>] [--name <tab name>]
+
+                Move running terminals into a tab of the space's Herdr space and label them jm.space.
+              """),
+          CommandTree.Node(
+            name: "label", aliases: ["lb"],
+            summary: "Set or clear a terminal's jm.space label",
+            detail: """
+              [folder] [--terminal <address>]... [--clear]
+
+                Label this Herdr terminal (or each --terminal) with the space holding the folder, or
+                remove the label with --clear.
+              """),
+          CommandTree.Node(
+            name: "target", aliases: ["tg"],
+            summary: "Print the space and folder to run in",
+            detail: """
+              [folder]
+
+                Print the space and folder to run in, tab separated (used by hrun and agent wrappers).
+              """),
+        ]),
+      CommandTree.Node(
+        name: "notes", aliases: ["note", "nt"],
+        summary: "Manage Herdr pane, tab, and space notes",
+        children: [
+          CommandTree.Node(
+            name: "set", aliases: ["s"],
+            summary: "Set the note of a pane, tab, or space",
+            detail: """
+              [--scope pane|tab|space] <text...> [--terminal <address>]
+
+                Set the note on this terminal's tab (default), pane, or space (jm.note.<scope>).
+              """),
+          CommandTree.Node(
+            name: "delete", aliases: ["rm", "d"],
+            summary: "Delete a note (or pick among every note with --all)",
+            detail: """
+              [--scope pane|tab|space] [--terminal <address>] [--all]
+
+                Delete the note on this terminal's tab (default), pane, or space. With --all (-a), pick
+                among every note across Herdr terminals to delete.
+              """),
+        ]),
+    ],
+    footer: """
+      Run `<command|group> --help` (or `help <path...>`) for details on a command or group.
+      --prompts json sends each prompt as a JSON line on stderr and reads its answer on stdin.
+      A space is a folder name, a folder name without its date, or a path. Branch types: \(BranchTemplate.types.joined(separator: " ")).
+      """)
+}

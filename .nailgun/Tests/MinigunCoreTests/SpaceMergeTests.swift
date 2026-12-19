@@ -61,8 +61,8 @@ import Testing
         tasks: [SpaceTask(key: "PLT-1", status: "Done", done: true)], folder: "a") == nil)
   }
 
-  @Test func mrRunsMerge() {
-    #expect(SpaceCLI.commandHelp.expand(["mr"]) == ["merge"])
+  @Test func prMergeAliasExpands() {
+    #expect(SpaceCLI.commandTree.expand(["p", "m"]) == ["prs", "merge"])
   }
 }
 

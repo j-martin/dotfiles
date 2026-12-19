@@ -1257,7 +1257,9 @@ final class HerdrModule: Module {
             {
               do {
                 _ = try Shell.run(
-                  binary, ["space", "add", "--space", space.path, "--repository", root, "--type", "feat"])
+                  binary,
+                  ["space", "repositories", "add", "--space", space.path, "--repository", root, "--type", "feat"]
+                )
               } catch {
                 log("Could not add \(root) to \(space.path): \(error)", level: "error")
               }
@@ -1405,7 +1407,11 @@ final class HerdrModule: Module {
                   return
                 }
                 _ = try Shell.run(
-                  binary, ["space", "add", "--space", spaces[row.id].path, "--repository", root, "--type", "feat"])
+                  binary,
+                  [
+                    "space", "repositories", "add", "--space", spaces[row.id].path, "--repository", root, "--type",
+                    "feat",
+                  ])
                 completion(store.load(spaces[row.id].path))
               } catch {
                 log("Could not place \(root ?? folder ?? "") in a space: \(error)", level: "error")

@@ -85,7 +85,7 @@ function confirmDelete({ space, folder }) {
           space,
           folder,
           name: "delete",
-          argv: ["/bin/zsh", "-ic", `nailgun space rm --force --space ${quote(folder)}; exec zsh -i`],
+          argv: ["/bin/zsh", "-ic", `nailgun space delete --force --space ${quote(folder)}; exec zsh -i`],
         },
       },
     },

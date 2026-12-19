@@ -960,7 +960,9 @@ final class Daemon {
   private static func startIntake(_ entry: ClipboardEntry) {
     Daemon.postAction(
       "spaces.run",
-      arguments: ["intake", "--", entry.pullRequestURL ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines)])
+      arguments: [
+        "create", "intake", "--", entry.pullRequestURL ?? entry.text.trimmingCharacters(in: .whitespacesAndNewlines),
+      ])
   }
 
   /// Asks what to do with the clip in the spaces, see `ClipSpaceAction`, then does it through `spaces.run`.
@@ -977,11 +979,11 @@ final class Daemon {
         } else {
           pullRequest.map { space(["create", $0]) }
         }
-      case .addTask: entry.jiraIssue.map { space(["task", "add", $0.key, "--pick-child"]) }
-      case .addPullRequest: pullRequest.map { space(["pr", "add", $0]) }
-      case .review: pullRequest.map { space(["review", $0]) }
-      case .checkOut: pullRequest.map { space(["pr", "checkout", $0]) }
-      case .addContext: entry.webURL.map { space(["context", "add", $0]) }
+      case .addTask: entry.jiraIssue.map { space(["tasks", "add", $0.key, "--pick-child"]) }
+      case .addPullRequest: pullRequest.map { space(["prs", "add", $0]) }
+      case .review: pullRequest.map { space(["create", "review", $0]) }
+      case .checkOut: pullRequest.map { space(["prs", "checkout", $0]) }
+      case .addContext: entry.webURL.map { space(["contexts", "add", $0]) }
       case .intake: startIntake(entry)
       case .promptAgent:
         if let image = entry.image {
@@ -989,7 +991,7 @@ final class Daemon {
         } else {
           Daemon.postAction("herdr.promptWith", arguments: [entry.text])
         }
-      case .scratch: space(["scratch", "--", entry.text])
+      case .scratch: space(["create", "scratch", "--", entry.text])
       }
     }
   }

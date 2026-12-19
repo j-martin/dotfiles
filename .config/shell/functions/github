@@ -507,7 +507,7 @@ __github_pr_add_to_space() {
       draft=(--draft)
     fi
   done
-  _space pr add "${url}" "${draft[@]}" || _warn 'Could not add the PR to the space.'
+  _space prs add "${url}" "${draft[@]}" || _warn 'Could not add the PR to the space.'
 }
 
 _github_pr_with_reviewer() {

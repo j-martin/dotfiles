@@ -700,7 +700,7 @@ export default class SpaceMenu extends View {
         argv: [
           "/bin/zsh",
           "-ic",
-          `if command -v nailgun > /dev/null 2>&1; then nailgun space arrange${back}; else minigun space arrange${back}; fi; exec zsh -i`,
+          `if command -v nailgun > /dev/null 2>&1; then nailgun space herdr arrange${back}; else minigun space herdr arrange${back}; fi; exec zsh -i`,
         ],
       });
       this.close();
@@ -785,6 +785,7 @@ export default class SpaceMenu extends View {
         const moving = this.terminals();
         if (home && intoHome && !machine) {
           await spaceCommand([
+            "herdr",
             "adopt",
             home.path,
             ...moving,
@@ -800,7 +801,12 @@ export default class SpaceMenu extends View {
             run("space.rename", { id: now.id, name: row.name });
           }
           await spaceCommand(
-            ["label", ...(home && intoHome ? [home.path] : ["--clear"]), ...moving.flatMap((t) => ["--terminal", t])],
+            [
+              "herdr",
+              "label",
+              ...(home && intoHome ? [home.path] : ["--clear"]),
+              ...moving.flatMap((t) => ["--terminal", t]),
+            ],
             machine,
           );
         }
@@ -847,11 +853,11 @@ export default class SpaceMenu extends View {
     cx.spawn(async (cx) => {
       try {
         if (home) {
-          await spaceCommand(["adopt", home.path, terminal, "--name="]);
+          await spaceCommand(["herdr", "adopt", home.path, terminal, "--name="]);
         } else {
           const tab = await moveTerminals(cx, [terminal], { kind: "new-tab", space: this.source });
           run("tab.rename", { id: tab, name: "" });
-          await spaceCommand(["label", "--clear", "--terminal", terminal]);
+          await spaceCommand(["herdr", "label", "--clear", "--terminal", terminal]);
         }
       } catch (e) {
         notify({ title: TITLE, body: e instanceof Error ? e.message : String(e), level: "error" });

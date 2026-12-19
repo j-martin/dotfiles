@@ -226,6 +226,6 @@ import Testing
   }
 
   @Test func tiRunsTitle() {
-    #expect(SpaceCLI.commandHelp.expand(["ti", "x"]) == ["title", "x"])
+    #expect(SpaceCLI.commandTree.expand(["ag", "ti", "x"]) == ["agents", "title", "x"])
   }
 }

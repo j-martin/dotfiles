@@ -12,344 +12,9 @@ public enum SpaceCLI {
     "tab", "name", "terminal", "return-to", "origin", "details", "until", "agent", "pick-pr", "scope",
   ]
 
-  /// The commands' short aliases (`nailgun s a` runs `space arrange`) and their `--help`.
-  public static let commandHelp = CommandHelp(
-    aliases: [
-      "a": "arrange", "ad": "add", "ado": "adopt", "ag": "agent", "b": "branch", "br": "browse", "c": "create",
-      "ch": "changes",
-      "cl": "clone", "clo": "close", "cx": "context", "e": "ensure", "f": "intake", "from": "intake", "g": "git",
-      "h": "holding", "hi": "history", "ho": "handoff", "i": "intake", "l": "list",
-      "lb": "label", "ly": "layout", "m": "move", "mr": "merge", "o": "open", "p": "plan", "pk": "pick", "pn": "prune",
-      "r": "run",
-      "re": "review",
-      "rn": "rename", "repo": "repository", "repos": "repositories", "ro": "repository", "rp": "repositories",
-      "rs": "restore", "ru": "resume", "s": "show", "sc": "scratch",
-      "sd": "send",
-      "se": "sessions",
-      "sn": "snooze", "st": "status", "sy": "sync", "ti": "title", "nt": "note",
-      "t": "transition", "ta": "task", "tg": "target", "tk": "ticket", "v": "version", "w": "which",
-      "wa": "wake", "wo": "woken", "wt": "worktree",
-    ],
-    passThrough: ["git", "history", "run", "open"])
-
+  /// Returns the usage text of `program`, e.g. `minigun` or `nailgun space`.
   public static func usage(program: String) -> String {
-    return """
-      Usage: \(program) <command> [options]
-
-      Commands:
-        create <name|ticket|url> [--repository <org/repository|path>]... [--type <type>]
-               [--no-repositories] [--pick-child] [--from <folder>] [--from-checkout] [--show] [--no-show] [--no-agent]
-               [--origin <url>]
-                                                 Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and the
-                                                 repositories as worktrees on new branches, cloning missing
-                                                 ones; without repositories, picks them (favorites first, ⌃F
-                                                 adds or removes one, saved privately); prints its
-                                                 path (alias msc), then, in a Herdr terminal or with --show (the
-                                                 Spaces menu's Create Space…) unless --no-show, shows its Herdr
-                                                 space, opened with a shell in its only repository (else its root); a ticket's URL is its key, its title fetched; a PR
-                                                 URL names it after the PR's ticket and title, the PR checked out,
-                                                 filled as a review space is (type: work); --review <url> makes a
-                                                 review space instead (type: ephemeral); in a checkout on a branch
-                                                 other than its default one, asks to create it from that repository and
-                                                 branch (--from <folder> without asking, --from-checkout picks a
-                                                 clone): the branch moves to the space's worktree and the checkout
-                                                 is detached, its uncommitted changes moved along; --origin sets
-                                                 the space.yaml origin (where the work came from, e.g. the Slack
-                                                 thread space intake read), also added as a context, and its AGENTS.md
-                                                 then tells the agent to update it and ask its participants to
-                                                 review once the PR is ready; once shown, starts an agent ($AGENT,
-                                                 else claude) at its root in a new tab, focused, unless --no-agent
-        ensure <name> [--root <folder>]          Create the undated space <name> (e.g. dotfiles, standing for
-                                                 --root) unless it exists, printing its path
-        plan [--json]                            The moves that put every Herdr terminal in its space (its jm.space
-                                                 label, else its folder; catchall when none holds it), for jm-space
-        arrange [--dry-run] [--close-unmanaged] [--ask-missing|--open-missing] [--keep-strays] [--return-to <terminal>]
-                                                 Lay Herdr out after the spaces: every terminal to its space (as
-                                                 plan says, its jm.space label, else its folder) with adopt, from
-                                                 unmanaged Herdr spaces (no space's, or a second one of a space)
-                                                 too; for each stray terminal (labeled with a space, its live
-                                                 folder in another space or in none, or labeled with an archived
-                                                 space), its last lines shown, asks: restore its archived space,
-                                                 or send an idle shell back to its start folder; adopt its pane
-                                                 into the space holding its folder or another space picked, move
-                                                 it to catchall (label cleared), archive its labeled space or the
-                                                 one holding its folder (space rm), close its pane, skip it, or
-                                                 skip every remaining one (Esc, no
-                                                 terminal to ask and --keep-strays keep them all); the emptied
-                                                 Herdr spaces closed; the dated spaces without a Herdr space
-                                                 (no pane, no agent) are left, told once; --ask-missing asks for
-                                                 each: open one (also resuming its last sessions when it has some,
-                                                 as resume --last), remove the space (rm), skip it, open or skip
-                                                 every remaining one; --open-missing opens them all without
-                                                 asking, as for undated ones; each Herdr space named after
-                                                 its space; the unmanaged ones left get a ⚠️, or close with their
-                                                 terminals with --close-unmanaged; last, the Herdr spaces are
-                                                 ordered by the spaces' latest activity, dated spaces first, then
-                                                 the undated ones (dotfiles, catchall), then the others; then the
-                                                 terminal it was run from ($HC_TERMINAL_ID, else --return-to) is
-                                                 focused again, also after a failure or Esc
-        review <pr url>                          Create the review space of a GitHub PR (a worktree on its head,
-                                                 its tickets, links, related PRs, the other PRs of its tickets
-                                                 checked out, and NOTES.md; in Herdr, the other PRs are picked
-                                                 first, then a background hc terminal fills it), or return the one
-                                                 it has, printing its path; sync keeps it on the PR's head
-        add [--space <space>] [--repository …]... [--type <type>] [--folders]
-                                                 Add repositories to the current space, picked as create does, printing its
-                                                 path, or with --folders those of the repositories added
-                                                 (alias msa; gw uses --folders); when an existing branch keeps git
-                                                 from creating a worktree's branch (e.g. feat/x/y for feat/x), asks:
-                                                 a free name, that branch, another name or skipping the repository
-        context add <url|folder> [--note <why>] [--space <space>]
-                                                 Add a context to the space: a folder linked in contexts/, or a URL
-                                                 listed in its AGENTS.md (alias msx)
-        pr add <url> [--draft] [--space <space>] Append a pull request to the space's prs (what the gh pr create
-                                                 wrapper uses)
-        pr checkout <url> [--space <space>] [--new]
-                                                 Check a GitHub PR out as a worktree of the space, on its head
-                                                 branch, and add it to its prs; outside a space, the picker offers a
-                                                 new space first, which --new makes without asking: a work space
-                                                 named after the PR's ticket and title, filled as a review space is
-        task add <ticket>... [--space <space>] [--pick-child]
-                                                 Add tickets to the space's tasks; --pick-child (also for create)
-                                                 asks for the epic itself or one of its open issues
-        agent [--space <space>]                  Regenerate the space's AGENTS.md, then print its root and the
-                                                 folders agents need (--add-dir), one per line (what msg uses)
-        branch <commit title> [--type <type>]   Print the branch of a commit in the space repository of the current folder,
-                                                 from the branch template and the space's ticket (what gnc uses);
-                                                 prints nothing outside a space with a ticket
-        worktree <branch>                        Add a worktree of the current space worktree's repository on the new
-                                                 branch, from origin/HEAD, printing its folder (what gnc uses)
-        repositories [--refresh] [--json]        List the GitHub repositories of the picker (cached, refreshed daily in
-                                                 the background), fetching them again with --refresh (alias repos, rp)
-        clone <repository|org/repository|url>... Clone into ~/src/<forge>/<org>/<repository> unless there, printing the
-                                                 folders (what gco uses)
-        list [--archived] [--json] [--machines]  List the spaces, most recent first, then (--machines) those of the
-                                                 machines hc reaches, as <machine>:<folder> (alias msl); marked done,
-                                                 PRs closed (a ticket open), stale (untouched for
-                                                 spaces.staleDays, spaces.ephemeralDays for an ephemeral review or
-                                                 scratch space) or empty (no repositories, tasks, PRs, contexts nor files,
-                                                 NOTES.md blank), as the space pickers are
-        layout [--json]                          Print every space with its Herdr space, tabs and panes, each pane's
-                                                 terminal (program, status, folders, command, sub-agents) with its
-                                                 labels (jm.space, jm.note.*, jm.session, ...), then the Herdr
-                                                 spaces no space has (other machines' too) and the terminals in no
-                                                 pane; --json adds each space's space.yaml and status (alias msly)
-        which [path] [--json] [--no-home-root]   Print the space holding a path, the current folder by default; every
-                                                 space linking it when several do; with --no-home-root, a `root: ~`
-                                                 space (dotfiles) holds nothing
-        sync [--space <space>] [--local]         Sync space.yaml: repositories and contexts/ links, then (unless --local) the
-                                                 PRs of its branches and their states, and its tasks from their
-                                                 trackers (alias msy), offering to rename a space named only after its
-                                                 ticket, or after none, after the ticket's title (<ticket>-<title>),
-                                                 and renames its Herdr space after
-                                                 it, putting back in a new tab of it its running
-                                                 terminals Herdr shows in no pane (not sub-agents);
-                                                 prints its path; --all syncs every space, unattended (nailgun
-                                                 does it every 30 minutes), renames their Herdr spaces, then prints
-                                                 the ones to close: done (tasks done, PRs merged or closed), empty,
-                                                 or ephemeral and stale, the ephemeral ones first; migrates type:
-                                                 review to type: ephemeral, subtype: review (scratch spaces get
-                                                 subtype: scratch)
-        status [--no-sync] [--json] [--remove]   Sync every space (as sync --all, unless --no-sync), then print a
-                                                 table of their tasks done, PRs merged, closed and open, status, and
-                                                 what to do next: remove the closable ones, move the tickets of
-                                                 merged PRs to Done, merge the PRs of done tasks (alias msst);
-                                                 --remove then offers removing spaces as rm --pick does, these rows
-                                                 as the picker's items
-        prune [--archive]                        Remove what spaces deleted without rm left (their Herdr spaces,
-                                                 finished hc terminals and registered worktrees), delete the
-                                                 archives older than spaces.archiveDays, archive the intake folders
-                                                 idle for spaces.ephemeralDays, and print the scratch
-                                                 spaces idle for spaces.scratchIdleDays (scratch<tab><path>) and
-                                                 the spaces whose PRs are all merged (merged<tab><path>);
-                                                 --archive asks which to remove instead, offering Done for the
-                                                 merged ones' tickets
-        move [folder]... [--to <space|new name>] [--space <space>]
-                                                 Move repositories of the space to another space or a new one, with their
-                                                 tickets, PRs and Claude sessions, printing the target (alias msm)
-        rename [name] [--space <space>] [--folder]
-                                                 Rename the space's name and Herdr space, its folder kept so IDEs and
-                                                 the rest pointing at it keep working; --folder renames its folder
-                                                 too, keeping its date, its worktrees, terminals and Claude sessions
-                                                 following; asks the name (inferred from its ticket's title,
-                                                 <ticket>-<title>, offered) when not given; prints its path (alias msn)
-        rename --all [--folder]                  Rename every dated space after the name sync offers, the others
-                                                 keeping their name (their space.yaml name and Herdr space following);
-                                                 --folder renames their folders too
-        rm [space] [--space <space>] [--done] [--pick] [--force] [--keep-tickets]
-                                                 Syncs it first (not with --force); with PRs still open, asks to
-                                                 merge them (space merge), remove it anyway or abort. End the
-                                                 space's terminals (not the one
-                                                 running it), remove its
-                                                 worktrees (branches kept), offer Done for its tickets (or leave
-                                                 every remaining one; --keep-tickets never asks; --pick asks once
-                                                 first whether to leave them all), archive it to .archive/,
-                                                 printing where, then close its Herdr space with its tabs (alias
-                                                 msr); --done picks one of the spaces to close (see sync --all);
-                                                 --pick (the default outside a space, without a space named)
-                                                 syncs every space (not with --force), then removes several,
-                                                 picked among the dated spaces shown as space status does (the
-                                                 done, empty and stale ephemeral ones preselected) once confirmed,
-                                                 each with open PRs asking to merge them, remove it anyway or keep
-                                                 it; --force asks nothing (Herdr's Delete space confirms first): busy
-                                                 agents ended, dirty worktrees removed, tickets left alone
-        merge [space]                            Sync the space (the current one by default), merge the open PRs
-                                                 picked (the drafts unpicked) with gh and the repository's method (squash
-                                                 when allowed): now when ready, else once their checks and reviews
-                                                 pass (--auto); once every PR is merged, ask to remove the space
-                                                 (offering Done for its tickets), else offer Done (alias msmr); the
-                                                 sync adds a reminder when a space's last PR is merged elsewhere
-                                                 while a ticket is open
-        restore [space] [--no-show]              Move an archived space back with its worktrees, printing its
-                                                 path, then open its Herdr space (unless --no-show), offering to
-                                                 resume its last sessions
-        transition [state] [--space <space>] [--start]
-                                                 Transition the ticket (the branch's in a worktree, else picked),
-                                                 asking for the fields its screen requires (alias mst); --start
-                                                 moves it (outside a worktree, every ticket of the space) from To
-                                                 Do to In Progress and assigns it to you, as create and add do
-                                                 (what an agent runs when it starts on it), asking only before
-                                                 taking a ticket someone else has
-        browse [--space <space>]                 Open the ticket or one of the space's PRs (alias msb)
-        pick [--multi] [--title <title>] [--select <line>]...
-                                                 Pick lines of stdin with the terminal picker (fzf's matching, typos
-                                                 tolerated), printing the picked ones; --select marks lines first
-        run [--command] [--] [folder] [command...]
-                                                 Run the command (a shell without) in the folder, the current one by
-                                                 default, in a new tab of the Herdr space of its space, a shell pane
-                                                 below it; without arguments, or with one word neither a path nor a
-                                                 command (--command: it is one), picks a space filtered by it, or
-                                                 starts one from a local repository (a worktree of it), then its root or a
-                                                 repository, then claude, copilot, opencode or zsh ($AGENT when set);
-                                                 when this terminal is in that space and This pane is picked, prints
-                                                 the folder and the command for the shell to run (what hrun uses)
-        target [folder]                          Print the space to run in the folder and the folder through it, tab
-                                                 separated: $__SPACE_PATH, else the space holding it, else asks for
-                                                 catchall or a space to add its repository to
-        open [space] [folder] [--] [argv...]     Open a terminal running argv (a shell without) in a new tab of the
-                                                 Herdr space of the space (its start folder by default; creates
-                                                 catchall when named; $__AGENT_TAB_NAME names it), else a new
-                                                 Herdr space, labeled jm.space, printing Herdr's reply
-        show [space] [folder] [--focus]          Select the Herdr space of the space, else open one with a shell in
-                                                 the folder, its start by default (a review space's PR worktree, the
-                                                 only repository of a space with one),
-                                                 printing the folder for the shell to cd to (what msc and msm use);
-                                                 --focus focuses its terminal in the folder, else opens a tab there
-                                                 (what gcof uses); a Herdr space opened anew offers to resume the
-                                                 sessions open when the space was last used (resume --last)
-        close [space]                            Close the Herdr space of the space, its folder possibly gone (what
-                                                 msr uses)
-        adopt <space> <terminal>... [--tab <id>] [--name <tab name>]
-                                                 Move running terminals to the tab, else a new tab (named --name) of
-                                                 the Herdr space of the space, else a new Herdr space named after it,
-                                                 labeled jm.space, printing {space, tab, opened} (what jm-space uses);
-                                                 when the move fails, puts the terminals back where they showed
-        label [folder] [--terminal <address>]... [--clear]
-                                                 Label this Herdr terminal (or each --terminal) with the one space
-                                                 holding the folder (jm.space), the current one by default (what msg
-                                                 uses); --clear removes the label (jm-space moving out of a space)
-        title <title> [--terminal <address>]     Name this agent's Herdr tab (its pane when the tab holds several),
-                                                 or --terminal's: how an agent names itself, e.g. after its ticket,
-                                                 repository and task (alias ti)
-        note [--scope pane|tab|space] <text...> [--terminal <address>]
-                                                 Put the note of this Herdr terminal's tab (the default), pane or
-                                                 space (or --terminal's), replacing the one it has (jm.note.<scope>,
-                                                 shown in blue by jm-tabs, jm-spaces and jm-pane) (alias nt)
-        note [--scope pane|tab|space] --delete [--terminal <address>]
-                                                 Delete that note
-        note --pick                              Pick among every note of the Herdr terminals the ones to delete
-        holding [folder]                         Print the folder and name, tab separated, of the one space holding
-                                                 the folder, a `root: ~` space not counting (what gw uses)
-        ticket [folder]                          Print the ticket of the one space holding the folder (what gnewic uses)
-        repository                               Print the folder of the repository of the space holding the current
-                                                 folder: the one it is in, else its only one, else the one picked
-                                                 (what hbp and hpc run in at a space root) (alias repo, ro)
-        cd [space] [--all] [--[no-]switch] [--terminal <address>]
-                                                 Print a folder of the current space (else this Herdr terminal's),
-                                                 else of the space picked (or named; every space with --all,
-                                                 alias -a), then of its root or repository picked, then of the folder or
-                                                 file picked under it (a file opened with nailgun open), in one picker
-                                                 whose tabs (←/→ or ⇥) are always Spaces, Repositories (of the space
-                                                 picked, shown first in a space), Files (of the folder picked), Agents
-                                                 and Panes: the Herdr agents and closed agent sessions, then the
-                                                 other terminals, of every space, the space's, then the folder's, to
-                                                 focus or resume (printing nothing), then GitHub, Jira and Links: the
-                                                 PRs, tickets and other context URLs of every space, then the
-                                                 space's, opened in the browser, the PRs' and tickets' details under
-                                                 the list, a PR merged with ⌃E, a ticket moved with ⌃T, and Archived;
-                                                 the highlighted space's or repository's details under the list (what
-                                                 cs uses); --terminal
-                                                 <address> starts in the space of that Herdr terminal (what
-                                                 hyper+s uses when Herdr is in front); in the space it started in,
-                                                 only its repositories are offered; --switch (the default in a Herdr
-                                                 terminal) shows the folder in Herdr, its space opened, instead of
-                                                 printing it, --no-switch prints it
-        changes [space] [--space <space>] [--json] [--pick]
-                                                 Print the files changed in each repository of the space (the current one
-                                                 by default): since its branch left origin/HEAD, committed or not,
-                                                 untracked ones included, ignored ones not, e.g. `M* api/a.swift`
-                                                 (* uncommitted, ? untracked); --pick picks one and opens it with
-                                                 nailgun open (what msch and mschp use)
-        git <git arguments...>                   Run git in each repository of the space holding the current folder, each
-                                                 output under a header, after a warning (what git does at a space
-                                                 folder that is not itself a repository)
-        history [git arguments...]               Run git (log --stat by default) on the spaces' history: a local
-                                                 repository of every space's space.yaml and notes, archived ones too,
-                                                 committed by sync and rm, its git folder <root>/.history.git
-                                                 (alias hi)
-        scratch [--] <prompt...>                 Create a scratch space, its title asked, prefilled with the prompt's
-                                                 first words, and start an agent on the prompt in a tab of its Herdr
-                                                 space with the shell's atmp (what the clipboard picker's ⌘S uses)
-        intake [--details <text>] [--dry-run] [--] [slack url|url|text...]
-                                                 Start work from a request (from before, aliases f and from): Claude
-                                                 in a tab named intake of the Herdr space of the intake space, in its
-                                                 own folder of it (<date-time>-<slug>): it reads the input (a Slack
-                                                 thread through the Slack MCP, the user's latest message weighing
-                                                 most) and the details, proposes the repositories and drafts a PLT ticket
-                                                 (the jc skill), each confirmed by the user, then creates the space
-                                                 (create --origin), writes the Handoff of its NOTES.md and hands off
-                                                 (aliases msi, msf); without a request, it asks for it before
-                                                 starting Claude; nailgun's UI asks for the details (optional);
-                                                 --dry-run prints its brief
-        handoff [space] [--space <space>] [--close-caller] [--dry-run]
-                                                 Start Claude at the root of the space (the current one by default)
-                                                 in a new tab of its Herdr space, on "Read the Handoff in NOTES.md
-                                                 and do the work, following AGENTS.md", focus it and print the
-                                                 space's path; --close-caller then ends this Herdr terminal (what the
-                                                 intake agent runs last); --dry-run prints the space, the folder and
-                                                 the program instead
-        snooze [space] [--until <YYYY-MM-DD>]    Hide the space (the current one by default) until something happens:
-                                                 its Herdr space closed, arrange leaving it closed and the pickers
-                                                 marking it snoozed, until the sync wakes it on a review of its PRs
-                                                 by someone else, one of its tickets moving to another status (one
-                                                 moved to done marks it done instead) or the day (what msz uses)
-        wake [space]                             Wake the space (the current one by default) by hand
-        woken [--json] [--ack]                   Print the spaces the sync woke, not reported yet, with why;
-                                                 --ack forgets them (what nailgun turns into reminders)
-        resume [space] [--last] [--all]          Resume an agent session (Claude, Copilot, OpenCode) recorded in the
-                                                 space (the current one by default): picked latest first, reopened in
-                                                 its folder in a new tab of the space's Herdr space, labeled jm.session
-                                                 and focused, one still running focused instead (moved first into a
-                                                 new tab when Herdr shows it in no pane); --last reopens the
-                                                 sessions open when agents last ran in it; --all picks among every
-                                                 space's (what msu and msua use)
-        sessions [space] [--all] [--json]        Print the agent sessions recorded in the space (every space's with
-                                                 --all), latest first: tool, id, open or closed, folder and title
-        send [--space <space>] [--agent <address>] [--] [text...]
-                                                 Send the text (else stdin when piped, else asked) as a prompt, with
-                                                 Enter, to an agent (Claude, Copilot, OpenCode) running in the space
-                                                 (the current one by default), picked when several run, and print its
-                                                 address (what msp uses with the clipboard)
-        version                                  Print the version
-        help                                     Show this help
-
-      Aliases: \(commandHelp.listing). `<command> --help` (or `help <command>`) shows one command.
-
-      --prompts json sends each prompt as a JSON line on stderr and reads its answer on stdin (what nailgun's UI uses).
-
-      A space is a folder name, a folder name without its date, or a path. Branch types: \
-      \(BranchTemplate.types.joined(separator: " ")).
-      """
+    return commandTree.renderUsage(for: [], program: program) ?? ""
   }
 
   /// Runs the command in `arguments` with `prompter` and returns the exit code. Messages go to stderr; paths and
@@ -363,176 +28,50 @@ public enum SpaceCLI {
       }
       arguments.removeSubrange(index...(index + 1))
     }
-    arguments = commandHelp.expand(arguments)
-    if let topic = commandHelp.helpTopic(arguments) {
-      guard let entries = commandHelp.entries(of: topic, in: usage(program: program)) else {
-        printError("No command \(topic)\n\n" + usage(program: program))
+    arguments = commandTree.expand(arguments)
+    if let path = commandTree.helpPath(arguments) {
+      guard let text = commandTree.renderUsage(for: path, program: program) else {
+        printError("No command \(path.joined(separator: " "))\n\n" + usage(program: program))
         return 2
       }
-      print("Usage: \(program) " + entries.trimmingCharacters(in: .whitespaces))
+      print(text)
       return 0
     }
     let settings = SpacesSettings.load { path, error in
       printError("Could not read \(path): \(error)")
     }
     let command = arguments.first
+    let rest = Array(arguments.dropFirst())
     do {
-      if command == "git" {
-        return try gitEach(Array(arguments.dropFirst()), settings: settings)
-      }
       if command == "history" {
-        return try history(Array(arguments.dropFirst()), settings: settings)
+        return try history(rest, settings: settings)
       }
-      let parsed = try Arguments(
-        Array(arguments.dropFirst()),
-        valued: valuedOptions, short: ["a": "all"])
-      if parsed.flag("symlink") {
-        throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
+      if command == "repositories", rest.first == "git" {
+        return try gitEach(Array(rest.dropFirst()), settings: settings)
       }
       switch command {
       case "create":
-        if let url = parsed.value("review") {
-          return try review(url, settings: settings, prompter: prompter)
-        }
-        return try create(parsed, settings: settings, prompter: prompter)
-      case "ensure":
-        guard let name = parsed.positionals.first else {
-          throw SpaceStore.Failure(description: "space ensure needs a name")
-        }
-        print(try SpaceStore(root: settings.root).ensureUndated(name, root: parsed.value("root")).path)
-        return 0
-      case "plan":
-        return try plan(parsed, settings: settings)
-      case "arrange":
-        return try arrange(parsed, settings: settings, prompter: prompter)
-      case "review":
-        guard let url = parsed.positionals.first else {
-          throw SpaceStore.Failure(description: "space review needs a PR URL")
-        }
-        return try review(
-          url, settings: settings, prompter: prompter, populateOnly: parsed.flag("populate"),
-          picked: parsed.flag("no-pick") ? [] : parsed.values("pick-pr").isEmpty ? nil : parsed.values("pick-pr"))
-      case "add":
-        return try add(parsed, settings: settings, prompter: prompter)
-      case "list":
-        return list(parsed, settings: settings)
-      case "which":
-        return which(parsed, settings: settings)
-      case "sync" where parsed.flag("all"):
-        return syncAll(settings: settings, prompter: prompter)
-      case "status":
-        return try status(parsed, settings: settings, prompter: prompter)
-      case "prune":
-        return try prune(parsed, settings: settings, prompter: prompter)
-      case "sync":
-        let space = try currentSpace(parsed, settings: settings, prompter: prompter)
-        let store = SpaceStore(root: settings.root)
-        var synced =
-          parsed.flag("local")
-          ? try SpaceSync(settings: settings).syncLocal(space, store: store)
-          : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
-        synced = recordSessions([synced], store: store).first ?? synced
-        restorePaneless(in: [synced])
-        if !parsed.flag("local"), let name = SpaceRename.proposal(for: synced),
-          try prompter.confirm("Rename \(synced.displayName) after its ticket's title, as \(name)?", default: true)
-        {
-          let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-          synced = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(synced, to: name) ?? synced
-        }
-        followHerdrNames(of: [synced])
-        SpacesHistory(root: store.root, report: printError).commit("sync \(synced.displayName)")
-        print(synced.path)
-        return 0
-      case "context":
-        return try context(parsed, settings: settings, prompter: prompter)
-      case "pr":
-        return try pullRequest(parsed, settings: settings, prompter: prompter)
-      case "task":
-        return try task(parsed, settings: settings, prompter: prompter)
-      case "move":
-        return try move(parsed, settings: settings, prompter: prompter)
-      case "rename":
-        return try rename(parsed, settings: settings, prompter: prompter)
-      case "rm":
-        return try remove(parsed, settings: settings, prompter: prompter)
-      case "restore":
-        return try restore(parsed, settings: settings, prompter: prompter)
-      case "transition":
-        return try transition(parsed, settings: settings, prompter: prompter)
-      case "browse":
-        return try browse(parsed, settings: settings, prompter: prompter)
-      case "agent":
-        return try agent(parsed, settings: settings, prompter: prompter)
-      case "branch":
-        return try branch(parsed, settings: settings, prompter: prompter)
-      case "worktree":
-        return try worktree(parsed, settings: settings, prompter: prompter)
+        return try dispatchCreate(rest, settings: settings, program: program, prompter: prompter)
       case "repositories":
-        return try repositories(parsed)
-      case "clone":
-        return try clone(parsed, settings: settings)
-      case "pick":
-        return try pick(
-          parsed, prompter: prompter is TerminalPrompter ? TerminalPrompter(allowPipedInput: true) : prompter)
-      case "run":
-        return try runInSpace(parsed, settings: settings, prompter: prompter)
-      case "target":
-        return try printTarget(parsed, settings: settings, prompter: prompter)
-      case "open":
-        return try openInHerdr(parsed, settings: settings, prompter: prompter)
-      case "scratch":
-        return try scratch(parsed, settings: settings, prompter: prompter)
-      case "intake":
-        return try intake(parsed, settings: settings, program: program, prompter: prompter)
-      case "handoff":
-        return try handoff(parsed, settings: settings, prompter: prompter)
-      case "snooze":
-        return try snooze(parsed, settings: settings, prompter: prompter)
-      case "wake":
-        return try wake(parsed, settings: settings, prompter: prompter)
-      case "woken":
-        return try woken(parsed, settings: settings)
-      case "resume":
-        return try resume(parsed, settings: settings, prompter: prompter)
-      case "sessions":
-        return try sessions(parsed, settings: settings, prompter: prompter)
-      case "layout":
-        return try layout(parsed, settings: settings)
-      case "changes":
-        return try changes(parsed, settings: settings, prompter: prompter)
-      case "send":
-        return try send(parsed, settings: settings, prompter: prompter)
-      case "merge":
-        return try merge(parsed, settings: settings, prompter: prompter)
-      case "adopt":
-        return try adopt(parsed, settings: settings)
-      case "show":
-        return try show(parsed, settings: settings, prompter: prompter)
-      case "close":
-        return try close(parsed, settings: settings, prompter: prompter)
-      case "label":
-        return label(parsed, settings: settings)
-      case "title":
-        return try title(parsed)
-      case "note":
-        return try note(parsed, prompter: prompter)
-      case "holding":
-        return holding(parsed, settings: settings)
-      case "repository":
-        return try repository(settings: settings, prompter: prompter)
-      case "cd":
-        return try cd(parsed, settings: settings, prompter: prompter)
-      case "ticket":
-        return ticket(parsed, settings: settings)
+        return try dispatchRepositories(rest, settings: settings, prompter: prompter)
+      case "prs":
+        return try dispatchPullRequests(rest, settings: settings, prompter: prompter)
+      case "tasks":
+        return try dispatchTasks(rest, settings: settings, prompter: prompter)
+      case "contexts":
+        return try dispatchContexts(rest, settings: settings, prompter: prompter)
+      case "agents":
+        return try dispatchAgents(rest, settings: settings, prompter: prompter)
+      case "herdr":
+        return try dispatchHerdr(rest, settings: settings, prompter: prompter)
+      case "notes":
+        return try dispatchNotes(rest, prompter: prompter)
       case "version", "--version":
         print(version)
         return 0
-      case nil, "help", "--help":
-        print(usage(program: program))
-        return 0
       default:
-        printError(usage(program: program))
-        return 2
+        let parsed = try parseArguments(rest)
+        return try dispatchRoot(command, parsed, settings: settings, program: program, prompter: prompter)
       }
     } catch let cancelled as PromptCancelled {
       printError("\(cancelled)")
@@ -540,6 +79,232 @@ public enum SpaceCLI {
     } catch {
       printError("\(error)")
       return 1
+    }
+  }
+
+  private static func parseArguments(_ arguments: [String]) throws -> Arguments {
+    let parsed = try Arguments(arguments, valued: valuedOptions, short: ["a": "all", "o": "open"])
+    if parsed.flag("symlink") {
+      throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
+    }
+    return parsed
+  }
+
+  private static func dispatchRoot(
+    _ command: String?, _ parsed: Arguments, settings: SpacesSettings, program: String, prompter: Prompter
+  ) throws -> Int32 {
+    switch command {
+    case "list":
+      return list(parsed, settings: settings)
+    case "which":
+      return which(parsed, settings: settings)
+    case "sync" where parsed.flag("all"):
+      return syncAll(settings: settings, prompter: prompter)
+    case "status":
+      return try status(parsed, settings: settings, prompter: prompter)
+    case "prune":
+      return try prune(parsed, settings: settings, prompter: prompter)
+    case "sync":
+      let space = try currentSpace(parsed, settings: settings, prompter: prompter)
+      let store = SpaceStore(root: settings.root)
+      var synced =
+        parsed.flag("local")
+        ? try SpaceSync(settings: settings).syncLocal(space, store: store)
+        : try networkSync(settings: settings, prompter: prompter).sync(space, store: store)
+      synced = recordSessions([synced], store: store).first ?? synced
+      restorePaneless(in: [synced])
+      if !parsed.flag("local"), let name = SpaceRename.proposal(for: synced),
+        try prompter.confirm("Rename \(synced.displayName) after its ticket's title, as \(name)?", default: true)
+      {
+        let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
+        synced = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(synced, to: name) ?? synced
+      }
+      followHerdrNames(of: [synced])
+      SpacesHistory(root: store.root, report: printError).commit("sync \(synced.displayName)")
+      print(synced.path)
+      return 0
+    case "rename":
+      return try rename(parsed, settings: settings, prompter: prompter)
+    case "delete":
+      return try remove(parsed, settings: settings, prompter: prompter)
+    case "restore":
+      return try restore(parsed, settings: settings, prompter: prompter)
+    case "browse":
+      return try browse(parsed, settings: settings, prompter: prompter)
+    case "pick":
+      return try pick(
+        parsed, prompter: prompter is TerminalPrompter ? TerminalPrompter(allowPipedInput: true) : prompter)
+    case "snooze":
+      return try snooze(parsed, settings: settings, prompter: prompter)
+    case "wake":
+      return try wake(parsed, settings: settings, prompter: prompter)
+    case "changes":
+      return try changes(parsed, settings: settings, prompter: prompter)
+    case "cd":
+      return try cd(parsed, settings: settings, prompter: prompter)
+    default:
+      printError(usage(program: program))
+      return 2
+    }
+  }
+
+  private static func dispatchCreate(
+    _ arguments: [String], settings: SpacesSettings, program: String, prompter: Prompter
+  ) throws -> Int32 {
+    switch arguments.first {
+    case "review":
+      let parsed = try parseArguments(Array(arguments.dropFirst()))
+      guard let url = parsed.positionals.first else {
+        throw SpaceStore.Failure(description: "space create review needs a PR URL")
+      }
+      return try review(
+        url, settings: settings, prompter: prompter, populateOnly: parsed.flag("populate"),
+        picked: parsed.flag("no-pick") ? [] : parsed.values("pick-pr").isEmpty ? nil : parsed.values("pick-pr"))
+    case "scratch":
+      return try scratch(try parseArguments(Array(arguments.dropFirst())), settings: settings, prompter: prompter)
+    case "intake":
+      return try intake(
+        try parseArguments(Array(arguments.dropFirst())), settings: settings, program: program, prompter: prompter)
+    case "undated":
+      let parsed = try parseArguments(Array(arguments.dropFirst()))
+      guard let name = parsed.positionals.first else {
+        throw SpaceStore.Failure(description: "space create undated needs a name")
+      }
+      print(try SpaceStore(root: settings.root).ensureUndated(name, root: parsed.value("root")).path)
+      return 0
+    default:
+      let parsed = try parseArguments(arguments)
+      if let url = parsed.value("review") {
+        return try review(url, settings: settings, prompter: prompter)
+      }
+      return try create(parsed, settings: settings, prompter: prompter)
+    }
+  }
+
+  private static func dispatchRepositories(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(
+        description: "usage: space repositories <add|list|move|clone|current|branch|worktree|git>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "add": return try add(parsed, settings: settings, prompter: prompter)
+    case "list": return try repositories(parsed)
+    case "move": return try move(parsed, settings: settings, prompter: prompter)
+    case "clone": return try clone(parsed, settings: settings)
+    case "current": return try repository(settings: settings, prompter: prompter)
+    case "branch": return try branch(parsed, settings: settings, prompter: prompter)
+    case "worktree": return try worktree(parsed, settings: settings, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown repositories command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchPullRequests(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(description: "usage: space prs <add|checkout|merge>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "add": return try addPullRequest(parsed, settings: settings, prompter: prompter)
+    case "checkout":
+      guard let url = parsed.positionals.first else {
+        throw SpaceStore.Failure(description: "usage: space prs checkout <url> [--space <space>] [--new]")
+      }
+      return try checkOut(url, parsed, settings: settings, prompter: prompter)
+    case "merge": return try merge(parsed, settings: settings, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown prs command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchTasks(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(description: "usage: space tasks <add|transition|current>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "add": return try addTasks(parsed, settings: settings, prompter: prompter)
+    case "transition": return try transition(parsed, settings: settings, prompter: prompter)
+    case "current": return ticket(parsed, settings: settings)
+    default:
+      throw SpaceStore.Failure(description: "Unknown tasks command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchContexts(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(description: "usage: space contexts <add>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "add": return try addContext(parsed, settings: settings, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown contexts command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchAgents(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(description: "usage: space agents <start|send|handoff|title|sessions|resume>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "start": return try agent(parsed, settings: settings, prompter: prompter)
+    case "send": return try send(parsed, settings: settings, prompter: prompter)
+    case "handoff": return try handoff(parsed, settings: settings, prompter: prompter)
+    case "title": return try title(parsed)
+    case "sessions": return try sessions(parsed, settings: settings, prompter: prompter)
+    case "resume": return try resume(parsed, settings: settings, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown agents command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchHerdr(
+    _ arguments: [String], settings: SpacesSettings, prompter: Prompter
+  ) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(
+        description: "usage: space herdr <show|open|close|run|arrange|plan|layout|adopt|label|target>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "show": return try show(parsed, settings: settings, prompter: prompter)
+    case "open": return try openInHerdr(parsed, settings: settings, prompter: prompter)
+    case "close": return try close(parsed, settings: settings, prompter: prompter)
+    case "run": return try runInSpace(parsed, settings: settings, prompter: prompter)
+    case "arrange": return try arrange(parsed, settings: settings, prompter: prompter)
+    case "plan": return try plan(parsed, settings: settings)
+    case "layout": return try layout(parsed, settings: settings)
+    case "adopt": return try adopt(parsed, settings: settings)
+    case "label": return label(parsed, settings: settings)
+    case "target": return try printTarget(parsed, settings: settings, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown herdr command: \(subcommand)")
+    }
+  }
+
+  private static func dispatchNotes(_ arguments: [String], prompter: Prompter) throws -> Int32 {
+    guard let subcommand = arguments.first else {
+      throw SpaceStore.Failure(description: "usage: space notes <set|delete>")
+    }
+    let parsed = try parseArguments(Array(arguments.dropFirst()))
+    switch subcommand {
+    case "set": return try noteSet(parsed)
+    case "delete": return try noteDelete(parsed, prompter: prompter)
+    default:
+      throw SpaceStore.Failure(description: "Unknown notes command: \(subcommand)")
     }
   }
 
@@ -603,9 +368,8 @@ public enum SpaceCLI {
       let others = try review.pickOtherPullRequests(url: url)
       do {
         try HcSocket.run(
-          [program, "space", "review", url, "--populate"] + SpaceReview.pickArguments(others), cwd: space.path,
-          name: name,
-          labels: ["jm.space": space.path])
+          [program, "space", "create", "review", url, "--populate"] + SpaceReview.pickArguments(others),
+          cwd: space.path, name: name, labels: ["jm.space": space.path])
         printError("Filling \(space.folder) in the background: hc read \(name)")
       } catch {
         printError("Could not fill it in the background (\(error)), filling it here")
@@ -819,7 +583,7 @@ public enum SpaceCLI {
     guard GitHubClient.hasToken else {
       return []
     }
-    printError("Fetching your GitHub repositories once, `space repositories --refresh` fetches them again…")
+    printError("Fetching your GitHub repositories once, `space repositories list --refresh` fetches them again…")
     do {
       return try GitHubRepositoryList.refresh(try GitHubClient.api()).repositories
     } catch {
@@ -828,11 +592,11 @@ public enum SpaceCLI {
     }
   }
 
-  /// Starts `<this program> space repositories --refresh` without waiting for it.
+  /// Starts `<this program> space repositories list --refresh` without waiting for it.
   private static func refreshInBackground() {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
-    process.arguments = ["space", "repositories", "--refresh"]
+    process.arguments = ["space", "repositories", "list", "--refresh"]
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = FileHandle.nullDevice
     process.standardError = FileHandle.nullDevice
@@ -882,34 +646,31 @@ public enum SpaceCLI {
     return result.failures.isEmpty ? 0 : 1
   }
 
-  private static func context(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
-      throw SpaceStore.Failure(description: "usage: context add <url|folder> [--note <why>]")
+  private static func addContext(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard arguments.positionals.count == 1 else {
+      throw SpaceStore.Failure(description: "usage: space contexts add <url|folder> [--note <why>] [--space <space>]")
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    try actions.addContext(arguments.positionals[1], note: arguments.value("note"), to: space)
+    try actions.addContext(arguments.positionals[0], note: arguments.value("note"), to: space)
     return 0
   }
 
-  private static func pullRequest(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
+  private static func addPullRequest(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Int32
   {
-    if arguments.positionals.first == "checkout", arguments.positionals.count == 2 {
-      return try checkOut(arguments.positionals[1], arguments, settings: settings, prompter: prompter)
+    guard arguments.positionals.count == 1 else {
+      throw SpaceStore.Failure(description: "usage: space prs add <url> [--draft] [--space <space>]")
     }
-    guard arguments.positionals.first == "add", arguments.positionals.count == 2 else {
-      throw SpaceStore.Failure(description: "usage: pr add <url> [--draft] | pr checkout <url>")
-    }
+    let url = arguments.positionals[0]
     guard
       let space = try currentSpace(
-        arguments, settings: settings, prompter: prompter, offering: nil, pullRequest: arguments.positionals[1])
+        arguments, settings: settings, prompter: prompter, offering: nil, pullRequest: url)
     else {
       throw SpaceStore.Failure(description: "No space picked")
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    try actions.addPullRequest(
-      arguments.positionals[1], state: arguments.flag("draft") ? "draft" : "open", to: space)
+    try actions.addPullRequest(url, state: arguments.flag("draft") ? "draft" : "open", to: space)
     return 0
   }
 
@@ -950,13 +711,13 @@ public enum SpaceCLI {
     return 0
   }
 
-  private static func task(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    guard arguments.positionals.first == "add", arguments.positionals.count >= 2 else {
-      throw SpaceStore.Failure(description: "usage: task add <ticket>... [--space <space>]")
+  private static func addTasks(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    guard !arguments.positionals.isEmpty else {
+      throw SpaceStore.Failure(description: "usage: space tasks add <ticket>... [--space <space>] [--pick-child]")
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let actions = trackedActions(settings: settings, prompter: prompter)
-    var keys = Array(arguments.positionals.dropFirst())
+    var keys = arguments.positionals
     if arguments.flag("pick-child") {
       keys = try keys.map { try actions.pickEpicOrChild($0) }
     }
@@ -1085,7 +846,7 @@ public enum SpaceCLI {
     let outside =
       arguments.positionals.isEmpty && arguments.value("space") == nil && !arguments.flag("done")
       && SpaceStore(root: settings.root).which(FileManager.default.currentDirectoryPath, homeRoot: false).isEmpty
-    if arguments.flag("pick") || outside {
+    if arguments.flag("all") || outside {
       return try removePickedWithStatus(
         arguments, settings: settings, prompter: prompter, sync: !arguments.flag("force"))
     }
@@ -1673,6 +1434,9 @@ public enum SpaceCLI {
   }
 
   private static func which(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
+    if arguments.flag("holding") {
+      return holding(arguments, settings: settings)
+    }
     let path = arguments.positionals.first ?? FileManager.default.currentDirectoryPath
     let absolute = Paths.resolve(path, base: FileManager.default.currentDirectoryPath)
     let matches = SpaceStore(root: settings.root).which(absolute, homeRoot: !arguments.flag("no-home-root"))

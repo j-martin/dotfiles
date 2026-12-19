@@ -57,7 +57,7 @@ import Testing
   }
 
   @Test func stRunsStatus() {
-    #expect(SpaceCLI.commandHelp.expand(["st"]) == ["status"])
+    #expect(SpaceCLI.commandTree.expand(["st"]) == ["status"])
   }
 }
 

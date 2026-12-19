@@ -212,11 +212,11 @@ __agent_opencode_dirs_config() {
 # `__AGENT_TAB_NAME` when set, or in a new Herdr space for it, labelled with the space, then focuses its pane.
 __agent_herdr_new_tab() {
   local target reply
-  target="$(_space target "$PWD")" || return 1
+  target="$(_space herdr target "$PWD")" || return 1
   _info "Starting in the space ${target%%$'\t'*}"
-  # Through an interactive zsh, as `space run` does: Herdr's own PATH lacks the mise tools (e.g. opencode, copilot).
+  # Through an interactive zsh, as `space herdr run` does: Herdr's own PATH lacks the mise tools (e.g. opencode, copilot).
   # shellcheck disable=SC2016 # Expanded by that zsh.
-  reply="$(_space open "${target%%$'\t'*}" "${target#*$'\t'}" -- \
+  reply="$(_space herdr open "${target%%$'\t'*}" "${target#*$'\t'}" -- \
     env __HOME_SYNC_QUIET=1 zsh -i -c '"$@"; exec zsh -i' zsh "$@")" || return 1
   local terminal
   terminal="$(jq --raw-output '.terminal // empty' <<< "${reply}" 2> /dev/null)"
@@ -454,11 +454,11 @@ __agent_scratch_throwaway() {
     # Its own Herdr space: the agent's tab archives the space, closing that Herdr space, once the agent exits.
     # shellcheck disable=SC2016 # The new tab's zsh expands the arguments and working directory.
     (cd "${dir}" && __agent_herdr_new_tab env __HOME_SYNC_QUIET=1 zsh -i -c \
-      '__space_agent_start "$1" here "${@:2}"; _space rm "${PWD}" --force > /dev/null' zsh "${tool}" "$@")
+      '__space_agent_start "$1" here "${@:2}"; _space delete "${PWD}" --force > /dev/null' zsh "${tool}" "$@")
     return
   fi
   (cd "${dir}" && __space_agent_start "${tool}" 'default' "$@")
-  _space rm "${dir}" --force > /dev/null
+  _space delete "${dir}" --force > /dev/null
 }
 
 __agent_scratch_title() {
@@ -516,7 +516,7 @@ _agent_home() {
 
     cd "${HOME}/.config" || return 1
     if _space_available; then
-      __SPACE_PATH="$(_space ensure dotfiles --root '~')" || return 1
+      __SPACE_PATH="$(_space create undated dotfiles --root '~')" || return 1
       export __SPACE_PATH
     fi
     _agent_run "$tool" "$@" "${args[@]}"

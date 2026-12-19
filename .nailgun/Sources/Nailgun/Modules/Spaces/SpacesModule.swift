@@ -127,7 +127,7 @@ final class SpacesModule: Module {
   /// Adds a reminder for each space the sync woke (`woken --json`, see `SpaceWakeReminders`), then forgets them
   /// (`woken --ack`) once added.
   private func remindWoken() {
-    runCLI(["woken", "--json"], unattended: true) { [self] result in
+    runCLI(["wake", "--pending", "--json"], unattended: true) { [self] result in
       guard result.status == 0, let reminders = SpaceWakeReminders.reminders(fromJSON: result.stdout),
         !reminders.isEmpty
       else {
@@ -146,7 +146,7 @@ final class SpacesModule: Module {
         [self] outcome in
         switch outcome {
         case .success:
-          runCLI(["woken", "--ack"], unattended: true) { _ in }
+          runCLI(["wake", "--pending", "--ack"], unattended: true) { _ in }
         case .failure(let error):
           context.log("Could not remind the woken spaces: \(error)", level: "warning", logger: Self.name)
         }
@@ -342,7 +342,7 @@ final class SpacesModule: Module {
       }
       // `create --show` showed its Herdr space and started its agent there.
       activateHerdr()
-    case "review", "checkout", "restore", "move", "pr checkout":
+    case "review", "checkout", "restore", "move", "prs checkout", "create review", "repositories move":
       if !last.isEmpty {
         Alert.show(last, seconds: 3)
       }
@@ -595,7 +595,7 @@ final class SpacesModule: Module {
               if let space = spaces[row.id] {
                 showInHerdr(space.path)
               } else {
-                run(arguments: ["review", requests[row.id].url])
+                run(arguments: ["create", "review", requests[row.id].url])
               }
             }))
       }

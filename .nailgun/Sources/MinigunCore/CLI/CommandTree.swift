@@ -1,0 +1,238 @@
+import Foundation
+
+/// A hierarchical `gcloud`-style command tree with inline aliases in usage, multi-level alias expansion (e.g.
+/// `r a` -> `repositories add`), and `<command|group> --help` / `help <path...>`.
+public struct CommandTree: Sendable {
+  /// One command or command group in the tree.
+  public struct Node: Sendable {
+    public var name: String
+    public var aliases: [String]
+    /// One-line summary shown in the parent's usage listing.
+    public var summary: String
+    /// Full usage and description shown by `<path> --help`, starting with its synopsis after `<program> <path>`.
+    public var detail: String
+    /// Subcommands when this node is a group (or a command with subcommands such as `create`).
+    public var children: [Node]
+    /// Whether this node can run directly without naming a child (true for leaf commands and `create`).
+    public var runnable: Bool
+    /// When true, only a lone `--help` / `-h` after the command shows its help; other flags pass through.
+    public var passThrough: Bool
+
+    /// Returns a leaf command node.
+    public init(
+      name: String, aliases: [String] = [], summary: String, detail: String, passThrough: Bool = false
+    ) {
+      self.name = name
+      self.aliases = aliases
+      self.summary = summary
+      self.detail = detail
+      self.children = []
+      self.runnable = true
+      self.passThrough = passThrough
+    }
+
+    /// Returns a command group node (or a runnable command with subcommands when `runnable` is true).
+    public init(
+      name: String, aliases: [String] = [], summary: String, detail: String = "", children: [Node],
+      runnable: Bool = false
+    ) {
+      self.name = name
+      self.aliases = aliases
+      self.summary = summary
+      self.detail = detail
+      self.children = children
+      self.runnable = runnable
+      self.passThrough = false
+    }
+
+    /// Returns `"name (a, b)"` when the node has aliases, else `"name"`.
+    public var label: String {
+      return aliases.isEmpty ? name : "\(name) (\(aliases.joined(separator: ", ")))"
+    }
+
+    /// Returns whether `token` matches this node's name or one of its aliases.
+    public func matches(_ token: String) -> Bool {
+      return token == name || aliases.contains(token)
+    }
+
+    /// Returns the child matching `token`, by name or alias.
+    public func child(matching token: String) -> Node? {
+      return children.first { $0.matches(token) }
+    }
+  }
+
+  /// Top-level nodes: commands (`children.isEmpty || runnable`) and groups (`!children.isEmpty && !runnable`).
+  public var nodes: [Node]
+  /// Footer appended to the root usage.
+  public var footer: String
+
+  /// Returns a command tree with top-level `nodes` and root `footer`.
+  public init(nodes: [Node], footer: String = "") {
+    self.nodes = nodes
+    self.footer = footer
+  }
+
+  /// Expands aliases at every command/subcommand level of `arguments` (including after a leading `help`).
+  public func expand(_ arguments: [String]) -> [String] {
+    guard let first = arguments.first else {
+      return arguments
+    }
+    if first == "help" {
+      return ["help"] + expandPath(Array(arguments.dropFirst()))
+    }
+    return expandPath(arguments)
+  }
+
+  private func expandPath(_ arguments: [String]) -> [String] {
+    var result = arguments
+    var candidates = nodes
+    var index = 0
+    while index < result.count {
+      guard let matched = candidates.first(where: { $0.matches(result[index]) }) else {
+        break
+      }
+      result[index] = matched.name
+      candidates = matched.children
+      index += 1
+    }
+    return result
+  }
+
+  /// Returns the canonical command path whose help `arguments` (already expanded) ask for, or `nil` when they run a
+  /// command. An empty path `[]` means the root usage.
+  public func helpPath(_ arguments: [String]) -> [String]? {
+    guard let first = arguments.first else {
+      return []
+    }
+    if Self.isHelp(first) {
+      return []
+    }
+    if first == "help" {
+      return Array(arguments.dropFirst())
+    }
+    var path: [String] = []
+    var current: Node?
+    var candidates = nodes
+    var index = 0
+    while index < arguments.count {
+      guard let matched = candidates.first(where: { $0.matches(arguments[index]) }) else {
+        break
+      }
+      path.append(matched.name)
+      current = matched
+      candidates = matched.children
+      index += 1
+    }
+    guard let node = current else {
+      return nil
+    }
+    let rest = Array(arguments.dropFirst(index))
+    if !node.runnable && rest.isEmpty {
+      return path
+    }
+    let options = rest.prefix { $0 != "--" }
+    if node.passThrough {
+      return rest.count == 1 && Self.isHelp(rest[0]) ? path : nil
+    }
+    if options.contains(where: Self.isHelp) {
+      return path
+    }
+    return nil
+  }
+
+  /// Returns the node at canonical `path`, or `nil` when `path` is unknown.
+  public func node(at path: [String]) -> Node? {
+    var candidates = nodes
+    var current: Node?
+    for part in path {
+      guard let matched = candidates.first(where: { $0.matches(part) }) else {
+        return nil
+      }
+      current = matched
+      candidates = matched.children
+    }
+    return current
+  }
+
+  /// Renders the usage text for `path` (`[]` for root), or `nil` when `path` does not name a command or group.
+  public func renderUsage(for path: [String], program: String) -> String? {
+    if path.isEmpty {
+      return renderRoot(program: program)
+    }
+    guard let target = node(at: path) else {
+      return nil
+    }
+    let full = ([program] + path).joined(separator: " ")
+    var lines: [String] = []
+    if !target.runnable {
+      lines.append("Usage: \(full) <command> [options]")
+      lines.append("")
+      lines.append(target.summary)
+      if !target.aliases.isEmpty {
+        lines.append("Aliases: \(target.aliases.joined(separator: ", "))")
+      }
+      if !target.detail.isEmpty {
+        lines.append("")
+        lines.append(target.detail)
+      }
+      lines.append("")
+      lines.append("Commands:")
+      lines.append(contentsOf: Self.formatRows(target.children))
+      lines.append("")
+      lines.append("Run `\(full) <command> --help` for details on a command.")
+      return lines.joined(separator: "\n")
+    }
+    if target.detail.isEmpty {
+      lines.append("Usage: \(full)")
+      lines.append("")
+      lines.append(target.summary)
+    } else {
+      lines.append("Usage: \(full) \(target.detail)")
+    }
+    if !target.aliases.isEmpty {
+      lines.append("")
+      lines.append("Aliases: \(target.aliases.joined(separator: ", "))")
+    }
+    if !target.children.isEmpty {
+      lines.append("")
+      lines.append("Subcommands:")
+      lines.append(contentsOf: Self.formatRows(target.children))
+      lines.append("")
+      lines.append("Run `\(full) <subcommand> --help` for details on a subcommand.")
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  private func renderRoot(program: String) -> String {
+    let commands = nodes.filter { $0.runnable }
+    let groups = nodes.filter { !$0.runnable }
+    var lines = ["Usage: \(program) <command|group> [options]"]
+    if !commands.isEmpty {
+      lines.append("")
+      lines.append("Commands:")
+      lines.append(contentsOf: Self.formatRows(commands))
+    }
+    if !groups.isEmpty {
+      lines.append("")
+      lines.append("Groups:")
+      lines.append(contentsOf: Self.formatRows(groups))
+    }
+    if !footer.isEmpty {
+      lines.append("")
+      lines.append(footer)
+    }
+    return lines.joined(separator: "\n")
+  }
+
+  private static func formatRows(_ nodes: [Node]) -> [String] {
+    let width = max(24, (nodes.map { $0.label.count }.max() ?? 0) + 2)
+    return nodes.map { node in
+      let pad = String(repeating: " ", count: max(2, width - node.label.count))
+      return "  \(node.label)\(pad)\(node.summary)"
+    }
+  }
+
+  private static func isHelp(_ argument: String) -> Bool {
+    return argument == "--help" || argument == "-h"
+  }
+}

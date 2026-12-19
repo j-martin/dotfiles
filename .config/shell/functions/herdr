@@ -203,7 +203,7 @@ _herdr_run() {
   if [[ $# -eq 1 ]] && [[ ! -e "$1" ]] && command -v -- "$1" > /dev/null 2>&1; then
     flags+=(--command)
   fi
-  output="$(_space run "${flags[@]}" -- "$@")" || return 1
+  output="$(_space herdr run "${flags[@]}" -- "$@")" || return 1
   if [[ -z "${output}" ]]; then
     return 0
   fi
@@ -405,7 +405,7 @@ __herdr_agent_resume() {
     return 0
   fi
   if [[ -n "${space}" ]] && [[ -d "${space}" ]] \
-    && _space open "${space}" "${dir}" -- /bin/zsh -lic "${command}; exec zsh -i" > /dev/null; then
+    && _space herdr open "${space}" "${dir}" -- /bin/zsh -lic "${command}; exec zsh -i" > /dev/null; then
     _warn "${address} is gone, resumed in a new tab of its space: ${command}"
     return 0
   fi

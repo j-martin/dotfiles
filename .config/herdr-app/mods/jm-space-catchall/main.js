@@ -16,7 +16,7 @@ export default class SpaceCatchall extends View {
     }
     cx.spawn(async () => {
       try {
-        const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "open", "catchall"]);
+        const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "herdr", "open", "catchall"]);
         if (r.code !== 0) {
           notify({
             title: "New catchall tab",

@@ -220,7 +220,7 @@ import Testing
     for input in ["fix the login", "PLT-1"] {
       let brief = SpaceIntake.brief(input: input, command: "space")
       #expect(brief.contains("slack_search_public_and_private"))
-      #expect(brief.contains("`space context add <thread url> --note \"<why>\" --space <space path>`"))
+      #expect(brief.contains("`space contexts add <thread url> --note \"<why>\" --space <space path>`"))
     }
   }
 
@@ -229,7 +229,7 @@ import Testing
     #expect(
       brief.contains("`nailgun space create <TICKET> --repository <org/repository>... --origin \(slack) --no-show`"))
     #expect(brief.contains("`## Handoff` section"))
-    #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
+    #expect(brief.contains("`nailgun space agents handoff <space path> --close-caller`"))
   }
 
   @Test func briefQuotesTheDetailsTheUserAdded() {
@@ -289,9 +289,9 @@ import Testing
   }
 
   @Test func fromAndItsAliasRunIntake() {
-    #expect(SpaceCLI.commandHelp.expand(["from", "x"]) == ["intake", "x"])
-    #expect(SpaceCLI.commandHelp.expand(["f"]) == ["intake"])
-    #expect(SpaceCLI.commandHelp.expand(["i"]) == ["intake"])
+    #expect(SpaceCLI.commandTree.expand(["c", "from", "x"]) == ["create", "intake", "x"])
+    #expect(SpaceCLI.commandTree.expand(["create", "f"]) == ["create", "intake"])
+    #expect(SpaceCLI.commandTree.expand(["c", "i"]) == ["create", "intake"])
   }
 
   @Test func aTicketKeyOrURLIsATicket() {
@@ -304,7 +304,7 @@ import Testing
     let brief = SpaceIntake.brief(input: "https://acme.atlassian.net/browse/PLT-12", command: "nailgun space")
     #expect(brief.contains("`nailgun space create PLT-12-<short-title-slug> --type <type>"))
     #expect(brief.contains("then STOP and wait for the user to confirm or change them"))
-    #expect(brief.contains("`nailgun space handoff <space path> --close-caller`"))
+    #expect(brief.contains("`nailgun space agents handoff <space path> --close-caller`"))
   }
 
   @Test func briefOfATicketAppendsPrivateInstructionsWhenSet() {

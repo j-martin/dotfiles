@@ -43,7 +43,7 @@ _space_in_repository() {
     return
   fi
   local folder
-  folder="$(_space repository)" || return
+  folder="$(_space repositories current)" || return
   (
     cd "${folder}" || exit 1
     "$@"
@@ -68,15 +68,15 @@ _space_cd() {
 _space_create() {
   local space folder
   space="$(_space create "$@")" || return
-  folder="$(_space show "${space}")"
+  folder="$(_space herdr show "${space}")"
   cd "${folder:-${space}}" || return
 }
 
-# Adds repositories to the current space (`msa`, see `space add`), then goes to the new worktree when there is one, e.g. on
+# Adds repositories to the current space (`msa`, see `space repositories add`), then goes to the new worktree when there is one, e.g. on
 # a branch it took over from another worktree.
 _space_add() {
   local folders
-  folders="$(_space add --folders "$@")" || return
+  folders="$(_space repositories add --folders "$@")" || return
   if [[ -n "${folders}" && "${folders}" != *$'\n'* ]]; then
     cd "${folders}" || return
   elif [[ -n "${folders}" ]]; then
@@ -84,13 +84,13 @@ _space_add() {
   fi
 }
 
-# Moves repositories of the current space to another space (`msm`, see `space move`), then goes to the target and shows its
+# Moves repositories of the current space to another space (`msm`, see `space repositories move`), then goes to the target and shows its
 # Herdr space, since the current folder may be gone.
 _space_move() {
   local space
-  space="$(_space move "$@")" || return
+  space="$(_space repositories move "$@")" || return
   cd "${space}" || return
-  _space show "${space}" "${space}" > /dev/null
+  _space herdr show "${space}" "${space}" > /dev/null
 }
 
 # Syncs the current space (`msy`, see `space sync`), following it when the sync renames it.
@@ -113,11 +113,11 @@ _space_rename() {
 # `space send`), the agent picked when several run.
 _space_send() {
   if [[ $# -gt 0 ]]; then
-    _space send -- "$@"
+    _space agents send -- "$@"
   elif [[ "$(uname)" == 'Darwin' ]]; then
-    pbpaste | _space send
+    pbpaste | _space agents send
   else
-    _space send
+    _space agents send
   fi
 }
 
@@ -148,15 +148,15 @@ _space_rm() {
   fi
   if [[ -n "${space}" ]]; then
     cd "${HOME}" || return 1
-    archived="$(_space rm --space "${space}" "$@")" || return
+    archived="$(_space delete --space "${space}" "$@")" || return
   else
-    archived="$(_space rm "$@")" || return
+    archived="$(_space delete "$@")" || return
     space="${archived%/.archive/*}/${archived##*/}"
   fi
   if [[ ! -d "${PWD}" ]]; then
     cd "${HOME}" || return 1
   fi
-  _space close "${space}"
+  _space herdr close "${space}"
 }
 
 # Restores an archived space (`space restore [space]`, which opens its Herdr space), then goes to it.
@@ -208,7 +208,7 @@ __space_agent_start() {
   local output
   # A command substitution, not `< <(...)`: zsh runs a process substitution outside the terminal's foreground group,
   # which stops the space picker shown outside a space.
-  output="$(_space agent)" || return 1
+  output="$(_space agents start)" || return 1
   local lines=()
   local line
   while IFS= read -r line; do
@@ -228,7 +228,7 @@ __space_agent_start() {
   fi
   if [[ "${placement}" == 'This pane' ]] || [[ "${placement}" == 'here' ]]; then
     cd "${root}" || return 1
-    _space label "${root}"
+    _space herdr label "${root}"
     __AGENT_RUN_HERE=1 _agent_run "${tool}" "$@" "${args[@]}"
     return
   fi

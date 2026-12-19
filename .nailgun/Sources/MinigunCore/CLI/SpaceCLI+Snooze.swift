@@ -21,8 +21,12 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space wake [space]`: wakes the space (the current one by default) by hand and prints its path.
+  /// Runs `space wake [space] [--pending] [--json] [--ack]`: wakes the space (the current one by default) by hand,
+  /// or with `--pending` prints spaces woken by sync not yet acknowledged.
   static func wake(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+    if arguments.flag("pending") {
+      return try woken(arguments, settings: settings)
+    }
     let woken = try SpaceSnoozes.wake(
       try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter), store: SpaceStore(root: settings.root)
     )

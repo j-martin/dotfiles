@@ -11,7 +11,7 @@ extension SpaceCLI {
       printJSON(changes)
       return 0
     }
-    guard arguments.flag("pick") else {
+    guard arguments.flag("open") else {
       for change in changes {
         print(SpaceChanges.label(change))
       }

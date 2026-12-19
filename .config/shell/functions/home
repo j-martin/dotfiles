@@ -15,7 +15,7 @@ _home_git() {
 # every repository of the space instead (`space git`).
 _git_or_home() {
   if _space_folder_outside_repository; then
-    _space git "$@"
+    _space repositories git "$@"
   elif command git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
     command git "$@"
   else
@@ -141,7 +141,7 @@ __HOME_TODO_AGENT_NAME='todo'
 __home_todo_agent() {
   local prompt="$1"
   local address space
-  if _herdr_in_app && space="$(_space ensure dotfiles --root '~')"; then
+  if _herdr_in_app && space="$(_space create undated dotfiles --root '~')"; then
     address="$(hc ls --json --label "jm.space=${space}" | jq --raw-output --arg tab " / ${__HOME_TODO_AGENT_NAME}" \
       '[.terminals[] | select(.state == "live" and (.agent // "" | test("claude|copilot|opencode")))]
         | (first(.[] | select(.where // "" | endswith($tab))) // first(.[])) | .address // empty')"

@@ -129,7 +129,7 @@ public enum SpaceAgentsFile {
   private static func repositoryLines(_ space: Space) -> [String] {
     var lines = ["## Repositories", ""]
     let adding =
-      "To work in a repository that is not here, add it to this space first: `minigun space add --space \(space.folder) "
+      "To work in a repository that is not here, add it to this space first: `minigun space repositories add --space \(space.folder) "
       + "--repository <org/repository> --folders` adds a worktree on a new branch and prints its folder, then work in that "
       + "folder. Never clone it, work in its main checkout or `git worktree add` it elsewhere."
     guard !space.config.repositories.isEmpty else {
@@ -143,7 +143,7 @@ public enum SpaceAgentsFile {
     lines.append("")
     lines.append(
       "One branch per worktree: never check out another branch in one. For a new branch, `gnc` from a worktree, or "
-        + "`minigun space add`, adds a worktree here; never use `~/src/worktrees`.")
+        + "`minigun space repositories add`, adds a worktree here; never use `~/src/worktrees`.")
     lines.append("")
     lines.append(adding)
     lines.append("")
@@ -176,13 +176,13 @@ public enum SpaceAgentsFile {
     lines.append("")
     if space.kind != .review {
       lines.append(
-        "When you start working on a ticket still To Do, move it to In Progress: `minigun space transition --start` "
+        "When you start working on a ticket still To Do, move it to In Progress: `minigun space tasks transition --start` "
           + "(from its worktree, else every ticket of the space); when that fails (e.g. fields the transition "
           + "requires), tell the user and leave it.")
       lines.append("")
     }
     lines.append(
-      "Never transition a ticket otherwise without being asked: `minigun space transition` does it when asked.")
+      "Never transition a ticket otherwise without being asked: `minigun space tasks transition` does it when asked.")
     lines.append("")
     return lines
   }

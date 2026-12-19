@@ -1083,7 +1083,7 @@ several repositories, or when the folder is not in one of its repositories (the 
       (unless (file-remote-p folder)
         (jm/space--cached 'holding folder
                           (lambda ()
-                            (let ((line (jm/space--command "holding" folder)))
+                            (let ((line (jm/space--command "which" "--holding" folder)))
                               (unless (or (null line) (string-empty-p line))
                                 (car (split-string line "\t")))))))))
 
@@ -1182,7 +1182,7 @@ REPOSITORIES are given as `rg' targets instead of ROOT, so the rest of the space
     (make-process
      :name "jm-space-open"
      :buffer (generate-new-buffer " *jm-space-open*")
-     :command (list (jm/space--nailgun) "space" "open" root folder)
+     :command (list (jm/space--nailgun) "space" "herdr" "open" root folder)
      :sentinel #'jm/space-open-herdr-sentinel))
 #+end_src
 ** Git

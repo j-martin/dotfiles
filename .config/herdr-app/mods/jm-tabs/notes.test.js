@@ -175,13 +175,13 @@ test("noteList lists each note with where it is, in the spaces' order", () => {
 test("noteCommand puts the note after --, so a note starting with - stays text", () => {
   assert.deepEqual(noteCommand("pane", "t1", " -x\ny "), {
     on: null,
-    args: ["note", "--scope", "pane", "--terminal", "t1", "--", "-x\ny"],
+    args: ["notes", "set", "--scope", "pane", "--terminal", "t1", "--", "-x\ny"],
   });
 });
 
 test("noteCommand deletes a blank note, on the terminal's machine", () => {
   assert.deepEqual(noteCommand("space", "vps/t7", " "), {
     on: "vps",
-    args: ["note", "--scope", "space", "--terminal", "t7", "--delete"],
+    args: ["notes", "delete", "--scope", "space", "--terminal", "t7"],
   });
 });

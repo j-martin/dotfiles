@@ -51,7 +51,7 @@ import Testing
     let space = try space(workspace)
     let text = SpaceAgentsFile.render(space)
     #expect(text.contains("## Related Slack threads"))
-    #expect(text.contains("`minigun space context add <thread url> --note \"<why>\" --space \(space.folder)`"))
+    #expect(text.contains("`minigun space contexts add <thread url> --note \"<why>\" --space \(space.folder)`"))
     let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
     #expect(!SpaceAgentsFile.render(empty).contains("## Related Slack threads"))
   }
@@ -67,9 +67,10 @@ import Testing
     let space = try space(workspace)
     #expect(
       SpaceAgentsFile.render(space).contains(
-        "`minigun space add --space \(space.folder) --repository <org/repository> --folders`"))
+        "`minigun space repositories add --space \(space.folder) --repository <org/repository> --folders`"))
     let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
-    #expect(SpaceAgentsFile.render(empty).contains("minigun space add --space \(empty.folder) --repository"))
+    #expect(
+      SpaceAgentsFile.render(empty).contains("minigun space repositories add --space \(empty.folder) --repository"))
   }
 
   @Test func makesNotesTheOutputOfAScratchSpace() throws {
@@ -119,7 +120,7 @@ import Testing
 
   @Test func startsATicketStillToDoExceptInAReviewSpace() {
     let tasks = SpaceConfig(tasks: [SpaceTask(key: "PLT-1")])
-    let start = "`minigun space transition --start`"
+    let start = "`minigun space tasks transition --start`"
     #expect(SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: tasks)).contains(start))
     var review = tasks
     review.type = .ephemeral

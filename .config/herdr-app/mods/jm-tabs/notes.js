@@ -243,6 +243,14 @@ export const noteCommand = (scope, terminal, text) => {
   const note = text.trim();
   return {
     on: slash < 0 ? null : terminal.slice(0, slash),
-    args: ["note", "--scope", scope, "--terminal", terminal.slice(slash + 1), ...(note ? ["--", note] : ["--delete"])],
+    args: [
+      "notes",
+      note ? "set" : "delete",
+      "--scope",
+      scope,
+      "--terminal",
+      terminal.slice(slash + 1),
+      ...(note ? ["--", note] : []),
+    ],
   };
 };

@@ -117,9 +117,15 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
 - A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests.
   Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
-- Project/task spaces (`~/src/spaces`) live in `Sources/MinigunCore/` (Foundation and Yams only, no macOS frameworks), so `minigun` builds on Linux: `nailgun space …` and `minigun space …` run the same `SpaceCLI` command table.
+- Project/task spaces (`~/src/spaces`) live in `Sources/MinigunCore/` (Foundation and Yams only, no macOS frameworks), so `minigun` builds on Linux: `nailgun space …` and `minigun space …` run the same `SpaceCLI` command tree (`Sources/MinigunCore/CLI/SpaceCLI+Tree.swift`, built on `CommandTree`).
   `mise run minigun:linux` builds and tests it in the `swift` Docker image; `mise run minigun:install` links it in `~/bin`.
   Code both binaries need (`Shell`, `Paths`, `YAMLSettings`, `GitRepository`) goes there too.
+- Preserving the `gcloud`-style `space` CLI structure:
+  - Keep top-level `space <verb>` strictly for the space's own lifecycle and navigation (`create`, `list`, `status`, `sync`, `rename`, `delete`/`rm`, `restore`, `prune`, `snooze`, `wake`, `cd`, `browse`, `changes`, `history`, `which`, `pick`, `version`).
+  - Put creation workflows under `space create <kind>` (`review`, `scratch`, `intake`, `undated`).
+  - Put every sub-resource and Herdr operation under its plural command group (`repositories`, `prs`, `tasks`, `contexts`, `agents`, `herdr`, `notes`) with standard verbs (`add`, `list`, `set`, `delete`, `current`, `move`, ...); never add new flat top-level commands for a sub-resource.
+  - Register every command, group, alias, one-line `summary` and full `detail` in `SpaceCLI.commandTree`: usage always shows aliases inline next to each command/group (e.g. `delete (rm, d)`), keeps root and group listings to one-line summaries, and puts full docs in `<command|group> --help`.
+  - Never add `--pick` flags: commands taking a space act on the current space inside one and pick outside one, with `--all` (`-a`) opening the picker even inside a space (or across all items, as in `notes delete --all`); use a descriptive flag (e.g. `changes --open`) when picking another kind of object.
 - Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket (`HcSocket` and `HcRpc` in `MinigunCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`).
   One `terminal.list` gives every terminal with what `hc get` shows.
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
@@ -127,7 +133,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `minigun`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
 - A command's prompts go through `Prompter`: nailgun's picker when triggered from the UI, the terminal picker when run in a terminal.
   Never `fzf` or a terminal prompt from the UI.
-- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
+- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space tasks transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
   Never `contains`, `hasPrefix` or `lowercased()` comparisons of a query; improve the matcher instead.
 - A picker searching much data (e.g. the clipboard history) searches with `PickerRequest.search`, its matching and the checks of each item (e.g. a clip's kind) on a background queue, so typing never waits; only what touches main-thread state (e.g. the icon cache) goes in its `finish`.
 - A picker's key actions (e.g. the clipboard picker's ⌘S) always show their hint in the picker, and an action with several choices opens a follow-up picker rather than taking more keys.
@@ -141,10 +147,10 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
 - All command line commands should have their equivalent in the menu bar.
 - All commands need a `--help` section.
-- We want aliases for all commands, e.g. `n s a` => `nailgun space arrange`.
+- We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
 - Non-interactive terminals: never open `/dev/tty` unconditionally for prompts or pickers.
   Check `isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1` first (`STDERR_FILENO` alone when stdin carries piped input, as in `space pick`), because a subprocess (an agent's shell tool, `</dev/null`, CI) can inherit a controlling `/dev/tty` and hang.
-  Commands that agents invoke (e.g. `space create`, `space add`, `space context add`) must never prompt when non-interactive: use safe defaults where unambiguous, and fail immediately with a clear error when required input is missing.
+  Commands that agents invoke (e.g. `space create`, `space repositories add`, `space contexts add`) must never prompt when non-interactive: use safe defaults where unambiguous, and fail immediately with a clear error when required input is missing.
 
 # Meetings
 

@@ -19,7 +19,7 @@ public enum SpaceIntake {
   public static func relatedThreads(command: String, space: String) -> String {
     return "Search Slack (the Slack MCP, `slack_search_public_and_private`) for each ticket key and each PR (its URL "
       + "and `<repository>#<number>`) for the threads discussing them; add each one not already a context of the space, "
-      + "with a few words on why it matters: `\(command) context add <thread url> --note \"<why>\" --space \(space)`."
+      + "with a few words on why it matters: `\(command) contexts add <thread url> --note \"<why>\" --space \(space)`."
   }
   /// The first prompt of the agent `space handoff` starts.
   public static let handoffPrompt = "Read the Handoff in NOTES.md and do the work, following AGENTS.md"
@@ -129,7 +129,7 @@ public enum SpaceIntake {
       6. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
       will do the work, standing on its own: the goal, what to do, the repositories and what changes in each, the \
       acceptance criteria, the open questions, the related threads found, \(originLink).
-      7. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      7. Hand off: `\(command) agents handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """ + extraInstructions(instructions)
   }
@@ -172,7 +172,7 @@ public enum SpaceIntake {
       5. Write a `## Handoff` section in the new space's `NOTES.md` (create the file when missing) for the agent that \
       will do the work, standing on its own: the goal, what to do, the repositories and what changes in each, the \
       acceptance criteria, the open questions, the related threads found, and the ticket.
-      6. Hand off: `\(command) handoff <space path> --close-caller` starts that agent in the new space and closes this \
+      6. Hand off: `\(command) agents handoff <space path> --close-caller` starts that agent in the new space and closes this \
       terminal, so it is your last action: sum up what you did in a few lines before running it.
       """ + extraInstructions(instructions)
   }
