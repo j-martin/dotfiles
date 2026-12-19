@@ -7,8 +7,9 @@ public enum ClipboardKind: CaseIterable, Sendable {
   /// that is neither a pull request, a Jira issue nor a Confluence page, its tab listing those too (see
   /// `ClipboardEntry.isListed`). A Slack link is a text made only of the URL of a Slack channel or message (see
   /// `ClipboardEntry.slackLink`). An email is a text made only of email addresses, each kept once and forever. A secret
-  /// is a text flagged as a possible secret, see `ClipboardEntry.secret`.
-  case text, richText, url, pullRequest, jira, confluence, slack, email, image, files, secret
+  /// is a text flagged as a possible secret, see `ClipboardEntry.secret`. A dictation is a transcript dictation pasted,
+  /// see `ClipboardEntry.dictated`.
+  case text, richText, url, pullRequest, jira, confluence, slack, email, dictation, image, files, secret
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -26,6 +27,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .confluence: return "Confluence"
     case .slack: return "Slack"
     case .email: return "Emails"
+    case .dictation: return "Dictations"
     case .image: return "Images"
     case .files: return "Files"
     case .secret: return "Secrets"
@@ -42,6 +44,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .confluence: return "Confluence Page"
     case .slack: return "Slack Link"
     case .email: return "Email"
+    case .dictation: return "Dictation"
     case .secret: return "Possible Secret"
     default: return title
     }
@@ -113,12 +116,14 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   /// The rules its text matched as a possible secret, e.g. `private-key`, by `ClipSecrets` when copied or by the
   /// periodic `gitleaks` scan, nil when not flagged.
   public var secret: [String]?
+  /// Whether it is a transcript dictation pasted, not a copy.
+  public var dictated = false
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
     html: String? = nil, source: ClipSource? = nil, pullRequest: ClipPullRequest? = nil, comment: ClipComment? = nil,
     commit: ClipCommit? = nil, jiraIssue: ClipJiraIssue? = nil, confluence: ClipConfluencePage? = nil,
-    selected: Bool = false
+    selected: Bool = false, dictated: Bool = false
   ) {
     self.text = text
     self.date = date
@@ -134,6 +139,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     self.jiraIssue = jiraIssue
     self.confluence = confluence
     self.selected = selected
+    self.dictated = dictated
   }
 
   /// The text searched in the pickers: the copied text, then the titles of its pull request and page.
@@ -172,6 +178,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     }
     if secret != nil {
       return .secret
+    }
+    if dictated {
+      return .dictation
     }
     if pullRequest != nil {
       return .pullRequest
@@ -347,7 +356,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   private enum CodingKeys: String, CodingKey {
     case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, confluence
-    case selected, secret
+    case selected, secret, dictated
   }
 
   public init(from decoder: Decoder) throws {
@@ -367,6 +376,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     confluence = try container.decodeIfPresent(ClipConfluencePage.self, forKey: .confluence)
     selected = try container.decodeIfPresent(Bool.self, forKey: .selected) ?? false
     secret = try container.decodeIfPresent([String].self, forKey: .secret)
+    dictated = try container.decodeIfPresent(Bool.self, forKey: .dictated) ?? false
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -388,6 +398,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     try container.encodeIfPresent(confluence, forKey: .confluence)
     if selected {
       try container.encode(selected, forKey: .selected)
+    }
+    if dictated {
+      try container.encode(dictated, forKey: .dictated)
     }
     try container.encodeIfPresent(secret, forKey: .secret)
   }

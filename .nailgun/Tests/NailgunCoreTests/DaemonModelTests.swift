@@ -101,14 +101,24 @@ import Testing
   @Test func tabsStartWithAllThenEachKind() {
     #expect(
       ClipboardKind.tabs == [
-        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Slack", "Emails", "Images", "Files",
-        "Secrets",
+        "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Slack", "Emails", "Dictations", "Images",
+        "Files", "Secrets",
       ])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
     #expect(ClipboardKind.ofTab(3) == .url)
     #expect(ClipboardKind.ofTab(8) == .email)
-    #expect(ClipboardKind.ofTab(12) == nil)
+    #expect(ClipboardKind.ofTab(9) == .dictation)
+    #expect(ClipboardKind.ofTab(13) == nil)
+  }
+
+  @Test func listsADictationInItsOwnTabAndKeepsItsMark() throws {
+    let entry = ClipboardEntry(text: "Open Herdr", date: Date(timeIntervalSince1970: 0), dictated: true)
+    #expect(entry.kind == .dictation)
+    #expect(entry.isListed(in: .dictation))
+    #expect(!entry.isListed(in: .text))
+    let decoded = try JSONDecoder().decode(ClipboardEntry.self, from: JSONEncoder().encode(entry))
+    #expect(decoded.dictated)
   }
 }
 
@@ -327,8 +337,8 @@ import Testing
   @Test func labelsOneClipOfEachKind() {
     #expect(
       ClipboardKind.allCases.map(\.label) == [
-        "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Slack Link", "Email", "Image",
-        "Files", "Possible Secret",
+        "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Slack Link", "Email", "Dictation",
+        "Image", "Files", "Possible Secret",
       ])
   }
 
