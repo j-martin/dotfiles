@@ -341,8 +341,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   /// `scripts/nailgun-app`).
   private static let openMarker = Paths.expand("~/.local/share/nailgun/picker-open")
 
-  /// Writes or removes `openMarker`.
-  private static func markOpen(_ open: Bool) {
+  /// Writes or removes `openMarker`, so a rebuild waits while a picker, or another prompt, is open.
+  static func markOpen(_ open: Bool) {
     if open {
       try? FileManager.default.createDirectory(
         atPath: (openMarker as NSString).deletingLastPathComponent, withIntermediateDirectories: true)

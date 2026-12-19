@@ -67,15 +67,6 @@ final class Alert {
     return alert
   }
 
-  /// Returns the lines `text` takes once wrapped in an alert, e.g. to cut a long message to a few.
-  static func lines(of text: String) -> Int {
-    let bounds = (text as NSString).boundingRect(
-      with: NSSize(width: maxWidth, height: .greatestFiniteMagnitude),
-      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
-    let layout = NSLayoutManager()
-    return max(1, Int((bounds.height / layout.defaultLineHeight(for: font)).rounded()))
-  }
-
   /// Replaces its message, resizing it, e.g. a live transcript.
   func update(_ message: String) {
     guard !closed, label.stringValue != message else {

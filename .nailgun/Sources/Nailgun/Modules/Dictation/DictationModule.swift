@@ -4,11 +4,12 @@ import NailgunCore
 
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is
-/// paused meanwhile, and an overlay shows the transcript live. Once the key is released the transcript, with the
-/// replacements of the vocabulary snippets, is pasted into the focused app; the `editKey` (Tab by default), pressed
-/// while dictating, stops and opens the picker on it instead, the edit saved as what was said. Each clip and what the
-/// model heard go to the history; `dictation.correctLast` saves what was actually said, adding the clip to the
-/// manifest `nailgun dictation fine-tune` trains the model on.
+/// paused meanwhile, and a text box shows the transcript live. Once the key is released the transcript, with the
+/// replacements of the vocabulary snippets, is pasted into the focused app. The `editKey` (Tab by default), pressed
+/// while dictating, or a click on the box stops it and makes the box an editor: ⌘⏎ pastes its text and saves it as
+/// what was said, as typed or confirmed unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes
+/// nothing. Each clip and what the model heard go to the database; `dictation.correctLast` and `dictation.pick` edit
+/// what was said of a past one.
 final class DictationModule: Module {
   static let name = "dictation"
   /// Recordings shorter than this, in seconds, are dropped, e.g. a key tapped once by mistake, which records until
@@ -17,8 +18,6 @@ final class DictationModule: Module {
   private static let escapeKeyCode: Int64 = 53
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
-  /// Lines of the live preview's transcript at most, its start cut so its end shows.
-  private static let previewLines = 4
 
   private let context: ModuleContext
   private let settings: DictationSettings
@@ -36,7 +35,7 @@ final class DictationModule: Module {
   /// The snippet file of the vocabulary, see `replacements`.
   private let vocabularySource: String?
   private var vocabulary: (modified: Date?, replacements: DictationReplacements)?
-  private var listening: Alert?
+  private let editor = DictationEditor()
   private var previewTimer: Timer?
   /// Whether a preview transcription is running, so they never pile up.
   private var previewing = false
@@ -63,6 +62,7 @@ final class DictationModule: Module {
         self?.log("Microphone access is not granted to Nailgun, dictation cannot record", "warning")
       }
     }
+    editor.onClick = { [weak self] in self?.beginEdit() }
     loadModel()
     tapKey()
     queue.async { [weak self] in
@@ -173,7 +173,7 @@ final class DictationModule: Module {
             if cancel {
               self?.cancelRecording()
             } else {
-              self?.stopRecording(edit: true)
+              self?.beginEdit()
             }
           }
         }
@@ -222,10 +222,10 @@ final class DictationModule: Module {
     case .pause:
       startRecording()
     case .resume:
-      stopRecording(edit: false)
+      stopRecording()
     case .none:
-      if latch.latched {
-        listening?.update(previewPrefix)
+      if latch.latched, recorder.isRecording {
+        editor.setHint(previewPrefix)
       }
     }
   }
@@ -233,7 +233,7 @@ final class DictationModule: Module {
   /// Starts dictating, or stops and transcribes when dictating, e.g. from a hotkey.
   private func toggle() {
     if recorder.isRecording {
-      stopRecording(edit: false)
+      stopRecording()
     } else {
       startRecording()
     }
@@ -241,13 +241,14 @@ final class DictationModule: Module {
 
   private var previewPrefix: String {
     return latch.latched
-      ? "🎙️ Key again to paste, ⇥ to edit, Escape to cancel" : "🎙️ Release to paste, ⇥ to edit, Escape to cancel"
+      ? "🎙️ Key again to paste · ⇥ or click to edit · Escape to cancel"
+      : "🎙️ Release to paste · ⇥ or click to edit · Escape to cancel"
   }
 
   // MARK: Recording
 
   private func startRecording() {
-    guard !recorder.isRecording else {
+    guard !recorder.isRecording, !editor.isEditing else {
       return
     }
     guard transcriber.isLoaded else {
@@ -257,7 +258,8 @@ final class DictationModule: Module {
     do {
       try recorder.start()
       context.automation.run(action: "audio.holdPause")
-      listening = Alert.show(previewPrefix, seconds: 3600)
+      editor.setText("")
+      editor.showLive(hint: previewPrefix)
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
         self?.preview()
       }
@@ -267,7 +269,7 @@ final class DictationModule: Module {
     }
   }
 
-  /// Transcribes what was recorded so far into the overlay.
+  /// Transcribes what was recorded so far into the text box, as heard: the replacements are only applied once pasted.
   private func preview() {
     guard recorder.isRecording, !previewing else {
       return
@@ -286,9 +288,7 @@ final class DictationModule: Module {
       guard current == self.session, case .success(let text) = result, !text.isEmpty else {
         return
       }
-      let shown = self.replacements().apply(to: text)
-      let tail = TextTail.fitting(shown) { Alert.lines(of: $0) <= Self.previewLines }
-      self.listening?.update(self.previewPrefix + "\n" + tail)
+      self.editor.setText(text)
     }
   }
 
@@ -298,6 +298,7 @@ final class DictationModule: Module {
       return
     }
     _ = endRecording()
+    editor.close()
   }
 
   /// Stops recording, the preview and the players' pause, returning what was recorded.
@@ -305,24 +306,21 @@ final class DictationModule: Module {
     session += 1
     previewTimer?.invalidate()
     previewTimer = nil
-    listening?.close()
-    listening = nil
     let samples = recorder.stop()
     context.automation.run(action: "audio.releaseHoldPause")
     return samples
   }
 
-  private func stopRecording(edit: Bool) {
+  /// Stops dictating, then pastes the transcript.
+  private func stopRecording() {
     guard recorder.isRecording else {
       return
     }
     let samples = endRecording()
-    let duration = Double(samples.count) / DictationRecorder.sampleRate
-    guard duration >= Self.minimumSeconds else {
+    editor.close()
+    guard let clip = Clip(samples) else {
       return
     }
-    let clip = Clip(
-      samples: samples, duration: duration, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     transcriber.transcribe(samples) { [weak self] result in
       guard let self else {
         return
@@ -331,14 +329,56 @@ final class DictationModule: Module {
       case .success(let text) where text.isEmpty:
         Alert.show("Dictation - Nothing heard")
       case .success(let text):
-        if edit {
-          self.promptEdit(text: text, clip: clip)
-        } else {
-          self.paste(text: text, clip: clip, corrected: nil)
-        }
+        self.paste(text: text, clip: clip, corrected: nil)
       case .failure(let error):
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
+      }
+    }
+  }
+
+  /// Stops dictating and makes the text box an editor of the transcript, replaced by the transcript of the whole clip
+  /// unless typed into first. ⌘⏎ pastes the text and saves it as what was said: typed, it corrects the model; as it
+  /// is, it confirms it. Escape pastes nothing and saves the clip without what was said.
+  private func beginEdit() {
+    guard recorder.isRecording else {
+      return
+    }
+    latch = HoldKeyLatch()
+    let samples = endRecording()
+    guard let clip = Clip(samples) else {
+      editor.close()
+      return
+    }
+    let editing = session
+    var heard = editor.text
+    let hint = "⌘⏎ pastes it and trains on it, edited or not · Escape drops it"
+    editor.onSubmit = { [weak self] text in
+      let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if said.isEmpty {
+        self?.save(clip: clip, heard: heard, pasted: "", corrected: nil)
+      } else {
+        self?.paste(text: said, clip: clip, corrected: said, heard: heard)
+      }
+    }
+    editor.onCancel = { [weak self] in
+      self?.save(clip: clip, heard: heard, pasted: "", corrected: nil)
+    }
+    editor.beginEditing(hint: "Transcribing the whole clip… " + hint)
+    transcriber.transcribe(samples) { [weak self] result in
+      guard let self, editing == self.session, self.editor.isEditing else {
+        return
+      }
+      switch result {
+      case .success(let text):
+        heard = text
+        if !self.editor.isEdited {
+          self.editor.setText(text)
+        }
+        self.editor.setHint(hint)
+      case .failure(let error):
+        self.log("Could not transcribe: \(error)", "error")
+        self.editor.setHint("Could not transcribe the whole clip (see logs) · " + hint)
       }
     }
   }
@@ -348,33 +388,16 @@ final class DictationModule: Module {
     var samples: [Float]
     var duration: Double
     var app: String?
-  }
 
-  /// Edits what the model heard in the picker: ⏎ pastes the edit and saves it as what was said, Escape pastes nothing
-  /// but still saves the clip.
-  private func promptEdit(text: String, clip: Clip) {
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "What you said",
-        query: text,
-        rows: { [weak self] query in
-          [
-            PickerRow(
-              text: "Paste: " + (self?.replacements().apply(to: query) ?? query), subText: "Heard: " + text, id: 0)
-          ]
-        },
-        onChoose: { [weak self] row, query in
-          guard let self else {
-            return
-          }
-          let edited = query.trimmingCharacters(in: .whitespacesAndNewlines)
-          if row != nil, !edited.isEmpty {
-            self.paste(text: edited, clip: clip, corrected: edited, heard: text)
-          } else {
-            self.save(clip: clip, heard: text, pasted: "", corrected: nil)
-          }
-        },
-        message: "⏎ pastes it and saves it as what you said, to fine-tune the model on; Escape drops it"))
+    /// Returns nil for a recording too short to keep, see `minimumSeconds`.
+    init?(_ samples: [Float]) {
+      duration = Double(samples.count) / DictationRecorder.sampleRate
+      guard duration >= DictationModule.minimumSeconds else {
+        return nil
+      }
+      self.samples = samples
+      app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    }
   }
 
   /// Pastes `text` with its replacements, then saves the clip, what was heard and, when given, what was said.
@@ -496,27 +519,20 @@ final class DictationModule: Module {
           + "\(DictationListing.duration(totals.trainingSeconds)); database \(DictationListing.bytes(databaseBytes))"))
   }
 
+  /// Edits what was said in a past dictation, from what the model heard: ⌘⏎ saves it for
+  /// `nailgun dictation fine-tune`.
   private func promptCorrection(_ record: DictationRecord) {
-    Picker.shared.show(
-      PickerRequest(
-        placeholder: "What you actually said",
-        query: record.correctedText ?? record.rawText,
-        rows: { query in
-          [
-            PickerRow(
-              text: "Save for fine-tuning: " + query,
-              subText: "Heard: \(record.rawText)   ·   pasted: \(record.pastedText)", id: 0)
-          ]
-        },
-        onChoose: { [weak self] row, query in
-          guard row != nil else {
-            return
-          }
-          self?.saveCorrection(id: record.id, text: query)
-        },
-        message:
-          "Type what you said, word for word, as the model should hear it (\(String(format: "%.1f", record.duration)) s clip)"
-      ))
+    guard !recorder.isRecording, !editor.isEditing else {
+      return
+    }
+    editor.onSubmit = { [weak self] text in
+      self?.saveCorrection(id: record.id, text: text)
+    }
+    editor.onCancel = nil
+    editor.showEditing(
+      record.correctedText ?? record.rawText,
+      hint: "What you said, word for word (\(DictationListing.duration(record.duration)) clip) · ⌘⏎ saves it to "
+        + "train on · Escape drops it")
   }
 
   private func saveCorrection(id: String, text: String) {
