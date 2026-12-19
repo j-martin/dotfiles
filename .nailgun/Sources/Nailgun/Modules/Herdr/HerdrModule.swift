@@ -623,13 +623,19 @@ final class HerdrModule: Module {
         layout, focusedAt: snapshot, patterns: patterns, agents: Set(live.map(\.address)))
       let agents = HerdrFinder.orderAgents(
         terminals, last: last, preferred: focusedHere?.terminal, patterns: patterns, program: program)
+      let store = Self.spaceStore()
+      let spaces = store.list()
       let path = file?.path
       let root = path.flatMap(repositoryRoot)
       let cwds = path != nil ? layout.map { client.terminalFolders($0, known: allDetails) } ?? [:] : [:]
-      let inSpace = path.flatMap { HerdrSpaceFinder.find($0, store: Self.spaceStore(), layout: layout) }
-      let shownSpace = path == nil ? layout?.spaces.first(where: \.active) : nil
+      let inSpace =
+        path.flatMap { HerdrSpaceFinder.find($0, store: store, layout: layout) }
+        ?? HerdrSpaceFinder.infer(
+          url: shown?.url, title: shown?.title, text: selected, spaces: spaces, layout: layout
+        ) { store.folders(of: $0, homeRoot: false) }
+      let shownSpace = path == nil && inSpace == nil ? layout?.spaces.first(where: \.active) : nil
       let newFolder =
-        inSpace?.space.path ?? shownSpace?.folder ?? root
+        inSpace?.path ?? shownSpace?.folder ?? root
         ?? path.flatMap { full in full.lastIndex(of: "/").map { String(full[..<$0]) } }
       let target: HerdrNewTarget =
         inSpace.map { .space($0.space) } ?? (path == nil ? .shown(shownSpace?.id) : .stray(root: root))
@@ -639,14 +645,14 @@ final class HerdrModule: Module {
       var promptAgents: [String: PromptAgent] = [:]
       var agentDetails: [String: HcDetails] = [:]
       var metadata: [String: String] = [:]
+      var exact: [HerdrChoice] = []
       var related: [HerdrChoice] = []
       var others: [HerdrChoice] = []
       let described = client.summaries()
-      let store = Self.spaceStore()
-      let spaces = store.list()
       let attached = shown.map { "  ·  📎 " + $0.title } ?? ""
       let nowMs = Int(Date().timeIntervalSince1970 * 1000)
       let sendsLocalPath = path != nil || image != nil
+      let hasContext = path != nil || inSpace != nil
       for agent in agents {
         let terminal = allDetails[agent.address]
         let cwd = cwds[agent.address]?.first ?? terminal?.liveCwd ?? agent.cwd
@@ -659,12 +665,16 @@ final class HerdrModule: Module {
           "\(agent.agent ?? "") \(agent.address)  \(agent.status ?? "")\(age)  \(agent.location ?? "")  \(cwd ?? "")"
         let label = terminal?.labels?["jm.space"]
         let remote = HerdrRemote.machine(of: agent.address) != nil
+        let resolvedSpace =
+          remote
+          ? nil
+          : HerdrSpaceFinder.agentSpace(
+            terminal: agent.address, label: label, cwd: cwd, spaces: spaces, layout: layout
+          ) { store.which($0, homeRoot: false, among: spaces) }
         let space =
           remote
           ? HerdrRemote.spaceName(address: agent.address, label: label)
-          : HerdrSpaceFinder.agentSpace(
-            terminal: agent.address, label: label, cwd: cwd, spaces: spaces, layout: layout
-          ) { store.which($0, homeRoot: false, among: spaces) }?.displayName
+          : resolvedSpace?.displayName
         let named = description.isEmpty ? "\(agent.agent ?? "") \(agent.address)" : description
         metadata[agent.address] = HerdrAgentMetadata.text(
           agent: agent, details: terminal, cwd: cwd, description: description, space: space, nowMs: nowMs)
@@ -672,14 +682,22 @@ final class HerdrModule: Module {
         let choice = HerdrChoice(
           text: named, subText: (warned ? "Its machine cannot read this Mac's path  ·  " : "") + details + attached,
           address: agent.address, isNew: false, space: space, localPathWarning: warned)
-        if agent.address == focusedHere?.terminal || path == nil
-          || HerdrFinder.relates(folder: cwd, path: path, root: root) || inSpace?.holds(cwd) == true
-        {
+        let matchesFolder =
+          HerdrFinder.relates(folder: cwd, path: path, root: root)
+          || (inSpace != nil && inSpace?.path != inSpace?.space.path && HerdrFinder.isUnder(cwd, folder: inSpace?.path))
+        let matchesSpace =
+          inSpace != nil && (resolvedSpace?.path == inSpace?.space.path || inSpace?.holds(cwd) == true)
+        if !hasContext {
+          related.append(choice)
+        } else if matchesFolder {
+          exact.append(choice)
+        } else if matchesSpace || (inSpace == nil && agent.address == focusedHere?.terminal) {
           related.append(choice)
         } else {
           others.append(choice)
         }
       }
+      let matched = exact + related
       let destination: String
       switch target {
       case .space(let space): destination = "the space \(space.displayName)"
@@ -703,21 +721,30 @@ final class HerdrModule: Module {
             .filter { !$0.isEmpty }.joined(separator: "  ·  "),
           address: nil, isNew: false, orphaned: group)
       }
-      let listed = related + others
-      let agentChoices =
-        (listed.filter { last != nil && $0.address == last }
-        + listed.filter { last == nil || $0.address != last }).map { choice in
-          var choice = choice
-          if let count = pending.first(where: { $0.agent.address == choice.address })?.prompts.count {
-            choice.text += "  \(Self.bufferedMark) \(count)"
-          }
-          return choice
+      let ordered: [HerdrChoice]
+      if toLastAgent || !hasContext || matched.isEmpty {
+        let listed = matched + others
+        ordered =
+          listed.filter { last != nil && $0.address == last }
+          + listed.filter { last == nil || $0.address != last }
+      } else {
+        ordered =
+          matched.filter { last != nil && $0.address == last }
+          + matched.filter { last == nil || $0.address != last }
+          + others
+      }
+      let agentChoices = ordered.map { choice in
+        var choice = choice
+        if let count = pending.first(where: { $0.agent.address == choice.address })?.prompts.count {
+          choice.text += "  \(Self.bufferedMark) \(count)"
         }
+        return choice
+      }
       let tree = Self.treeChoices(agentChoices)
       let firstGroup = tree.dropFirst().firstIndex { $0.isSpace } ?? tree.count
       let choices =
         Array(tree[..<firstGroup]) + orphanChoices + (image == nil ? [newChoice] : []) + Array(tree[firstGroup...])
-      let reference = related.first?.address.flatMap { references[$0] } ?? newReference
+      let reference = matched.first?.address.flatMap { references[$0] } ?? newReference
 
       DispatchQueue.main.async { [self] in
         let finish = { (query: String, replacement: String) -> String in

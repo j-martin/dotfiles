@@ -74,4 +74,118 @@ public enum HerdrSpaceFinder {
   public static func find(_ path: String, store: SpaceStore, layout: HerdrLayout?) -> HerdrSpaceMatch? {
     return pick(store.which(path, homeRoot: false), layout: layout) { store.folders(of: $0, homeRoot: false) }
   }
+
+  /// Infers the space (and optionally the specific repository folder inside it) from non-file app context such as a
+  /// browser URL (GitHub PR, Jira ticket, Slack thread / context URL, or GitHub repository), window title, or selected
+  /// text. Prefers a matching space currently active in `layout`.
+  public static func infer(
+    url: String?, title: String? = nil, text: String? = nil, spaces: [Space], layout: HerdrLayout?,
+    folders: (Space) -> [String] = { [$0.path] }
+  ) -> HerdrSpaceMatch? {
+    let trimmedURL = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !trimmedURL.isEmpty {
+      if let reference = SpaceReview.reference(trimmedURL) {
+        let matched = spaces.filter { space in
+          space.config.prs.contains { SpaceReview.reference($0.url)?.isSamePullRequest(as: reference) == true }
+        }
+        if let chosen = chooseBest(matched, layout: layout) {
+          return match(chosen, query: trimmedURL, layout: layout, folders: folders)
+        }
+      }
+      if let ticket = SpaceIntake.ticket(of: trimmedURL) {
+        let needle = ticket.lowercased()
+        let matched = spaces.filter { space in space.tickets.contains { $0.lowercased() == needle } }
+        if let chosen = chooseBest(matched, layout: layout) {
+          return match(chosen, query: ticket, layout: layout, folders: folders)
+        }
+      }
+      let normalized = normalizeURL(trimmedURL)
+      let contextMatched = spaces.filter { space in
+        if let origin = space.config.origin, normalizeURL(origin) == normalized {
+          return true
+        }
+        return space.config.contexts.contains {
+          guard let value = $0.url ?? $0.path, value.contains("://") else {
+            return false
+          }
+          return normalizeURL(value) == normalized
+        }
+      }
+      if let chosen = chooseBest(contextMatched, layout: layout) {
+        return match(chosen, query: nil, layout: layout, folders: folders)
+      }
+      if let repository = gitHubRepository(of: trimmedURL) {
+        let needle = repository.lowercased()
+        let matched = spaces.filter { space in
+          space.config.repositories.contains { repositorySlug($0.repository).lowercased() == needle }
+        }
+        if let chosen = chooseBest(matched, layout: layout) {
+          let folder =
+            chosen.config.repositories.first { repositorySlug($0.repository).lowercased() == needle }
+            .map { chosen.path + "/" + $0.path } ?? chosen.path
+          return HerdrSpaceMatch(
+            space: chosen, path: folder, folders: folders(chosen), herdr: herdrSpace(of: chosen, in: layout))
+        }
+      }
+    }
+    for candidate in [title, text] {
+      guard let candidate, !candidate.isEmpty else {
+        continue
+      }
+      for ticket in SpaceName.tickets(in: candidate) {
+        let needle = ticket.lowercased()
+        let matched = spaces.filter { space in space.tickets.contains { $0.lowercased() == needle } }
+        if let chosen = chooseBest(matched, layout: layout) {
+          return match(chosen, query: ticket, layout: layout, folders: folders)
+        }
+      }
+    }
+    return nil
+  }
+
+  private static func chooseBest(_ matches: [Space], layout: HerdrLayout?) -> Space? {
+    return matches.first { herdrSpace(of: $0, in: layout)?.active == true } ?? matches.first
+  }
+
+  private static func match(
+    _ space: Space, query: String?, layout: HerdrLayout?, folders: (Space) -> [String]
+  ) -> HerdrSpaceMatch {
+    var path = space.path
+    if let query, let choice = SpaceCd.matchingChoice(for: query, in: space),
+      choice >= 1, choice <= space.config.repositories.count
+    {
+      path = space.path + "/" + space.config.repositories[choice - 1].path
+    }
+    return HerdrSpaceMatch(space: space, path: path, folders: folders(space), herdr: herdrSpace(of: space, in: layout))
+  }
+
+  private static func normalizeURL(_ url: String) -> String {
+    var cleaned = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let hash = cleaned.firstIndex(of: "#") {
+      cleaned = String(cleaned[..<hash])
+    }
+    if let query = cleaned.firstIndex(of: "?") {
+      cleaned = String(cleaned[..<query])
+    }
+    while cleaned.hasSuffix("/") {
+      cleaned.removeLast()
+    }
+    return cleaned.lowercased()
+  }
+
+  private static func gitHubRepository(of url: String) -> String? {
+    guard let parsed = URL(string: url), parsed.host?.lowercased() == "github.com" else {
+      return nil
+    }
+    let parts = parsed.path.split(separator: "/").map(String.init)
+    guard parts.count >= 2 else {
+      return nil
+    }
+    return "\(parts[0])/\(parts[1])"
+  }
+
+  private static func repositorySlug(_ repository: String) -> String {
+    let parts = repository.split(separator: "/").suffix(2)
+    return parts.joined(separator: "/")
+  }
 }
