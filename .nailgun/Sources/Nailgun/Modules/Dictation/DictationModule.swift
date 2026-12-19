@@ -129,7 +129,7 @@ final class DictationModule: Module {
   // MARK: Key
 
   /// Taps the dictation key, Escape and the edit key at the HID level, before any session-level tap. The dictation key
-  /// still reaches the apps; Escape and the edit key are swallowed while dictating, their release included.
+  /// is always swallowed; Escape and the edit key are swallowed while dictating, their release included.
   private func tapKey() {
     let callback: CGEventTapCallBack = { _, type, event, info in
       guard let info else {
@@ -186,11 +186,12 @@ final class DictationModule: Module {
       }
       return false
     }
-    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
-      return false
-    }
     guard keyCode == Int64(settings.key) else {
       return false
+    }
+    // The key is dictation's alone: an app never gets it, e.g. F3 starting a keyboard macro in Emacs.
+    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+      return true
     }
     DispatchQueue.main.async { [weak self] in
       guard let self else {
@@ -211,7 +212,7 @@ final class DictationModule: Module {
         }
       }
     }
-    return false
+    return true
   }
 
   /// Starts recording on `pause`, the players' word for the key going down, and stops on `resume`.
