@@ -20,7 +20,7 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   /// Seconds between pasting a snippet and typing its trailing spaces and moving the cursor.
   public var pasteDelay: Double = 0.1
   /// Seconds before the clipboard is restored after pasting a snippet.
-  public var restoreDelay: Double = 0.3
+  public var restoreDelay: Double = 0.5
   /// Group listed by the emoji picker.
   public var emojiGroup: String = "Emoji"
   public var vocabulary: VocabularyConfig? = nil
@@ -38,12 +38,27 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     return newSnippetsFile.map { ($0 as NSString).deletingLastPathComponent }
   }
 
-  /// The MacParakeet vocabulary written from the snippets of a file.
+  /// The MacParakeet vocabulary written from the snippets of a file and optional anchor words.
   public struct VocabularyConfig: Equatable, Sendable, Codable {
     /// Snippet file whose descriptions are the spoken words, e.g. the emojis.
     public var source: String
     /// Vocabulary JSON file, only rewritten when its words change.
     public var path: String
+    /// Recognition-time anchor words (no replacement) for MacParakeet custom vocabulary boosting.
+    public var words: [String] = []
+
+    public init(source: String, path: String, words: [String] = []) {
+      self.source = source
+      self.path = path
+      self.words = words
+    }
+
+    public init(from decoder: Decoder) throws {
+      let container = try decoder.container(keyedBy: CodingKeys.self)
+      source = try container.decode(String.self, forKey: .source)
+      path = try container.decode(String.self, forKey: .path)
+      words = try container.decodeIfPresent([String].self, forKey: .words) ?? []
+    }
   }
 
   /// The clipboard history.
@@ -122,7 +137,10 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     config.directories = config.directories.map { Paths.resolve($0, base: base) }
     config.newSnippetsFile = config.newSnippetsFile.map { Paths.resolve($0, base: base) }
     config.vocabulary = config.vocabulary.map {
-      VocabularyConfig(source: Paths.resolve($0.source, base: base), path: Paths.resolve($0.path, base: base))
+      VocabularyConfig(
+        source: Paths.resolve($0.source, base: base),
+        path: Paths.resolve($0.path, base: base),
+        words: $0.words)
     }
     config.clipboard.path = Paths.resolve(config.clipboard.path, base: base)
     config.logFiles = config.logFiles.map { Paths.resolve($0, base: base) }

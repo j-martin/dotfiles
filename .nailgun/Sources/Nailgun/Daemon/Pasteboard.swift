@@ -63,17 +63,23 @@ enum Pasteboard {
   }
 
   /// Replaces the content of the pasteboard with `text`, marked transient unless `record` is true.
-  static func write(_ text: String, record: Bool) {
+  @discardableResult
+  static func write(_ text: String, record: Bool) -> Bool {
     general.clearContents()
     let item = NSPasteboardItem()
     item.setString(text, forType: .string)
     if !record {
       item.setData(Data(), forType: transient)
     }
-    general.writeObjects([item])
+    var ok = general.writeObjects([item])
+    if !ok {
+      general.clearContents()
+      ok = general.setString(text, forType: .string)
+    }
     if record {
       ownChangeCount = general.changeCount
     }
+    return ok
   }
 
   /// Replaces the content of the pasteboard with the selected `text`, marked so the history flags it.
@@ -85,22 +91,36 @@ enum Pasteboard {
     general.writeObjects([item])
   }
 
-  /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds.
-  /// Typed after the paste, `trailing` spaces are kept by apps trimming pasted text, and `cursorBack` left presses put
-  /// the cursor back where `{cursor}` was.
+  /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds (only if the
+  /// pasteboard has not changed since). Typed after the paste, `trailing` spaces are kept by apps trimming pasted text,
+  /// and `cursorBack` left presses put the cursor back where `{cursor}` was.
   static func paste(_ rendered: RenderedSnippet, pasteDelay: Double, restoreDelay: Double) {
     let previous = snapshot()
-    write(rendered.text, record: false)
-    KeyPoster.paste()
-    // Apps paste asynchronously, keys sent right away can land before the text.
-    if rendered.cursorBack > 0 || !rendered.trailing.isEmpty {
-      DispatchQueue.main.asyncAfter(deadline: .now() + pasteDelay) {
-        KeyPoster.typeSpaces(rendered.trailing)
-        KeyPoster.press(KeyPoster.left, count: rendered.cursorBack)
+    let before = general.changeCount
+    let ok = write(rendered.text, record: false)
+    let wrote = general.changeCount
+    Output.log(
+      "Pasteboard.paste wrote \(rendered.text.count) chars (ok=\(ok), changeCount \(before)->\(wrote))",
+      level: "debug", logger: "snippets")
+    // Give the app a moment to finish the trigger backspaces and see the updated pasteboard before ⌘V.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) {
+      KeyPoster.paste()
+      // Apps paste asynchronously, keys sent right away can land before the text.
+      if rendered.cursorBack > 0 || !rendered.trailing.isEmpty {
+        DispatchQueue.main.asyncAfter(deadline: .now() + pasteDelay) {
+          KeyPoster.typeSpaces(rendered.trailing)
+          KeyPoster.press(KeyPoster.left, count: rendered.cursorBack)
+        }
       }
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
-      restore(previous)
+      DispatchQueue.main.asyncAfter(deadline: .now() + restoreDelay) {
+        if general.changeCount == wrote {
+          restore(previous)
+        } else {
+          Output.log(
+            "Pasteboard.paste skipped restore (changeCount \(wrote)->\(general.changeCount))",
+            level: "debug", logger: "snippets")
+        }
+      }
     }
   }
 }
