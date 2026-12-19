@@ -206,7 +206,10 @@ public struct TerminalPrompter: Prompter {
   }
 
   public func text(_ title: String, initial: String) throws -> String {
-    let answer = try read(initial.isEmpty ? "\(title): " : "\(title) [\(initial)]: ")
+    guard interactiveCheck() else {
+      throw PromptCancelled("No terminal to ask: \(title)")
+    }
+    let answer = try LineEditor.read(prompt: "\(title): ", initial: initial)
     return answer.isEmpty ? initial : answer
   }
 
