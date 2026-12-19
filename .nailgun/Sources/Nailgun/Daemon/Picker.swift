@@ -64,6 +64,8 @@ struct PickerRequest {
   var placeholder: String
   /// Text the query starts with, editable, e.g. the clipboard to remind about.
   var query: String = ""
+  /// Allows multi-line input (`⇧⏎` or `⌥⏎` inserts a newline, `⏎` submits).
+  var multiline: Bool = false
   /// Returns the rows matching the typed query. Not read when `search` is set, except by a multiselect.
   var rows: (String) -> [PickerRow] = { _ in [] }
   /// Returns, on the main thread, the search of the typed query, run on a background queue instead of `rows`: typing
@@ -367,6 +369,10 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     closing = false
     field.stringValue = request.query
     field.placeholderString = request.placeholder
+    field.cell?.usesSingleLineMode = !request.multiline
+    field.cell?.wraps = request.multiline
+    field.cell?.lineBreakMode = request.multiline ? .byWordWrapping : .byTruncatingTail
+    field.maximumNumberOfLines = request.multiline ? 6 : 1
     messageLabel.attributedStringValue = Self.linked(request.message ?? "", font: messageLabel.font)
     messageLabel.isHidden = request.message == nil
     queryBeforeTabSearch = nil
@@ -844,7 +850,20 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     case #selector(NSResponder.moveRight(_:)): return moveTab(by: 1)
     case #selector(NSResponder.pageUp(_:)), #selector(NSResponder.scrollPageUp(_:)): move(by: -maxVisibleRows)
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
-    case #selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)): choose()
+    case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+      if request?.multiline == true {
+        textView.insertNewlineIgnoringFieldEditor(nil)
+        field.invalidateIntrinsicContentSize()
+        return true
+      }
+      choose()
+    case #selector(NSResponder.insertNewline(_:)):
+      if request?.multiline == true, NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
+        textView.insertNewlineIgnoringFieldEditor(nil)
+        field.invalidateIntrinsicContentSize()
+        return true
+      }
+      choose()
     case #selector(NSResponder.cancelOperation(_:)): close(with: nil)
     case #selector(NSResponder.deleteForward(_:)): return deleteHighlighted()
     default: return false

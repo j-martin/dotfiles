@@ -140,6 +140,7 @@ final class RemindersModule: Module {
           : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
         query: ReminderPrompt.initialQuery(
           oneLine: draft.oneLine, contextTitle: draft.context?.title, empty: draft.list != nil),
+        multiline: true,
         rows: { query in
           ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
             .enumerated().map { index, row in
@@ -226,14 +227,16 @@ final class RemindersModule: Module {
 
   /// Creates the reminder from the typed text, keeping the selection and the window in its notes.
   private func submit(text: String, noNote: Bool, draft: Draft, list: String, type: String? = nil) {
-    var parsed = NlpDate.parse(text)
+    let split = DotfilesTodo.splitTitleAndNotes(text, notes: nil)
+    var parsed = NlpDate.parse(split.title)
     parsed.title = DotfilesTodo.title(text: parsed.title, type: type)
-    let notes =
+    let contextNotes =
       noNote
       ? nil
       : ReminderPrompt.notes(
         raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
         context: draft.context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) })
+    let notes = DotfilesTodo.splitTitleAndNotes(text, notes: contextNotes).notes
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
     RemindersStore.apply(ReminderChanges(list: list, create: [reminder])) { [weak self] result in

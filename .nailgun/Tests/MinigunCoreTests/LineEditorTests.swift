@@ -47,9 +47,28 @@ import Testing
     #expect(editor.apply(.eof) == .cancelled)
   }
 
-  @Test func submitAndCancelReturnExpectedOutcomes() {
-    var editor = LineEditor(initial: "done")
-    #expect(editor.apply(.submit) == .submitted("done"))
-    #expect(editor.apply(.cancel) == .cancelled)
+  @Test func cancelIfEmptyNeverDiscardsTypedText() {
+    var editor = LineEditor(initial: "keep me")
+    #expect(editor.apply(.cancelIfEmpty) == .editing)
+    #expect(editor.text == "keep me")
+    #expect(editor.apply(.submit) == .submitted("keep me"))
+
+    var empty = LineEditor()
+    #expect(empty.apply(.cancelIfEmpty) == .cancelled)
+  }
+
+  @Test func supportsMultiLineEditingAndVerticalMovement() {
+    var editor = LineEditor(initial: "first line")
+    editor.apply(.newline)
+    for char in "second" {
+      editor.apply(.character(char))
+    }
+    #expect(editor.text == "first line\nsecond")
+    editor.apply(.up)
+    #expect(editor.cursor == 6)
+    editor.apply(.end)
+    #expect(editor.cursor == 10)
+    editor.apply(.down)
+    #expect(editor.cursor == editor.characters.count)
   }
 }

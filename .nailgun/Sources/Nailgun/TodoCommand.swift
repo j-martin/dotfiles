@@ -78,11 +78,15 @@ enum TodoCommand {
         fail("No task given")
       }
     }
+    let (titleText, combinedNotes) = DotfilesTodo.splitTitleAndNotes(text, notes: parsed.value("notes"))
+    guard !titleText.isEmpty else {
+      fail("No task given")
+    }
     var type = parsed.value("type")?.trimmingCharacters(in: .whitespacesAndNewlines)
     if type == nil, TerminalPrompter.isInteractive() {
-      type = try pickType(for: text, prompter: prompter)
+      type = try pickType(for: titleText, prompter: prompter)
     }
-    let notes = DotfilesTodo.synchronousNotes(parsed.value("notes"), synchronous: parsed.flag("synchronous"))
+    let notes = DotfilesTodo.synchronousNotes(combinedNotes, synchronous: parsed.flag("synchronous"))
     let links = parsed.flag("links") || isatty(STDERR_FILENO) == 1
     var relaunch = ["todo", "add"]
     if let type, !type.isEmpty {
@@ -94,9 +98,9 @@ enum TodoCommand {
     if links {
       relaunch.append("--links")
     }
-    relaunch += ["--", text]
+    relaunch += ["--", titleText]
     AppRelaunch.forReminders(relaunch)
-    let title = DotfilesTodo.title(text: text, type: type)
+    let title = DotfilesTodo.title(text: titleText, type: type)
     let id = try add(title, notes: notes)
     let shown = links ? DotfilesTodo.hyperlink(id: id, text: title) : title
     FileHandle.standardError.write(Data("Added to \(DotfilesTodo.list): \(shown) (\(id))\n".utf8))

@@ -69,6 +69,20 @@ import Testing
     #expect(DotfilesTodo.appendingType("herdr", to: "- nailgun") == "- nailgun\n- herdr\n")
   }
 
+  @Test func splitsMultiLineTextIntoTitleAndNotes() {
+    let single = DotfilesTodo.splitTitleAndNotes("just one line", notes: nil)
+    #expect(single.title == "just one line")
+    #expect(single.notes == nil)
+
+    let multi = DotfilesTodo.splitTitleAndNotes("first line\nsecond line\nthird line", notes: "context")
+    #expect(multi.title == "first line")
+    #expect(multi.notes == "second line\nthird line\n\ncontext")
+
+    let multiNoExisting = DotfilesTodo.splitTitleAndNotes("first\n\ndetails", notes: nil)
+    #expect(multiNoExisting.title == "first")
+    #expect(multiNoExisting.notes == "details")
+  }
+
   @Test func buildsReminderURLsAndOSC8Hyperlinks() {
     #expect(
       DotfilesTodo.url(id: "796F0C8F-9F27-4C03-81EF-845DA17D8CEA")

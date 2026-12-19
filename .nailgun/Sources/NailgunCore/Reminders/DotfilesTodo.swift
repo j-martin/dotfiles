@@ -31,6 +31,24 @@ public enum DotfilesTodo {
     }
   }
 
+  /// Splits multi-line `text` into its first line (the reminder title) and any extra lines prepended to `notes`.
+  public static func splitTitleAndNotes(_ text: String, notes: String?) -> (title: String, notes: String?) {
+    let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(
+      separator: "\n", omittingEmptySubsequences: false)
+    let first = lines.first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+    let rest = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    let existing = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let combined: String?
+    if rest.isEmpty {
+      combined = existing.isEmpty ? nil : existing
+    } else if existing.isEmpty {
+      combined = rest
+    } else {
+      combined = rest + "\n\n" + existing
+    }
+    return (first, combined)
+  }
+
   /// Returns the title of a todo: `<type>: <text>`, the text alone without a type.
   public static func title(text: String, type: String?) -> String {
     let text = text.trimmingCharacters(in: .whitespacesAndNewlines)

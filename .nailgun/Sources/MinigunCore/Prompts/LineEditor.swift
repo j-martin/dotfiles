@@ -6,10 +6,11 @@ import Foundation
   import Darwin
 #endif
 
-/// Pure Emacs/readline-style single-line editor model (`^A`/`^E`, `^B`/`^F`, `⌥B`/`⌥F`, `^W`/`⌥⌫`, `⌥D`, `^K`, `^U`,
-/// `^Y`, `^D`, `^T`, arrows, Home/End, Delete) and its `/dev/tty` raw-mode reader.
+/// Pure Emacs/readline-style single- or multi-line editor model (`^A`/`^E`, `^B`/`^F`, `⌥B`/`⌥F`, `^W`/`⌥⌫`, `⌥D`,
+/// `^K`, `^U`, `^Y`, `^D`, `^T`, arrows, Home/End, Delete, `⇧⏎`/`⌥⏎`/`^J` for newlines) and its `/dev/tty` raw-mode
+/// reader. Accidental `^C` or `ESC` never discards typed text: only `^D` or `ESC` on an empty buffer cancels.
 public struct LineEditor: Equatable, Sendable {
-  /// The edited characters.
+  /// The edited characters (may include `\n` for multi-line input).
   public private(set) var characters: [Character]
   /// Cursor index in `0...characters.count`.
   public private(set) var cursor: Int
@@ -30,9 +31,10 @@ public struct LineEditor: Equatable, Sendable {
   /// Logical key events for the line editor.
   public enum Key: Equatable, Sendable {
     case character(Character)
+    case newline
     case submit
-    case cancel
-    case left, right, home, end
+    case cancelIfEmpty
+    case left, right, up, down, home, end
     case wordLeft, wordRight
     case backspace, deleteForward
     case killWordBackward, killWordForward
@@ -54,8 +56,10 @@ public struct LineEditor: Equatable, Sendable {
     switch key {
     case .submit:
       return .submitted(text)
-    case .cancel:
-      return .cancelled
+    case .cancelIfEmpty:
+      if characters.isEmpty {
+        return .cancelled
+      }
     case .eof:
       if characters.isEmpty {
         return .cancelled
@@ -66,6 +70,9 @@ public struct LineEditor: Equatable, Sendable {
     case .character(let char):
       characters.insert(char, at: cursor)
       cursor += 1
+    case .newline:
+      characters.insert("\n", at: cursor)
+      cursor += 1
     case .left:
       if cursor > 0 {
         cursor -= 1
@@ -74,10 +81,14 @@ public struct LineEditor: Equatable, Sendable {
       if cursor < characters.count {
         cursor += 1
       }
+    case .up:
+      cursor = moveVertically(delta: -1)
+    case .down:
+      cursor = moveVertically(delta: 1)
     case .home:
-      cursor = 0
+      cursor = lineStart(of: cursor)
     case .end:
-      cursor = characters.count
+      cursor = lineEnd(of: cursor)
     case .wordLeft:
       cursor = previousWordBoundary(from: cursor)
     case .wordRight:
@@ -105,15 +116,20 @@ public struct LineEditor: Equatable, Sendable {
         characters.removeSubrange(cursor..<end)
       }
     case .killToEnd:
-      if cursor < characters.count {
-        killRing = String(characters[cursor...])
-        characters.removeSubrange(cursor...)
+      let end = lineEnd(of: cursor)
+      if cursor < end {
+        killRing = String(characters[cursor..<end])
+        characters.removeSubrange(cursor..<end)
+      } else if cursor < characters.count, characters[cursor] == "\n" {
+        killRing = "\n"
+        characters.remove(at: cursor)
       }
     case .killToStart:
-      if cursor > 0 {
-        killRing = String(characters[..<cursor])
-        characters.removeSubrange(..<cursor)
-        cursor = 0
+      let start = lineStart(of: cursor)
+      if start < cursor {
+        killRing = String(characters[start..<cursor])
+        characters.removeSubrange(start..<cursor)
+        cursor = start
       }
     case .yank:
       if !killRing.isEmpty {
@@ -131,6 +147,43 @@ public struct LineEditor: Equatable, Sendable {
       cursor = min(characters.count, right + 1)
     }
     return .editing
+  }
+
+  private func lineStart(of index: Int) -> Int {
+    var i = index
+    while i > 0 && characters[i - 1] != "\n" {
+      i -= 1
+    }
+    return i
+  }
+
+  private func lineEnd(of index: Int) -> Int {
+    var i = index
+    while i < characters.count && characters[i] != "\n" {
+      i += 1
+    }
+    return i
+  }
+
+  private func moveVertically(delta: Int) -> Int {
+    let start = lineStart(of: cursor)
+    let column = cursor - start
+    if delta < 0 {
+      guard start > 0 else {
+        return cursor
+      }
+      let prevEnd = start - 1
+      let prevStart = lineStart(of: prevEnd)
+      return min(prevStart + column, prevEnd)
+    } else {
+      let end = lineEnd(of: cursor)
+      guard end < characters.count else {
+        return cursor
+      }
+      let nextStart = end + 1
+      let nextEnd = lineEnd(of: nextStart)
+      return min(nextStart + column, nextEnd)
+    }
   }
 
   private func previousWordBoundary(from index: Int) -> Int {
@@ -159,7 +212,9 @@ public struct LineEditor: Equatable, Sendable {
     return character.unicodeScalars.contains { CharacterSet.alphanumerics.contains($0) || $0 == "_" }
   }
 
-  /// Reads one line on `/dev/tty` in raw mode with Emacs/readline bindings, prefilled with `initial`.
+  /// Reads a single- or multi-line response on `/dev/tty` in raw mode with Emacs/readline bindings, prefilled with
+  /// `initial`. `⇧⏎`, `⌥⏎`, or `^J` inserts a newline; `⏎` submits; `^C` is ignored and `ESC`/`^D` only cancel an
+  /// empty buffer.
   public static func read(prompt: String, initial: String = "") throws -> String {
     let descriptor = open("/dev/tty", O_RDWR)
     guard descriptor >= 0 else {
@@ -174,44 +229,97 @@ public struct LineEditor: Equatable, Sendable {
     raw.c_lflag &= ~tcflag_t(ECHO | ICANON | ISIG | IEXTEN)
     raw.c_iflag &= ~tcflag_t(IXON | ICRNL)
     tcsetattr(descriptor, TCSAFLUSH, &raw)
+    writeAll(descriptor, "\u{1B}[?2004h")
     defer {
+      writeAll(descriptor, "\u{1B}[?2004l")
       tcsetattr(descriptor, TCSAFLUSH, &original)
     }
     var editor = LineEditor(initial: initial)
-    render(descriptor, prompt: prompt, editor: editor)
+    var state = RenderState()
+    var pasting = false
+    render(descriptor, prompt: prompt, editor: editor, state: &state)
     while true {
-      guard let key = readKey(from: descriptor) else {
+      guard let key = readKey(from: descriptor, pasting: &pasting) else {
         continue
       }
       switch editor.apply(key) {
       case .editing:
-        render(descriptor, prompt: prompt, editor: editor)
+        render(descriptor, prompt: prompt, editor: editor, state: &state)
       case .submitted(let value):
+        moveToEnd(descriptor, state: state)
         writeAll(descriptor, "\r\n")
-        return value.trimmingCharacters(in: .whitespaces)
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
       case .cancelled:
+        moveToEnd(descriptor, state: state)
         writeAll(descriptor, "\r\n")
         throw PromptCancelled("Cancelled: \(prompt)")
       }
     }
   }
 
-  private static func render(_ descriptor: Int32, prompt: String, editor: LineEditor) {
-    let tail = editor.characters.count - editor.cursor
-    var output = "\r" + prompt + editor.text + "\u{1B}[K"
-    if tail > 0 {
-      output += "\u{1B}[\(tail)D"
-    }
-    writeAll(descriptor, output)
+  private struct RenderState {
+    var cursorRow = 0
+    var totalRows = 1
   }
 
-  private static func readKey(from descriptor: Int32) -> Key? {
+  private static func moveToEnd(_ descriptor: Int32, state: RenderState) {
+    let down = state.totalRows - 1 - state.cursorRow
+    if down > 0 {
+      writeAll(descriptor, "\u{1B}[\(down)B")
+    }
+  }
+
+  private static func render(_ descriptor: Int32, prompt: String, editor: LineEditor, state: inout RenderState) {
+    var output = ""
+    if state.cursorRow > 0 {
+      output += "\u{1B}[\(state.cursorRow)A"
+    }
+    output += "\r\u{1B}[J"
+    let continuation = String(repeating: " ", count: prompt.count)
+    let lines = editor.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    for (index, line) in lines.enumerated() {
+      output += (index == 0 ? prompt : continuation) + line
+      if index < lines.count - 1 {
+        output += "\r\n"
+      }
+    }
+    let beforeCursor = String(editor.characters[..<editor.cursor])
+    let cursorLines = beforeCursor.split(separator: "\n", omittingEmptySubsequences: false)
+    let cursorRow = max(0, cursorLines.count - 1)
+    let cursorCol = (cursorRow == 0 ? prompt.count : continuation.count) + (cursorLines.last?.count ?? 0)
+    let totalRows = max(1, lines.count)
+    let up = totalRows - 1 - cursorRow
+    if up > 0 {
+      output += "\u{1B}[\(up)A"
+    }
+    output += "\r"
+    if cursorCol > 0 {
+      output += "\u{1B}[\(cursorCol)C"
+    }
+    writeAll(descriptor, output)
+    state = RenderState(cursorRow: cursorRow, totalRows: totalRows)
+  }
+
+  private static func readKey(from descriptor: Int32, pasting: inout Bool) -> Key? {
     guard let byte = readByte(descriptor) else {
-      return .cancel
+      return .cancelIfEmpty
+    }
+    if pasting {
+      if byte == 0x1B {
+        return readEscape(from: descriptor, pasting: &pasting)
+      }
+      if byte == 0x0D || byte == 0x0A {
+        return .newline
+      }
+      if byte < 0x20 {
+        return nil
+      }
+      return readUTF8(first: byte, from: descriptor).map { .character($0) }
     }
     switch byte {
-    case 0x0D, 0x0A: return .submit
-    case 0x03: return .cancel
+    case 0x0D: return .submit
+    case 0x0A: return .newline
+    case 0x03: return nil
     case 0x01: return .home
     case 0x02: return .left
     case 0x04: return .eof
@@ -224,7 +332,7 @@ public struct LineEditor: Equatable, Sendable {
     case 0x17: return .killWordBackward
     case 0x19: return .yank
     case 0x1B:
-      return readEscape(from: descriptor)
+      return readEscape(from: descriptor, pasting: &pasting)
     default:
       if byte < 0x20 {
         return nil
@@ -233,35 +341,45 @@ public struct LineEditor: Equatable, Sendable {
     }
   }
 
-  private static func readEscape(from descriptor: Int32) -> Key? {
-    guard hasPendingInput(descriptor, timeoutMs: 30), let next = readByte(descriptor) else {
-      return .cancel
+  private static func readEscape(from descriptor: Int32, pasting: inout Bool) -> Key? {
+    guard hasPendingInput(descriptor, timeoutMs: 50), let next = readByte(descriptor) else {
+      return .cancelIfEmpty
     }
     switch next {
+    case 0x0D, 0x0A: return .newline
     case UInt8(ascii: "b"), UInt8(ascii: "B"): return .wordLeft
     case UInt8(ascii: "f"), UInt8(ascii: "F"): return .wordRight
     case UInt8(ascii: "d"), UInt8(ascii: "D"): return .killWordForward
     case 0x7F, 0x08: return .killWordBackward
     case UInt8(ascii: "["), UInt8(ascii: "O"):
-      return readCSI(from: descriptor)
+      return readCSI(from: descriptor, pasting: &pasting)
     default:
       return nil
     }
   }
 
-  private static func readCSI(from descriptor: Int32) -> Key? {
+  private static func readCSI(from descriptor: Int32, pasting: inout Bool) -> Key? {
     var sequence: [UInt8] = []
-    while hasPendingInput(descriptor, timeoutMs: 30), let byte = readByte(descriptor) {
+    while hasPendingInput(descriptor, timeoutMs: 50), let byte = readByte(descriptor) {
       sequence.append(byte)
       if byte >= 0x40 && byte <= 0x7E {
         break
       }
-      if sequence.count >= 8 {
+      if sequence.count >= 12 {
         break
       }
     }
     let text = String(decoding: sequence, as: UTF8.self)
     switch text {
+    case "200~":
+      pasting = true
+      return nil
+    case "201~":
+      pasting = false
+      return nil
+    case "13;2u", "13;3u", "27;2;13~": return .newline
+    case "A": return .up
+    case "B": return .down
     case "D": return .left
     case "C": return .right
     case "H", "1~", "7~": return .home
