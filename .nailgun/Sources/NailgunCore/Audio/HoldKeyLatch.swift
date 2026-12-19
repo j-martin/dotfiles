@@ -1,8 +1,7 @@
 import Foundation
 
-/// When a key pausing the players (e.g. F3, Granola's dictation key) pauses and resumes them: held, they pause until
-/// it is released; tapped twice, as Granola does to keep listening, they stay paused until it is pressed again or
-/// Escape is. A single short tap resumes only once `window` passed without a second one, so a double tap never
+/// When a push-to-talk key (e.g. F3, the dictation key) starts and stops: held, it goes on until the key is released;
+/// tapped twice, it keeps going until the key is pressed again or Escape is. A single short tap resumes only once `window` passed without a second one, so a double tap never
 /// resumes in between.
 public struct HoldKeyLatch: Equatable, Sendable {
   /// What the players should do after a key event.

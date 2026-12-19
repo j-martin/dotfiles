@@ -2,17 +2,22 @@ import AVFoundation
 import AppKit
 import NailgunCore
 
-/// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F4 by
-/// default) to dictate, or tap it twice to keep dictating until it is pressed again or Escape is; the transcript, with
-/// the vocabulary replacements, is pasted into the focused app. Each clip and what the model heard go to the history;
-/// `dictation.correctLast` saves what was actually said, adding the clip to the manifest `nailgun dictation fine-tune`
-/// trains the model on.
+/// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
+/// default) to dictate, or tap it twice to keep dictating until it is pressed again or Escape is. What plays is paused
+/// meanwhile, and an overlay shows the transcript live. Once the key is released the transcript, with the vocabulary
+/// replacements, is pasted into the focused app; released with shift, the picker edits it first, the edit saved as
+/// what was said. Each clip and what the model heard go to the history; `dictation.correctLast` saves what was
+/// actually said, adding the clip to the manifest `nailgun dictation fine-tune` trains the model on.
 final class DictationModule: Module {
   static let name = "dictation"
   /// Recordings shorter than this, in seconds, are dropped, e.g. a key tapped once by mistake, which records until
   /// the latch's double tap window is over.
   private static let minimumSeconds = 0.6
   private static let escapeKeyCode: Int64 = 53
+  /// Seconds between the transcriptions of the live preview.
+  private static let previewSeconds = 0.8
+  /// Characters of the live preview shown at most, its end kept.
+  private static let previewLength = 280
 
   private let context: ModuleContext
   private let settings: DictationSettings
@@ -24,6 +29,11 @@ final class DictationModule: Module {
   private var keyTap: CFMachPort?
   private var latch = HoldKeyLatch()
   private var listening: Alert?
+  private var previewTimer: Timer?
+  /// Whether a preview transcription is running, so they never pile up.
+  private var previewing = false
+  /// Bumped when a recording stops, so a late preview of it is dropped.
+  private var session = 0
 
   init(context: ModuleContext) {
     self.context = context
@@ -99,12 +109,13 @@ final class DictationModule: Module {
     }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let isDown = type == .keyDown
+    let edit = event.flags.contains(.maskShift)
     if keyCode == Self.escapeKeyCode, isDown {
       DispatchQueue.main.async { [weak self] in
         guard let self else {
           return
         }
-        self.apply(self.latch.escape())
+        self.apply(self.latch.escape(), edit: false)
       }
       return
     }
@@ -116,33 +127,33 @@ final class DictationModule: Module {
         return
       }
       if isDown {
-        self.apply(self.latch.down(at: Date()))
+        self.apply(self.latch.down(at: Date()), edit: edit)
         return
       }
       let action = self.latch.up(at: Date())
-      self.apply(action)
+      self.apply(action, edit: edit)
       if action == .none {
         DispatchQueue.main.asyncAfter(deadline: .now() + self.latch.window + 0.05) { [weak self] in
           guard let self else {
             return
           }
-          self.apply(self.latch.tapExpired(at: Date()))
+          self.apply(self.latch.tapExpired(at: Date()), edit: false)
         }
       }
     }
   }
 
-  /// Starts recording on `pause`, the players' word for the key going down, and stops on `resume`.
-  private func apply(_ action: HoldKeyLatch.Action) {
+  /// Starts recording on `pause`, the players' word for the key going down, and stops on `resume`, editing the
+  /// transcript before pasting it when `edit`.
+  private func apply(_ action: HoldKeyLatch.Action, edit: Bool) {
     switch action {
     case .pause:
       startRecording()
     case .resume:
-      stopRecording()
+      stopRecording(edit: edit)
     case .none:
       if latch.latched {
-        listening?.close()
-        listening = Alert.show("🎙️ Dictating, press the key again or Escape to stop", seconds: 3600)
+        listening?.update(previewPrefix)
       }
     }
   }
@@ -150,10 +161,14 @@ final class DictationModule: Module {
   /// Starts dictating, or stops and transcribes when dictating, e.g. from a hotkey.
   private func toggle() {
     if recorder.isRecording {
-      stopRecording()
+      stopRecording(edit: false)
     } else {
       startRecording()
     }
+  }
+
+  private var previewPrefix: String {
+    return latch.latched ? "🎙️ Key again or Escape to stop, ⇧ to edit" : "🎙️ Release to paste, with ⇧ to edit"
   }
 
   // MARK: Recording
@@ -168,29 +183,72 @@ final class DictationModule: Module {
     }
     do {
       try recorder.start()
-      listening = Alert.show("🎙️ Dictating…", seconds: 3600)
+      context.automation.run(action: "audio.holdPause")
+      listening = Alert.show(previewPrefix, seconds: 3600)
+      previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
+        self?.preview()
+      }
     } catch {
       log("Could not start recording: \(error)", "error")
       Alert.show("Dictation - Could not record (see logs)")
     }
   }
 
-  private func stopRecording() {
+  /// Transcribes what was recorded so far into the overlay.
+  private func preview() {
+    guard recorder.isRecording, !previewing else {
+      return
+    }
+    let samples = recorder.snapshot()
+    guard Double(samples.count) / DictationRecorder.sampleRate >= Self.minimumSeconds else {
+      return
+    }
+    previewing = true
+    let current = session
+    transcriber.transcribe(samples) { [weak self] result in
+      guard let self else {
+        return
+      }
+      self.previewing = false
+      guard current == self.session, case .success(let text) = result, !text.isEmpty else {
+        return
+      }
+      let shown = self.replacements().apply(to: text)
+      let tail = shown.count > Self.previewLength ? "…" + shown.suffix(Self.previewLength) : shown
+      self.listening?.update(self.previewPrefix + "\n" + tail)
+    }
+  }
+
+  private func stopRecording(edit: Bool) {
+    guard recorder.isRecording else {
+      return
+    }
+    session += 1
+    previewTimer?.invalidate()
+    previewTimer = nil
     listening?.close()
     listening = nil
     let samples = recorder.stop()
+    context.automation.run(action: "audio.releaseHoldPause")
     let duration = Double(samples.count) / DictationRecorder.sampleRate
     guard duration >= Self.minimumSeconds else {
       return
     }
-    let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    let clip = Clip(
+      samples: samples, duration: duration, app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
     transcriber.transcribe(samples) { [weak self] result in
       guard let self else {
         return
       }
       switch result {
+      case .success(let text) where text.isEmpty:
+        Alert.show("Dictation - Nothing heard")
       case .success(let text):
-        self.finish(text: text, samples: samples, duration: duration, app: app)
+        if edit {
+          self.promptEdit(text: text, clip: clip)
+        } else {
+          self.paste(text: text, clip: clip, corrected: nil)
+        }
       case .failure(let error):
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
@@ -198,24 +256,62 @@ final class DictationModule: Module {
     }
   }
 
-  /// Pastes the transcript with its replacements, then saves the clip and what was heard.
-  private func finish(text: String, samples: [Float], duration: Double, app: String?) {
-    guard !text.isEmpty else {
-      Alert.show("Dictation - Nothing heard")
-      return
-    }
+  /// A recording: its 16 kHz samples, its seconds and the bundle identifier of the app it goes to.
+  private struct Clip {
+    var samples: [Float]
+    var duration: Double
+    var app: String?
+  }
+
+  /// Edits what the model heard in the picker: ⏎ pastes the edit and saves it as what was said, Escape pastes nothing
+  /// but still saves the clip.
+  private func promptEdit(text: String, clip: Clip) {
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "What you said",
+        query: text,
+        rows: { [weak self] query in
+          [
+            PickerRow(
+              text: "Paste: " + (self?.replacements().apply(to: query) ?? query), subText: "Heard: " + text, id: 0)
+          ]
+        },
+        onChoose: { [weak self] row, query in
+          guard let self else {
+            return
+          }
+          let edited = query.trimmingCharacters(in: .whitespacesAndNewlines)
+          if row != nil, !edited.isEmpty {
+            self.paste(text: edited, clip: clip, corrected: edited, heard: text)
+          } else {
+            self.save(clip: clip, heard: text, pasted: "", corrected: nil)
+          }
+        },
+        message: "⏎ pastes it and saves it as what you said, to fine-tune the model on; Escape drops it"))
+  }
+
+  /// Pastes `text` with its replacements, then saves the clip, what was heard and, when given, what was said.
+  private func paste(text: String, clip: Clip, corrected: String?, heard: String? = nil) {
     let pasted = replacements().apply(to: text)
     Pasteboard.paste(RenderedSnippet(text: pasted), pasteDelay: 0.1, restoreDelay: 0.5)
+    save(clip: clip, heard: heard ?? text, pasted: pasted, corrected: corrected)
+  }
+
+  /// Saves the clip as a WAV and its record in the history, adding it to the training manifest when `corrected`.
+  private func save(clip: Clip, heard: String, pasted: String, corrected: String?) {
     let id = UUID().uuidString.lowercased()
     let record = DictationRecord(
       id: id, createdAt: ISO8601DateFormatter().string(from: Date()),
-      audioFilepath: (store.paths.wavsDir as NSString).appendingPathComponent(id + ".wav"), duration: duration,
-      rawText: text, pastedText: pasted, app: app)
+      audioFilepath: (store.paths.wavsDir as NSString).appendingPathComponent(id + ".wav"), duration: clip.duration,
+      rawText: heard, pastedText: pasted, app: clip.app)
     queue.async { [store, weak self] in
       do {
         try FileManager.default.createDirectory(atPath: store.paths.wavsDir, withIntermediateDirectories: true)
-        try DictationRecorder.writeWAV(samples, to: record.audioFilepath)
+        try DictationRecorder.writeWAV(clip.samples, to: record.audioFilepath)
         try store.append(record)
+        if let corrected {
+          try store.correct(id: id, text: corrected)
+        }
       } catch {
         self?.log("Could not save the dictation \(id): \(error)", "error")
       }

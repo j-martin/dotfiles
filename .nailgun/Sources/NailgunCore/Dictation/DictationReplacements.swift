@@ -53,14 +53,14 @@ public struct DictationReplacements: Equatable, Sendable {
 public struct DictationSettings: Decodable, Equatable, Sendable {
   /// Whether the daemon loads the model and listens to `key`.
   public var enabled: Bool
-  /// Virtual key code held to dictate, or tapped twice to keep dictating until pressed again or Escape: 118 is F4.
+  /// Virtual key code held to dictate, or tapped twice to keep dictating until pressed again or Escape: 99 is F3.
   public var key: Int
   /// Root of the history, clips, training data and fine-tuned model.
   public var dataDir: String
   /// Vocabulary file whose replacements apply to the transcripts, see `DictationReplacements`.
   public var vocabulary: String?
 
-  public init(enabled: Bool = false, key: Int = 118, dataDir: String? = nil, vocabulary: String? = nil) {
+  public init(enabled: Bool = false, key: Int = 99, dataDir: String? = nil, vocabulary: String? = nil) {
     self.enabled = enabled
     self.key = key
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
@@ -75,7 +75,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
-      key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 118,
+      key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 99,
       dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand),
       vocabulary: try container.decodeIfPresent(String.self, forKey: .vocabulary).map(Paths.expand))
   }

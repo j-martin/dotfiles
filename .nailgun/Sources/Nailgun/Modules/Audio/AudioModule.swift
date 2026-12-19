@@ -37,10 +37,6 @@ final class AudioModule: Module {
   func start() {
     register()
     media.start()
-    media.pauseWhileHeld(
-      keys: HoldKeys(
-        always: context.settings.value("audioPauseWhileHeldKeys", as: [Int].self) ?? [99],
-        whileRunning: context.settings.value("audioPauseWhileHeldKeysOfApps", as: [String: [Int]].self) ?? [:]))
     AudioDevices.onDefaultOutputChange { [weak self] in
       self?.defaultOutputChanged()
     }
@@ -75,6 +71,9 @@ final class AudioModule: Module {
     }
     automation.register("audio.favorite") { [weak self] _ in self?.favoriteCurrentSong() }
     automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
+    // Pauses what plays until `audio.releaseHoldPause`, e.g. while dictating.
+    automation.register("audio.holdPause") { [weak self] _ in self?.media.holdPause() }
+    automation.register("audio.releaseHoldPause") { [weak self] _ in self?.media.releaseHoldPause() }
     automation.register("audio.pauseAll") { [weak self] _ in
       self?.media.pauseAll { paused, _ in
         if paused.isEmpty {

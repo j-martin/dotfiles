@@ -39,6 +39,11 @@ final class DictationRecorder {
     isRecording = true
   }
 
+  /// Returns the samples recorded so far, e.g. for a live preview.
+  func snapshot() -> [Float] {
+    return lock.withLock { samples }
+  }
+
   /// Stops recording and returns the samples recorded since `start`.
   func stop() -> [Float] {
     guard isRecording else {

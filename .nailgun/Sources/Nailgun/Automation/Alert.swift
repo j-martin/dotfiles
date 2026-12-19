@@ -12,6 +12,7 @@ final class Alert {
   private static var locatingCaret = false
 
   private let panel: NSPanel
+  private let label: NSTextField
   private let screen: NSScreen?
   private let untilTyping: Bool
   private var closed = false
@@ -22,7 +23,7 @@ final class Alert {
   private init(_ message: String, screen: NSScreen?, untilTyping: Bool) {
     self.screen = screen
     self.untilTyping = untilTyping
-    let label = NSTextField(labelWithString: message)
+    label = NSTextField(labelWithString: message)
     label.font = .systemFont(ofSize: 20)
     label.textColor = .white
     label.alignment = .center
@@ -61,6 +62,20 @@ final class Alert {
       alert?.close()
     }
     return alert
+  }
+
+  /// Replaces its message, resizing it, e.g. a live transcript.
+  func update(_ message: String) {
+    guard !closed, label.stringValue != message else {
+      return
+    }
+    label.stringValue = message
+    let size = label.fittingSize
+    let frame = NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 24)
+    panel.setContentSize(frame.size)
+    panel.contentView?.frame = frame
+    label.frame = NSRect(x: 20, y: 12, width: size.width, height: size.height)
+    Alert.layout()
   }
 
   /// Closes the alert.

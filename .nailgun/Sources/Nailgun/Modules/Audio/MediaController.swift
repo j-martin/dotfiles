@@ -27,18 +27,11 @@ final class MediaController {
   private var playersState = PlayersState(music: false)
   /// Jobs queued on `braveQueue` and not done, so a hung Brave does not pile them up.
   private var braveJobs = 0
-  private var holdKeyTap: CFMachPort?
-  private var holdKeys = HoldKeys()
-  /// The key that paused the players, see `pauseWhileHeld`.
-  private var heldKey: Int64?
-  /// When the held key pauses and resumes: held, or tapped twice to stay paused until pressed again or Escape.
-  private var holdLatch = HoldKeyLatch()
-  /// Whether the pause of the held key is still going, and whether to resume once it is done.
+  /// Whether the pause of `holdPause` is still going, and whether to resume once it is done.
   private var holdPausing = false
   private var resumeAfterHoldPause = false
-  /// What the held key paused, and the Now Playing session before, once the pause is done.
+  /// What `holdPause` paused, and the Now Playing session before, once the pause is done.
   private var heldPause: (paused: [MediaSource], current: NowPlaying?)?
-  private static let escapeKeyCode: Int64 = 53
 
   /// - Parameter log: Logs a message at a level under the `media` logger.
   init(log: @escaping (String, String) -> Void) {
@@ -70,139 +63,40 @@ final class MediaController {
     CGEvent.tapEnable(tap: tap, enable: true)
   }
 
-  /// Pauses what plays while one of `keys` is held, e.g. F3 held for a dictation, or F4 while MacParakeet runs, and
-  /// resumes it on release; tapped twice, as Granola does to keep listening, it stays paused until the
-  /// key is pressed again or Escape is (see `HoldKeyLatch`). The keys still go to the apps: the tap only listens. It
-  /// sits first at the HID level, since Granola's dictation helper swallows F3 there, before any session-level tap
-  /// sees it.
-  func pauseWhileHeld(keys: HoldKeys) {
-    holdKeys = keys
-    guard holdKeyTap == nil, !keys.all.isEmpty else {
+  /// Pauses what plays until `releaseHoldPause`, e.g. while dictating.
+  func holdPause() {
+    guard !holdPausing, heldPause == nil else {
       return
     }
-    let callback: CGEventTapCallBack = { _, type, event, info in
-      guard let info else {
-        return Unmanaged.passUnretained(event)
+    log("Pausing until released", "debug")
+    holdPausing = true
+    resumeAfterHoldPause = false
+    pauseAll { [weak self] paused, current in
+      guard let self else {
+        return
       }
-      let controller = Unmanaged<MediaController>.fromOpaque(info).takeUnretainedValue()
-      controller.handleHoldKey(type: type, event: event)
-      return Unmanaged.passUnretained(event)
-    }
-    let mask = CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
-    guard
-      let tap = CGEvent.tapCreate(
-        tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask,
-        callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
-    else {
-      log("Could not tap the keys that pause while held, Accessibility is not granted", "warning")
-      return
-    }
-    holdKeyTap = tap
-    CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
-    CGEvent.tapEnable(tap: tap, enable: true)
-  }
-
-  private func handleHoldKey(type: CGEventType, event: CGEvent) {
-    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      if let holdKeyTap {
-        CGEvent.tapEnable(tap: holdKeyTap, enable: true)
-      }
-      return
-    }
-    let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
-      return
-    }
-    if keyCode == Self.escapeKeyCode, type == .keyDown {
-      DispatchQueue.main.async { [weak self] in
-        guard let self else {
-          return
-        }
-        self.apply(self.holdLatch.escape())
-      }
-      return
-    }
-    let isDown = type == .keyDown
-    // A release always counts, so a key held while its app quits still resumes.
-    let pauses =
-      isDown
-      ? holdKeys.pauses(keyCode) { !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
-      : holdKeys.all.contains(keyCode)
-    guard pauses else {
-      return
-    }
-    DispatchQueue.main.async { [weak self] in
-      if isDown {
-        self?.holdKeyDown(keyCode)
-      } else {
-        self?.holdKeyUp(keyCode)
+      self.holdPausing = false
+      self.heldPause = (paused, current)
+      if self.resumeAfterHoldPause {
+        self.endHold()
       }
     }
   }
 
-  private func holdKeyDown(_ keyCode: Int64) {
-    guard heldKey == nil || heldKey == keyCode else {
-      return
-    }
-    heldKey = keyCode
-    apply(holdLatch.down(at: Date()))
-    if holdLatch.latched {
-      log("Key \(keyCode) tapped twice: paused until pressed again or Escape", "debug")
+  /// Resumes what `holdPause` paused, once its pause is done.
+  func releaseHoldPause() {
+    if holdPausing {
+      resumeAfterHoldPause = true
+    } else {
+      endHold()
     }
   }
 
-  private func holdKeyUp(_ keyCode: Int64) {
-    // The press ending a double tap's pause already let the key go, its release still goes to the latch.
-    guard heldKey == nil || heldKey == keyCode else {
-      return
-    }
-    let action = holdLatch.up(at: Date())
-    apply(action)
-    if action == .none {
-      DispatchQueue.main.asyncAfter(deadline: .now() + holdLatch.window + 0.05) { [weak self] in
-        guard let self else {
-          return
-        }
-        self.apply(self.holdLatch.tapExpired(at: Date()))
-      }
-    }
-  }
-
-  /// Pauses or resumes the players as the held key's latch says, a resume waiting for a pause still going.
-  private func apply(_ action: HoldKeyLatch.Action) {
-    switch action {
-    case .pause:
-      log("Key \(heldKey ?? 0) held, pausing", "debug")
-      heldPause = nil
-      holdPausing = true
-      resumeAfterHoldPause = false
-      pauseAll { [weak self] paused, current in
-        guard let self else {
-          return
-        }
-        self.holdPausing = false
-        self.heldPause = (paused, current)
-        if self.resumeAfterHoldPause {
-          self.endHold()
-        }
-      }
-    case .resume:
-      if holdPausing {
-        resumeAfterHoldPause = true
-      } else {
-        endHold()
-      }
-    case .none:
-      break
-    }
-  }
-
-  /// Resumes what the held key paused, once its pause is done.
+  /// Resumes what `holdPause` paused.
   private func endHold() {
     if let heldPause, !heldPause.paused.isEmpty {
       resume(MediaPlayback.resumeChoice(heldPause.paused), current: heldPause.current)
     }
-    heldKey = nil
     heldPause = nil
     resumeAfterHoldPause = false
   }
