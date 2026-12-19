@@ -247,7 +247,7 @@ __fzf_command_candidates() {
   done
 }
 
-# Picks an alias, function, builtin or executable with fzf and inserts it at the cursor.
+# Picks an alias, function, builtin or executable with fzf (matching name and definition/path) and inserts it at the cursor.
 __fzf_command_widget() {
   local word="${LBUFFER##* }"
   local code_dir selected
@@ -255,7 +255,7 @@ __fzf_command_widget() {
   # shellcheck disable=SC2016
   selected="$(__fzf_command_candidates "${code_dir}" \
     | sort --unique --field-separator=$'\t' --key=1,1 \
-    | fzf --height 70% --reverse --delimiter '\t' --tabstop 16 --nth 1 --with-nth 1..3 \
+    | fzf --height 70% --reverse --delimiter '\t' --tabstop 16 --nth 1,3 --with-nth 1..3 \
       --query "${word}" \
       --preview 'case {2} in
           function) echo {3}; if [ -s {4} ]; then bat --color always --plain --language zsh {4}; else bat --color always --plain {3}; fi ;;
@@ -269,6 +269,34 @@ __fzf_command_widget() {
     LBUFFER="${LBUFFER%"${word}"}${selected} "
   fi
   zle reset-prompt
+}
+
+# Lists and fuzzy-picks aliases, functions, and commands matching name or definition (e.g. `ali mise` shows every
+# alias and function calling `mise`, with a preview of its code), placing the picked command on the next prompt line.
+_shell_commands() {
+  if [[ -z "${ZSH_VERSION:-}" ]]; then
+    _error 'zsh only'
+    return 1
+  fi
+  local code_dir selected
+  code_dir="$(mktemp -d)"
+  # shellcheck disable=SC2016
+  selected="$(__fzf_command_candidates "${code_dir}" \
+    | sort --unique --field-separator=$'\t' --key=1,1 \
+    | fzf --height 70% --reverse --delimiter '\t' --tabstop 16 --nth 1,2,3 --with-nth 1..3 \
+      --query "$*" \
+      --header 'Commands, aliases & functions (matches name and definition · ⏎ puts on prompt)' \
+      --preview 'case {2} in
+          function) echo {3}; if [ -s {4} ]; then bat --color always --plain --language zsh {4}; else bat --color always --plain {3}; fi ;;
+          command) file --brief {3}; file --brief --mime {3} | grep -q text && bat --color always {3} ;;
+          *) echo {3} ;;
+        esac' \
+      --preview-window 'down:60%' \
+    | cut -f1)"
+  rm -rf -- "${code_dir}"
+  if [[ -n "${selected}" ]]; then
+    print -z -- "${selected} "
+  fi
 }
 
 # Picks files with fzf, like ⌃T (`$FZF_CTRL_T_COMMAND`, else `$FZF_DEFAULT_COMMAND`), and inserts them at the cursor
