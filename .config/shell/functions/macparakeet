@@ -1,0 +1,105 @@
+#!/usr/bin/env bash
+# MacParakeet configuration export/import helpers using `macparakeet-cli`.
+
+__MACPARAKEET_CONFIG_FILE="${HOME}/.config/macparakeet/config.json"
+__MACPARAKEET_VOCABULARY_FILE="${HOME}/.config/macparakeet/vocabulary.json"
+__MACPARAKEET_APP_CLI='/Applications/MacParakeet.app/Contents/MacOS/macparakeet-cli'
+__MACPARAKEET_DEFAULT_ARTIFACTS_DIR="${HOME}/Library/Application Support/MacParakeet/meeting-recordings"
+
+# Prints the path to `macparakeet-cli`, or returns 1 if not installed.
+__macparakeet_cli() {
+  if command -v macparakeet-cli > /dev/null 2>&1; then
+    printf '%s\n' 'macparakeet-cli'
+    return 0
+  fi
+  if [[ -x "${__MACPARAKEET_APP_CLI}" ]]; then
+    printf '%s\n' "${__MACPARAKEET_APP_CLI}"
+    return 0
+  fi
+  return 1
+}
+
+# Exports all MacParakeet configuration keys as normalized JSON.
+# Usage: _macparakeet_config_export [output-file]
+_macparakeet_config_export() {
+  local output_file="${1:-${__MACPARAKEET_CONFIG_FILE}}"
+  local cli
+  if ! cli="$(__macparakeet_cli)"; then
+    _error 'macparakeet-cli not found.'
+    return 1
+  fi
+
+  mkdir -p "$(dirname "${output_file}")"
+  "${cli}" config list --json \
+    | jq --sort-keys \
+      --arg home "${HOME}" \
+      --arg default_dir "${__MACPARAKEET_DEFAULT_ARTIFACTS_DIR}" '
+      if has("meeting-audio-retention") then del(."save-meeting-audio") else . end
+      | if ."meeting-artifacts-folder" == $default_dir then
+          ."meeting-artifacts-folder" = "default"
+        elif (."meeting-artifacts-folder" | type == "string") and (."meeting-artifacts-folder" | startswith($home + "/")) then
+          ."meeting-artifacts-folder" = "~/" + (."meeting-artifacts-folder" | ltrimstr($home + "/"))
+        else
+          .
+        end
+    ' > "${output_file}"
+
+  _info "Exported MacParakeet config to ${output_file}."
+}
+
+# Imports all MacParakeet configuration keys from a JSON file.
+# Usage: _macparakeet_config_import [input-file]
+_macparakeet_config_import() {
+  local input_file="${1:-${__MACPARAKEET_CONFIG_FILE}}"
+  local cli
+  if ! cli="$(__macparakeet_cli)"; then
+    _error 'macparakeet-cli not found.'
+    return 1
+  fi
+  if [[ ! -f "${input_file}" ]]; then
+    _error "MacParakeet config file not found: ${input_file}"
+    return 1
+  fi
+
+  local key value
+  while IFS=$'\t' read -r key value; do
+    if [[ -z "${key}" ]]; then
+      continue
+    fi
+    "${cli}" config set "${key}" "${value}" > /dev/null
+  done < <(
+    jq --raw-output --arg home "${HOME}" '
+      to_entries[]
+      | [
+          .key,
+          (.value | tostring | if startswith("~/") then $home + ltrimstr("~") else . end)
+        ]
+      | @tsv
+    ' "${input_file}"
+  )
+
+  _info "Imported MacParakeet config from ${input_file}."
+}
+
+# Applies the dotfiles MacParakeet config and vocabulary bundle.
+# Skips cleanly when MacParakeet is not installed (e.g. on a work Mac).
+_macos_macparakeet() {
+  local cli
+  if ! cli="$(__macparakeet_cli)"; then
+    _info 'macparakeet-cli not found; skipping MacParakeet configuration.'
+    return 0
+  fi
+
+  _info 'Configuring MacParakeet.'
+  if [[ -f "${__MACPARAKEET_CONFIG_FILE}" ]]; then
+    _macparakeet_config_import "${__MACPARAKEET_CONFIG_FILE}"
+  else
+    "${cli}" config set speech-engine parakeet > /dev/null
+    "${cli}" config set parakeet-model v3 > /dev/null
+    "${cli}" config set custom-vocabulary-boosting off > /dev/null
+  fi
+
+  if [[ -f "${__MACPARAKEET_VOCABULARY_FILE}" ]]; then
+    "${cli}" vocab import --input "${__MACPARAKEET_VOCABULARY_FILE}" --policy replace
+  fi
+}

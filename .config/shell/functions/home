@@ -356,3 +356,12 @@ _home_snapshot_packages() {
   "$HOME/.local/bin/mise" bootstrap packages import --global --dry-run
   code --list-extensions > "$HOME/.vscode/extensions/list"
 }
+
+# Dumps all machine-local app configs consumed by ~/.config/shell/setup/setup into the dotfiles.
+_home_setup_dump() {
+  if __macparakeet_cli > /dev/null 2>&1; then
+    _macparakeet_config_export
+  else
+    _info 'macparakeet-cli not found; skipping MacParakeet config export.'
+  fi
+}
