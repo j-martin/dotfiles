@@ -61,8 +61,8 @@ import Yams
 
   @Test func correctsADictationAndCountsTheCorrectedOnes() throws {
     let (database, _) = try temporaryDatabase()
-    try database.insert(record("a", at: "1"), audio: Data())
-    try database.insert(record("b", at: "2"), audio: Data())
+    try database.insert(record("a", at: "1"), audio: Data([1]))
+    try database.insert(record("b", at: "2"), audio: Data([2]))
     #expect(try database.correct(id: "a", text: "  Open Herdr \n") == 1)
     #expect(try database.correct(id: "a", text: "Open Herdr.") == 1)
     #expect(try database.correct(id: "b", text: "Open nailgun") == 2)
@@ -79,6 +79,18 @@ import Yams
     let entries = try database.exportCorrected(to: dir + "/clips")
     #expect(entries == [DictationEntry(audioFilepath: dir + "/clips/a.flac", duration: 2.5, text: "Open Herdr")])
     #expect(FileManager.default.contents(atPath: dir + "/clips/a.flac") == Data([1, 2, 3]))
+  }
+
+  @Test func keepsADictationWithoutItsClipOutOfTheTrainingData() throws {
+    let (database, dir) = try temporaryDatabase()
+    try database.insert(record("a", at: "1"), audio: Data([1]))
+    try database.insert(record("b", at: "2"), audio: nil)
+    #expect(try database.last()?.id == "a")
+    #expect(try database.correct(id: "b", text: "Open Herdr") == nil)
+    #expect(try database.listed().map(\.hasAudio) == [true, false])
+    try database.correct(id: "a", text: "Open nailgun")
+    #expect(try database.listed().map(\.isTraining) == [true, false])
+    #expect(try database.exportCorrected(to: dir + "/clips").map(\.text) == ["Open nailgun"])
   }
 }
 

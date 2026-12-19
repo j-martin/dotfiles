@@ -5,8 +5,9 @@ public enum DictationListing {
   public static let usage = """
     Usage: nailgun dictation list (ls) [--training] [--json]
 
-    List the dictations, oldest first: when, how long, the size of the clip, whether it is training
-    data (✓, corrected with Correct Last Dictation… or the ⇥ editor) and what was said, else heard.
+    List the dictations, oldest first: when, how long, the size of the clip (– when not kept, a
+    transcript pasted without opening the ⇥ editor), whether it is training data (✓, what was said
+    saved with its clip, from the ⇥ editor or Correct Last Dictation…) and what was said, else heard.
     Then the totals and the size of the database on disk. Dictations… in the menu bar picks one to
     correct.
 
@@ -59,7 +60,7 @@ public enum DictationListing {
 
     /// Returns the totals of `rows`, in a database of `databaseBytes`.
     public init(_ rows: [DictationDatabase.Listed], databaseBytes: Int64) {
-      let corrected = rows.filter { $0.record.correctedText != nil }
+      let corrected = rows.filter(\.isTraining)
       dictations = rows.count
       seconds = rows.reduce(0) { $0 + $1.record.duration }
       audioBytes = rows.reduce(0) { $0 + $1.audioBytes }
@@ -84,8 +85,8 @@ public enum DictationListing {
       let said = record.correctedText ?? record.rawText
       lines.append(
         pad(time(record.createdAt, timeZone: timeZone), 16) + "  " + pad(duration(record.duration), 8, left: true)
-          + "  " + pad(bytes(Int64(row.audioBytes)), 8, left: true) + "  "
-          + (record.correctedText == nil ? " " : "✓") + "  " + said)
+          + "  " + pad(row.hasAudio ? bytes(Int64(row.audioBytes)) : "–", 8, left: true) + "  "
+          + (row.isTraining ? "✓" : " ") + "  " + said)
       if let corrected = record.correctedText, corrected != record.rawText {
         lines.append(String(repeating: " ", count: 41) + "heard: " + record.rawText)
       }
@@ -121,7 +122,7 @@ public enum DictationListing {
         return Row(
           id: record.id, createdAt: record.createdAt, rawText: record.rawText, pastedText: record.pastedText,
           audioFormat: record.audioFormat, correctedText: record.correctedText, app: record.app,
-          duration: record.duration, audioBytes: row.audioBytes, training: record.correctedText != nil)
+          duration: record.duration, audioBytes: row.audioBytes, training: row.isTraining)
       }, totals: totals)
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

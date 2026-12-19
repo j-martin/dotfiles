@@ -214,7 +214,8 @@ public enum DictationCLI {
 
     Fine-tune NVIDIA Parakeet TDT 0.6B v3 on personal speech recordings, convert to
     FluidAudio CoreML, and install it as the model of nailgun's dictation. The clips are the
-    dictations corrected with `dictation.correctLast` (Correct Last Dictation… in the menu bar); the
+    dictations whose text was saved from the ⇥ editor, edited or confirmed (only those keep their
+    clip), or corrected with `dictation.correctLast` (Correct Last Dictation… in the menu bar); the
     recall of the anchor words of `snippets.vocabulary.words` in nailgun.yaml is reported.
 
     Subcommands:

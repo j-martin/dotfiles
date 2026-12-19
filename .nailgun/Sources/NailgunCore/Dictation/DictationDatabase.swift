@@ -1,8 +1,9 @@
 import Foundation
 import SQLite3
 
-/// The SQLite database of the dictations: one row per dictation, its text and its clip, encoded (FLAC) as a blob. WAL
-/// mode, so the daemon writes while `nailgun dictation fine-tune` reads.
+/// The SQLite database of the dictations: one row per dictation, its text and its clip, encoded (FLAC) as a blob, empty
+/// when the clip was not kept, e.g. a transcript pasted without editing it. WAL mode, so the daemon writes while
+/// `nailgun dictation fine-tune` reads.
 public final class DictationDatabase {
   /// Raised when SQLite fails, with its message.
   public struct Failure: Error, CustomStringConvertible {
@@ -49,8 +50,9 @@ public final class DictationDatabase {
     sqlite3_close(db)
   }
 
-  /// Saves `record` with its clip, `audio` encoded as its `audioFormat`, replacing a dictation of the same id.
-  public func insert(_ record: DictationRecord, audio: Data) throws {
+  /// Saves `record` with its clip, `audio` encoded as its `audioFormat`, nil not to keep it, replacing a dictation of
+  /// the same id.
+  public func insert(_ record: DictationRecord, audio: Data?) throws {
     let statement = try prepare(
       "INSERT OR REPLACE INTO dictations (\(Self.columns), audio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
     defer { sqlite3_finalize(statement) }
@@ -62,8 +64,12 @@ public final class DictationDatabase {
     bind(statement, 6, record.correctedText)
     bind(statement, 7, record.app)
     bind(statement, 8, record.audioFormat)
-    _ = audio.withUnsafeBytes { bytes in
-      sqlite3_bind_blob(statement, 9, bytes.baseAddress, Int32(bytes.count), Self.transient)
+    if let audio, !audio.isEmpty {
+      _ = audio.withUnsafeBytes { bytes in
+        sqlite3_bind_blob(statement, 9, bytes.baseAddress, Int32(bytes.count), Self.transient)
+      }
+    } else {
+      sqlite3_bind_zeroblob(statement, 9, 0)
     }
     try step(statement)
   }
@@ -76,10 +82,10 @@ public final class DictationDatabase {
     return sqlite3_step(statement) == SQLITE_ROW
   }
 
-  /// Returns the latest dictation, nil when there is none.
+  /// Returns the latest dictation with its clip, the only ones it can be corrected, nil when there is none.
   public func last() throws -> DictationRecord? {
     let statement = try prepare(
-      "SELECT \(Self.columns) FROM dictations ORDER BY created_at DESC, rowid DESC LIMIT 1")
+      "SELECT \(Self.columns) FROM dictations WHERE length(audio) > 0 ORDER BY created_at DESC, rowid DESC LIMIT 1")
     defer { sqlite3_finalize(statement) }
     return sqlite3_step(statement) == SQLITE_ROW ? record(statement) : nil
   }
@@ -95,10 +101,15 @@ public final class DictationDatabase {
     return records
   }
 
-  /// A dictation with the bytes of its encoded clip.
+  /// A dictation with the bytes of its encoded clip, 0 when not kept.
   public struct Listed: Equatable, Sendable {
     public var record: DictationRecord
     public var audioBytes: Int
+
+    /// Whether its clip was kept, so it can be corrected and trained on.
+    public var hasAudio: Bool { audioBytes > 0 }
+    /// Whether `nailgun dictation fine-tune` trains on it: what was said is saved with its clip.
+    public var isTraining: Bool { hasAudio && record.correctedText != nil }
 
     public init(record: DictationRecord, audioBytes: Int) {
       self.record = record
@@ -126,14 +137,14 @@ public final class DictationDatabase {
   }
 
   /// Saves `text`, trimmed, as what was said in the dictation of `id`; returns the number of corrected dictations,
-  /// nil when there is no such dictation or the text is empty.
+  /// nil when there is no such dictation with its clip or the text is empty.
   @discardableResult
   public func correct(id: String, text: String) throws -> Int? {
     let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !trimmed.isEmpty else {
       return nil
     }
-    let statement = try prepare("UPDATE dictations SET corrected_text = ? WHERE id = ?")
+    let statement = try prepare("UPDATE dictations SET corrected_text = ? WHERE id = ? AND length(audio) > 0")
     defer { sqlite3_finalize(statement) }
     bind(statement, 1, trimmed)
     bind(statement, 2, id)
@@ -144,9 +155,10 @@ public final class DictationDatabase {
     return try correctedCount()
   }
 
-  /// Returns the number of corrected dictations, the ones `nailgun dictation fine-tune` trains on.
+  /// Returns the number of corrected dictations with their clips, the ones `nailgun dictation fine-tune` trains on.
   public func correctedCount() throws -> Int {
-    let statement = try prepare("SELECT COUNT(*) FROM dictations WHERE corrected_text IS NOT NULL")
+    let statement = try prepare(
+      "SELECT COUNT(*) FROM dictations WHERE corrected_text IS NOT NULL AND length(audio) > 0")
     defer { sqlite3_finalize(statement) }
     return sqlite3_step(statement) == SQLITE_ROW ? Int(sqlite3_column_int64(statement, 0)) : 0
   }
@@ -158,7 +170,7 @@ public final class DictationDatabase {
     let statement = try prepare(
       """
       SELECT id, duration, corrected_text, audio_format, audio FROM dictations
-      WHERE corrected_text IS NOT NULL ORDER BY created_at, rowid
+      WHERE corrected_text IS NOT NULL AND length(audio) > 0 ORDER BY created_at, rowid
       """)
     defer { sqlite3_finalize(statement) }
     var entries: [DictationEntry] = []

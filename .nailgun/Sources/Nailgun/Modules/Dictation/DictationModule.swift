@@ -8,8 +8,9 @@ import NailgunCore
 /// replacements of the vocabulary snippets, is pasted into the focused app. The `editKey` (Tab by default), pressed
 /// while dictating, or a click on the box stops it and makes the box an editor: ⌘⏎ pastes its text and saves it as
 /// what was said, as typed or confirmed unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes
-/// nothing. Each clip and what the model heard go to the database; `dictation.correctLast` and `dictation.pick` edit
-/// what was said of a past one.
+/// nothing. What the model heard goes to the database, with the clip only when what was said is saved, and what is
+/// pasted to the clipboard history's Dictations tab; `dictation.correctLast` and `dictation.pick` edit what was said of
+/// a past one with its clip.
 final class DictationModule: Module {
   static let name = "dictation"
   /// Recordings shorter than this, in seconds, are dropped, e.g. a key tapped once by mistake, which records until
@@ -400,15 +401,17 @@ final class DictationModule: Module {
     }
   }
 
-  /// Pastes `text` with its replacements, then saves the clip, what was heard and, when given, what was said.
+  /// Pastes `text` with its replacements, adds it to the clipboard history's Dictations tab, then saves the
+  /// dictation.
   private func paste(text: String, clip: Clip, corrected: String?, heard: String? = nil) {
     let pasted = replacements().apply(to: text)
     Pasteboard.paste(RenderedSnippet(text: pasted), pasteDelay: 0.1, restoreDelay: 0.5)
+    context.clipboard.recordBelowLatest(ClipboardEntry(text: pasted, date: Date(), app: clip.app, dictated: true))
     save(clip: clip, heard: heard ?? text, pasted: pasted, corrected: corrected)
   }
 
-  /// Saves the dictation with its clip, encoded as FLAC, in the database: `nailgun dictation fine-tune` trains on it
-  /// once `corrected`.
+  /// Saves the dictation in the database, with its clip encoded as FLAC only when `corrected`, what was said, edited
+  /// or confirmed: `nailgun dictation fine-tune` trains on it.
   private func save(clip: Clip, heard: String, pasted: String, corrected: String?) {
     let id = UUID().uuidString.lowercased()
     let record = DictationRecord(
@@ -419,7 +422,8 @@ final class DictationModule: Module {
         guard let self else {
           return
         }
-        try self.openDatabase().insert(record, audio: DictationRecorder.encode(clip.samples))
+        try self.openDatabase().insert(
+          record, audio: corrected == nil ? nil : DictationRecorder.encode(clip.samples))
       } catch {
         self?.log("Could not save the dictation \(id): \(error)", "error")
       }
@@ -448,7 +452,7 @@ final class DictationModule: Module {
 
   // MARK: Correction
 
-  /// Asks what was actually said in the last dictation, starting from what the model heard, and saves it for
+  /// Asks what was actually said in the last dictation with its clip, starting from what was saved, and saves it for
   /// `nailgun dictation fine-tune`.
   private func correctLast() {
     queue.async { [weak self] in
@@ -461,7 +465,7 @@ final class DictationModule: Module {
         case .success(let record?):
           self.promptCorrection(record)
         case .success(nil):
-          Alert.show("Dictation - Nothing dictated yet")
+          Alert.show("Dictation - No dictation with its clip yet: ⇥ while dictating keeps it")
         case .failure(let error):
           self.log("Could not read the dictation history: \(error)", "error")
           Alert.show("Dictation - Could not read the history (see logs)")
@@ -496,21 +500,27 @@ final class DictationModule: Module {
     let pickerRows = rows.enumerated().map { index, row in
       let record = row.record
       return PickerRow(
-        text: (record.correctedText == nil ? "" : "✓ ") + (record.correctedText ?? record.rawText),
+        text: (row.isTraining ? "✓ " : "") + (record.correctedText ?? record.rawText),
         subText: [
           DictationListing.time(record.createdAt, timeZone: .current), DictationListing.duration(record.duration),
-          DictationListing.bytes(Int64(row.audioBytes)), record.correctedText.map { _ in "heard: " + record.rawText },
+          row.hasAudio ? DictationListing.bytes(Int64(row.audioBytes)) : "no clip kept",
+          record.correctedText.map { _ in "heard: " + record.rawText },
         ].compactMap { $0 }.joined(separator: "   ·   "), id: index)
     }
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Dictations, ✓ the training data: pick one to correct it",
+        placeholder: "Dictations, ✓ the training data: pick one with its clip to correct it",
         rows: { query in
           FuzzyMatcher.rank(pickerRows, query: FuzzyQuery(query)) { $0.text + " " + ($0.subText ?? "") }.map(\.item)
         },
         onChoose: { [weak self] row, _ in
-          if let row {
+          guard let row else {
+            return
+          }
+          if rows[row.id].hasAudio {
             self?.promptCorrection(rows[row.id].record)
+          } else {
+            Alert.show("Dictation - Its clip was not kept, pasted without editing: nothing to train on")
           }
         },
         message:

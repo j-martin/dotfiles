@@ -59,7 +59,7 @@ enum DictationCommand {
         rows = try DictationDatabase(path: paths.databasePath).listed()
       }
       if options.training {
-        rows = rows.filter { $0.record.correctedText != nil }
+        rows = rows.filter(\.isTraining)
       }
       let totals = DictationListing.Totals(rows, databaseBytes: DictationDatabase.fileBytes(path: paths.databasePath))
       print(
@@ -81,7 +81,7 @@ enum DictationCommand {
 
     let fm = FileManager.default
     guard fm.fileExists(atPath: options.paths.databasePath) else {
-      fail("No dictations at \(options.paths.databasePath): dictate, then correct with Correct Last Dictation….")
+      fail("No dictations at \(options.paths.databasePath): dictate, then ⇥ to edit and ⌘⏎ to save what you said.")
     }
     if fm.fileExists(atPath: options.clipsDir) {
       try fm.removeItem(atPath: options.clipsDir)
