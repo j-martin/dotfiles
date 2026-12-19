@@ -5,8 +5,8 @@ import NailgunCore
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again or Escape is. What plays is paused
 /// meanwhile, and an overlay shows the transcript live. Once the key is released the transcript, with the vocabulary
-/// replacements, is pasted into the focused app; released with shift, the picker edits it first, the edit saved as
-/// what was said. Each clip and what the model heard go to the history; `dictation.correctLast` saves what was
+/// replacements, is pasted into the focused app; the `editKey` (Tab by default), pressed while dictating, stops and
+/// opens the picker on it instead, the edit saved as what was said. Each clip and what the model heard go to the history; `dictation.correctLast` saves what was
 /// actually said, adding the clip to the manifest `nailgun dictation fine-tune` trains the model on.
 final class DictationModule: Module {
   static let name = "dictation"
@@ -28,6 +28,8 @@ final class DictationModule: Module {
   private let queue = DispatchQueue(label: "nailgun.dictation", qos: .userInitiated)
   private var keyTap: CFMachPort?
   private var latch = HoldKeyLatch()
+  /// Whether the edit key went down while dictating, so its release is swallowed too.
+  private var swallowingEditKey = false
   private var listening: Alert?
   private var previewTimer: Timer?
   /// Whether a preview transcription is running, so they never pile up.
@@ -74,19 +76,20 @@ final class DictationModule: Module {
 
   // MARK: Key
 
-  /// Listens to the dictation key and Escape at the HID level, as `MediaController` does, so the keys still reach the
-  /// apps and the players pause too when the key is in `audioPauseWhileHeldKeys`.
+  /// Taps the dictation key, Escape and the edit key at the HID level, before any session-level tap. The dictation key
+  /// and Escape still reach the apps; the edit key is swallowed while dictating, its release included.
   private func tapKey() {
     let callback: CGEventTapCallBack = { _, type, event, info in
-      if let info {
-        Unmanaged<DictationModule>.fromOpaque(info).takeUnretainedValue().handle(type: type, event: event)
+      guard let info else {
+        return Unmanaged.passUnretained(event)
       }
-      return Unmanaged.passUnretained(event)
+      let swallow = Unmanaged<DictationModule>.fromOpaque(info).takeUnretainedValue().handle(type: type, event: event)
+      return swallow ? nil : Unmanaged.passUnretained(event)
     }
     let mask = CGEventMask((1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.keyUp.rawValue))
     guard
       let tap = CGEvent.tapCreate(
-        tap: .cghidEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask,
+        tap: .cghidEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask,
         callback: callback, userInfo: Unmanaged.passUnretained(self).toOpaque())
     else {
       log("Could not tap the dictation key, Accessibility is not granted", "warning")
@@ -97,60 +100,77 @@ final class DictationModule: Module {
     CGEvent.tapEnable(tap: tap, enable: true)
   }
 
-  private func handle(type: CGEventType, event: CGEvent) {
+  /// Handles a key event on the main thread, the tap's run loop, returning whether to swallow it.
+  private func handle(type: CGEventType, event: CGEvent) -> Bool {
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
       if let keyTap {
         CGEvent.tapEnable(tap: keyTap, enable: true)
       }
-      return
-    }
-    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
-      return
+      return false
     }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let isDown = type == .keyDown
-    let edit = event.flags.contains(.maskShift)
+    if keyCode == Int64(settings.editKey) {
+      if isDown, recorder.isRecording {
+        swallowingEditKey = true
+        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+          DispatchQueue.main.async { [weak self] in
+            self?.latch = HoldKeyLatch()
+            self?.stopRecording(edit: true)
+          }
+        }
+        return true
+      }
+      if swallowingEditKey {
+        swallowingEditKey = isDown
+        return true
+      }
+      return false
+    }
+    guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else {
+      return false
+    }
     if keyCode == Self.escapeKeyCode, isDown {
       DispatchQueue.main.async { [weak self] in
         guard let self else {
           return
         }
-        self.apply(self.latch.escape(), edit: false)
+        self.apply(self.latch.escape())
       }
-      return
+      return false
     }
     guard keyCode == Int64(settings.key) else {
-      return
+      return false
     }
     DispatchQueue.main.async { [weak self] in
       guard let self else {
         return
       }
       if isDown {
-        self.apply(self.latch.down(at: Date()), edit: edit)
+        self.apply(self.latch.down(at: Date()))
         return
       }
       let action = self.latch.up(at: Date())
-      self.apply(action, edit: edit)
+      self.apply(action)
       if action == .none {
         DispatchQueue.main.asyncAfter(deadline: .now() + self.latch.window + 0.05) { [weak self] in
           guard let self else {
             return
           }
-          self.apply(self.latch.tapExpired(at: Date()), edit: false)
+          self.apply(self.latch.tapExpired(at: Date()))
         }
       }
     }
+    return false
   }
 
-  /// Starts recording on `pause`, the players' word for the key going down, and stops on `resume`, editing the
-  /// transcript before pasting it when `edit`.
-  private func apply(_ action: HoldKeyLatch.Action, edit: Bool) {
+  /// Starts recording on `pause`, the players' word for the key going down, and stops on `resume`.
+  private func apply(_ action: HoldKeyLatch.Action) {
     switch action {
     case .pause:
       startRecording()
     case .resume:
-      stopRecording(edit: edit)
+      stopRecording(edit: false)
     case .none:
       if latch.latched {
         listening?.update(previewPrefix)
@@ -168,7 +188,7 @@ final class DictationModule: Module {
   }
 
   private var previewPrefix: String {
-    return latch.latched ? "🎙️ Key again or Escape to stop, ⇧ to edit" : "🎙️ Release to paste, with ⇧ to edit"
+    return latch.latched ? "🎙️ Key again or Escape to paste, ⇥ to edit" : "🎙️ Release to paste, ⇥ to edit"
   }
 
   // MARK: Recording

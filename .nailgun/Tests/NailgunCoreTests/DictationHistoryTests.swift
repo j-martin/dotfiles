@@ -84,10 +84,10 @@ import Yams
 
   @Test func decodesTheSettingsWithDefaults() throws {
     let defaults = try YAMLDecoder().decode(DictationSettings.self, from: "enabled: true")
-    #expect(defaults == DictationSettings(enabled: true, key: 99, dataDir: DictationPaths.defaultDataDir))
+    #expect(defaults == DictationSettings(enabled: true, key: 99, editKey: 48, dataDir: DictationPaths.defaultDataDir))
     let custom = try YAMLDecoder().decode(
-      DictationSettings.self, from: "{key: 118, dataDir: /data, vocabulary: /v.json}")
-    #expect(custom == DictationSettings(enabled: false, key: 118, dataDir: "/data", vocabulary: "/v.json"))
+      DictationSettings.self, from: "{key: 118, editKey: 36, dataDir: /data, vocabulary: /v.json}")
+    #expect(custom == DictationSettings(enabled: false, key: 118, editKey: 36, dataDir: "/data", vocabulary: "/v.json"))
   }
 }
 
