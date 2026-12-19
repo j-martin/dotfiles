@@ -200,6 +200,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   /// Height of the details overlay's content at most.
   private let detailsMaxHeight: CGFloat = 160
   private let maxVisibleRows = 10
+  /// Lines of the query shown at most, wrapped or not, the picker growing to show them.
+  private static let maxQueryLines = 12
   private let rowHeight: CGFloat = 44
 
   private let panel: PickerPanel
@@ -267,7 +269,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     field.cell?.usesSingleLineMode = false
     field.cell?.wraps = true
     field.cell?.lineBreakMode = .byWordWrapping
-    field.maximumNumberOfLines = 6
+    field.maximumNumberOfLines = Self.maxQueryLines
+    field.preferredMaxLayoutWidth = width - 32
 
     messageLabel.font = .systemFont(ofSize: 12)
     messageLabel.textColor = .secondaryLabelColor
@@ -404,11 +407,44 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     guard let frame = screen?.visibleFrame else {
       return
     }
-    let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
-    let height = 62 + messageHeight + tabScrollHeight.constant + CGFloat(maxVisibleRows) * rowHeight
+    field.invalidateIntrinsicContentSize()
+    let height = fittedHeight()
     panel.setFrame(
       NSRect(x: frame.midX - width / 2, y: frame.minY + frame.height * 0.72 - height, width: width, height: height),
       display: true)
+  }
+
+  /// Returns the height that shows the whole query, the message, the tabs and `maxVisibleRows` rows.
+  private func fittedHeight() -> CGFloat {
+    let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
+    return 62 + queryExtraHeight() + messageHeight + tabScrollHeight.constant + CGFloat(maxVisibleRows) * rowHeight
+  }
+
+  /// Returns the height the query takes beyond its first line, wrapped to the field's width, up to `maxQueryLines`.
+  private func queryExtraHeight() -> CGFloat {
+    guard let font = field.font else {
+      return 0
+    }
+    let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+    // The field's cell insets its text by a few points on each side.
+    let bounds = (field.stringValue as NSString).boundingRect(
+      with: NSSize(width: field.preferredMaxLayoutWidth - 6, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+    let lines = min(Self.maxQueryLines, max(1, Int((bounds.height / lineHeight).rounded(.up))))
+    return CGFloat(lines - 1) * lineHeight
+  }
+
+  /// Grows or shrinks the picker to show the whole query, its top kept where it is.
+  private func fitQuery() {
+    field.invalidateIntrinsicContentSize()
+    let height = fittedHeight()
+    guard abs(panel.frame.height - height) > 0.5 else {
+      return
+    }
+    var frame = panel.frame
+    frame.origin.y = frame.maxY - height
+    frame.size.height = height
+    panel.setFrame(frame, display: true)
   }
 
   private func showTabs(_ tabs: [String], selected: Int) {
@@ -826,6 +862,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       field.stringValue = rewritten
       field.currentEditor()?.selectedRange = NSRange(location: (rewritten as NSString).length, length: 0)
     }
+    fitQuery()
     update()
   }
 
@@ -848,12 +885,12 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     case #selector(NSResponder.pageDown(_:)), #selector(NSResponder.scrollPageDown(_:)): move(by: maxVisibleRows)
     case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
       textView.insertNewlineIgnoringFieldEditor(nil)
-      field.invalidateIntrinsicContentSize()
+      fitQuery()
       return true
     case #selector(NSResponder.insertNewline(_:)):
       if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
         textView.insertNewlineIgnoringFieldEditor(nil)
-        field.invalidateIntrinsicContentSize()
+        fitQuery()
         return true
       }
       choose()
