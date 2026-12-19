@@ -68,4 +68,18 @@ import Testing
     #expect(DotfilesTodo.appendingType(" ", to: initial) == initial)
     #expect(DotfilesTodo.appendingType("herdr", to: "- nailgun") == "- nailgun\n- herdr\n")
   }
+
+  @Test func buildsReminderURLsAndOSC8Hyperlinks() {
+    #expect(
+      DotfilesTodo.url(id: "796F0C8F-9F27-4C03-81EF-845DA17D8CEA")
+        == "x-apple-reminderkit://REMCDReminder/796F0C8F-9F27-4C03-81EF-845DA17D8CEA")
+    let linked = DotfilesTodo.lines(
+      [DotfilesTodo.Item(id: "ID-1", type: "shell", text: "fix it", notes: "", question: false, completed: false)],
+      hyperlinks: true)
+    #expect(
+      linked == [
+        "\u{1B}]8;;x-apple-reminderkit://REMCDReminder/ID-1\u{1B}\\ID-1\u{1B}]8;;\u{1B}\\\t"
+          + "\u{1B}]8;;x-apple-reminderkit://REMCDReminder/ID-1\u{1B}\\shell: fix it\u{1B}]8;;\u{1B}\\"
+      ])
+  }
 }

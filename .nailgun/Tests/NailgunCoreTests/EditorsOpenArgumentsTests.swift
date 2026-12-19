@@ -28,4 +28,14 @@ import Testing
     #expect(OpenArguments.parse([]) == nil)
     #expect(OpenArguments.parse([""]) == nil)
   }
+
+  @Test func recognizesReminderURLsAndBareUUIDs() {
+    let id = "796F0C8F-9F27-4C03-81EF-845DA17D8CEA"
+    let expected = "x-apple-reminderkit://REMCDReminder/\(id)"
+    #expect(OpenArguments.reminderURL(of: expected, fileExists: { _ in false })?.absoluteString == expected)
+    #expect(OpenArguments.reminderURL(of: "reminder:\(id)", fileExists: { _ in false })?.absoluteString == expected)
+    #expect(OpenArguments.reminderURL(of: id, fileExists: { _ in false })?.absoluteString == expected)
+    #expect(OpenArguments.reminderURL(of: id, fileExists: { _ in true }) == nil)
+    #expect(OpenArguments.reminderURL(of: "README.md", fileExists: { _ in false }) == nil)
+  }
 }

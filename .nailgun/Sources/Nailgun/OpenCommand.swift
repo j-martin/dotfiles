@@ -5,10 +5,11 @@ import NailgunCore
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
 enum OpenCommand {
   static let usage = """
-    Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | -
+    Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -
       Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
-      of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. `-` opens stdin
-      in a temporary file. When the editor command fails, e.g. emacsclient while Emacs is not running, its app is
+      of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. A Reminders
+      UUID (from `nailgun todo list`) or `x-apple-reminderkit://…` URL opens that task directly in Reminders. `-` opens
+      stdin in a temporary file. When the editor command fails, e.g. emacsclient while Emacs is not running, its app is
       started and the command retried until the app is ready. A project based editor (GoLand, IntelliJ) first opens
       the project of the space holding the file (the one shown in Herdr when several do, else the first), then the
       file through the space folder. Paths keep their symlinks, a relative one being taken from $PWD.
@@ -53,6 +54,13 @@ enum OpenCommand {
   }
 
   private static func open(_ path: String, line: Int?, column: Int?, editor name: String?, config: EditorConfig) {
+    if name == nil, let reminderURL = OpenArguments.reminderURL(of: path) {
+      Output.log("Opening reminder \(reminderURL.absoluteString)", logger: "open")
+      guard NSWorkspace.shared.open(reminderURL) else {
+        fail("Could not open reminder \(reminderURL.absoluteString)")
+      }
+      return
+    }
     let absolute = URL(fileURLWithPath: Paths.resolve(path, base: Paths.currentDirectory())).standardizedFileURL.path
     do {
       let editor = try name.map(config.editor(named:)) ?? config.editor(for: absolute).command

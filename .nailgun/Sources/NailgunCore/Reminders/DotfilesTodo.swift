@@ -77,10 +77,27 @@ public enum DotfilesTodo {
     return (kept.isEmpty ? "" : kept + "\n\n") + donePrefix + summary
   }
 
+  /// Returns the macOS Reminders deep-link URL for the reminder `id`.
+  public static func url(id: String) -> String {
+    return "x-apple-reminderkit://REMCDReminder/\(id.trimmingCharacters(in: .whitespacesAndNewlines))"
+  }
+
+  /// Returns `text` wrapped in an OSC 8 terminal hyperlink opening the reminder `id` in Reminders.
+  public static func hyperlink(id: String, text: String) -> String {
+    return "\u{1B}]8;;\(url(id: id))\u{1B}\\\(text)\u{1B}]8;;\u{1B}\\"
+  }
+
   /// Returns the lines `nailgun todo list` prints for `items`: the todos, then the questions, each `<id>\t<title>`.
-  public static func lines(_ items: [Item]) -> [String] {
-    let todos = items.filter { !$0.question }.map { "\($0.id)\t\(title(text: $0.text, type: $0.type))" }
-    let questions = items.filter(\.question).map { "\($0.id)\t\(question($0.text))" }
+  /// When `hyperlinks` is true (a terminal), each line's id and title are OSC 8 links opening the task in Reminders.
+  public static func lines(_ items: [Item], hyperlinks: Bool = false) -> [String] {
+    func format(id: String, title: String) -> String {
+      guard hyperlinks else {
+        return "\(id)\t\(title)"
+      }
+      return "\(hyperlink(id: id, text: id))\t\(hyperlink(id: id, text: title))"
+    }
+    let todos = items.filter { !$0.question }.map { format(id: $0.id, title: title(text: $0.text, type: $0.type)) }
+    let questions = items.filter(\.question).map { format(id: $0.id, title: question($0.text)) }
     return todos + questions
   }
 

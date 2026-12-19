@@ -33,8 +33,13 @@ enum TodoCommand {
         Array(arguments.dropFirst()), valued: ["type", "notes", "summary"], short: ["s": "synchronous"])
       switch command {
       case "list":
-        AppRelaunch.forReminders(["todo"] + arguments)
-        try list(json: parsed.flag("json"), all: parsed.flag("all"))
+        let links = parsed.flag("links") || isatty(STDOUT_FILENO) == 1
+        var relaunch = ["todo"] + arguments
+        if links, !parsed.flag("links") {
+          relaunch.append("--links")
+        }
+        AppRelaunch.forReminders(relaunch)
+        try list(json: parsed.flag("json"), all: parsed.flag("all"), hyperlinks: links)
       case "add":
         try runAdd(parsed)
       case "ask":
@@ -78,6 +83,7 @@ enum TodoCommand {
       type = try pickType(for: text, prompter: prompter)
     }
     let notes = DotfilesTodo.synchronousNotes(parsed.value("notes"), synchronous: parsed.flag("synchronous"))
+    let links = parsed.flag("links") || isatty(STDERR_FILENO) == 1
     var relaunch = ["todo", "add"]
     if let type, !type.isEmpty {
       relaunch += ["--type", type]
@@ -85,11 +91,15 @@ enum TodoCommand {
     if let notes, !notes.isEmpty {
       relaunch += ["--notes", notes]
     }
+    if links {
+      relaunch.append("--links")
+    }
     relaunch += ["--", text]
     AppRelaunch.forReminders(relaunch)
     let title = DotfilesTodo.title(text: text, type: type)
     let id = try add(title, notes: notes)
-    FileHandle.standardError.write(Data("Added to \(DotfilesTodo.list): \(title) (\(id))\n".utf8))
+    let shown = links ? DotfilesTodo.hyperlink(id: id, text: title) : title
+    FileHandle.standardError.write(Data("Added to \(DotfilesTodo.list): \(shown) (\(id))\n".utf8))
     print(id)
   }
 
@@ -126,13 +136,13 @@ enum TodoCommand {
     return reminders.map(DotfilesTodo.item).filter { all || !$0.completed }
   }
 
-  private static func list(json: Bool, all: Bool) throws {
+  private static func list(json: Bool, all: Bool, hyperlinks: Bool) throws {
     let found = try items(all: all, store: try RemindersCommand.authorizedStore())
     if json {
       try RemindersCommand.printJSON(found)
       return
     }
-    for line in DotfilesTodo.lines(found) {
+    for line in DotfilesTodo.lines(found, hyperlinks: hyperlinks) {
       print(line)
     }
   }
