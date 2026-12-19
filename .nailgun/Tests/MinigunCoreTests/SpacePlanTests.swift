@@ -57,6 +57,25 @@ import Testing
     #expect(moves.first?.to == SpacePlan.Target(path: two.path, name: "two", herdrSpace: "s2"))
   }
 
+  @Test func movesUnlabeledShellByItsLiveWorkingDirectoryButKeepsAgentStartFolder() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let one = fixture.one
+    let two = fixture.two
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "two", folder: two.path, tabs: []),
+    ])
+    let facts = HerdrTerminalFacts(
+      cwds: ["t1": one.path, "t2": one.path],
+      liveCwds: ["t1": two.path, "t2": two.path],
+      programs: ["t1": "zsh", "t2": "claude"])
+    let moves = SpacePlan.make(layout: layout, facts: facts, store: store).moves
+    #expect(moves.count == 1)
+    #expect(moves.first?.terminals == ["t1"])
+    #expect(moves.first?.to.path == two.path)
+  }
+
   @Test func movesALoneWrongTerminalOnItsOwn() throws {
     let fixture = try fixture()
     let store = fixture.store

@@ -325,7 +325,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                 holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
                 startFolder: facts.cwds[terminal], labelArchived: true))
             continue
-          } else if let cwd = facts.cwds[terminal] {
+          } else if let cwd = facts.strayFolder(of: terminal) {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
               if current.map(matches.contains) != true {
@@ -337,7 +337,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           } else {
             continue
           }
-          if target == catchall, let cwd = facts.cwds[terminal] {
+          if target == catchall, let cwd = facts.strayFolder(of: terminal) {
             inCatchall.append((terminal, cwd))
           }
           if target == current {
