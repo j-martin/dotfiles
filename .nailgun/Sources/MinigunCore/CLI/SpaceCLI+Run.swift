@@ -124,34 +124,48 @@ extension SpaceCLI {
   static func intake(_ arguments: Arguments, settings: SpacesSettings, program: String, prompter: Prompter) throws
     -> Int32
   {
-    let (input, details) = try intakeRequest(arguments, prompter: prompter)
+    let personal = currentMachineEnv() != "work"
+    let (input, details) = try intakeRequest(arguments, prompter: prompter, personal: personal)
     let brief = SpaceIntake.brief(
-      input: input, details: details, command: program, instructions: settings.intakeInstructions)
+      input: input, details: details, command: program, instructions: settings.intakeInstructions, personal: personal)
     if arguments.flag("dry-run") {
       print(brief)
       return 0
     }
-    try requireHerdr("space intake")
+    try requireHerdr("space create intake")
     let store = SpaceStore(root: settings.root)
     let space = try store.ensureUndated(
-      SpaceIntake.space, text: "# The intake agents (`space intake`), each in its own folder.\n")
+      SpaceIntake.space, text: "# The intake agents (`space create intake`), each in its own folder.\n")
     let folder = space.path + "/" + SpaceIntake.folder(input: input, date: Date())
     try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let agent = SpaceIntake.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
     let herdr = LiveHerdr()
     let reply = try herdr.open(
-      space, folder: folder, argv: SpaceIntake.program(brief: brief), tabName: SpaceIntake.tabName, window: nil)
+      space, folder: folder, argv: SpaceIntake.program(brief: brief, agent: agent), tabName: SpaceIntake.tabName,
+      window: nil)
     focus(reply, herdr: herdr)
-    printError("Started the intake agent in \(Paths.abbreviate(folder))")
+    printError("Started the intake agent (\(agent)) in \(Paths.abbreviate(folder))")
     return 0
   }
 
-  /// Returns the request of `space intake` and its details: without a request, it is asked first (unless
+  /// Returns this machine's env (`$MISE_ENV`, else `MachineEnv.current()`, else `personal`).
+  private static func currentMachineEnv() -> String {
+    if let env = ProcessInfo.processInfo.environment["MISE_ENV"], !env.isEmpty {
+      return env
+    }
+    return (try? MachineEnv.current()) ?? MachineEnv.fallback
+  }
+
+  /// Returns the request of `space create intake` and its details: without a request, it is asked first (unless
   /// `--dry-run`), a blank answer starting nothing; nailgun's UI (`--prompts json`) is asked for the details, empty for
   /// none, unless given.
-  static func intakeRequest(_ arguments: Arguments, prompter: Prompter) throws -> (input: String, details: String?) {
+  static func intakeRequest(_ arguments: Arguments, prompter: Prompter, personal: Bool = false) throws
+    -> (input: String, details: String?)
+  {
     var input = arguments.positionals.joined(separator: " ")
     if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !arguments.flag("dry-run") {
-      input = try prompter.text("Request: a Slack URL, a URL or text", initial: "")
+      let prompt = personal ? "Request: a URL or text" : "Request: a Slack URL, a URL or text"
+      input = try prompter.text(prompt, initial: "")
       guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
         throw SpaceStore.Failure(description: "No request: nothing started")
       }
@@ -163,13 +177,14 @@ extension SpaceCLI {
     return (input, details)
   }
 
-  /// Runs `space handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr space of the
-  /// space (the current one by default) running Claude at its root on `SpaceIntake.handoffPrompt`, its session named after the space, focuses it, and
-  /// prints the space's path; `--close-caller` then ends this Herdr terminal (`$HC_TERMINAL_ID`), e.g. the `intake`
-  /// agent's. `--dry-run` prints the space, the folder and the program instead.
+  /// Runs `space agents handoff [space] [--space <space>] [--close-caller] [--dry-run]`: opens a tab in the Herdr
+  /// space of the space (the current one by default) running the preferred agent (`$AGENT`, else `opencode`) at its
+  /// root on `SpaceIntake.handoffPrompt`, focuses it, and prints the space's path; `--close-caller` then ends this
+  /// Herdr terminal (`$HC_TERMINAL_ID`). `--dry-run` prints the space, the folder and the program instead.
   static func handoff(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
-    let argv = SpaceIntake.handoffProgram(name: space.displayName)
+    let agent = SpaceIntake.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
+    let argv = SpaceIntake.handoffProgram(name: space.displayName, agent: agent)
     if arguments.flag("dry-run") {
       print(space.path)
       print(space.root)

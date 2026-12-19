@@ -243,7 +243,7 @@ import Testing
   }
 
   @Test func briefRunsInTheIntakeSpace() {
-    #expect(SpaceIntake.brief(input: slack, command: "nailgun space").contains("`nailgun space intake`"))
+    #expect(SpaceIntake.brief(input: slack, command: "nailgun space").contains("`nailgun space create intake`"))
   }
 
   @Test func folderOfTextIsTheTimeThenItsFirstWords() {
@@ -330,9 +330,35 @@ import Testing
     #expect(brief.contains("`--origin <url>` only when the request is a single URL"))
   }
 
-  @Test func programStartsClaudeHereOnTheBriefThenStaysInZsh() {
+  @Test func personalBriefSkipsJiraAndSlack() {
+    let brief = SpaceIntake.brief(
+      input: "build a habit tracker", details: "in Swift", command: "nailgun space", personal: true)
+    #expect(!brief.contains("Slack"))
+    #expect(!brief.contains("Jira"))
+    #expect(!brief.contains("<TICKET>"))
+    #expect(brief.contains("`nailgun space create <slug> --repository <org/repository>... --no-show`"))
+    #expect(brief.contains("`nailgun space agents handoff <space path> --close-caller`"))
+    #expect(brief.contains("in Swift"))
+  }
+
+  @Test func agentRespectsPreferredElseDefaultsToOpenCode() {
+    #expect(SpaceIntake.agent(preferred: nil) == "opencode")
+    #expect(SpaceIntake.agent(preferred: "") == "opencode")
+    #expect(SpaceIntake.agent(preferred: "unknown") == "opencode")
+    #expect(SpaceIntake.agent(preferred: "claude") == "claude")
+    #expect(SpaceIntake.agent(preferred: "copilot") == "copilot")
+    #expect(SpaceIntake.agent(preferred: "opencode") == "opencode")
+  }
+
+  @Test func programStartsDefaultOpenCodeOrClaudeOnTheBriefThenStaysInZsh() {
     #expect(
       SpaceIntake.program(brief: "it's a brief")
+        == [
+          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=opencode", "zsh", "-i", "-c",
+          #"_agent_run opencode "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", "it's a brief",
+        ])
+    #expect(
+      SpaceIntake.program(brief: "it's a brief", agent: "claude")
         == [
           "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh",
           "-i", "-c", #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#,
@@ -341,9 +367,16 @@ import Testing
         ])
   }
 
-  @Test func handoffProgramStartsClaudeAtTheSpaceRootOnTheHandoff() {
+  @Test func handoffProgramStartsDefaultOpenCodeOrClaudeAtTheSpaceRoot() {
     #expect(
-      SpaceIntake.handoffProgram(name: "PLT-1-fix-login")
+      SpaceIntake.handoffProgram(name: "fix-login")
+        == [
+          "env", "__HOME_SYNC_QUIET=1", "AGENT=opencode", "zsh", "-i", "-c",
+          #"__space_agent_start opencode here "$1"; exec zsh -i"#, "zsh",
+          "Read the Handoff in NOTES.md and do the work, following AGENTS.md",
+        ])
+    #expect(
+      SpaceIntake.handoffProgram(name: "PLT-1-fix-login", agent: "claude")
         == [
           "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
           #"__space_agent_start claude here "$1" --name "$2"; exec zsh -i"#, "zsh",
