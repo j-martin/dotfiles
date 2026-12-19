@@ -341,6 +341,26 @@ public struct LineEditor: Equatable, Sendable {
     }
   }
 
+  /// Decodes a CSI/SS3 sequence payload (the bytes after `ESC [` or `ESC O`, ending at the final byte).
+  public static func decodeCSI(_ text: String) -> Key? {
+    switch text {
+    case "13;2u", "13;3u", "27;2;13~": return .newline
+    case "A": return .up
+    case "B": return .down
+    case "D": return .left
+    case "C": return .right
+    case "H", "1~", "7~", "1;9D": return .home
+    case "F", "4~", "8~", "1;9C": return .end
+    case "3~": return .deleteForward
+    case "3;3~", "3;5~": return .killWordForward
+    case "127;3u", "127;5u": return .killWordBackward
+    case "127;9u": return .killToStart
+    case "1;3D", "1;5D", "3D", "5D": return .wordLeft
+    case "1;3C", "1;5C", "3C", "5C": return .wordRight
+    default: return nil
+    }
+  }
+
   private static func readEscape(from descriptor: Int32, pasting: inout Bool) -> Key? {
     guard hasPendingInput(descriptor, timeoutMs: 50), let next = readByte(descriptor) else {
       return .cancelIfEmpty
@@ -351,6 +371,19 @@ public struct LineEditor: Equatable, Sendable {
     case UInt8(ascii: "f"), UInt8(ascii: "F"): return .wordRight
     case UInt8(ascii: "d"), UInt8(ascii: "D"): return .killWordForward
     case 0x7F, 0x08: return .killWordBackward
+    case 0x1B:
+      // Some terminals (e.g. macOS Terminal / iTerm2 / tmux) send `ESC ESC [ D` / `ESC ESC [ C` for Option+Arrow.
+      guard hasPendingInput(descriptor, timeoutMs: 50), let intro = readByte(descriptor),
+        intro == UInt8(ascii: "[") || intro == UInt8(ascii: "O")
+      else {
+        return nil
+      }
+      switch readCSI(from: descriptor, pasting: &pasting) {
+      case .left: return .wordLeft
+      case .right: return .wordRight
+      case .deleteForward: return .killWordForward
+      default: return nil
+      }
     case UInt8(ascii: "["), UInt8(ascii: "O"):
       return readCSI(from: descriptor, pasting: &pasting)
     default:
@@ -370,25 +403,15 @@ public struct LineEditor: Equatable, Sendable {
       }
     }
     let text = String(decoding: sequence, as: UTF8.self)
-    switch text {
-    case "200~":
+    if text == "200~" {
       pasting = true
       return nil
-    case "201~":
+    }
+    if text == "201~" {
       pasting = false
       return nil
-    case "13;2u", "13;3u", "27;2;13~": return .newline
-    case "A": return .up
-    case "B": return .down
-    case "D": return .left
-    case "C": return .right
-    case "H", "1~", "7~": return .home
-    case "F", "4~", "8~": return .end
-    case "3~": return .deleteForward
-    case "1;3D", "1;5D", "1;9D": return .wordLeft
-    case "1;3C", "1;5C", "1;9C": return .wordRight
-    default: return nil
     }
+    return decodeCSI(text)
   }
 
   private static func readUTF8(first: UInt8, from descriptor: Int32) -> Character? {

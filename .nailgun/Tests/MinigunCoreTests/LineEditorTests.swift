@@ -71,4 +71,21 @@ import Testing
     editor.apply(.down)
     #expect(editor.cursor == editor.characters.count)
   }
+
+  @Test func decodesModifiedArrowAndWordEditingCSISequences() {
+    #expect(LineEditor.decodeCSI("1;3D") == .wordLeft)
+    #expect(LineEditor.decodeCSI("1;5D") == .wordLeft)
+    #expect(LineEditor.decodeCSI("3D") == .wordLeft)
+    #expect(LineEditor.decodeCSI("5D") == .wordLeft)
+    #expect(LineEditor.decodeCSI("1;3C") == .wordRight)
+    #expect(LineEditor.decodeCSI("1;5C") == .wordRight)
+    #expect(LineEditor.decodeCSI("3C") == .wordRight)
+    #expect(LineEditor.decodeCSI("5C") == .wordRight)
+    #expect(LineEditor.decodeCSI("1;9D") == .home)
+    #expect(LineEditor.decodeCSI("1;9C") == .end)
+    #expect(LineEditor.decodeCSI("3;3~") == .killWordForward)
+    #expect(LineEditor.decodeCSI("127;3u") == .killWordBackward)
+    #expect(LineEditor.decodeCSI("127;9u") == .killToStart)
+    #expect(LineEditor.decodeCSI("13;2u") == .newline)
+  }
 }
