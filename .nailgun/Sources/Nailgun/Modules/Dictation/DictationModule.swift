@@ -52,6 +52,7 @@ final class DictationModule: Module {
 
   func start() {
     context.automation.register("dictation.correctLast") { [weak self] _ in self?.correctLast() }
+    context.automation.register("dictation.pick") { [weak self] _ in self?.pick() }
     context.automation.register("dictation.reloadModel") { [weak self] _ in self?.loadModel() }
     context.automation.register("dictation.toggle") { [weak self] _ in self?.toggle() }
     guard settings.enabled else {
@@ -444,6 +445,55 @@ final class DictationModule: Module {
         }
       }
     }
+  }
+
+  /// Lists the dictations, latest first, like `nailgun dictation list`, the totals above them; the one picked is
+  /// corrected.
+  private func pick() {
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      let listed = Result { try self.openDatabase().listed() }
+      let databaseBytes = DictationDatabase.fileBytes(path: self.paths.databasePath)
+      DispatchQueue.main.async {
+        switch listed {
+        case .success(let rows):
+          self.showPicker(rows.reversed(), databaseBytes: databaseBytes)
+        case .failure(let error):
+          self.log("Could not read the dictations: \(error)", "error")
+          Alert.show("Dictation - Could not read the dictations (see logs)")
+        }
+      }
+    }
+  }
+
+  private func showPicker(_ rows: [DictationDatabase.Listed], databaseBytes: Int64) {
+    let totals = DictationListing.Totals(rows, databaseBytes: databaseBytes)
+    let pickerRows = rows.enumerated().map { index, row in
+      let record = row.record
+      return PickerRow(
+        text: (record.correctedText == nil ? "" : "✓ ") + (record.correctedText ?? record.rawText),
+        subText: [
+          DictationListing.time(record.createdAt, timeZone: .current), DictationListing.duration(record.duration),
+          DictationListing.bytes(Int64(row.audioBytes)), record.correctedText.map { _ in "heard: " + record.rawText },
+        ].compactMap { $0 }.joined(separator: "   ·   "), id: index)
+    }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Dictations, ✓ the training data: pick one to correct it",
+        rows: { query in
+          FuzzyMatcher.rank(pickerRows, query: FuzzyQuery(query)) { $0.text + " " + ($0.subText ?? "") }.map(\.item)
+        },
+        onChoose: { [weak self] row, _ in
+          if let row {
+            self?.promptCorrection(rows[row.id].record)
+          }
+        },
+        message:
+          "\(totals.dictations) dictations, \(DictationListing.duration(totals.seconds)) in "
+          + "\(DictationListing.bytes(Int64(totals.audioBytes))); \(totals.training) for training, "
+          + "\(DictationListing.duration(totals.trainingSeconds)); database \(DictationListing.bytes(databaseBytes))"))
   }
 
   private func promptCorrection(_ record: DictationRecord) {

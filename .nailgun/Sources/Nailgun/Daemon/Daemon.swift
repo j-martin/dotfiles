@@ -1568,6 +1568,9 @@ final class Daemon {
       ActionItem("Correct Last Dictation…") { [weak self] in
         self?.later { $0.automation.run(action: "dictation.correctLast") }
       },
+      ActionItem("Dictations…") { [weak self] in
+        self?.later { $0.automation.run(action: "dictation.pick") }
+      },
       ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
     ])
     let recent = clipboard.history.entries.prefix(5)

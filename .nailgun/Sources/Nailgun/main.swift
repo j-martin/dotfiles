@@ -43,6 +43,8 @@ let usage = """
                                              see `space help` (alias s)
     dictation fine-tune [options]            Fine-tune Parakeet TDT v3 on your corrected dictations and install it
                                              for the daemon's dictation, see `dictation --help` (alias dt)
+    dictation list [--training] [--json]     List the dictations, the training data marked, and the space they take
+                                             (alias ls)
     help                                     Show this help
   """
 

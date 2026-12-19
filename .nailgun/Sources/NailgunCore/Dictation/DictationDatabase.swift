@@ -95,6 +95,36 @@ public final class DictationDatabase {
     return records
   }
 
+  /// A dictation with the bytes of its encoded clip.
+  public struct Listed: Equatable, Sendable {
+    public var record: DictationRecord
+    public var audioBytes: Int
+
+    public init(record: DictationRecord, audioBytes: Int) {
+      self.record = record
+      self.audioBytes = audioBytes
+    }
+  }
+
+  /// Returns every dictation with the size of its clip, oldest first.
+  public func listed() throws -> [Listed] {
+    let statement = try prepare("SELECT \(Self.columns), length(audio) FROM dictations ORDER BY created_at, rowid")
+    defer { sqlite3_finalize(statement) }
+    var rows: [Listed] = []
+    while sqlite3_step(statement) == SQLITE_ROW {
+      rows.append(Listed(record: record(statement), audioBytes: Int(sqlite3_column_int64(statement, 8))))
+    }
+    return rows
+  }
+
+  /// Returns the bytes the database at `path` takes on disk, its WAL and shared memory files included.
+  public static func fileBytes(path: String) -> Int64 {
+    return ["", "-wal", "-shm"].reduce(0) { total, suffix in
+      let size = (try? FileManager.default.attributesOfItem(atPath: path + suffix))?[.size] as? NSNumber
+      return total + (size?.int64Value ?? 0)
+    }
+  }
+
   /// Saves `text`, trimmed, as what was said in the dictation of `id`; returns the number of corrected dictations,
   /// nil when there is no such dictation or the text is empty.
   @discardableResult

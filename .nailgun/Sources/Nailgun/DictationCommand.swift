@@ -1,6 +1,7 @@
 import Foundation
 import MinigunCore
 import NailgunCore
+import Yams
 
 /// `nailgun dictation fine-tune [options]`: prepares manifests, fine-tunes Parakeet TDT v3 with NeMo,
 /// converts to FluidAudio CoreML, and installs it as the model of the daemon's dictation.
@@ -11,6 +12,10 @@ enum DictationCommand {
     "~/Library/Application Support/FluidAudio/Models/parakeet-tdt-0.6b-v3-coreml")
 
   static func run(_ arguments: [String]) {
+    if arguments.first == "list" || arguments.first == "ls" {
+      list(Array(arguments.dropFirst()))
+      return
+    }
     let options: DictationFineTuneOptions
     do {
       options = try DictationCLI.parse(arguments)
@@ -30,6 +35,39 @@ enum DictationCommand {
       try runFineTuningPipeline(options)
     } catch {
       fail("dictation fine-tune failed: \(error)")
+    }
+  }
+
+  /// `nailgun dictation list`: prints the dictations, the training data marked, and the space they take.
+  private static func list(_ arguments: [String]) {
+    let options: DictationListing.Options
+    do {
+      options = try DictationListing.parse(arguments)
+    } catch {
+      fail("\(error)\n\n" + DictationListing.usage)
+    }
+    if options.showHelp {
+      print(DictationListing.usage)
+      return
+    }
+    let settings = YAMLSettings.merged(paths: [YAMLSettings.publicPath, YAMLSettings.privatePath])["dictation"]
+      .flatMap { try? YAMLDecoder().decode(DictationSettings.self, from: $0) }
+    let paths = DictationPaths(dataDir: settings?.dataDir ?? DictationPaths.defaultDataDir)
+    do {
+      var rows: [DictationDatabase.Listed] = []
+      if FileManager.default.fileExists(atPath: paths.databasePath) {
+        rows = try DictationDatabase(path: paths.databasePath).listed()
+      }
+      if options.training {
+        rows = rows.filter { $0.record.correctedText != nil }
+      }
+      let totals = DictationListing.Totals(rows, databaseBytes: DictationDatabase.fileBytes(path: paths.databasePath))
+      print(
+        options.json
+          ? try DictationListing.json(rows, totals: totals)
+          : DictationListing.render(rows, totals: totals, databasePath: paths.databasePath))
+    } catch {
+      fail("dictation list failed: \(error)")
     }
   }
 

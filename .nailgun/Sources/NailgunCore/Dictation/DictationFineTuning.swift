@@ -219,6 +219,7 @@ public enum DictationCLI {
 
     Subcommands:
       fine-tune (train)          Fine-tune the local dictation model and install it
+      list (ls)                  List the dictations and training data, and their size, see `list --help`
 
     Options:
       --data-dir <dir>           Dataset and output root (default: ~/.local/share/nailgun/dictation)
