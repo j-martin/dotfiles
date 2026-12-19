@@ -450,9 +450,14 @@ public struct LineEditor: Equatable, Sendable {
     }
   }
 
+  /// Uses `select` rather than `poll`, since macOS's `poll` returns `POLLNVAL` on `/dev/tty`.
   private static func hasPendingInput(_ descriptor: Int32, timeoutMs: Int32) -> Bool {
-    var pfd = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
-    return poll(&pfd, 1, timeoutMs) > 0 && (pfd.revents & Int16(POLLIN)) != 0
+    var set = fd_set()
+    withUnsafeMutableBytes(of: &set) { bytes in
+      bytes[Int(descriptor) / 8] |= UInt8(1) << UInt8(Int(descriptor) % 8)
+    }
+    var timeout = timeval(tv_sec: 0, tv_usec: .init(Int(timeoutMs) * 1000))
+    return select(descriptor + 1, &set, nil, nil, &timeout) > 0
   }
 
   private static func writeAll(_ descriptor: Int32, _ text: String) {
