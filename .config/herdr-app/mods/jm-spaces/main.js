@@ -7,8 +7,8 @@
 // title` names; another pane's name, else its program's, a shell's last command, its `jm.last-command` label, in
 // parentheses) with their note and folder (under the space, else in full): a click shows the pane, or, for a pane
 // outside the space, shows it and opens jm-space's move picker on it (the space holding its folder offered first, any
-// space or tab picked). keys.json's `jm-spaces.N` (cmd+shift+N) goes to the Nth repository of the space (space.yaml, see
-// ./repositories.js): its first pane, else a new tab in it (named repository/branch/#PR).
+// space or tab picked). keys.json's `jm-spaces.N` (cmd+shift+N) goes to the Nth pane of the tree, as a click on it, the
+// first nine numbered (dim) at the end of their row.
 // A space with a note (a terminal's `jm.note.space` label, else a note of one of its tabs or panes, see ./notes.js)
 // shows its first words in blue after its name, every note on hover, as tab and pane rows do their own; a click on a
 // note shows it (jm-note) and a right-click offers to edit or delete it (jm-menu).
@@ -37,11 +37,8 @@ import {
   LAST_COMMAND,
   paneLabel,
   tabLabel,
-  panesIn,
   relativeFolder,
   shortPath,
-  spaceRepositories,
-  tabName,
   tabsIn,
   within,
   withFolders,
@@ -124,7 +121,7 @@ export default class Spaces extends View {
     cx.timer.every(250, (cx) => this.checkNew(cx));
     cx.spawn(async (cx) => {
       for (;;) {
-        this.openNthRepository(await nextCommand());
+        this.openNthPane(await nextCommand());
         cx.notify();
       }
     });
@@ -217,12 +214,6 @@ export default class Spaces extends View {
                 ticket: match.space.ticket ?? null,
                 repositories: repositories.length,
                 path: match.space.path,
-                list: spaceRepositories(
-                  match.space.path,
-                  repositories,
-                  match.space.config.prs ?? [],
-                  match.space.config.tasks ?? [],
-                ),
               }
             : null;
         }
@@ -569,11 +560,6 @@ export default class Spaces extends View {
     });
   }
 
-  // The panes of a space in a repository of it.
-  panesOf(w, home, repository) {
-    return panesIn(repository, this.spacePanes(w));
-  }
-
   // The terminal panes of a space, each with its folder (see withFolders).
   spacePanes(w) {
     const tabs = new Set(w.tabs.map((tab) => tab.id));
@@ -583,38 +569,33 @@ export default class Spaces extends View {
     );
   }
 
-  // Goes to a repository of a space: its first pane, else a new tab of the space in it (named repository/branch/#PR).
-  openRepository(w, repository, inside) {
-    const first = inside[0];
-    if (first) {
-      run("tab.select", { id: first.tab });
-      run("pane.focus", { pane: first.pane });
-    } else {
-      run("tab.new", { space: w.id, folder: repository.folder, name: tabName(repository) });
-    }
-  }
-
-  // keys.json's `jm-spaces.N` (cmd+shift+N): the Nth repository of the shown space's tree, as a click on it.
-  openNthRepository(command) {
+  // keys.json's `jm-spaces.N` (cmd+shift+N): the Nth pane of the shown space's tree, as a click on it.
+  openNthPane(command) {
     const n = Number(command);
     if (!Number.isInteger(n) || n < 1) return;
     const w = spaces().find((s) => s.active);
-    const home = w?.folder ? this.homes[w.folder] : null;
-    const repository = home?.list?.[n - 1];
-    if (repository) this.openRepository(w, repository, this.panesOf(w, home, repository));
+    if (!w) return;
+    const pane = tabsIn(this.spacePanes(w), w.tabs).flatMap((held) => held.panes)[n - 1];
+    if (pane) this.paneAction(w)(pane);
+  }
+
+  // What a click on a pane of the shown space's tree does: shows it, or, outside the space, asks where it moves.
+  paneAction(w) {
+    const home = w.folder ? this.homes[w.folder] : null;
+    return (p) => (!home || !p.cwd || within(p.cwd, home.path) ? this.focusPane(p) : this.moveElsewhere(p));
   }
 
   // Under the shown space, a tree of the tabs of its Herdr space, each followed by its panes, with their folder under
   // the space (else in full: a click on one asks where it moves, see moveElsewhere).
   spaceTree({ w, home }, t) {
     if (!w.active) return [];
-    const inSpace = (p) => !home || !p.cwd || within(p.cwd, home.path);
     return this.tabBranches(`space-tree-${w.id}`, t, [], tabsIn(this.spacePanes(w), w.tabs), {
       detail: (p) =>
         home && p.cwd && within(p.cwd, home.path)
           ? relativeFolder(p.cwd, home.path)
           : shortPath(p.cwd ?? "", homeFolder()),
-      open: (p) => (inSpace(p) ? this.focusPane(p) : this.moveElsewhere(p)),
+      open: this.paneAction(w),
+      numbered: true,
     });
   }
 
@@ -622,8 +603,9 @@ export default class Spaces extends View {
   // shows its note and pane count and a click shows its first pane; a pane's row shows its name, its note and `detail`
   // (dim, the full folder on hover) and a click runs `open`. `more`: branches follow the last tab, so it does not close
   // the tree.
-  tabBranches(id, t, prefix, held, { detail, open, more = false }) {
+  tabBranches(id, t, prefix, held, { detail, open, more = false, numbered = false }) {
     const commands = new Map(terminals().map((term) => [term.address, term.labels?.[LAST_COMMAND] ?? ""]));
+    const before = held.map((_, k) => held.slice(0, k).reduce((sum, h) => sum + h.panes.length, 0));
     return held.flatMap(({ tab, panes: there }, k) => {
       const lastTab = k === held.length - 1 && !more;
       return [
@@ -660,7 +642,16 @@ export default class Spaces extends View {
                 .child(paneLabel(pane, commands.get(pane.terminal), tab)),
             )
             .when(this.hasNote("pane", pane.pane), (el) => el.child(this.ownNoteText("pane", pane.pane)))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(detail(pane))),
+            .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(detail(pane)))
+            .when(numbered && before[k] + j < 9, (el) =>
+              el.child(
+                div()
+                  .flex_none()
+                  .text_size(10)
+                  .text_color(t.dim)
+                  .child(`${before[k] + j + 1}`),
+              ),
+            ),
         ),
       ];
     });
