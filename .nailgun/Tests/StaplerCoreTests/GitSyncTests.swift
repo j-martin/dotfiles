@@ -11,6 +11,15 @@ import Testing
     #expect(GitAutocommit.name(":(top)dir/*.md") == "dir/*.md")
   }
 
+  @Test func rebuildsOnANailgunChangeElseReloads() {
+    #expect(HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: false) == [.rebuildNailgun])
+    #expect(HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: true) == [.rebuildStapler])
+    #expect(HomeSync.actions(changed: [".config/x"], linux: false) == [.reloadConfig])
+    #expect(HomeSync.actions(changed: [".config/x"], linux: true) == [])
+    #expect(
+      HomeSync.actions(changed: [".spacemacs.d/spacemacs.lock"], linux: false) == [.reloadConfig, .checkSpacemacsLock])
+  }
+
   @Test func findsTheWordWipOnly() {
     #expect(GitSync.isWip("abc1234 WIP: half done"))
     #expect(GitSync.isWip("abc1234 nailgun, wip"))

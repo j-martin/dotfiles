@@ -33,6 +33,8 @@ public struct GitSync {
   public let directory: String
   /// Added to the environment of git and the hooks, e.g. `GIT_DIR` and `GIT_WORK_TREE` for a bare repository.
   public let environment: [String: String]
+  /// Runs after the pull and its hooks with the commits before and after it, e.g. `HomeSync` rebuilding nailgun.
+  public var afterPull: ((_ before: String, _ after: String) throws -> Void)?
 
   /// Returns the sync of the repository at `directory`, its git run with `environment` added, talking to `console`.
   public init(
@@ -89,7 +91,7 @@ public struct GitSync {
     try abortIfUncommitted()
   }
 
-  /// Pulls, then runs the `post-pull` hooks. A merge commit takes its message without an editor when nobody can answer.
+  /// Pulls, then runs the `post-pull` hooks and `afterPull`. A merge commit takes its message without an editor when nobody can answer.
   public func pull() throws {
     let before = try text(["rev-parse", "HEAD"])
     let quiet = console.prompter == nil ? ["GIT_MERGE_AUTOEDIT": "no"] : [:]
@@ -98,6 +100,12 @@ public struct GitSync {
     }
     let after = try text(["rev-parse", "HEAD"])
     try runHooks("post-pull", environment: ["GIT_SYNC_BEFORE": before, "GIT_SYNC_AFTER": after])
+    try afterPull?(before, after)
+  }
+
+  /// Returns the paths of the work tree that changed between the commits `before` and `after`.
+  public func changedPaths(from before: String, to after: String) throws -> [String] {
+    return try lines(["diff", "--name-only", before, after])
   }
 
   /// Commits the changes of the paths listed in `.git-sync-autocommit`, see `GitAutocommit`.

@@ -27,6 +27,16 @@ enum NailgunCLI {
             detail: "<name> [args...]\n\nRun a named action of the running daemon, e.g. `display.brightness 0.8`.",
             passThrough: true),
           Node(
+            name: "sync", aliases: ["sy"], summary: "Sync the dotfiles, then rebuild or reload nailgun",
+            detail: """
+              [git sync options]
+
+              Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then rebuild nailgun
+              in the background when the pull changed its sources, else reload its config, and check the Spacemacs
+              lock when it changed. `h sync` runs it; also `stapler daemon sync`.
+              """,
+            passThrough: true),
+          Node(
             name: "reload", aliases: ["rl"], summary: "Rebuild, install and restart Nailgun.app",
             detail: """
 

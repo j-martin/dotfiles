@@ -303,11 +303,11 @@ _home_sync_summary() {
   fi
 }
 
-# Runs `git sync` on the dotfiles, then drops the cached failed fetch, which it just retried. Its `post-pull` hooks
-# (~/.git-sync-hooks) reload nailgun, for `h sync` too.
+# Syncs the dotfiles with `stapler daemon sync` (`nailgun daemon sync`), which then rebuilds or reloads nailgun as the
+# pull calls for, then drops the cached failed fetch, which it just retried.
 _home_sync() {
   local status=0
-  __home_run gsync "$@" || status=$?
+  stapler daemon sync "$@" || status=$?
   rm -f "$__HOME_SYNC_CACHE"
   return "${status}"
 }

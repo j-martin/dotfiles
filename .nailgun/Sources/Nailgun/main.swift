@@ -56,6 +56,8 @@ func runDaemonCommand(_ arguments: [String]) {
       ]
     }
     Daemon.post(command)
+  case "sync":
+    exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
   case "reload":
     let source =
       ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]

@@ -1,7 +1,7 @@
 import Foundation
 
 /// `mesh sync`: the dotfiles synced on this machine (`git sync`, interactive), then pulled on every other machine
-/// (`git sync --pull-only`), whose `post-pull` hooks rebuild nailgun, or `stapler` on Linux, when its sources changed.
+/// (`git sync --pull-only`), each then rebuilding nailgun, or `stapler` on Linux, when its sources changed (`HomeSync`).
 public enum MeshHomeSync {
   /// The event each other machine answers by pulling.
   public static let event = "home.sync"
@@ -12,9 +12,7 @@ public enum MeshHomeSync {
 
   /// Syncs the dotfiles here, in the terminal, returning its exit status.
   public static func syncHere() -> Int32 {
-    return GitCLI.sync(
-      GitSync(
-        options: GitSync.Options(), console: .terminal, directory: home, environment: GitSync.homeEnvironment))
+    return GitCLI.sync(HomeSync.sync(options: GitSync.Options(), console: .terminal))
   }
 
   /// Pulls the dotfiles here without asking anything, and returns the reply: `ok` or `failed`, then the last lines
@@ -33,9 +31,7 @@ public enum MeshHomeSync {
     }
     var options = GitSync.Options()
     options.pullOnly = true
-    let sync = GitSync(
-      options: options, console: GitConsole(input: input, output: output, prompter: nil), directory: home,
-      environment: GitSync.homeEnvironment)
+    let sync = HomeSync.sync(options: options, console: GitConsole(input: input, output: output, prompter: nil))
     var status = "ok"
     var reason = ""
     do {

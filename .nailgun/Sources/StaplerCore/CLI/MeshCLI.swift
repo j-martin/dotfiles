@@ -23,7 +23,7 @@ public enum MeshCLI {
         status [--json]           Print the machines of the mesh and their links, and the hosts down (alias st)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others]           Sync the dotfiles here (`git sync`, unless --others), then pull them on every other
-                                  machine (`git sync --pull-only`), whose post-pull hooks rebuild nailgun (alias sy)
+                                  machine (`daemon sync --pull-only`), which rebuild nailgun (alias sy)
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
         daemon                    Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only

@@ -42,6 +42,26 @@ public enum GitCLI {
     }
   }
 
+  /// Runs `daemon sync [git sync options]`: `git sync` of the dotfiles, then what the pull calls for (`HomeSync`).
+  public static func homeSync(_ arguments: [String], program: String) -> Int32 {
+    if arguments.contains("--help") || arguments.contains("-h") {
+      print(
+        """
+        Usage: \(program) [git sync options]
+
+        Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then rebuild nailgun in
+        the background when the pull changed its sources (stapler and its stapler-mesh service on Linux), else
+        reload its config, and check the Spacemacs lock when it changed. `h sync` runs it.
+        """)
+      return 0
+    }
+    do {
+      return sync(HomeSync.sync(options: try syncOptions(arguments), console: .terminal))
+    } catch {
+      return banner("\(error)")
+    }
+  }
+
   /// Runs `sync`, showing why it stopped in a red banner, the last thing on screen below the long diffs; returns its exit
   /// status.
   public static func sync(_ sync: GitSync) -> Int32 {
