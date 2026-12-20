@@ -22,9 +22,31 @@ public enum AudioPolicy {
     return volumes[name] ?? fallbackVolume
   }
 
-  /// Returns the names of `priority` that are in `available`, in priority order.
+  /// Returns the devices of `available` that `priority` names, in priority order, each as `available` spells it: names
+  /// compared without case, accents, `Ø` or punctuation, so `RODE VideoMic GO II` finds `RØDE VideoMic GO II`.
   public static func connected(priority: [String], available: [String]) -> [String] {
-    return priority.filter { available.contains($0) }
+    return priority.compactMap { name in
+      available.first { deviceKey($0) == deviceKey(name) }
+    }
+  }
+
+  /// Returns the devices of `available` that rank above `device` in `priority`, see `connected`, all of them when it
+  /// ranks nowhere.
+  public static func ranking(above device: String, priority: [String], available: [String]) -> [String] {
+    let ranked = connected(priority: priority, available: available)
+    guard let index = ranked.firstIndex(where: { deviceKey($0) == deviceKey(device) }) else {
+      return ranked
+    }
+    return Array(ranked[..<index])
+  }
+
+  /// Returns `name` reduced to what tells two device names apart: lowercase letters and digits, accents and the
+  /// letters macOS spells otherwise (`Ø`, `Æ`, `ß`) folded.
+  static func deviceKey(_ name: String) -> String {
+    let folded = name.lowercased().replacingOccurrences(of: "ø", with: "o").replacingOccurrences(of: "æ", with: "ae")
+      .replacingOccurrences(of: "ß", with: "ss").folding(
+        options: [.diacriticInsensitive, .widthInsensitive], locale: nil)
+    return String(folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
   }
 
   /// Whether the output is muted or at volume 0, so the media playing must be paused.

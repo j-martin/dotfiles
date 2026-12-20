@@ -20,6 +20,11 @@ final class AudioModule: Module {
   private let context: ModuleContext
   private let media: MediaController
   private var manualInputUID: String?
+  /// The input devices connected at the last check, to tell the ones plugged in since.
+  private var knownInputs: Set<String> = []
+  /// The last decision about the input device logged, so a check every few seconds logs it once.
+  private var lastInputDecision: String?
+  private var inputChangedWork: DispatchWorkItem?
   private var outputChangedWork: DispatchWorkItem?
   private var timers: [Timer] = []
 
@@ -45,9 +50,49 @@ final class AudioModule: Module {
     ) { [weak self] _ in
       self?.media.pauseAll()
     }
+    AudioDevices.onDevicesChange { [weak self] in self?.inputsChanged() }
+    AudioDevices.onDefaultInputChange { [weak self] in self?.inputsChanged() }
+    knownInputs = Set(AudioDevices.inputs.map(\.name))
     setDefaultInputDevice()
     startTimers()
     context.settings.onChange { [weak self] in self?.startTimers() }
+  }
+
+  /// A device was plugged in or out, or macOS changed the default input: checks the input device a moment later, once
+  /// the devices settle, a device plugged in that ranks above the one picked by hand ending that pick.
+  private func inputsChanged() {
+    inputChangedWork?.cancel()
+    let work = DispatchWorkItem { [weak self] in
+      guard let self else {
+        return
+      }
+      let inputs = AudioDevices.inputs.map(\.name)
+      let added = Set(inputs).subtracting(self.knownInputs)
+      self.knownInputs = Set(inputs)
+      if let uid = self.manualInputUID, let manual = AudioDevices.device(uid: uid)?.name,
+        !added.isDisjoint(with: AudioPolicy.ranking(above: manual, priority: self.inputPriority, available: inputs))
+      {
+        self.context.log(
+          "\(added.sorted().joined(separator: ", ")) plugged in, ending the pick of \(manual)", logger: Self.name)
+        self.manualInputUID = nil
+      }
+      self.setDefaultInputDevice()
+    }
+    inputChangedWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
+  }
+
+  private var inputPriority: [String] {
+    return context.settings.value("audioInputPriority", as: [String].self) ?? Self.defaultInputPriority
+  }
+
+  /// Logs `decision` about the input device unless it is the last one logged.
+  private func logInput(_ decision: String) {
+    guard decision != lastInputDecision else {
+      return
+    }
+    lastInputDecision = decision
+    context.log(decision, logger: Self.name)
   }
 
   /// Checks the input device and the silenced output every `audioInputCheckSeconds` and
@@ -185,25 +230,34 @@ final class AudioModule: Module {
   /// device picked manually wins while it is connected.
   private func setDefaultInputDevice() {
     if let uid = manualInputUID {
-      if AudioDevices.device(uid: uid) != nil {
+      if let manual = AudioDevices.device(uid: uid) {
+        logInput("Input device: \(manual.name), picked by hand")
         return
       }
       manualInputUID = nil
     }
-    let priority = context.settings.value("audioInputPriority", as: [String].self) ?? Self.defaultInputPriority
     let inputs = AudioDevices.inputs
     let current = AudioDevices.defaultInput
-    for name in AudioPolicy.connected(priority: priority, available: inputs.map(\.name)) {
+    let ranked = AudioPolicy.connected(priority: inputPriority, available: inputs.map(\.name))
+    for name in ranked {
       guard let device = inputs.first(where: { $0.name == name }) else {
         continue
       }
       if current?.uid == device.uid {
+        logInput("Input device: \(name), first connected of audioInputPriority")
         return
       }
       if AudioDevices.setDefaultInput(device) {
+        logInput("Input device: \(name) instead of \(current?.name ?? "none"), first connected of audioInputPriority")
         Alert.show("Input Device: \(name)")
         return
       }
+      context.log("Could not make \(name) the input device", level: "error", logger: Self.name)
+    }
+    if ranked.isEmpty {
+      logInput(
+        "Input device: \(current?.name ?? "none"), none of audioInputPriority connected among "
+          + inputs.map(\.name).joined(separator: ", "))
     }
   }
 

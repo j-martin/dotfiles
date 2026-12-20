@@ -149,4 +149,24 @@ import Testing
     #expect(!AudioPolicy.isSilenced(muted: false, volume: nil))
     #expect(!AudioPolicy.isSilenced(muted: false, volume: 10))
   }
+
+  @Test func findsAPriorityDeviceSpelledOtherwise() {
+    let available = ["MacBook Pro Microphone", "RØDE VideoMic GO II", "AirPods Pro"]
+    #expect(
+      AudioPolicy.connected(priority: ["RODE VideoMic GO II", "MacBook Pro Microphone"], available: available) == [
+        "RØDE VideoMic GO II", "MacBook Pro Microphone",
+      ])
+    #expect(AudioPolicy.connected(priority: ["røde videomic go 2"], available: available).isEmpty)
+  }
+
+  @Test func ranksThePriorityDevicesAboveOne() {
+    let priority = ["RØDE VideoMic GO II", "Samson Q2U Microphone", "MacBook Pro Microphone"]
+    let available = ["MacBook Pro Microphone", "RØDE VideoMic GO II", "AirPods Pro"]
+    #expect(
+      AudioPolicy.ranking(above: "MacBook Pro Microphone", priority: priority, available: available) == [
+        "RØDE VideoMic GO II"
+      ])
+    #expect(AudioPolicy.ranking(above: "AirPods Pro", priority: priority, available: available).count == 2)
+    #expect(AudioPolicy.ranking(above: "RØDE VideoMic GO II", priority: priority, available: available).isEmpty)
+  }
 }

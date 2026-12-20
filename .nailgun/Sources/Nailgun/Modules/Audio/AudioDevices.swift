@@ -234,6 +234,24 @@ enum AudioDevices {
   }
 
   /// Calls `handler` on the main queue when the default output device changes.
+  /// Calls `handler` on the main queue whenever the default input device changes, e.g. macOS picking headphones.
+  static func onDefaultInputChange(_ handler: @escaping () -> Void) {
+    listen(kAudioHardwarePropertyDefaultInputDevice, handler)
+  }
+
+  /// Calls `handler` on the main queue whenever a device is plugged in or out.
+  static func onDevicesChange(_ handler: @escaping () -> Void) {
+    listen(kAudioHardwarePropertyDevices, handler)
+  }
+
+  private static func listen(_ selector: AudioObjectPropertySelector, _ handler: @escaping () -> Void) {
+    var property = AudioObjectPropertyAddress(
+      mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &property, .main) { _, _ in
+      handler()
+    }
+  }
+
   static func onDefaultOutputChange(_ handler: @escaping () -> Void) {
     var property = AudioObjectPropertyAddress(
       mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
