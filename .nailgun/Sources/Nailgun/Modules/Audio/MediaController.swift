@@ -15,6 +15,10 @@ final class MediaController {
   private static let braveQueue = DispatchQueue(label: "nailgun.audio.brave", qos: .userInitiated)
   /// Seconds each Brave tab has to run a script, a hung tab blocking the Apple Event otherwise.
   private static let braveTabTimeout = 2
+  /// How long a Brave tab that did not answer is skipped: asleep, it plays nothing, and each costs `braveTabTimeout`.
+  private static let unresponsiveTabSeconds: TimeInterval = 600
+  /// The URLs of the Brave tabs that did not answer, and when. Only used on `braveQueue`.
+  private var unresponsiveTabs: [String: Date] = [:]
   /// Seconds a pause waits for Brave and the Now Playing session before going on with Music only.
   private static let braveDeadline = 3.0
 
@@ -458,11 +462,24 @@ final class MediaController {
   }
 
   /// Runs `script` in every Brave tab, returning the number it returned, or nil when Brave refuses JavaScript from Apple
-  /// Events, each tab having `braveTabTimeout` seconds. Blocking: call on `braveQueue`.
+  /// Events, each tab having `braveTabTimeout` seconds; those that did not answer lately are skipped (see
+  /// `unresponsiveTabs`). Blocking: call on `braveQueue`.
   private func runInBrave(_ script: String) -> Int? {
     do {
+      let now = Date()
+      unresponsiveTabs = unresponsiveTabs.filter { now.timeIntervalSince($0.value) < Self.unresponsiveTabSeconds }
+      let skipped = unresponsiveTabs
       let result = try AppsCommand.runJavaScript(
-        app: Self.braveName, source: script, timeout: Self.braveTabTimeout)
+        app: Self.braveName, source: script, timeout: Self.braveTabTimeout
+      ) { skipped[$0.url] != nil }
+      let failed = result["failed"] as? [String] ?? []
+      for url in failed {
+        unresponsiveTabs[url] = now
+      }
+      if !failed.isEmpty {
+        log(
+          "Skipping \(failed.count) Brave tabs not answering for \(Int(Self.unresponsiveTabSeconds / 60)) min", "info")
+      }
       if let error = result["error"] as? String, error.contains("turned off") {
         DispatchQueue.main.async {
           Alert.show("Enable Brave: View > Developer > Allow JavaScript from Apple Events")

@@ -69,6 +69,7 @@ final class MeshService {
     }
     node.onEvent = { [weak self] event, arguments, from, reply in
       DispatchQueue.main.async {
+        Output.log("Mesh event \(event) from \(from)", level: "info", logger: "mesh")
         guard let handler = self?.handlers[event] else {
           Output.log("No handler of the mesh event \(event) from \(from)", level: "warning", logger: "mesh")
           return
