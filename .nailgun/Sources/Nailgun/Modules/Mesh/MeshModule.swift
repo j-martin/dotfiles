@@ -96,11 +96,29 @@ final class MeshModule: Module {
   }
 
   func start() {
+    context.mesh.handle(MeshHomeSync.event) { _, from, reply in
+      Output.log("Pulling the dotfiles for \(from)", level: "info", logger: "mesh")
+      MeshHomeSync.handle(reply: reply)
+    }
     context.mesh.start()
+    context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register("mesh.reconnect") { [weak self] _ in
       self?.context.mesh.restart(force: true)
       Alert.show("Mesh - Reconnecting")
+    }
+  }
+
+  /// Pulls the dotfiles on the other machines (`mesh sync --others`) in the background, then shows how it went.
+  private static func syncOthers() {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    Alert.show("Mesh - Pulling the dotfiles on the other machines…")
+    ProcessRunner.start(binary, ["mesh", "sync", "--others"], timeout: MeshNode.commandRequestSeconds + 30) { result in
+      let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
+      Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
+      Alert.show("Mesh - " + (output.isEmpty ? "No other machine" : output), seconds: 8)
     }
   }
 

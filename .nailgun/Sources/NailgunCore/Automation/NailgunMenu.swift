@@ -63,7 +63,10 @@ public enum NailgunMenu {
     ),
     .submenu(
       "Mesh",
-      [.action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect")]),
+      [
+        .action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect"),
+        .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
+      ]),
   ]
 
   /// Returns the action names `entries` run, in order.

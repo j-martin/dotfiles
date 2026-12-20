@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `git sync` hook of the dotfiles: rebuilds and restarts nailgun in the background when the pull brought changes to
-# its sources, else reloads its config.
+# its sources, else reloads its config. On Linux, rebuilds `stapler` instead and restarts its mesh node.
 
 set -o errexit
 set -o nounset
@@ -21,18 +21,39 @@ _nailgun_daemon() {
   fi
 }
 
+# Rebuilds `stapler` and restarts the `stapler-mesh` service when it runs.
+__stapler_rebuild() {
+  (cd "$HOME/.nailgun" && mise run stapler:install)
+  if systemctl --user --quiet is-active stapler-mesh; then
+    systemctl --user restart stapler-mesh
+  fi
+}
+
 _main() {
-  if [[ "$(uname)" != 'Darwin' ]] || ! command -v nailgun > /dev/null 2>&1; then
+  local log
+  if [[ -z "$(git diff --name-only "${GIT_SYNC_BEFORE}" "${GIT_SYNC_AFTER}" -- .nailgun)" ]]; then
+    if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then
+      echo 'Reloading the nailgun config'
+      _nailgun_daemon send reload
+    fi
     return 0
   fi
-  if [[ -n "$(git diff --name-only "${GIT_SYNC_BEFORE}" "${GIT_SYNC_AFTER}" -- .nailgun)" ]]; then
-    echo "The sync pulled nailgun changes: rebuilding it in the background (${_LOG})"
-    mkdir -p "$(dirname "${_LOG}")"
-    (_nailgun_daemon reload > "${_LOG}" 2>&1 &)
-  else
-    echo 'Reloading the nailgun config'
-    _nailgun_daemon send reload
+  if [[ "$(uname)" != 'Darwin' ]]; then
+    if ! command -v stapler > /dev/null 2>&1; then
+      return 0
+    fi
+    log="$HOME/.local/state/stapler/rebuild.log"
+    echo "The sync pulled nailgun changes: rebuilding stapler in the background (${log})"
+    mkdir -p "$(dirname "${log}")"
+    (__stapler_rebuild > "${log}" 2>&1 &)
+    return 0
   fi
+  if ! command -v nailgun > /dev/null 2>&1; then
+    return 0
+  fi
+  echo "The sync pulled nailgun changes: rebuilding it in the background (${_LOG})"
+  mkdir -p "$(dirname "${_LOG}")"
+  (_nailgun_daemon reload > "${_LOG}" 2>&1 &)
 }
 
 _main "$@"

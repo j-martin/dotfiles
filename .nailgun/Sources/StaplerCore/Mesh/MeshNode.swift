@@ -36,11 +36,23 @@ public final class MeshNode: @unchecked Sendable {
   private var links: [Link] = []
   private var graph = MeshGraph()
   private var seen = MeshSeen()
-  private var pending: [String: (replies: [Reply], expected: Int, done: ([Reply]) -> Void)] = [:]
+  private var pending: [String: Pending] = [:]
   private var down: [String: String] = [:]
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
+
+  /// A request waiting for its replies.
+  private struct Pending {
+    var replies: [Reply] = []
+    let expected: Int
+    /// Called with each reply as it comes.
+    let each: (Reply) -> Void
+    let done: ([Reply]) -> Void
+  }
+
+  /// How long a `mesh` command's request waits for the replies, e.g. each machine pulling and rebuilding.
+  public static let commandRequestSeconds = 900.0
 
   /// A connection to another node, or to a `mesh` command.
   private final class Link {
@@ -49,13 +61,22 @@ public final class MeshNode: @unchecked Sendable {
     /// The host of the setting it was opened to, for one opened over ssh.
     let host: String?
     let write: FileHandle
-    let close: () -> Void
+    private let shutDown: () -> Void
     var first = true
+    /// False once its reader ended: its descriptor may then be another connection's.
+    var open = true
 
     init(host: String?, write: FileHandle, close: @escaping () -> Void) {
       self.host = host
       self.write = write
-      self.close = close
+      self.shutDown = close
+    }
+
+    /// Ends the link, its reader then ending too; nothing once that happened.
+    func close() {
+      if open {
+        shutDown()
+      }
     }
   }
 
@@ -126,13 +147,47 @@ public final class MeshNode: @unchecked Sendable {
         completion([])
         return
       }
-      let message = MeshMessage(kind: .event, from: self.name, event: event, arguments: arguments)
-      self.pending[message.id] = ([], expected, completion)
-      self.originate(message)
-      self.queue.asyncAfter(deadline: .now() + timeout) {
-        self.finish(message.id)
-      }
+      self.ask(event, arguments: arguments, expected: expected, timeout: timeout, each: { _ in }, done: completion)
     }
+  }
+
+  /// Sends `event` to every other machine, waiting for `expected` replies or `timeout` seconds. On the queue.
+  private func ask(
+    _ event: String, arguments: [String], expected: Int, timeout: Double, each: @escaping (Reply) -> Void,
+    done: @escaping ([Reply]) -> Void
+  ) {
+    let message = MeshMessage(kind: .event, from: name, event: event, arguments: arguments)
+    pending[message.id] = Pending(expected: expected, each: each, done: done)
+    originate(message)
+    queue.asyncAfter(deadline: .now() + timeout) {
+      self.finish(message.id)
+    }
+  }
+
+  /// Sends the event of `message`, a `request` from a `mesh` command on `link`, to every other machine, writing back
+  /// each reply, then `done` with the machines that did not reply.
+  private func relay(_ message: MeshMessage, for link: Link) {
+    let machines = Set(graph.reachable(from: name).keys).subtracting([name])
+    let finish: ([Reply]) -> Void = { [weak self] replies in
+      guard let self else {
+        return
+      }
+      let silent = machines.subtracting(replies.map(\.from)).sorted()
+      self.write(MeshMessage(kind: .done, from: self.name, peers: silent), to: link)
+      link.close()
+    }
+    guard let event = message.event, !machines.isEmpty else {
+      finish([])
+      return
+    }
+    ask(
+      event, arguments: message.arguments ?? [], expected: machines.count, timeout: Self.commandRequestSeconds,
+      each: { [weak self] reply in
+        guard let self else {
+          return
+        }
+        self.write(MeshMessage(kind: .reply, from: reply.from, arguments: reply.arguments), to: link)
+      }, done: finish)
   }
 
   /// Returns how the mesh is.
@@ -237,16 +292,25 @@ public final class MeshNode: @unchecked Sendable {
           }
         }
       }
-      if let descriptor {
-        Foundation.close(descriptor)
+      guard let self else {
+        if let descriptor {
+          Foundation.close(descriptor)
+        }
+        return
       }
-      self?.queue.async { self?.closed(link) }
+      self.queue.async { self.closed(link, descriptor: descriptor) }
     }.start()
   }
 
-  private func closed(_ link: Link) {
+  /// Forgets `link` once its reader ended, then closes its descriptor: only here, on the queue, so no `shutdown` or
+  /// write reaches the descriptor once it may be reused.
+  private func closed(_ link: Link, descriptor: Int32?) {
     links.removeAll { $0 === link }
     link.close()
+    link.open = false
+    if let descriptor {
+      Foundation.close(descriptor)
+    }
     if let machine = link.machine {
       log("Mesh link to \(machine) gone", "info")
       changed()
@@ -254,6 +318,9 @@ public final class MeshNode: @unchecked Sendable {
   }
 
   private func write(_ message: MeshMessage, to link: Link) {
+    guard link.open else {
+      return
+    }
     do {
       try link.write.write(contentsOf: message.line())
     } catch {
@@ -301,6 +368,10 @@ public final class MeshNode: @unchecked Sendable {
     guard seen.insert(message.id) else {
       return
     }
+    if link.machine == nil, message.kind == .request {
+      relay(message, for: link)
+      return
+    }
     if link.machine == nil, message.kind == .event {
       // From `mesh send` on this machine: done here too, as it is done everywhere.
       pass(message, except: link)
@@ -317,8 +388,10 @@ public final class MeshNode: @unchecked Sendable {
       deliver(message)
     case .reply where message.to == name:
       if let id = message.replyTo, var request = pending[id] {
-        request.replies.append(Reply(from: message.from, arguments: message.arguments ?? []))
+        let reply = Reply(from: message.from, arguments: message.arguments ?? [])
+        request.replies.append(reply)
         pending[id] = request
+        request.each(reply)
         if request.replies.count >= request.expected {
           finish(id)
         }

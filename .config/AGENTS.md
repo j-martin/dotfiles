@@ -66,6 +66,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - `git sync` (`~/bin/git-sync`, `h sync` and `hsync` for the dotfiles) runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`), e.g. the dotfiles' nailgun reload.
   Put what must follow a sync there, not in a shell wrapper that `h sync` would skip.
   `--no-pull` (`h sync --no-pull`) skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from its upstream is force-pushed with `--force-with-lease` once confirmed.
+  `--pull-only` stops after the pull and the `post-pull` hooks, asking nothing, and needs no terminal.
+- `nailgun mesh sync` (`stapler mesh sync`) runs `home sync` here, then `git sync --pull-only` of the dotfiles on every other machine of the mesh, printing each one's result: their `post-pull` hook (`20-nailgun-reload`) rebuilds nailgun, or `stapler` and its `stapler-mesh` service on Linux, when `.nailgun` changed.
+  `--others` (the Mesh menu's Pull the Dotfiles on the Other Machines) skips the sync here.
   `--base <commit>` starts the comparison (the commits listed, the diffs and the checks) at that commit instead of the upstream, e.g. the rewritten commit matching the old upstream.
   `--leak-check <reviewer>` (`ollama`, `claude`, `copilot` or `opencode`) runs only that LLM leak check, no other step, `--from-part <n>` resuming it at a part of the diff, e.g. `h sync --leak-check claude --base <commit> --from-part 55`.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.

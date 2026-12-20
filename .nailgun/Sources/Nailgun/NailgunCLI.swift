@@ -170,7 +170,9 @@ enum NailgunCLI {
             "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>"),
         ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
-      leaf("mesh", "The machines sharing events over ssh, e.g. pausing, see `mesh help`", "<command>", aliases: ["me"]),
+      leaf(
+        "mesh", "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles, see `mesh help`",
+        "<command>", aliases: ["me"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.")
 

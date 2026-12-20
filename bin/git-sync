@@ -7,6 +7,8 @@
 # and/or the $AGENT (claude, copilot or opencode), then confirm before pushing.
 # `--no-pull` skips the pull and the `post-pull` hooks, e.g. to push a rewritten history: a branch that diverged from
 # its upstream is pushed with `--force-with-lease` once confirmed.
+# `--pull-only` stops after the pull and its hooks, asking nothing, e.g. run by another machine (`stapler mesh sync`):
+# what is left to push waits for a sync there.
 # `--base <commit>` compares from that commit instead of the upstream: the commits listed, the diffs and the checks.
 # `--leak-check <reviewer>` only runs the leak check of `ollama` (the local model), `claude`, `copilot` or `opencode`
 # on the unpushed changes, no other step; `--from-part <n>` starts it at that part of the diff, e.g. after a failure.
@@ -64,6 +66,9 @@ _failure_banner() {
 }
 
 _clear() {
+  if [[ ! -t 1 ]]; then
+    return 0
+  fi
   if [[ -n "$TMUX" ]]; then
     tmux clear-history && tmux send-keys C-l
   else
@@ -430,10 +435,11 @@ _push() {
 
 _main() {
   trap _failure_banner EXIT
-  local before pull=1 reviewer=''
+  local before pull=1 pull_only=0 reviewer=''
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --no-pull) pull=0 ;;
+      --pull-only) pull_only=1 ;;
       --base)
         if [[ $# -lt 2 ]] || ! _BASE="$(git rev-parse --verify --quiet "${2}^{commit}")"; then
           _fail "Not a commit after --base: ${2-}."
@@ -454,7 +460,7 @@ _main() {
         _LEAK_FROM_PART="$2"
         shift
         ;;
-      *) _fail "Unknown argument: $1 (--no-pull, --base <commit>, --leak-check <reviewer>, --from-part <n>)." ;;
+      *) _fail "Unknown argument: $1 (--no-pull, --pull-only, --base <commit>, --leak-check <reviewer>, --from-part <n>)." ;;
     esac
     shift
   done
@@ -475,6 +481,10 @@ _main() {
     GIT_SYNC_BEFORE="$before" GIT_SYNC_AFTER="$(git rev-parse HEAD)" _run_hooks post-pull
   else
     echo 'Skipped the pull (--no-pull).'
+  fi
+  if [[ "$pull_only" -eq 1 ]]; then
+    echo "Pulled; $(git rev-list --count "${_BASE}..HEAD") commits left to push here (--pull-only)."
+    exit 0
   fi
   if [[ -z "$(git rev-list "${_BASE}..HEAD")" ]]; then
     echo "Nothing to push."

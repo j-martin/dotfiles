@@ -98,11 +98,12 @@ public struct MeshFailure: Error, CustomStringConvertible {
 
 /// A line of the mesh protocol, JSON. A `hello` opens a link, telling the machine and its links; `peers` tells a
 /// machine's links to every machine; an `event` asks every other machine to do something, e.g. pause, each able to
-/// `reply`; `status` asks the node for its `MeshStatus`. Every message but `hello` and `status` goes to every machine:
-/// each node passes on what it did not see yet.
+/// `reply`; `status` asks the node for its `MeshStatus`; a `request` from a `mesh` command sends its event to every
+/// other machine, the node writing back each reply, then `done`. Every message but `hello`, `status`, `request` and
+/// `done` goes to every machine: each node passes on what it did not see yet.
 public struct MeshMessage: Codable, Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
-    case hello, peers, event, reply, status
+    case hello, peers, event, reply, status, request, done
   }
 
   public var kind: Kind
