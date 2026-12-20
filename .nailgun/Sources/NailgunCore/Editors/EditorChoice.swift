@@ -3,7 +3,7 @@ import MinigunCore
 
 /// How to open a file in an editor: its command, with `{path}`, `{line}` and `{column}` placeholders, the app to
 /// bring to the front after it, and for a project based editor (GoLand, IntelliJ) the command opening, or focusing, a
-/// project folder, `{path}`, run first with the space holding the file, so the file opens in that space's window.
+/// project directory, `{path}`, run first with the space holding the file, so the file opens in that space's window.
 public struct EditorCommand: Codable, Equatable, Sendable {
   public var app: String?
   public var command: [String]
@@ -17,7 +17,7 @@ public struct EditorCommand: Codable, Equatable, Sendable {
   }
 
   /// Returns the command of a JetBrains IDE whose launcher is `launcher`, opening its files at their line and column,
-  /// and the projects (folders) it opens before them.
+  /// and the projects (directories) it opens before them.
   public static func jetBrains(app: String, launcher: String) -> EditorCommand {
     return EditorCommand(
       app: app, command: [launcher, "--line", "{line}", "--column", "{column}", "{path}"],
@@ -83,11 +83,11 @@ public struct EditorConfig: Decodable, Equatable, Sendable {
 
 /// Builds the command opening a file in an editor.
 public enum EditorChoice {
-  /// Returns the project folder a project based editor opens before the file of `match`, and the path to open in it:
-  /// the space folder, and the file's path through it (e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/`
-  /// folder), so the IDE opens it in the space's window. Nil without a space, or for one standing for another folder
+  /// Returns the project directory a project based editor opens before the file of `match`, and the path to open in it:
+  /// the space directory, and the file's path through it (e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/`
+  /// directory), so the IDE opens it in the space's window. Nil without a space, or for one standing for another directory
   /// (`root:`), which has no project (see `SpaceIDEProject`).
-  public static func project(of match: HerdrSpaceMatch?) -> (folder: String, path: String)? {
+  public static func project(of match: HerdrSpaceMatch?) -> (directory: String, path: String)? {
     guard let match, match.space.root == match.space.path else {
       return nil
     }

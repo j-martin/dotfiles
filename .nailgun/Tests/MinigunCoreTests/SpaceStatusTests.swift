@@ -7,12 +7,12 @@ import Testing
   let now = Date(timeIntervalSince1970: 1_796_000_000)
 
   private func space(
-    _ folder: String = "20261201-PLT-1-thing", tasks: [SpaceTask] = [], prs: [SpacePullRequest] = []
+    _ directory: String = "20261201-PLT-1-thing", tasks: [SpaceTask] = [], prs: [SpacePullRequest] = []
   ) -> Space {
     var config = SpaceConfig()
     config.tasks = tasks
     config.prs = prs
-    return Space(path: "/spaces/" + folder, config: config)
+    return Space(path: "/spaces/" + directory, config: config)
   }
 
   private func status(_ space: Space, idleDays: Double = 0) -> SpaceStatus {
@@ -54,16 +54,16 @@ import Testing
   }
 
   @Test func anEphemeralSpaceIsStaleAfterEphemeralDays() throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("spaces-\(UUID().uuidString)").path
-    defer { try? FileManager.default.removeItem(atPath: folder) }
-    let scratch = folder + "/20261201-scratch-x"
-    let work = folder + "/20261201-PLT-1-x"
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("spaces-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: directory) }
+    let scratch = directory + "/20261201-scratch-x"
+    let work = directory + "/20261201-PLT-1-x"
     for path in [scratch, work] {
       try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
       try "x".write(toFile: path + "/NOTES.md", atomically: true, encoding: .utf8)
     }
     let later = Date().addingTimeInterval(5 * 86400)
-    let settings = SpacesSettings(root: folder, staleDays: 14, ephemeralDays: 3)
+    let settings = SpacesSettings(root: directory, staleDays: 14, ephemeralDays: 3)
     let spaces = [Space(path: work), Space(path: scratch)]
     #expect(SpaceStatus.of(spaces[1], settings: settings, now: later) == .stale)
     #expect(SpaceStatus.of(spaces[0], settings: settings, now: later) == .active)
@@ -77,7 +77,9 @@ import Testing
     review.config.type = .ephemeral
     let settings = SpacesSettings(root: "/nowhere")
     #expect(
-      SpaceStatus.closable([work, review], settings: settings, now: now).map(\.folder) == [review.folder, work.folder])
+      SpaceStatus.closable([work, review], settings: settings, now: now).map(\.directory) == [
+        review.directory, work.directory,
+      ])
   }
 
   @Test func isEmptyWithoutRepositoriesTasksPRsContextsOrFiles() {
@@ -107,19 +109,19 @@ import Testing
   }
 
   @Test func holdsFilesWithANoteOrANonBlankNotes() throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("space-\(UUID().uuidString)").path
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(atPath: folder) }
-    let held = Space(path: folder)
-    try "".write(toFile: folder + "/space.yaml", atomically: true, encoding: .utf8)
-    try "".write(toFile: folder + "/AGENTS.md", atomically: true, encoding: .utf8)
-    try FileManager.default.createDirectory(atPath: folder + "/.idea", withIntermediateDirectories: true)
-    try " \n".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("space-\(UUID().uuidString)").path
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: directory) }
+    let held = Space(path: directory)
+    try "".write(toFile: directory + "/space.yaml", atomically: true, encoding: .utf8)
+    try "".write(toFile: directory + "/AGENTS.md", atomically: true, encoding: .utf8)
+    try FileManager.default.createDirectory(atPath: directory + "/.idea", withIntermediateDirectories: true)
+    try " \n".write(toFile: directory + "/NOTES.md", atomically: true, encoding: .utf8)
     #expect(!SpaceStatus.holdsFiles(held))
-    try "# Findings".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
+    try "# Findings".write(toFile: directory + "/NOTES.md", atomically: true, encoding: .utf8)
     #expect(SpaceStatus.holdsFiles(held))
-    try "".write(toFile: folder + "/NOTES.md", atomically: true, encoding: .utf8)
-    try "x".write(toFile: folder + "/meeting.md", atomically: true, encoding: .utf8)
+    try "".write(toFile: directory + "/NOTES.md", atomically: true, encoding: .utf8)
+    try "x".write(toFile: directory + "/meeting.md", atomically: true, encoding: .utf8)
     #expect(SpaceStatus.holdsFiles(held))
   }
 
@@ -139,9 +141,9 @@ import Testing
     #expect(SpaceStatus.label(of: space(), status: .active) == "20261201-PLT-1-thing")
   }
 
-  @Test func readsTheGitFolderOfAWorktree() throws {
-    let temp = try TemporaryFolder()
-    let worktree = try temp.folder("worktree")
+  @Test func readsTheGitDirectoryOfAWorktree() throws {
+    let temp = try TemporaryDirectory()
+    let worktree = try temp.directory("worktree")
     try "gitdir: /repository/.git/worktrees/w\n".write(toFile: worktree + "/.git", atomically: true, encoding: .utf8)
     #expect(SpaceStatus.gitDirectory(of: worktree) == "/repository/.git/worktrees/w")
   }

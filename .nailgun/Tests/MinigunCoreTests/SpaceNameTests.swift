@@ -25,14 +25,14 @@ import Testing
   @Test func prefixesTheDate() {
     let date = Date(timeIntervalSince1970: 1_796_000_000)
     let utc = TimeZone(identifier: "UTC")!
-    #expect(SpaceName.folder(name: "my-thing", date: date, timeZone: utc) == "20261130-my-thing")
+    #expect(SpaceName.directory(name: "my-thing", date: date, timeZone: utc) == "20261130-my-thing")
   }
 
   @Test func readsTheDate() {
     #expect(SpaceName.date(of: "20261205-my-thing") == "20261205")
   }
 
-  @Test func undatedFoldersHaveNoDate() {
+  @Test func undatedDirectoriesHaveNoDate() {
     #expect(SpaceName.date(of: "catchall") == nil)
   }
 
@@ -46,8 +46,8 @@ import Testing
     ("20261205-PLT-1-x", SpaceKind.task),
     ("dotfiles", SpaceKind.undated),
   ])
-  func tellsTheKind(folder: String, kind: SpaceKind) {
-    #expect(SpaceName.kind(of: folder) == kind)
+  func tellsTheKind(directory: String, kind: SpaceKind) {
+    #expect(SpaceName.kind(of: directory) == kind)
   }
 
   @Test func findsAnIssueKey() {

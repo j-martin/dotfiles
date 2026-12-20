@@ -83,19 +83,19 @@ public enum Toolchains {
     return versions
   }
 
-  /// Returns mise's install folder of `tool` at `version`: the exact one, else the highest installed one it prefixes,
+  /// Returns mise's install directory of `tool` at `version`: the exact one, else the highest installed one it prefixes,
   /// nil when none is installed.
   public static func installed(_ tool: String, _ version: String, installs: String) -> String? {
-    let folder = installs + "/" + tool
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+    let directory = installs + "/" + tool
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
     if names.contains(version) {
-      return folder + "/" + version
+      return directory + "/" + version
     }
     let matching = names.filter { $0.hasPrefix(version + ".") || $0.hasSuffix("-" + version) }
-    return matching.max { $0.compare($1, options: .numeric) == .orderedAscending }.map { folder + "/" + $0 }
+    return matching.max { $0.compare($1, options: .numeric) == .orderedAscending }.map { directory + "/" + $0 }
   }
 
-  /// mise's install folder.
+  /// mise's install directory.
   public static var defaultInstalls: String {
     let environment = ProcessInfo.processInfo.environment
     if let data = environment["MISE_DATA_DIR"], !data.isEmpty {

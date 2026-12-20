@@ -16,25 +16,25 @@ import Testing
         throw PromptCancelled("no answer left")
       }
       return answers.removeFirst()
-    }.map { Decision(folder: $0.space.folder, action: $0.action) }
+    }.map { Decision(directory: $0.space.directory, action: $0.action) }
   }
 
   @Test func followsEachAnswer() throws {
     #expect(
       try decide([one, two, three], answers: [0, 1, 2]) == [
-        .init(folder: one.folder, action: .open), .init(folder: two.folder, action: .remove),
-        .init(folder: three.folder, action: .skip),
+        .init(directory: one.directory, action: .open), .init(directory: two.directory, action: .remove),
+        .init(directory: three.directory, action: .skip),
       ])
   }
 
   @Test func opensEveryRemainingOneWithoutAsking() throws {
     var asked: [String] = []
     let decided = try SpaceArrange.decide([one, two, three]) { space, _ in
-      asked.append(space.folder)
+      asked.append(space.directory)
       return asked.count == 1 ? 1 : 3
     }
     #expect(decided.map(\.action) == [.remove, .open, .open])
-    #expect(asked == [one.folder, two.folder])
+    #expect(asked == [one.directory, two.directory])
   }
 
   @Test func skipsEveryRemainingOne() throws {
@@ -98,7 +98,7 @@ import Testing
     }.map(\.action)
   }
 
-  @Test func offersToMoveItToTheSpaceHoldingItsFolderFirst() {
+  @Test func offersToMoveItToTheSpaceHoldingItsDirectoryFirst() {
     #expect(
       SpaceArrange.strayChoices(stray("t1")).map(\.action) == [
         .keepHere, .move, .other(""), .catchall, .archive("/s/20261201-one"), .archive("/s/20261202-two"), .close,
@@ -111,15 +111,15 @@ import Testing
       ])
   }
 
-  @Test func offersToSendAnIdleShellBackToItsStartFolderInItsLabeledSpace() {
+  @Test func offersToSendAnIdleShellBackToItsStartDirectoryInItsLabeledSpace() {
     var wandered = stray("t1")
-    wandered.startFolder = "/s/20261201-one/api"
+    wandered.startDirectory = "/s/20261201-one/api"
     #expect(SpaceArrange.strayChoices(wandered).first?.action == .sendBack)
     #expect(SpaceArrange.strayChoices(wandered).first?.label == "Send it back: cd to /s/20261201-one/api")
     wandered.program = "claude"
     #expect(SpaceArrange.strayChoices(wandered).first?.action == .keepHere)
     wandered.program = "-zsh"
-    wandered.startFolder = "/elsewhere"
+    wandered.startDirectory = "/elsewhere"
     #expect(SpaceArrange.strayChoices(wandered).first?.action == .keepHere)
   }
 
@@ -174,12 +174,12 @@ import Testing
     #expect(lefts == [2, 1])
   }
 
-  @Test func namesTheTerminalItsFoldersAndItsLabel() {
+  @Test func namesTheTerminalItsDirectoriesAndItsLabel() {
     #expect(
       SpaceArrange.strayTitle(stray("t1", holder: nil), left: 2)
         == "zsh t1 (tab 1) of 20261201-one: now in /elsewhere (in no space) (2 to go)")
     var archived = stray("t1")
-    archived.startFolder = "/s/20261201-one/api"
+    archived.startDirectory = "/s/20261201-one/api"
     archived.labelArchived = true
     #expect(
       SpaceArrange.strayTitle(archived, left: 1)
@@ -204,6 +204,6 @@ import Testing
 }
 
 private struct Decision: Equatable {
-  var folder: String
+  var directory: String
   var action: SpaceArrange.MissingAction
 }

@@ -2,7 +2,7 @@ import Foundation
 
 /// A row of `space status`: how far a space's tasks and PRs are, and what to do next.
 public struct SpaceStatusRow: Codable, Equatable, Sendable {
-  public var folder: String
+  public var directory: String
   public var path: String
   public var tasks: Int
   public var tasksDone: Int
@@ -25,16 +25,16 @@ public enum SpaceStatusReport {
     let tasksDone = tasks.filter(\.isDone).count
     let suggestion: String?
     if closable {
-      suggestion = "remove it: space rm \(space.folder)"
+      suggestion = "remove it: space rm \(space.directory)"
     } else if !prs.isEmpty, open == 0, tasksDone < tasks.count {
-      suggestion = "move its tickets to Done: space rm \(space.folder) offers it"
+      suggestion = "move its tickets to Done: space rm \(space.directory) offers it"
     } else if open > 0, !tasks.isEmpty, tasksDone == tasks.count {
-      suggestion = "merge its PRs: space merge \(space.folder)"
+      suggestion = "merge its PRs: space merge \(space.directory)"
     } else {
       suggestion = nil
     }
     return SpaceStatusRow(
-      folder: space.folder, path: space.path, tasks: tasks.count, tasksDone: tasksDone,
+      directory: space.directory, path: space.path, tasks: tasks.count, tasksDone: tasksDone,
       prsMerged: prs.filter { $0.state == "merged" }.count, prsClosed: prs.filter { $0.state == "closed" }.count,
       prsOpen: open, status: status.mark, suggestion: suggestion)
   }
@@ -48,7 +48,8 @@ public enum SpaceStatusReport {
     let counts = [(row.prsMerged, "merged"), (row.prsClosed, "closed"), (row.prsOpen, "open")]
       .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
     return [
-      row.folder, tasks, counts.isEmpty ? "-" : counts.joined(separator: ", "), row.status ?? "", row.suggestion ?? "",
+      row.directory, tasks, counts.isEmpty ? "-" : counts.joined(separator: ", "), row.status ?? "",
+      row.suggestion ?? "",
     ]
   }
 
@@ -63,7 +64,7 @@ public enum SpaceStatusReport {
     }
   }
 
-  /// Returns the one line of `row` in a picker: its cells but the folder, after it, those empty left out.
+  /// Returns the one line of `row` in a picker: its cells but the directory, after it, those empty left out.
   public static func label(_ row: SpaceStatusRow) -> String {
     let cells = cells(row)
     return cells[0] + "  ·  " + cells.dropFirst().filter { !$0.isEmpty && $0 != "-" }.joined(separator: "  ·  ")

@@ -57,11 +57,11 @@ public struct SpaceReview {
     return Reference(owner: String(match.1), repository: String(match.2), number: number)
   }
 
-  /// Returns the folder name of a review space, named as a work space of the PR is (see
+  /// Returns the directory name of a review space, named as a work space of the PR is (see
   /// `SpaceName.name(repo:number:title:head:)`), e.g. `<date>-PLT-1234-fix-the-login`.
-  public static func folder(_ reference: Reference, title: String, head: String?, date: Date) -> String {
+  public static func directory(_ reference: Reference, title: String, head: String?, date: Date) -> String {
     let name = SpaceName.name(repository: reference.repository, number: reference.number, title: title, head: head)
-    return SpaceName.folder(name: name, date: date)
+    return SpaceName.directory(name: name, date: date)
   }
 
   /// Returns the name of the background terminal filling the review space of the PR, e.g. `review-api-7`: at most
@@ -92,7 +92,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
     }
     let cloned = GitClone.clone([target], checkouts: actions.settings.checkouts)
-    guard let checkout = cloned.folders[target.path] else {
+    guard let checkout = cloned.directories[target.path] else {
       throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
     }
     try fetch(reference, base: pr.base, in: checkout)
@@ -100,7 +100,7 @@ public struct SpaceReview {
     guard let mode else {
       return nil
     }
-    let path = actions.store.root + "/" + Self.folder(reference, title: pr.title, head: pr.head, date: date)
+    let path = actions.store.root + "/" + Self.directory(reference, title: pr.title, head: pr.head, date: date)
     guard !FileManager.default.fileExists(atPath: path) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) already exists")
     }
@@ -110,7 +110,7 @@ public struct SpaceReview {
       in: SpaceActions.template(ticket: nil, type: .ephemeral, subtype: .review))
     try config.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     _ = try actions.addPullRequest(pr.url, state: pr.state, to: actions.store.load(path))
-    let worktree = path + "/" + Self.worktreeFolder(reference, taken: [])
+    let worktree = path + "/" + Self.worktreeDirectory(reference, taken: [])
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     actions.report("Created \(Paths.abbreviate(path))")
     let space = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
@@ -167,7 +167,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "Cannot clone \(reference.name)")
     }
     let cloned = GitClone.clone([target], checkouts: actions.settings.checkouts)
-    guard let checkout = cloned.folders[target.path] else {
+    guard let checkout = cloned.directories[target.path] else {
       throw SpaceStore.Failure(description: cloned.failures.joined(separator: "\n"))
     }
     try fetch(reference, base: pr.base, in: checkout)
@@ -175,7 +175,7 @@ public struct SpaceReview {
       return nil
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
-    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: taken)
+    let worktree = space.path + "/" + Self.worktreeDirectory(reference, taken: taken)
     try addWorktree(at: worktree, reference: reference, head: pr.head, mode: mode, in: checkout)
     return (worktree, pr)
   }
@@ -186,7 +186,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "\(url) has no review space")
     }
     let pr = try pullRequests.pullRequest(url: url)
-    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: [])
+    let worktree = space.path + "/" + Self.worktreeDirectory(reference, taken: [])
     return try populate(space, pr: pr, reference: reference, worktree: worktree)
   }
 
@@ -197,7 +197,7 @@ public struct SpaceReview {
       throw SpaceStore.Failure(description: "\(url) has no review space")
     }
     let pr = try pullRequests.pullRequest(url: url)
-    let worktree = space.path + "/" + Self.worktreeFolder(reference, taken: [])
+    let worktree = space.path + "/" + Self.worktreeDirectory(reference, taken: [])
     let tickets = Self.tickets(of: pr, worktree: worktree)
     let named = Self.relatedPullRequests(in: pr.body ?? "", of: reference)
     let others = otherPullRequests(
@@ -211,16 +211,16 @@ public struct SpaceReview {
     return picked.isEmpty ? ["--no-pick"] : picked.flatMap { ["--pick-pr", $0] }
   }
 
-  /// Returns the folder of the worktree of the PR: `<repository>-<number>`, numbered when taken.
-  static func worktreeFolder(_ reference: Reference, taken: Set<String>) -> String {
+  /// Returns the directory of the worktree of the PR: `<repository>-<number>`, numbered when taken.
+  static func worktreeDirectory(_ reference: Reference, taken: Set<String>) -> String {
     let base = "\(reference.repository)-\(reference.number)"
-    var folder = base
+    var directory = base
     var number = 2
-    while taken.contains(folder) {
-      folder = base + "-\(number)"
+    while taken.contains(directory) {
+      directory = base + "-\(number)"
       number += 1
     }
-    return folder
+    return directory
   }
 
   private func existing(_ reference: Reference) -> Space? {
@@ -290,10 +290,10 @@ public struct SpaceReview {
     guard ask else {
       return .detached
     }
-    let folder = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
-    let shown = Paths.abbreviate(folder)
+    let directory = holder.split(separator: "\n").first.map { String($0.dropFirst("worktree ".count)) } ?? ""
+    let shown = Paths.abbreviate(directory)
     let choice = try actions.prompter.pickOne(
-      Self.branchQuestion(reference, head: head, folder: shown),
+      Self.branchQuestion(reference, head: head, directory: shown),
       items: [
         "Move \(head) here: detach it in \(shown), its files left as they are",
         "Check the PR's commit out here, detached: commits there are on no branch",
@@ -301,7 +301,7 @@ public struct SpaceReview {
       ], preselected: 0)
     switch choice {
     case 0:
-      try SpaceGit.git(["switch", "--quiet", "--detach"], in: folder)
+      try SpaceGit.git(["switch", "--quiet", "--detach"], in: directory)
       actions.report("Detached \(shown) from \(head)")
       return .existingBranch
     case 1:
@@ -311,10 +311,10 @@ public struct SpaceReview {
     }
   }
 
-  /// Returns the title of the question asked when the PR's head branch is checked out in `folder`, git checking a
+  /// Returns the title of the question asked when the PR's head branch is checked out in `directory`, git checking a
   /// branch out in one worktree at a time.
-  static func branchQuestion(_ reference: Reference, head: String, folder: String) -> String {
-    return "\(reference.name)#\(reference.number): its branch \(head) is checked out in \(folder)"
+  static func branchQuestion(_ reference: Reference, head: String, directory: String) -> String {
+    return "\(reference.name)#\(reference.number): its branch \(head) is checked out in \(directory)"
   }
 
   private func addWorktree(
@@ -495,8 +495,8 @@ public struct SpaceReview {
   /// Returns the PR templates of the repository checked out in `worktree`, whose example tickets, e.g. `PL-1234`, are none
   /// of the PR's.
   static func pullRequestTemplates(in worktree: String) -> String {
-    let folder = worktree + "/.github/PULL_REQUEST_TEMPLATE"
-    let more = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).map {
+    let directory = worktree + "/.github/PULL_REQUEST_TEMPLATE"
+    let more = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).map {
       ".github/PULL_REQUEST_TEMPLATE/" + $0
     }
     return (templateFiles + more).compactMap { try? String(contentsOfFile: worktree + "/" + $0, encoding: .utf8) }
@@ -575,7 +575,7 @@ public struct SpaceReview {
     do {
       let pr = try pullRequests.pullRequest(url: url)
       if pr.state == "merged" || pr.state == "closed" {
-        actions.report("\(reference.repository)#\(reference.number) is \(pr.state): `msr` archives \(space.folder)")
+        actions.report("\(reference.repository)#\(reference.number) is \(pr.state): `msr` archives \(space.directory)")
         return
       }
       for repository in space.config.repositories {

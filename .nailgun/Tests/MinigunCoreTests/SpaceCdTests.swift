@@ -43,7 +43,7 @@ import Testing
     #expect(SpaceCd.switches(flag: true, noSwitch: false, terminal: nil, herdrRunning: true))
   }
 
-  @Test func theFilesWithTheirFoldersEachBeforeWhatItHolds() {
+  @Test func theFilesWithTheirDirectoriesEachBeforeWhatItHolds() {
     #expect(
       SpaceCd.tree(of: ["README.md", "Sources/App/main.swift", "Sources/App/Views/a.swift", "docs/x.md"])
         == [
@@ -52,17 +52,18 @@ import Testing
         ])
   }
 
-  @Test func theFolderPickedThenItsFoldersAndFilesEachByItsPathFromThere() {
+  @Test func theDirectoryPickedThenItsDirectoriesAndFilesEachByItsPathFromThere() {
     let api = space.path + "/api-plt-1"
     let choices = SpaceCd.choices(in: space)
-    let files = SpaceCd.files(from: choices[1], rootChoice: false, of: space, switching: false) { arguments, folder in
-      arguments.first == "ls-files" && folder == api ? "a/b.swift\nc.md" : nil
+    let files = SpaceCd.files(from: choices[1], rootChoice: false, of: space, switching: false) {
+      arguments, directory in
+      arguments.first == "ls-files" && directory == api ? "a/b.swift\nc.md" : nil
     }
     #expect(files == [.cd(api), .cd(api + "/a"), .open(api + "/a/b.swift"), .open(api + "/c.md")])
     #expect(
       files.map { SpaceCd.label($0, in: space, base: api) } == ["⏎ cd \(api)", "▸ a/", "  a/b.swift", "  c.md"])
-    let fromRoot = SpaceCd.files(from: choices[0], rootChoice: true, of: space, switching: true) { _, folder in
-      folder == api ? "a/b.swift" : ""
+    let fromRoot = SpaceCd.files(from: choices[0], rootChoice: true, of: space, switching: true) { _, directory in
+      directory == api ? "a/b.swift" : ""
     }
     #expect(
       fromRoot == [
@@ -88,7 +89,7 @@ import Testing
   }
 
   @Test func showsTheCachedDetailsWhileTheFreshOnesAreComputedThenCachesThem() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let path = temp.path + "/space-cd.json"
     let before = Date(timeIntervalSinceNow: -600)
     SpaceCdCache(path: path).store(temp.path, text: "old", updated: before)
@@ -110,7 +111,7 @@ import Testing
     }
     #expect(details.text(0).hasPrefix("Updated just now\nfresh 0"))
     #expect(SpaceCdCache(path: path).entry(temp.path)?.text == "fresh 0")
-    #expect(SpaceCdCache(path: path).entry(temp.path + "/gone") == nil, "gone folders are not cached")
+    #expect(SpaceCdCache(path: path).entry(temp.path + "/gone") == nil, "gone directories are not cached")
   }
 
   @Test func takesTheOnlyPROfARepoWhoseBranchSyncHasNotRead() {
@@ -217,7 +218,7 @@ import Testing
   }
 
   @Test func resolveFindsSpaceAndRepositoryByPRURLOrTicket() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let spaceDir = temp.path + "/20261216-PLT-10-fix"
     try FileManager.default.createDirectory(atPath: spaceDir, withIntermediateDirectories: true)
     let yaml = """
@@ -239,11 +240,11 @@ import Testing
     let store = SpaceStore(root: temp.path)
 
     let byPR = try #require(SpaceCd.resolve("https://github.com/org/web/pull/99/files", in: store))
-    #expect(byPR.space.folder == "20261216-PLT-10-fix")
+    #expect(byPR.space.directory == "20261216-PLT-10-fix")
     #expect(byPR.choice == 2)
 
     let byTicket = try #require(SpaceCd.resolve("https://acme.atlassian.net/browse/PLT-20", in: store))
-    #expect(byTicket.space.folder == "20261216-PLT-10-fix")
+    #expect(byTicket.space.directory == "20261216-PLT-10-fix")
     #expect(byTicket.choice == 2)
   }
 }

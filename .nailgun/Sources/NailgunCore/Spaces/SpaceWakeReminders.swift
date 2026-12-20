@@ -28,7 +28,7 @@ public enum SpaceWakeReminders {
   }
 
   /// Returns the reminders of `items` to complete: the open ones of a woken space (titled so, its path the last line of
-  /// their notes) whose folder is gone, `exists` telling which are there, the space having been removed.
+  /// their notes) whose directory is gone, `exists` telling which are there, the space having been removed.
   public static func ofRemovedSpaces(_ items: [ReminderItem], exists: (String) -> Bool) -> [ReminderUpdate] {
     return items.filter { item in
       guard !item.completed, item.name.hasPrefix(titlePrefix),

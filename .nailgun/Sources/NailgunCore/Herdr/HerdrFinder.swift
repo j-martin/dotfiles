@@ -21,8 +21,8 @@ public struct HerdrMatch: Equatable, Sendable {
   public var terminal: HerdrTerminal
   public var space: HerdrSpace
   public var tab: HerdrTab
-  /// Folder of the terminal relating to the path.
-  public var folder: String
+  /// Directory of the terminal relating to the path.
+  public var directory: String
 }
 
 /// What a window shows, to add after a prompt.
@@ -192,8 +192,8 @@ public enum HerdrFinder {
     return "\(seconds / 86400)d"
   }
 
-  /// Returns the `@` file reference for agents, relative to their folder when inside it, with `#L<line>` or
-  /// `#L<line>-<endLine>`. Folders end with `/`, the agent folder itself is `./`.
+  /// Returns the `@` file reference for agents, relative to their directory when inside it, with `#L<line>` or
+  /// `#L<line>-<endLine>`. Directories end with `/`, the agent directory itself is `./`.
   public static func reference(path: String, line: Int? = nil, endLine: Int? = nil, cwd: String? = nil) -> String {
     var file = path
     if let cwd, !cwd.isEmpty {
@@ -245,7 +245,7 @@ public enum HerdrFinder {
     return typed.isEmpty || typed == reference.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
-  /// Replaces the leading `reference` of the prompt with `replacement`, e.g. relative to the folder of another agent.
+  /// Replaces the leading `reference` of the prompt with `replacement`, e.g. relative to the directory of another agent.
   public static func rebase(prompt: String, reference: String, replacement: String) -> String {
     if prompt.hasPrefix(reference) {
       return replacement + prompt.dropFirst(reference.count)
@@ -296,12 +296,12 @@ public enum HerdrFinder {
     return String(text[text.index(after: lastNewline)...])
   }
 
-  /// Returns whether the path is the folder or inside it.
-  public static func isUnder(_ path: String?, folder: String?) -> Bool {
-    guard let path, let folder, !folder.isEmpty else {
+  /// Returns whether the path is the directory or inside it.
+  public static func isUnder(_ path: String?, directory: String?) -> Bool {
+    guard let path, let directory, !directory.isEmpty else {
       return false
     }
-    let prefix = trimTrailingSlashes(folder)
+    let prefix = trimTrailingSlashes(directory)
     let trimmed = trimTrailingSlashes(path)
     return trimmed == prefix || trimmed.hasPrefix(prefix + "/")
   }
@@ -314,32 +314,32 @@ public enum HerdrFinder {
     return result
   }
 
-  /// Returns the closest folder holding the path with a `.git`, its repository or worktree root.
+  /// Returns the closest directory holding the path with a `.git`, its repository or worktree root.
   public static func repositoryRoot(of path: String, exists: (String) -> Bool) -> String? {
     return GitRepository.root(of: path, exists: exists)
   }
 
-  /// Returns whether an agent or space in the folder is about the path: inside its repository root, else holding the path.
-  public static func relates(folder: String?, path: String?, root: String?) -> Bool {
+  /// Returns whether an agent or space in the directory is about the path: inside its repository root, else holding the path.
+  public static func relates(directory: String?, path: String?, root: String?) -> Bool {
     if let root {
-      return isUnder(folder, folder: root)
+      return isUnder(directory, directory: root)
     }
-    return isUnder(path, folder: folder)
+    return isUnder(path, directory: directory)
   }
 
-  /// Returns the deepest of the folders relating to the path, see `relates`.
-  public static func relatedFolder(_ folders: [String], path: String, root: String?) -> String? {
+  /// Returns the deepest of the directories relating to the path, see `relates`.
+  public static func relatedDirectory(_ directories: [String], path: String, root: String?) -> String? {
     var deepest: String?
-    for folder in folders where relates(folder: folder, path: path, root: root) {
-      if deepest == nil || folder.count > deepest!.count {
-        deepest = folder
+    for directory in directories where relates(directory: directory, path: path, root: root) {
+      if deepest == nil || directory.count > deepest!.count {
+        deepest = directory
       }
     }
     return deepest
   }
 
   /// Returns the panes of all spaces and tabs about the path: the agents, then the other terminals, each in layout
-  /// order. A terminal relates by its live folder or the one it started in, from `cwds` by address, or by being in
+  /// order. A terminal relates by its live directory or the one it started in, from `cwds` by address, or by being in
   /// the path's space `inSpace`, e.g. the agent at the space root about a file of one of its repositories.
   public static func findRelated(
     _ layout: HerdrLayout?, path: String, root: String?, cwds: [String: [String]], patterns: [String],
@@ -350,14 +350,14 @@ public enum HerdrFinder {
     for space in layout?.spaces ?? [] {
       for tab in space.tabs {
         for terminal in tab.terminals where terminal.pane != nil {
-          let folders = cwds[terminal.terminal] ?? []
+          let directories = cwds[terminal.terminal] ?? []
           guard
-            let folder = relatedFolder(folders, path: path, root: root)
-              ?? folders.first(where: { inSpace?.holds($0) == true })
+            let directory = relatedDirectory(directories, path: path, root: root)
+              ?? directories.first(where: { inSpace?.holds($0) == true })
           else {
             continue
           }
-          let match = HerdrMatch(terminal: terminal, space: space, tab: tab, folder: folder)
+          let match = HerdrMatch(terminal: terminal, space: space, tab: tab, directory: directory)
           if isAgent(terminal.app, patterns: patterns) {
             agents.append(match)
           } else {
@@ -379,7 +379,7 @@ public enum HerdrFinder {
         pane += ": " + summary
       }
     }
-    var parts = [match.space.name ?? match.space.folder ?? "?"]
+    var parts = [match.space.name ?? match.space.directory ?? "?"]
     if let branch, !branch.isEmpty {
       parts.append(branch)
     }
@@ -388,7 +388,7 @@ public enum HerdrFinder {
     return parts.joined(separator: " - ")
   }
 
-  /// Returns the terminal of `pane` with its space and tab, the folder being the space's, else empty.
+  /// Returns the terminal of `pane` with its space and tab, the directory being the space's, else empty.
   public static func findPaneMatch(_ layout: HerdrLayout?, pane: String?) -> HerdrMatch? {
     guard let layout, let pane else {
       return nil
@@ -396,7 +396,7 @@ public enum HerdrFinder {
     for space in layout.spaces {
       for tab in space.tabs {
         if let terminal = tab.terminals.first(where: { $0.pane == pane }) {
-          return HerdrMatch(terminal: terminal, space: space, tab: tab, folder: space.folder ?? "")
+          return HerdrMatch(terminal: terminal, space: space, tab: tab, directory: space.directory ?? "")
         }
       }
     }
@@ -410,7 +410,7 @@ public enum HerdrFinder {
   {
     var details: [String] = []
     if let cwd, !cwd.isEmpty {
-      details.append("Folder: " + cwd)
+      details.append("Directory: " + cwd)
     }
     if let branch, !branch.isEmpty {
       details.append("Branch: " + branch)

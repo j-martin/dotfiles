@@ -301,7 +301,8 @@ struct FakePullRequests: PullRequestSource {
     .sync(actions.store.load(space.path), store: actions.store)
     let woke = actions.store.load(space.path).config.woke
     #expect(
-      woke?.reason == "its PRs are merged (api#7), PLT-1 is In Review: close it with minigun space rm \(space.folder)")
+      woke?.reason
+        == "its PRs are merged (api#7), PLT-1 is In Review: close it with minigun space rm \(space.directory)")
     #expect(woke?.links == [url])
   }
 
@@ -347,7 +348,7 @@ struct FakePullRequests: PullRequestSource {
     #expect(store.load(space.path).config.snoozed == SpaceSnooze(since: date))
   }
 
-  @Test func putsTheFolderTicketFirst() {
+  @Test func putsTheDirectoryTicketFirst() {
     let merged = SpaceNetworkSync.merge(
       tasks: [SpaceTask(key: "PLT-2"), SpaceTask(key: "PLT-1")], with: [], first: "PLT-1")
     #expect(merged.map(\.key) == ["PLT-1", "PLT-2"])
@@ -379,7 +380,7 @@ struct FakePullRequests: PullRequestSource {
     let prompter = ScriptedPrompter()
     prompter.texts = ["Fix the login"]
     let space = try actions(workspace, tracker, prompter).create(typed: "PLT-1", date: date, repositories: [])
-    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
+    #expect(SpaceName.undated(space.directory) == "PLT-1-fix-login")
   }
 
   @Test func startsTheTicketOfANewBranch() throws {

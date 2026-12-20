@@ -3,7 +3,7 @@ import Foundation
 /// `space resume` and `space sessions`: the agent sessions recorded in the spaces, see `AgentSession`.
 extension SpaceCLI {
   /// Runs `space resume [space] [--last] [--all]`: records the sessions of the space (the current one by default), then
-  /// picks one, latest first, and reopens it in a new tab of the space's Herdr space, in its folder, labeled with it
+  /// picks one, latest first, and reopens it in a new tab of the space's Herdr space, in its directory, labeled with it
   /// (`jm.session`) and focused; one a terminal still runs is focused instead, moved first into a new tab of the
   /// space's Herdr space when Herdr shows it in no pane. `--last` reopens, without asking, the
   /// sessions open when agents last ran in the space; `--all` picks among every space's sessions.
@@ -49,7 +49,7 @@ extension SpaceCLI {
   }
 
   /// Runs `space sessions [space] [--all] [--json]`: records then prints the sessions of the space (the current one by
-  /// default, every space's with `--all`), latest first: tool, id, state, folder and title, tab separated, or as JSON.
+  /// default, every space's with `--all`), latest first: tool, id, state, directory and title, tab separated, or as JSON.
   static func sessions(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let spaces = recordSessions(
@@ -125,10 +125,10 @@ extension SpaceCLI {
 
   /// Opens a tab of the Herdr space of `space` resuming `session`, labels its terminal with it and returns the terminal.
   private static func reopen(_ session: AgentSession, in space: Space, herdr: LiveHerdr) throws -> String? {
-    let folder = SpaceResume.folder(of: session, in: space) { FileManager.default.fileExists(atPath: $0) }
+    let directory = SpaceResume.directory(of: session, in: space) { FileManager.default.fileExists(atPath: $0) }
     let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
     let reply = try herdr.open(
-      space, folder: folder, argv: SpaceResume.program(session, shell: shell), tabName: nil, window: nil)
+      space, directory: directory, argv: SpaceResume.program(session, shell: shell), tabName: nil, window: nil)
     guard let terminal = SpaceRun.terminal(inReply: reply) else {
       return nil
     }

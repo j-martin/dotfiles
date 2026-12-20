@@ -126,7 +126,8 @@ public enum SpaceCommands {
       id: "submit-idle", title: "Send Its Buffered Prompts Once the Agent Is Idle",
       kind: .cli(["agents", "prompts", "submit", "--when-idle"]), needsSpace: true),
     SpaceCommand(
-      id: "context", title: "Add a Context…", kind: .cli(["contexts", "add"]), needsSpace: true, asks: "URL or folder"),
+      id: "context", title: "Add a Context…", kind: .cli(["contexts", "add"]), needsSpace: true,
+      asks: "URL or directory"),
     SpaceCommand(
       id: "transition", title: "Transition the Ticket…", kind: .cli(["tasks", "transition"]), needsSpace: true),
     SpaceCommand(
@@ -140,7 +141,7 @@ public enum SpaceCommands {
     SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
     SpaceCommand(id: "rename", title: "Rename the Space…", kind: .cli(["rename"]), needsSpace: true),
     SpaceCommand(
-      id: "rename-folder", title: "Rename the Space and Its Folder…", kind: .cli(["rename", "--folder"]),
+      id: "rename-directory", title: "Rename the Space and Its Directory…", kind: .cli(["rename", "--directory"]),
       needsSpace: true),
     SpaceCommand(id: "move", title: "Move Repositories…", kind: .cli(["repositories", "move"]), needsSpace: true),
     SpaceCommand(id: "merge", title: "Merge Its Pull Requests…", kind: .cli(["prs", "merge"]), needsSpace: true),

@@ -190,7 +190,7 @@ final class JobsModule: Module {
     }
   }
 
-  /// Runs `command` from the home folder in a new tab of the Herdr space of `catchall`, where jm-space would move it.
+  /// Runs `command` from the home directory in a new tab of the Herdr space of `catchall`, where jm-space would move it.
   private func openInHerdr(_ job: Job, command: String) {
     herdrQueue.async { [weak self] in
       guard let self else {
@@ -198,7 +198,7 @@ final class JobsModule: Module {
       }
       let argv = ["/bin/zsh", "-ic", command]
       let catchall = try? SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
-      let output = catchall.flatMap { self.herdr.open(in: $0, folder: Paths.expand("~"), argv: argv) }
+      let output = catchall.flatMap { self.herdr.open(in: $0, directory: Paths.expand("~"), argv: argv) }
       DispatchQueue.main.async {
         if output == nil {
           Alert.show("Job \(job.name): could not open Herdr, see logs", seconds: 4)

@@ -36,12 +36,12 @@ final class ClipboardMonitor {
   /// Largest HTML recorded with a copied text, in bytes.
   private static let maxHTMLBytes = 2 * 1024 * 1024
 
-  /// Folder of the copied images, next to the history file.
+  /// Directory of the copied images, next to the history file.
   private var imagesDirectory: String {
     return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-images"
   }
 
-  /// Folder of the HTML copied with texts, next to the history file.
+  /// Directory of the HTML copied with texts, next to the history file.
   private var htmlDirectory: String {
     return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-html"
   }

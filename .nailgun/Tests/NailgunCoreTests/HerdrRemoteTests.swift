@@ -8,7 +8,7 @@ import Testing
     #expect(HerdrRemote.machine(of: "t7") == nil)
   }
 
-  @Test func aRemoteAgentsSpaceIsItsLabelsFolderOnItsMachine() {
+  @Test func aRemoteAgentsSpaceIsItsLabelsDirectoryOnItsMachine() {
     #expect(HerdrRemote.spaceName(address: "vps/t7", label: "/home/me/src/spaces/20261213-api") == "vps: 20261213-api")
   }
 

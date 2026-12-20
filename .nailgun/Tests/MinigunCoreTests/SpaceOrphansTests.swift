@@ -8,12 +8,12 @@ import Testing
   let kept = Space(path: "/spaces/20261205-kept", config: SpaceConfig())
   private var exists: (String) -> Bool { { $0 == "/spaces/20261205-kept" } }
 
-  private func herdr(_ id: String, name: String, folder: String?, machine: String? = nil, _ terminals: String...)
+  private func herdr(_ id: String, name: String, directory: String?, machine: String? = nil, _ terminals: String...)
     -> HerdrWindow.HerdrSpace
   {
     let tab = HerdrWindow.Tab(
       id: id + "-tab", name: "", terminals: terminals.map { HerdrWindow.Terminal(terminal: $0) })
-    return HerdrWindow.HerdrSpace(id: id, name: name, folder: folder, machine: machine, tabs: [tab])
+    return HerdrWindow.HerdrSpace(id: id, name: name, directory: directory, machine: machine, tabs: [tab])
   }
 
   private func find(_ spaces: [HerdrWindow.HerdrSpace], _ terminals: [SpaceOrphans.Terminal]) -> SpaceOrphans {
@@ -36,21 +36,21 @@ import Testing
 
   @Test func findsTheHerdrSpaceOfAGoneSpace() {
     let orphans = find(
-      [herdr("a", name: "gone", folder: "/spaces/20261205-gone/api", "t1")],
+      [herdr("a", name: "gone", directory: "/spaces/20261205-gone/api", "t1")],
       [SpaceOrphans.Terminal(address: "t1", cwd: "/spaces/20261205-gone/api")])
     #expect(orphans.herdrSpaces == ["a"])
   }
 
   @Test func keepsTheHerdrSpaceOfARenamedSpace() {
-    let orphans = find([herdr("a", name: "kept", folder: "/spaces/20261205-old-name")], [])
+    let orphans = find([herdr("a", name: "kept", directory: "/spaces/20261205-old-name")], [])
     #expect(orphans.herdrSpaces.isEmpty)
   }
 
   @Test func keepsAHerdrSpaceHoldingATerminalOfASpaceOrABusyOne() {
     let orphans = find(
       [
-        herdr("a", name: "x", folder: "/spaces/20261205-gone", "t1"),
-        herdr("b", name: "y", folder: "/spaces/20261205-gone", "t2"),
+        herdr("a", name: "x", directory: "/spaces/20261205-gone", "t1"),
+        herdr("b", name: "y", directory: "/spaces/20261205-gone", "t2"),
       ],
       [
         SpaceOrphans.Terminal(address: "t1", label: "/spaces/20261205-kept"),
@@ -62,8 +62,8 @@ import Testing
   @Test func keepsOtherHerdrSpaces() {
     let orphans = find(
       [
-        herdr("a", name: "catchall", folder: "/src/infra"),
-        herdr("b", name: "gone", folder: "/spaces/20261205-gone", machine: "jmbp"),
+        herdr("a", name: "catchall", directory: "/src/infra"),
+        herdr("b", name: "gone", directory: "/spaces/20261205-gone", machine: "jmbp"),
       ], [])
     #expect(orphans.herdrSpaces.isEmpty)
   }

@@ -3,9 +3,9 @@ import Yams
 
 /// The `spaces` settings of `nailgun.yaml`, the private file's sub-keys winning over the public one's.
 public struct SpacesSettings: Equatable, Sendable, Decodable {
-  /// The folder holding the spaces.
+  /// The directory holding the spaces.
   public var root: String
-  /// The folder holding the clones, `<root>/<forge>/<org>/<repository>`.
+  /// The directory holding the clones, `<root>/<forge>/<org>/<repository>`.
   public var checkouts: String
   /// The global branch template.
   public var branch: String?

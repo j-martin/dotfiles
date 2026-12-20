@@ -22,7 +22,7 @@ struct HerdrAgentSpaceTests {
   @Test func theHerdrSpaceHoldingTheTerminalComesNext() {
     let layout = HerdrLayout(spaces: [
       HerdrSpace(
-        id: "c", name: "catchall", folder: "/spaces/catchall",
+        id: "c", name: "catchall", directory: "/spaces/catchall",
         tabs: [HerdrTab(terminals: [HerdrTerminal(terminal: "t1")])])
     ])
     let space = HerdrSpaceFinder.agentSpace(
@@ -30,7 +30,7 @@ struct HerdrAgentSpaceTests {
     #expect(space == catchall)
   }
 
-  @Test func theFolderComesLast() {
+  @Test func theDirectoryComesLast() {
     let space = HerdrSpaceFinder.agentSpace(
       terminal: "t1", label: nil, cwd: "/spaces/20261205-a/infra", spaces: [spaceA, catchall], layout: nil,
       which: which)

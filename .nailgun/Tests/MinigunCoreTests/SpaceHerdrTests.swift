@@ -9,7 +9,7 @@ import Testing
     config: SpaceConfig(repositories: [SpaceRepository(path: "api-plt-1", repository: "~/src/github.com/org/api")]))
   private let layout = HerdrWindow(spaces: [
     .init(
-      id: "w1", name: "PLT-1-fix-login", folder: "/spaces/20261215-PLT-1-fix-login",
+      id: "w1", name: "PLT-1-fix-login", directory: "/spaces/20261215-PLT-1-fix-login",
       tabs: [
         .init(
           id: "tab1", name: "api",
@@ -19,7 +19,7 @@ import Testing
     .init(id: "w2", name: "other", tabs: [.init(id: "tab3", name: "x", terminals: [.init(terminal: "t9")])]),
   ])
 
-  @Test func theAgentsOfAFolderAreItsTerminalsThenItsClosedSessions() {
+  @Test func theAgentsOfADirectoryAreItsTerminalsThenItsClosedSessions() {
     var withSessions = space
     let api = space.path + "/api-plt-1"
     let updated = Date(timeIntervalSince1970: 1_000)
@@ -29,7 +29,7 @@ import Testing
       AgentSession(tool: "claude", id: "root", title: "Plan", cwd: space.path, updated: updated),
     ]
     let running = [withSessions.config.sessions[0].key: "t1"]
-    let agents = SpaceCd.agents(of: [withSessions], herdr: notes(), running: running, folder: api)
+    let agents = SpaceCd.agents(of: [withSessions], herdr: notes(), running: running, directory: api)
     #expect(
       agents.map(\.go).compactMap { if case .focus(let member) = $0 { member.terminal.address } else { nil } } == [
         "t1", "t2",
@@ -69,10 +69,10 @@ import Testing
           labels: [
             "jm.note.pane": "Waits for the review of the login fix",
             "jm.note.pane.at": "2026-12-15T10:00:00Z", "jm.note.tab": "Login work",
-          ], folder: api + "/Sources", agent: "claude", status: "working"),
-        .init(address: "t2", labels: [:], folder: api, agent: "zsh"),
+          ], directory: api + "/Sources", agent: "claude", status: "working"),
+        .init(address: "t2", labels: [:], directory: api, agent: "zsh"),
         .init(
-          address: "t3", labels: ["jm.note.space": "Ship by Friday"], folder: "/spaces/20261215-PLT-1-fix-login",
+          address: "t3", labels: ["jm.note.space": "Ship by Friday"], directory: "/spaces/20261215-PLT-1-fix-login",
           agent: "zsh"),
         .init(address: "t9", labels: ["jm.note.space": "Not this one"]),
       ] + extra)
@@ -85,8 +85,8 @@ import Testing
     #expect(SpaceHerdr.short(blocks) == "Ship by Friday +2")
   }
 
-  @Test func aRepositoryShowsTheNotesOfThePanesInItsFolderThenOfTheirTabs() {
-    let blocks = notes().blocks(of: space, folder: "/spaces/20261215-PLT-1-fix-login/api-plt-1")
+  @Test func aRepositoryShowsTheNotesOfThePanesInItsDirectoryThenOfTheirTabs() {
+    let blocks = notes().blocks(of: space, directory: "/spaces/20261215-PLT-1-fix-login/api-plt-1")
     #expect(blocks.map(\.label) == ["Pane \"claude\" of \"api\"", "Tab \"api\""])
     #expect(SpaceHerdr.short(blocks) == "Waits for the review … +1")
   }
@@ -98,7 +98,7 @@ import Testing
   }
 
   @Test func theTextSaysWhenEachNoteWasUpdated() {
-    let blocks = notes().blocks(of: space, folder: "/spaces/20261215-PLT-1-fix-login/api-plt-1")
+    let blocks = notes().blocks(of: space, directory: "/spaces/20261215-PLT-1-fix-login/api-plt-1")
     let now = ISO8601DateFormatter().date(from: "2026-12-15T13:00:00Z")!
     #expect(
       SpaceHerdr.text(blocks, now: now)

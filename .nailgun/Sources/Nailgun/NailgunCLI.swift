@@ -64,10 +64,10 @@ enum NailgunCLI {
               leaf("run-js", "Run JavaScript in every tab, printing {count, error}", "<app> <javascript>"),
             ]),
           Node(
-            name: "finder", aliases: ["f"], summary: "Read the Finder selection and folder",
+            name: "finder", aliases: ["f"], summary: "Read the Finder selection and directory",
             children: [
               leaf("selection", "Print the {title, url} of the first selected file"),
-              leaf("folder", "Print the folder of the front window, or the desktop"),
+              leaf("folder", "Print the directory of the front window, or the desktop"),
             ]),
           Node(
             name: "display", aliases: ["di"], summary: "Read or set the brightness",

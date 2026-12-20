@@ -6,7 +6,7 @@ import Yams
 
 @Suite struct FavoriteRepositoriesFileTests {
   private func favorites(_ text: String) throws -> [String] {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     var errors: [String] = []
     let settings = SpacesSettings.load(paths: [try temp.file("nailgun.yaml", text)]) { path, error in
       errors.append("\(path): \(error)")
@@ -45,7 +45,7 @@ import Yams
   }
 
   @Test func mergesTheFavoritesOfEachFile() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let shared = try temp.file("public.yaml", "spaces:\n  favoriteRepositories: [org/a, org/b]\n")
     let mine = try temp.file("private.yaml", "spaces:\n  favoriteRepositories:\n    - org/b\n    - org/c\n")
     #expect(SpacesSettings.load(paths: [shared, mine]).favoriteRepositories == ["org/a", "org/b", "org/c"])
@@ -85,7 +85,7 @@ import Yams
     let repository = try workspace.repository("org/infra")
     let target = try #require(GitClone.target("org/infra", defaultOrg: nil))
     let result = GitClone.clone([target], checkouts: workspace.settings.checkouts)
-    #expect(result.folders == [target.path: repository.path])
+    #expect(result.directories == [target.path: repository.path])
     #expect(result.failures.isEmpty)
   }
 
@@ -93,7 +93,7 @@ import Yams
     let workspace = try Workspace()
     let target = GitClone.Target(path: "github.com/org/none", url: workspace.temp.path + "/missing")
     let result = GitClone.clone([target], checkouts: workspace.settings.checkouts)
-    #expect(result.folders.isEmpty)
+    #expect(result.directories.isEmpty)
     #expect(result.failures.count == 1)
   }
 }
@@ -150,7 +150,7 @@ import Yams
 
   @Test func keepsTheCheckoutOfARepoGivenAsAPath() throws {
     let workspace = try Workspace()
-    let path = try workspace.temp.folder("elsewhere/tool")
+    let path = try workspace.temp.directory("elsewhere/tool")
     let row = RepositoryPicker.Row(repository: "elsewhere/tool", source: "cloned", path: path)
     let requests = try picker(workspace, ScriptedPrompter()).resolve([row], clones: [])
     #expect(requests == [RepositoryRequest(repository: LocalRepository(path: path, name: "elsewhere/tool"))])

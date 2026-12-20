@@ -106,7 +106,7 @@ public enum SpaceMerge {
           report("Could not merge the PRs of \(space.displayName): \(error)")
         }
       case 1: removed.append(space)
-      default: report("Kept \(space.folder)")
+      default: report("Kept \(space.directory)")
       }
     }
     return removed
@@ -125,11 +125,11 @@ public enum SpaceMerge {
     return "\(open.count) PR(s) of \(space.displayName) still open: \(names.joined(separator: ", "))"
   }
 
-  /// Returns the wake reminding to close the tickets of the space in `folder`, at `date`: its last open PR got merged
+  /// Returns the wake reminding to close the tickets of the space in `directory`, at `date`: its last open PR got merged
   /// (`before` had one open, `after` none, one merged) while some of its `tasks` are not done, linking the PRs just
   /// merged and giving the command removing it; nil otherwise.
   public static func mergedReminder(
-    before: [SpacePullRequest], after: [SpacePullRequest], tasks: [SpaceTask], folder: String, at date: Date = Date()
+    before: [SpacePullRequest], after: [SpacePullRequest], tasks: [SpaceTask], directory: String, at date: Date = Date()
   ) -> SpaceWake? {
     let open = tasks.filter { $0.done != true }
     guard before.contains(where: isOpen), allMerged(after), !open.isEmpty else {
@@ -141,7 +141,7 @@ public enum SpaceMerge {
     let statuses = open.map { "\($0.key) is \($0.status ?? "open")" }.joined(separator: ", ")
     let which = names.isEmpty ? "" : " (\(names.joined(separator: ", ")))"
     return SpaceWake(
-      at: date, reason: "its PRs are merged\(which), \(statuses): close it with minigun space rm \(folder)",
+      at: date, reason: "its PRs are merged\(which), \(statuses): close it with minigun space rm \(directory)",
       links: merged)
   }
 }

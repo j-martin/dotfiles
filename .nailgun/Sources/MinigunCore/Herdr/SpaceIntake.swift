@@ -1,10 +1,10 @@
 import Foundation
 
-/// What `space intake` (`space from` before) and `space handoff` run: an agent in its own folder of the `intake` space
+/// What `space intake` (`space from` before) and `space handoff` run: an agent in its own directory of the `intake` space
 /// reading a request (a Slack thread, a URL or text), then making its ticket and its space, and the agent it hands the
 /// work to in that space.
 public enum SpaceIntake {
-  /// The folder name of the undated space holding the intake agents, each in its own folder.
+  /// The directory name of the undated space holding the intake agents, each in its own directory.
   public static let space = "intake"
   /// The name of the tab of the agent reading the request.
   public static let tabName = "intake"
@@ -35,10 +35,10 @@ public enum SpaceIntake {
     return trimmed
   }
 
-  /// Returns the folder of the intake agent of `input` in the `intake` space, started at `date`:
+  /// Returns the directory of the intake agent of `input` in the `intake` space, started at `date`:
   /// `<YYYYMMDD-HHmmss>-<slug>`, the slug of the text's first words, of a URL's host and last path part, else
   /// `request`.
-  public static func folder(input: String?, date: Date, timeZone: TimeZone = .current) -> String {
+  public static func directory(input: String?, date: Date, timeZone: TimeZone = .current) -> String {
     let formatter = DateFormatter()
     formatter.locale = Locale(identifier: "en_US_POSIX")
     formatter.timeZone = timeZone
@@ -116,7 +116,7 @@ public enum SpaceIntake {
     return """
       # Start work from a request
 
-      You start a new piece of work from the request below, run by `\(command) create intake` in your own folder of the \
+      You start a new piece of work from the request below, run by `\(command) create intake` in your own directory of the \
       `intake` space (`~/src/spaces/intake`), where you may keep notes. Your job ends once the work has its ticket and \
       its space: another agent does the work there. Do not change any code yourself.
 
@@ -181,7 +181,7 @@ public enum SpaceIntake {
     return """
       # Start work from a request
 
-      You start a new piece of work from the request below, run by `\(command) create intake` in your own folder of the \
+      You start a new piece of work from the request below, run by `\(command) create intake` in your own directory of the \
       `intake` space (`~/src/spaces/intake`), where you may keep notes. Your job ends once the work has its space: \
       another agent does the work there. Do not change any code yourself.
 
@@ -220,7 +220,7 @@ public enum SpaceIntake {
     return """
       # Start work from a ticket
 
-      You start a new piece of work from the Jira ticket \(ticket), run by `\(command) create intake` in your own folder of \
+      You start a new piece of work from the Jira ticket \(ticket), run by `\(command) create intake` in your own directory of \
       the `intake` space (`~/src/spaces/intake`), where you may keep notes. The ticket exists: do not draft or create \
       one. Your job ends once the work has its space: another agent does the work there. Do not change any code \
       yourself.

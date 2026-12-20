@@ -31,7 +31,7 @@ extension SpaceCLI {
       return 0
     }
     for entry in output.spaces {
-      print(entry.space.folder + (entry.herdr == nil ? "\t(no Herdr space)" : ""))
+      print(entry.space.directory + (entry.herdr == nil ? "\t(no Herdr space)" : ""))
       entry.herdr.map(printTabs)
     }
     for unmanaged in output.unmanaged {
@@ -59,12 +59,12 @@ extension SpaceCLI {
   private static func paneLine(_ pane: SpaceLayout.Pane) -> String {
     let what = [pane.app, pane.status].compactMap { $0 }.joined(separator: " ")
     let labels = pane.labels.keys.sorted().map { "\($0)=\(pane.labels[$0] ?? "")" }.joined(separator: " ")
-    return [pane.terminal, what, Paths.abbreviate(pane.liveFolder ?? pane.folder ?? ""), labels]
+    return [pane.terminal, what, Paths.abbreviate(pane.liveDirectory ?? pane.directory ?? ""), labels]
       .filter { !$0.isEmpty }.joined(separator: "\t")
   }
 
   /// Runs `space herdr pane [terminal] [--json]`: tells everything known of a Herdr terminal (`$HC_TERMINAL_ID`, the
-  /// caller's, without one): where Herdr shows it, its label, folders and program, the spaces holding its folder,
+  /// caller's, without one): where Herdr shows it, its label, directories and program, the spaces holding its directory,
   /// what `space herdr arrange` would do with it, and where those disagree (`PaneReport`).
   static func pane(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
     let environment = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"].flatMap { $0.isEmpty ? nil : $0 }
@@ -82,7 +82,7 @@ extension SpaceCLI {
     guard let terminal = terminals.first(where: { $0.address == address }) else {
       throw SpaceStore.Failure(description: "No Herdr terminal \(address)")
     }
-    let archived = Set(store.list(archived: true).map { store.root + "/" + $0.folder })
+    let archived = Set(store.list(archived: true).map { store.root + "/" + $0.directory })
     let facts = try herdr.facts(spaces: spaces.map(\.path), archived: archived)
     let plan = SpacePlan.make(layout: window, facts: facts, store: store)
     let layout = SpaceLayout.make(spaces: spaces, window: window, terminals: terminals)
@@ -99,21 +99,21 @@ extension SpaceCLI {
       found?.pane ?? layout.paneless.first { $0.terminal == address }
       ?? SpaceLayout.Pane(
         pane: nil, terminal: address, app: terminal.status?.app, name: terminal.details.name, state: terminal.state,
-        status: terminal.status?.state, parent: terminal.parent, folder: terminal.details.cwd,
-        liveFolder: terminal.details.foreground?.cwd, command: terminal.details.foreground?.argv,
+        status: terminal.status?.state, parent: terminal.parent, directory: terminal.details.cwd,
+        liveDirectory: terminal.details.foreground?.cwd, command: terminal.details.foreground?.argv,
         labels: terminal.details.labels ?? [:], children: [])
-    let folder = facts.strayFolder(of: address)
-    var byFolder = folder.map { store.which($0, homeRoot: false, among: spaces).map(\.space.path) } ?? []
+    let directory = facts.strayDirectory(of: address)
+    var byDirectory = directory.map { store.which($0, homeRoot: false, among: spaces).map(\.space.path) } ?? []
     let home = SpaceStore.normalize(Paths.expand("~"))
-    let entry = folder.map { SpaceStore.normalize($0) }.flatMap { path -> String? in
+    let entry = directory.map { SpaceStore.normalize($0) }.flatMap { path -> String? in
       path.hasPrefix(home + "/") ? String(path.dropFirst(home.count + 1).split(separator: "/").first ?? "") : nil
     }
-    if byFolder.isEmpty, let folder, entry.map({ facts.homeEntries?.contains($0) ?? true }) ?? true,
-      GitRepository.root(of: SpaceStore.normalize(folder), exists: { FileManager.default.fileExists(atPath: $0) })
+    if byDirectory.isEmpty, let directory, entry.map({ facts.homeEntries?.contains($0) ?? true }) ?? true,
+      GitRepository.root(of: SpaceStore.normalize(directory), exists: { FileManager.default.fileExists(atPath: $0) })
         == home
     {
-      // The home folder's own repository is the `root: ~` space's (dotfiles), as `space herdr arrange` counts it.
-      byFolder = store.which(folder, homeRoot: true, among: spaces).map(\.space.path)
+      // The home directory's own repository is the `root: ~` space's (dotfiles), as `space herdr arrange` counts it.
+      byDirectory = store.which(directory, homeRoot: true, among: spaces).map(\.space.path)
     }
     var names = Dictionary(spaces.map { ($0.path, $0.displayName) }, uniquingKeysWith: { first, _ in first })
     for path in archived {
@@ -121,8 +121,8 @@ extension SpaceCLI {
     }
     let report = PaneReport(
       pane: pane, herdrSpace: found?.space?.name, machine: found?.space?.machine, tab: found?.tab,
-      shownIn: found?.shownIn, labeled: facts.labels[address] ?? facts.archivedLabels[address], folder: folder,
-      byFolder: byFolder, arrange: arrangeVerdict(address, plan: plan),
+      shownIn: found?.shownIn, labeled: facts.labels[address] ?? facts.archivedLabels[address], directory: directory,
+      byDirectory: byDirectory, arrange: arrangeVerdict(address, plan: plan),
       arrangeChanges: plan.strays.contains { $0.terminal == address }
         || plan.moves.contains { $0.terminals.contains(address) }, names: names,
       catchall: store.root + "/" + SpaceName.catchall)
@@ -137,14 +137,14 @@ extension SpaceCLI {
   /// Returns what `space herdr arrange` would do with the terminal `address` in `plan`.
   private static func arrangeVerdict(_ address: String, plan: SpacePlan) -> String {
     if let stray = plan.strays.first(where: { $0.terminal == address }) {
-      let holder = stray.holder.map { "\($0.name)'s folder" } ?? "no space's folder"
+      let holder = stray.holder.map { "\($0.name)'s directory" } ?? "no space's directory"
       return "asks what to do: labeled \(stray.label.name), it is in \(holder)"
     }
     if let move = plan.moves.first(where: { $0.terminals.contains(address) }) {
       return "moves it to \(move.to.name)" + (move.whole ? ", with its tab" : "")
     }
     if plan.ambiguous.contains(where: { $0.terminal == address }) {
-      return "leaves it: several spaces hold its folder"
+      return "leaves it: several spaces hold its directory"
     }
     return "leaves it where it is"
   }

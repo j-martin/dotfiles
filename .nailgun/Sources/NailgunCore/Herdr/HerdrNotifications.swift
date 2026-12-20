@@ -7,14 +7,30 @@ public struct HerdrNotification: Codable, Equatable, Sendable {
   public var status: String
   public var terminal: String
   public var title: String
-  public var folder: String
+  public var directory: String
 
-  public init(date: Date, status: String, terminal: String, title: String, folder: String) {
+  public init(date: Date, status: String, terminal: String, title: String, directory: String) {
     self.date = date
     self.status = status
     self.terminal = terminal
     self.title = title
-    self.folder = folder
+    self.directory = directory
+  }
+
+  private enum LegacyKeys: String, CodingKey {
+    case folder
+  }
+
+  /// Decodes a notification, its `directory` read from `folder` in the lines logged before it was renamed.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    date = try container.decode(Date.self, forKey: .date)
+    status = try container.decode(String.self, forKey: .status)
+    terminal = try container.decode(String.self, forKey: .terminal)
+    title = try container.decode(String.self, forKey: .title)
+    directory =
+      try container.decodeIfPresent(String.self, forKey: .directory)
+      ?? decoder.container(keyedBy: LegacyKeys.self).decode(String.self, forKey: .folder)
   }
 
   /// What the picker shows of the status.
@@ -34,7 +50,7 @@ public struct HerdrNotifications: Sendable {
   private struct Known: Sendable {
     var status: String?
     var title: String?
-    var folder: String?
+    var directory: String?
   }
 
   /// The terminals by address; a terminal seen the first time is only remembered.
@@ -69,8 +85,8 @@ public struct HerdrNotifications: Sendable {
     if let title = [fields["title"], fields["name"]].compactMap({ $0 as? String }).first(where: { !$0.isEmpty }) {
       terminal.title = title
     }
-    if let folder = fields["cwd"] as? String {
-      terminal.folder = folder
+    if let directory = fields["cwd"] as? String {
+      terminal.directory = directory
     }
     guard fields.keys.contains("status") else {
       known[address] = terminal
@@ -86,7 +102,7 @@ public struct HerdrNotifications: Sendable {
     let milliseconds = fields["status_ms"] as? Double
     return HerdrNotification(
       date: milliseconds.map { Date(timeIntervalSince1970: $0 / 1000) } ?? now, status: status, terminal: address,
-      title: terminal.title ?? address, folder: terminal.folder ?? "")
+      title: terminal.title ?? address, directory: terminal.directory ?? "")
   }
 
   /// Returns the word of a status: its `state` when it is the record the program reported, e.g.

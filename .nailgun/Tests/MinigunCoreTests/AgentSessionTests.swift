@@ -52,11 +52,11 @@ import Testing
     #expect(AgentSession.labeled("vim:x1", cwd: "/d") == nil)
   }
 
-  @Test func namesClaudesProjectFolder() {
-    #expect(AgentSessionFinder.claudeFolder(of: "/Users/jm/src/spaces/2026-x.y") == "-Users-jm-src-spaces-2026-x-y")
+  @Test func namesClaudesProjectDirectory() {
+    #expect(AgentSessionFinder.claudeDirectory(of: "/Users/jm/src/spaces/2026-x.y") == "-Users-jm-src-spaces-2026-x-y")
   }
 
-  @Test func readsAClaudeSessionsFolderAndLastTitle() throws {
+  @Test func readsAClaudeSessionsDirectoryAndLastTitle() throws {
     let head = #"""
       {"type":"mode"}
       {"cwd":"/s/x/api","type":"user","message":{"role":"user","content":"fix the \"login\"\nplease"}}
@@ -81,14 +81,14 @@ import Testing
     #expect(read?.updated != nil)
   }
 
-  @Test func findsTheSessionsOfEachToolInTheFolders() throws {
-    let temp = try TemporaryFolder()
+  @Test func findsTheSessionsOfEachToolInTheDirectories() throws {
+    let temp = try TemporaryDirectory()
     let home = temp.path
-    let project = home + "/.claude/projects/" + AgentSessionFinder.claudeFolder(of: "/s/x")
+    let project = home + "/.claude/projects/" + AgentSessionFinder.claudeDirectory(of: "/s/x")
     try FileManager.default.createDirectory(atPath: project, withIntermediateDirectories: true)
     try #"{"cwd":"/s/x","type":"ai-title","aiTitle":"Fix"}"#.write(
       toFile: project + "/k1.jsonl", atomically: true, encoding: .utf8)
-    let other = home + "/.claude/projects/" + AgentSessionFinder.claudeFolder(of: "/s/xy")
+    let other = home + "/.claude/projects/" + AgentSessionFinder.claudeDirectory(of: "/s/xy")
     try FileManager.default.createDirectory(atPath: other, withIntermediateDirectories: true)
     try #"{"cwd":"/s/xy"}"#.write(toFile: other + "/k2.jsonl", atomically: true, encoding: .utf8)
     let copilot = home + "/.copilot/session-state/c1"
@@ -165,7 +165,7 @@ import Testing
     #expect(SpaceResume.running(terminals) == ["claude:1": "w1"])
   }
 
-  @Test func labelShowsTheTitleFolderAndAge() {
+  @Test func labelShowsTheTitleDirectoryAndAge() {
     let entry = SpaceResume.Entry(
       space: space("a", []), session: session("1", cwd: "/s/20270101-a/api", updated: 0))
     #expect(
@@ -178,10 +178,10 @@ import Testing
     #expect(SpaceResume.label(entry, withSpace: true, running: true) == "a: claude: T 1 · running")
   }
 
-  @Test func resumesInTheRootWhenItsFolderIsGone() {
+  @Test func resumesInTheRootWhenItsDirectoryIsGone() {
     let a = space("a", [])
-    #expect(SpaceResume.folder(of: session("1", cwd: "/gone"), in: a) { _ in false } == a.root)
-    #expect(SpaceResume.folder(of: session("1", cwd: "/here"), in: a) { _ in true } == "/here")
+    #expect(SpaceResume.directory(of: session("1", cwd: "/gone"), in: a) { _ in false } == a.root)
+    #expect(SpaceResume.directory(of: session("1", cwd: "/here"), in: a) { _ in true } == "/here")
   }
 
   @Test func programResumesThenStaysInZsh() {
@@ -208,7 +208,7 @@ import Testing
     #expect(SpaceSend.agents(of: space, among: agents).map(\.address) == ["w1", "w2"])
   }
 
-  @Test func labelShowsTheProgramFolderAndStatus() {
+  @Test func labelShowsTheProgramDirectoryAndStatus() {
     #expect(
       SpaceSend.label(SpaceAgent(address: "w1", program: "claude", cwd: "/s/20270101-a/api", status: "idle"), in: space)
         == "claude w1 · api · idle")

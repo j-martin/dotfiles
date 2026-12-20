@@ -2,7 +2,7 @@ import Foundation
 
 /// What Herdr shows of a space: its terminals (agents and shells), and the notes `space note` puts on its panes, tabs and
 /// Herdr space, grouped as jm-spaces shows them: a space shows its own note, then its tabs' and their panes' (a note
-/// bubbles up to what holds it); a repository, the notes of the panes in its folder, then of their tabs. A row shows the
+/// bubbles up to what holds it); a repository, the notes of the panes in its directory, then of their tabs. A row shows the
 /// first one's first words and "+N" for the others.
 public struct SpaceHerdr: Sendable {
   /// A note and where it is, e.g. `Tab "review"`.
@@ -18,23 +18,23 @@ public struct SpaceHerdr: Sendable {
     }
   }
 
-  /// A Herdr terminal: its labels, its folder (as jm-spaces places it), its parent, its program (e.g. `claude`) and
+  /// A Herdr terminal: its labels, its directory (as jm-spaces places it), its parent, its program (e.g. `claude`) and
   /// what that says it is doing (e.g. `working`).
   public struct Terminal: Equatable, Sendable {
     public var address: String
     public var labels: [String: String]
-    public var folder: String?
+    public var directory: String?
     public var parent: String?
     public var agent: String?
     public var status: String?
 
     public init(
-      address: String, labels: [String: String], folder: String? = nil, parent: String? = nil, agent: String? = nil,
+      address: String, labels: [String: String], directory: String? = nil, parent: String? = nil, agent: String? = nil,
       status: String? = nil
     ) {
       self.address = address
       self.labels = labels
-      self.folder = folder
+      self.directory = directory
       self.parent = parent
       self.agent = agent
       self.status = status
@@ -109,16 +109,16 @@ public struct SpaceHerdr: Sendable {
     return blocks
   }
 
-  /// Returns the notes of the panes of `space`'s Herdr space in `folder` (a repository of the space), then of their tabs.
-  public func blocks(of space: Space, folder: String) -> [Block] {
+  /// Returns the notes of the panes of `space`'s Herdr space in `directory` (a repository of the space), then of their tabs.
+  public func blocks(of space: Space, directory: String) -> [Block] {
     guard let herdr = herdrSpace(of: space) else {
       return []
     }
     let inside = { (shown: HerdrWindow.Terminal) -> Bool in
-      guard let path = terminals[shown.terminal]?.folder else {
+      guard let path = terminals[shown.terminal]?.directory else {
         return false
       }
-      return path == folder || path.hasPrefix(folder + "/")
+      return path == directory || path.hasPrefix(directory + "/")
     }
     let tabs = herdr.tabs.filter { $0.terminals.contains(where: inside) }
     return tabs.flatMap { paneBlocks($0.terminals.filter(inside), tab: $0) } + tabs.flatMap(tabBlocks)

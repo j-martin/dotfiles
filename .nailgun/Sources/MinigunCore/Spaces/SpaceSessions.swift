@@ -18,7 +18,7 @@ public struct SessionTerminal: Equatable, Sendable {
     self.address = address
   }
 
-  /// Returns whether it belongs to `space`: labeled with it, or in its folder.
+  /// Returns whether it belongs to `space`: labeled with it, or in its directory.
   func belongs(to space: Space) -> Bool {
     return self.space == space.path || AgentSessionFinder.isInside(cwd, [space.path])
   }
@@ -51,7 +51,7 @@ public enum SpaceSessions {
     }
   }
 
-  /// Records into each of `spaces` the sessions run in its folder or in its terminals (their `jm.session` labels),
+  /// Records into each of `spaces` the sessions run in its directory or in its terminals (their `jm.session` labels),
   /// read once with `finder`; when some of its terminals run a session, its sessions are marked open or closed after
   /// them, else they keep their marks, so a Herdr space reopened with only a shell still knows what to resume. Returns
   /// the spaces as written.
@@ -70,8 +70,8 @@ public enum SpaceSessions {
         known[session.key] = session.updated
       }
     }
-    let folders = spaces.map(\.path) + labeled.flatMap { $0.map(\.cwd) }
-    let found = finder.sessions(in: Array(Set(folders)).sorted(), known: known)
+    let directories = spaces.map(\.path) + labeled.flatMap { $0.map(\.cwd) }
+    let found = finder.sessions(in: Array(Set(directories)).sorted(), known: known)
     return try zip(spaces, labeled).map { space, labeled in
       let keys = Set(labeled.map(\.key))
       let mine = found.filter { AgentSessionFinder.isInside($0.cwd, [space.path]) || keys.contains($0.key) }

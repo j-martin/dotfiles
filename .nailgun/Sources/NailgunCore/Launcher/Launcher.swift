@@ -4,7 +4,7 @@ import Foundation
 public struct LauncherApp: Equatable, Sendable {
   public var name: String
   public var path: String
-  /// When it was installed, i.e. added to its folder, nil when unknown, e.g. for a System Settings pane.
+  /// When it was installed, i.e. added to its directory, nil when unknown, e.g. for a System Settings pane.
   public var installedAt: Date?
 
   /// The text a query matches: the name, then the submenus of a nailgun command, e.g. `Sync Spaces`.

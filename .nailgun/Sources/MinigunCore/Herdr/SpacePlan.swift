@@ -29,17 +29,22 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
   public struct HerdrSpace: Decodable, Equatable, Sendable {
     public var id: String
     public var name: String
-    public var folder: String?
+    public var directory: String?
     /// nil on this machine.
     public var machine: String?
     public var tabs: [Tab]
 
-    public init(id: String, name: String, folder: String? = nil, machine: String? = nil, tabs: [Tab]) {
+    public init(id: String, name: String, directory: String? = nil, machine: String? = nil, tabs: [Tab]) {
       self.id = id
       self.name = name
-      self.folder = folder
+      self.directory = directory
       self.machine = machine
       self.tabs = tabs
+    }
+
+    enum CodingKeys: String, CodingKey {
+      case id, name, machine, tabs
+      case directory = "folder"
     }
   }
 
@@ -124,22 +129,22 @@ public struct HerdrWindow: Decodable, Equatable, Sendable {
   }
 
   /// Returns the Herdr space of this machine standing for `space`: the one holding a terminal of `labeled` (labeled
-  /// `jm.space=<space>`), else the one made in its folder or a folder under it, else the one named after it.
+  /// `jm.space=<space>`), else the one made in its directory or a directory under it, else the one named after it.
   public func space(of space: Space, labeled: Set<String>) -> HerdrSpace? {
     let mine = spaces.filter { $0.machine == nil }
     return mine.first { $0.tabs.contains { $0.terminals.contains { labeled.contains($0.terminal) } } }
-      ?? mine.first { $0.folder == space.path || $0.folder?.hasPrefix(space.path + "/") == true }
+      ?? mine.first { $0.directory == space.path || $0.directory?.hasPrefix(space.path + "/") == true }
       ?? mine.first { $0.name == space.displayName }
   }
 }
 
 /// What the plan knows of the terminals besides the layout.
 public struct HerdrTerminalFacts: Equatable, Sendable {
-  /// Each terminal's folder now.
+  /// Each terminal's directory now.
   public var cwds: [String: String]
   /// Each labeled terminal's `jm.space` path.
   public var labels: [String: String]
-  /// Each terminal's live folder, its foreground process's (e.g. its shell's after a `cd`), when known.
+  /// Each terminal's live directory, its foreground process's (e.g. its shell's after a `cd`), when known.
   public var liveCwds: [String: String]
   /// Each terminal's program, e.g. `claude` or `zsh`, when known.
   public var programs: [String: String]
@@ -149,16 +154,16 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
   /// again while labeled with it.
   public var keptStrays: [String: String] = [:]
 
-  /// Returns the folder telling whether the terminal strayed from its labeled space: a shell's live folder, where its
-  /// `cd`s took it; another program's start folder, an agent's live folder following its tools' commands.
-  public func strayFolder(of terminal: String) -> String? {
+  /// Returns the directory telling whether the terminal strayed from its labeled space: a shell's live directory, where its
+  /// `cd`s took it; another program's start directory, an agent's live directory following its tools' commands.
+  public func strayDirectory(of terminal: String) -> String? {
     let program = programs[terminal].map { $0.hasPrefix("-") ? String($0.dropFirst()) : $0 }
     if let program, !SpacePlan.shells.contains(program) {
       return cwds[terminal] ?? liveCwds[terminal]
     }
     return liveCwds[terminal] ?? cwds[terminal]
   }
-  /// The top-level entries of the home folder its own repository tracks (`.config`, `bin`, ...); nil when unknown, every
+  /// The top-level entries of the home directory its own repository tracks (`.config`, `bin`, ...); nil when unknown, every
   /// entry then counting.
   public var homeEntries: Set<String>?
 
@@ -175,10 +180,10 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
 }
 
 /// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
-/// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its folder is
-/// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its folder is the home
-/// folder or under an entry the home folder's own repository tracks, else to `catchall`, and is left alone when several
-/// spaces hold it (ambiguous). A labeled terminal whose live folder another space holds, or none, is a stray: its label
+/// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its directory is
+/// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its directory is the home
+/// directory or under an entry the home directory's own repository tracks, else to `catchall`, and is left alone when several
+/// spaces hold it (ambiguous). A labeled terminal whose live directory another space holds, or none, is a stray: its label
 /// still wins, `space arrange` asking what to do with it.
 public struct SpacePlan: Encodable, Equatable, Sendable {
   /// A Herdr space and tab terminals leave.
@@ -210,7 +215,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     public var candidates: [String]
   }
 
-  /// A terminal whose `jm.space` label names one space while its live folder is in another space's folder (`holder`),
+  /// A terminal whose `jm.space` label names one space while its live directory is in another space's directory (`holder`),
   /// or in none (nil); the plan still takes it to its labeled space.
   public struct Stray: Encodable, Equatable, Sendable {
     public var terminal: String
@@ -219,12 +224,12 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     public var cwd: String
     public var label: Target
     public var holder: Target?
-    /// The folder it started in, nil when unknown.
-    public var startFolder: String? = nil
+    /// The directory it started in, nil when unknown.
+    public var startDirectory: String? = nil
     /// Whether its labeled space is archived.
     public var labelArchived = false
 
-    /// Whether it runs only its shell, which can go back to its start folder.
+    /// Whether it runs only its shell, which can go back to its start directory.
     public var idleShell: Bool {
       return program.map { SpacePlan.shells.contains($0.hasPrefix("-") ? String($0.dropFirst()) : $0) } ?? false
     }
@@ -260,26 +265,26 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
     }
     let home = SpaceStore.normalize(Paths.expand("~"))
     let homeSpaces = spaces.filter { SpaceStore.normalize($0.root) == home }
-    /// The `root: ~` space (dotfiles) for a folder of the home folder's own repository, not of a repository under it nor of an
+    /// The `root: ~` space (dotfiles) for a directory of the home directory's own repository, not of a repository under it nor of an
     /// entry it does not track (e.g. `~/src`).
     func homeSpace(of cwd: String) -> String? {
-      let folder = SpaceStore.normalize(cwd)
-      guard homeSpaces.count == 1, folder == home || folder.hasPrefix(home + "/") else {
+      let directory = SpaceStore.normalize(cwd)
+      guard homeSpaces.count == 1, directory == home || directory.hasPrefix(home + "/") else {
         return nil
       }
-      if folder != home, let entries = facts.homeEntries,
-        !entries.contains(String(folder.dropFirst(home.count + 1).split(separator: "/").first ?? ""))
+      if directory != home, let entries = facts.homeEntries,
+        !entries.contains(String(directory.dropFirst(home.count + 1).split(separator: "/").first ?? ""))
       {
         return nil
       }
-      let repository = GitRepository.root(of: folder, exists: { FileManager.default.fileExists(atPath: $0) })
+      let repository = GitRepository.root(of: directory, exists: { FileManager.default.fileExists(atPath: $0) })
       return repository == nil || repository == home ? homeSpaces[0].path : nil
     }
     let local = layout.spaces.filter { $0.machine == nil }
     func path(ofHerdr space: HerdrWindow.HerdrSpace) -> String? {
-      if let folder = space.folder.map(SpaceStore.normalize) {
-        if folder == catchall || spaces.contains(where: { $0.path == folder }) {
-          return folder
+      if let directory = space.directory.map(SpaceStore.normalize) {
+        if directory == catchall || spaces.contains(where: { $0.path == directory }) {
+          return directory
         }
       }
       return spaces.first { $0.displayName == space.name }?.path ?? (space.name == SpaceName.catchall ? catchall : nil)
@@ -303,7 +308,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           let target: String
           if let label = facts.labels[terminal], label != catchall, spaces.contains(where: { $0.path == label }) {
             target = label
-            if let cwd = facts.strayFolder(of: terminal), facts.keptStrays[terminal] != label {
+            if let cwd = facts.strayDirectory(of: terminal), facts.keptStrays[terminal] != label {
               let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
               let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
               if !matches.contains(label), holder != label {
@@ -312,10 +317,10 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                     terminal: terminal, program: facts.programs[terminal], from: source, cwd: cwd,
                     label: Target(path: label, name: name(of: label), herdrSpace: herdrOf[label]),
                     holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
-                    startFolder: facts.cwds[terminal]))
+                    startDirectory: facts.cwds[terminal]))
               }
             }
-          } else if let label = facts.archivedLabels[terminal], let cwd = facts.strayFolder(of: terminal) {
+          } else if let label = facts.archivedLabels[terminal], let cwd = facts.strayDirectory(of: terminal) {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             let holder = matches.count == 1 ? matches.first : matches.isEmpty ? homeSpace(of: cwd) : nil
             plan.strays.append(
@@ -323,9 +328,9 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                 terminal: terminal, program: facts.programs[terminal], from: source, cwd: cwd,
                 label: Target(path: label, name: name(of: label), herdrSpace: nil),
                 holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
-                startFolder: facts.cwds[terminal], labelArchived: true))
+                startDirectory: facts.cwds[terminal], labelArchived: true))
             continue
-          } else if let cwd = facts.strayFolder(of: terminal) {
+          } else if let cwd = facts.strayDirectory(of: terminal) {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
               if current.map(matches.contains) != true {
@@ -337,7 +342,7 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
           } else {
             continue
           }
-          if target == catchall, let cwd = facts.strayFolder(of: terminal) {
+          if target == catchall, let cwd = facts.strayDirectory(of: terminal) {
             inCatchall.append((terminal, cwd))
           }
           if target == current {
@@ -387,8 +392,8 @@ public struct LiveHerdr {
     return try JSONDecoder().decode(HerdrWindow.self, from: HerdrSocket.layout())
   }
 
-  /// Returns the terminals' folders, the `jm.space` label of those carrying one of the `spaces`' paths, or one of the
-  /// `archived` spaces' paths before they were archived, and the top-level entries the home folder's own repository tracks.
+  /// Returns the terminals' directories, the `jm.space` label of those carrying one of the `spaces`' paths, or one of the
+  /// `archived` spaces' paths before they were archived, and the top-level entries the home directory's own repository tracks.
   public func facts(spaces: [String], archived: Set<String> = []) throws -> HerdrTerminalFacts {
     let wanted = Set(spaces)
     var facts = HerdrTerminalFacts(homeEntries: homeEntries())
@@ -408,7 +413,7 @@ public struct LiveHerdr {
     return facts
   }
 
-  /// The top-level entries the home folder's own repository tracks, nil when it is no repository or git cannot list them.
+  /// The top-level entries the home directory's own repository tracks, nil when it is no repository or git cannot list them.
   private func homeEntries() -> Set<String>? {
     let home = SpaceStore.normalize(Paths.expand("~"))
     guard GitRepository.root(of: home, exists: { FileManager.default.fileExists(atPath: $0) }) == home,

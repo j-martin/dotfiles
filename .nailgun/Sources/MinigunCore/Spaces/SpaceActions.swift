@@ -55,7 +55,7 @@ public struct SpaceActions {
     var text = """
       ---
       # Space settings, every key optional: see `minigun space help`.
-      # name: Herdr space name, the folder name without its date by default
+      # name: Herdr space name, the directory name without its date by default
       # branch: "{type}/{ticket}/{title}"
       # type: work (the default) or ephemeral, with subtype: review or scratch
 
@@ -76,7 +76,7 @@ public struct SpaceActions {
 
   /// Creates the space for `typed` (a name, a ticket or its URL, e.g. `PLT-1234 fix login`) made on `date`, with
   /// `repositories`. When a space already has the ticket, asks whether to use it instead, and a scratch space of the
-  /// same folder is reused. Returns the space.
+  /// same directory is reused. Returns the space.
   public func create(typed: String, date: Date = Date(), repositories: [RepositoryRequest], type: String? = nil) throws
     -> Space
   {
@@ -89,7 +89,7 @@ public struct SpaceActions {
       return existing
     }
     let name = SpaceName.name(typed: typed, title: try ticketTitle(typed: typed, ticket: ticket))
-    let path = store.root + "/" + SpaceName.folder(name: name, date: date)
+    let path = store.root + "/" + SpaceName.directory(name: name, date: date)
     guard !FileManager.default.fileExists(atPath: path) else {
       if Space(path: path).ephemeralType?.subtype == .scratch, let scratch = try? store.loadChecked(path) {
         report("Reusing \(Paths.abbreviate(path))")
@@ -142,7 +142,7 @@ public struct SpaceActions {
       return nil
     }
     let items =
-      matches.map { "Open \($0.folder)" } + archived.map { "Restore the archived \($0.folder)" }
+      matches.map { "Open \($0.directory)" } + archived.map { "Restore the archived \($0.directory)" }
       + ["Create a new space anyway"]
     let picked = try prompter.pickOne("\(ticket) already has a space", items: items, preselected: 0)
     if picked < matches.count {
@@ -173,17 +173,17 @@ public struct SpaceActions {
     let basenames = names.map { ($0 as NSString).lastPathComponent }
     let clashing = Set(basenames.filter { name in basenames.filter { $0 == name }.count > 1 })
     var failures: [String] = []
-    var planned: [(repository: String, folder: String, branch: String)] = []
+    var planned: [(repository: String, directory: String, branch: String)] = []
     var branches: [String: Set<String>] = [:]
     for request in repositories {
       let basename = (request.repository.name as NSString).lastPathComponent
       let orgPrefix = clashing.contains(basename)
       if let branch = request.branch {
-        let folder = WorktreeName.folder(
+        let directory = WorktreeName.directory(
           repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
-        taken.insert(folder)
+        taken.insert(directory)
         branches[request.repository.path, default: []].insert(branch)
-        planned.append((request.repository.path, folder, branch))
+        planned.append((request.repository.path, directory, branch))
         continue
       }
       let choice = choices[request.repository.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
@@ -201,14 +201,14 @@ public struct SpaceActions {
         failures.append("\(request.repository.name): skipped, \(wanted) cannot be created")
         continue
       }
-      let folder = WorktreeName.folder(
+      let directory = WorktreeName.directory(
         repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
-      taken.insert(folder)
+      taken.insert(directory)
       branches[request.repository.path, default: []].insert(branch)
-      planned.append((request.repository.path, folder, branch))
+      planned.append((request.repository.path, directory, branch))
     }
     failures += addWorktrees(planned, in: space)
-    report("Updating \(space.folder)…")
+    report("Updating \(space.directory)…")
     let synced = try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
     let branchTickets = named.compactMap { choices[$0.repository.name]?.ticket }
     startProgress(on: branchTickets.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }, in: synced)
@@ -296,38 +296,38 @@ public struct SpaceActions {
   }
 
   /// Adds the `planned` worktrees to `space`, those of different repositories at once, and returns the failures.
-  private func addWorktrees(_ planned: [(repository: String, folder: String, branch: String)], in space: Space)
+  private func addWorktrees(_ planned: [(repository: String, directory: String, branch: String)], in space: Space)
     -> [String]
   {
     var order: [String] = []
-    var byRepository: [String: [(folder: String, branch: String)]] = [:]
+    var byRepository: [String: [(directory: String, branch: String)]] = [:]
     for item in planned {
       if byRepository[item.repository] == nil {
         order.append(item.repository)
       }
-      byRepository[item.repository, default: []].append((item.folder, item.branch))
+      byRepository[item.repository, default: []].append((item.directory, item.branch))
     }
     if !planned.isEmpty {
-      report("Adding \(planned.map(\.folder).joined(separator: ", "))…")
+      report("Adding \(planned.map(\.directory).joined(separator: ", "))…")
     }
     let groups = Concurrent.Shared((order: order, byRepository: byRepository, report: report))
     let failures = Concurrent.Locked([String]())
     Concurrent.perform(order.count) { index in
       let repository = groups.value.order[index]
-      for (folder, branch) in groups.value.byRepository[repository] ?? [] {
+      for (directory, branch) in groups.value.byRepository[repository] ?? [] {
         do {
-          try SpaceGit.addWorktree(repository: repository, path: space.path + "/" + folder, branch: branch)
-          groups.value.report("Added \(folder) on \(branch)")
+          try SpaceGit.addWorktree(repository: repository, path: space.path + "/" + directory, branch: branch)
+          groups.value.report("Added \(directory) on \(branch)")
         } catch {
           let name = repository.split(separator: "/").suffix(2).joined(separator: "/")
-          failures.withLock { $0.append("\(name): could not add \(folder) on \(branch): \(error)") }
+          failures.withLock { $0.append("\(name): could not add \(directory) on \(branch): \(error)") }
         }
       }
     }
     return failures.withLock { $0 }
   }
 
-  /// Adds the context `reference` (a URL, or a folder relative to `base`) to `space`'s `contexts`, with `note` when
+  /// Adds the context `reference` (a URL, or a directory relative to `base`) to `space`'s `contexts`, with `note` when
   /// given (replacing the note of one already listed), under its lock, then syncs the `contexts/` links and
   /// `AGENTS.md`. A URL added again is no longer in `contexts_ignored`. Returns the space.
   @discardableResult
@@ -339,9 +339,9 @@ public struct SpaceActions {
       context = SpaceContext(url: reference, note: note)
     } else {
       let path = SpaceStore.normalize(Paths.resolve(reference, base: base))
-      var isFolder: ObjCBool = false
-      guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
-        throw SpaceStore.Failure(description: "\(reference) is neither a URL nor a folder")
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+        throw SpaceStore.Failure(description: "\(reference) is neither a URL nor a directory")
       }
       context = SpaceContext(path: Paths.abbreviate(path), note: note)
     }
@@ -369,7 +369,7 @@ public struct SpaceActions {
       }
       try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
     }
-    report("Added \(reference) to \(space.folder)")
+    report("Added \(reference) to \(space.directory)")
     return try SpaceSync(settings: settings, report: report).syncLocal(space, store: store)
   }
 
@@ -520,25 +520,25 @@ public struct SpaceActions {
   }
 
   /// Returns the branch name of a new worktree of `repository` in `space`: the ticket chosen, and as the title the space
-  /// name's words for the folder's ticket, else the choice's or the task's title.
+  /// name's words for the directory's ticket, else the choice's or the task's title.
   public func branchName(in space: Space, repository: String, choice: BranchChoice) -> String {
     let template = settings.branchTemplate(space: space.config, repository: repository)
-    let folderTicket = SpaceName.ticket(in: SpaceName.undated(space.folder))
+    let directoryTicket = SpaceName.ticket(in: SpaceName.undated(space.directory))
     let task = space.config.tasks.first { $0.key == choice.ticket }
-    var title = SpaceName.undated(space.folder)
-    if let folderTicket, title.hasPrefix(folderTicket) {
-      title = String(title.dropFirst(folderTicket.count))
+    var title = SpaceName.undated(space.directory)
+    if let directoryTicket, title.hasPrefix(directoryTicket) {
+      title = String(title.dropFirst(directoryTicket.count))
     }
-    if choice.ticket != nil, choice.ticket != folderTicket, let taskTitle = choice.title ?? task?.title {
+    if choice.ticket != nil, choice.ticket != directoryTicket, let taskTitle = choice.title ?? task?.title {
       title = taskTitle
     } else if Slug.make(title).isEmpty {
-      title = task?.title ?? space.config.tasks.first?.title ?? SpaceName.undated(space.folder)
+      title = task?.title ?? space.config.tasks.first?.title ?? SpaceName.undated(space.directory)
     }
     return template.render(type: choice.type, ticket: choice.ticket, title: title)
   }
 
   /// Returns the branch of each worktree repository: the type `givenType`, else asked, and the ticket picked among the
-  /// space's when it has several (the folder's preselected); asked once for every repository, or for each.
+  /// space's when it has several (the directory's preselected); asked once for every repository, or for each.
   public func branchChoices(for worktrees: [RepositoryRequest], in space: Space, givenType: String?) throws -> [String:
     BranchChoice]
   {

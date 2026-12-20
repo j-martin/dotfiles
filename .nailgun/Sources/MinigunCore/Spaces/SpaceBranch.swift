@@ -3,8 +3,8 @@ import Foundation
 /// The worktree of a space a path is in.
 public struct SpaceLocation: Equatable, Sendable {
   public var space: Space
-  /// The worktree's folder in the space, e.g. `<space>/infra-feat-plt-1234-fix-login`.
-  public var folder: String
+  /// The worktree's directory in the space, e.g. `<space>/infra-feat-plt-1234-fix-login`.
+  public var directory: String
   /// The main checkout.
   public var repository: LocalRepository
 }
@@ -28,11 +28,11 @@ public struct SpaceBranch {
     guard let entry = rest.first.map(String.init), entry != "contexts" else {
       return nil
     }
-    let folder = space.path + "/" + entry
-    guard let checkout = SpaceGit.mainCheckout(ofWorktree: folder) else {
+    let directory = space.path + "/" + entry
+    guard let checkout = SpaceGit.mainCheckout(ofWorktree: directory) else {
       return nil
     }
-    return SpaceLocation(space: space, folder: folder, repository: Self.repository(at: checkout))
+    return SpaceLocation(space: space, directory: directory, repository: Self.repository(at: checkout))
   }
 
   static func repository(at checkout: String) -> LocalRepository {
@@ -60,7 +60,7 @@ public struct SpaceBranch {
   }
 
   /// Adds a worktree of the space worktree holding `path`'s repository on the new `branch`, from `origin/HEAD` once fetched,
-  /// and returns its folder.
+  /// and returns its directory.
   public func addWorktree(branch: String, at path: String) throws -> String {
     guard let location = locate(path) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(path)) is not in a worktree of a space")
@@ -75,11 +75,11 @@ public struct SpaceBranch {
         && SpaceStore.normalize(Paths.expand($0.repository)) != location.repository.path
     }
     let taken = Set((try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? [])
-    let folder = WorktreeName.folder(
+    let directory = WorktreeName.directory(
       repository: location.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
-    try SpaceGit.addWorktree(repository: location.repository.path, path: space.path + "/" + folder, branch: branch)
-    actions.report("Added \(folder) on \(branch)")
+    try SpaceGit.addWorktree(repository: location.repository.path, path: space.path + "/" + directory, branch: branch)
+    actions.report("Added \(directory) on \(branch)")
     _ = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(space, store: actions.store)
-    return space.path + "/" + folder
+    return space.path + "/" + directory
   }
 }

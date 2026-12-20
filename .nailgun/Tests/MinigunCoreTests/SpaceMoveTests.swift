@@ -17,7 +17,7 @@ import Testing
     let source = try actions.create(
       typed: "PLT-1 fix", date: date, repositories: [RepositoryRequest(repository: repository)], type: "feat")
     let target = try actions.create(typed: "other", date: date, repositories: [])
-    let projects = try workspace.temp.folder("claude-projects")
+    let projects = try workspace.temp.directory("claude-projects")
     let old = source.path + "/api-plt-1"
     try FileManager.default.createDirectory(
       atPath: projects + "/" + SpaceMove.claudeProjectName(old), withIntermediateDirectories: true)
@@ -43,7 +43,7 @@ import Testing
     let moved = try #require(
       try SpaceMove(actions: actions, terminals: FakeTerminals(), claudeProjects: workspace.temp.path).move(
         ["docs"], from: source, to: target))
-    #expect(SpaceGit.branch(at: target.path + "/docs-2") == source.folder + "/docs")
+    #expect(SpaceGit.branch(at: target.path + "/docs-2") == source.directory + "/docs")
     #expect(Set(moved.config.repositories.map(\.path)) == ["docs", "docs-2"])
   }
 
@@ -66,7 +66,7 @@ import Testing
     #expect(terminals.sent == ["t1": ["cd \(Shell.quote(target.path + "/api-plt-1/src"))"]])
   }
 
-  @Test func restartsAnIdleAgentWithASessionInTheNewFolder() throws {
+  @Test func restartsAnIdleAgentWithASessionInTheNewDirectory() throws {
     let workspace = try Workspace()
     let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())
@@ -85,7 +85,7 @@ import Testing
       terminals.restarted == ["t1": "cd \(Shell.quote(target.path + "/api-plt-1")) && claude --resume='s1'"])
   }
 
-  @Test func refusesWhileAnAgentWorksInAMovedFolder() throws {
+  @Test func refusesWhileAnAgentWorksInAMovedDirectory() throws {
     let workspace = try Workspace()
     let repository = try workspace.repository("org/api")
     let actions = workspace.actions(ScriptedPrompter())

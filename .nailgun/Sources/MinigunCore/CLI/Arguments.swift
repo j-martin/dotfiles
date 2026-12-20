@@ -12,8 +12,11 @@ public struct Arguments {
     public var description: String
   }
 
-  /// The short names of options, e.g. `--repo` for `--repository`, read as their full names.
-  public static let shortNames = ["repo": "repository", "no-repos": "no-repositories"]
+  /// The short and former names of options, e.g. `--repo` for `--repository` and `--folder` for `--directory`, read as
+  /// their full names.
+  public static let shortNames = [
+    "repo": "repository", "no-repos": "no-repositories", "folder": "directory", "folders": "directories",
+  ]
 
   /// Parses `arguments`, `valued` naming the options that take a value and `short` the flags a letter stands for, e.g.
   /// `-a` for `--all` (another `-x` stays a positional); `--` ends the options, and the `shortNames` of options are

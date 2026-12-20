@@ -35,14 +35,14 @@ import Testing
   }
 
   @Test func readsTheBranchOfARealReftableRepository() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     try Shell.run("git", ["init", "--quiet", "--ref-format=reftable", "--initial-branch=feat/x", temp.path])
     #expect(SpaceGit.branch(at: temp.path) == "feat/x")
   }
 }
 
 @Suite struct BranchCaseClashTests {
-  @Test func clashesWithAFolderDifferingByCase() {
+  @Test func clashesWithADirectoryDifferingByCase() {
     #expect(SpaceGit.caseClash("fix/plt-1/b", among: ["main", "fix/PLT-1/a"]) == "fix/PLT-1/a")
   }
 
@@ -79,7 +79,7 @@ import Testing
 
 @Suite struct FreeBranchTests {
   @Test func skipsTheBranchesAboutToBeCheckedOut() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     #expect(SpaceGit.freeBranch("feat/a", in: temp.path, taken: ["feat/a", "feat/a-2"]) == "feat/a-3")
   }
 }

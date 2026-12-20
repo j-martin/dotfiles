@@ -1,13 +1,13 @@
 import Foundation
 
 /// `space arrange`: lays Herdr out after the spaces of `~/src/spaces`. Every terminal goes to its space (`space plan`:
-/// its `jm.space` label, else its folder, else catchall) with `space adopt`, a whole tab keeping its name, except the
-/// strays (labeled with a space while their live folder is in another one, or in none), for which `strayPrompter` is
-/// asked whether to move them to the space holding their folder, to another space picked or to catchall, archive their
-/// labeled space or the one holding their folder (`remove`), or skip them (see `decideStrays`), every one kept without
+/// its `jm.space` label, else its directory, else catchall) with `space adopt`, a whole tab keeping its name, except the
+/// strays (labeled with a space while their live directory is in another one, or in none), for which `strayPrompter` is
+/// asked whether to move them to the space holding their directory, to another space picked or to catchall, archive their
+/// labeled space or the one holding their directory (`remove`), or skip them (see `decideStrays`), every one kept without
 /// a `strayPrompter`; the Herdr
 /// spaces the moves emptied close; then, for each space without a Herdr space, `prompter` is asked whether to open one
-/// (named after it, with a shell in its start folder), remove the space or skip it (see `decide`), every one opened
+/// (named after it, with a shell in its start directory), remove the space or skip it (see `decide`), every one opened
 /// without a `prompter`; and each Herdr space of a space is named after it. The Herdr spaces still unmanaged after it
 /// (standing for no space, or a second one for a space, see `SpacePlan.unmanaged`) close when empty, else are marked
 /// with `warning` before their name, or closed with their terminals with `closeUnmanaged`. Last, the Herdr spaces are
@@ -53,7 +53,7 @@ public struct SpaceArrange {
 
   /// What to do with a stray terminal.
   public enum StrayAction: Equatable, Sendable {
-    /// Move it to the space holding its folder, labeled with it.
+    /// Move it to the space holding its directory, labeled with it.
     case move
     /// Move it to the space at the path, labeled with it; an empty path in `strayChoices` asks which one.
     case other(String)
@@ -61,9 +61,9 @@ public struct SpaceArrange {
     case keep
     /// Move it to catchall, its label cleared.
     case catchall
-    /// Archive the space at the path (`space rm`), its labeled one or the one holding its folder.
+    /// Archive the space at the path (`space rm`), its labeled one or the one holding its directory.
     case archive(String)
-    /// Send the idle shell back to its start folder, its label kept.
+    /// Send the idle shell back to its start directory, its label kept.
     case sendBack
     /// Restore its archived labeled space (`space restore`), its label kept.
     case restore(String)
@@ -74,15 +74,15 @@ public struct SpaceArrange {
   }
 
   /// Returns the choices for `stray` and what each does, nil skipping it and every remaining one: first restoring its
-  /// archived labeled space, or sending an idle shell back to its start folder in its labeled space; then adopting
-  /// its pane into the space holding its folder, when one does, into another space picked, moving it to catchall,
-  /// archiving its labeled space (unless archived) or the one holding its folder (dated ones only), closing its pane,
+  /// archived labeled space, or sending an idle shell back to its start directory in its labeled space; then adopting
+  /// its pane into the space holding its directory, when one does, into another space picked, moving it to catchall,
+  /// archiving its labeled space (unless archived) or the one holding its directory (dated ones only), closing its pane,
   /// or skipping it.
   public static func strayChoices(_ stray: SpacePlan.Stray) -> [(label: String, action: StrayAction?)] {
     var choices: [(label: String, action: StrayAction?)] = []
     if stray.labelArchived {
       choices.append(("Restore \(stray.label.name) (space restore), keeping it there", .restore(stray.label.path)))
-    } else if stray.idleShell, let start = stray.startFolder, start != stray.cwd,
+    } else if stray.idleShell, let start = stray.startDirectory, start != stray.cwd,
       start == stray.label.path || start.hasPrefix(stray.label.path + "/")
     {
       choices.append(("Send it back: cd to \(Paths.abbreviate(start))", .sendBack))
@@ -91,7 +91,7 @@ public struct SpaceArrange {
       choices.append(("Keep it in \(stray.label.name), never ask again", .keepHere))
     }
     if let holder = stray.holder {
-      choices.append(("Adopt the pane into \(holder.name), which holds its folder", .move))
+      choices.append(("Adopt the pane into \(holder.name), which holds its directory", .move))
     }
     choices.append(("Adopt the pane into another space…", .other("")))
     if stray.holder?.name != SpaceName.catchall {
@@ -115,7 +115,7 @@ public struct SpaceArrange {
     let what =
       [stray.program, stray.terminal].compactMap { $0 }.joined(separator: " ") + " (tab \(stray.from.tabName))"
     let held = stray.holder.map { "(\($0.name))" } ?? "(in no space)"
-    let started = stray.startFolder.flatMap { $0 == stray.cwd ? nil : "started in \(Paths.abbreviate($0)), " } ?? ""
+    let started = stray.startDirectory.flatMap { $0 == stray.cwd ? nil : "started in \(Paths.abbreviate($0)), " } ?? ""
     return "\(what) of \(stray.label.name)" + (stray.labelArchived ? " (archived)" : "")
       + ": \(started)now in \(Paths.abbreviate(stray.cwd)) \(held)" + (left > 1 ? " (\(left) to go)" : "")
   }
@@ -242,10 +242,10 @@ public struct SpaceArrange {
     space: Space, action: MissingAction
   )] {
     var remaining: MissingAction?
-    var left = missing.filter { SpaceName.date(of: $0.folder) != nil }.count
+    var left = missing.filter { SpaceName.date(of: $0.directory) != nil }.count
     var result: [(space: Space, action: MissingAction)] = []
     for space in missing {
-      guard SpaceName.date(of: space.folder) != nil else {
+      guard SpaceName.date(of: space.directory) != nil else {
         result.append((space, .open))
         continue
       }
@@ -354,7 +354,7 @@ public struct SpaceArrange {
   public static func order(
     _ spaces: [Space], in window: HerdrWindow, labels: [String: String], activity: (Space) -> Date?
   ) -> [String] {
-    var dated: [(id: String, at: Date, folder: String)] = []
+    var dated: [(id: String, at: Date, directory: String)] = []
     var undated: [String] = []
     for space in spaces {
       let labeled = Set(labels.filter { $0.value == space.path }.keys)
@@ -363,13 +363,13 @@ public struct SpaceArrange {
       else {
         continue
       }
-      if SpaceName.date(of: space.folder) == nil {
+      if SpaceName.date(of: space.directory) == nil {
         undated.append(shown.id)
       } else {
-        dated.append((shown.id, activity(space) ?? .distantPast, space.folder))
+        dated.append((shown.id, activity(space) ?? .distantPast, space.directory))
       }
     }
-    dated.sort { $0.at != $1.at ? $0.at > $1.at : $0.folder > $1.folder }
+    dated.sort { $0.at != $1.at ? $0.at > $1.at : $0.directory > $1.directory }
     let placed = dated.map(\.id) + undated
     let others = window.spaces.filter { $0.machine == nil && !placed.contains($0.id) }.map(\.id)
     return placed + others
@@ -416,7 +416,7 @@ public struct SpaceArrange {
   public func arrange(dryRun: Bool = false, closeUnmanaged: Bool = false) throws {
     let herdr = LiveHerdr()
     var spaces = store.list()
-    let archivedPaths = Set(store.list(archived: true).map { store.root + "/" + $0.folder })
+    let archivedPaths = Set(store.list(archived: true).map { store.root + "/" + $0.directory })
     let plan = SpacePlan.make(
       layout: try herdr.layout(), facts: try herdr.facts(spaces: spaces.map(\.path), archived: archivedPaths),
       store: store)
@@ -440,7 +440,7 @@ public struct SpaceArrange {
         }
         continue
       case .sendBack:
-        if let start = stray.startFolder {
+        if let start = stray.startDirectory {
           try HcSocket.send(stray.terminal, "cd " + Shell.quote(start))
           report("Sent \(what) back to \(Paths.abbreviate(start))")
         }
@@ -515,7 +515,7 @@ public struct SpaceArrange {
     }
   }
 
-  /// Asks `strayPrompter` which space `stray` moves to: every space, the one holding its folder first; nil when
+  /// Asks `strayPrompter` which space `stray` moves to: every space, the one holding its directory first; nil when
   /// cancelled.
   private func pickSpace(for stray: SpacePlan.Stray) throws -> String? {
     guard let strayPrompter else {
@@ -568,7 +568,7 @@ public struct SpaceArrange {
     return decided
   }
 
-  /// Moves `stray` as `action` says, to the space holding its folder, another space or to catchall, its label cleared there, only
+  /// Moves `stray` as `action` says, to the space holding its directory, another space or to catchall, its label cleared there, only
   /// relabeling it when its Herdr space already shows it; returns the Herdr space it left, nil when it stayed.
   private func move(_ stray: SpacePlan.Stray, action: StrayAction, herdr: LiveHerdr) throws -> String? {
     let path: String?
@@ -610,14 +610,14 @@ public struct SpaceArrange {
   /// Opens a Herdr space for each of `missing`, removes or skips it, as `decide` says from `prompter`'s answers, every
   /// one opened without a `prompter`; only telling with `dryRun`.
   private func handleMissing(_ all: [Space], dryRun: Bool, herdr: LiveHerdr) throws {
-    let skipped = prompter != nil && !askMissing ? all.filter { SpaceName.date(of: $0.folder) != nil } : []
+    let skipped = prompter != nil && !askMissing ? all.filter { SpaceName.date(of: $0.directory) != nil } : []
     if let hint = Self.skippedHint(skipped) {
       report(hint)
     }
     let missing = all.filter { space in !skipped.contains { $0.path == space.path } }
     if dryRun {
       for space in missing {
-        if prompter != nil, SpaceName.date(of: space.folder) != nil {
+        if prompter != nil, SpaceName.date(of: space.directory) != nil {
           report("Would ask what to do with \(space.displayName), which has no Herdr space")
         } else {
           report("Would open the Herdr space \(space.displayName)")
@@ -661,7 +661,7 @@ public struct SpaceArrange {
   }
 
   private func open(_ space: Space, herdr: LiveHerdr) throws {
-    _ = try herdr.open(space, folder: space.start, argv: [], tabName: nil, window: try herdr.layout())
+    _ = try herdr.open(space, directory: space.start, argv: [], tabName: nil, window: try herdr.layout())
     report("Opened the Herdr space \(space.displayName)")
   }
 

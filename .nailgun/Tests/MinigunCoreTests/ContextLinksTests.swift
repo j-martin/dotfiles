@@ -25,7 +25,7 @@ import Testing
   }
 
   @Test func mergesTheSourcesOfEachFile() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let shared = try temp.file("public.yaml", "spaces:\n  contextSources: [figma.com]\n")
     let mine = try temp.file("private.yaml", "spaces:\n  contextSources: [wiki.internal]\n")
     let settings = SpacesSettings.load(paths: [shared, mine])

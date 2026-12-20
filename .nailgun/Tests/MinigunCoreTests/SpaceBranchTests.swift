@@ -44,16 +44,16 @@ import Testing
     let location = SpaceBranch(actions: workspace.actions(ScriptedPrompter())).locate(
       space.path + "/api-plt-1/src")
     #expect(location?.repository.name == "org/api")
-    #expect(location?.folder == space.path + "/api-plt-1")
+    #expect(location?.directory == space.path + "/api-plt-1")
   }
 
   @Test func addsAWorktreeBesideTheCurrentOne() throws {
     let workspace = try Workspace()
     let space = try space(workspace, typed: "PLT-1 fix login")
     let helper = SpaceBranch(actions: workspace.actions(ScriptedPrompter()))
-    let folder = try helper.addWorktree(branch: "fix/PLT-1/handle-token", at: space.path + "/api-plt-1")
-    #expect(folder == space.path + "/api-plt-1-handle")
-    #expect(SpaceGit.branch(at: folder) == "fix/PLT-1/handle-token")
+    let directory = try helper.addWorktree(branch: "fix/PLT-1/handle-token", at: space.path + "/api-plt-1")
+    #expect(directory == space.path + "/api-plt-1-handle")
+    #expect(SpaceGit.branch(at: directory) == "fix/PLT-1/handle-token")
     #expect(SpaceStore(root: workspace.settings.root).load(space.path).config.repositories.count == 2)
   }
 

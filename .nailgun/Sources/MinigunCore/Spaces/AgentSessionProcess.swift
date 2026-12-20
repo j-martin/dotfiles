@@ -5,7 +5,7 @@ import Foundation
 /// any agent's from the session its command line resumes.
 public enum AgentSessionProcess {
   /// Returns the `jm.session` label (`<tool>:<id>`) of the process `pid` running `argv`, nil when it is not an agent
-  /// or its session is unknown. `home` holds the agents' folders.
+  /// or its session is unknown. `home` holds the agents' directories.
   public static func label(argv: [String], pid: Int?, home: String = NSHomeDirectory()) -> String? {
     guard let tool = tool(of: argv) else {
       return nil

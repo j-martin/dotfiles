@@ -101,13 +101,13 @@ final class HerdrNotificationsModule: Module {
         rows: { query in
           notifications.enumerated().compactMap { index, notification in
             let text = notification.label + " - " + notification.title
-            let folder = (notification.folder as NSString).abbreviatingWithTildeInPath
-            guard FuzzyMatcher.matches(text + " " + folder, query: query) else {
+            let directory = (notification.directory as NSString).abbreviatingWithTildeInPath
+            guard FuzzyMatcher.matches(text + " " + directory, query: query) else {
               return nil
             }
             let when = formatter.localizedString(for: notification.date, relativeTo: Date())
             return PickerRow(
-              text: text, subText: [when, folder].filter { !$0.isEmpty }.joined(separator: " · "), id: index)
+              text: text, subText: [when, directory].filter { !$0.isEmpty }.joined(separator: " · "), id: index)
           }
         },
         onChoose: { [weak self] row, _ in

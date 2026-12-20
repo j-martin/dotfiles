@@ -2,9 +2,9 @@ import Foundation
 
 /// What `git` would say about a repository, read from its `.git` files rather than by running `git`.
 public enum GitRepository {
-  /// Returns the git directory of the repository at `root`: its `.git` folder, or the one a worktree's or submodule's
+  /// Returns the git directory of the repository at `root`: its `.git` directory, or the one a worktree's or submodule's
   /// `.git` file points to with `gitdir: <path>`, relative to `root` unless absolute. `read` returns a file's content,
-  /// nil for a folder or a missing file.
+  /// nil for a directory or a missing file.
   public static func gitDirectory(root: String, read: (String) -> String?) -> String {
     let dotGit = root + "/.git"
     guard let content = read(dotGit), content.hasPrefix("gitdir:") else {
@@ -47,7 +47,7 @@ public enum GitRepository {
     return output.map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) } ?? ""
   }
 
-  /// Returns the closest folder holding `path`, or `path` itself, that has a `.git` entry, nil outside a repository.
+  /// Returns the closest directory holding `path`, or `path` itself, that has a `.git` entry, nil outside a repository.
   public static func root(of path: String, exists: (String) -> Bool) -> String? {
     var directory = path
     while directory.hasSuffix("/") {

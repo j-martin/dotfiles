@@ -17,7 +17,7 @@ import Testing
   }
 
   private func space(_ workspace: Workspace) throws -> Space {
-    let notes = try workspace.temp.folder("notes/projectx")
+    let notes = try workspace.temp.directory("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
     let space = try workspace.worktree(
       try workspace.repository("org/docs"),
@@ -51,7 +51,7 @@ import Testing
     let space = try space(workspace)
     let text = SpaceAgentsFile.render(space)
     #expect(text.contains("## Related Slack threads"))
-    #expect(text.contains("`minigun space contexts add <thread url> --note \"<why>\" --space \(space.folder)`"))
+    #expect(text.contains("`minigun space contexts add <thread url> --note \"<why>\" --space \(space.directory)`"))
     let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
     #expect(!SpaceAgentsFile.render(empty).contains("## Related Slack threads"))
   }
@@ -67,10 +67,10 @@ import Testing
     let space = try space(workspace)
     #expect(
       SpaceAgentsFile.render(space).contains(
-        "`minigun space repositories add --space \(space.folder) --repository <org/repository> --folders`"))
+        "`minigun space repositories add --space \(space.directory) --repository <org/repository> --directories`"))
     let empty = try workspace.actions(ScriptedPrompter()).create(typed: "nothing yet", date: date, repositories: [])
     #expect(
-      SpaceAgentsFile.render(empty).contains("minigun space repositories add --space \(empty.folder) --repository"))
+      SpaceAgentsFile.render(empty).contains("minigun space repositories add --space \(empty.directory) --repository"))
   }
 
   @Test func makesNotesTheOutputOfAScratchSpace() throws {
@@ -104,10 +104,10 @@ import Testing
     #expect(try String(contentsOfFile: space.path + "/CLAUDE.md", encoding: .utf8) == "mine")
   }
 
-  @Test func needsTheContextFolders() throws {
+  @Test func needsTheContextDirectories() throws {
     let workspace = try Workspace()
     let space = try space(workspace)
-    #expect(SpaceAgentsFile.extraFolders(space) == [workspace.temp.path + "/notes/projectx"])
+    #expect(SpaceAgentsFile.extraDirectories(space) == [workspace.temp.path + "/notes/projectx"])
   }
 }
 

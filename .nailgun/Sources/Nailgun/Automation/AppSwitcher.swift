@@ -190,23 +190,23 @@ enum AppSwitcher {
     return CGEvent(source: nil)?.location ?? .zero
   }
 
-  /// Returns the app bundle named `name`, in the usual folders, including the web apps of `~/Applications`, then
+  /// Returns the app bundle named `name`, in the usual directories, including the web apps of `~/Applications`, then
   /// through Spotlight. Blocks on Spotlight: in the daemon, only call it on the switcher's queue.
   static func path(of name: String) -> URL? {
     if let cached = paths[name], FileManager.default.fileExists(atPath: cached.path) {
       return cached
     }
     let home = FileManager.default.homeDirectoryForCurrentUser.path
-    var folders = [
+    var directories = [
       "/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
       "/System/Library/CoreServices", "\(home)/Applications",
     ]
-    for folder in ["/Applications", "\(home)/Applications"] {
-      let children = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-      folders += children.filter { !$0.hasSuffix(".app") && !$0.hasPrefix(".") }.map { "\(folder)/\($0)" }
+    for directory in ["/Applications", "\(home)/Applications"] {
+      let children = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+      directories += children.filter { !$0.hasSuffix(".app") && !$0.hasPrefix(".") }.map { "\(directory)/\($0)" }
     }
-    for folder in folders {
-      let candidate = "\(folder)/\(name).app"
+    for directory in directories {
+      let candidate = "\(directory)/\(name).app"
       if FileManager.default.fileExists(atPath: candidate) {
         paths[name] = URL(fileURLWithPath: candidate)
         return paths[name]

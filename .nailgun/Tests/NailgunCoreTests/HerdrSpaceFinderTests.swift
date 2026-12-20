@@ -8,11 +8,11 @@ struct HerdrSpaceFinderTests {
   private let spaceA = Space(path: "/spaces/20261205-a")
   private let spaceB = Space(path: "/spaces/20261205-b")
 
-  @Test func herdrSpaceIsTheLocalOneOnTheFolderElseNamedAfterTheSpace() {
+  @Test func herdrSpaceIsTheLocalOneOnTheDirectoryElseNamedAfterTheSpace() {
     let layout = HerdrLayout(spaces: [
-      HerdrSpace(id: "remote", machine: "box", folder: "/spaces/20261205-a"),
+      HerdrSpace(id: "remote", machine: "box", directory: "/spaces/20261205-a"),
       HerdrSpace(id: "named", name: "a"),
-      HerdrSpace(id: "opened", folder: "/spaces/20261205-a"),
+      HerdrSpace(id: "opened", directory: "/spaces/20261205-a"),
     ])
     #expect(HerdrSpaceFinder.herdrSpace(of: spaceA, in: layout)?.id == "opened")
     #expect(HerdrSpaceFinder.herdrSpace(of: spaceA, in: HerdrLayout(spaces: [layout.spaces[1]]))?.id == "named")
@@ -25,16 +25,17 @@ struct HerdrSpaceFinderTests {
       SpaceStore.Match(space: spaceB, path: "/spaces/20261205-b/infra/x.go"),
     ]
     let layout = HerdrLayout(spaces: [
-      HerdrSpace(id: "a", folder: "/spaces/20261205-a"),
-      HerdrSpace(id: "b", folder: "/spaces/20261205-b", active: true),
+      HerdrSpace(id: "a", directory: "/spaces/20261205-a"),
+      HerdrSpace(id: "b", directory: "/spaces/20261205-b", active: true),
     ])
     #expect(HerdrSpaceFinder.pick(matches, layout: layout) { [$0.path] }?.herdr?.id == "b")
     #expect(HerdrSpaceFinder.pick(matches, layout: nil) { [$0.path] }?.space == spaceA)
   }
 
-  @Test func referencePathGoesThroughTheSpaceFromItsFolder() {
+  @Test func referencePathGoesThroughTheSpaceFromItsDirectory() {
     let match = HerdrSpaceMatch(
-      space: spaceA, path: "/spaces/20261205-a/infra/x.go", folders: ["/spaces/20261205-a", "/src/infra"], herdr: nil)
+      space: spaceA, path: "/spaces/20261205-a/infra/x.go", directories: ["/spaces/20261205-a", "/src/infra"],
+      herdr: nil)
     #expect(match.referencePath("/src/infra/x.go", cwd: "/spaces/20261205-a") == "/spaces/20261205-a/infra/x.go")
     #expect(match.referencePath("/src/infra/x.go", cwd: "/src/infra") == "/src/infra/x.go")
     #expect(match.holds("/src/infra/pkg"))
@@ -82,7 +83,7 @@ struct HerdrSpaceFinderTests {
     config.repositories = [SpaceRepository(path: "api", repository: "~/src/github.com/org/api")]
     let first = Space(path: "/spaces/20261210-old", config: config)
     let second = Space(path: "/spaces/20261218-active", config: config)
-    let layout = HerdrLayout(spaces: [HerdrSpace(id: "s2", folder: second.path, active: true)])
+    let layout = HerdrLayout(spaces: [HerdrSpace(id: "s2", directory: second.path, active: true)])
     let found = HerdrSpaceFinder.infer(
       url: "https://github.com/org/api/issues/7", spaces: [first, second], layout: layout)
     #expect(found?.space.path == second.path)

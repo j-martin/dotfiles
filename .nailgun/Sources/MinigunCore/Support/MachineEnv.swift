@@ -70,13 +70,13 @@ public struct MachineEnv: Decodable, Equatable, Sendable {
     return try load(paths: paths).env(hostName: hostName())
   }
 
-  /// Writes `env` to `path`, creating its folder, when it differs from what the file holds.
+  /// Writes `env` to `path`, creating its directory, when it differs from what the file holds.
   public static func write(_ env: String, to path: String = cachePath) throws {
     if (try? String(contentsOfFile: path, encoding: .utf8)) == env {
       return
     }
-    let folder = (path as NSString).deletingLastPathComponent
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let directory = (path as NSString).deletingLastPathComponent
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
     try env.write(toFile: path, atomically: true, encoding: .utf8)
   }
 

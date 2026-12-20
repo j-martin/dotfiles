@@ -39,8 +39,8 @@ public enum SpaceAgentsFile {
     return URLKind(title: "Links", how: "a web fetch")
   }
 
-  /// Returns the folders an agent in `space` must be allowed to read beyond it (`--add-dir`): its folder contexts.
-  public static func extraFolders(_ space: Space) -> [String] {
+  /// Returns the directories an agent in `space` must be allowed to read beyond it (`--add-dir`): its directory contexts.
+  public static func extraDirectories(_ space: Space) -> [String] {
     var seen: Set<String> = []
     return SpaceSync.contextLinks(space.config.contexts, base: space.path).map(\.target).filter {
       seen.insert($0).inserted
@@ -57,7 +57,7 @@ public enum SpaceAgentsFile {
         + "or `\(notesName)` instead.")
     lines.append("")
     lines.append(
-      "This folder is a space: one project or task, holding a git worktree per branch. "
+      "This directory is a space: one project or task, holding a git worktree per branch. "
         + "`minigun space which .` tells where you are.")
     lines.append("")
     lines.append(contentsOf: repositoryLines(space))
@@ -129,9 +129,9 @@ public enum SpaceAgentsFile {
   private static func repositoryLines(_ space: Space) -> [String] {
     var lines = ["## Repositories", ""]
     let adding =
-      "To work in a repository that is not here, add it to this space first: `minigun space repositories add --space \(space.folder) "
-      + "--repository <org/repository> --folders` adds a worktree on a new branch and prints its folder, then work in that "
-      + "folder. Never clone it, work in its main checkout or `git worktree add` it elsewhere."
+      "To work in a repository that is not here, add it to this space first: `minigun space repositories add --space \(space.directory) "
+      + "--repository <org/repository> --directories` adds a worktree on a new branch and prints its directory, then work in that "
+      + "directory. Never clone it, work in its main checkout or `git worktree add` it elsewhere."
     guard !space.config.repositories.isEmpty else {
       return lines + ["None yet.", "", adding, ""]
     }
@@ -152,7 +152,8 @@ public enum SpaceAgentsFile {
 
   private static func taskLines(_ space: Space) -> [String] {
     var tasks = space.config.tasks
-    if let ticket = SpaceName.ticket(in: SpaceName.undated(space.folder)), !tasks.contains(where: { $0.key == ticket })
+    if let ticket = SpaceName.ticket(in: SpaceName.undated(space.directory)),
+      !tasks.contains(where: { $0.key == ticket })
     {
       tasks.insert(SpaceTask(key: ticket), at: 0)
     }
@@ -202,14 +203,14 @@ public enum SpaceAgentsFile {
   /// Returns the `Related Slack threads` section of a space with tickets or PRs: the agent looks for the threads
   /// about them in Slack and adds them as contexts.
   private static func relatedThreadLines(_ space: Space) -> [String] {
-    let ticket = SpaceName.ticket(in: SpaceName.undated(space.folder))
+    let ticket = SpaceName.ticket(in: SpaceName.undated(space.directory))
     guard !space.config.tasks.isEmpty || !space.config.prs.isEmpty || ticket != nil else {
       return []
     }
     return [
       "## Related Slack threads", "",
       "When you start, and when a ticket or PR is added: "
-        + SpaceIntake.relatedThreads(command: "minigun space", space: space.folder), "",
+        + SpaceIntake.relatedThreads(command: "minigun space", space: space.directory), "",
     ]
   }
 
@@ -221,7 +222,7 @@ public enum SpaceAgentsFile {
       lines += ["## Contexts", ""]
     }
     if !links.isEmpty {
-      lines.append("Folders, linked in `contexts/`:")
+      lines.append("Directories, linked in `contexts/`:")
       lines.append("")
       for link in links {
         let note = space.config.contexts.first { $0.path.map { Paths.resolve($0, base: space.path) } == link.target }?
@@ -266,10 +267,10 @@ public enum SpaceAgentsFile {
       "An agent started at the space root coordinates the work across its repositories:",
       "",
       "1. Plan the work across the repositories above first.",
-      "2. A small change in a single repository: do it yourself, in that repository's folder.",
+      "2. A small change in a single repository: do it yourself, in that repository's directory.",
       "3. Otherwise start a sub-agent per repository to change (several per repository when the work splits into independent "
-        + "parts), each from that repository's folder so it reads the repository's own `AGENTS.md`/`CLAUDE.md`: "
-        + "`hc run --bg --json --cwd <repository folder> --name \"$HC_TERMINAL_ID-<repository>-<part>\" "
+        + "parts), each from that repository's directory so it reads the repository's own `AGENTS.md`/`CLAUDE.md`: "
+        + "`hc run --bg --json --cwd <repository directory> --name \"$HC_TERMINAL_ID-<repository>-<part>\" "
         + "--label jm.parent=\"$HC_TERMINAL_ID\" --label jm.space=\(space.path) claude \"<brief>\"`, the name under 32 "
         + "characters. Keep the `address` it prints. The brief names the repository, the task, and what it must not touch.",
       "4. Wait with `hc wait --children any` (never `sleep`), read each result with `hc read <address>`, follow up "

@@ -129,14 +129,14 @@ import Testing
   }
 
   @Test func migratesTheYAMLFileOnce() throws {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-    defer { try? FileManager.default.removeItem(atPath: folder) }
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: directory) }
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
     try "- text: a\n  date: 2026-11-28T19:00:00Z\n".write(
-      toFile: folder + "/clipboard.yaml", atomically: true, encoding: .utf8)
-    #expect(ClipboardHistory.read(path: folder + "/clipboard.sqlite", size: 5).entries.map(\.text) == ["a"])
-    #expect(FileManager.default.fileExists(atPath: folder + "/clipboard.yaml.migrated"))
-    #expect(!FileManager.default.fileExists(atPath: folder + "/clipboard.yaml"))
+      toFile: directory + "/clipboard.yaml", atomically: true, encoding: .utf8)
+    #expect(ClipboardHistory.read(path: directory + "/clipboard.sqlite", size: 5).entries.map(\.text) == ["a"])
+    #expect(FileManager.default.fileExists(atPath: directory + "/clipboard.yaml.migrated"))
+    #expect(!FileManager.default.fileExists(atPath: directory + "/clipboard.yaml"))
   }
 
   @Test func failsOnAFileThatIsNotADatabase() throws {

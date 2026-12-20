@@ -9,17 +9,18 @@ public struct HerdrRenames {
   public init() {}
 
   /// Returns the spaces whose Herdr space got a new name since the previous call, with that name. `space` returns the
-  /// space at a folder, nil when none is there.
+  /// space at a directory, nil when none is there.
   public mutating func renamed(
     in layout: HerdrLayout, space: (String) -> Space?
   ) -> [(space: Space, name: String)] {
     var renamed: [(space: Space, name: String)] = []
     for herdrSpace in layout.spaces where herdrSpace.machine == nil {
-      guard let id = herdrSpace.id, let name = herdrSpace.name, !name.isEmpty, let folder = herdrSpace.folder else {
+      guard let id = herdrSpace.id, let name = herdrSpace.name, !name.isEmpty, let directory = herdrSpace.directory
+      else {
         continue
       }
       let previous = seen.updateValue(name, forKey: id)
-      guard let previous, previous != name, let space = space(folder), space.displayName != name else {
+      guard let previous, previous != name, let space = space(directory), space.displayName != name else {
         continue
       }
       renamed.append((space, name))

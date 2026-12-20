@@ -66,7 +66,7 @@ final class ClipboardEnricher {
     let contexts = self.contexts
     let text = entry.text
     queue.async { [weak self] in
-      // Editors and terminals give file paths and folders, not pages.
+      // Editors and terminals give file paths and directories, not pages.
       guard let context = contexts.context(of: window), let url = context.url, url.hasPrefix("http") else {
         return
       }
@@ -124,11 +124,11 @@ final class ClipboardEnricher {
   /// nothing when the pane is not in a repository or the SHA is not one of its commits.
   private func resolveCommit(_ sha: String, text: String) {
     queue.async { [weak self] in
-      guard let self, let folder = self.herdr.focusedCwd() else {
+      guard let self, let directory = self.herdr.focusedCwd() else {
         return
       }
       func git(_ arguments: [String]) -> String? {
-        return (try? Shell.run("git", ["-C", folder] + arguments)).map { String(decoding: $0, as: UTF8.self) }
+        return (try? Shell.run("git", ["-C", directory] + arguments)).map { String(decoding: $0, as: UTF8.self) }
       }
       guard let log = git(["log", "-1", "--format=%H%x00%s%x00%an%x00%aI", sha + "^{commit}", "--"]),
         let commit = ClipCommit(log: log, remote: git(["remote", "get-url", "origin"]))

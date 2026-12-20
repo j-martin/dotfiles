@@ -8,7 +8,7 @@ public enum TerminalLog {
     "com.github.wez.wezterm", "org.alacritty", "io.alacritty",
   ]
 
-  /// Prompts replaced by `$ `: oh-my-zsh's robbyrussell (`➜  folder git:(main) ✗ `), bash's `user@host:folder$ `, and
+  /// Prompts replaced by `$ `: oh-my-zsh's robbyrussell (`➜  directory git:(main) ✗ `), bash's `user@host:directory$ `, and
   /// prompts ending with `❯`.
   private static let prompts = [
     #"^\s*➜\s+\S+\s+(git:\([^)]*\)\s+)?(✗\s+)?"#,

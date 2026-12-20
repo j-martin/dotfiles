@@ -69,7 +69,7 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(HerdrFinder.findAgent(nil, focusedAt: [:], patterns: patterns) == nil)
   }
 
-  @Test func referenceIsRelativeToTheAgentFolderWithTheLine() {
+  @Test func referenceIsRelativeToTheAgentDirectoryWithTheLine() {
     #expect(HerdrFinder.reference(path: "/src/app/pkg/a.go", line: 12, endLine: 12, cwd: "/src/app") == "@pkg/a.go#L12")
   }
 
@@ -77,12 +77,12 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(HerdrFinder.reference(path: "/src/app/a.go", line: 12, endLine: 20) == "@/src/app/a.go#L12-20")
   }
 
-  @Test func referenceToFoldersKeepsTheTrailingSlash() {
+  @Test func referenceToDirectoriesKeepsTheTrailingSlash() {
     #expect(HerdrFinder.reference(path: "/src/app/pkg/", cwd: "/src/app") == "@pkg/")
     #expect(HerdrFinder.reference(path: "/src/app/", cwd: "/src/app") == "@./")
   }
 
-  @Test func referenceStaysAbsoluteOutsideTheAgentFolder() {
+  @Test func referenceStaysAbsoluteOutsideTheAgentDirectory() {
     #expect(HerdrFinder.reference(path: "/src/application/a.go", cwd: "/src/app") == "@/src/application/a.go")
   }
 
@@ -293,26 +293,26 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(HerdrFinder.withContext(prompt: "why", context: nil, selected: "\nx\n", quoted: false) == "why\n\nx")
   }
 
-  @Test func isUnderMatchesTheFolderItselfAndWhatIsInsideItOnly() {
-    #expect(HerdrFinder.isUnder("/src/app/a.go", folder: "/src/app/"))
-    #expect(HerdrFinder.isUnder("/src/app/", folder: "/src/app"))
-    #expect(!HerdrFinder.isUnder("/src/app-web/a.go", folder: "/src/app"))
-    #expect(!HerdrFinder.isUnder(nil, folder: "/src/app"))
+  @Test func isUnderMatchesTheDirectoryItselfAndWhatIsInsideItOnly() {
+    #expect(HerdrFinder.isUnder("/src/app/a.go", directory: "/src/app/"))
+    #expect(HerdrFinder.isUnder("/src/app/", directory: "/src/app"))
+    #expect(!HerdrFinder.isUnder("/src/app-web/a.go", directory: "/src/app"))
+    #expect(!HerdrFinder.isUnder(nil, directory: "/src/app"))
   }
 
-  @Test func repositoryRootIsTheClosestFolderWithAGit() {
+  @Test func repositoryRootIsTheClosestDirectoryWithAGit() {
     let exists: (String) -> Bool = { $0 == "/src/app/.git" || $0 == "/src/app/vendor/lib/.git" }
     #expect(HerdrFinder.repositoryRoot(of: "/src/app/pkg/a.go", exists: exists) == "/src/app")
     #expect(HerdrFinder.repositoryRoot(of: "/src/app/vendor/lib/", exists: exists) == "/src/app/vendor/lib")
     #expect(HerdrFinder.repositoryRoot(of: "/home/.zshrc", exists: exists) == nil)
   }
 
-  @Test func relatesFoldersInsideTheRepositoryElseHoldingThePath() {
-    #expect(HerdrFinder.relates(folder: "/src/app/pkg", path: "/src/app/a.go", root: "/src/app"))
-    #expect(!HerdrFinder.relates(folder: "/src", path: "/src/app/a.go", root: "/src/app"))
-    #expect(HerdrFinder.relates(folder: "/home", path: "/home/.config/a.txt", root: nil))
-    #expect(!HerdrFinder.relates(folder: "/home/.vim", path: "/home/.config/a.txt", root: nil))
-    #expect(!HerdrFinder.relates(folder: nil, path: "/home/a.txt", root: nil))
+  @Test func relatesDirectoriesInsideTheRepositoryElseHoldingThePath() {
+    #expect(HerdrFinder.relates(directory: "/src/app/pkg", path: "/src/app/a.go", root: "/src/app"))
+    #expect(!HerdrFinder.relates(directory: "/src", path: "/src/app/a.go", root: "/src/app"))
+    #expect(HerdrFinder.relates(directory: "/home", path: "/home/.config/a.txt", root: nil))
+    #expect(!HerdrFinder.relates(directory: "/home/.vim", path: "/home/.config/a.txt", root: nil))
+    #expect(!HerdrFinder.relates(directory: nil, path: "/home/a.txt", root: nil))
   }
 
   @Test func findRelatedListsTheRelatedAgentsThenTerminals() {
@@ -328,7 +328,7 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
       "t1": ["/src/app"], "t2": ["/src/web", "/src/app/pkg"], "t3": ["/src/ops"], "t4": ["/src/app"],
     ]
     let found = HerdrFinder.findRelated(layout, path: "/src/app/a.go", root: "/src/app", cwds: cwds, patterns: patterns)
-      .map { $0.terminal.terminal + "=" + $0.folder }
+      .map { $0.terminal.terminal + "=" + $0.directory }
     #expect(found == ["t2=/src/app/pkg", "t4=/src/app", "t1=/src/app"])
     #expect(
       HerdrFinder.findRelated(layout, path: "/src/x/a.go", root: "/src/x", cwds: cwds, patterns: patterns).isEmpty)
@@ -344,7 +344,8 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     ])
     let cwds = ["t1": ["/spaces/a"], "t2": ["/src/infra/pkg"], "t3": ["/spaces/b"]]
     let space = HerdrSpaceMatch(
-      space: Space(path: "/spaces/a"), path: "/spaces/a/infra/x.go", folders: ["/spaces/a", "/src/infra"], herdr: nil)
+      space: Space(path: "/spaces/a"), path: "/spaces/a/infra/x.go", directories: ["/spaces/a", "/src/infra"],
+      herdr: nil)
     let found = HerdrFinder.findRelated(
       layout, path: "/src/infra/x.go", root: "/src/infra", cwds: cwds, patterns: patterns, inSpace: space
     ).map(\.terminal.terminal)
@@ -355,7 +356,7 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     func match(_ terminal: HerdrTerminal) -> HerdrMatch {
       return HerdrMatch(
         terminal: terminal, space: HerdrSpace(name: "infra", active: true), tab: HerdrTab(name: "2", active: true),
-        folder: "/src/infra")
+        directory: "/src/infra")
     }
     let agent = match(HerdrTerminal(terminal: "t1", app: "claude-code"))
     #expect(
@@ -371,32 +372,35 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
 
   @Test func findPaneMatchGivesTheSpaceAndTabOfThePane() {
     let layout = HerdrLayout(spaces: [
-      HerdrSpace(name: "app", folder: "/src/app", tabs: [HerdrTab(name: "1", terminals: [term("t1", pane: "p1")])]),
+      HerdrSpace(name: "app", directory: "/src/app", tabs: [HerdrTab(name: "1", terminals: [term("t1", pane: "p1")])]),
       HerdrSpace(name: "infra", tabs: [HerdrTab(name: "2", terminals: [term("t2", pane: "p2")])]),
     ])
     let found = HerdrFinder.findPaneMatch(layout, pane: "p1")
     #expect(
-      [found?.space.name, found?.tab.name, found?.terminal.terminal, found?.folder] == ["app", "1", "t1", "/src/app"])
+      [found?.space.name, found?.tab.name, found?.terminal.terminal, found?.directory] == [
+        "app", "1", "t1", "/src/app",
+      ])
   }
 
   @Test func findPaneMatchIsNilForAnUnknownPane() {
     #expect(HerdrFinder.findPaneMatch(layout([[term("t1", pane: "p1")]]), pane: "p9") == nil)
   }
 
-  @Test func paneContextShowsThePaneThenItsFolderAndBranch() {
+  @Test func paneContextShowsThePaneThenItsDirectoryAndBranch() {
     let match = HerdrMatch(
       terminal: HerdrTerminal(terminal: "t1", app: "claude-code"), space: HerdrSpace(name: "infra"),
-      tab: HerdrTab(name: "2"), folder: "/src/infra")
+      tab: HerdrTab(name: "2"), directory: "/src/infra")
     #expect(
       HerdrFinder.paneContext(match, cwd: "/src/infra/vpn", branch: "main", summary: "Fix VPN alert")
         == HerdrPromptContext(
           title: "Herdr — infra - main - 2 - claude-code: Fix VPN alert",
-          details: ["Folder: /src/infra/vpn", "Branch: main"]))
+          details: ["Directory: /src/infra/vpn", "Branch: main"]))
   }
 
-  @Test func paneContextLeavesOutAMissingFolderAndBranch() {
+  @Test func paneContextLeavesOutAMissingDirectoryAndBranch() {
     let match = HerdrMatch(
-      terminal: HerdrTerminal(terminal: "t1"), space: HerdrSpace(name: "infra"), tab: HerdrTab(name: "2"), folder: "")
+      terminal: HerdrTerminal(terminal: "t1"), space: HerdrSpace(name: "infra"), tab: HerdrTab(name: "2"), directory: ""
+    )
     #expect(
       HerdrFinder.paneContext(match, cwd: nil, branch: "", summary: nil)
         == HerdrPromptContext(title: "Herdr — infra - 2 - shell"))
@@ -416,10 +420,10 @@ private func layout(_ spaces: [[HerdrTerminal]]) -> HerdrLayout {
     #expect(layout.terminals.map(\.terminal) == ["t1"])
   }
 
-  @Test func hcDetailsFoldersListTheLiveThenTheStartFolder() throws {
+  @Test func hcDetailsDirectoriesListTheLiveThenTheStartDirectory() throws {
     let json = #"{"cwd":"/src","created_ms":5,"foreground":{"cwd":"/src/app","argv":["/bin/zsh"]}}"#
     let details = try JSONDecoder().decode(HcDetails.self, from: Data(json.utf8))
-    #expect(details.folders == ["/src/app", "/src"])
+    #expect(details.directories == ["/src/app", "/src"])
     #expect(details.createdMs == 5)
   }
 

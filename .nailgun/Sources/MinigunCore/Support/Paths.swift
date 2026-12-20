@@ -16,8 +16,8 @@ public enum Paths {
     return (base as NSString).appendingPathComponent(expanded)
   }
 
-  /// Returns the current folder as the shell gives it, `$PWD` with its symlinks (e.g. a repository symlinked in a space),
-  /// when it is the current folder, else the resolved current folder, `current`.
+  /// Returns the current directory as the shell gives it, `$PWD` with its symlinks (e.g. a repository symlinked in a space),
+  /// when it is the current directory, else the resolved current directory, `current`.
   public static func currentDirectory(
     environment: [String: String] = ProcessInfo.processInfo.environment,
     current: String = FileManager.default.currentDirectoryPath

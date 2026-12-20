@@ -12,7 +12,7 @@ enum OpenCommand {
       stdin in a temporary file. When the editor command fails, e.g. emacsclient while Emacs is not running, its app is
       started and the command retried until the app is ready. A project based editor (GoLand, IntelliJ) first opens
       the project of the space holding the file (the one shown in Herdr when several do, else the first), then the
-      file through the space folder. Paths keep their symlinks, a relative one being taken from $PWD.
+      file through the space directory. Paths keep their symlinks, a relative one being taken from $PWD.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -66,7 +66,7 @@ enum OpenCommand {
       let editor = try name.map(config.editor(named:)) ?? config.editor(for: absolute).command
       var target = absolute
       if let projectCommand = editor.project, let project = EditorChoice.project(of: spaceMatch(absolute)) {
-        try launch(EditorChoice.arguments(projectCommand, path: project.folder, line: nil, column: nil))
+        try launch(EditorChoice.arguments(projectCommand, path: project.directory, line: nil, column: nil))
         target = project.path
       }
       let command = EditorChoice.arguments(editor.command, path: target, line: line, column: column)

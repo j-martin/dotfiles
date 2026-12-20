@@ -36,15 +36,15 @@ public struct SpaceAgent: Equatable, Sendable {
 
 /// What `space send` sends a prompt to: the agents running in a space.
 public enum SpaceSend {
-  /// Returns the agents of `space` among `agents`: labeled with it, or running in its folder.
+  /// Returns the agents of `space` among `agents`: labeled with it, or running in its directory.
   public static func agents(of space: Space, among agents: [SpaceAgent]) -> [SpaceAgent] {
     return agents.filter { $0.space == space.path || AgentSessionFinder.isInside($0.cwd, [space.path]) }
   }
 
-  /// Returns the picker row of `agent`: its program and address, its folder within `space`, and its status.
+  /// Returns the picker row of `agent`: its program and address, its directory within `space`, and its status.
   public static func label(_ agent: SpaceAgent, in space: Space) -> String {
-    let folder =
+    let directory =
       agent.cwd.hasPrefix(space.path + "/") ? String(agent.cwd.dropFirst(space.path.count + 1)) : "(root)"
-    return ["\(agent.program) \(agent.address)", folder, agent.status].compactMap { $0 }.joined(separator: " · ")
+    return ["\(agent.program) \(agent.address)", directory, agent.status].compactMap { $0 }.joined(separator: " · ")
   }
 }

@@ -46,7 +46,7 @@ public struct SpaceTask: Equatable, Sendable, Codable {
   }
 }
 
-/// A context of a space: a folder or a URL, with an optional note saying why it matters.
+/// A context of a space: a directory or a URL, with an optional note saying why it matters.
 public struct SpaceContext: Equatable, Sendable, Codable {
   public var path: String?
   public var url: String?
@@ -84,7 +84,7 @@ public struct SpaceContext: Equatable, Sendable, Codable {
 
 /// A repository of a space, a worktree of its main checkout, as sync lists it.
 public struct SpaceRepository: Equatable, Sendable, Codable {
-  /// The folder in the space, e.g. `infra-feat-plt-1234-fix-login`.
+  /// The directory in the space, e.g. `infra-feat-plt-1234-fix-login`.
   public var path: String
   /// The main checkout, e.g. `~/src/github.com/org/infra`.
   public var repository: String
@@ -248,7 +248,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.sessions = sessions
   }
 
-  /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home folder.
+  /// Decodes a `space.yaml`, missing and null keys being empty, except `root: ~`, YAML's null, read as the home directory.
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     let legacy = try decoder.container(keyedBy: LegacyKeys.self)

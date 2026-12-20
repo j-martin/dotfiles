@@ -11,7 +11,7 @@ enum AppsCommand {
       nailgun apps browser move-tabs <app> <hosts>      Close the http(s) tabs not on the hosts, printing their URLs
       nailgun apps browser run-js <app> <javascript>    Run JavaScript in every tab, printing {count, error}
       nailgun apps finder selection                     Print the {title, url} of the first selected file
-      nailgun apps finder folder                        Print the folder of the front window, or the desktop
+      nailgun apps finder directory                        Print the directory of the front window, or the desktop
     Safari is scripted as Safari, other browsers as Chromium.
     """
 
@@ -34,7 +34,7 @@ enum AppsCommand {
       case ("finder", "selection"):
         try printJSON(finderSelection())
       case ("finder", "folder"):
-        try printJSON(finderFolder())
+        try printJSON(finderDirectory())
       default:
         fail(usage)
       }
@@ -171,8 +171,8 @@ enum AppsCommand {
     return ["title": AppleScript.string(file[0]), "url": AppleScript.string(file[1])]
   }
 
-  /// Returns the folder of the front Finder window, or the desktop without windows, with a trailing `/`.
-  static func finderFolder() throws -> String? {
+  /// Returns the directory of the front Finder window, or the desktop without windows, with a trailing `/`.
+  static func finderDirectory() throws -> String? {
     let path =
       try AppleScript.run(
         """

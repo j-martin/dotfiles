@@ -35,8 +35,8 @@ final class SpacesModule: Module {
   private var renames = HerdrRenames()
   private var prunedAt = Date.distantPast
   private var doneSuggestedAt = Date.distantPast
-  /// The folders of the spaces root when last checked, to notice a space removed.
-  private var spaceFolders: Set<String>?
+  /// The directories of the spaces root when last checked, to notice a space removed.
+  private var spaceDirectories: Set<String>?
   private lazy var herdr = HerdrClient { message, level in Output.log(message, level: level, logger: Self.name) }
 
   init(context: ModuleContext) {
@@ -78,15 +78,15 @@ final class SpacesModule: Module {
         return
       }
       let store = Self.store()
-      let renamed = renames.renamed(in: layout) { folder in
-        FileManager.default.fileExists(atPath: folder + "/" + Space.configFile) ? store.load(folder) : nil
+      let renamed = renames.renamed(in: layout) { directory in
+        FileManager.default.fileExists(atPath: directory + "/" + Space.configFile) ? store.load(directory) : nil
       }
       for (space, name) in renamed {
         do {
           try store.rename(space, to: name)
-          context.log("Renamed \(space.folder) to \(name), as in Herdr", logger: Self.name)
+          context.log("Renamed \(space.directory) to \(name), as in Herdr", logger: Self.name)
         } catch {
-          context.log("Could not rename \(space.folder): \(error)", level: "error", logger: Self.name)
+          context.log("Could not rename \(space.directory): \(error)", level: "error", logger: Self.name)
         }
       }
     }
@@ -162,14 +162,14 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Completes the reminders of the woken spaces removed since the last check, a folder of the spaces root gone.
+  /// Completes the reminders of the woken spaces removed since the last check, a directory of the spaces root gone.
   private func noticeRemovedSpaces() {
     queue.async { [self] in
       let root = Self.store().root
-      let folders = Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
+      let directories = Set((try? FileManager.default.contentsOfDirectory(atPath: root)) ?? [])
       DispatchQueue.main.async { [self] in
-        let removed = spaceFolders.map { !$0.subtracting(folders).isEmpty } ?? false
-        spaceFolders = folders
+        let removed = spaceDirectories.map { !$0.subtracting(directories).isEmpty } ?? false
+        spaceDirectories = directories
         if removed {
           completeRemovedSpacesReminders()
         }
@@ -177,7 +177,7 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Completes the reminders of the woken spaces whose folder is gone (see `SpaceWakeReminders.ofRemovedSpaces`).
+  /// Completes the reminders of the woken spaces whose directory is gone (see `SpaceWakeReminders.ofRemovedSpaces`).
   private func completeRemovedSpacesReminders() {
     let list = context.settings.remindersList(for: .spaces)
     RemindersStore.fetch(list: list, prefix: "") { [self] result in
@@ -219,10 +219,10 @@ final class SpacesModule: Module {
         + "Remove a Done Space…", seconds: 6)
   }
 
-  /// The picker row of `space`: its name, then its folder and status mark.
+  /// The picker row of `space`: its name, then its directory and status mark.
   private static func row(_ space: Space, id: Int, settings: SpacesSettings) -> PickerRow {
     let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
-    return PickerRow(text: space.displayName, subText: space.folder + mark, id: id)
+    return PickerRow(text: space.displayName, subText: space.directory + mark, id: id)
   }
 
   /// How often the buffers waiting for their agent to be idle are checked.
@@ -343,7 +343,7 @@ final class SpacesModule: Module {
       }
       let progress = SpaceProgress("\(command.title) in \(space.displayName)…")
       queue.async { [self] in
-        let terminal = herdr.open(in: space, folder: space.path, argv: ["/bin/zsh", "-ic", "\(alias); exec zsh -i"])
+        let terminal = herdr.open(in: space, directory: space.path, argv: ["/bin/zsh", "-ic", "\(alias); exec zsh -i"])
         DispatchQueue.main.async { [self] in
           progress.close()
           if terminal == nil {
@@ -395,7 +395,7 @@ final class SpacesModule: Module {
       if let path = result.path {
         showInHerdr(path)
       }
-    case "rename", "rename-folder", "sync":
+    case "rename", "rename-directory", "sync":
       if let space, let path = result.path, path != space.path {
         followRename(of: space, to: path)
       } else if command.id == "sync" {
@@ -416,7 +416,7 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Runs `nailgun space <arguments>` from the home folder in the background, answering its JSON prompts with the
+  /// Runs `nailgun space <arguments>` from the home directory in the background, answering its JSON prompts with the
   /// picker (none when `unattended`: its input is closed), and calls `completion` on the main queue once it exits.
   /// Unless `unattended`, an alert shows what it is doing: `starting`, then each line it reports.
   private func runCLI(
@@ -627,7 +627,7 @@ final class SpacesModule: Module {
         let rows = requests.enumerated().map { index, request in
           PickerRow(
             text: "\(request.repository.nameWithOwner)#\(request.number) \(request.title)",
-            subText: "@\(request.author.login)" + (spaces[index].map { " · \($0.folder)" } ?? " · no review space"),
+            subText: "@\(request.author.login)" + (spaces[index].map { " · \($0.directory)" } ?? " · no review space"),
             id: index)
         }
         Picker.shared.show(
@@ -665,7 +665,7 @@ final class SpacesModule: Module {
           continue
         }
         for space in spaces {
-          rows.append(PickerRow(text: "\(machine): \(space.name)", subText: space.folder, id: picks.count))
+          rows.append(PickerRow(text: "\(machine): \(space.name)", subText: space.directory, id: picks.count))
           picks.append((machine, space.path))
         }
       }
@@ -689,13 +689,13 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Shows the Herdr space of the space at `path` on `machine`, else opens one there named after its folder.
+  /// Shows the Herdr space of the space at `path` on `machine`, else opens one there named after its directory.
   private func showInHerdr(_ path: String, on machine: String) {
     let name = SpaceName.undated(URL(fileURLWithPath: path).lastPathComponent)
     let progress = SpaceProgress("Opening \(machine): \(name) in Herdr…")
     queue.async { [self] in
       defer { DispatchQueue.main.async { progress.close() } }
-      let existing = herdr.layout()?.spaces.first { $0.machine == machine && $0.folder == path }
+      let existing = herdr.layout()?.spaces.first { $0.machine == machine && $0.directory == path }
       if let id = existing?.id {
         herdr.doCommand("space.select", flags: ["--id", id])
       } else {
@@ -712,7 +712,7 @@ final class SpacesModule: Module {
   }
 
   /// Shows the Herdr space of the space at `path`, else opens one on it with a shell labeled with it, in its `start`
-  /// folder (a review space's PR worktree), offering to resume its last sessions (`space show`).
+  /// directory (a review space's PR worktree), offering to resume its last sessions (`space show`).
   private func showInHerdr(_ path: String) {
     runCLI(
       ["show", path, "--prompts", "json"],
@@ -726,8 +726,8 @@ final class SpacesModule: Module {
     }
   }
 
-  /// Renames the Herdr space of `space`, whose folder was renamed to `path`, after the renamed space (Herdr keeps its
-  /// old folder), then shows it.
+  /// Renames the Herdr space of `space`, whose directory was renamed to `path`, after the renamed space (Herdr keeps its
+  /// old directory), then shows it.
   private func followRename(of space: Space, to path: String) {
     queue.async { [self] in
       let renamed = Self.store().load(path)

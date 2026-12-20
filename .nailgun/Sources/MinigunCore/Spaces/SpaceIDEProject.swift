@@ -4,10 +4,10 @@ import Foundation
 /// excluded, a git mapping per repository, and the repositories' toolchains. Files nailgun does not own (workspace, run
 /// configurations) are kept, only the `GOROOT` of `workspace.xml` being set.
 public struct SpaceIDEProject {
-  public static let folder = ".idea"
+  public static let directory = ".idea"
   public static let moduleName = "space"
 
-  /// mise's install folder.
+  /// mise's install directory.
   public var installs: String
   /// Installs the tools a repository names but mise lacks, without waiting, e.g. `mise install` in the background.
   public var install: (String) -> Void
@@ -34,7 +34,7 @@ public struct SpaceIDEProject {
     try? process.run()
   }
 
-  /// The toolchains of a space: the highest version asked of each tool, and its install folder when installed.
+  /// The toolchains of a space: the highest version asked of each tool, and its install directory when installed.
   struct Toolchain: Equatable {
     var tool: String
     var version: String
@@ -70,13 +70,13 @@ public struct SpaceIDEProject {
   }
 
   /// Writes `space`'s project, each owned file only when it changed. Does nothing for a space standing for another
-  /// folder (`root:`).
+  /// directory (`root:`).
   public func write(_ space: Space) throws {
     guard space.root == space.path else {
       return
     }
-    let folder = space.path + "/" + Self.folder
-    try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+    let directory = space.path + "/" + Self.directory
+    try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
     let chains = toolchains(of: space)
     let files = [
       ".name": space.displayName + "\n",
@@ -86,18 +86,18 @@ public struct SpaceIDEProject {
       "misc.xml": misc(chains),
     ]
     for (name, text) in files {
-      try writeIfChanged(text, to: folder + "/" + name)
+      try writeIfChanged(text, to: directory + "/" + name)
     }
     if let go = chains.first(where: { $0.tool == "go" })?.home {
       try setComponent(
         "GOROOT", line: "  <component name=\"GOROOT\" url=\"file://\(Self.escape(go))\" />",
-        in: folder + "/workspace.xml")
+        in: directory + "/workspace.xml")
     }
     if let node = chains.first(where: { $0.tool == "node" })?.home {
       let json = "{\"keyToString\": {\"nodejs_interpreter_path\": \"\(node)/bin/node\"}}"
       try addComponent(
         "PropertiesComponent", line: "  <component name=\"PropertiesComponent\"><![CDATA[\(json)]]></component>",
-        in: folder + "/workspace.xml")
+        in: directory + "/workspace.xml")
     }
   }
 
@@ -112,7 +112,7 @@ public struct SpaceIDEProject {
     ])
   }
 
-  /// The folders of `space`, relative to it, the module excludes.
+  /// The directories of `space`, relative to it, the module excludes.
   static func excluded(_ space: Space) -> [String] {
     return ["contexts"]
   }
@@ -129,14 +129,14 @@ public struct SpaceIDEProject {
     lines += [
       "  <component name=\"NewModuleRootManager\" inherit-compiler-output=\"true\">",
       "    <exclude-output />",
-      // A module file in `.idea/` has `$MODULE_DIR$` standing for the project folder, not `.idea/`.
+      // A module file in `.idea/` has `$MODULE_DIR$` standing for the project directory, not `.idea/`.
       "    <content url=\"file://$MODULE_DIR$\">",
     ]
-    lines += excluded.map { "      <excludeFolder url=\"file://$MODULE_DIR$/\(Self.escape($0))\" />" }
+    lines += excluded.map { "      <excludeDirectory url=\"file://$MODULE_DIR$/\(Self.escape($0))\" />" }
     lines += [
       "    </content>",
       "    <orderEntry type=\"inheritedJdk\" />",
-      "    <orderEntry type=\"sourceFolder\" forTests=\"false\" />",
+      "    <orderEntry type=\"sourceDirectory\" forTests=\"false\" />",
       "  </component>",
       "</module>",
       "",

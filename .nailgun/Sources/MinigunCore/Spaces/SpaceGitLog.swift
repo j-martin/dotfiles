@@ -1,6 +1,6 @@
 import Foundation
 
-/// `git log` run at a space folder that is not itself a repository (`space git log`, `gll`): the commits of every repository of the
+/// `git log` run at a space directory that is not itself a repository (`space git log`, `gll`): the commits of every repository of the
 /// space interleaved, newest first, each under its repository's name, listed lazily as the pager reads them.
 public enum SpaceGitLog {
   /// The log options that do not survive showing the commits one at a time, which keep the repository after repository output.

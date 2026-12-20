@@ -45,16 +45,16 @@ private struct ReviewRepository {
 @Suite struct SpaceReviewTests {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
-  @Test func namesTheFolderAfterTheTicketAndTitle() throws {
+  @Test func namesTheDirectoryAfterTheTicketAndTitle() throws {
     let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123/files"))
-    let folder = SpaceReview.folder(reference, title: "PLT-9 Fix login redirect", head: nil, date: date)
-    #expect(SpaceName.undated(folder) == "PLT-9-fix-login-redirect")
+    let directory = SpaceReview.directory(reference, title: "PLT-9 Fix login redirect", head: nil, date: date)
+    #expect(SpaceName.undated(directory) == "PLT-9-fix-login-redirect")
   }
 
-  @Test func namesTheFolderWithoutTicketAfterTheRepositoryNumberAndTitle() throws {
+  @Test func namesTheDirectoryWithoutTicketAfterTheRepositoryNumberAndTitle() throws {
     let reference = try #require(SpaceReview.reference("https://github.com/org/infra/pull/123"))
-    let folder = SpaceReview.folder(reference, title: "Fix login redirect", head: "fix", date: date)
-    #expect(SpaceName.undated(folder) == "infra-123-fix-login-redirect")
+    let directory = SpaceReview.directory(reference, title: "Fix login redirect", head: "fix", date: date)
+    #expect(SpaceName.undated(directory) == "infra-123-fix-login-redirect")
   }
 
   @Test func listsTheSpacesHoldingAPRFirst() {
@@ -66,13 +66,13 @@ private struct ReviewRepository {
       Space(path: "/s/20261207-c", config: SpaceConfig()),
     ]
     let ordered = SpaceReview.holdingFirst(spaces, url: url)
-    #expect(ordered.map(\.space.folder) == ["20261208-a", "20261209-b", "20261207-c"])
+    #expect(ordered.map(\.space.directory) == ["20261208-a", "20261209-b", "20261207-c"])
     #expect(ordered.map(\.holds) == [true, false, false])
   }
 
   @Test func listsTheSpacesInTheirOrderForAnotherURL() {
     let spaces = [Space(path: "/s/20261209-b"), Space(path: "/s/20261208-a")]
-    #expect(SpaceReview.holdingFirst(spaces, url: "https://x").map(\.space.folder) == ["20261209-b", "20261208-a"])
+    #expect(SpaceReview.holdingFirst(spaces, url: "https://x").map(\.space.directory) == ["20261209-b", "20261208-a"])
   }
 
   @Test func findsRelatedPullRequests() throws {
@@ -92,7 +92,7 @@ private struct ReviewRepository {
       actions: actions, interactive: false, ignoredHostsPath: review.workspace.temp.path + "/hosts")
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source, contexts: contexts).create(url: review.url, date: date))
-    #expect(SpaceName.undated(space.folder) == "PLT-5-fix-login")
+    #expect(SpaceName.undated(space.directory) == "PLT-5-fix-login")
     #expect(space.displayName == "PLT-5-fix-login")
     #expect(space.kind == .review)
     #expect(SpaceGit.branch(at: space.path + "/api-7") == "feat/PLT-5/fix")
@@ -107,7 +107,7 @@ private struct ReviewRepository {
 
   @Test func syncRecordsTheTypeOfAReviewSpaceNamedSo() throws {
     let workspace = try Workspace()
-    let path = try workspace.temp.folder("spaces/20261205-review-api-7-fix")
+    let path = try workspace.temp.directory("spaces/20261205-review-api-7-fix")
     try "prs: []\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
     let actions = workspace.actions(ScriptedPrompter())
     _ = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
@@ -118,7 +118,7 @@ private struct ReviewRepository {
 
   @Test func syncMigratesTheOldReviewType() throws {
     let workspace = try Workspace()
-    let path = try workspace.temp.folder("spaces/20261205-a-review")
+    let path = try workspace.temp.directory("spaces/20261205-a-review")
     try "type: review\nprs: []\n".write(toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
     let actions = workspace.actions(ScriptedPrompter())
     _ = try SpaceSync(settings: workspace.settings, report: { _ in }).syncLocal(
@@ -129,7 +129,7 @@ private struct ReviewRepository {
 
   @Test func findsTheReviewSpaceByItsFirstPR() throws {
     let workspace = try Workspace()
-    let path = try workspace.temp.folder("spaces/20261205-a-review")
+    let path = try workspace.temp.directory("spaces/20261205-a-review")
     try "type: review\nprs:\n  - https://github.com/org/api/pull/7\n".write(
       toFile: path + "/space.yaml", atomically: true, encoding: .utf8)
     let reference = try #require(SpaceReview.reference("https://github.com/org/api/pull/7"))
@@ -285,8 +285,8 @@ private struct ReviewRepository {
   }
 
   @Test func leavesOutTheExampleTicketsOfThePRTemplates() throws {
-    let temp = try TemporaryFolder()
-    try temp.folder(".github/PULL_REQUEST_TEMPLATE")
+    let temp = try TemporaryDirectory()
+    try temp.directory(".github/PULL_REQUEST_TEMPLATE")
     try "Ticket: PL-1234".write(
       toFile: temp.path + "/.github/pull_request_template.md", atomically: true, encoding: .utf8)
     try "Fixes OPS-1".write(
@@ -364,7 +364,7 @@ private struct ReviewRepository {
   @Test func asksWhereTheBranchGoesInOneLine() {
     let reference = SpaceReview.Reference(owner: "org", repository: "api", number: 7)
     #expect(
-      SpaceReview.branchQuestion(reference, head: "feat/PLT-5/fix", folder: "~/src/api")
+      SpaceReview.branchQuestion(reference, head: "feat/PLT-5/fix", directory: "~/src/api")
         == "org/api#7: its branch feat/PLT-5/fix is checked out in ~/src/api")
   }
 
@@ -400,7 +400,7 @@ private struct ReviewRepository {
     let actions = review.workspace.actions(ScriptedPrompter())
     let space = try #require(
       try SpaceReview(actions: actions, pullRequests: source).createSpace(url: review.url, date: date))
-    #expect(space.folder == SpaceName.folder(name: "PLT-5-fix-login", date: date))
+    #expect(space.directory == SpaceName.directory(name: "PLT-5-fix-login", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-5"])
     #expect(space.config.prs == [SpacePullRequest(url: review.url, state: "open")])
     #expect(space.config.repositories.map(\.path) == ["api-7"])

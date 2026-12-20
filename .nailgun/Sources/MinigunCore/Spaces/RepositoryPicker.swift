@@ -20,7 +20,7 @@ public struct RepositoryPicker {
     public var repository: String
     /// Why it is listed: `favorite`, `cloned`, or nil for a GitHub repository.
     public var source: String?
-    /// The checkout, when given as a path, e.g. a repository outside the checkouts folder.
+    /// The checkout, when given as a path, e.g. a repository outside the checkouts directory.
     public var path: String?
 
     /// Returns a row.
@@ -125,7 +125,7 @@ public struct RepositoryPicker {
         throw SpaceStore.Failure(description: "Could not clone:\n" + result.failures.joined(separator: "\n"))
       }
       for target in missing {
-        cloned[target.name] = result.folders[target.path]
+        cloned[target.name] = result.directories[target.path]
       }
     }
     return rows.compactMap { row in

@@ -71,7 +71,7 @@ public enum SpaceGit {
   }
 
   /// Returns the local branch of `repository` that a new `branch` would clash with on a case-insensitive disk (macOS's): one
-  /// whose name, or a folder of it, differs from `branch`'s only by case, e.g. `fix/PLT-1/a` for `fix/plt-1/b`; nil
+  /// whose name, or a directory of it, differs from `branch`'s only by case, e.g. `fix/PLT-1/a` for `fix/plt-1/b`; nil
   /// for none.
   public static func caseClash(_ branch: String, in repository: String) -> String? {
     return caseClash(branch, among: localBranches(in: repository))
@@ -84,7 +84,7 @@ public enum SpaceGit {
   }
 
   /// Returns a name close to `branch` that git can create next to `branches`, `conflict` standing in its way: under a
-  /// branch it is a folder of, the part below it joined with `-` (`feat/login-x` for `feat/login/x` next to
+  /// branch it is a directory of, the part below it joined with `-` (`feat/login-x` for `feat/login/x` next to
   /// `feat/login`), then `-2`, `-3`… until none conflicts.
   public static func freeRefName(_ branch: String, conflict: String, among branches: [String]) -> String {
     var base = branch
@@ -100,8 +100,8 @@ public enum SpaceGit {
     return candidate
   }
 
-  /// Returns the branch of `branches` that keeps git from creating `branch`: one it is a folder of, or that is a
-  /// folder of it, e.g. `feat/login/allow-x` for `feat/login` (git's `cannot lock ref`), else one clashing by case
+  /// Returns the branch of `branches` that keeps git from creating `branch`: one it is a directory of, or that is a
+  /// directory of it, e.g. `feat/login/allow-x` for `feat/login` (git's `cannot lock ref`), else one clashing by case
   /// (see `caseClash(_:among:)`); nil for none, `branch` itself included.
   public static func refConflict(_ branch: String, among branches: [String]) -> String? {
     let conflict = branches.first { existing in
@@ -202,10 +202,10 @@ public enum SpaceGit {
     return range.map { String(gitDirectory[..<$0.lowerBound]) }
   }
 
-  /// Returns whether `path` is a repository of its own (a clone), its `.git` a folder rather than a worktree's file.
+  /// Returns whether `path` is a repository of its own (a clone), its `.git` a directory rather than a worktree's file.
   public static func isClone(at path: String) -> Bool {
-    var folder: ObjCBool = false
-    return FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &folder) && folder.boolValue
+    var directory: ObjCBool = false
+    return FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &directory) && directory.boolValue
   }
 
   /// Returns the branch checked out at `path`, nil when detached or not a repository.

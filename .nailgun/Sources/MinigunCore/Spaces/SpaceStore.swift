@@ -2,12 +2,12 @@ import Foundation
 
 /// The spaces of `~/src/spaces`, read from disk.
 public struct SpaceStore: Sendable {
-  /// The default folder of the spaces.
+  /// The default directory of the spaces.
   public static let defaultRoot = "~/src/spaces"
-  /// The folder archived spaces are moved to, skipped by `list` and `which`.
-  public static let archiveFolder = ".archive"
+  /// The directory archived spaces are moved to, skipped by `list` and `which`.
+  public static let archiveDirectory = ".archive"
 
-  /// The folder holding the spaces, expanded.
+  /// The directory holding the spaces, expanded.
   public var root: String
 
   /// Returns the store of the spaces in `root`.
@@ -20,17 +20,19 @@ public struct SpaceStore: Sendable {
     public let description: String
   }
 
-  /// Returns the spaces, most recent folder first, undated ones last by name; `archived` lists the archive instead.
+  /// Returns the spaces, most recent directory first, undated ones last by name; `archived` lists the archive instead.
   public func list(archived: Bool = false) -> [Space] {
-    let folder = archived ? root + "/" + SpaceStore.archiveFolder : root
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
-    let spaces = names.filter { !$0.hasPrefix(".") && isDirectory(folder + "/" + $0) }.map { load(folder + "/" + $0) }
+    let directory = archived ? root + "/" + SpaceStore.archiveDirectory : root
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+    let spaces = names.filter { !$0.hasPrefix(".") && isDirectory(directory + "/" + $0) }.map {
+      load(directory + "/" + $0)
+    }
     return spaces.sorted { lhs, rhs in
-      switch (SpaceName.date(of: lhs.folder), SpaceName.date(of: rhs.folder)) {
-      case (nil, nil): return lhs.folder < rhs.folder
+      switch (SpaceName.date(of: lhs.directory), SpaceName.date(of: rhs.directory)) {
+      case (nil, nil): return lhs.directory < rhs.directory
       case (nil, _): return false
       case (_, nil): return true
-      default: return lhs.folder > rhs.folder
+      default: return lhs.directory > rhs.directory
       }
     }
   }
@@ -45,14 +47,14 @@ public struct SpaceStore: Sendable {
 
   /// Creates the undated space `name`, e.g. `dotfiles`, standing for `root` when given, unless it exists. Returns it.
   @discardableResult
-  public func ensureUndated(_ name: String, root folder: String? = nil, text: String? = nil) throws -> Space {
+  public func ensureUndated(_ name: String, root directory: String? = nil, text: String? = nil) throws -> Space {
     guard !name.isEmpty, !name.contains("/"), SpaceName.date(of: name) == nil else {
       throw Failure(description: "\(name) is not an undated space name")
     }
     let path = root + "/" + name
     if !FileManager.default.fileExists(atPath: path + "/" + Space.configFile) {
       try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: true)
-      let body = text ?? (folder.map { "root: \(SpaceYAML.quote($0))\n" } ?? "")
+      let body = text ?? (directory.map { "root: \(SpaceYAML.quote($0))\n" } ?? "")
       try body.write(toFile: path + "/" + Space.configFile, atomically: true, encoding: .utf8)
     }
     return load(path)
@@ -94,21 +96,21 @@ public struct SpaceStore: Sendable {
     return load(space.path)
   }
 
-  /// Returns the space named `name`: a folder name, a folder name without its date, its `space.yaml` name, or a path.
+  /// Returns the space named `name`: a directory name, a directory name without its date, its `space.yaml` name, or a path.
   public func find(_ name: String) -> Space? {
     if name.contains("/") {
       let path = Paths.expand(name)
       return isDirectory(path) ? load(path) : nil
     }
     let spaces = list()
-    return spaces.first { $0.folder == name } ?? spaces.first { SpaceName.undated($0.folder) == name }
+    return spaces.first { $0.directory == name } ?? spaces.first { SpaceName.undated($0.directory) == name }
       ?? spaces.first { $0.config.name == name }
   }
 
   /// A space holding a path, and where the path is in it.
   public struct Match: Equatable, Sendable {
     public var space: Space
-    /// The path through the space folder, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` folder.
+    /// The path through the space directory, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` directory.
     public var path: String
 
     /// Returns a match.
@@ -118,16 +120,16 @@ public struct SpaceStore: Sendable {
     }
   }
 
-  /// Returns the spaces holding `path`: the deepest of the space folders, their `root:` and the targets of their
+  /// Returns the spaces holding `path`: the deepest of the space directories, their `root:` and the targets of their
   /// `contexts/` links that hold it. Paths are compared as given, not resolved, so a path through a `contexts/` link
-  /// still matches its space. Several spaces sharing the deepest match (a folder linked into each) are all returned.
-  /// Without `homeRoot`, a `root:` of the home folder (the `dotfiles` space) or a link to it holds nothing, so a repository
-  /// of the home folder is not taken as one of its repositories.
+  /// still matches its space. Several spaces sharing the deepest match (a directory linked into each) are all returned.
+  /// Without `homeRoot`, a `root:` of the home directory (the `dotfiles` space) or a link to it holds nothing, so a repository
+  /// of the home directory is not taken as one of its repositories.
   public func which(_ path: String, homeRoot: Bool = true) -> [Match] {
     return which(path, homeRoot: homeRoot, among: list())
   }
 
-  /// Returns the one space holding `path`, a `root:` of the home folder not counting, nil when none or several do.
+  /// Returns the one space holding `path`, a `root:` of the home directory not counting, nil when none or several do.
   public func holding(_ path: String) -> Space? {
     let matches = which(path, homeRoot: false)
     return matches.count == 1 ? matches[0].space : nil
@@ -166,27 +168,27 @@ public struct SpaceStore: Sendable {
     return best
   }
 
-  /// Returns the folders whose files belong to `space`: its folder, its `root:` (unless the home folder without
+  /// Returns the directories whose files belong to `space`: its directory, its `root:` (unless the home directory without
   /// `homeRoot`) and the targets of its `contexts/` links.
-  public func folders(of space: Space, homeRoot: Bool = true) -> [String] {
-    var folders = [space.path]
+  public func directories(of space: Space, homeRoot: Bool = true) -> [String] {
+    var directories = [space.path]
     let root = Self.normalize(space.root)
     if root != space.path, homeRoot || root != Self.normalize(Paths.expand("~")) {
-      folders.append(root)
+      directories.append(root)
     }
-    return folders + contextLinks(of: space).map(\.destination)
+    return directories + contextLinks(of: space).map(\.destination)
   }
 
   /// Returns the `contexts/` links of `space` with their resolved targets.
   func contextLinks(of space: Space) -> [(link: String, destination: String)] {
-    let folder = space.path + "/" + SpaceSync.contextsFolder
+    let directory = space.path + "/" + SpaceSync.contextsDirectory
     var links: [(String, String)] = []
-    for name in (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [] {
-      let link = folder + "/" + name
+    for name in (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? [] {
+      let link = directory + "/" + name
       guard let destination = try? FileManager.default.destinationOfSymbolicLink(atPath: link) else {
         continue
       }
-      links.append((link, Self.normalize(Paths.resolve(destination, base: folder))))
+      links.append((link, Self.normalize(Paths.resolve(destination, base: directory))))
     }
     return links
   }

@@ -12,42 +12,44 @@ import Testing
   }
 
   @Test func prunesTheArchivesOlderThanTheirDays() throws {
-    let temp = try TemporaryFolder()
-    let old = try temp.folder("spaces/.archive/20261001-old")
-    let marked = try temp.folder("spaces/.archive/20261101-marked")
-    let fresh = try temp.folder("spaces/.archive/20261201-fresh")
+    let temp = try TemporaryDirectory()
+    let old = try temp.directory("spaces/.archive/20261001-old")
+    let marked = try temp.directory("spaces/.archive/20261101-marked")
+    let fresh = try temp.directory("spaces/.archive/20261201-fresh")
     try age(old, days: 40)
     try ISO8601DateFormatter().string(from: Date().addingTimeInterval(-31 * day)).write(
       toFile: marked + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
     let maintenance = SpaceMaintenance(store: SpaceStore(root: temp.path + "/spaces"), terminals: FakeTerminals())
-    #expect(try maintenance.prune(days: 30).map(\.folder).sorted() == ["20261001-old", "20261101-marked"])
+    #expect(try maintenance.prune(days: 30).map(\.directory).sorted() == ["20261001-old", "20261101-marked"])
     #expect(!FileManager.default.fileExists(atPath: old))
     #expect(FileManager.default.fileExists(atPath: fresh))
   }
 
   @Test func findsTheIdleScratchSpacesWithoutTerminals() throws {
-    let temp = try TemporaryFolder()
-    let idle = try temp.folder("spaces/20261101-scratch-idle")
-    let busy = try temp.folder("spaces/20261102-scratch-busy")
-    let task = try temp.folder("spaces/20261103-task")
+    let temp = try TemporaryDirectory()
+    let idle = try temp.directory("spaces/20261101-scratch-idle")
+    let busy = try temp.directory("spaces/20261102-scratch-busy")
+    let task = try temp.directory("spaces/20261103-task")
     for path in [idle, busy, task] {
       try age(path, days: 10)
     }
     let terminals = FakeTerminals()
     let maintenance = SpaceMaintenance(store: SpaceStore(root: temp.path + "/spaces"), terminals: terminals)
     #expect(
-      try maintenance.idleScratch(days: 7).map(\.folder).sorted() == ["20261101-scratch-idle", "20261102-scratch-busy"])
+      try maintenance.idleScratch(days: 7).map(\.directory).sorted() == [
+        "20261101-scratch-idle", "20261102-scratch-busy",
+      ])
     terminals.running = [SpaceTerminal(address: "t1", cwd: busy)]
     #expect(try maintenance.idleScratch(days: 7).isEmpty)
     try age(idle, days: 1)
     terminals.running = []
-    #expect(try maintenance.idleScratch(days: 7).map(\.folder) == ["20261102-scratch-busy"])
+    #expect(try maintenance.idleScratch(days: 7).map(\.directory) == ["20261102-scratch-busy"])
   }
 
-  @Test func archivesTheIdleIntakeFoldersWithoutTerminals() throws {
-    let temp = try TemporaryFolder()
-    let idle = try temp.folder("spaces/intake/20261201-080000-idle")
-    let noted = try temp.folder("spaces/intake/20261201-100000-noted")
+  @Test func archivesTheIdleIntakeDirectoriesWithoutTerminals() throws {
+    let temp = try TemporaryDirectory()
+    let idle = try temp.directory("spaces/intake/20261201-080000-idle")
+    let noted = try temp.directory("spaces/intake/20261201-100000-noted")
     try "# Notes\n".write(toFile: noted + "/NOTES.md", atomically: true, encoding: .utf8)
     for path in [idle, noted] {
       try age(path, days: 5)
@@ -77,6 +79,6 @@ import Testing
       space("20261201-merged", ["merged", "closed"]), space("20261201-open", ["merged", "open"]),
       space("20261201-closed", ["closed"]), space("20261201-none", []), space("catchall", ["merged"]),
     ]
-    #expect(SpaceMaintenance.merged(spaces).map(\.folder) == ["20261201-merged"])
+    #expect(SpaceMaintenance.merged(spaces).map(\.directory) == ["20261201-merged"])
   }
 }

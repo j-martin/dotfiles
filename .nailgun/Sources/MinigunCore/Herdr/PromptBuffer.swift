@@ -2,7 +2,7 @@ import Foundation
 import Yams
 
 /// A live agent prompts are buffered for: its `hc` terminal, the pid of its agent, the name of its terminal, its
-/// folder and its program.
+/// directory and its program.
 public struct PromptAgent: Equatable, Sendable {
   /// e.g. `t4`.
   public var address: String
@@ -22,7 +22,7 @@ public struct PromptAgent: Equatable, Sendable {
   }
 
   /// Returns the agent a Herdr terminal runs as its buffers know it: the pid of its foreground program, else the
-  /// terminal's, its name, live folder and the agent Herdr shows, e.g. `claude-code`.
+  /// terminal's, its name, live directory and the agent Herdr shows, e.g. `claude-code`.
   public static func of(_ terminal: HcCoreTerminal) -> PromptAgent {
     let details = terminal.details
     return PromptAgent(

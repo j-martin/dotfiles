@@ -38,14 +38,16 @@ final class ObsidianModule: Module {
     }
   }
 
-  /// Creates and opens a draft in the folder of the setting `obsidianDraftsFolder` of the vault
+  /// Creates and opens a draft in the directory of the setting `obsidianDraftsFolder` of the vault
   /// `obsidianDraftsVault`, named after the focused window.
   func newDraft() {
     let vault = context.settings.value("obsidianDraftsVault", as: String.self) ?? "Work"
-    let folder = context.settings.value("obsidianDraftsFolder", as: String.self) ?? "Message Drafts"
+    let directory =
+      context.settings.value("obsidianDraftsDirectory", as: String.self)
+      ?? context.settings.value("obsidianDraftsFolder", as: String.self) ?? "Message Drafts"
     let window = Window.focused()
     let appContext = window.map { context.contexts.windowContext(of: $0) }
-    let path = folder + "/" + ObsidianDraft.fileName(time: Date(), title: appContext?.title ?? "")
+    let path = directory + "/" + ObsidianDraft.fileName(time: Date(), title: appContext?.title ?? "")
     let content = ObsidianDraft.content(title: appContext?.title, url: appContext?.url)
     guard let url = ObsidianDraft.newNoteURL(vault: vault, path: path, content: content) else {
       context.log("Could not build the URL creating \(path)", level: "error", logger: Self.name)

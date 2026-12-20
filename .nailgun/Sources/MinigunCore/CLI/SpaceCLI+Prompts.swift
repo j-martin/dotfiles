@@ -58,15 +58,15 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder, else the one the Herdr terminal is
-  /// labeled with (`jm.space`), else the `root: ~` one holding the folder (the dotfiles), the undated ones included,
+  /// Returns the space of `--space`, else the one holding the current directory, else the one the Herdr terminal is
+  /// labeled with (`jm.space`), else the `root: ~` one holding the directory (the dotfiles), the undated ones included,
   /// else the one picked: the space whose agents the caller most likely means.
   private static func promptSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Space
   {
     if arguments.value("space") == nil, !arguments.flag("all") {
       let store = SpaceStore(root: settings.root)
-      let folder = FileManager.default.currentDirectoryPath
-      if let holding = store.holding(folder) {
+      let directory = FileManager.default.currentDirectoryPath
+      if let holding = store.holding(directory) {
         return holding
       }
       let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? ""
@@ -76,7 +76,7 @@ extension SpaceCLI {
       {
         return labeled
       }
-      let home = store.which(folder, homeRoot: true)
+      let home = store.which(directory, homeRoot: true)
       if home.count == 1 {
         return home[0].space
       }

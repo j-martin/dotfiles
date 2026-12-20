@@ -9,14 +9,14 @@ extension SpaceCLI {
         summary: "Create a space (work, review, scratch, intake, undated)",
         detail: """
           <name|ticket|url> [--repository <org/repository|path>]... [--type <type>]
-                 [--no-repositories] [--pick-child] [--from <folder>] [--from-checkout]
+                 [--no-repositories] [--pick-child] [--from <directory>] [--from-checkout]
                  [--show] [--no-show] [--no-agent] [--origin <url>]
 
             Create ~/src/spaces/<YYYYMMDD>-<name> with its space.yaml and worktrees on new branches,
             cloning missing repositories. Without --repository, picks them (favorites first, ⌃F toggles).
             A ticket key/URL fetches its title; a PR URL checks it out in a new work space.
             In a checkout on a non-default branch, asks to move that branch into the new space
-            (--from <folder> or --from-checkout). --origin sets space.yaml origin and adds it as a context.
+            (--from <directory> or --from-checkout). --origin sets space.yaml origin and adds it as a context.
             In a Herdr terminal or with --show (unless --no-show), opens its Herdr space and starts an
             agent at its root (unless --no-agent).
           """,
@@ -46,7 +46,7 @@ extension SpaceCLI {
             detail: """
               [--details <text>] [--dry-run] [--] [slack url|url|text...]
 
-                Start Claude in a tab of the intake Herdr space (in its own folder under
+                Start Claude in a tab of the intake Herdr space (in its own directory under
                 ~/src/spaces/intake/<date-time>-<slug>) to read the request, propose repositories, draft
                 a ticket, create the space, write NOTES.md's Handoff, and hand off. --dry-run prints the
                 brief instead.
@@ -55,7 +55,7 @@ extension SpaceCLI {
             name: "undated", aliases: ["u"],
             summary: "Ensure an undated space exists (e.g. dotfiles, catchall)",
             detail: """
-              <name> [--root <folder>]
+              <name> [--root <directory>]
 
                 Create the undated space <name> (e.g. dotfiles standing for --root) unless it already
                 exists, printing its path.
@@ -69,7 +69,7 @@ extension SpaceCLI {
           [--archived] [--json] [--machines]
 
             List spaces, most recent first, marked done, PRs closed, stale, empty, or snoozed.
-            --machines also lists spaces on connected Herdr machines as <machine>:<folder>.
+            --machines also lists spaces on connected Herdr machines as <machine>:<directory>.
           """),
       CommandTree.Node(
         name: "status", aliases: ["st"],
@@ -94,9 +94,9 @@ extension SpaceCLI {
         name: "rename", aliases: ["rn"],
         summary: "Rename a space and its Herdr space",
         detail: """
-          [name] [--space <space>] [--folder] [--all]
+          [name] [--space <space>] [--directory] [--all]
 
-            Rename the space's name and Herdr space, keeping its folder unless --folder is passed.
+            Rename the space's name and Herdr space, keeping its directory unless --directory is passed.
             --all renames every dated space after the name sync proposes.
           """),
       CommandTree.Node(
@@ -126,7 +126,7 @@ extension SpaceCLI {
           [--archive]
 
             Clean up orphaned Herdr spaces/terminals/worktrees, delete archives older than
-            spaces.archiveDays, archive idle intake folders, and report idle scratch and all-merged
+            spaces.archiveDays, archive idle intake directories, and report idle scratch and all-merged
             spaces (--archive offers to remove them).
           """),
       CommandTree.Node(
@@ -155,7 +155,7 @@ extension SpaceCLI {
 
             Tabbed picker across Spaces, Repositories, Files, Agents, Panes, GitHub, Jira, Links, and
             Archived. In a Herdr terminal (or with --switch), shows the target in Herdr (or cds in the
-            current pane for the same space); --no-switch prints the folder.
+            current pane for the same space); --no-switch prints the directory.
           """),
       CommandTree.Node(
         name: "browse", aliases: ["br"],
@@ -190,8 +190,8 @@ extension SpaceCLI {
         detail: """
           [path] [--json] [--no-home-root] [--holding]
 
-            Print the space holding a path (current folder by default). --no-home-root ignores root: ~
-            spaces (dotfiles). --holding prints `<path>\\t<name>` for the single space holding the folder
+            Print the space holding a path (current directory by default). --no-home-root ignores root: ~
+            spaces (dotfiles). --holding prints `<path>\\t<name>` for the single space holding the directory
             and exits non-zero when none or several do.
           """),
       CommandTree.Node(
@@ -220,10 +220,10 @@ extension SpaceCLI {
             name: "add", aliases: ["a"],
             summary: "Add repositories to a space",
             detail: """
-              [--space <space>] [--repository <org/repository|path>]... [--type <type>] [--folders]
+              [--space <space>] [--repository <org/repository|path>]... [--type <type>] [--directories]
 
                 Add repositories to the current space as worktrees (picking them if --repository is
-                omitted), printing the space path or (with --folders) the added worktree paths.
+                omitted), printing the space path or (with --directories) the added worktree paths.
               """),
           CommandTree.Node(
             name: "list", aliases: ["l"],
@@ -237,7 +237,7 @@ extension SpaceCLI {
             name: "move", aliases: ["m"],
             summary: "Move repositories to another space or a new one",
             detail: """
-              [folder]... [--to <space|new name>] [--space <space>]
+              [directory]... [--to <space|new name>] [--space <space>]
 
                 Move repositories of the current space to another space or a new one, along with their
                 tickets, PRs, and Claude sessions, printing the target path.
@@ -249,14 +249,14 @@ extension SpaceCLI {
               <repository|org/repository|url>...
 
                 Clone each repository into the local checkouts tree unless already present, printing
-                the folders.
+                the directories.
               """),
           CommandTree.Node(
             name: "current", aliases: ["cur"],
-            summary: "Print the current or picked repository folder of a space",
+            summary: "Print the current or picked repository directory of a space",
             detail: """
 
-                Print the folder of the repository of the current space: the one you are in, else its
+                Print the directory of the repository of the current space: the one you are in, else its
                 only one, else the one picked.
               """),
           CommandTree.Node(
@@ -274,7 +274,7 @@ extension SpaceCLI {
               <branch>
 
                 Add a worktree of the current space worktree's repository on <branch> from origin/HEAD,
-                printing its folder.
+                printing its directory.
               """),
           CommandTree.Node(
             name: "git", aliases: ["g"],
@@ -282,7 +282,7 @@ extension SpaceCLI {
             detail: """
               <git arguments...>
 
-                Run git in each repository of the space holding the current folder, paging diff/log/show
+                Run git in each repository of the space holding the current directory, paging diff/log/show
                 through one less (log interleaved newest first).
               """,
             passThrough: true),
@@ -341,11 +341,11 @@ extension SpaceCLI {
               """),
           CommandTree.Node(
             name: "current", aliases: ["cur"],
-            summary: "Print the ticket of the space holding a folder",
+            summary: "Print the ticket of the space holding a directory",
             detail: """
-              [folder]
+              [directory]
 
-                Print the ticket key of the single space holding the folder (current folder by default).
+                Print the ticket key of the single space holding the directory (current directory by default).
               """),
         ]),
       CommandTree.Node(
@@ -354,11 +354,11 @@ extension SpaceCLI {
         children: [
           CommandTree.Node(
             name: "add", aliases: ["a"],
-            summary: "Add a folder or URL context to a space",
+            summary: "Add a directory or URL context to a space",
             detail: """
-              <url|folder> [--note <why>] [--space <space>]
+              <url|directory> [--note <why>] [--space <space>]
 
-                Link a folder in contexts/ or add a URL context to space.yaml and AGENTS.md.
+                Link a directory in contexts/ or add a URL context to space.yaml and AGENTS.md.
               """)
         ]),
       CommandTree.Node(
@@ -367,11 +367,11 @@ extension SpaceCLI {
         children: [
           CommandTree.Node(
             name: "start", aliases: ["st"],
-            summary: "Regenerate AGENTS.md and print agent root and --add-dir folders",
+            summary: "Regenerate AGENTS.md and print agent root and --add-dir directories",
             detail: """
               [--space <space>]
 
-                Regenerate the space's AGENTS.md, then print its root and extra context folders one per
+                Regenerate the space's AGENTS.md, then print its root and extra context directories one per
                 line (used by msg).
               """),
           CommandTree.Node(
@@ -388,7 +388,7 @@ extension SpaceCLI {
             detail: """
               [--space <space>] [--all]
 
-                The prompts buffered for the agents of the space (the one holding the folder, else the one the Herdr
+                The prompts buffered for the agents of the space (the one holding the directory, else the one the Herdr
                 terminal is labeled with, the dotfiles included, else picked), in its `prompts.yaml`, the buffer
                 hyper+shift+i fills too: kept unsent, then sent to their agent as one message, now or once it is idle or done (never while
                 working or blocked). Without a command, lists the unsent ones.
@@ -481,17 +481,17 @@ extension SpaceCLI {
             name: "show", aliases: ["s"],
             summary: "Select or open a space's Herdr space",
             detail: """
-              [space] [folder] [--focus]
+              [space] [directory] [--focus]
 
-                Select the space's Herdr space, or open one with a shell in the folder (offering to
-                resume its last sessions), printing the folder. --focus focuses a terminal in the folder
+                Select the space's Herdr space, or open one with a shell in the directory (offering to
+                resume its last sessions), printing the directory. --focus focuses a terminal in the directory
                 or opens a tab there.
               """),
           CommandTree.Node(
             name: "open", aliases: ["o"],
             summary: "Open a terminal in a new tab of a space's Herdr space",
             detail: """
-              [space] [folder] [--] [argv...]
+              [space] [directory] [--] [argv...]
 
                 Open a terminal running argv (a shell without) in a new tab of the space's Herdr space,
                 labeled jm.space.
@@ -503,15 +503,15 @@ extension SpaceCLI {
             detail: """
               [space]
 
-                Close the Herdr space of the space (even if its folder is already gone).
+                Close the Herdr space of the space (even if its directory is already gone).
               """),
           CommandTree.Node(
             name: "run", aliases: ["r"],
             summary: "Run a command or agent in a new tab of a space",
             detail: """
-              [--command] [--] [folder] [command...]
+              [--command] [--] [directory] [command...]
 
-                Run a command or agent in a new tab of the space's Herdr space (picking space, folder,
+                Run a command or agent in a new tab of the space's Herdr space (picking space, directory,
                 and agent when called without arguments).
               """,
             passThrough: true),
@@ -548,9 +548,9 @@ extension SpaceCLI {
               [terminal] [--json]
 
                 Tell everything known of a Herdr terminal, the caller's ($HC_TERMINAL_ID) without one: where Herdr
-                shows it (space, tab, pane), the space its `jm.space` label names, its folders and program, the spaces
-                holding its folder, its session, sub-agents and other labels, and what `space herdr arrange` would do
-                with it. Each disagreement between the space Herdr shows it in, its label and its folder is marked ⚠️.
+                shows it (space, tab, pane), the space its `jm.space` label names, its directories and program, the spaces
+                holding its directory, its session, sub-agents and other labels, and what `space herdr arrange` would do
+                with it. Each disagreement between the space Herdr shows it in, its label and its directory is marked ⚠️.
               """),
           CommandTree.Node(
             name: "adopt", aliases: ["ado"],
@@ -564,18 +564,18 @@ extension SpaceCLI {
             name: "label", aliases: ["lb"],
             summary: "Set or clear a terminal's jm.space label",
             detail: """
-              [folder] [--terminal <address>]... [--clear]
+              [directory] [--terminal <address>]... [--clear]
 
-                Label this Herdr terminal (or each --terminal) with the space holding the folder, or
+                Label this Herdr terminal (or each --terminal) with the space holding the directory, or
                 remove the label with --clear.
               """),
           CommandTree.Node(
             name: "target", aliases: ["tg"],
-            summary: "Print the space and folder to run in",
+            summary: "Print the space and directory to run in",
             detail: """
-              [folder]
+              [directory]
 
-                Print the space and folder to run in, tab separated (used by hrun and agent wrappers).
+                Print the space and directory to run in, tab separated (used by hrun and agent wrappers).
               """),
         ]),
       CommandTree.Node(
@@ -604,6 +604,6 @@ extension SpaceCLI {
     footer: """
       Run `<command|group> --help` (or `help <path...>`) for details on a command or group.
       --prompts json sends each prompt as a JSON line on stderr and reads its answer on stdin.
-      A space is a folder name, a folder name without its date, or a path. Branch types: \(BranchTemplate.types.joined(separator: " ")).
+      A space is a directory name, a directory name without its date, or a path. Branch types: \(BranchTemplate.types.joined(separator: " ")).
       """)
 }

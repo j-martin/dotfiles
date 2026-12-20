@@ -46,21 +46,23 @@ public enum GitClone {
     return Target(path: parts.joined(separator: "/"), url: "git@\(parts[0]):\(parts[1])/\(parts[2])")
   }
 
-  /// Clones each target missing from `checkouts`, in parallel, and returns the clones' folders by target, with the
+  /// Clones each target missing from `checkouts`, in parallel, and returns the clones' directories by target, with the
   /// failures.
-  public static func clone(_ targets: [Target], checkouts: String) -> (folders: [String: String], failures: [String]) {
+  public static func clone(_ targets: [Target], checkouts: String) -> (
+    directories: [String: String], failures: [String]
+  ) {
     let root = Paths.expand(checkouts)
-    let result = Concurrent.Locked((folders: [String: String](), failures: [String]()))
+    let result = Concurrent.Locked((directories: [String: String](), failures: [String]()))
     Concurrent.perform(targets.count) { index in
       let target = targets[index]
-      let folder = root + "/" + target.path
+      let directory = root + "/" + target.path
       do {
-        if !FileManager.default.fileExists(atPath: folder + "/.git") {
+        if !FileManager.default.fileExists(atPath: directory + "/.git") {
           try FileManager.default.createDirectory(
-            atPath: (folder as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-          try Shell.run("git", ["clone", "--quiet", target.url, folder])
+            atPath: (directory as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+          try Shell.run("git", ["clone", "--quiet", target.url, directory])
         }
-        result.withLock { $0.folders[target.path] = folder }
+        result.withLock { $0.directories[target.path] = directory }
       } catch {
         result.withLock { $0.failures.append("\(target.name): \(error)") }
       }

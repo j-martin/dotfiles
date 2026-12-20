@@ -10,6 +10,12 @@ import Testing
     }
   }
 
+  @Test func readsTheFormerFolderFlagsAsDirectoryOnes() throws {
+    let parsed = try Arguments(["add", "--folders", "--folder"], valued: SpaceCLI.valuedOptions)
+    #expect(parsed.flag("directories"))
+    #expect(parsed.flag("directory"))
+  }
+
   @Test func reviewTakesThePullRequestsPickedWithPickPR() throws {
     let parsed = try Arguments(
       ["review", "url", "--populate"] + SpaceReview.pickArguments(["a", "b"]), valued: SpaceCLI.valuedOptions)

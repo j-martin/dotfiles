@@ -12,7 +12,7 @@ struct SpaceCommandsTests {
           "wake",
           "browse", "changes",
           "sync", "rename",
-          "rename-folder",
+          "rename-directory",
           "move", "merge", "rm", "rm-keep",
         ])
     #expect(

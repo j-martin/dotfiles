@@ -3,15 +3,15 @@ import Foundation
 /// A checkout on a branch a new space can take over: the branch moves to a worktree of the space and the checkout is
 /// detached.
 public struct SpaceCheckout: Equatable, Sendable {
-  /// The checkout's folder: the clone's main checkout, or one of its worktrees.
-  public var folder: String
+  /// The checkout's directory: the clone's main checkout, or one of its worktrees.
+  public var directory: String
   /// The clone the worktree is added to.
   public var repository: LocalRepository
   public var branch: String
 
   /// Returns a checkout.
-  public init(folder: String, repository: LocalRepository, branch: String) {
-    self.folder = folder
+  public init(directory: String, repository: LocalRepository, branch: String) {
+    self.directory = directory
     self.repository = repository
     self.branch = branch
   }
@@ -20,21 +20,22 @@ public struct SpaceCheckout: Equatable, Sendable {
 /// `space create` from the repository and branch of a checkout (`--from`, `--from-checkout`, or asked in one).
 public enum SpaceFromCheckout {
   /// Returns the checkout holding `path` when it is on a branch other than its repository's default one, nil otherwise.
-  /// `clones` names its repository, else its last two folders do.
+  /// `clones` names its repository, else its last two directories do.
   public static func checkout(at path: String, clones: [LocalRepository]) -> SpaceCheckout? {
     let manager = FileManager.default
-    guard let folder = GitRepository.root(of: SpaceStore.normalize(path), exists: { manager.fileExists(atPath: $0) }),
-      let branch = SpaceGit.branch(at: folder)
+    guard
+      let directory = GitRepository.root(of: SpaceStore.normalize(path), exists: { manager.fileExists(atPath: $0) }),
+      let branch = SpaceGit.branch(at: directory)
     else {
       return nil
     }
-    let main = SpaceGit.mainCheckout(ofWorktree: folder) ?? folder
+    let main = SpaceGit.mainCheckout(ofWorktree: directory) ?? directory
     guard !isDefault(branch, defaultBranch: defaultBranch(of: main)) else {
       return nil
     }
     let name = main.split(separator: "/").suffix(2).joined(separator: "/")
     let repository = clones.first { $0.path == main } ?? LocalRepository(path: main, name: name)
-    return SpaceCheckout(folder: folder, repository: repository, branch: branch)
+    return SpaceCheckout(directory: directory, repository: repository, branch: branch)
   }
 
   /// Returns the clones of `clones` whose main checkout is on a branch other than their default one.
@@ -81,9 +82,9 @@ public enum SpaceFromCheckout {
     }.joined(separator: " ")
   }
 
-  /// Returns whether the checkout at `folder` has uncommitted changes, untracked files included.
-  public static func isDirty(_ folder: String) throws -> Bool {
-    return try !SpaceGit.git(["status", "--porcelain"], in: folder).isEmpty
+  /// Returns whether the checkout at `directory` has uncommitted changes, untracked files included.
+  public static func isDirty(_ directory: String) throws -> Bool {
+    return try !SpaceGit.git(["status", "--porcelain"], in: directory).isEmpty
   }
 }
 
@@ -93,21 +94,22 @@ extension SpaceActions {
   public func create(
     typed: String, from checkout: SpaceCheckout, date: Date = Date(), type: String? = nil
   ) throws -> Space {
-    let stashed = try SpaceFromCheckout.isDirty(checkout.folder)
+    let stashed = try SpaceFromCheckout.isDirty(checkout.directory)
     if stashed {
       let picked = try prompter.pickOne(
-        "\(Paths.abbreviate(checkout.folder)) has uncommitted changes",
+        "\(Paths.abbreviate(checkout.directory)) has uncommitted changes",
         items: ["Move them to the space's worktree", "Cancel"], preselected: 0)
       guard picked == 0 else {
-        throw PromptCancelled("Cancelled: \(Paths.abbreviate(checkout.folder)) has uncommitted changes")
+        throw PromptCancelled("Cancelled: \(Paths.abbreviate(checkout.directory)) has uncommitted changes")
       }
     }
     if stashed {
       try SpaceGit.git(
-        ["stash", "push", "--include-untracked", "--message", "space create: \(checkout.branch)"], in: checkout.folder)
+        ["stash", "push", "--include-untracked", "--message", "space create: \(checkout.branch)"],
+        in: checkout.directory)
     }
-    try SpaceGit.git(["switch", "--quiet", "--detach"], in: checkout.folder)
-    report("Detached \(Paths.abbreviate(checkout.folder)) from \(checkout.branch)")
+    try SpaceGit.git(["switch", "--quiet", "--detach"], in: checkout.directory)
+    report("Detached \(Paths.abbreviate(checkout.directory)) from \(checkout.branch)")
     let request = RepositoryRequest(repository: checkout.repository, branch: checkout.branch)
     var space: Space
     do {
@@ -123,13 +125,13 @@ extension SpaceActions {
       let worktree = space.config.repositories.first {
         SpaceGit.branch(at: space.path + "/" + $0.path) == checkout.branch
       }
-      let folder = worktree.map { space.path + "/" + $0.path }
+      let directory = worktree.map { space.path + "/" + $0.path }
       do {
-        guard let folder else {
+        guard let directory else {
           throw SpaceStore.Failure(description: "no worktree on \(checkout.branch)")
         }
-        try SpaceGit.git(["stash", "pop", "--quiet"], in: folder)
-        report("Moved the uncommitted changes to \(Paths.abbreviate(folder))")
+        try SpaceGit.git(["stash", "pop", "--quiet"], in: directory)
+        report("Moved the uncommitted changes to \(Paths.abbreviate(directory))")
       } catch {
         report("Could not apply the uncommitted changes, still in the stash of \(checkout.repository.name): \(error)")
       }
@@ -143,13 +145,13 @@ extension SpaceActions {
       return
     }
     do {
-      try SpaceGit.git(["switch", "--quiet", checkout.branch], in: checkout.folder)
+      try SpaceGit.git(["switch", "--quiet", checkout.branch], in: checkout.directory)
       if stashed {
-        try SpaceGit.git(["stash", "pop", "--quiet"], in: checkout.folder)
+        try SpaceGit.git(["stash", "pop", "--quiet"], in: checkout.directory)
       }
-      report("Put \(Paths.abbreviate(checkout.folder)) back on \(checkout.branch)")
+      report("Put \(Paths.abbreviate(checkout.directory)) back on \(checkout.branch)")
     } catch {
-      report("Could not put \(Paths.abbreviate(checkout.folder)) back on \(checkout.branch): \(error)")
+      report("Could not put \(Paths.abbreviate(checkout.directory)) back on \(checkout.branch): \(error)")
     }
   }
 }

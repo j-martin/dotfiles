@@ -1,6 +1,6 @@
 import AppKit
 
-/// The Finder context, the name and URL of its first selected file, and its folder.
+/// The Finder context, the name and URL of its first selected file, and its directory.
 final class FinderModule: Module {
   static let name = "Finder"
 
@@ -21,8 +21,8 @@ final class FinderModule: Module {
     }
   }
 
-  /// Returns the folder of the front window, or the desktop without windows, with a trailing `/`.
-  static func folder() -> String? {
-    return try? AppsCommand.finderFolder()
+  /// Returns the directory of the front window, or the desktop without windows, with a trailing `/`.
+  static func directory() -> String? {
+    return try? AppsCommand.finderDirectory()
   }
 }

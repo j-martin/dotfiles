@@ -78,18 +78,19 @@ enum AppRelaunch {
   /// Runs `arguments` in a new copy of the app at `app` with `open`, its input this process's when piped, waits for
   /// its status, then prints its output and error; returns its status.
   private static func relaunch(_ arguments: [String], app: String) throws -> Int32 {
-    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nailgun-relaunch-\(UUID().uuidString)")
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    defer { try? FileManager.default.removeItem(at: folder) }
-    let status = folder.appendingPathComponent("status").path
-    let output = folder.appendingPathComponent("stdout").path
-    let errors = folder.appendingPathComponent("stderr").path
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "nailgun-relaunch-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let status = directory.appendingPathComponent("status").path
+    let output = directory.appendingPathComponent("stdout").path
+    let errors = directory.appendingPathComponent("stderr").path
     guard mkfifo(status, 0o600) == 0 else {
       throw Failure(description: "mkfifo \(status) failed")
     }
     var options = ["-n", "--env", "\(statusVariable)=\(status)", "--stdout", output, "--stderr", errors]
     if isatty(STDIN_FILENO) == 0 {
-      let input = folder.appendingPathComponent("stdin")
+      let input = directory.appendingPathComponent("stdin")
       try FileHandle.standardInput.readDataToEndOfFile().write(to: input)
       options += ["--stdin", input.path]
     }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Kebab-case slugs for folder and branch names.
+/// Kebab-case slugs for directory and branch names.
 public enum Slug {
   /// Returns `text` lowercased, without accents, with every run of other characters than letters and digits replaced by
   /// `-`, e.g. `Fix the login: redirect!` → `fix-the-login-redirect`. When longer than `maxLength`, it is cut at the last

@@ -1,9 +1,9 @@
 import Foundation
 
-/// The folders `space cd` offers in a space, its root first, then its repositories, listed by name at once; their details
+/// The directories `space cd` offers in a space, its root first, then its repositories, listed by name at once; their details
 /// (branch, PR, last commit, changes, notes) are computed in the background, starting from the last ones cached.
 public enum SpaceCd {
-  /// A folder to go to and its row in the picker.
+  /// A directory to go to and its row in the picker.
   public struct Choice: Equatable, Sendable {
     public var label: String
     public var path: String
@@ -11,7 +11,7 @@ public enum SpaceCd {
     public var key: String
   }
 
-  /// Runs git with the arguments in the folder, returning its output, nil when it fails.
+  /// Runs git with the arguments in the directory, returning its output, nil when it fails.
   public typealias Git = @Sendable ([String], String) -> String?
 
   /// Returns the root of `space`, then its repositories, by name.
@@ -24,14 +24,14 @@ public enum SpaceCd {
       }
   }
 
-  /// Returns the indices of `choices(in: space)` the folder picker offers: its repositories only when `withRoot` is false
+  /// Returns the indices of `choices(in: space)` the directory picker offers: its repositories only when `withRoot` is false
   /// (already in the space), unless it has none.
   public static func offered(in space: Space, withRoot: Bool) -> [Int] {
     let all = Array(choices(in: space).indices)
     return withRoot || all.count == 1 ? all : Array(all.dropFirst())
   }
 
-  /// Whether `space cd` shows the folder in Herdr rather than printing it: with `--switch`, else by default in a Herdr
+  /// Whether `space cd` shows the directory in Herdr rather than printing it: with `--switch`, else by default in a Herdr
   /// terminal (`terminal`, `$HC_TERMINAL_ID`) while Herdr runs, unless `--no-switch`.
   public static func switches(flag: Bool, noSwitch: Bool, terminal: String?, herdrRunning: Bool) -> Bool {
     if flag {
@@ -60,18 +60,18 @@ public enum SpaceCd {
     if !members.isEmpty {
       text += "\n\nTerminals:\n" + members.map { "  ▸ " + $0.line }.joined(separator: "\n")
     }
-    return withNotes(details: text, herdr?.blocks(of: space, folder: path) ?? [])
+    return withNotes(details: text, herdr?.blocks(of: space, directory: path) ?? [])
   }
 
   private static func branch(of repository: SpaceRepository, path: String, git: Git) -> String? {
     return git(["branch", "--show-current"], path).flatMap { $0.isEmpty ? nil : $0 } ?? repository.branch
   }
 
-  static func inside(_ member: SpaceHerdr.Member, _ folder: String) -> Bool {
-    guard let path = member.terminal.folder else {
+  static func inside(_ member: SpaceHerdr.Member, _ directory: String) -> Bool {
+    guard let path = member.terminal.directory else {
       return false
     }
-    return path == folder || path.hasPrefix(folder + "/")
+    return path == directory || path.hasPrefix(directory + "/")
   }
 
   /// Returns the details of `keys`, the cached ones first, marked as updating, while `prepare` (e.g. reading the Herdr
@@ -129,11 +129,11 @@ public enum SpaceCd {
     return blocks.isEmpty ? details : details + "\n\nNotes:\n" + SpaceHerdr.text(blocks)
   }
 
-  /// Returns the overview of a space: its folder and tickets, each repository on a line (branch and tracking, PR, changes,
+  /// Returns the overview of a space: its directory and tickets, each repository on a line (branch and tracking, PR, changes,
   /// last commit) with the Herdr terminals in it under it, the terminals in no repository, the PRs of no repository's branch, and
   /// the notes.
   public static func rootDetails(of space: Space, herdr: SpaceHerdr? = nil, git: Git = runGit) -> String {
-    var lines = ["Folder: " + Paths.abbreviate(space.root)]
+    var lines = ["Directory: " + Paths.abbreviate(space.root)]
     for task in space.config.tasks {
       let status = task.status.map { " [\($0)]" } ?? ""
       lines.append("Ticket: " + task.key + status + (task.title.map { ": " + $0 } ?? ""))
@@ -193,11 +193,11 @@ public enum SpaceCd {
     return parts.joined(separator: " · ")
   }
 
-  /// Returns the details of a worktree: its folder, branch and tracking, PR, last commit and uncommitted changes.
+  /// Returns the details of a worktree: its directory, branch and tracking, PR, last commit and uncommitted changes.
   static func details(of repository: SpaceRepository, path: String, branch: String?, pr: SpacePullRequest?, git: Git)
     -> String
   {
-    var lines = ["Folder: " + Paths.abbreviate(path), "Repository: " + repository.repository]
+    var lines = ["Directory: " + Paths.abbreviate(path), "Repository: " + repository.repository]
     let status = git(["status", "--short", "--branch"], path)?.components(separatedBy: "\n") ?? []
     let tracking = status.first.map { $0.replacingOccurrences(of: "## ", with: "") }
     lines.append("Branch: " + (tracking ?? branch ?? "unknown"))
@@ -241,14 +241,14 @@ public enum SpaceCd {
     return text
   }
 
-  /// Runs git with `arguments` in `folder`, nil when it fails, e.g. not a repository.
-  public static func runGit(_ arguments: [String], _ folder: String) -> String? {
-    return try? SpaceGit.git(arguments, in: folder)
+  /// Runs git with `arguments` in `directory`, nil when it fails, e.g. not a repository.
+  public static func runGit(_ arguments: [String], _ directory: String) -> String? {
+    return try? SpaceGit.git(arguments, in: directory)
   }
 }
 
-/// The last details `space cd` computed, by folder, in `~/.local/share/nailgun/space-cd.json`: shown while fresh ones
-/// are computed. Safe to use from any thread; each change is written at once, the entries of gone folders dropped.
+/// The last details `space cd` computed, by directory, in `~/.local/share/nailgun/space-cd.json`: shown while fresh ones
+/// are computed. Safe to use from any thread; each change is written at once, the entries of gone directories dropped.
 public final class SpaceCdCache: @unchecked Sendable {
   public struct Entry: Codable, Equatable, Sendable {
     public var text: String
@@ -278,11 +278,11 @@ public final class SpaceCdCache: @unchecked Sendable {
     return lock.withLock { entries[key] }
   }
 
-  /// How many days the details of a key not a folder (a PR's, a ticket's) are kept.
+  /// How many days the details of a key not a directory (a PR's, a ticket's) are kept.
   static let urlDays: Double = 30
 
   /// Caches `text` for `key`, computed at `updated`, and writes the cache, ignoring a failure: it is only a cache. The
-  /// entries of gone folders are dropped, and those of other keys (URLs) older than `urlDays`.
+  /// entries of gone directories are dropped, and those of other keys (URLs) older than `urlDays`.
   public func store(_ key: String, text: String, updated: Date) {
     lock.withLock {
       entries[key] = Entry(text: text, updated: updated)

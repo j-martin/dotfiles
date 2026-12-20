@@ -82,7 +82,7 @@ import Testing
   }
 
   @Test func detailsLoadedOnDemandAreFetchedOnceWhenFirstShownThenCached() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let cache = SpaceCdCache(path: temp.path + "/space-cd.json")
     let fetched = Concurrent.Locked<[Int]>([])
     let done = DispatchSemaphore(value: 0)
@@ -104,7 +104,7 @@ import Testing
   }
 
   @Test func theCacheDropsTheURLsNotUpdatedForAMonth() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let cache = SpaceCdCache(path: temp.path + "/space-cd.json")
     cache.store("pr:old", text: "old", updated: Date(timeIntervalSinceNow: -40 * 86_400))
     cache.store("pr:new", text: "new", updated: Date())

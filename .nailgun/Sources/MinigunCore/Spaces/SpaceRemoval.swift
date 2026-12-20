@@ -19,13 +19,13 @@ public struct SpaceTerminal: Equatable, Sendable {
     self.session = session
   }
 
-  /// Returns the shell command resuming its agent's session in `folder`, nil without a session of a known agent.
-  public func resumeCommand(in folder: String) -> String? {
+  /// Returns the shell command resuming its agent's session in `directory`, nil without a session of a known agent.
+  public func resumeCommand(in directory: String) -> String? {
     let parts = session.split(separator: ":", maxSplits: 1).map(String.init)
     guard parts.count == 2, !parts[1].isEmpty else {
       return nil
     }
-    let cd = "cd \(Shell.quote(folder)) && "
+    let cd = "cd \(Shell.quote(directory)) && "
     switch parts[0] {
     case "claude", "copilot":
       return cd + "\(parts[0]) --resume=\(Shell.quote(parts[1]))"
@@ -51,7 +51,7 @@ public struct SpaceTerminal: Equatable, Sendable {
 
 /// The terminals of a space and how to end them.
 public protocol SpaceTerminals {
-  /// Returns the terminals of `space`: labeled `jm.space=<path>`, or working in its folder.
+  /// Returns the terminals of `space`: labeled `jm.space=<path>`, or working in its directory.
   func terminals(of space: Space) throws -> [SpaceTerminal]
   /// Ends the terminal and removes it.
   func end(_ terminal: SpaceTerminal) throws
@@ -70,14 +70,14 @@ public protocol SpaceTerminals {
 }
 
 extension SpaceTerminals {
-  /// Sends a shell in the terminal to `folder`, or restarts its agent there when idle with a known session. Returns
+  /// Sends a shell in the terminal to `directory`, or restarts its agent there when idle with a known session. Returns
   /// false for an agent left to restart by hand.
-  func relocate(_ terminal: SpaceTerminal, to folder: String) throws -> Bool {
+  func relocate(_ terminal: SpaceTerminal, to directory: String) throws -> Bool {
     guard !terminal.agent.isEmpty else {
-      try send(terminal, "cd \(Shell.quote(folder))")
+      try send(terminal, "cd \(Shell.quote(directory))")
       return true
     }
-    guard !terminal.isBusy, let command = terminal.resumeCommand(in: folder) else {
+    guard !terminal.isBusy, let command = terminal.resumeCommand(in: directory) else {
       return false
     }
     try restart(terminal, with: command)
@@ -206,9 +206,9 @@ public struct SpaceRemoval {
   }
 
   /// Removes `space`: its terminals but the `caller` (asking first while an agent is busy), its worktrees (asking about dirty ones),
-  /// then offers Done for its tickets, archives its folder and closes its Herdr space with its tabs. With `force`
+  /// then offers Done for its tickets, archives its directory and closes its Herdr space with its tabs. With `force`
   /// nothing is asked, once confirmed elsewhere (Herdr's dialog): busy agents are ended, dirty worktrees removed
-  /// losing their changes, and the tickets left alone. Returns the archived folder, nil when aborted.
+  /// losing their changes, and the tickets left alone. Returns the archived directory, nil when aborted.
   @discardableResult
   public func remove(_ space: Space, force: Bool = false, tickets: TicketQuestions = TicketQuestions()) throws
     -> String?
@@ -221,12 +221,12 @@ public struct SpaceRemoval {
       let list = running.map { "  " + $0.label(in: space) }.joined(separator: "\n")
       let question =
         busy.isEmpty
-        ? "End the \(running.count) terminal(s) of \(space.folder)?\n\(list)"
-        : "\(busy.count) agent(s) still busy in \(space.folder): end every terminal anyway?\n\(list)"
+        ? "End the \(running.count) terminal(s) of \(space.directory)?\n\(list)"
+        : "\(busy.count) agent(s) still busy in \(space.directory): end every terminal anyway?\n\(list)"
       guard try force || prompter.confirm(question, default: busy.isEmpty) else {
         return nil
       }
-      actions.report("Ending the \(running.count) terminal(s) of \(space.folder)…")
+      actions.report("Ending the \(running.count) terminal(s) of \(space.directory)…")
       let ending = Concurrent.Shared(terminals)
       let failures = Concurrent.Locked([String]())
       Concurrent.perform(running.count) { index in
@@ -242,12 +242,12 @@ public struct SpaceRemoval {
       }
     }
     for repository in space.config.repositories {
-      let folder = space.path + "/" + repository.path
-      guard FileManager.default.fileExists(atPath: folder) else {
+      let directory = space.path + "/" + repository.path
+      guard FileManager.default.fileExists(atPath: directory) else {
         continue
       }
       let status = String(
-        decoding: (try? Shell.run("git", ["-C", folder, "status", "--short"])) ?? Data(), as: UTF8.self)
+        decoding: (try? Shell.run("git", ["-C", directory, "status", "--short"])) ?? Data(), as: UTF8.self)
       let dirty = !status.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
       if dirty, !force {
         let choice = try prompter.pickOne(
@@ -257,31 +257,31 @@ public struct SpaceRemoval {
           return nil
         }
       }
-      if SpaceGit.isClone(at: folder) {
+      if SpaceGit.isClone(at: directory) {
         actions.report("Archiving \(repository.path) with the space, a clone")
         continue
       }
-      let checkout = SpaceGit.mainCheckout(ofWorktree: folder) ?? Paths.expand(repository.repository)
+      let checkout = SpaceGit.mainCheckout(ofWorktree: directory) ?? Paths.expand(repository.repository)
       actions.report("Removing \(repository.path)…")
-      try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [folder], in: checkout)
+      try SpaceGit.git(["worktree", "remove"] + (dirty ? ["--force"] : []) + [directory], in: checkout)
       actions.report("Removed \(repository.path)" + (repository.branch.map { ", keeping \($0)" } ?? ""))
     }
     if !force {
       try offerDone(space, questions: tickets)
     }
-    let archive = actions.store.root + "/" + SpaceStore.archiveFolder
+    let archive = actions.store.root + "/" + SpaceStore.archiveDirectory
     try FileManager.default.createDirectory(atPath: archive, withIntermediateDirectories: true)
-    var target = archive + "/" + space.folder
+    var target = archive + "/" + space.directory
     var number = 2
     while FileManager.default.fileExists(atPath: target) {
-      target = archive + "/" + space.folder + "-\(number)"
+      target = archive + "/" + space.directory + "-\(number)"
       number += 1
     }
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
     try ISO8601DateFormatter().string(from: Date()).write(
       toFile: target + "/" + SpaceMaintenance.archivedAtFile, atomically: true, encoding: .utf8)
-    actions.report("Archived \(space.folder) to \(Paths.abbreviate(target))")
-    SpacesHistory(root: actions.store.root, report: actions.report).commit("rm \(space.folder)")
+    actions.report("Archived \(space.directory) to \(Paths.abbreviate(target))")
+    SpacesHistory(root: actions.store.root, report: actions.report).commit("rm \(space.directory)")
     if let herdr {
       do {
         try terminals.closeHerdrSpace(herdr)
@@ -314,24 +314,24 @@ public struct SpaceRemoval {
   }
 
   /// Removes each of `spaces` like `remove(_:force:)`, a space kept (aborted, cancelled or failing) not stopping the
-  /// others. Returns the archived folders and the folders of the spaces kept.
+  /// others. Returns the archived directories and the directories of the spaces kept.
   public func remove(_ spaces: [Space], force: Bool, tickets: TicketQuestions = TicketQuestions()) -> (
     archived: [String], failed: [String]
   ) {
     var archived: [String] = []
     var failed: [String] = []
     for space in spaces {
-      actions.report("Removing \(space.folder)…")
+      actions.report("Removing \(space.directory)…")
       do {
         if let target = try remove(space, force: force, tickets: tickets) {
           archived.append(target)
         } else {
-          actions.report("Kept \(space.folder)")
-          failed.append(space.folder)
+          actions.report("Kept \(space.directory)")
+          failed.append(space.directory)
         }
       } catch {
-        actions.report("Could not remove \(space.folder): \(error)")
-        failed.append(space.folder)
+        actions.report("Could not remove \(space.directory): \(error)")
+        failed.append(space.directory)
       }
     }
     return (archived, failed)
@@ -349,7 +349,7 @@ public struct SpaceRemoval {
       guard !questions.leaveAll else {
         return
       }
-      let holders = others.filter { $0.tickets.contains(ticket) }.map(\.folder)
+      let holders = others.filter { $0.tickets.contains(ticket) }.map(\.directory)
       let also = holders.isEmpty ? "" : " (also in \(holders.joined(separator: ", ")))"
       let recorded = space.config.tasks.first { $0.key == ticket }
       let name = recorded?.tracker
@@ -383,7 +383,7 @@ public struct SpaceRemoval {
   /// Moves the archived `space` back, recreating its worktrees on their kept branches. Returns the space.
   public func restore(_ space: Space) throws -> Space {
     _ = try actions.store.loadChecked(space.path)
-    let target = actions.store.root + "/" + space.folder
+    let target = actions.store.root + "/" + space.directory
     guard !FileManager.default.fileExists(atPath: target) else {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(target)) already exists")
     }
@@ -391,9 +391,9 @@ public struct SpaceRemoval {
     try? FileManager.default.removeItem(atPath: target + "/" + SpaceMaintenance.archivedAtFile)
     var failures: [String] = []
     for repository in space.config.repositories {
-      let folder = target + "/" + repository.path
+      let directory = target + "/" + repository.path
       let checkout = Paths.expand(repository.repository)
-      if SpaceGit.isClone(at: folder) {
+      if SpaceGit.isClone(at: directory) {
         continue
       }
       do {
@@ -401,7 +401,7 @@ public struct SpaceRemoval {
           failures.append("\(repository.path): no branch recorded")
           continue
         }
-        try SpaceGit.addWorktree(repository: checkout, path: folder, branch: branch)
+        try SpaceGit.addWorktree(repository: checkout, path: directory, branch: branch)
         actions.report("Restored \(repository.path)")
       } catch {
         failures.append("\(repository.path): \(error)")

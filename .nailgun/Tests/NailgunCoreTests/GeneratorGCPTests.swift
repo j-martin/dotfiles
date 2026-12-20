@@ -9,14 +9,14 @@ private func project(_ id: String, _ name: String, _ parentType: String, _ paren
 }
 
 @Suite struct GeneratorGCPTests {
-  @Test func folderOrgsResolvesEachFolderOnce() throws {
+  @Test func directoryOrgsResolvesEachDirectoryOnce() throws {
     let projects = [
       project("a", "", "folder", "2"), project("b", "", "folder", "2"), project("c", "", "folder", "3"),
       project("d", "", "organization", "1"),
     ]
     let calls = Concurrent.Locked<[String: Int]>([:])
     let orgOf = ["a": "1", "b": "1", "c": "9"]
-    let got = try GCPProjects.folderOrgs(projects, workers: 2) { projectID in
+    let got = try GCPProjects.directoryOrgs(projects, workers: 2) { projectID in
       calls.withLock { $0[projectID, default: 0] += 1 }
       return orgOf[projectID] ?? ""
     }
@@ -24,9 +24,9 @@ private func project(_ id: String, _ name: String, _ parentType: String, _ paren
     #expect(calls.withLock { $0 } == ["a": 1, "c": 1])
   }
 
-  @Test func folderOrgsReturnsLookupErrors() {
+  @Test func directoryOrgsReturnsLookupErrors() {
     #expect(throws: GeneratorError.self) {
-      try GCPProjects.folderOrgs([project("a", "", "folder", "2")], workers: 2) { _ in
+      try GCPProjects.directoryOrgs([project("a", "", "folder", "2")], workers: 2) { _ in
         throw GeneratorError("denied")
       }
     }
@@ -35,12 +35,12 @@ private func project(_ id: String, _ name: String, _ parentType: String, _ paren
   @Test func projectGroupsSplitsProjectsByOrg() {
     let projects = [
       project("zed-prod", "Zed", "folder", "2"), project("api-dev", "", "organization", "1"),
-      project("other", "Other", "organization", "9"), project("other-folder", "Other folder", "folder", "3"),
+      project("other", "Other", "organization", "9"), project("other-directory", "Other directory", "folder", "3"),
       project("orphan", "Orphan", "", ""), project("sys-123", "Apps Script", "organization", "1"),
       project("web", "Web", "organization", "5"),
     ]
     let got = GCPProjects.projectGroups(
-      projects, foldersOrg: ["2": "1", "3": "9"], orgs: ["1": "example.com", "5": "other.org"])
+      projects, directoriesOrg: ["2": "1", "3": "9"], orgs: ["1": "example.com", "5": "other.org"])
     #expect(
       got == [
         "1": GeneratedGroup(

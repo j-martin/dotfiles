@@ -50,19 +50,19 @@ final class ScriptedPrompter: Prompter {
   }
 }
 
-/// A temporary checkouts folder with git repositories and a spaces folder.
+/// A temporary checkouts directory with git repositories and a spaces directory.
 struct Workspace {
-  let temp: TemporaryFolder
+  let temp: TemporaryDirectory
   let settings: SpacesSettings
 
   init() throws {
-    temp = try TemporaryFolder()
+    temp = try TemporaryDirectory()
     settings = SpacesSettings(root: temp.path + "/spaces", checkouts: temp.path + "/src")
   }
 
   /// Creates the repository `~/src/github.com/<name>` with one commit and returns it.
   func repository(_ name: String) throws -> LocalRepository {
-    let path = try temp.folder("src/github.com/" + name)
+    let path = try temp.directory("src/github.com/" + name)
     try Shell.run("git", ["-C", path, "init", "--quiet", "--initial-branch=main"])
     try Shell.run(
       "git", ["-C", path, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "i"])
@@ -73,12 +73,12 @@ struct Workspace {
     return SpaceActions(settings: settings, prompter: prompter, report: { _ in })
   }
 
-  /// Adds a worktree of `repository` in `space` as `folder` (its basename by default), on a branch named after the space
-  /// and the folder, and returns the space once synced.
-  func worktree(_ repository: LocalRepository, in space: Space, as folder: String? = nil) throws -> Space {
-    let name = folder ?? (repository.name as NSString).lastPathComponent
+  /// Adds a worktree of `repository` in `space` as `directory` (its basename by default), on a branch named after the space
+  /// and the directory, and returns the space once synced.
+  func worktree(_ repository: LocalRepository, in space: Space, as directory: String? = nil) throws -> Space {
+    let name = directory ?? (repository.name as NSString).lastPathComponent
     try SpaceGit.addWorktree(
-      repository: repository.path, path: space.path + "/" + name, branch: space.folder + "/" + name)
+      repository: repository.path, path: space.path + "/" + name, branch: space.directory + "/" + name)
     return try SpaceSync(settings: settings, report: { _ in }).syncLocal(space, store: SpaceStore(root: settings.root))
   }
 }
@@ -86,11 +86,11 @@ struct Workspace {
 @Suite struct SpaceActionsTests {
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
-  @Test func createsTheFolderAndItsConfig() throws {
+  @Test func createsTheDirectoryAndItsConfig() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 fix login", date: date, repositories: [])
     #expect(space.config.tasks == [SpaceTask(key: "PLT-1")])
-    #expect(SpaceName.undated(space.folder) == "PLT-1-fix-login")
+    #expect(SpaceName.undated(space.directory) == "PLT-1-fix-login")
   }
 
   @Test func newSpacesAreWorkSpaces() throws {
@@ -244,9 +244,9 @@ struct Workspace {
     #expect(prompter.asked.first == "Same ticket for every repository?")
   }
 
-  @Test func addsAFolderContextAndLinksIt() throws {
+  @Test func addsADirectoryContextAndLinksIt() throws {
     let workspace = try Workspace()
-    let notes = try workspace.temp.folder("notes/projectx")
+    let notes = try workspace.temp.directory("notes/projectx")
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "thing", date: date, repositories: [])
     let added = try actions.addContext("notes/projectx", note: "Specs", to: space, base: workspace.temp.path)
@@ -273,7 +273,7 @@ struct Workspace {
     #expect(added.config.contextsIgnored.isEmpty)
   }
 
-  @Test func refusesAMissingFolder() throws {
+  @Test func refusesAMissingDirectory() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.create(typed: "thing", date: date, repositories: [])
@@ -314,7 +314,7 @@ struct Workspace {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(
       typed: "https://acme.atlassian.net/browse/PLT-9", date: date, repositories: [])
-    #expect(space.folder == SpaceName.folder(name: "PLT-9", date: date))
+    #expect(space.directory == SpaceName.directory(name: "PLT-9", date: date))
     #expect(space.config.tasks.map(\.key) == ["PLT-9"])
   }
 
@@ -354,9 +354,9 @@ struct Workspace {
     #expect(written.hasPrefix("# mine\nname: Mine # keep\nrepositories:\n  - path: infra-thing\n"))
   }
 
-  @Test func syncLinksFolderContexts() throws {
+  @Test func syncLinksDirectoryContexts() throws {
     let workspace = try Workspace()
-    let notes = try workspace.temp.folder("notes/projectx")
+    let notes = try workspace.temp.directory("notes/projectx")
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
     try "contexts:\n  - \(notes)\n  - https://x.slack.com/archives/C1\n".write(
       toFile: space.configPath, atomically: true, encoding: .utf8)
@@ -368,8 +368,8 @@ struct Workspace {
   @Test func syncRemovesUnlistedContextLinks() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "thing", date: date, repositories: [])
-    try workspace.temp.folder("spaces/\(space.folder)/contexts")
-    try workspace.temp.link("spaces/\(space.folder)/contexts/old", to: "/tmp")
+    try workspace.temp.directory("spaces/\(space.directory)/contexts")
+    try workspace.temp.link("spaces/\(space.directory)/contexts/old", to: "/tmp")
     try SpaceSync(settings: workspace.settings).syncLocal(space, store: SpaceStore(root: workspace.settings.root))
     #expect(!FileManager.default.fileExists(atPath: space.path + "/contexts"))
   }
@@ -383,7 +383,7 @@ struct Workspace {
   @Test func listsTheClones() throws {
     let workspace = try Workspace()
     _ = try workspace.repository("org/infra")
-    try workspace.temp.folder("src/spaces/20261205-a/infra-PLT-1/.git")
+    try workspace.temp.directory("src/spaces/20261205-a/infra-PLT-1/.git")
     #expect(LocalRepositories.list(checkouts: workspace.settings.checkouts).map(\.name) == ["org/infra"])
   }
 }
@@ -429,7 +429,7 @@ struct Workspace {
 
 @Suite struct SpacesSettingsTests {
   @Test func privateSubKeysWin() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let shared = try temp.file("public.yaml", "spaces:\n  branch: \"{type}/{title}\"\n  branchTitleLength: 30\n")
     let mine = try temp.file("private.yaml", "spaces:\n  branchTitleLength: 40\n")
     let settings = SpacesSettings.load(paths: [shared, mine])
@@ -441,7 +441,7 @@ struct Workspace {
   }
 
   @Test func readsIntakeInstructionsFromPrivateSettings() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let mine = try temp.file(
       "private.yaml",
       "spaces:\n  intakeInstructions: |\n    Draft tickets in project ACME.\n")
@@ -480,7 +480,7 @@ struct Workspace {
   }
 
   @Test func branchChoicesUseDefaultsWithoutPromptingWhenNotInteractive() throws {
-    let temp = try TemporaryFolder()
+    let temp = try TemporaryDirectory()
     let settings = SpacesSettings(root: temp.path)
     let actions = SpaceActions(
       settings: settings, prompter: TerminalPrompter(interactive: { false }), report: { _ in })

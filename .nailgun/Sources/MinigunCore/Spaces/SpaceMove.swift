@@ -6,7 +6,7 @@ import Foundation
 public struct SpaceMove {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
-  /// Claude Code's sessions folder, one folder per working directory.
+  /// Claude Code's sessions directory, one directory per working directory.
   public var claudeProjects: String
 
   /// Returns the move helper.
@@ -18,22 +18,22 @@ public struct SpaceMove {
     self.claudeProjects = claudeProjects
   }
 
-  /// Returns Claude Code's session folder name of `path`: every character but letters and digits as `-`.
+  /// Returns Claude Code's session directory name of `path`: every character but letters and digits as `-`.
   public static func claudeProjectName(_ path: String) -> String {
     return String(path.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" })
   }
 
-  /// Moves the repositories of `source` in the folders `paths` to `target`. Returns the target once synced, nil when
-  /// aborted because an agent is busy in a moved folder.
+  /// Moves the repositories of `source` in the directories `paths` to `target`. Returns the target once synced, nil when
+  /// aborted because an agent is busy in a moved directory.
   @discardableResult
   public func move(_ paths: [String], from source: Space, to target: Space) throws -> Space? {
     guard source.path != target.path else {
-      throw SpaceStore.Failure(description: "\(source.folder) is already where they are")
+      throw SpaceStore.Failure(description: "\(source.directory) is already where they are")
     }
     let repositories = source.config.repositories.filter { paths.contains($0.path) }
-    let folders = repositories.map { source.path + "/" + $0.path }
+    let directories = repositories.map { source.path + "/" + $0.path }
     let inside = try terminals.terminals(of: source).filter { terminal in
-      folders.contains { terminal.cwd == $0 || terminal.cwd.hasPrefix($0 + "/") }
+      directories.contains { terminal.cwd == $0 || terminal.cwd.hasPrefix($0 + "/") }
     }
     if let busy = inside.first(where: \.isBusy) {
       actions.report("Not moving: \(busy.label(in: source)); wait for it, or stop it")
@@ -50,7 +50,7 @@ public struct SpaceMove {
         number += 1
       }
       let to = target.path + "/" + name
-      actions.report("Moving \(repository.path) to \(target.folder)…")
+      actions.report("Moving \(repository.path) to \(target.directory)…")
       try FileManager.default.createDirectory(
         atPath: (to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
       if SpaceGit.isClone(at: from) {
@@ -62,7 +62,7 @@ public struct SpaceMove {
       taken.insert(name)
       moved.append((from, to))
       rekeySessions(from: from, to: to)
-      actions.report("Moved \(repository.path) to \(target.folder)" + (name == repository.path ? "" : " as \(name)"))
+      actions.report("Moved \(repository.path) to \(target.directory)" + (name == repository.path ? "" : " as \(name)"))
     }
     let move = Concurrent.Shared((self, moved))
     Concurrent.perform(inside.count) { index in
@@ -79,7 +79,7 @@ public struct SpaceMove {
     return try sync.syncLocal(actions.store.load(target.path), store: actions.store)
   }
 
-  /// Labels a terminal of a moved folder with the target space, and sends a shell to the folder's new place; an idle
+  /// Labels a terminal of a moved directory with the target space, and sends a shell to the directory's new place; an idle
   /// agent with a known session is restarted there, a busy one is reported to restart.
   func follow(_ terminal: SpaceTerminal, from source: Space, to target: Space, moved: [(from: String, to: String)]) {
     do {
@@ -87,20 +87,20 @@ public struct SpaceMove {
       guard let place = moved.first(where: { terminal.cwd == $0.from || terminal.cwd.hasPrefix($0.from + "/") }) else {
         return
       }
-      let folder = place.to + terminal.cwd.dropFirst(place.from.count)
-      guard try terminals.relocate(terminal, to: folder) else {
-        actions.report("Restart \(terminal.label(in: source)): its folder moved to \(Paths.abbreviate(place.to))")
+      let directory = place.to + terminal.cwd.dropFirst(place.from.count)
+      guard try terminals.relocate(terminal, to: directory) else {
+        actions.report("Restart \(terminal.label(in: source)): its directory moved to \(Paths.abbreviate(place.to))")
         return
       }
       if !terminal.agent.isEmpty {
-        actions.report("Restarted \(terminal.label(in: source)) in \(Paths.abbreviate(folder))")
+        actions.report("Restarted \(terminal.label(in: source)) in \(Paths.abbreviate(directory))")
       }
     } catch {
       actions.report("Could not move \(terminal.address) along: \(error)")
     }
   }
 
-  /// Renames the Claude Code session folder of `from` to that of `to`, merging into one already there.
+  /// Renames the Claude Code session directory of `from` to that of `to`, merging into one already there.
   func rekeySessions(from: String, to: String) {
     let manager = FileManager.default
     let old = claudeProjects + "/" + Self.claudeProjectName(from)

@@ -52,24 +52,25 @@ public struct HerdrSpace: Codable, Equatable, Sendable {
   public var id: String?
   public var name: String?
   public var machine: String?
-  public var folder: String?
+  public var directory: String?
   public var active: Bool
   public var tabs: [HerdrTab]
 
   public init(
-    id: String? = nil, name: String? = nil, machine: String? = nil, folder: String? = nil, active: Bool = false,
+    id: String? = nil, name: String? = nil, machine: String? = nil, directory: String? = nil, active: Bool = false,
     tabs: [HerdrTab] = []
   ) {
     self.id = id
     self.name = name
     self.machine = machine
-    self.folder = folder
+    self.directory = directory
     self.active = active
     self.tabs = tabs
   }
 
   enum CodingKeys: String, CodingKey {
-    case id, name, machine, folder, active, tabs
+    case id, name, machine, active, tabs
+    case directory = "folder"
   }
 
   public init(from decoder: Decoder) throws {
@@ -77,7 +78,7 @@ public struct HerdrSpace: Codable, Equatable, Sendable {
     id = try container.lenientString(.id)
     name = try container.lenientString(.name)
     machine = try container.lenientString(.machine)
-    folder = try container.lenientString(.folder)
+    directory = try container.lenientString(.directory)
     active = try container.decodeIfPresent(Bool.self, forKey: .active) ?? false
     tabs = try container.decodeIfPresent([HerdrTab].self, forKey: .tabs) ?? []
   }

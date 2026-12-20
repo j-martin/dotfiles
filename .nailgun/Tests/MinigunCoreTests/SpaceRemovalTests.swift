@@ -66,7 +66,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let prompter = ScriptedPrompter()
     prompter.confirms = [true]
     let archived = try SpaceRemoval(actions: workspace.actions(prompter), terminals: terminals).remove(space)
-    #expect(archived == workspace.settings.root + "/.archive/" + space.folder)
+    #expect(archived == workspace.settings.root + "/.archive/" + space.directory)
     #expect(!FileManager.default.fileExists(atPath: space.path))
     #expect(terminals.ended == ["t1"])
     let api = workspace.temp.path + "/src/github.com/org/api"
@@ -267,7 +267,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     prompter.picks = [[1]]
     let removed = SpaceRemoval(actions: workspace.actions(prompter), terminals: FakeTerminals())
       .remove([first, second], force: false)
-    #expect(removed.failed == [first.folder])
+    #expect(removed.failed == [first.directory])
     #expect(removed.archived.count == 1)
     #expect(FileManager.default.fileExists(atPath: first.path))
   }
@@ -279,7 +279,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
       typed: "nothing", date: date.addingTimeInterval(86400), repositories: [])
     let offered = SpaceRemoval.offered(
       [active, empty], settings: workspace.settings, now: Date().addingTimeInterval(86400 * 30))
-    #expect(offered.spaces.map(\.folder) == [active.folder, empty.folder])
+    #expect(offered.spaces.map(\.directory) == [active.directory, empty.directory])
     #expect(offered.preselected == [1])
   }
 
@@ -311,7 +311,7 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     let restored = try removal.restore(actions.store.load(archived))
     #expect(restored.path == space.path)
     #expect(SpaceGit.branch(at: space.path + "/api-plt-1") == "feat/PLT-1/fix")
-    #expect(SpaceGit.branch(at: space.path + "/docs") == space.folder + "/docs")
+    #expect(SpaceGit.branch(at: space.path + "/docs") == space.directory + "/docs")
     #expect(restored.config.repositories.count == 2)
   }
 

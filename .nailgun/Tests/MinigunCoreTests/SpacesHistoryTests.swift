@@ -14,20 +14,20 @@ import Testing
   }
 
   @Test func commitsOnlyTheSpacesOwnFiles() throws {
-    let temp = try TemporaryFolder()
-    let space = try temp.folder("spaces/20261201-a")
+    let temp = try TemporaryDirectory()
+    let space = try temp.directory("spaces/20261201-a")
     try write("name: a\n", space + "/space.yaml")
     try write("notes\n", space + "/NOTES.md")
     try write("generated\n", space + "/AGENTS.md")
     try FileManager.default.createSymbolicLink(atPath: space + "/CLAUDE.md", withDestinationPath: "AGENTS.md")
-    let repository = try temp.folder("spaces/20261201-a/api")
+    let repository = try temp.directory("spaces/20261201-a/api")
     try write("gitdir: /elsewhere\n", repository + "/.git")
     try write("readme\n", repository + "/README.md")
-    let notes = try temp.folder("spaces/20261201-a/notes")
+    let notes = try temp.directory("spaces/20261201-a/notes")
     try write("k\n", notes + "/k.txt")
-    let contexts = try temp.folder("spaces/20261201-a/contexts")
+    let contexts = try temp.directory("spaces/20261201-a/contexts")
     try FileManager.default.createSymbolicLink(atPath: contexts + "/etc", withDestinationPath: "/etc")
-    let intake = try temp.folder("spaces/intake/20261201-x")
+    let intake = try temp.directory("spaces/intake/20261201-x")
     try write("i\n", intake + "/notes.md")
     try write("{}\n", intake + "/data.json")
     let history = SpacesHistory(root: temp.path + "/spaces")
@@ -41,8 +41,8 @@ import Testing
   }
 
   @Test func tracksASpaceMovedToTheArchive() throws {
-    let temp = try TemporaryFolder()
-    let space = try temp.folder("spaces/20261201-a")
+    let temp = try TemporaryDirectory()
+    let space = try temp.directory("spaces/20261201-a")
     try write("name: a\n", space + "/space.yaml")
     let history = SpacesHistory(root: temp.path + "/spaces")
     history.commit("sync a")
@@ -54,8 +54,8 @@ import Testing
   }
 
   @Test func movesTheFormerHistoryInPlace() throws {
-    let temp = try TemporaryFolder()
-    let space = try temp.folder("spaces/20261201-a")
+    let temp = try TemporaryDirectory()
+    let space = try temp.directory("spaces/20261201-a")
     try write("name: a\n", space + "/space.yaml")
     let root = temp.path + "/spaces"
     let former = root + "/.history.git"

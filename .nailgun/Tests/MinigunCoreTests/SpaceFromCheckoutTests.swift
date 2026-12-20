@@ -30,14 +30,14 @@ import Testing
     #expect(SpaceFromCheckout.checkout(at: infra.path, clones: [infra]) == nil)
   }
 
-  @Test func findsTheCheckoutOfASubfolder() throws {
+  @Test func findsTheCheckoutOfASubdirectory() throws {
     let workspace = try Workspace()
     let infra = try workspace.repository("org/infra")
     try SpaceGit.git(["switch", "--quiet", "--create", "feat/x"], in: infra.path)
-    let folder = try workspace.temp.folder("src/github.com/org/infra/docs")
+    let directory = try workspace.temp.directory("src/github.com/org/infra/docs")
     #expect(
-      SpaceFromCheckout.checkout(at: folder, clones: [infra])
-        == SpaceCheckout(folder: infra.path, repository: infra, branch: "feat/x"))
+      SpaceFromCheckout.checkout(at: directory, clones: [infra])
+        == SpaceCheckout(directory: infra.path, repository: infra, branch: "feat/x"))
   }
 
   @Test func movesTheBranchToAWorktreeOfTheSpace() throws {
@@ -64,8 +64,8 @@ import Testing
     let prompter = ScriptedPrompter()
     prompter.picks = [[0]]
     let space = try workspace.actions(prompter).create(typed: "x", from: checkout, date: date)
-    let folder = space.path + "/" + (space.config.repositories.first?.path ?? "")
-    #expect(FileManager.default.fileExists(atPath: folder + "/notes.md"))
+    let directory = space.path + "/" + (space.config.repositories.first?.path ?? "")
+    #expect(FileManager.default.fileExists(atPath: directory + "/notes.md"))
   }
 
   @Test func cancellingLeavesADirtyCheckoutOnItsBranch() throws {
@@ -83,7 +83,7 @@ import Testing
     let workspace = try Workspace()
     let infra = try workspace.repository("org/infra")
     let checkout = try onBranch("feat/x", infra)
-    try workspace.temp.folder("spaces/" + SpaceName.folder(name: "x", date: date))
+    try workspace.temp.directory("spaces/" + SpaceName.directory(name: "x", date: date))
     _ = try? workspace.actions(ScriptedPrompter()).create(typed: "x", from: checkout, date: date)
     #expect(SpaceGit.branch(at: infra.path) == "feat/x")
   }

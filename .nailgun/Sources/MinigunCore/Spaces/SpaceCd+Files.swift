@@ -1,6 +1,6 @@
 import Foundation
 
-/// What `space cd`'s Files tab shows under the list: a file's content, a folder's entries.
+/// What `space cd`'s Files tab shows under the list: a file's content, a directory's entries.
 extension SpaceCd {
   /// How much of a file the details show.
   static let previewBytes = 64 * 1024
@@ -24,11 +24,11 @@ extension SpaceCd {
     weak var details: PickerDetails?
   }
 
-  /// Returns the preview of `go`: the entries of a folder, the content of a file; nothing for the other rows.
+  /// Returns the preview of `go`: the entries of a directory, the content of a file; nothing for the other rows.
   public static func preview(of go: Go) -> String {
     switch go {
     case .cd(let path), .show(let path):
-      return folderPreview(path)
+      return directoryPreview(path)
     case .open(let path):
       return filePreview(path)
     case .focus, .resume:
@@ -36,19 +36,19 @@ extension SpaceCd {
     }
   }
 
-  /// Returns the entries of the folder at `path`, hidden ones included, a folder ending with `/`, in name order.
-  public static func folderPreview(_ path: String) -> String {
+  /// Returns the entries of the directory at `path`, hidden ones included, a directory ending with `/`, in name order.
+  public static func directoryPreview(_ path: String) -> String {
     let manager = FileManager.default
     guard let names = try? manager.contentsOfDirectory(atPath: path) else {
       return "Could not list \(Paths.abbreviate(path))"
     }
     guard !names.isEmpty else {
-      return "(empty folder)"
+      return "(empty directory)"
     }
     return names.sorted().map { name in
-      var isFolder: ObjCBool = false
-      manager.fileExists(atPath: path + "/" + name, isDirectory: &isFolder)
-      return isFolder.boolValue ? name + "/" : name
+      var isDirectory: ObjCBool = false
+      manager.fileExists(atPath: path + "/" + name, isDirectory: &isDirectory)
+      return isDirectory.boolValue ? name + "/" : name
     }.joined(separator: "\n")
   }
 

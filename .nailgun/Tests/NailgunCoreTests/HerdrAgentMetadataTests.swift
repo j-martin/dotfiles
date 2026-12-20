@@ -27,7 +27,7 @@ import Testing
         Started: 1h ago
         Herdr: a / 2
         Space: a
-        Folder: /live
+        Directory: /live
         Started in: /start
         Parent: t0
         Command: claude --resume
@@ -40,6 +40,6 @@ import Testing
   @Test func leavesOutWhatIsUnknown() {
     let text = HerdrAgentMetadata.text(
       agent: HcTerminal(address: "t1", cwd: "/a"), details: nil, cwd: "/a", description: "", space: nil, nowMs: 0)
-    #expect(text == "Terminal: t1\nFolder: /a")
+    #expect(text == "Terminal: t1\nDirectory: /a")
   }
 }

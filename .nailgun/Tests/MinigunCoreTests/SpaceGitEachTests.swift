@@ -4,10 +4,10 @@ import Testing
 @testable import MinigunCore
 
 @Suite struct SpaceGitEachTests {
-  @Test func targetsTheRepositoriesWhoseFolderExistsInOrder() throws {
-    let temp = try TemporaryFolder()
-    _ = try temp.folder("space/b")
-    _ = try temp.folder("space/a")
+  @Test func targetsTheRepositoriesWhoseDirectoryExistsInOrder() throws {
+    let temp = try TemporaryDirectory()
+    _ = try temp.directory("space/b")
+    _ = try temp.directory("space/a")
     var config = SpaceConfig()
     config.repositories = [
       SpaceRepository(path: "b", repository: "~/src/b"), SpaceRepository(path: "gone", repository: "~/src/c"),
@@ -17,10 +17,10 @@ import Testing
     #expect(each.targets.map(\.name) == ["b", "a"])
   }
 
-  @Test func theRepositoryHoldingAFolderIsTheOneItIsIn() throws {
-    let temp = try TemporaryFolder()
-    _ = try temp.folder("space/api/src")
-    _ = try temp.folder("space/api-2")
+  @Test func theRepositoryHoldingADirectoryIsTheOneItIsIn() throws {
+    let temp = try TemporaryDirectory()
+    _ = try temp.directory("space/api/src")
+    _ = try temp.directory("space/api-2")
     var config = SpaceConfig()
     config.repositories = [
       SpaceRepository(path: "api", repository: "~/src/api"), SpaceRepository(path: "api-2", repository: "~/src/api"),

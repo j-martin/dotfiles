@@ -33,7 +33,7 @@ import Testing
     footer: "Run `<command> --help` for details.")
 
   @Test func expandsMultiLevelAliasesAndHelp() {
-    #expect(tree.expand(["r", "a", "--folders"]) == ["repositories", "add", "--folders"])
+    #expect(tree.expand(["r", "a", "--directories"]) == ["repositories", "add", "--directories"])
     #expect(tree.expand(["c", "i", "--dry-run"]) == ["create", "intake", "--dry-run"])
     #expect(tree.expand(["c", "PLT-123"]) == ["create", "PLT-123"])
     #expect(tree.expand(["help", "repo", "a"]) == ["help", "repositories", "add"])

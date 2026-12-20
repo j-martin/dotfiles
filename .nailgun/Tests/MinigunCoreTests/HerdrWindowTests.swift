@@ -7,17 +7,17 @@ import Testing
   let space = Space(path: "/spaces/20261205-PLT-1-fix", config: SpaceConfig())
 
   private func herdr(
-    _ id: String, name: String = "", folder: String? = nil, machine: String? = nil, _ terminals: String...
+    _ id: String, name: String = "", directory: String? = nil, machine: String? = nil, _ terminals: String...
   )
     -> HerdrWindow.HerdrSpace
   {
     let tab = HerdrWindow.Tab(
       id: id + "-tab", name: "", terminals: terminals.map { HerdrWindow.Terminal(terminal: $0) })
-    return HerdrWindow.HerdrSpace(id: id, name: name, folder: folder, machine: machine, tabs: [tab])
+    return HerdrWindow.HerdrSpace(id: id, name: name, directory: directory, machine: machine, tabs: [tab])
   }
 
   @Test func findsTheSpaceHoldingALabeledTerminal() {
-    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", "t1"), herdr("b", folder: "/elsewhere", "t2")])
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", "t1"), herdr("b", directory: "/elsewhere", "t2")])
     #expect(window.space(of: space, labeled: ["t2"])?.id == "b")
   }
 
@@ -35,17 +35,17 @@ import Testing
     #expect(window.space(ofTerminal: "t9", label: nil, among: spaces) == nil)
   }
 
-  @Test func findsTheSpaceMadeInAFolderUnderIt() {
-    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix"), herdr("b", folder: space.path + "/api")])
+  @Test func findsTheSpaceMadeInADirectoryUnderIt() {
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix"), herdr("b", directory: space.path + "/api")])
     #expect(window.space(of: space, labeled: [])?.id == "b")
   }
 
   @Test func findsTheSpaceNamedAfterIt() {
-    let window = HerdrWindow(spaces: [herdr("a", folder: "/old"), herdr("b", name: "PLT-1-fix", folder: "/old")])
+    let window = HerdrWindow(spaces: [herdr("a", directory: "/old"), herdr("b", name: "PLT-1-fix", directory: "/old")])
     #expect(window.space(of: space, labeled: [])?.id == "b")
   }
 
-  @Test func findsItsShellInAFolderBeforeAnAgent() {
+  @Test func findsItsShellInADirectoryBeforeAnAgent() {
     let tab = HerdrWindow.Tab(
       id: "tab", name: "",
       terminals: [
@@ -53,19 +53,19 @@ import Testing
         HerdrWindow.Terminal(terminal: "shell"),
       ])
     let shown = HerdrWindow.HerdrSpace(id: "a", name: "PLT-1-fix", tabs: [tab])
-    let folders = [
+    let directories = [
       "root": [space.path], "agent": [space.path + "/api"], "shell": [space.path + "/api/cmd", space.path],
     ]
-    #expect(shown.terminal(in: space.path + "/api", folders: folders) == "shell")
+    #expect(shown.terminal(in: space.path + "/api", directories: directories) == "shell")
   }
 
-  @Test func findsNoTerminalOutsideTheFolder() {
+  @Test func findsNoTerminalOutsideTheDirectory() {
     let shown = herdr("a", name: "PLT-1-fix", "t1")
-    #expect(shown.terminal(in: space.path + "/api", folders: ["t1": [space.path + "/api-2"]]) == nil)
+    #expect(shown.terminal(in: space.path + "/api", directories: ["t1": [space.path + "/api-2"]]) == nil)
   }
 
   @Test func skipsTheSpacesOfOtherMachines() {
-    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path, machine: "jmbp")])
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", directory: space.path, machine: "jmbp")])
     #expect(window.space(of: space, labeled: []) == nil)
   }
 
@@ -111,8 +111,9 @@ import Testing
     let older = Space(path: "/spaces/20261201-old", config: SpaceConfig())
     let dotfiles = Space(path: "/spaces/dotfiles", config: SpaceConfig())
     let window = HerdrWindow(spaces: [
-      herdr("misc"), herdr("d", folder: dotfiles.path), herdr("o", folder: older.path), herdr("p", folder: space.path),
-      herdr("remote", folder: older.path, machine: "box"),
+      herdr("misc"), herdr("d", directory: dotfiles.path), herdr("o", directory: older.path),
+      herdr("p", directory: space.path),
+      herdr("remote", directory: older.path, machine: "box"),
     ])
     let activity: [String: Date] = [
       older.path: Date(timeIntervalSince1970: 200), space.path: Date(timeIntervalSince1970: 100),
@@ -140,13 +141,13 @@ import Testing
   }
 
   @Test func leavesAHerdrSpaceNamedAfterItsSpace() {
-    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", folder: space.path)])
+    let window = HerdrWindow(spaces: [herdr("a", name: "PLT-1-fix", directory: space.path)])
     #expect(SpaceArrange.renames([space], in: window, labels: [:]).isEmpty)
   }
 
   @Test func renamesAHerdrSpaceStandingForSeveralSpacesOnce() {
     let nested = Space(path: space.path + "/inner", config: SpaceConfig())
-    let window = HerdrWindow(spaces: [herdr("a", name: "old", folder: space.path + "/inner")])
+    let window = HerdrWindow(spaces: [herdr("a", name: "old", directory: space.path + "/inner")])
     #expect(SpaceArrange.renames([space, nested], in: window, labels: [:]).map(\.to) == ["PLT-1-fix"])
   }
 

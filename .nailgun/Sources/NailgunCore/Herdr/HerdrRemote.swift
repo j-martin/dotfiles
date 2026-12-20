@@ -14,7 +14,7 @@ public enum HerdrRemote {
     return String(address[..<slash])
   }
 
-  /// Returns the name of the space of a remote agent, from its `jm.space` label (the space's folder on its machine)
+  /// Returns the name of the space of a remote agent, from its `jm.space` label (the space's directory on its machine)
   /// prefixed with the machine, e.g. "vps: 20261213-api"; nil for an agent of this Mac or without the label.
   public static func spaceName(address: String, label: String?) -> String? {
     guard let machine = machine(of: address), let label, !label.isEmpty else {

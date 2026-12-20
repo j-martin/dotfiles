@@ -3,31 +3,31 @@ import Foundation
 /// `space show`, `space close`, `space label`, `space holding`, `space ticket` and `space git`: what the shell
 /// wrappers (`msc`, `msr`, `msg`, `gnc`, `gw`, `git`...) need of a space and its Herdr space, so they only `cd`.
 extension SpaceCLI {
-  /// Runs `space show [space] [folder] [--focus]`: selects the Herdr space of the space (the current one, else the one
+  /// Runs `space show [space] [directory] [--focus]`: selects the Herdr space of the space (the current one, else the one
   /// picked, without one), else opens one named after it
-  /// with a shell in the folder, its `start` by default (a review space's PR worktree), when the Herdr app is
+  /// with a shell in the directory, its `start` by default (a review space's PR worktree), when the Herdr app is
   /// installed. A main checkout one of its repositories links is taken through the link. With `--focus`, a shown Herdr space
-  /// gets its terminal in the folder focused, a shell before an agent, else a new tab with a shell there. A Herdr space
+  /// gets its terminal in the directory focused, a shell before an agent, else a new tab with a shell there. A Herdr space
   /// opened anew offers to resume the sessions open when the space was last used (`space resume --last`). Prints the
-  /// folder first, for the shell to `cd` to even when Herdr fails.
+  /// directory first, for the shell to `cd` to even when Herdr fails.
   static func show(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let space = try givenOrCurrentSpace(arguments, settings: settings, prompter: prompter)
-    let folder =
+    let directory =
       arguments.positionals.dropFirst().first.map { inside(space, Paths.expand($0), store: store) }
       ?? space.start
-    print(folder)
-    if try showInHerdr(space, folder: folder, focus: arguments.flag("focus")) {
+    print(directory)
+    if try showInHerdr(space, directory: directory, focus: arguments.flag("focus")) {
       offerResume(space, settings: settings, prompter: prompter)
     }
     return 0
   }
 
-  /// Selects the Herdr space of `space`, else opens one with a shell in `folder`, when the Herdr app is installed; with
-  /// `focus`, a shown one gets its terminal in `folder` focused, else a new tab with a shell there. Returns whether it
+  /// Selects the Herdr space of `space`, else opens one with a shell in `directory`, when the Herdr app is installed; with
+  /// `focus`, a shown one gets its terminal in `directory` focused, else a new tab with a shell there. Returns whether it
   /// opened a Herdr space.
   @discardableResult
-  static func showInHerdr(_ space: Space, folder: String, focus: Bool) throws -> Bool {
+  static func showInHerdr(_ space: Space, directory: String, focus: Bool) throws -> Bool {
     guard HerdrSocket.isAvailable else {
       return false
     }
@@ -36,27 +36,27 @@ extension SpaceCLI {
     if let shown = window.space(of: space, labeled: []) {
       if !focus {
         try herdr.select(shown.id)
-      } else if let terminal = shown.terminal(in: folder, folders: try herdr.terminalFolders()) {
+      } else if let terminal = shown.terminal(in: directory, directories: try herdr.terminalDirectories()) {
         try herdr.focus(terminal: terminal)
       } else {
         try herdr.select(shown.id)
-        _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
+        _ = try herdr.open(space, directory: directory, argv: [], tabName: nil, window: window)
       }
     } else {
       printError("Opening the Herdr space \(space.displayName)")
-      _ = try herdr.open(space, folder: folder, argv: [], tabName: nil, window: window)
+      _ = try herdr.open(space, directory: directory, argv: [], tabName: nil, window: window)
       return true
     }
     return false
   }
 
-  /// Returns `folder` through the space folder (see `SpaceStore.which`), e.g. a main checkout through the link of
-  /// the space to it, when that path exists; else `folder`.
-  private static func inside(_ space: Space, _ folder: String, store: SpaceStore) -> String {
-    guard let path = store.which(folder, homeRoot: false, among: [space]).first?.path,
+  /// Returns `directory` through the space directory (see `SpaceStore.which`), e.g. a main checkout through the link of
+  /// the space to it, when that path exists; else `directory`.
+  private static func inside(_ space: Space, _ directory: String, store: SpaceStore) -> String {
+    guard let path = store.which(directory, homeRoot: false, among: [space]).first?.path,
       FileManager.default.fileExists(atPath: path)
     else {
-      return folder
+      return directory
     }
     return path
   }
@@ -84,8 +84,8 @@ extension SpaceCLI {
     }
   }
 
-  /// Runs `space label [folder] [--terminal <address>]... [--clear]`: labels this Herdr terminal (`$HC_TERMINAL_ID`),
-  /// or each `--terminal`, `jm.space=<space>` with the one space holding the folder, the current one by default, so
+  /// Runs `space label [directory] [--terminal <address>]... [--clear]`: labels this Herdr terminal (`$HC_TERMINAL_ID`),
+  /// or each `--terminal`, `jm.space=<space>` with the one space holding the directory, the current one by default, so
   /// jm-space keeps it there; `--clear` removes the label. Does nothing outside Herdr or when no single space holds it.
   static func label(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
     let terminals =
@@ -98,7 +98,7 @@ extension SpaceCLI {
     let path: String
     if arguments.flag("clear") {
       path = ""
-    } else if let space = SpaceStore(root: settings.root).holding(folder(arguments)) {
+    } else if let space = SpaceStore(root: settings.root).holding(directory(arguments)) {
       path = space.path
     } else {
       return 0
@@ -231,27 +231,27 @@ extension SpaceCLI {
     var timeLabel: String { "\(label).at" }
   }
 
-  /// Runs `space holding [folder]`: prints the folder and the name, tab separated, of the one space holding the
-  /// folder, the current one by default, a `root: ~` space not counting; fails when none or several do.
+  /// Runs `space holding [directory]`: prints the directory and the name, tab separated, of the one space holding the
+  /// directory, the current one by default, a `root: ~` space not counting; fails when none or several do.
   static func holding(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
-    guard let space = SpaceStore(root: settings.root).holding(folder(arguments)) else {
+    guard let space = SpaceStore(root: settings.root).holding(directory(arguments)) else {
       return 1
     }
     print(space.path + "\t" + space.displayName)
     return 0
   }
 
-  /// Runs `space ticket [folder]`: prints the ticket of the one space holding the folder, the current one by
+  /// Runs `space ticket [directory]`: prints the ticket of the one space holding the directory, the current one by
   /// default; fails when none does or it has no ticket.
   static func ticket(_ arguments: Arguments, settings: SpacesSettings) -> Int32 {
-    guard let ticket = SpaceStore(root: settings.root).holding(folder(arguments))?.ticket else {
+    guard let ticket = SpaceStore(root: settings.root).holding(directory(arguments))?.ticket else {
       return 1
     }
     print(ticket)
     return 0
   }
 
-  /// Runs `space repository`: prints the folder of a repository of the one space holding the current folder: the one it is in,
+  /// Runs `space repository`: prints the directory of a repository of the one space holding the current directory: the one it is in,
   /// else the space's only one, else the one picked (what `hbp` and `hpc` run in at a space root).
   static func repository(settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let cwd = FileManager.default.currentDirectoryPath
@@ -271,15 +271,15 @@ extension SpaceCLI {
     return 0
   }
 
-  /// Runs `space cd [space] [--all] [--[no-]switch]`: prints the folder picked in the space named, else the one space
-  /// holding the current folder (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
-  /// holding the current folder first, then the latest; then its root or one of its repositories, then a folder or file under
+  /// Runs `space cd [space] [--all] [--[no-]switch]`: prints the directory picked in the space named, else the one space
+  /// holding the current directory (else this Herdr terminal's), else (and with `--all`) the space picked, the ones
+  /// holding the current directory first, then the latest; then its root or one of its repositories, then a directory or file under
   /// it (`SpaceCd.files`, a file opened with `nailgun open`, its content or entries under the list), the highlighted space's or repository's details (branch, PR,
   /// notes, see `SpaceCd`) under the list, the cached ones shown while fresh ones are computed. One picker, its tabs
   /// always Spaces, Repositories and Files (`SpaceCdSelection`), then Agents and Panes tabs (`SpaceCd.agentTabs`): the Herdr agents and closed sessions, then the other terminals
-  /// (`SpaceCd.agents`), of every space, the space's, then the folder's, focused or resumed, printing nothing;
+  /// (`SpaceCd.agents`), of every space, the space's, then the directory's, focused or resumed, printing nothing;
   /// then GitHub, Jira and Links tabs (`SpaceCd.linkTabs`): the PRs, tickets and context URLs of every space, then the
-  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repositories are offered; a pasted PR URL or ticket also finds the repositories of every space, in the space and repository pickers (`SpaceCd.repositoryRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the folder in Herdr instead of printing it, except a folder of the space of the terminal whose shell runs it, still printed for it to `cd` to.
+  /// space's, opened in the browser, the PRs' and tickets' details fetched once shown, a PR merged with ⌃E (once confirmed), a ticket transitioned with ⌃T. In the space it started in, only its repositories are offered; a pasted PR URL or ticket also finds the repositories of every space, in the space and repository pickers (`SpaceCd.repositoryRows`). `--switch`, the default in a Herdr terminal (`SpaceCd.switches`), shows the directory in Herdr instead of printing it, except a directory of the space of the terminal whose shell runs it, still printed for it to `cd` to.
   static func cd(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let store = SpaceStore(root: settings.root)
     let cache = SpaceCdCache()
@@ -291,8 +291,8 @@ extension SpaceCLI {
       terminal: ProcessInfo.processInfo.environment["HC_TERMINAL_ID"], herdrRunning: HerdrSocket.isAvailable)
     let herdr = liveHerdr()
     let running = herdr == nil ? [:] : SpaceResume.running(SpaceSessions.liveTerminals() ?? [])
-    let agents = { (spaces: [Space], folder: String?) -> [SpaceCd.Agent] in
-      herdr == nil ? [] : SpaceCd.agents(of: spaces, herdr: herdr, running: running, folder: folder)
+    let agents = { (spaces: [Space], directory: String?) -> [SpaceCd.Agent] in
+      herdr == nil ? [] : SpaceCd.agents(of: spaces, herdr: herdr, running: running, directory: directory)
     }
     let trackers = Trackers.live(defaultName: settings.defaultTracker)
     let links = { (spaces: [Space]) in
@@ -308,7 +308,7 @@ extension SpaceCLI {
         throw SpaceStore.Failure(description: "No space \(name) in \(settings.root)")
       }
       selection = .picked(
-        resolved.space, offered: SpaceCd.offered(in: resolved.space, withRoot: true), folder: resolved.choice)
+        resolved.space, offered: SpaceCd.offered(in: resolved.space, withRoot: true), directory: resolved.choice)
     } else if let terminal = arguments.value("terminal"), let space = SpaceCLI.terminalSpace(store, terminal: terminal)
     {
       inside = space
@@ -319,7 +319,7 @@ extension SpaceCLI {
     }
     while true {
       let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false).map(\.space)
-      let others = store.list().sorted { $0.folder > $1.folder }.filter { !holding.map(\.path).contains($0.path) }
+      let others = store.list().sorted { $0.directory > $1.directory }.filter { !holding.map(\.path).contains($0.path) }
       let spaces = holding + others
       guard !spaces.isEmpty else {
         throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
@@ -332,14 +332,14 @@ extension SpaceCLI {
         repositoriesPickerTab(of: $0, offered: offered, elsewhere: elsewhere, context: context)
       }
       let choices = space.map(SpaceCd.choices) ?? []
-      let base = selection.folder.map { choices[$0].path }
+      let base = selection.directory.map { choices[$0].path }
       let files =
         space.flatMap { space in
-          selection.folder.map {
+          selection.directory.map {
             SpaceCd.files(from: choices[$0], rootChoice: $0 == 0, of: space, switching: switching)
           }
         } ?? []
-      let scopeAgents = agents(space.map { [$0] } ?? spaces, selection.folder == 0 ? nil : base)
+      let scopeAgents = agents(space.map { [$0] } ?? spaces, selection.directory == 0 ? nil : base)
       if selection.tab == SpaceCdSelection.filesTab, let space, files.count == 1, scopeAgents.isEmpty {
         try go(to: files[0], in: space, context: context)
         return 0
@@ -350,7 +350,7 @@ extension SpaceCLI {
         details: SpaceCd.fileDetails(files))
       let archived = store.list(archived: true)
       let title =
-        base.map { "Go to \(Paths.abbreviate($0))" } ?? space.map { "Folder of \($0.displayName)" } ?? "Space"
+        base.map { "Go to \(Paths.abbreviate($0))" } ?? space.map { "Directory of \($0.displayName)" } ?? "Space"
       let picked = try pick(
         title,
         tabs: [
@@ -361,17 +361,17 @@ extension SpaceCLI {
       switch picked {
       case .item(SpaceCdSelection.spacesTab, let index, _) where index >= spacesTab.spaces.count:
         let row = spacesTab.repositories[index - spacesTab.spaces.count]
-        selection = SpaceCdSelection(space: row.space, folder: row.choice, tab: SpaceCdSelection.filesTab)
+        selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
       case .item(SpaceCdSelection.spacesTab, let index, let query):
         let picked = spacesTab.spaces[index]
         selection = .picked(
           picked, offered: SpaceCd.offered(in: picked, withRoot: picked.path != inside?.path),
-          folder: query.flatMap { SpaceCd.matchingChoice(for: $0, in: picked) })
+          directory: query.flatMap { SpaceCd.matchingChoice(for: $0, in: picked) })
       case .item(SpaceCdSelection.repositoriesTab, let index, _) where index >= offered.count:
         let row = elsewhere[index - offered.count]
-        selection = SpaceCdSelection(space: row.space, folder: row.choice, tab: SpaceCdSelection.filesTab)
+        selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
       case .item(SpaceCdSelection.repositoriesTab, let index, _):
-        selection = SpaceCdSelection(space: space, folder: offered[index], tab: SpaceCdSelection.filesTab)
+        selection = SpaceCdSelection(space: space, directory: offered[index], tab: SpaceCdSelection.filesTab)
       case .item(_, let index, _):
         if let space {
           try go(to: files[index], in: space, context: context)
@@ -380,7 +380,7 @@ extension SpaceCLI {
       case .archived(let index):
         if let restored = try restore(archived[index], settings: settings, prompter: prompter) {
           guard !switching else {
-            if try showInHerdr(restored, folder: restored.start, focus: false) {
+            if try showInHerdr(restored, directory: restored.start, focus: false) {
               offerResume(restored, settings: settings, prompter: prompter)
             }
             return 0
@@ -417,7 +417,7 @@ extension SpaceCLI {
     return (tab, spaces, repositories)
   }
 
-  /// The Repositories tab of `space cd` for `space`: its `offered` folders, then the repositories of the other spaces,
+  /// The Repositories tab of `space cd` for `space`: its `offered` directories, then the repositories of the other spaces,
   /// searched only (`elsewhere`), with their details.
   private static func repositoriesPickerTab(
     of space: Space, offered: [Int], elsewhere: [SpaceCd.RepositoryRow], context: CdContext
@@ -443,13 +443,13 @@ extension SpaceCLI {
       keys: archived.map { "archived:" + $0.path }, cache: context.cache, prepare: liveHerdr
     ) { SpaceCd.rootDetails(of: archived[$1], herdr: $0) }
     return PickerTab(
-      title: "Archived", items: archived.map(\.folder), searchTerms: archived.map(SpaceCd.searchTerms),
+      title: "Archived", items: archived.map(\.directory), searchTerms: archived.map(SpaceCd.searchTerms),
       details: details)
   }
 
   /// Restores the archived `space` once confirmed (`space restore`), returning it; nil when not confirmed.
   private static func restore(_ space: Space, settings: SpacesSettings, prompter: Prompter) throws -> Space? {
-    guard try prompter.confirm("Restore the archived \(space.folder), with its worktrees?", default: true) else {
+    guard try prompter.confirm("Restore the archived \(space.directory), with its worktrees?", default: true) else {
       return nil
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
@@ -462,7 +462,7 @@ extension SpaceCLI {
     var settings: SpacesSettings
     var prompter: Prompter
     var switching: Bool
-    /// Whether it runs in the shell of this Herdr terminal (`$HC_TERMINAL_ID`), which `cd`s to the folder printed,
+    /// Whether it runs in the shell of this Herdr terminal (`$HC_TERMINAL_ID`), which `cd`s to the directory printed,
     /// rather than for `--terminal`, e.g. nailgun's picker.
     var fromShell: Bool
   }
@@ -560,8 +560,8 @@ extension SpaceCLI {
     }
   }
 
-  /// Goes to `go` of `space`: prints the folder for the shell to `cd` to (a file's, opened with `nailgun open`, unless
-  /// `switching`), or acts in Herdr, printing nothing; a folder of the space of this Herdr terminal's shell is printed
+  /// Goes to `go` of `space`: prints the directory for the shell to `cd` to (a file's, opened with `nailgun open`, unless
+  /// `switching`), or acts in Herdr, printing nothing; a directory of the space of this Herdr terminal's shell is printed
   /// for it to `cd` to, rather than shown in another pane or a new tab.
   private static func go(to go: SpaceCd.Go, in space: Space, context: CdContext) throws {
     let herdr = LiveHerdr()
@@ -572,12 +572,12 @@ extension SpaceCLI {
     where context.fromShell && terminalSpace(SpaceStore(root: context.settings.root))?.path == space.path:
       print(path)
     case .show(let path):
-      try showInHerdr(space, folder: path, focus: true)
+      try showInHerdr(space, directory: path, focus: true)
     case .open(let path):
-      let folder = (path as NSString).deletingLastPathComponent
-      try open(file: path, in: folder)
+      let directory = (path as NSString).deletingLastPathComponent
+      try open(file: path, in: directory)
       if !context.switching {
-        print(folder)
+        print(directory)
       }
     case .focus(let member) where member.shown:
       try herdr.focus(terminal: member.terminal.address)
@@ -605,22 +605,22 @@ extension SpaceCLI {
     #endif
   }
 
-  /// Opens `file` with `nailgun open`, else in `$EDITOR` (`vi` by default) on the terminal, stdout being the folder
+  /// Opens `file` with `nailgun open`, else in `$EDITOR` (`vi` by default) on the terminal, stdout being the directory
   /// printed for the shell.
-  static func open(file: String, in folder: String) throws {
+  static func open(file: String, in directory: String) throws {
     if Shell.has("nailgun") {
-      _ = try Shell.runAttached("nailgun", ["open", file], in: folder, output: STDERR_FILENO)
+      _ = try Shell.runAttached("nailgun", ["open", file], in: directory, output: STDERR_FILENO)
       return
     }
     let terminal = FileHandle(forUpdatingAtPath: "/dev/tty")
     let editor = ProcessInfo.processInfo.environment["EDITOR"].flatMap { $0.isEmpty ? nil : $0 } ?? "vi"
     _ = try Shell.runAttached(
-      "/bin/sh", ["-c", editor + " \"$1\"", "sh", file], in: folder,
+      "/bin/sh", ["-c", editor + " \"$1\"", "sh", file], in: directory,
       output: terminal?.fileDescriptor ?? STDERR_FILENO)
     try terminal?.close()
   }
 
-  /// Returns the one space holding the current folder, else, when none does (e.g. at the home folder), the space of
+  /// Returns the one space holding the current directory, else, when none does (e.g. at the home directory), the space of
   /// this Herdr terminal (`terminalSpace`); nil with `all` or when several hold it.
   private static func currentSpace(_ store: SpaceStore, all: Bool) -> Space? {
     guard !all else {
@@ -657,13 +657,14 @@ extension SpaceCLI {
       layout: layout,
       terminals: terminals.map {
         SpaceHerdr.Terminal(
-          address: $0.address, labels: $0.details.labels ?? [:], folder: $0.details.cwd ?? $0.details.foreground?.cwd,
+          address: $0.address, labels: $0.details.labels ?? [:],
+          directory: $0.details.cwd ?? $0.details.foreground?.cwd,
           parent: $0.parent, agent: $0.terminal.agent, status: $0.status?.state)
       })
   }
 
-  /// Runs `space git <arguments>`: runs git with `arguments` in each repository of the one space holding the current folder
-  /// (what the shell's `git` does at a space folder that is not itself a repository), each output under a header, after a
+  /// Runs `space git <arguments>`: runs git with `arguments` in each repository of the one space holding the current directory
+  /// (what the shell's `git` does at a space directory that is not itself a repository), each output under a header, after a
   /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go
   /// through one `less`. Fails when a run fails, with the last failing status.
   static func gitEach(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
@@ -807,7 +808,7 @@ extension SpaceCLI {
     return (process, ends.write)
   }
 
-  private static func folder(_ arguments: Arguments) -> String {
+  private static func directory(_ arguments: Arguments) -> String {
     let cwd = FileManager.default.currentDirectoryPath
     return Paths.resolve(arguments.positionals.first ?? cwd, base: cwd)
   }

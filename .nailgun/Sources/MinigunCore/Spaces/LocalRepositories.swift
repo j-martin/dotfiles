@@ -1,8 +1,8 @@
 import Foundation
 
-/// A clone in the checkouts folder, e.g. `~/src/github.com/org/infra`.
+/// A clone in the checkouts directory, e.g. `~/src/github.com/org/infra`.
 public struct LocalRepository: Equatable, Hashable, Sendable {
-  /// The clone's folder, expanded.
+  /// The clone's directory, expanded.
   public var path: String
   /// `<org>/<repository>`.
   public var name: String
@@ -16,7 +16,7 @@ public struct LocalRepository: Equatable, Hashable, Sendable {
 
 /// The clones of `~/src/<forge>/<org>/<repository>`.
 public enum LocalRepositories {
-  /// Folders of the checkouts folder that hold no forge.
+  /// Directories of the checkouts directory that hold no forge.
   static let skipped: Set<String> = ["spaces", "worktrees"]
 
   /// Returns the clones in `checkouts`, sorted by name.
@@ -52,12 +52,13 @@ public enum LocalRepositories {
     return repositories.first { $0.name == reference } ?? repositories.first { $0.name.hasSuffix("/" + reference) }
   }
 
-  static func children(of folder: String) -> [String] {
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []
+  static func children(of directory: String) -> [String] {
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
     return names.filter { name in
-      var directory: ObjCBool = false
+      var isDirectory: ObjCBool = false
       return !name.hasPrefix(".")
-        && FileManager.default.fileExists(atPath: folder + "/" + name, isDirectory: &directory) && directory.boolValue
+        && FileManager.default.fileExists(atPath: directory + "/" + name, isDirectory: &isDirectory)
+        && isDirectory.boolValue
     }
   }
 }

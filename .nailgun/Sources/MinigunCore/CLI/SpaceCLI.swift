@@ -375,7 +375,7 @@ public enum SpaceCLI {
         try HcSocket.run(
           [program, "space", "create", "review", url, "--populate"] + SpaceReview.pickArguments(others),
           cwd: space.path, name: name, labels: ["jm.space": space.path])
-        printError("Filling \(space.folder) in the background: hc read \(name)")
+        printError("Filling \(space.directory) in the background: hc read \(name)")
       } catch {
         printError("Could not fill it in the background (\(error)), filling it here")
         var here = review
@@ -433,7 +433,7 @@ public enum SpaceCLI {
 
   /// Prints the path of the space `create` made, its `--origin` recorded first (see `SpaceActions.record(origin:in:)`),
   /// then, when it shows (see `showsCreated`), shows its Herdr space,
-  /// opened with a shell in its `start` folder (its only repository's, else its root), a failure only reported, and starts
+  /// opened with a shell in its `start` directory (its only repository's, else its root), a failure only reported, and starts
   /// `agent` (see `agentToStart`) at its root in a new tab, focused.
   private static func created(_ space: Space, _ arguments: Arguments, actions: SpaceActions, agent: String?) throws
     -> Int32
@@ -446,7 +446,7 @@ public enum SpaceCLI {
       return 0
     }
     do {
-      try showInHerdr(space, folder: space.start, focus: false)
+      try showInHerdr(space, directory: space.start, focus: false)
     } catch {
       printError("Could not show \(space.displayName) in Herdr: \(error)")
     }
@@ -456,7 +456,7 @@ public enum SpaceCLI {
     do {
       let herdr = LiveHerdr()
       let reply = try herdr.open(
-        space, folder: space.root, argv: SpaceRun.agentProgram(tool: tool), tabName: nil, window: nil)
+        space, directory: space.root, argv: SpaceRun.agentProgram(tool: tool), tabName: nil, window: nil)
       if let terminal = SpaceRun.terminal(inReply: reply) {
         try herdr.focus(terminal: terminal)
       }
@@ -467,15 +467,15 @@ public enum SpaceCLI {
   }
 
   /// Returns the checkout `create` takes the repository and branch of: `--from`'s, the one picked among the clones on a
-  /// branch with `--from-checkout`, else the current folder's when it is on a branch other than its default one and
-  /// the answer to using it is yes; none with repositories given or a PR URL typed, or in the spaces folder.
+  /// branch with `--from-checkout`, else the current directory's when it is on a branch other than its default one and
+  /// the answer to using it is yes; none with repositories given or a PR URL typed, or in the spaces directory.
   private static func checkoutToCreateFrom(
     _ arguments: Arguments, typed: String, settings: SpacesSettings, prompter: Prompter
   ) throws -> SpaceCheckout? {
     let clones = LocalRepositories.list(checkouts: settings.checkouts)
     if let from = arguments.value("from") {
-      let folder = Paths.resolve(from, base: FileManager.default.currentDirectoryPath)
-      guard let checkout = SpaceFromCheckout.checkout(at: folder, clones: clones) else {
+      let directory = Paths.resolve(from, base: FileManager.default.currentDirectoryPath)
+      guard let checkout = SpaceFromCheckout.checkout(at: directory, clones: clones) else {
         throw SpaceStore.Failure(description: "\(from) is not a checkout on a branch other than its default one")
       }
       return checkout
@@ -538,7 +538,7 @@ public enum SpaceCLI {
     }
     let actions = trackedActions(settings: settings, prompter: prompter)
     let added = try actions.add(to: space, repositories: repositories, type: arguments.value("type"))
-    guard arguments.flag("folders") else {
+    guard arguments.flag("directories") else {
       print(added.path)
       return 0
     }
@@ -643,8 +643,8 @@ public enum SpaceCLI {
     }
     let result = GitClone.clone(targets, checkouts: settings.checkouts)
     for target in targets {
-      if let folder = result.folders[target.path] {
-        print(folder)
+      if let directory = result.directories[target.path] {
+        print(directory)
       }
     }
     result.failures.forEach(printError)
@@ -653,7 +653,8 @@ public enum SpaceCLI {
 
   private static func addContext(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     guard arguments.positionals.count == 1 else {
-      throw SpaceStore.Failure(description: "usage: space contexts add <url|folder> [--note <why>] [--space <space>]")
+      throw SpaceStore.Failure(
+        description: "usage: space contexts add <url|directory> [--note <why>] [--space <space>]")
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
@@ -727,7 +728,7 @@ public enum SpaceCLI {
       keys = try keys.map { try actions.pickEpicOrChild($0) }
     }
     try actions.record(tasks: keys, in: space)
-    printError("Added \(keys.map(actions.link).joined(separator: ", ")) to \(space.folder)")
+    printError("Added \(keys.map(actions.link).joined(separator: ", ")) to \(space.directory)")
     print(space.path)
     return 0
   }
@@ -743,7 +744,7 @@ public enum SpaceCLI {
     let source = try currentSpace(arguments, settings: settings, prompter: prompter)
     let repositories = source.config.repositories
     guard !repositories.isEmpty else {
-      throw SpaceStore.Failure(description: "\(source.folder) has no repository")
+      throw SpaceStore.Failure(description: "\(source.directory) has no repository")
     }
     var paths = arguments.positionals
     if paths.isEmpty {
@@ -761,7 +762,7 @@ public enum SpaceCLI {
       target = try store.find(name) ?? actions.create(typed: name, repositories: [])
     } else {
       let others = store.list().filter { $0.path != source.path }
-      let items = ["A new space…"] + others.map(\.folder)
+      let items = ["A new space…"] + others.map(\.directory)
       let picked = try prompter.pickOne("Move to", items: items, preselected: others.isEmpty ? 0 : 1)
       if picked == 0 {
         target = try actions.create(typed: try prompter.text("New space name or ticket", initial: ""), repositories: [])
@@ -778,22 +779,22 @@ public enum SpaceCLI {
   }
 
   /// Renames the current space, else the one picked, after the positionals, else the name asked (its ticket's title
-  /// offered), its folder too with `--folder`, printing its path.
+  /// offered), its directory too with `--directory`, printing its path.
   private static func rename(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
-    let folder = arguments.flag("folder")
+    let directory = arguments.flag("directory")
     if arguments.flag("all") {
-      return renameAll(settings: settings, prompter: prompter, folders: folder)
+      return renameAll(settings: settings, prompter: prompter, directories: directory)
     }
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     var name = arguments.positionals.joined(separator: " ")
     if name.isEmpty {
       name = try prompter.text(
-        "New name of \(folder ? space.folder : space.displayName)", initial: SpaceRename.suggestion(for: space))
+        "New name of \(directory ? space.directory : space.displayName)", initial: SpaceRename.suggestion(for: space))
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     guard
       let renamed = try SpaceRename(actions: actions, terminals: HerdrTerminals()).rename(
-        space, to: name, folder: folder)
+        space, to: name, directory: directory)
     else {
       return 1
     }
@@ -801,10 +802,10 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Renames every dated space after the name `rename` offers, their folders too with `folders`.
-  private static func renameAll(settings: SpacesSettings, prompter: Prompter, folders: Bool) -> Int32 {
+  /// Renames every dated space after the name `rename` offers, their directories too with `directories`.
+  private static func renameAll(settings: SpacesSettings, prompter: Prompter, directories: Bool) -> Int32 {
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
-    return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll(folders: folders) ? 0 : 1
+    return SpaceRename(actions: actions, terminals: HerdrTerminals()).renameAll(directories: directories) ? 0 : 1
   }
 
   /// Arranges Herdr, asking what to do with each space without a Herdr space unless `--open-missing` opens them all,
@@ -836,8 +837,9 @@ public enum SpaceCLI {
       }, strayPrompter: arguments.flag("keep-strays") ? nil : prompter)
     arrange.askMissing = arguments.flag("ask-missing")
     arrange.restore = { path in
-      let folder = (path as NSString).lastPathComponent
-      guard let archived = SpaceStore(root: settings.root).list(archived: true).first(where: { $0.folder == folder })
+      let directory = (path as NSString).lastPathComponent
+      guard
+        let archived = SpaceStore(root: settings.root).list(archived: true).first(where: { $0.directory == directory })
       else {
         return nil
       }
@@ -881,7 +883,7 @@ public enum SpaceCLI {
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     let tickets = TicketQuestions(leaveAll: arguments.flag("keep-tickets"))
     guard let archived = try removal.remove(space, force: arguments.flag("force"), tickets: tickets) else {
-      printError("Aborted: \(space.folder) is untouched past that point")
+      printError("Aborted: \(space.directory) is untouched past that point")
       return 1
     }
     print(archived)
@@ -920,7 +922,7 @@ public enum SpaceCLI {
     case 0: return .merged(try merge(space, settings: settings, prompter: prompter))
     case 1: return .remove(space)
     default:
-      printError("Aborted: \(space.folder) is untouched")
+      printError("Aborted: \(space.directory) is untouched")
       return .aborted
     }
   }
@@ -949,7 +951,7 @@ public enum SpaceCLI {
   }
 
   /// `space rm --pick`: removes the spaces picked among the dated ones, the closable ones preselected, once confirmed,
-  /// each shown with `label` (its folder and mark by default); unless `--force`, a space with open PRs asks to merge
+  /// each shown with `label` (its directory and mark by default); unless `--force`, a space with open PRs asks to merge
   /// them first, remove it anyway or keep it, see `SpaceMerge.askAboutOpen`.
   private static func removePicked(
     _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, label: ((Space) -> String)? = nil
@@ -967,7 +969,7 @@ public enum SpaceCLI {
     guard !picked.isEmpty else {
       throw PromptCancelled("No space picked")
     }
-    let list = picked.map { "  " + $0.folder }.joined(separator: "\n")
+    let list = picked.map { "  " + $0.directory }.joined(separator: "\n")
     guard try prompter.confirm("Remove these \(picked.count) space(s)?\n\(list)", default: false) else {
       printError("Aborted: no space removed")
       return 1
@@ -1004,17 +1006,18 @@ public enum SpaceCLI {
     }
     let space: Space
     if let name = arguments.positionals.first {
-      guard let found = archived.first(where: { $0.folder == name || SpaceName.undated($0.folder) == name }) else {
+      guard let found = archived.first(where: { $0.directory == name || SpaceName.undated($0.directory) == name })
+      else {
         throw SpaceStore.Failure(description: "No archived space \(name)")
       }
       space = found
     } else {
-      space = archived[try prompter.pickOne("Restore", items: archived.map(\.folder))]
+      space = archived[try prompter.pickOne("Restore", items: archived.map(\.directory))]
     }
     let actions = SpaceActions(settings: settings, prompter: prompter, report: printError)
     let restored = try SpaceRemoval(actions: actions, terminals: HerdrTerminals()).restore(space)
     print(restored.path)
-    if !arguments.flag("no-show"), try showInHerdr(restored, folder: restored.start, focus: false) {
+    if !arguments.flag("no-show"), try showInHerdr(restored, directory: restored.start, focus: false) {
       offerResume(restored, settings: settings, prompter: prompter)
     }
     return 0
@@ -1060,10 +1063,10 @@ public enum SpaceCLI {
     }
   }
 
-  /// Returns the label of a space in the removal picker: its `space status` row among `rows`, else its folder.
+  /// Returns the label of a space in the removal picker: its `space status` row among `rows`, else its directory.
   private static func statusLabels(_ rows: [SpaceStatusRow]) -> (Space) -> String {
     let labels = Dictionary(rows.map { ($0.path, SpaceStatusReport.label($0)) }) { first, _ in first }
-    return { labels[$0.path] ?? $0.folder }
+    return { labels[$0.path] ?? $0.directory }
   }
 
   /// `space rm --pick`, and `space rm` outside a space: syncs every space first when `sync`, its progress shown, then
@@ -1106,7 +1109,7 @@ public enum SpaceCLI {
       do {
         try sync.value.sync(space, store: store)
       } catch {
-        let message = "Could not sync \(space.folder): \(error)"
+        let message = "Could not sync \(space.directory): \(error)"
         failed.withLock { $0.append(message) }
         printError(message)
       }
@@ -1158,7 +1161,7 @@ public enum SpaceCLI {
   static let syncWorkers = 4
 
   /// Removes the orphans of the spaces deleted without `space rm`, deletes the archives older than
-  /// `spaces.archiveDays`, archives the intake folders idle for `spaces.ephemeralDays`, then prints the scratch spaces idle for `spaces.scratchIdleDays` (`scratch<tab><path>`) and
+  /// `spaces.archiveDays`, archives the intake directories idle for `spaces.ephemeralDays`, then prints the scratch spaces idle for `spaces.scratchIdleDays` (`scratch<tab><path>`) and
   /// the spaces whose PRs are all merged (`merged<tab><path>`), or with `--archive` asks which of them to remove, the
   /// merged ones offering Done for their tickets.
   private static func prune(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
@@ -1167,15 +1170,15 @@ public enum SpaceCLI {
     let maintenance = SpaceMaintenance(store: store, terminals: HerdrTerminals())
     printError("Deleting the archives older than \(settings.archiveDays) days…")
     for space in try maintenance.prune(days: settings.archiveDays) {
-      printError("Deleted the archived \(space.folder)")
+      printError("Deleted the archived \(space.directory)")
     }
-    printError("Archiving the intake folders idle for \(settings.ephemeralDays) days…")
+    printError("Archiving the intake directories idle for \(settings.ephemeralDays) days…")
     let intakes = try maintenance.archiveIntakes(days: settings.ephemeralDays)
     for path in intakes {
-      printError("Archived the intake folder \(Paths.abbreviate(path))")
+      printError("Archived the intake directory \(Paths.abbreviate(path))")
     }
     if !intakes.isEmpty {
-      SpacesHistory(root: store.root, report: printError).commit("prune: archive \(intakes.count) intake folders")
+      SpacesHistory(root: store.root, report: printError).commit("prune: archive \(intakes.count) intake directories")
     }
     printError("Looking for the scratch spaces idle for \(settings.scratchIdleDays) days…")
     let idle = try maintenance.idleScratch(days: settings.scratchIdleDays)
@@ -1198,7 +1201,7 @@ public enum SpaceCLI {
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
     if !idle.isEmpty {
       let picked = try prompter.pick(
-        "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.folder),
+        "Scratch spaces idle for \(settings.scratchIdleDays) days to archive", items: idle.map(\.directory),
         multiple: true, preselected: Set(idle.indices))
       for index in picked {
         _ = try removeChecked(idle[index], removal: removal, settings: settings, prompter: prompter)
@@ -1234,13 +1237,13 @@ public enum SpaceCLI {
   }
 
   /// Returns the ticket of a command and its tracker: in a space worktree, its branch's; else the one picked among
-  /// the space's tickets, the folder's preselected, the only one picking itself.
-  /// Returns the ticket of the branch of the space worktree holding the current folder, nil outside one or when its
+  /// the space's tickets, the directory's preselected, the only one picking itself.
+  /// Returns the ticket of the branch of the space worktree holding the current directory, nil outside one or when its
   /// branch names none.
   private static func branchTicket(in space: Space, settings: SpacesSettings, prompter: Prompter) -> SpaceTask? {
     let helper = SpaceBranch(actions: SpaceActions(settings: settings, prompter: prompter, report: printError))
     guard let location = helper.locate(FileManager.default.currentDirectoryPath),
-      let branch = SpaceGit.branch(at: location.folder),
+      let branch = SpaceGit.branch(at: location.directory),
       let key = settings.branchTemplate(space: space.config, repository: location.repository.name).ticket(in: branch)
     else {
       return nil
@@ -1254,7 +1257,7 @@ public enum SpaceCLI {
     }
     let tickets = space.tickets
     guard !tickets.isEmpty else {
-      throw SpaceStore.Failure(description: "\(space.folder) has no ticket")
+      throw SpaceStore.Failure(description: "\(space.directory) has no ticket")
     }
     let key = tickets[try tickets.count == 1 ? 0 : prompter.pickOne("Ticket", items: tickets, preselected: 0)]
     return space.config.tasks.first { $0.key == key } ?? SpaceTask(key: key)
@@ -1265,7 +1268,7 @@ public enum SpaceCLI {
     if arguments.flag("start") {
       let tickets = branchTicket(in: space, settings: settings, prompter: prompter).map { [$0.key] } ?? space.tickets
       guard !tickets.isEmpty else {
-        throw SpaceStore.Failure(description: "\(space.folder) has no ticket")
+        throw SpaceStore.Failure(description: "\(space.directory) has no ticket")
       }
       trackedActions(settings: settings, prompter: prompter).startProgress(on: tickets, in: space)
       return 0
@@ -1291,7 +1294,7 @@ public enum SpaceCLI {
       items.append((pr.url + (pr.state.map { " (\($0))" } ?? ""), pr.url))
     }
     guard !items.isEmpty else {
-      throw SpaceStore.Failure(description: "\(space.folder) has no ticket or PR")
+      throw SpaceStore.Failure(description: "\(space.directory) has no ticket or PR")
     }
     let picked = try items.count == 1 ? 0 : prompter.pickOne("Open", items: items.map(\.label))
     try SpaceCd.openURL(items[picked].url)
@@ -1302,8 +1305,8 @@ public enum SpaceCLI {
     let space = try currentSpace(arguments, settings: settings, prompter: prompter)
     let synced = try SpaceSync(settings: settings).syncLocal(space, store: SpaceStore(root: settings.root))
     print(synced.root)
-    for folder in SpaceAgentsFile.extraFolders(synced) {
-      print(folder)
+    for directory in SpaceAgentsFile.extraDirectories(synced) {
+      print(directory)
     }
     return 0
   }
@@ -1331,7 +1334,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder (a `root: ~` space only through
+  /// Returns the space of `--space`, else the one holding the current directory (a `root: ~` space only through
   /// `--space`), else the one picked, newest first.
   static func currentSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws
     -> Space
@@ -1342,7 +1345,7 @@ public enum SpaceCLI {
     return space
   }
 
-  /// Returns the space of `--space`, else the one holding the current folder, else the one picked: the spaces already
+  /// Returns the space of `--space`, else the one holding the current directory, else the one picked: the spaces already
   /// holding `pullRequest` (a PR URL) listed first and marked so, then `offering` (when set), nil when it is picked or
   /// when there is no space to pick, then the other spaces.
   private static func currentSpace(
@@ -1363,7 +1366,7 @@ public enum SpaceCLI {
     if matches.isEmpty, !arguments.flag("all"), let space = terminalSpace(store) {
       return space
     }
-    let spaces = matches.isEmpty ? store.list().sorted { $0.folder > $1.folder } : matches.map(\.space)
+    let spaces = matches.isEmpty ? store.list().sorted { $0.directory > $1.directory } : matches.map(\.space)
     guard !spaces.isEmpty else {
       if offering != nil {
         return nil
@@ -1414,7 +1417,7 @@ public enum SpaceCLI {
       let ticket = space.ticket.map { " · \($0)" } ?? ""
       let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
       print(
-        "\(space.folder)\t\(space.displayName)\(ticket) · \(repositories) repository\(repositories == 1 ? "" : "s")\(mark)"
+        "\(space.directory)\t\(space.displayName)\(ticket) · \(repositories) repository\(repositories == 1 ? "" : "s")\(mark)"
       )
     }
     if !reviews.isEmpty {
@@ -1424,14 +1427,14 @@ public enum SpaceCLI {
       let pr = space.config.prs.first
       let reference = pr.flatMap { SpaceReview.reference($0.url) }
       let label = reference.map { "\($0.repository)#\($0.number)" } ?? space.displayName
-      print("\(space.folder)\t\(label) · \(pr?.state ?? "unknown")")
+      print("\(space.directory)\t\(label) · \(pr?.state ?? "unknown")")
     }
     if arguments.flag("machines") {
       for (machine, spaces) in SpaceMachines().all() {
         print("\n\(machine)" + (spaces == nil ? " (unreachable)" : ""))
         for space in spaces ?? [] {
           let ticket = space.ticket.map { " · \($0)" } ?? ""
-          print("\(machine):\(space.folder)\t\(space.name)\(ticket)")
+          print("\(machine):\(space.directory)\t\(space.name)\(ticket)")
         }
       }
     }
@@ -1458,7 +1461,7 @@ public enum SpaceCLI {
   /// A space as `list --json` and `which --json` print it.
   struct SpaceSummary: Encodable {
     var path: String
-    var folder: String
+    var directory: String
     var name: String
     var kind: SpaceKind
     var ticket: String?
@@ -1469,7 +1472,7 @@ public enum SpaceCLI {
 
     init(_ space: Space, settings: SpacesSettings) {
       path = space.path
-      folder = space.folder
+      directory = space.directory
       name = space.displayName
       kind = space.kind
       ticket = space.ticket

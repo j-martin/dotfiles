@@ -1,13 +1,13 @@
 import Foundation
 
-/// `space rename`: renames a space's `space.yaml` `name` and Herdr space, its folder kept so the IDEs and the rest
-/// pointing at it keep working; with `folder`, renames its folder too, keeping its date, with its worktrees repaired,
-/// its Claude Code sessions re-keyed and its terminals labeled with and moved to the new folder. Offered by sync, after
+/// `space rename`: renames a space's `space.yaml` `name` and Herdr space, its directory kept so the IDEs and the rest
+/// pointing at it keep working; with `directory`, renames its directory too, keeping its date, with its worktrees repaired,
+/// its Claude Code sessions re-keyed and its terminals labeled with and moved to the new directory. Offered by sync, after
 /// its ticket's title, for a space named only after its ticket or after none.
 public struct SpaceRename {
   public var actions: SpaceActions
   public var terminals: SpaceTerminals
-  /// Claude Code's sessions folder, one folder per working directory.
+  /// Claude Code's sessions directory, one directory per working directory.
   public var claudeProjects: String
 
   /// Returns the rename helper.
@@ -44,24 +44,24 @@ public struct SpaceRename {
     return name
   }
 
-  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`): its `name` and Herdr space, and with `folder`
-  /// its folder too, keeping its date; its folder's name typed again still renames its `name` and Herdr space. Returns
+  /// Renames `space` after `typed` (see `SpaceName.name(typed:title:)`): its `name` and Herdr space, and with `directory`
+  /// its directory too, keeping its date; its directory's name typed again still renames its `name` and Herdr space. Returns
   /// the renamed space, nil when aborted because an agent is busy in it.
-  public func rename(_ space: Space, to typed: String, folder: Bool = false) throws -> Space? {
-    guard let date = SpaceName.date(of: space.folder) else {
-      throw SpaceStore.Failure(description: "\(space.folder) is undated: it keeps its name")
+  public func rename(_ space: Space, to typed: String, directory: Bool = false) throws -> Space? {
+    guard let date = SpaceName.date(of: space.directory) else {
+      throw SpaceStore.Failure(description: "\(space.directory) is undated: it keeps its name")
     }
     let name = SpaceName.name(typed: typed)
     guard !name.isEmpty else {
       throw SpaceStore.Failure(description: "A space needs a name")
     }
     let target = actions.store.root + "/" + date + "-" + name
-    guard folder, target != space.path else {
+    guard directory, target != space.path else {
       let herdr = terminals.herdrSpace(of: space)
       let renamed = space.config.name == name ? space : try actions.store.rename(space, to: name)
       renameHerdrSpace(herdr, to: renamed.displayName)
       if renamed.config.name != space.config.name {
-        actions.report("Renamed \(space.displayName) to \(renamed.displayName), its folder kept")
+        actions.report("Renamed \(space.displayName) to \(renamed.displayName), its directory kept")
       }
       return renamed
     }
@@ -76,15 +76,15 @@ public struct SpaceRename {
     let herdr = terminals.herdrSpace(of: space)
     try FileManager.default.moveItem(atPath: space.path, toPath: target)
     for repository in space.config.repositories {
-      let folder = target + "/" + repository.path
-      if FileManager.default.fileExists(atPath: folder) {
-        try SpaceGit.git(["worktree", "repair"], in: folder)
+      let directory = target + "/" + repository.path
+      if FileManager.default.fileExists(atPath: directory) {
+        try SpaceGit.git(["worktree", "repair"], in: directory)
       }
     }
     let move = SpaceMove(actions: actions, terminals: terminals, claudeProjects: claudeProjects)
-    let folders = [space.path] + space.config.repositories.map { space.path + "/" + $0.path } + inside.map(\.cwd)
-    for folder in Set(folders) where folder == space.path || folder.hasPrefix(space.path + "/") {
-      move.rekeySessions(from: folder, to: target + folder.dropFirst(space.path.count))
+    let directories = [space.path] + space.config.repositories.map { space.path + "/" + $0.path } + inside.map(\.cwd)
+    for directory in Set(directories) where directory == space.path || directory.hasPrefix(space.path + "/") {
+      move.rekeySessions(from: directory, to: target + directory.dropFirst(space.path.count))
     }
     let moved = try actions.store.rename(actions.store.load(target), to: name)
     let renamed = try SpaceSync(settings: actions.settings, report: actions.report).syncLocal(
@@ -94,7 +94,7 @@ public struct SpaceRename {
       following.value.follow(inside[index], from: space, to: renamed, moved: [(space.path, target)])
     }
     renameHerdrSpace(herdr, to: renamed.displayName)
-    actions.report("Renamed \(space.folder) to \(renamed.folder)")
+    actions.report("Renamed \(space.directory) to \(renamed.directory)")
     return renamed
   }
 
@@ -109,17 +109,17 @@ public struct SpaceRename {
     return proposal(for: space) ?? space.displayName
   }
 
-  /// Renames every dated space after `renameAllName(for:)`, its folders too with `folders`, so its `name` and Herdr
+  /// Renames every dated space after `renameAllName(for:)`, its directories too with `directories`, so its `name` and Herdr
   /// space follow, reporting those that fail. Returns whether all were renamed.
-  public func renameAll(folders: Bool = false) -> Bool {
-    let spaces = actions.store.list().filter { SpaceName.date(of: $0.folder) != nil }
+  public func renameAll(directories: Bool = false) -> Bool {
+    let spaces = actions.store.list().filter { SpaceName.date(of: $0.directory) != nil }
     let renaming = Concurrent.Shared(self)
     let renamed =
       (try? Concurrent.map(spaces, workers: Self.workers) { space -> Bool in
         do {
-          return try renaming.value.rename(space, to: Self.renameAllName(for: space), folder: folders) != nil
+          return try renaming.value.rename(space, to: Self.renameAllName(for: space), directory: directories) != nil
         } catch {
-          renaming.value.actions.report("Could not rename \(space.folder): \(error)")
+          renaming.value.actions.report("Could not rename \(space.directory): \(error)")
           return false
         }
       }) ?? []

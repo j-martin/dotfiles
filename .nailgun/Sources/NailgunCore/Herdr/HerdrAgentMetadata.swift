@@ -4,7 +4,7 @@ import MinigunCore
 /// What is known about an agent, shown beside the agent picker (hyper+shift+i), one field a line, since its row has no
 /// room for all of it.
 public enum HerdrAgentMetadata {
-  /// Returns the fields known of `agent`, `details` its `hc get`, `cwd` its live folder, `description` its summary,
+  /// Returns the fields known of `agent`, `details` its `hc get`, `cwd` its live directory, `description` its summary,
   /// `space` the name of its space, `nowMs` the current time: `Name: value` lines, the empty ones left out, its
   /// labels last.
   public static func text(
@@ -20,7 +20,7 @@ public enum HerdrAgentMetadata {
       ("Started", started),
       ("Herdr", agent.location),
       ("Space", space),
-      ("Folder", cwd.map { Paths.abbreviate($0) }),
+      ("Directory", cwd.map { Paths.abbreviate($0) }),
       ("Started in", agent.cwd.flatMap { $0 == cwd ? nil : Paths.abbreviate($0) }),
       ("Parent", agent.parent),
       ("Command", foreground?.argv?.joined(separator: " ")),

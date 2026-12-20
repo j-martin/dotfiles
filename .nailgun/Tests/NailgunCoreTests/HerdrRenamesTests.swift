@@ -8,12 +8,12 @@ import Testing
   private let space = Space(path: "/s/20261205-login", config: SpaceConfig())
 
   private func layout(_ name: String, machine: String? = nil) -> HerdrLayout {
-    return HerdrLayout(spaces: [HerdrSpace(id: "w1", name: name, machine: machine, folder: space.path)])
+    return HerdrLayout(spaces: [HerdrSpace(id: "w1", name: name, machine: machine, directory: space.path)])
   }
 
   @Test func reportsAHerdrRenameOnlyAfterTheFirstCheck() {
     var renames = HerdrRenames()
-    let find = { (folder: String) in folder == space.path ? space : nil }
+    let find = { (directory: String) in directory == space.path ? space : nil }
     #expect(renames.renamed(in: layout("old"), space: find).isEmpty)
     #expect(renames.renamed(in: layout("new"), space: find).map(\.name) == ["new"])
     #expect(renames.renamed(in: layout("new"), space: find).isEmpty)

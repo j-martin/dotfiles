@@ -9,7 +9,7 @@ import NailgunCore
 final class LauncherModule: Module {
   static let name = "launcher"
 
-  /// Folders searched for apps, and one level of their sub folders, e.g. `Utilities` or `Brave Browser Apps`.
+  /// Directories searched for apps, and one level of their sub directories, e.g. `Utilities` or `Brave Browser Apps`.
   private static let roots = [
     "/Applications", "/System/Applications", "/System/Library/CoreServices/Applications",
     NSHomeDirectory() + "/Applications",
@@ -269,7 +269,7 @@ final class LauncherModule: Module {
     }
   }
 
-  /// Returns when the app at `path` was added to its folder, i.e. installed, else created.
+  /// Returns when the app at `path` was added to its directory, i.e. installed, else created.
   private static func installedAt(_ path: String) -> Date? {
     let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.addedToDirectoryDateKey, .creationDateKey])
     return values?.addedToDirectoryDate ?? values?.creationDate

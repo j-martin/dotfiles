@@ -6,7 +6,7 @@ public struct HcTerminal: Codable, Equatable, Sendable {
   public var address: String
   /// Program detected by `hc ls`, e.g. `copilot` or `zsh`.
   public var agent: String?
-  /// Folder it was started in.
+  /// Directory it was started in.
   public var cwd: String?
   /// Address of the agent that started this sub-agent.
   public var parent: String?
@@ -116,14 +116,14 @@ public struct HcDetails: Codable, Equatable, Sendable {
     return cwd
   }
 
-  /// Returns the live folder, then the start folder when another.
-  public var folders: [String] {
-    var folders: [String] = []
-    for folder in [liveCwd, cwd] {
-      if let folder, !folder.isEmpty, folder != folders.first {
-        folders.append(folder)
+  /// Returns the live directory, then the start directory when another.
+  public var directories: [String] {
+    var directories: [String] = []
+    for directory in [liveCwd, cwd] {
+      if let directory, !directory.isEmpty, directory != directories.first {
+        directories.append(directory)
       }
     }
-    return folders
+    return directories
   }
 }

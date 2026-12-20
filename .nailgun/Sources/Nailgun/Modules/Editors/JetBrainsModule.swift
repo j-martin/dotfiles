@@ -141,7 +141,7 @@ final class JetBrainsModule: Module {
     return JetBrains.projectRoot(tooltip: help, home: home)
   }
 
-  // The navigation bar of the status bar lists the project folder name, the folders and the file, then its symbols.
+  // The navigation bar of the status bar lists the project directory name, the directories and the file, then its symbols.
   private static func navigationBar(of window: Window) -> [String] {
     let bar = find(in: window.element, depth: 8) { element in
       let description: String? = Accessibility.value(element, kAXDescriptionAttribute)

@@ -5,7 +5,7 @@ import NailgunCore
 /// The unsent prompts of one agent, in the `prompts.yaml` of a space: a live one, or an orphaned group's, its agent
 /// as recorded then.
 struct HerdrPendingPrompts {
-  /// The space folder holding the buffer.
+  /// The space directory holding the buffer.
   var space: String
   var group: Int
   var agent: PromptAgent
@@ -20,7 +20,7 @@ struct HerdrPromptBuffers {
   let log: (String, String) -> Void
 
   /// Returns the agent `program` in the terminal at `address` as its buffers know it: the pid of its foreground
-  /// program, the agent, else the terminal's own, and its live folder.
+  /// program, the agent, else the terminal's own, and its live directory.
   static func agent(_ address: String, details: HcDetails?, program: String?) -> PromptAgent {
     return PromptAgent(
       address: address, pid: details?.foreground?.pid ?? details?.pid, name: details?.name, cwd: details?.liveCwd,
@@ -73,7 +73,7 @@ struct HerdrPromptBuffers {
     try PromptBufferFile(space: pending.space).discard(for: pending.agent)
   }
 
-  /// Returns the buffer of every space holding one, by space folder.
+  /// Returns the buffer of every space holding one, by space directory.
   private func buffers() -> [(String, PromptBuffer)] {
     return store.list().compactMap { space in
       do {

@@ -190,7 +190,7 @@ public struct GitHubPullRequests: PullRequestSource {
 }
 
 /// The network part of `space sync`: the space's PRs (those of its branches, and every entry's state) and its tasks
-/// (the tickets of its folder, branches and PRs, each refreshed from its tracker).
+/// (the tickets of its directory, branches and PRs, each refreshed from its tracker).
 public struct SpaceNetworkSync {
   public var settings: SpacesSettings
   public var trackers: Trackers
@@ -271,7 +271,7 @@ public struct SpaceNetworkSync {
       }
       if current.config.woke == nil,
         let wake = SpaceMerge.mergedReminder(
-          before: before, after: mergedPRs, tasks: mergedTasks, folder: current.folder)
+          before: before, after: mergedPRs, tasks: mergedTasks, directory: current.directory)
       {
         text = SpaceYAML.replace(key: "woke", with: wake.value, in: SpaceYAML.remove(key: "snoozed", in: text))
         current.config.snoozed = nil
@@ -365,7 +365,7 @@ public struct SpaceNetworkSync {
     return result
   }
 
-  /// Returns the space's tasks, those of its folder, branches and PR `titles` added, each refreshed from its tracker;
+  /// Returns the space's tasks, those of its directory, branches and PR `titles` added, each refreshed from its tracker;
   /// a task its tracker cannot fetch is kept as it was.
   func fetchTasks(of space: Space, titles: [String]) -> [SpaceTask] {
     var tasks = space.config.tasks
@@ -406,7 +406,7 @@ public struct SpaceNetworkSync {
   }
 
   /// Returns `current` with the fields of `fetched`, the fetched tasks it lacks appended, and the task `first` (the
-  /// folder's ticket) first.
+  /// directory's ticket) first.
   static func merge(tasks current: [SpaceTask], with fetched: [SpaceTask], first: String?) -> [SpaceTask] {
     var result = current
     for task in fetched {

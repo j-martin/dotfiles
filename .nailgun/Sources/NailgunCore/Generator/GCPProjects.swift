@@ -1,11 +1,11 @@
 import Foundation
 
 /// GCP organizations and open billing accounts visible to the gcloud account, and the projects of the organizations,
-/// including the ones in nested folders.
+/// including the ones in nested directories.
 ///
 /// A single `gcloud projects list` fetches every visible project, concurrently with the organizations. The
-/// organization of a folder comes from the ancestors of one of its projects, fetched concurrently, since listing or
-/// describing folders is often denied.
+/// organization of a directory comes from the ancestors of one of its projects, fetched concurrently, since listing or
+/// describing directories is often denied.
 public enum GCPProjects {
   /// `groupPrefix` and `filePrefix` are followed by the organization, a file per organization.
   static let groupPrefix = "GCP - Project - "
@@ -19,7 +19,7 @@ public enum GCPProjects {
   /// Marks the projects Google creates, e.g. for Apps Script.
   static let ignoredPrefix = "sys-"
 
-  /// A project, its parent being an organization or a folder.
+  /// A project, its parent being an organization or a directory.
   struct Project: Decodable, Equatable, Sendable {
     var projectID: String
     var name: String
@@ -72,7 +72,7 @@ public enum GCPProjects {
     var open: Bool?
   }
 
-  /// An ancestor or the parent of a project, e.g. a folder or an organization.
+  /// An ancestor or the parent of a project, e.g. a directory or an organization.
   struct Ancestor: Decodable {
     var id: String?
     var type: String?
@@ -123,32 +123,32 @@ public enum GCPProjects {
     return GeneratedGroup(name: billingGroupName, snippets: snippets)
   }
 
-  /// Returns the organization ID of every folder holding projects, resolved from one of its projects with at most
+  /// Returns the organization ID of every directory holding projects, resolved from one of its projects with at most
   /// `workers` calls at once.
-  static func folderOrgs(
+  static func directoryOrgs(
     _ projects: [Project], workers: Int, orgOf: @escaping @Sendable (String) throws -> String
   ) throws -> [String: String] {
-    var folders: [String] = []
+    var directories: [String] = []
     var representatives: [String: String] = [:]
     for project in projects where project.parentType == "folder" && representatives[project.parentID] == nil {
       representatives[project.parentID] = project.projectID
-      folders.append(project.parentID)
+      directories.append(project.parentID)
     }
-    let orgs = try Concurrent.map(folders.map { representatives[$0]! }, workers: workers, orgOf)
-    return Dictionary(uniqueKeysWithValues: zip(folders, orgs))
+    let orgs = try Concurrent.map(directories.map { representatives[$0]! }, workers: workers, orgOf)
+    return Dictionary(uniqueKeysWithValues: zip(directories, orgs))
   }
 
   /// Returns a group per organization of `orgs`, keyed by ID with the display name as value, with a snippet per
   /// project, its name as description and its ID as text. The projects whose ID starts with `ignoredPrefix` are left
   /// out, as are the organizations without projects.
   static func projectGroups(
-    _ projects: [Project], foldersOrg: [String: String], orgs: [String: String]
+    _ projects: [Project], directoriesOrg: [String: String], orgs: [String: String]
   ) -> [String: GeneratedGroup] {
     var byOrg: [String: [GeneratedSnippet]] = [:]
     for project in projects where !project.projectID.hasPrefix(ignoredPrefix) {
       let org: String
       switch project.parentType {
-      case "folder": org = foldersOrg[project.parentID] ?? ""
+      case "folder": org = directoriesOrg[project.parentID] ?? ""
       case "organization": org = project.parentID
       default: continue
       }
@@ -195,13 +195,13 @@ public enum GCPProjects {
       throw GeneratorError("no organizations visible to the gcloud account")
     }
     try context.write(orgsFile, orgGroup(orgs))
-    let foldersOrg = try folderOrgs(projects, workers: workers) { try projectOrg(context, projectID: $0) }
+    let directoriesOrg = try directoryOrgs(projects, workers: workers) { try projectOrg(context, projectID: $0) }
     var names: [String: String] = [:]
     for org in orgs {
       names[org.id] = org.label
     }
     var written: Set<String> = []
-    for (org, group) in projectGroups(projects, foldersOrg: foldersOrg, orgs: names) {
+    for (org, group) in projectGroups(projects, directoriesOrg: directoriesOrg, orgs: names) {
       let file = projectsFile(names[org]!)
       try context.write(file, group)
       written.insert(file)

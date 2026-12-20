@@ -1292,24 +1292,24 @@ final class Daemon {
     var description: String
   }
 
-  /// Writes each text clip to a private temporary folder, named by its position, runs `gitleaks dir` on it and
-  /// returns its findings, removing the folder. Blocks: not on the main thread.
+  /// Writes each text clip to a private temporary directory, named by its position, runs `gitleaks dir` on it and
+  /// returns its findings, removing the directory. Blocks: not on the main thread.
   private static func runGitleaks(
     _ gitleaks: String, texts: [(offset: Int, element: ClipboardEntry)]
   ) -> Result<[ClipboardFinding], Error> {
-    let folder = (NSTemporaryDirectory() as NSString).appendingPathComponent("nailgun-scan-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(atPath: folder) }
+    let directory = (NSTemporaryDirectory() as NSString).appendingPathComponent("nailgun-scan-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(atPath: directory) }
     do {
       try FileManager.default.createDirectory(
-        atPath: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
       for (index, entry) in texts {
-        let path = (folder as NSString).appendingPathComponent(String(index))
+        let path = (directory as NSString).appendingPathComponent(String(index))
         try Data(entry.text.utf8).write(to: URL(fileURLWithPath: path))
       }
     } catch {
       return .failure(error)
     }
-    let result = ProcessRunner.run(gitleaks, ClipboardScan.gitleaksArguments(directory: folder), timeout: 120)
+    let result = ProcessRunner.run(gitleaks, ClipboardScan.gitleaksArguments(directory: directory), timeout: 120)
     guard result.succeeded else {
       return .failure(ScanFailure(description: "gitleaks failed (\(result.status)): \(result.stderr)"))
     }
@@ -1717,8 +1717,8 @@ final class Daemon {
     return item
   }
 
-  /// The Open submenu: nailgun's config folder and files, the snippet files and folders, then its data, log and
-  /// sources folders.
+  /// The Open submenu: nailgun's config directory and files, the snippet files and directories, then its data, log and
+  /// sources directories.
   private func openMenuGroups() -> [[OpenMenu.Entry]] {
     let config = (store.configPath as NSString).deletingLastPathComponent
     let snippets = [store.config.newSnippetsFile].compactMap { $0 } + store.config.directories

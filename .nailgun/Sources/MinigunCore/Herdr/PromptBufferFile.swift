@@ -1,9 +1,9 @@
 import Foundation
 
-/// The `prompts.yaml` buffer of a space folder, read and written under the space's lock, shared by hyper+shift+i
+/// The `prompts.yaml` buffer of a space directory, read and written under the space's lock, shared by hyper+shift+i
 /// (nailgun's Herdr module) and `space agents prompts`.
 public struct PromptBufferFile {
-  /// The space folder holding the buffer.
+  /// The space directory holding the buffer.
   public var space: String
 
   public init(space: String) {
@@ -67,7 +67,7 @@ public struct PromptBufferFile {
   }
 
   /// Sends each agent among the live `terminals` that is ready (`isReady`) its unsent prompts as one message, when its
-  /// buffer in one of `spaces` is marked `submitWhenIdle`, then stamps them sent; returns what was sent, by space folder.
+  /// buffer in one of `spaces` is marked `submitWhenIdle`, then stamps them sent; returns what was sent, by space directory.
   /// A space without a `prompts.yaml` costs a `stat`, and Herdr is only asked once a buffer waits.
   public static func submitIdle(
     spaces: [String], terminals: () throws -> [HcCoreTerminal], send: (String, String) throws -> Void

@@ -33,19 +33,19 @@ public struct SpaceOrphans: Equatable, Sendable {
     self.terminals = terminals
   }
 
-  /// Returns whether `path` is in a space folder of `root` that no longer exists, `.archive` excluded.
+  /// Returns whether `path` is in a space directory of `root` that no longer exists, `.archive` excluded.
   static func isGone(_ path: String, root: String, exists: (String) -> Bool) -> Bool {
     guard path.hasPrefix(root + "/") else {
       return false
     }
-    guard let folder = path.dropFirst(root.count + 1).split(separator: "/").first, folder != ".archive" else {
+    guard let directory = path.dropFirst(root.count + 1).split(separator: "/").first, directory != ".archive" else {
       return false
     }
-    return !exists(root + "/" + folder)
+    return !exists(root + "/" + directory)
   }
 
   /// Returns the orphans of the spaces of `root` deleted without `space rm`: the finished terminals labeled with or
-  /// working in a space folder that is gone, and the Herdr spaces of this machine made in such a folder that are
+  /// working in a space directory that is gone, and the Herdr spaces of this machine made in such a directory that are
   /// named after no space and hold no terminal of a space or busy.
   public static func find(
     root: String, spaces: [Space], window: HerdrWindow, terminals: [Terminal], exists: (String) -> Bool
@@ -59,7 +59,8 @@ public struct SpaceOrphans: Equatable, Sendable {
       terminal.finished && (gone(terminal.label) || (terminal.label.isEmpty && gone(terminal.cwd)))
     }
     let herdrSpaces = window.spaces.filter { herdrSpace in
-      guard herdrSpace.machine == nil, let folder = herdrSpace.folder, gone(folder), !names.contains(herdrSpace.name)
+      guard herdrSpace.machine == nil, let directory = herdrSpace.directory, gone(directory),
+        !names.contains(herdrSpace.name)
       else {
         return false
       }
@@ -127,9 +128,9 @@ public struct SpaceOrphanRemoval {
   /// Returns the worktrees registered in the repository at `path`, read from `.git/worktrees/*/gitdir` rather than by
   /// running `git` in each clone.
   static func registeredWorktrees(of path: String) -> [String] {
-    let folder = path + "/.git/worktrees"
-    return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).compactMap { name in
-      guard let gitdir = try? String(contentsOfFile: folder + "/" + name + "/gitdir", encoding: .utf8) else {
+    let directory = path + "/.git/worktrees"
+    return ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).compactMap { name in
+      guard let gitdir = try? String(contentsOfFile: directory + "/" + name + "/gitdir", encoding: .utf8) else {
         return nil
       }
       let file = gitdir.trimmingCharacters(in: .whitespacesAndNewlines)

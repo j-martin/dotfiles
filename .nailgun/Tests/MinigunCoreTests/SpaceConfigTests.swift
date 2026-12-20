@@ -17,11 +17,11 @@ import Yams
     #expect(try SpaceConfig.parse("type: other\nname: x\n") == SpaceConfig(name: "x"))
   }
 
-  @Test func reviewTypeMakesAReviewSpaceWhateverItsFolder() {
+  @Test func reviewTypeMakesAReviewSpaceWhateverItsDirectory() {
     #expect(Space(path: "/s/20261205-PLT-1-x", config: SpaceConfig(type: .review)).kind == .review)
   }
 
-  @Test func workTypeMakesATaskSpaceOfAFolderNamedLikeAReview() {
+  @Test func workTypeMakesATaskSpaceOfADirectoryNamedLikeAReview() {
     #expect(Space(path: "/s/20261205-review-api-7-x", config: SpaceConfig(type: .work)).kind == .task)
   }
 
@@ -40,7 +40,7 @@ import Yams
     #expect(Space(path: "/s/20261205-PLT-1-x", config: SpaceConfig(type: .review)).isEphemeral)
   }
 
-  @Test func scratchFolderIsEphemeral() {
+  @Test func scratchDirectoryIsEphemeral() {
     #expect(Space(path: "/s/20261205-scratch-x").ephemeralType! == (.ephemeral, .scratch))
   }
 
@@ -48,7 +48,7 @@ import Yams
     #expect(!Space(path: "/s/20261205-review-api-7-x", config: SpaceConfig(type: .work)).isEphemeral)
   }
 
-  @Test func withoutTypeTheFolderTellsTheKind() {
+  @Test func withoutTypeTheDirectoryTellsTheKind() {
     #expect(Space(path: "/s/20261205-review-api-7-x").kind == .review)
   }
 

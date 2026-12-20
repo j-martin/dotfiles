@@ -1,17 +1,17 @@
 import Foundation
 
-/// What `space run` (`hrun`) runs and where: its arguments read as a pick or a run, the folders of a space offered,
+/// What `space run` (`hrun`) runs and where: its arguments read as a pick or a run, the directories of a space offered,
 /// and the program its terminal starts.
 public enum SpaceRun {
-  /// What `space open` opens: the space, the folder its terminal starts in, and its program (a shell when empty).
+  /// What `space open` opens: the space, the directory its terminal starts in, and its program (a shell when empty).
   public struct OpenTarget: Equatable, Sendable {
     public var space: Space
-    public var folder: String
+    public var directory: String
     public var argv: [String]
   }
 
-  /// Resolves the positional arguments of `space open <space> [folder] [--] [argv...]` against `store`: finds the
-  /// space, creating `catchall` when named and missing, defaulting the folder to `space.start`.
+  /// Resolves the positional arguments of `space open <space> [directory] [--] [argv...]` against `store`: finds the
+  /// space, creating `catchall` when named and missing, defaulting the directory to `space.start`.
   public static func openTarget(_ positionals: [String], in store: SpaceStore) throws -> OpenTarget {
     guard let name = positionals.first else {
       throw SpaceStore.Failure(description: "space open needs a space")
@@ -24,16 +24,16 @@ public enum SpaceRun {
     } else {
       throw SpaceStore.Failure(description: "No space \(name)")
     }
-    let folder = positionals.dropFirst().first.map(Paths.expand) ?? space.start
-    return OpenTarget(space: space, folder: folder, argv: Array(positionals.dropFirst(2)))
+    let directory = positionals.dropFirst().first.map(Paths.expand) ?? space.start
+    return OpenTarget(space: space, directory: directory, argv: Array(positionals.dropFirst(2)))
   }
 
   /// What the arguments of `space run` ask for.
   public enum Request: Equatable, Sendable {
-    /// Pick a space, a folder of it and an agent or a shell; the query filters the spaces, empty for all.
+    /// Pick a space, a directory of it and an agent or a shell; the query filters the spaces, empty for all.
     case pick(query: String)
-    /// Run `command` (a shell when empty) in `folder`, the current one when nil.
-    case run(folder: String?, command: [String])
+    /// Run `command` (a shell when empty) in `directory`, the current one when nil.
+    case run(directory: String?, command: [String])
   }
 
   /// The agents and shell `space run` offers when picking, the shell last.
@@ -51,9 +51,9 @@ public enum SpaceRun {
   /// Returns the space picker of `spaces` for `query`, see `SpaceChoices`, each space shown as `label` gives it, e.g.
   /// with its status mark.
   public static func spaceChoices(
-    _ spaces: [Space], query: String, label: (Space) -> String = { $0.folder }
+    _ spaces: [Space], query: String, label: (Space) -> String = { $0.directory }
   ) -> SpaceChoices {
-    let matching = spaces.filter { query.isEmpty || FuzzyMatcher.matches($0.folder, query: query) }
+    let matching = spaces.filter { query.isEmpty || FuzzyMatcher.matches($0.directory, query: query) }
     let offerNew = query.isEmpty || matching.isEmpty
     return SpaceChoices(
       labels: (offerNew ? [newFromRepository] : []) + matching.map(label),
@@ -66,10 +66,10 @@ public enum SpaceRun {
   }
 
   /// Returns the request of `arguments`: a pick without any or with a single word that is neither a path nor a
-  /// command (`isCommand`, e.g. an alias the shell knows), else a run in the folder the first one names, when one, of
-  /// the others. Throws on a path to a folder that does not exist.
+  /// command (`isCommand`, e.g. an alias the shell knows), else a run in the directory the first one names, when one, of
+  /// the others. Throws on a path to a directory that does not exist.
   public static func request(
-    _ arguments: [String], exists: (String) -> Bool, isFolder: (String) -> Bool, isCommand: (String) -> Bool
+    _ arguments: [String], exists: (String) -> Bool, isDirectory: (String) -> Bool, isCommand: (String) -> Bool
   ) throws -> Request {
     guard let first = arguments.first else {
       return .pick(query: "")
@@ -77,39 +77,39 @@ public enum SpaceRun {
     if arguments.count == 1, !exists(first), !first.contains("/"), !isCommand(first) {
       return .pick(query: first)
     }
-    if isFolder(first) {
-      return .run(folder: first, command: Array(arguments.dropFirst()))
+    if isDirectory(first) {
+      return .run(directory: first, command: Array(arguments.dropFirst()))
     }
     if first.contains("/"), !exists(first) {
-      throw SpaceStore.Failure(description: "No folder \(first)")
+      throw SpaceStore.Failure(description: "No directory \(first)")
     }
-    return .run(folder: nil, command: arguments)
+    return .run(directory: nil, command: arguments)
   }
 
-  /// A folder of a space to run in, as the picker shows it.
-  public struct Folder: Equatable, Sendable {
+  /// A directory of a space to run in, as the picker shows it.
+  public struct Directory: Equatable, Sendable {
     public var path: String
     public var label: String
 
-    /// Returns a folder.
+    /// Returns a directory.
     public init(path: String, label: String) {
       self.path = path
       self.label = label
     }
   }
 
-  /// Returns the folders of `space` to run in: its root, then each of its repositories.
-  public static func folders(of space: Space) -> [Folder] {
-    return [Folder(path: space.root, label: "\(space.displayName) (root)")]
-      + space.config.repositories.map { Folder(path: space.path + "/" + $0.path, label: $0.path) }
+  /// Returns the directories of `space` to run in: its root, then each of its repositories.
+  public static func directories(of space: Space) -> [Directory] {
+    return [Directory(path: space.root, label: "\(space.displayName) (root)")]
+      + space.config.repositories.map { Directory(path: space.path + "/" + $0.path, label: $0.path) }
   }
 
-  /// Returns the index of the one folder whose label `query` matches, nil when none or several do.
-  public static func preselected(_ folders: [Folder], query: String) -> Int? {
+  /// Returns the index of the one directory whose label `query` matches, nil when none or several do.
+  public static func preselected(_ directories: [Directory], query: String) -> Int? {
     guard !query.isEmpty else {
       return nil
     }
-    let matching = folders.indices.filter { FuzzyMatcher.matches(folders[$0].label, query: query) }
+    let matching = directories.indices.filter { FuzzyMatcher.matches(directories[$0].label, query: query) }
     return matching.count == 1 ? matching[0] : nil
   }
 
@@ -134,7 +134,7 @@ public enum SpaceRun {
   /// (`$DOTFILES_AGENT`) when it is one of `agents` else `opencode`; for any other space, `preferred` (`$AGENT`) when
   /// non-empty, else nil so the caller asks.
   public static func agent(for space: Space, preferred: String?, dotfilesPreferred: String? = nil) -> String? {
-    if space.folder == SpaceName.dotfiles {
+    if space.directory == SpaceName.dotfiles {
       return dotfilesPreferred.flatMap { agents.contains($0) ? $0 : nil } ?? "opencode"
     }
     return preferred.flatMap { $0.isEmpty ? nil : $0 }
@@ -187,13 +187,13 @@ extension HerdrWindow.HerdrSpace {
     return tabs.contains { $0.terminals.contains { $0.terminal == terminal } }
   }
 
-  /// Returns the terminal of its tabs in `folder` or below, symlinks resolved, a shell before an agent, from each
-  /// terminal's `folders` (its live one first, see `HcDetails.folders`); nil when none is.
-  public func terminal(in folder: String, folders: [String: [String]]) -> String? {
+  /// Returns the terminal of its tabs in `directory` or below, symlinks resolved, a shell before an agent, from each
+  /// terminal's `directories` (its live one first, see `HcDetails.directories`); nil when none is.
+  public func terminal(in directory: String, directories: [String: [String]]) -> String? {
     let resolve = { (path: String) in URL(fileURLWithPath: SpaceStore.normalize(path)).resolvingSymlinksInPath().path }
-    let target = resolve(folder)
+    let target = resolve(directory)
     let inside = tabs.flatMap(\.terminals).filter { terminal in
-      guard let current = folders[terminal.terminal]?.first.map(resolve) else {
+      guard let current = directories[terminal.terminal]?.first.map(resolve) else {
         return false
       }
       return current == target || current.hasPrefix(target + "/")
@@ -203,14 +203,14 @@ extension HerdrWindow.HerdrSpace {
 }
 
 extension LiveHerdr {
-  /// Opens a terminal in `folder` running `argv` (a shell when empty), in a new tab of the Herdr space of `space`
+  /// Opens a terminal in `directory` running `argv` (a shell when empty), in a new tab of the Herdr space of `space`
   /// (named `tabName` when given), else in a new Herdr space named after it, and labels it `jm.space=<space>` so
   /// jm-space keeps it there. Returns Herdr's reply, `{"space", "tab", "terminal"}`.
-  public func open(_ space: Space, folder: String, argv: [String], tabName: String?, window: HerdrWindow?) throws
+  public func open(_ space: Space, directory: String, argv: [String], tabName: String?, window: HerdrWindow?) throws
     -> String
   {
     let shown = (window ?? (try? layout()))?.space(of: space, labeled: [])
-    var arguments: [String: Any] = ["folder": folder]
+    var arguments: [String: Any] = ["folder": directory]
     if !argv.isEmpty {
       arguments["argv"] = argv
     }
@@ -248,13 +248,13 @@ extension LiveHerdr {
     try HerdrSocket.run("pane.focus", arguments: ["terminal": terminal])
   }
 
-  /// Returns each terminal's folders, its live one first (see `HcDetails.folders`).
-  public func terminalFolders() throws -> [String: [String]] {
-    var folders: [String: [String]] = [:]
+  /// Returns each terminal's directories, its live one first (see `HcDetails.directories`).
+  public func terminalDirectories() throws -> [String: [String]] {
+    var directories: [String: [String]] = [:]
     for terminal in try HcSocket.terminals() {
-      folders[terminal.address] = terminal.details.folders
+      directories[terminal.address] = terminal.details.directories
     }
-    return folders
+    return directories
   }
 
   /// Closes the Herdr space `id`, its terminals with it, without asking.

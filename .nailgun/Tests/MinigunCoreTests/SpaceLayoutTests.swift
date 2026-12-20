@@ -42,7 +42,7 @@ import Testing
     let pane = try #require(herdr.tabs.first?.panes.first)
     #expect(pane.pane == "p1")
     #expect(pane.status == "idle")
-    #expect(pane.liveFolder == "/s/20261217-a/api")
+    #expect(pane.liveDirectory == "/s/20261217-a/api")
     #expect(pane.command == ["claude"])
     #expect(pane.labels == ["jm.space": "/s/20261217-a", "jm.note.tab": "review"])
     #expect(pane.children == ["t3"])

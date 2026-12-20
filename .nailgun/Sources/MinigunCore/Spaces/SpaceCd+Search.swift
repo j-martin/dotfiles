@@ -158,7 +158,7 @@ extension SpaceCd {
     return nil
   }
 
-  /// Returns the PRs of `space` that belong to `repository`: by branch, by checked-out PR folder suffix (`-<number>`), or
+  /// Returns the PRs of `space` that belong to `repository`: by branch, by checked-out PR directory suffix (`-<number>`), or
   /// as the only worktree of that repository in `space`.
   private static func pullRequests(of repository: SpaceRepository, in space: Space) -> [SpacePullRequest] {
     let repositoryKey = repository.repository.lowercased()

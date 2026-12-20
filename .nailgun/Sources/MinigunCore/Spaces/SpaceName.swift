@@ -1,6 +1,6 @@
 import Foundation
 
-/// The kinds of spaces, told apart by their folder name, or by the `subtype` of `type: ephemeral` (see `Space.kind`).
+/// The kinds of spaces, told apart by their directory name, or by the `subtype` of `type: ephemeral` (see `Space.kind`).
 public enum SpaceKind: String, Sendable, Codable {
   /// `<date>-<name>`, e.g. `20261205-PLT-1234-fix-login-redirect`.
   case task
@@ -13,15 +13,15 @@ public enum SpaceKind: String, Sendable, Codable {
   case undated
 }
 
-/// Space folder names: `<YYYYMMDD>-<name>`, or undated exceptions.
+/// Space directory names: `<YYYYMMDD>-<name>`, or undated exceptions.
 public enum SpaceName {
-  /// The folder name of the catch-all space.
+  /// The directory name of the catch-all space.
   public static let catchall = "catchall"
-  /// The folder name of the dotfiles space.
+  /// The directory name of the dotfiles space.
   public static let dotfiles = "dotfiles"
 
-  /// Returns the folder name of a space made on `date`: `<YYYYMMDD>-<name>`.
-  public static func folder(name: String, date: Date, timeZone: TimeZone = .current) -> String {
+  /// Returns the directory name of a space made on `date`: `<YYYYMMDD>-<name>`.
+  public static func directory(name: String, date: Date, timeZone: TimeZone = .current) -> String {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = timeZone
     let parts = calendar.dateComponents([.year, .month, .day], from: date)
@@ -29,9 +29,9 @@ public enum SpaceName {
     return stamp + "-" + name
   }
 
-  /// Returns the `YYYYMMDD` date a folder name starts with, nil for an undated one.
-  public static func date(of folder: String) -> String? {
-    let prefix = folder.prefix(9)
+  /// Returns the `YYYYMMDD` date a directory name starts with, nil for an undated one.
+  public static func date(of directory: String) -> String? {
+    let prefix = directory.prefix(9)
     guard prefix.count == 9, prefix.last == "-", prefix.dropLast().allSatisfy(\.isASCII),
       prefix.dropLast().allSatisfy(\.isNumber)
     else {
@@ -40,17 +40,17 @@ public enum SpaceName {
     return String(prefix.dropLast())
   }
 
-  /// Returns the folder name without its date, e.g. `PLT-1234-fix-login-redirect`.
-  public static func undated(_ folder: String) -> String {
-    return date(of: folder) == nil ? folder : String(folder.dropFirst(9))
+  /// Returns the directory name without its date, e.g. `PLT-1234-fix-login-redirect`.
+  public static func undated(_ directory: String) -> String {
+    return date(of: directory) == nil ? directory : String(directory.dropFirst(9))
   }
 
-  /// Returns the kind of the space in `folder`.
-  public static func kind(of folder: String) -> SpaceKind {
-    guard date(of: folder) != nil else {
+  /// Returns the kind of the space in `directory`.
+  public static func kind(of directory: String) -> SpaceKind {
+    guard date(of: directory) != nil else {
       return .undated
     }
-    let name = undated(folder)
+    let name = undated(directory)
     if name.hasPrefix("scratch-") || name == "scratch" {
       return .scratch
     }

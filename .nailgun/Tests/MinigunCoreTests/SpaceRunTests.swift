@@ -4,12 +4,12 @@ import Testing
 @testable import MinigunCore
 
 @Suite struct SpaceRunTests {
-  private let folders: Set<String> = ["/src/repository", "."]
+  private let directories: Set<String> = ["/src/repository", "."]
   private let commands: Set<String> = ["npm", "claude", "ll"]
 
   private func request(_ arguments: [String]) throws -> SpaceRun.Request {
     return try SpaceRun.request(
-      arguments, exists: { folders.contains($0) }, isFolder: { folders.contains($0) },
+      arguments, exists: { directories.contains($0) }, isDirectory: { directories.contains($0) },
       isCommand: { commands.contains($0) })
   }
 
@@ -44,43 +44,43 @@ import Testing
   }
 
   @Test func aSingleCommandRunsHere() throws {
-    #expect(try request(["ll"]) == .run(folder: nil, command: ["ll"]))
+    #expect(try request(["ll"]) == .run(directory: nil, command: ["ll"]))
   }
 
-  @Test func aFolderFirstIsWhereTheRestRuns() throws {
-    #expect(try request(["/src/repository", "claude"]) == .run(folder: "/src/repository", command: ["claude"]))
+  @Test func aDirectoryFirstIsWhereTheRestRuns() throws {
+    #expect(try request(["/src/repository", "claude"]) == .run(directory: "/src/repository", command: ["claude"]))
   }
 
-  @Test func aFolderAloneRunsAShell() throws {
-    #expect(try request(["."]) == .run(folder: ".", command: []))
+  @Test func aDirectoryAloneRunsAShell() throws {
+    #expect(try request(["."]) == .run(directory: ".", command: []))
   }
 
-  @Test func aCommandRunsInTheCurrentFolder() throws {
-    #expect(try request(["npm", "test", "--watch"]) == .run(folder: nil, command: ["npm", "test", "--watch"]))
+  @Test func aCommandRunsInTheCurrentDirectory() throws {
+    #expect(try request(["npm", "test", "--watch"]) == .run(directory: nil, command: ["npm", "test", "--watch"]))
   }
 
   @Test func aMissingPathFails() {
     #expect(throws: SpaceStore.Failure.self) { try request(["/nope", "npm"]) }
   }
 
-  @Test func foldersAreTheRootThenTheRepositories() {
+  @Test func directoriesAreTheRootThenTheRepositories() {
     var config = SpaceConfig()
     config.repositories = [SpaceRepository(path: "infra", repository: "org/infra")]
     let space = Space(path: "/spaces/20261206-a", config: config)
     #expect(
-      SpaceRun.folders(of: space) == [
-        SpaceRun.Folder(path: "/spaces/20261206-a", label: "a (root)"),
-        SpaceRun.Folder(path: "/spaces/20261206-a/infra", label: "infra"),
+      SpaceRun.directories(of: space) == [
+        SpaceRun.Directory(path: "/spaces/20261206-a", label: "a (root)"),
+        SpaceRun.Directory(path: "/spaces/20261206-a/infra", label: "infra"),
       ])
   }
 
-  @Test func preselectedIsTheOneFolderTheQueryMatches() {
-    let folders = [
-      SpaceRun.Folder(path: "/a", label: "a (root)"), SpaceRun.Folder(path: "/a/infra", label: "infra"),
-      SpaceRun.Folder(path: "/a/web", label: "web"),
+  @Test func preselectedIsTheOneDirectoryTheQueryMatches() {
+    let directories = [
+      SpaceRun.Directory(path: "/a", label: "a (root)"), SpaceRun.Directory(path: "/a/infra", label: "infra"),
+      SpaceRun.Directory(path: "/a/web", label: "web"),
     ]
-    #expect(SpaceRun.preselected(folders, query: "infra") == 1)
-    #expect(SpaceRun.preselected(folders, query: "") == nil)
+    #expect(SpaceRun.preselected(directories, query: "infra") == 1)
+    #expect(SpaceRun.preselected(directories, query: "") == nil)
   }
 
   @Test func programRunsTheCommandThenStaysInZsh() {
@@ -137,18 +137,18 @@ import Testing
     defer { try? FileManager.default.removeItem(atPath: root) }
     let store = SpaceStore(root: root)
     let target = try SpaceRun.openTarget(["catchall"], in: store)
-    #expect(target.space.folder == "catchall")
-    #expect(target.folder == root + "/catchall")
+    #expect(target.space.directory == "catchall")
+    #expect(target.directory == root + "/catchall")
     #expect(target.argv == [])
     #expect(FileManager.default.fileExists(atPath: root + "/catchall/space.yaml"))
   }
 
-  @Test func openTargetUsesGivenFolderAndArgv() throws {
+  @Test func openTargetUsesGivenDirectoryAndArgv() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: root) }
     let store = SpaceStore(root: root)
     let target = try SpaceRun.openTarget(["catchall", "/tmp", "zsh", "-i"], in: store)
-    #expect(target.folder == "/tmp")
+    #expect(target.directory == "/tmp")
     #expect(target.argv == ["zsh", "-i"])
   }
 
@@ -246,23 +246,23 @@ import Testing
     #expect(SpaceIntake.brief(input: slack, command: "nailgun space").contains("`nailgun space create intake`"))
   }
 
-  @Test func folderOfTextIsTheTimeThenItsFirstWords() {
+  @Test func directoryOfTextIsTheTimeThenItsFirstWords() {
     let date = Date(timeIntervalSince1970: 0)
     #expect(
-      SpaceIntake.folder(input: "Fix the login redirect", date: date, timeZone: TimeZone(identifier: "UTC")!)
+      SpaceIntake.directory(input: "Fix the login redirect", date: date, timeZone: TimeZone(identifier: "UTC")!)
         == "19700101-000000-fix-the-login-redirect")
   }
 
-  @Test func folderOfAURLIsItsHostAndLastPathPart() {
-    let folder = SpaceIntake.folder(
+  @Test func directoryOfAURLIsItsHostAndLastPathPart() {
+    let directory = SpaceIntake.directory(
       input: slack, date: Date(timeIntervalSince1970: 0), timeZone: TimeZone(identifier: "UTC")!)
-    #expect(folder == "19700101-000000-team-p1700000000000100")
+    #expect(directory == "19700101-000000-team-p1700000000000100")
   }
 
-  @Test func folderWithoutInputIsARequest() {
-    let folder = SpaceIntake.folder(
+  @Test func directoryWithoutInputIsARequest() {
+    let directory = SpaceIntake.directory(
       input: nil, date: Date(timeIntervalSince1970: 0), timeZone: TimeZone(identifier: "UTC")!)
-    #expect(folder == "19700101-000000-request")
+    #expect(directory == "19700101-000000-request")
   }
 
   @Test func intakeAsksForTheRequestWhenNoneIsGiven() throws {

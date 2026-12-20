@@ -7,7 +7,7 @@ import Testing
   let date = Date(timeIntervalSince1970: 1_796_000_000)
 
   /// A workspace with the spaces `one` (worktree of `org/api`) and `two` (worktree of `org/web`).
-  /// Keeps the workspace, so its temporary folder, alive with the spaces.
+  /// Keeps the workspace, so its temporary directory, alive with the spaces.
   struct Fixture {
     let workspace: Workspace
     let store: SpaceStore
@@ -35,7 +35,7 @@ import Testing
     let store = fixture.store
     let one = fixture.one
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": one.path + "/api-PLT-1"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
@@ -47,8 +47,8 @@ import Testing
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")]),
-      HerdrWindow.HerdrSpace(id: "s2", name: "two", folder: two.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "two", directory: two.path, tabs: []),
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": two.path + "/web", "t2": two.path])
     let moves = SpacePlan.make(layout: layout, facts: facts, store: store).moves
@@ -57,14 +57,14 @@ import Testing
     #expect(moves.first?.to == SpacePlan.Target(path: two.path, name: "two", herdrSpace: "s2"))
   }
 
-  @Test func movesUnlabeledShellByItsLiveWorkingDirectoryButKeepsAgentStartFolder() throws {
+  @Test func movesUnlabeledShellByItsLiveWorkingDirectoryButKeepsAgentStartDirectory() throws {
     let fixture = try fixture()
     let store = fixture.store
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")]),
-      HerdrWindow.HerdrSpace(id: "s2", name: "two", folder: two.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "two", directory: two.path, tabs: []),
     ])
     let facts = HerdrTerminalFacts(
       cwds: ["t1": one.path, "t2": one.path],
@@ -82,7 +82,7 @@ import Testing
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1", "t2")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": one.path, "t2": two.path])
     let moves = SpacePlan.make(layout: layout, facts: facts, store: store).moves
@@ -91,75 +91,75 @@ import Testing
     #expect(moves.first?.to.herdrSpace == nil)
   }
 
-  @Test func theLabelWinsOverTheFolder() throws {
+  @Test func theLabelWinsOverTheDirectory() throws {
     let fixture = try fixture()
     let store = fixture.store
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": two.path], labels: ["t1": one.path])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
   }
 
-  @Test func aLabelOfAGoneSpaceFallsBackToTheFolder() throws {
+  @Test func aLabelOfAGoneSpaceFallsBackToTheDirectory() throws {
     let fixture = try fixture()
     let store = fixture.store
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": two.path], labels: ["t1": store.root + "/gone"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == two.path)
   }
 
-  @Test func aCatchallLabelGivesWayToTheSpaceNowHoldingTheFolder() throws {
+  @Test func aCatchallLabelGivesWayToTheSpaceNowHoldingTheDirectory() throws {
     let fixture = try fixture()
     let store = fixture.store
     let two = fixture.two
     let catchall = store.root + "/catchall"
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", folder: "/elsewhere", tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", directory: "/elsewhere", tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": two.path + "/web"], labels: ["t1": catchall])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == two.path)
   }
 
-  @Test func aCatchallLabelKeepsAFolderNoSpaceHoldsInCatchall() throws {
+  @Test func aCatchallLabelKeepsADirectoryNoSpaceHoldsInCatchall() throws {
     let fixture = try fixture()
     let workspace = fixture.workspace
     let store = fixture.store
     let catchall = store.root + "/catchall"
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", folder: "/elsewhere", tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", directory: "/elsewhere", tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": workspace.temp.path], labels: ["t1": catchall])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
   }
 
-  @Test func sendsAHomeFolderTheHomeRepositoryDoesNotTrackToCatchall() throws {
+  @Test func sendsAHomeDirectoryTheHomeRepositoryDoesNotTrackToCatchall() throws {
     let fixture = try fixture()
     let store = fixture.store
     let dotfiles = store.root + "/dotfiles"
     try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
     try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", folder: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", directory: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~/src/github.com")], homeEntries: [".config"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == store.root + "/catchall")
   }
 
-  @Test func keepsTheHomeFolderItselfInTheHomeRootSpace() throws {
+  @Test func keepsTheHomeDirectoryItselfInTheHomeRootSpace() throws {
     let fixture = try fixture()
     let store = fixture.store
     let dotfiles = store.root + "/dotfiles"
     try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
     try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", folder: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "dotfiles", directory: Paths.expand("~/.config"), tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~")], homeEntries: [".config"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
@@ -171,7 +171,8 @@ import Testing
     let store = fixture.store
     let repository = workspace.temp.path + "/src/github.com/org/api"
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "api", folder: repository, tabs: [tab("a", "t1", "t2"), tab("b", "t3")])
+      HerdrWindow.HerdrSpace(
+        id: "s1", name: "api", directory: repository, tabs: [tab("a", "t1", "t2"), tab("b", "t3")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": repository, "t2": repository + "/src", "t3": workspace.temp.path])
     let plan = SpacePlan.make(layout: layout, facts: facts, store: store)
@@ -179,7 +180,7 @@ import Testing
     #expect(plan.suggestions == [SpacePlan.Suggestion(repository: repository, terminals: ["t1", "t2"])])
   }
 
-  @Test func sendsAFolderOfTheHomeRepositoryToTheHomeRootSpace() throws {
+  @Test func sendsADirectoryOfTheHomeRepositoryToTheHomeRootSpace() throws {
     let fixture = try fixture()
     let store = fixture.store
     let one = fixture.one
@@ -187,7 +188,7 @@ import Testing
     try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
     try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": Paths.expand("~/.config")])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.first?.to.path == dotfiles)
@@ -197,15 +198,15 @@ import Testing
     let fixture = try fixture()
     let workspace = fixture.workspace
     let store = fixture.store
-    let notes = try workspace.temp.folder("notes")
+    let notes = try workspace.temp.directory("notes")
     let actions = workspace.actions(ScriptedPrompter())
     let three = try actions.create(typed: "three", date: date, repositories: [])
     for space in [fixture.two, three] {
-      _ = try workspace.temp.folder("spaces/\(space.folder)/contexts")
-      try workspace.temp.link("spaces/\(space.folder)/contexts/notes", to: notes)
+      _ = try workspace.temp.directory("spaces/\(space.directory)/contexts")
+      try workspace.temp.link("spaces/\(space.directory)/contexts/notes", to: notes)
     }
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "notes", folder: notes, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "notes", directory: notes, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": notes])
     let plan = SpacePlan.make(layout: layout, facts: facts, store: store)
@@ -219,18 +220,18 @@ import Testing
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, machine: "box", tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, machine: "box", tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": two.path])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
   }
 
-  @Test func terminalsWithoutAFolderStay() throws {
+  @Test func terminalsWithoutADirectoryStay() throws {
     let fixture = try fixture()
     let store = fixture.store
     let one = fixture.one
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     #expect(SpacePlan.make(layout: layout, facts: HerdrTerminalFacts(), store: store).moves.isEmpty)
   }
@@ -249,10 +250,10 @@ import Testing
     let fixture = try fixture()
     let one = fixture.one
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: []),
-      HerdrWindow.HerdrSpace(id: "s2", name: "x", folder: one.path, tabs: []),
-      HerdrWindow.HerdrSpace(id: "s3", name: "misc", folder: "/tmp", tabs: []),
-      HerdrWindow.HerdrSpace(id: "s4", name: "misc", folder: "/tmp", machine: "jmbp", tabs: []),
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s2", name: "x", directory: one.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s3", name: "misc", directory: "/tmp", tabs: []),
+      HerdrWindow.HerdrSpace(id: "s4", name: "misc", directory: "/tmp", machine: "jmbp", tabs: []),
     ])
     let plan = SpacePlan.make(layout: layout, facts: HerdrTerminalFacts(), store: fixture.store)
     #expect(plan.unmanaged == ["s2", "s3"])
@@ -262,21 +263,21 @@ import Testing
     let fixture = try fixture()
     let one = fixture.one
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")]),
-      HerdrWindow.HerdrSpace(id: "s2", name: "x", folder: one.path, tabs: [tab("b", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "x", directory: one.path, tabs: [tab("b", "t2")]),
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": one.path, "t2": one.path])
     let moves = SpacePlan.make(layout: layout, facts: facts, store: fixture.store).moves
     #expect(moves.map(\.terminals) == [["t2"]])
     #expect(moves.first?.to.herdrSpace == "s1")
   }
-  @Test func aLabeledTerminalWhoseLiveFolderAnotherSpaceHoldsIsAStray() throws {
+  @Test func aLabeledTerminalWhoseLiveDirectoryAnotherSpaceHoldsIsAStray() throws {
     let fixture = try fixture()
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1", "t2")]),
-      HerdrWindow.HerdrSpace(id: "s2", name: "y", folder: two.path, tabs: []),
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1", "t2")]),
+      HerdrWindow.HerdrSpace(id: "s2", name: "y", directory: two.path, tabs: []),
     ])
     let facts = HerdrTerminalFacts(
       cwds: ["t1": one.path, "t2": one.path], labels: ["t1": one.path, "t2": one.path],
@@ -291,12 +292,12 @@ import Testing
     #expect(plan.strays.first?.holder?.herdrSpace == "s2")
   }
 
-  @Test func aLabeledTerminalWhoseFolderNoSpaceHoldsIsAStrayWithoutHolder() throws {
+  @Test func aLabeledTerminalWhoseDirectoryNoSpaceHoldsIsAStrayWithoutHolder() throws {
     let fixture = try fixture()
     let one = fixture.one
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: two.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: two.path, tabs: [tab("a", "t1")])
     ])
     let facts = HerdrTerminalFacts(cwds: ["t1": "/nowhere/repository"], labels: ["t1": one.path])
     let plan = SpacePlan.make(layout: layout, facts: facts, store: fixture.store)
@@ -310,26 +311,26 @@ import Testing
     let store = fixture.store
     let two = fixture.two
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: two.path, tabs: [tab("a", "t1", "t2")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: two.path, tabs: [tab("a", "t1", "t2")])
     ])
     let facts = HerdrTerminalFacts(
       cwds: ["t1": "/nowhere", "t2": "/nowhere"], labels: ["t2": store.root + "/catchall"])
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).strays.isEmpty)
   }
 
-  @Test func anAgentStraysByItsStartFolderAShellByItsLiveOne() {
+  @Test func anAgentStraysByItsStartDirectoryAShellByItsLiveOne() {
     let facts = HerdrTerminalFacts(
       cwds: ["agent": "/s/one", "shell": "/s/one"], liveCwds: ["agent": "/elsewhere", "shell": "/elsewhere"],
       programs: ["agent": "claude-code", "shell": "-zsh"])
-    #expect(facts.strayFolder(of: "agent") == "/s/one")
-    #expect(facts.strayFolder(of: "shell") == "/elsewhere")
+    #expect(facts.strayDirectory(of: "agent") == "/s/one")
+    #expect(facts.strayDirectory(of: "shell") == "/elsewhere")
   }
 
   @Test func aStrayKeptInItsSpaceIsNotAskedAboutAgainUntilRelabeled() throws {
     let fixture = try fixture()
     let one = fixture.one
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: one.path, tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: one.path, tabs: [tab("a", "t1")])
     ])
     var facts = HerdrTerminalFacts(cwds: ["t1": "/nowhere/repository"], labels: ["t1": one.path])
     facts.keptStrays = ["t1": one.path]
@@ -343,7 +344,7 @@ import Testing
     let two = fixture.two
     let gone = fixture.store.root + "/20261101-gone"
     let layout = HerdrWindow(spaces: [
-      HerdrWindow.HerdrSpace(id: "s1", name: "x", folder: "/nowhere", tabs: [tab("a", "t1")])
+      HerdrWindow.HerdrSpace(id: "s1", name: "x", directory: "/nowhere", tabs: [tab("a", "t1")])
     ])
     var facts = HerdrTerminalFacts(cwds: ["t1": gone + "/api"], liveCwds: ["t1": two.path + "/web"])
     facts.archivedLabels = ["t1": gone]
@@ -353,6 +354,6 @@ import Testing
     #expect(plan.strays.first?.labelArchived == true)
     #expect(plan.strays.first?.label.path == gone)
     #expect(plan.strays.first?.holder?.path == two.path)
-    #expect(plan.strays.first?.startFolder == gone + "/api")
+    #expect(plan.strays.first?.startDirectory == gone + "/api")
   }
 }

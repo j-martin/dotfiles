@@ -4,49 +4,49 @@ import MinigunCore
 /// Where a path is among the spaces of `~/src/spaces`, for Herdr.
 public struct HerdrSpaceMatch: Equatable, Sendable {
   public var space: Space
-  /// The path through the space folder, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` folder.
+  /// The path through the space directory, e.g. `<space>/contexts/notes/x.md` for a file of a `contexts/` directory.
   public var path: String
-  /// The folders whose terminals belong to the space: its folder, its `root:` and the targets of its `contexts/` links.
-  public var folders: [String]
+  /// The directories whose terminals belong to the space: its directory, its `root:` and the targets of its `contexts/` links.
+  public var directories: [String]
   /// The Herdr space showing the space, nil when none does.
   public var herdr: HerdrSpace?
 
   /// Returns a match.
-  public init(space: Space, path: String, folders: [String], herdr: HerdrSpace?) {
+  public init(space: Space, path: String, directories: [String], herdr: HerdrSpace?) {
     self.space = space
     self.path = path
-    self.folders = folders
+    self.directories = directories
     self.herdr = herdr
   }
 
-  /// Returns whether a terminal in `folder` belongs to the space.
-  public func holds(_ folder: String?) -> Bool {
-    return folders.contains { HerdrFinder.isUnder(folder, folder: $0) }
+  /// Returns whether a terminal in `directory` belongs to the space.
+  public func holds(_ directory: String?) -> Bool {
+    return directories.contains { HerdrFinder.isUnder(directory, directory: $0) }
   }
 
-  /// Returns the path to reference from a terminal in `cwd`: through the space folder when the terminal is in it, so
+  /// Returns the path to reference from a terminal in `cwd`: through the space directory when the terminal is in it, so
   /// the space root's agent reads `@infra/x.go`, else the path as the editor gave it.
   public func referencePath(_ path: String, cwd: String?) -> String {
-    return HerdrFinder.isUnder(cwd, folder: space.path) ? self.path : path
+    return HerdrFinder.isUnder(cwd, directory: space.path) ? self.path : path
   }
 }
 
 /// Matches paths to their space and spaces to their Herdr space.
 public enum HerdrSpaceFinder {
-  /// Returns the Herdr space of this machine showing `space`: the one opened on its folder, else the one named after it.
+  /// Returns the Herdr space of this machine showing `space`: the one opened on its directory, else the one named after it.
   public static func herdrSpace(of space: Space, in layout: HerdrLayout?) -> HerdrSpace? {
     let local = (layout?.spaces ?? []).filter { $0.machine == nil }
-    return local.first { $0.folder == space.path } ?? local.first { $0.name == space.displayName }
+    return local.first { $0.directory == space.path } ?? local.first { $0.name == space.displayName }
   }
 
-  /// Returns, of the spaces holding a path (`which` matches), the one shown in Herdr, else the first. `folders` gives
-  /// the folders of a space, see `HerdrSpaceMatch.folders`.
+  /// Returns, of the spaces holding a path (`which` matches), the one shown in Herdr, else the first. `directories` gives
+  /// the directories of a space, see `HerdrSpaceMatch.directories`.
   public static func pick(
-    _ matches: [SpaceStore.Match], layout: HerdrLayout?, folders: (Space) -> [String]
+    _ matches: [SpaceStore.Match], layout: HerdrLayout?, directories: (Space) -> [String]
   ) -> HerdrSpaceMatch? {
     let found = matches.map { match in
       HerdrSpaceMatch(
-        space: match.space, path: match.path, folders: folders(match.space),
+        space: match.space, path: match.path, directories: directories(match.space),
         herdr: herdrSpace(of: match.space, in: layout))
     }
     return found.first { $0.herdr?.active == true } ?? found.first
@@ -70,17 +70,17 @@ public enum HerdrSpaceFinder {
     return cwd.flatMap { which($0).first?.space }
   }
 
-  /// Returns the space holding `path` in `store`, a `root:` of the home folder not counting (see `SpaceStore.which`).
+  /// Returns the space holding `path` in `store`, a `root:` of the home directory not counting (see `SpaceStore.which`).
   public static func find(_ path: String, store: SpaceStore, layout: HerdrLayout?) -> HerdrSpaceMatch? {
-    return pick(store.which(path, homeRoot: false), layout: layout) { store.folders(of: $0, homeRoot: false) }
+    return pick(store.which(path, homeRoot: false), layout: layout) { store.directories(of: $0, homeRoot: false) }
   }
 
-  /// Infers the space (and optionally the specific repository folder inside it) from non-file app context such as a
+  /// Infers the space (and optionally the specific repository directory inside it) from non-file app context such as a
   /// browser URL (GitHub PR, Jira ticket, Slack thread / context URL, or GitHub repository), window title, or selected
   /// text. Prefers a matching space currently active in `layout`.
   public static func infer(
     url: String?, title: String? = nil, text: String? = nil, spaces: [Space], layout: HerdrLayout?,
-    folders: (Space) -> [String] = { [$0.path] }
+    directories: (Space) -> [String] = { [$0.path] }
   ) -> HerdrSpaceMatch? {
     let trimmedURL = url?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     if !trimmedURL.isEmpty {
@@ -89,14 +89,14 @@ public enum HerdrSpaceFinder {
           space.config.prs.contains { SpaceReview.reference($0.url)?.isSamePullRequest(as: reference) == true }
         }
         if let chosen = chooseBest(matched, layout: layout) {
-          return match(chosen, query: trimmedURL, layout: layout, folders: folders)
+          return match(chosen, query: trimmedURL, layout: layout, directories: directories)
         }
       }
       if let ticket = SpaceIntake.ticket(of: trimmedURL) {
         let needle = ticket.lowercased()
         let matched = spaces.filter { space in space.tickets.contains { $0.lowercased() == needle } }
         if let chosen = chooseBest(matched, layout: layout) {
-          return match(chosen, query: ticket, layout: layout, folders: folders)
+          return match(chosen, query: ticket, layout: layout, directories: directories)
         }
       }
       let normalized = normalizeURL(trimmedURL)
@@ -112,7 +112,7 @@ public enum HerdrSpaceFinder {
         }
       }
       if let chosen = chooseBest(contextMatched, layout: layout) {
-        return match(chosen, query: nil, layout: layout, folders: folders)
+        return match(chosen, query: nil, layout: layout, directories: directories)
       }
       if let repository = gitHubRepository(of: trimmedURL) {
         let needle = repository.lowercased()
@@ -120,11 +120,11 @@ public enum HerdrSpaceFinder {
           space.config.repositories.contains { repositorySlug($0.repository).lowercased() == needle }
         }
         if let chosen = chooseBest(matched, layout: layout) {
-          let folder =
+          let directory =
             chosen.config.repositories.first { repositorySlug($0.repository).lowercased() == needle }
             .map { chosen.path + "/" + $0.path } ?? chosen.path
           return HerdrSpaceMatch(
-            space: chosen, path: folder, folders: folders(chosen), herdr: herdrSpace(of: chosen, in: layout))
+            space: chosen, path: directory, directories: directories(chosen), herdr: herdrSpace(of: chosen, in: layout))
         }
       }
     }
@@ -136,7 +136,7 @@ public enum HerdrSpaceFinder {
         let needle = ticket.lowercased()
         let matched = spaces.filter { space in space.tickets.contains { $0.lowercased() == needle } }
         if let chosen = chooseBest(matched, layout: layout) {
-          return match(chosen, query: ticket, layout: layout, folders: folders)
+          return match(chosen, query: ticket, layout: layout, directories: directories)
         }
       }
     }
@@ -148,7 +148,7 @@ public enum HerdrSpaceFinder {
   }
 
   private static func match(
-    _ space: Space, query: String?, layout: HerdrLayout?, folders: (Space) -> [String]
+    _ space: Space, query: String?, layout: HerdrLayout?, directories: (Space) -> [String]
   ) -> HerdrSpaceMatch {
     var path = space.path
     if let query, let choice = SpaceCd.matchingChoice(for: query, in: space),
@@ -156,7 +156,8 @@ public enum HerdrSpaceFinder {
     {
       path = space.path + "/" + space.config.repositories[choice - 1].path
     }
-    return HerdrSpaceMatch(space: space, path: path, folders: folders(space), herdr: herdrSpace(of: space, in: layout))
+    return HerdrSpaceMatch(
+      space: space, path: path, directories: directories(space), herdr: herdrSpace(of: space, in: layout))
   }
 
   private static func normalizeURL(_ url: String) -> String {

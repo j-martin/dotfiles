@@ -41,13 +41,13 @@ public enum SpaceResume {
     return running
   }
 
-  /// Returns the picker row of `entry`: its tool and title, then its folder within the space, when it last ran, and
+  /// Returns the picker row of `entry`: its tool and title, then its directory within the space, when it last ran, and
   /// whether a terminal runs it; `withSpace` starts it with the space's name.
   public static func label(_ entry: Entry, withSpace: Bool, running: Bool, now: Date = Date()) -> String {
     var parts = [entry.session.shown]
-    let folder = relativeFolder(entry.session.cwd, in: entry.space)
-    if !folder.isEmpty {
-      parts.append(folder)
+    let directory = relativeDirectory(entry.session.cwd, in: entry.space)
+    if !directory.isEmpty {
+      parts.append(directory)
     }
     if let updated = entry.session.updated {
       parts.append(RelativeTime.ago(updated, now: now))
@@ -59,8 +59,8 @@ public enum SpaceResume {
     return withSpace ? "\(entry.space.displayName): \(row)" : row
   }
 
-  /// Returns the folder to resume `session` in: its own when it still exists, else the space's root.
-  public static func folder(of session: AgentSession, in space: Space, exists: (String) -> Bool) -> String {
+  /// Returns the directory to resume `session` in: its own when it still exists, else the space's root.
+  public static func directory(of session: AgentSession, in space: Space, exists: (String) -> Bool) -> String {
     return exists(session.cwd) ? session.cwd : space.root
   }
 
@@ -69,7 +69,7 @@ public enum SpaceResume {
     return SpaceRun.program(command: session.resumeCommand, shell: shell)
   }
 
-  static func relativeFolder(_ cwd: String, in space: Space) -> String {
+  static func relativeDirectory(_ cwd: String, in space: Space) -> String {
     guard cwd.hasPrefix(space.path + "/") else {
       return cwd == space.path ? "" : Paths.abbreviate(cwd)
     }

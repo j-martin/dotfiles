@@ -33,14 +33,14 @@ import Testing
         == "/src/code/infra/Project.ts")
   }
 
-  @Test func navigationPathFindsTheFileInTheLastFolderWhenTheBarShowsASymbol() {
+  @Test func navigationPathFindsTheFileInTheLastDirectoryWhenTheBarShowsASymbol() {
     #expect(
       JetBrains.navigationPath(
         root: "/src/code", components: ["code", "infra", "number, field"], file: "Project.ts", mode: mode)
         == "/src/code/infra/Project.ts")
   }
 
-  @Test func navigationPathIsNilWithoutTheProjectFolder() {
+  @Test func navigationPathIsNilWithoutTheProjectDirectory() {
     #expect(
       JetBrains.navigationPath(root: "/src/code", components: ["other", "infra"], file: "Project.ts", mode: mode) == nil
     )

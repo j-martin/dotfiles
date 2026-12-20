@@ -1,12 +1,12 @@
 import Foundation
 
-/// Folder names of repositories in a space.
+/// Directory names of repositories in a space.
 public enum WorktreeName {
-  /// Returns the folder of a worktree of `repository` (`<org>/<repository>`) on `branch`, kept short: `<repository>-<ticket>`, e.g.
+  /// Returns the directory of a worktree of `repository` (`<org>/<repository>`) on `branch`, kept short: `<repository>-<ticket>`, e.g.
   /// `infra-plt-1` for `feat/PLT-1/fix-it`, a word of the branch added at a time while taken (`infra-plt-1-fix`),
   /// else `<repository>-<two words of the branch>` (`infra-fix-login` for `fix/login-redirect`, more words while taken);
   /// prefixed with the org when `orgPrefix` (two repositories of the space share a basename), numbered when still taken.
-  public static func folder(repository: String, branch: String, orgPrefix: Bool, taken: Set<String>) -> String {
+  public static func directory(repository: String, branch: String, orgPrefix: Bool, taken: Set<String>) -> String {
     let parts = repository.split(separator: "/").map(String.init)
     let name = parts.last ?? repository
     let prefix = orgPrefix && parts.count > 1 ? parts[parts.count - 2] + "-" + name : name

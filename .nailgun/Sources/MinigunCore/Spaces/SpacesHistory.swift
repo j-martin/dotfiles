@@ -1,17 +1,17 @@
 import Foundation
 
 /// The local history of the spaces: one git repository for every space's own files (`space.yaml`, its notes), never
-/// pushed. It is a regular repository at the spaces root (`<root>/.git`), its ignores in the git folder's
+/// pushed. It is a regular repository at the spaces root (`<root>/.git`), its ignores in the git directory's
 /// `info/exclude` rather than a `.gitignore`. `space sync` and `space rm` commit it.
 public struct SpacesHistory {
-  /// The git folder in the spaces root.
-  public static let gitFolder = ".git"
-  /// Where the history lived before it became a regular repository, moved to `gitFolder` when found.
-  static let formerGitFolder = ".history.git"
+  /// The git directory in the spaces root.
+  public static let gitDirectory = ".git"
+  /// Where the history lived before it became a regular repository, moved to `gitDirectory` when found.
+  static let formerGitDirectory = ".history.git"
   /// The author of its commits, not the user: they record the machine's upkeep.
   static let author = ["-c", "user.name=Spaces", "-c", "user.email=spaces@localhost", "-c", "commit.gpgsign=false"]
-  /// What it tracks: each space's `space.yaml` and Markdown notes (its `notes/` folders too), the archived spaces'
-  /// and the intake folders' alike, never the repositories' worktrees, the `contexts/` links nor the generated `AGENTS.md`
+  /// What it tracks: each space's `space.yaml` and Markdown notes (its `notes/` directories too), the archived spaces'
+  /// and the intake directories' alike, never the repositories' worktrees, the `contexts/` links nor the generated `AGENTS.md`
   /// and `CLAUDE.md`.
   static let exclude = """
     # The spaces' own files only (see `SpacesHistory`): everything else is ignored.
@@ -47,10 +47,10 @@ public struct SpacesHistory {
   }
 
   var gitDirectory: String {
-    return root + "/" + Self.gitFolder
+    return root + "/" + Self.gitDirectory
   }
 
-  /// Runs git on the history, its work tree the spaces root, from that root: the current folder may be gone, e.g. the
+  /// Runs git on the history, its work tree the spaces root, from that root: the current directory may be gone, e.g. the
   /// space `space rm` runs in, just archived.
   @discardableResult
   public func git(_ arguments: [String]) throws -> Data {
@@ -65,7 +65,7 @@ public struct SpacesHistory {
   /// Creates the repository when missing (moving the former `.history.git` one in place), and writes its ignores.
   public func ensure() throws {
     let files = FileManager.default
-    let former = root + "/" + Self.formerGitFolder
+    let former = root + "/" + Self.formerGitDirectory
     if !files.fileExists(atPath: gitDirectory + "/HEAD") && files.fileExists(atPath: former + "/HEAD") {
       try files.moveItem(atPath: former, toPath: gitDirectory)
       try git(["config", "--unset", "core.worktree"])

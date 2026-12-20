@@ -3,17 +3,33 @@ import Foundation
 /// A space of another machine, from its `space list --json`.
 public struct MachineSpace: Codable, Equatable, Sendable {
   public var path: String
-  public var folder: String
+  public var directory: String
   public var name: String
   public var kind: SpaceKind
   public var ticket: String?
 
-  public init(path: String, folder: String, name: String, kind: SpaceKind = .task, ticket: String? = nil) {
+  public init(path: String, directory: String, name: String, kind: SpaceKind = .task, ticket: String? = nil) {
     self.path = path
-    self.folder = folder
+    self.directory = directory
     self.name = name
     self.kind = kind
     self.ticket = ticket
+  }
+
+  private enum LegacyKeys: String, CodingKey {
+    case folder
+  }
+
+  /// Decodes a space, its `directory` read from `folder` when an older `space` printed it.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    path = try container.decode(String.self, forKey: .path)
+    directory =
+      try container.decodeIfPresent(String.self, forKey: .directory)
+      ?? decoder.container(keyedBy: LegacyKeys.self).decode(String.self, forKey: .folder)
+    name = try container.decode(String.self, forKey: .name)
+    kind = try container.decode(SpaceKind.self, forKey: .kind)
+    ticket = try container.decodeIfPresent(String.self, forKey: .ticket)
   }
 }
 

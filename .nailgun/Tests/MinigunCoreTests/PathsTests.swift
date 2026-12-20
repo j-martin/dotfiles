@@ -5,18 +5,18 @@ import Testing
 
 @Suite struct PathsTests {
   @Test func currentDirectoryKeepsTheSymlinksOfPWD() throws {
-    let temp = try TemporaryFolder()
-    let repository = try temp.folder("src/repository")
-    try temp.folder("spaces/a")
+    let temp = try TemporaryDirectory()
+    let repository = try temp.directory("src/repository")
+    try temp.directory("spaces/a")
     try temp.link("spaces/a/repository", to: repository)
     let logical = temp.path + "/spaces/a/repository"
     #expect(Paths.currentDirectory(environment: ["PWD": logical], current: repository) == logical)
   }
 
-  @Test func currentDirectoryIgnoresAPWDOfAnotherFolder() throws {
-    let temp = try TemporaryFolder()
-    let repository = try temp.folder("src/repository")
-    let other = try temp.folder("src/other")
+  @Test func currentDirectoryIgnoresAPWDOfAnotherDirectory() throws {
+    let temp = try TemporaryDirectory()
+    let repository = try temp.directory("src/repository")
+    let other = try temp.directory("src/other")
     #expect(Paths.currentDirectory(environment: ["PWD": other], current: repository) == repository)
     #expect(Paths.currentDirectory(environment: [:], current: repository) == repository)
   }

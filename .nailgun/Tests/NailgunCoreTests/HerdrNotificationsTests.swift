@@ -4,6 +4,12 @@ import Testing
 @testable import NailgunCore
 
 @Suite struct HerdrNotificationsTests {
+  @Test func readsTheFolderOfTheLinesLoggedBeforeTheRename() throws {
+    let line = #"{"date":0,"status":"done","terminal":"t1","title":"x","folder":"/a"}"#
+    let notification = try JSONDecoder().decode(HerdrNotification.self, from: Data(line.utf8))
+    #expect(notification.directory == "/a")
+  }
+
   private func line(_ terminals: [[String: Any]]) -> String {
     let data = try! JSONSerialization.data(withJSONObject: ["seq": 1, "terminals": terminals])
     return String(decoding: data, as: UTF8.self)
@@ -21,7 +27,7 @@ import Testing
       blocked == [
         HerdrNotification(
           date: Date(timeIntervalSince1970: 1_800_000_000), status: "blocked", terminal: "t1", title: "fix tests",
-          folder: "/src/a")
+          directory: "/src/a")
       ])
     #expect(notifications.notifications(line: line([["address": "t1", "status": "blocked"]])).isEmpty)
     let done = notifications.notifications(
@@ -63,7 +69,8 @@ import Testing
     #expect(
       notifications.notifications(line: json(event)) == [
         HerdrNotification(
-          date: Date(timeIntervalSince1970: 1_800_000_000), status: "done", terminal: "t1", title: "fix", folder: "/a")
+          date: Date(timeIntervalSince1970: 1_800_000_000), status: "done", terminal: "t1", title: "fix",
+          directory: "/a")
       ])
   }
 
@@ -86,9 +93,9 @@ import Testing
 
   @Test func writesAndReadsTheLogLatestFirst() throws {
     let first = HerdrNotification(
-      date: Date(timeIntervalSince1970: 1), status: "done", terminal: "t1", title: "a", folder: "")
+      date: Date(timeIntervalSince1970: 1), status: "done", terminal: "t1", title: "a", directory: "")
     let second = HerdrNotification(
-      date: Date(timeIntervalSince1970: 2), status: "blocked", terminal: "t2", title: "b", folder: "/x")
+      date: Date(timeIntervalSince1970: 2), status: "blocked", terminal: "t2", title: "b", directory: "/x")
     let content = try HerdrNotifications.line(first) + "\nbroken\n" + HerdrNotifications.line(second) + "\n"
     #expect(HerdrNotifications.parse(content) == [second, first])
     #expect(second.label == "Needs you")

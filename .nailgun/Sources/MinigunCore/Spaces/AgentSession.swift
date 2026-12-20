@@ -7,7 +7,7 @@ public struct AgentSession: Equatable, Sendable, Codable {
   public var tool: String
   public var id: String
   public var title: String?
-  /// The folder it runs in.
+  /// The directory it runs in.
   public var cwd: String
   /// When it was last active.
   public var updated: Date?
@@ -41,7 +41,7 @@ public struct AgentSession: Equatable, Sendable, Codable {
     return AgentSession(tool: parts[0], id: parts[1], cwd: cwd)
   }
 
-  /// The command resuming it, run in its folder.
+  /// The command resuming it, run in its directory.
   public var resumeCommand: [String] {
     switch tool {
     case "opencode": return ["opencode", "--session", id]

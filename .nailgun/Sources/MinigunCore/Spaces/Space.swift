@@ -1,11 +1,11 @@
 import Foundation
 
-/// A space: a folder of `~/src/spaces` with its `space.yaml`.
+/// A space: a directory of `~/src/spaces` with its `space.yaml`.
 public struct Space: Equatable, Sendable {
   /// The file holding the space's configuration.
   public static let configFile = "space.yaml"
 
-  /// The space folder, e.g. `~/src/spaces/20261205-PLT-1234-fix-login`, expanded.
+  /// The space directory, e.g. `~/src/spaces/20261205-PLT-1234-fix-login`, expanded.
   public var path: String
   public var config: SpaceConfig
 
@@ -15,23 +15,23 @@ public struct Space: Equatable, Sendable {
     self.config = config
   }
 
-  /// The folder name, e.g. `20261205-PLT-1234-fix-login`.
-  public var folder: String {
+  /// The directory name, e.g. `20261205-PLT-1234-fix-login`.
+  public var directory: String {
     return (path as NSString).lastPathComponent
   }
 
-  /// The name shown in Herdr: `name`, else the folder name without its date.
+  /// The name shown in Herdr: `name`, else the directory name without its date.
   public var displayName: String {
     if let name = config.name, !name.isEmpty {
       return name
     }
-    return SpaceName.undated(folder)
+    return SpaceName.undated(directory)
   }
 
-  /// The kind of the space: its folder's, its `subtype` for `type: ephemeral` (`review` for the old `type: review`),
-  /// and a task for `type: work` even in a folder named like a review space.
+  /// The kind of the space: its directory's, its `subtype` for `type: ephemeral` (`review` for the old `type: review`),
+  /// and a task for `type: work` even in a directory named like a review space.
   public var kind: SpaceKind {
-    let named = SpaceName.kind(of: folder)
+    let named = SpaceName.kind(of: directory)
     switch config.type {
     case .review: return .review
     case .ephemeral:
@@ -61,7 +61,7 @@ public struct Space: Equatable, Sendable {
     }
   }
 
-  /// The folder the space stands for: `root:` expanded, else the space folder.
+  /// The directory the space stands for: `root:` expanded, else the space directory.
   public var root: String {
     guard let root = config.root, !root.isEmpty else {
       return path
@@ -69,8 +69,8 @@ public struct Space: Equatable, Sendable {
     return Paths.resolve(root, base: path)
   }
 
-  /// The folder its terminals start in: for a review space, the worktree of the PR it reviews (its first PR), else
-  /// the folder of its only repository for a dated space with one repository, else its root.
+  /// The directory its terminals start in: for a review space, the worktree of the PR it reviews (its first PR), else
+  /// the directory of its only repository for a dated space with one repository, else its root.
   public var start: String {
     guard kind == .review, let url = config.prs.first?.url, let reference = SpaceReview.reference(url),
       let repository = config.repositories.first(where: {
@@ -85,15 +85,15 @@ public struct Space: Equatable, Sendable {
     return path + "/" + repository.path
   }
 
-  /// The space's first ticket: the one in its folder name, else its first task's.
+  /// The space's first ticket: the one in its directory name, else its first task's.
   public var ticket: String? {
-    return SpaceName.ticket(in: SpaceName.undated(folder)) ?? config.tasks.first?.key
+    return SpaceName.ticket(in: SpaceName.undated(directory)) ?? config.tasks.first?.key
   }
 
-  /// The space's tickets: the one in its folder name, then its tasks', each once.
+  /// The space's tickets: the one in its directory name, then its tasks', each once.
   public var tickets: [String] {
     var result: [String] = []
-    for key in [SpaceName.ticket(in: SpaceName.undated(folder))].compactMap({ $0 }) + config.tasks.map(\.key)
+    for key in [SpaceName.ticket(in: SpaceName.undated(directory))].compactMap({ $0 }) + config.tasks.map(\.key)
     where !result.contains(key) {
       result.append(key)
     }

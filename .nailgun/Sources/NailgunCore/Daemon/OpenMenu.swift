@@ -1,8 +1,8 @@
 import Foundation
 
-/// The entries of the menu bar's Open submenu: nailgun's config, snippet and data files and folders.
+/// The entries of the menu bar's Open submenu: nailgun's config, snippet and data files and directories.
 public enum OpenMenu {
-  /// A file or folder to open.
+  /// A file or directory to open.
   public struct Entry: Equatable, Sendable {
     public var path: String
     public var title: String
@@ -10,7 +10,7 @@ public enum OpenMenu {
   }
 
   /// Returns the entries of `groups` of paths that exist, each path once, in its first group, and the non-empty groups.
-  /// `isDirectory` returns whether a path is a folder, nil when it does not exist. Folders are titled with a trailing
+  /// `isDirectory` returns whether a path is a directory, nil when it does not exist. Directories are titled with a trailing
   /// slash, and paths under `home` start with `~`.
   public static func groups(_ groups: [[String]], home: String, isDirectory: (String) -> Bool?) -> [[Entry]] {
     var seen: Set<String> = []
@@ -25,7 +25,7 @@ public enum OpenMenu {
     }
   }
 
-  /// Returns the existence of `path` in the file system: true for a folder, false for a file, nil when missing.
+  /// Returns the existence of `path` in the file system: true for a directory, false for a file, nil when missing.
   public static func fileSystemIsDirectory(_ path: String) -> Bool? {
     var directory: ObjCBool = false
     guard FileManager.default.fileExists(atPath: path, isDirectory: &directory) else {

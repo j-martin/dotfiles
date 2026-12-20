@@ -1,8 +1,8 @@
 import Foundation
 
-/// A git command run in every repository of a space, what `space git` does at a space folder that is not itself a repository.
+/// A git command run in every repository of a space, what `space git` does at a space directory that is not itself a repository.
 public struct SpaceGitEach {
-  /// A repository the command runs in: its folder in the space and its path.
+  /// A repository the command runs in: its directory in the space and its path.
   public struct Target: Equatable {
     public var name: String
     public var path: String
@@ -15,21 +15,21 @@ public struct SpaceGitEach {
     self.space = space
   }
 
-  /// The repositories the command runs in, in `space.yaml`'s order: those whose folder exists.
+  /// The repositories the command runs in, in `space.yaml`'s order: those whose directory exists.
   public var targets: [Target] {
     return space.config.repositories.compactMap { repository in
       let path = space.path + "/" + repository.path
-      var isFolder: ObjCBool = false
-      guard FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue else {
+      var isDirectory: ObjCBool = false
+      guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
         return nil
       }
       return Target(name: repository.path, path: path)
     }
   }
 
-  /// The repository whose folder is `folder` or holds it, nil when `folder` is in none of them (e.g. the space root).
-  public func target(holding folder: String) -> Target? {
-    return targets.first { folder == $0.path || folder.hasPrefix($0.path + "/") }
+  /// The repository whose directory is `directory` or holds it, nil when `directory` is in none of them (e.g. the space root).
+  public func target(holding directory: String) -> Target? {
+    return targets.first { directory == $0.path || directory.hasPrefix($0.path + "/") }
   }
 
   /// The warning printed before running `arguments` in `count` repositories.

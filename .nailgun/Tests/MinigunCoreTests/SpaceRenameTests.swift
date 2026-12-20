@@ -27,10 +27,10 @@ import Testing
     #expect(SpaceRename.proposal(for: space) == nil)
   }
 
-  private func titled(_ folder: String) -> Space {
+  private func titled(_ directory: String) -> Space {
     var config = SpaceConfig()
     config.tasks = [SpaceTask(key: "PLT-1", title: "Fix the login")]
-    return Space(path: "/spaces/20261205-" + folder, config: config)
+    return Space(path: "/spaces/20261205-" + directory, config: config)
   }
 
   @Test func proposesTheTicketTitleForASpaceNamedBeforeItsTicket() {
@@ -54,11 +54,11 @@ import Testing
     #expect(SpaceRename.suggestion(for: space) == "my-thing")
   }
 
-  @Test func renamesTheFolderKeepingItsWorktreesTerminalsAndSessions() throws {
+  @Test func renamesTheDirectoryKeepingItsWorktreesTerminalsAndSessions() throws {
     let workspace = try Workspace()
     let repository = try workspace.repository("org/api")
     let space = try ticketOnly(workspace, repositories: [RepositoryRequest(repository: repository)])
-    let projects = try workspace.temp.folder("claude-projects")
+    let projects = try workspace.temp.directory("claude-projects")
     let old = space.path + "/api-plt-1"
     try FileManager.default.createDirectory(
       atPath: projects + "/" + SpaceMove.claudeProjectName(old), withIntermediateDirectories: true)
@@ -67,8 +67,8 @@ import Testing
     let actions = workspace.actions(ScriptedPrompter())
     let renamed = try #require(
       try SpaceRename(actions: actions, terminals: terminals, claudeProjects: projects).rename(
-        space, to: "PLT-1 fix the login", folder: true))
-    #expect(renamed.folder == SpaceName.folder(name: "PLT-1-fix-the-login", date: date))
+        space, to: "PLT-1 fix the login", directory: true))
+    #expect(renamed.directory == SpaceName.directory(name: "PLT-1-fix-the-login", date: date))
     #expect(!FileManager.default.fileExists(atPath: space.path))
     #expect(try SpaceGit.git(["status", "--porcelain"], in: renamed.path + "/api-plt-1").isEmpty)
     #expect(try SpaceGit.git(["worktree", "list"], in: repository.path).contains(renamed.path + "/api-plt-1"))
@@ -78,7 +78,7 @@ import Testing
         atPath: projects + "/" + SpaceMove.claudeProjectName(renamed.path + "/api-plt-1")))
   }
 
-  @Test func keepsItsFolderUnlessAskedTo() throws {
+  @Test func keepsItsDirectoryUnlessAskedTo() throws {
     let workspace = try Workspace()
     let space = try ticketOnly(workspace)
     let terminals = FakeTerminals()
@@ -125,7 +125,7 @@ import Testing
     #expect(terminals.herdrNames == ["sp1": "PLT-1-fix-the-login"])
   }
 
-  @Test func renamesTheNameAndHerdrSpaceToItsFolderName() throws {
+  @Test func renamesTheNameAndHerdrSpaceToItsDirectoryName() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
     let space = try actions.store.rename(try ticketOnly(workspace), to: "review api#1")
@@ -150,11 +150,11 @@ import Testing
     #expect(actions.store.load(catchall.path).config.name == nil)
   }
 
-  @Test func renamesEveryDatedSpaceFolderWhenAskedTo() throws {
+  @Test func renamesEveryDatedSpaceDirectoryWhenAskedTo() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
     let ticket = try ticketOnly(workspace)
-    #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll(folders: true))
+    #expect(SpaceRename(actions: actions, terminals: FakeTerminals()).renameAll(directories: true))
     #expect(!FileManager.default.fileExists(atPath: ticket.path))
     #expect(actions.store.find("PLT-1-fix-login")?.config.name == "PLT-1-fix-login")
   }
@@ -165,7 +165,7 @@ import Testing
     let terminals = FakeTerminals()
     terminals.running = [SpaceTerminal(address: "t1", cwd: space.path, agent: "claude-code", status: "working")]
     let renamed = try SpaceRename(actions: workspace.actions(ScriptedPrompter()), terminals: terminals).rename(
-      space, to: "PLT-1 other", folder: true)
+      space, to: "PLT-1 other", directory: true)
     #expect(renamed == nil)
     #expect(FileManager.default.fileExists(atPath: space.path))
   }

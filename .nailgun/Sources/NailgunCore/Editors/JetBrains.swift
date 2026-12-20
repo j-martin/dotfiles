@@ -26,8 +26,8 @@ public enum JetBrains {
     return (String(title[project]), String(title[file]))
   }
 
-  /// Returns the file path from the navigation bar components, when they start with the project folder name. The bar
-  /// sometimes shows the symbol instead of the file, so it follows the existing folders, then looks for the file
+  /// Returns the file path from the navigation bar components, when they start with the project directory name. The bar
+  /// sometimes shows the symbol instead of the file, so it follows the existing directories, then looks for the file
   /// there.
   public static func navigationPath(
     root: String, components: [String], file: String, mode: (String) -> FileMode?

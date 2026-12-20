@@ -71,7 +71,7 @@ public struct SpaceContextFinder {
         continue
       }
       let choice = try actions.prompter.pickOne(
-        "Add \(link.url) (\(link.note)) to the contexts of \(space.folder)?",
+        "Add \(link.url) (\(link.note)) to the contexts of \(space.directory)?",
         items: ["Add", "Ignore it this time", "Always add the links of \(host)", "Always ignore \(host)"],
         preselected: 0)
       if choice == 0 {
@@ -87,7 +87,7 @@ public struct SpaceContextFinder {
       }
     }
     if pending > 0 {
-      actions.report("\(pending) links of unknown sites in \(space.folder): the next `msy` asks about them")
+      actions.report("\(pending) links of unknown sites in \(space.directory): the next `msy` asks about them")
     }
     guard !candidates.isEmpty else {
       return current

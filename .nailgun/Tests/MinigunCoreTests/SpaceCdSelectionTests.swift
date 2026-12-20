@@ -5,22 +5,22 @@ import Testing
 @Suite struct SpaceCdSelectionTests {
   private let space = Space(path: "/spaces/20261216-PLT-10-fix")
 
-  @Test func aSpaceOfSeveralFoldersShowsItsRepositories() {
+  @Test func aSpaceOfSeveralDirectoriesShowsItsRepositories() {
     #expect(
       SpaceCdSelection.picked(space, offered: [0, 1, 2])
         == SpaceCdSelection(space: space, tab: SpaceCdSelection.repositoriesTab))
   }
 
-  @Test func aSpaceOfOneFolderShowsItsFiles() {
+  @Test func aSpaceOfOneDirectoryShowsItsFiles() {
     #expect(
       SpaceCdSelection.picked(space, offered: [1])
-        == SpaceCdSelection(space: space, folder: 1, tab: SpaceCdSelection.filesTab))
+        == SpaceCdSelection(space: space, directory: 1, tab: SpaceCdSelection.filesTab))
   }
 
-  @Test func theFolderMatchedShowsItsFiles() {
+  @Test func theDirectoryMatchedShowsItsFiles() {
     #expect(
-      SpaceCdSelection.picked(space, offered: [0, 1, 2], folder: 2)
-        == SpaceCdSelection(space: space, folder: 2, tab: SpaceCdSelection.filesTab))
+      SpaceCdSelection.picked(space, offered: [0, 1, 2], directory: 2)
+        == SpaceCdSelection(space: space, directory: 2, tab: SpaceCdSelection.filesTab))
   }
 
   @Test func startsOnTheSpacesTab() {

@@ -3,7 +3,7 @@ import NailgunCore
 
 /// The app delegate receiving what is opened with Nailgun.app: links, once it is the default browser in System
 /// Settings, routed with `LinkRouter`, and files, once it is their default app (see `_macos_default_apps` in `~/.config/shell/functions/macos`): executables
-/// are run in their folder, the others opened with `nailgun open`.
+/// are run in their directory, the others opened with `nailgun open`.
 final class URLEvents: NSObject, NSApplicationDelegate {
   static let shared = URLEvents()
 
@@ -35,7 +35,7 @@ final class URLEvents: NSObject, NSApplicationDelegate {
       && FileManager.default.isExecutableFile(atPath: path)
   }
 
-  /// Runs the executable at `path` in its folder, left running on its own.
+  /// Runs the executable at `path` in its directory, left running on its own.
   private func run(_ path: String) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: path)

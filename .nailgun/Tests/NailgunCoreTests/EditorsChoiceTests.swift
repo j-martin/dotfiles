@@ -92,18 +92,18 @@ import Yams
     #expect(try EditorConfig().editor(named: "emacs").project == nil)
   }
 
-  @Test func theProjectIsTheSpaceHoldingTheFileThroughItsFolder() {
+  @Test func theProjectIsTheSpaceHoldingTheFileThroughItsDirectory() {
     let match = HerdrSpaceMatch(
-      space: Space(path: "/spaces/20261205-a"), path: "/spaces/20261205-a/infra/x.go", folders: [], herdr: nil)
+      space: Space(path: "/spaces/20261205-a"), path: "/spaces/20261205-a/infra/x.go", directories: [], herdr: nil)
     let project = EditorChoice.project(of: match)
-    #expect(project?.folder == "/spaces/20261205-a")
+    #expect(project?.directory == "/spaces/20261205-a")
     #expect(project?.path == "/spaces/20261205-a/infra/x.go")
   }
 
   @Test func thereIsNoProjectOutsideASpaceOrForARootSpace() {
     let root = HerdrSpaceMatch(
       space: Space(path: "/spaces/dotfiles", config: SpaceConfig(root: "/home")), path: "/spaces/dotfiles/x",
-      folders: [], herdr: nil)
+      directories: [], herdr: nil)
     #expect(EditorChoice.project(of: root) == nil)
     #expect(EditorChoice.project(of: nil) == nil)
   }

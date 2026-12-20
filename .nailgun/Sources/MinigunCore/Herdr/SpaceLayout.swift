@@ -15,10 +15,10 @@ public enum SpaceLayout {
     /// The agent's status, e.g. `working` or `idle`.
     public var status: String?
     public var parent: String?
-    /// The folder it started in.
-    public var folder: String?
-    /// The folder of its foreground program now, e.g. its shell's after a `cd`.
-    public var liveFolder: String?
+    /// The directory it started in.
+    public var directory: String?
+    /// The directory of its foreground program now, e.g. its shell's after a `cd`.
+    public var liveDirectory: String?
     /// The command line of its foreground program.
     public var command: [String]?
     public var labels: [String: String]
@@ -36,7 +36,7 @@ public enum SpaceLayout {
   public struct HerdrSpace: Encodable, Equatable, Sendable {
     public var id: String
     public var name: String
-    public var folder: String?
+    public var directory: String?
     /// nil on this machine.
     public var machine: String?
     public var tabs: [Tab]
@@ -63,13 +63,13 @@ public enum SpaceLayout {
       return Pane(
         pane: shown?.pane, terminal: address, app: shown?.app ?? found?.status?.app,
         name: found?.details.name, state: found?.state, status: found?.status?.state, parent: found?.parent,
-        folder: found?.details.cwd, liveFolder: found?.details.foreground?.cwd,
+        directory: found?.details.cwd, liveDirectory: found?.details.foreground?.cwd,
         command: found?.details.foreground?.argv,
         labels: found?.details.labels ?? [:], children: children[address] ?? [])
     }
     let view = { (herdr: HerdrWindow.HerdrSpace) -> HerdrSpace in
       HerdrSpace(
-        id: herdr.id, name: herdr.name, folder: herdr.folder, machine: herdr.machine,
+        id: herdr.id, name: herdr.name, directory: herdr.directory, machine: herdr.machine,
         tabs: herdr.tabs.map { tab in
           Tab(id: tab.id, name: tab.name, panes: tab.terminals.map { pane($0.terminal, $0) })
         })

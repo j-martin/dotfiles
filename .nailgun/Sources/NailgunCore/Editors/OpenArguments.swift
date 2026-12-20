@@ -2,9 +2,9 @@ import Foundation
 
 /// What `nailgun open` is asked to open.
 public enum OpenArguments: Equatable, Sendable {
-  /// A file or folder at its line and column, either possibly unknown, e.g. from Herdr's `jm-open-file` mod.
+  /// A file or directory at its line and column, either possibly unknown, e.g. from Herdr's `jm-open-file` mod.
   case position(path: String, line: Int?, column: Int?)
-  /// Files or folders, e.g. picked with fzf.
+  /// Files or directories, e.g. picked with fzf.
   case paths([String])
   /// The text read on stdin, written to a temporary file.
   case stdin

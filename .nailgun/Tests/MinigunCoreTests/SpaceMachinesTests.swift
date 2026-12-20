@@ -28,8 +28,15 @@ import Testing
     let listing = #"[{"path":"/s/1-a","folder":"1-a","name":"a","kind":"task","root":"/s/1-a","config":{}}]"#
     let all = machines(["box": listing]).all()
     #expect(all.map(\.machine) == ["box", "gone"])
-    #expect(all[0].spaces == [MachineSpace(path: "/s/1-a", folder: "1-a", name: "a")])
+    #expect(all[0].spaces == [MachineSpace(path: "/s/1-a", directory: "1-a", name: "a")])
     #expect(all[1].spaces == nil)
+  }
+
+  @Test func readsTheDirectoryOfASpaceAndTheFolderOfAnOlderSpace() throws {
+    let space = MachineSpace(path: "/s/1-a", directory: "1-a", name: "a")
+    #expect(try JSONDecoder().decode(MachineSpace.self, from: JSONEncoder().encode(space)) == space)
+    let older = #"{"path":"/s/1-a","folder":"1-a","name":"a","kind":"task"}"#
+    #expect(try JSONDecoder().decode(MachineSpace.self, from: Data(older.utf8)) == space)
   }
 
   @Test func runsTheSpaceCommandOnTheMachine() throws {

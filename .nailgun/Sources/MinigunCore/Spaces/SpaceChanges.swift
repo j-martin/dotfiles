@@ -5,7 +5,7 @@ import Foundation
 public enum SpaceChanges {
   /// A changed file.
   public struct Change: Equatable, Codable, Sendable {
-    /// The repository's folder in the space.
+    /// The repository's directory in the space.
     public var repository: String
     /// Its path in the repository.
     public var path: String
@@ -17,10 +17,10 @@ public enum SpaceChanges {
     public var uncommitted: Bool
   }
 
-  /// Runs git with the arguments in the folder, returning its output, nil when it fails.
+  /// Runs git with the arguments in the directory, returning its output, nil when it fails.
   public typealias Git = ([String], String) -> String?
 
-  /// Returns the changes of every repository of `space` whose folder exists, in `space.yaml`'s order, each repository's by path.
+  /// Returns the changes of every repository of `space` whose directory exists, in `space.yaml`'s order, each repository's by path.
   public static func of(_ space: Space, git: Git = SpaceCd.runGit) -> [Change] {
     return SpaceGitEach(space: space).targets.flatMap { target in
       changes(in: target.path, repository: target.name, git: git)

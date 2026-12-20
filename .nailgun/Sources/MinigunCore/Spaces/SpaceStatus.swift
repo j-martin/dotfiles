@@ -100,7 +100,7 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   }
 
   /// Returns whether `space` holds something of its own: a visible entry besides the generated ones (`space.yaml`,
-  /// `AGENTS.md`, `CLAUDE.md`, `contexts/`, ...), e.g. a repository folder or a note, or a `NOTES.md` that is not blank.
+  /// `AGENTS.md`, `CLAUDE.md`, `contexts/`, ...), e.g. a repository directory or a note, or a `NOTES.md` that is not blank.
   public static func holdsFiles(_ space: Space) -> Bool {
     let entries = (try? FileManager.default.contentsOfDirectory(atPath: space.path)) ?? []
     if entries.contains(where: { !$0.hasPrefix(".") && !SpaceSync.reserved.contains($0) }) {
@@ -110,46 +110,46 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
     return !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
   }
 
-  /// Returns the last time `space` was worked on: its creation, the latest change of `NOTES.md`, its worktree folders
-  /// and their git state (`HEAD`, its log and the index, which commits, checkouts and staging touch); not its folder
+  /// Returns the last time `space` was worked on: its creation, the latest change of `NOTES.md`, its worktree directories
+  /// and their git state (`HEAD`, its log and the index, which commits, checkouts and staging touch); not its directory
   /// or `space.yaml`, which sync rewrites. Nil when none can be read.
   public static func lastActivity(of space: Space) -> Date? {
     let created = (try? FileManager.default.attributesOfItem(atPath: space.path))?[.creationDate] as? Date
     var paths = [space.path + "/NOTES.md"]
     for repository in space.config.repositories {
-      let folder = space.path + "/" + repository.path
-      paths.append(folder)
-      if let gitDirectory = gitDirectory(of: folder) {
+      let directory = space.path + "/" + repository.path
+      paths.append(directory)
+      if let gitDirectory = gitDirectory(of: directory) {
         paths += [gitDirectory + "/HEAD", gitDirectory + "/index", gitDirectory + "/logs/HEAD"]
       }
     }
     return (paths.compactMap(modified) + [created].compactMap { $0 }).max()
   }
 
-  /// Returns the label of `space` in a picker: its folder, then its mark when it has one.
+  /// Returns the label of `space` in a picker: its directory, then its mark when it has one.
   public static func label(of space: Space, status: SpaceStatus) -> String {
     guard let mark = status.mark else {
-      return space.folder
+      return space.directory
     }
-    return "\(space.folder)  [\(mark)]"
+    return "\(space.directory)  [\(mark)]"
   }
 
-  /// Returns the git folder of the worktree `folder`, read from its `.git` file (`gitdir: <path>`), or its `.git`
-  /// folder for a plain clone.
-  static func gitDirectory(of folder: String) -> String? {
-    let dotGit = folder + "/.git"
-    var isFolder: ObjCBool = false
-    guard FileManager.default.fileExists(atPath: dotGit, isDirectory: &isFolder) else {
+  /// Returns the git directory of the worktree `directory`, read from its `.git` file (`gitdir: <path>`), or its `.git`
+  /// directory for a plain clone.
+  static func gitDirectory(of directory: String) -> String? {
+    let dotGit = directory + "/.git"
+    var isDirectory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: dotGit, isDirectory: &isDirectory) else {
       return nil
     }
-    if isFolder.boolValue {
+    if isDirectory.boolValue {
       return dotGit
     }
     guard let text = try? String(contentsOfFile: dotGit, encoding: .utf8), text.hasPrefix("gitdir:") else {
       return nil
     }
     let path = text.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
-    return Paths.resolve(path, base: folder)
+    return Paths.resolve(path, base: directory)
   }
 
   private static func modified(_ path: String) -> Date? {

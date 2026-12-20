@@ -11,7 +11,7 @@ import Testing
       .syncLocal(space, store: SpaceStore(root: workspace.settings.root))
   }
 
-  @Test func listsAWorktreeOneFolderDown() throws {
+  @Test func listsAWorktreeOneDirectoryDown() throws {
     let workspace = try Workspace()
     let repository = try workspace.repository("org/api")
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "a", date: date, repositories: [])
@@ -51,7 +51,7 @@ import Testing
     try SpaceGit.git(["remote", "remove", "origin"], in: clone)
     let warnings = SpaceSync.unsavedClones(of: try sync(workspace, space))
     #expect(warnings.count == 1)
-    #expect(warnings.first?.hasPrefix(space.folder + "/api is the only copy of its work (no remote)") == true)
+    #expect(warnings.first?.hasPrefix(space.directory + "/api is the only copy of its work (no remote)") == true)
   }
 
   @Test func doesNotWarnAboutAWorktree() throws {
