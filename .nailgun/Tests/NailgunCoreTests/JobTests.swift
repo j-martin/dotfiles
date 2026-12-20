@@ -81,6 +81,7 @@ import Yams
     var never = job
     never.confirm = .never
     #expect(plan(never, now: "2026-11-28 07:00", busy: true) == .run(scheduled: date("2026-11-28 07:00")))
+    #expect(plan(never, now: "2026-11-28 08:00") == .run(scheduled: date("2026-11-28 07:00")))
   }
 
   @Test func readsIntervals() {

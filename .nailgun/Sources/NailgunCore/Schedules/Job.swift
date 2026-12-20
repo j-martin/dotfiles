@@ -114,14 +114,14 @@ public enum JobPlanner {
   public static let missedAfter: TimeInterval = 120
 
   /// Returns what to do about `job` at `now`, its last run (or start) being `lastRun`: wait until it is due and the Mac
-  /// is unlocked, ask about a missed run or when the job asks, else run it.
+  /// is unlocked, ask about a missed run or when the job asks, else run it. A job that never asks runs a missed run too.
   public static func plan(
     _ job: Job, lastRun: Date, now: Date, calendar: Calendar, locked: Bool, busy: Bool
   ) -> JobPlan {
     guard let scheduled = job.schedule.next(after: lastRun, calendar: calendar), scheduled <= now, !locked else {
       return .wait
     }
-    if now.timeIntervalSince(scheduled) > missedAfter {
+    if now.timeIntervalSince(scheduled) > missedAfter, job.confirm != .never {
       return .ask(scheduled: scheduled, missed: true)
     }
     switch job.confirm {

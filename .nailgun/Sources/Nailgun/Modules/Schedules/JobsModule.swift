@@ -5,7 +5,8 @@ import NailgunCore
 /// Runs the jobs of the `jobs` setting on their schedule, in the local time zone: a shell command in the background,
 /// logged under `jobs`, or in a new Herdr tab when `interactive`, or a nailgun action. A run due while the Mac is
 /// locked waits for the unlock; one missed by more than two minutes, e.g. while locked or asleep, is asked about once
-/// unlocked, as is one due while the Mac is in use unless its `confirm` says otherwise.
+/// unlocked (run then without asking with `confirm: never`), as is one due while the Mac is in use unless its `confirm`
+/// says otherwise.
 ///
 /// Actions: `jobs.pick` picks a job to run now, `jobs.run <name>` runs one now.
 final class JobsModule: Module {
