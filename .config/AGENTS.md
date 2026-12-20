@@ -113,7 +113,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent (`nailgun daemon quit` unloads it until `nailgun daemon start` or the next login), and signed with the self-signed `nailgun` identity so its permissions survive rebuilds.
   `~/bin/nailgun` links to its binary for the CLI subcommands.
   Never use the Xcode UI.
-- In `~/.nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
+- In `~/.nailgun`: `mise run build` (build, sign and install the app, link `~/bin/stapler` built along, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
   On a new machine: `mise run nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
 - Everything runs on the daemon's main thread: never block it.
   Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main.
