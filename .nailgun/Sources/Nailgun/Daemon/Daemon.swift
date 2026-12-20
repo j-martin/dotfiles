@@ -35,6 +35,10 @@ final class Daemon {
   private var modules: [Module] = []
   /// The settings of the modules, nailgun.yaml's, read again by `reloadConfig`.
   private var settings: Settings?
+  /// The node of the mesh, which sends a clip to the other machines' clipboards (`ClipKeyAction.sendToMachines`).
+  private var meshService: MeshService?
+  /// The mesh event setting the clipboard of every other machine to its text.
+  private static let clipboardEvent = "clipboard.set"
   private var status = DaemonStatus()
 
   /// Name of the distributed notifications carrying commands from `nailgun daemon send` and `nailgun daemon action`, their object
@@ -130,6 +134,13 @@ final class Daemon {
       commands: { [weak self] in self?.commandItems() ?? [] })
     let settings = context.settings
     self.settings = settings
+    meshService = context.mesh
+    context.mesh.handle(Self.clipboardEvent) { arguments, from, _ in
+      guard let text = arguments.first, Pasteboard.write(text, record: true) else {
+        return
+      }
+      Alert.show("Clipboard from \(from): " + Picker.singleLine(text, limit: 100))
+    }
     Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
     settings.onChange {
       Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
@@ -582,6 +593,7 @@ final class Daemon {
   /// with the query typed in the clipboard picker when it shows.
   /// Clip rows have negative ids, `-1` being the first clip.
   private func showSnippetTabs() {
+    let mesh = meshHasHosts()
     let all = store.library.snippets
     var tabs = SnippetMatcher.tabs(all)
     tabs.insert(Self.clipboardTab, at: 1)
@@ -677,7 +689,7 @@ final class Daemon {
           let entry = row.flatMap(clip)
           let snippet = row.flatMap { $0.id >= 0 ? snippets[$0.id] : nil }
           return PickerShortcuts.text(
-            row: entry.map { ClipKeyAction.hints(for: $0, copies: copies($0).count) }
+            row: entry.map { ClipKeyAction.hints(for: $0, copies: copies($0).count, mesh: mesh) }
               ?? snippet.map { Self.snippetShortcuts($0, config: config) } ?? [],
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
@@ -707,6 +719,7 @@ final class Daemon {
   /// it starts with the query typed in the snippet picker when it shows.
   /// Snippet rows have negative ids, `-1` being the first snippet.
   private func pickClipboard() {
+    let mesh = meshHasHosts()
     clipboardEnricher?.annotateConfluencePages()
     var entries = clipboard.history.entries
     var kind: ClipboardKind?
@@ -811,7 +824,8 @@ final class Daemon {
           let clipped = row.flatMap(clip)
           let snippetShortcuts = row.flatMap(snippet).map { Self.snippetShortcuts($0, config: config) }
           return PickerShortcuts.text(
-            row: clipped.map { ClipKeyAction.hints(for: $0, copies: copies($0).count) } ?? snippetShortcuts ?? [],
+            row: clipped.map { ClipKeyAction.hints(for: $0, copies: copies($0).count, mesh: mesh) }
+              ?? snippetShortcuts ?? [],
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
@@ -821,6 +835,7 @@ final class Daemon {
 
   /// Shows the `copies` of the same item, e.g. a pull request's pages, latest first, ⏎ pasting the one picked.
   private func pickCopies(_ copies: [ClipboardEntry], formatter: RelativeDateTimeFormatter) {
+    let mesh = meshHasHosts()
     var copies = copies
     func clip(_ row: PickerRow) -> ClipboardEntry? {
       return copies.indices.contains(row.id) ? copies[row.id] : nil
@@ -863,7 +878,8 @@ final class Daemon {
         keyActions: clipKeyActions(clip) { [$0] },
         shortcuts: { row in
           PickerShortcuts.text(
-            row: row.flatMap(clip).map { ClipKeyAction.hints(for: $0) } ?? [], picker: Self.snippetPickerShortcuts)
+            row: row.flatMap(clip).map { ClipKeyAction.hints(for: $0, mesh: mesh) } ?? [],
+            picker: Self.snippetPickerShortcuts)
         }))
   }
 
@@ -885,10 +901,11 @@ final class Daemon {
   private func clipKeyActions(
     _ clip: @escaping (PickerRow) -> ClipboardEntry?, copies: @escaping (ClipboardEntry) -> [ClipboardEntry]
   ) -> [PickerKeyAction] {
+    let mesh = meshHasHosts()
     return ClipKeyAction.allCases.filter { $0 != .pickCopies }.map { action in
       PickerKeyAction(
         key: action.key, modifiers: action.shift ? [.command, .shift] : .command,
-        applies: { row in clip(row).map { action.applies(to: $0, copies: copies($0).count) } ?? false },
+        applies: { row in clip(row).map { action.applies(to: $0, copies: copies($0).count, mesh: mesh) } ?? false },
         run: { [weak self] row in
           if let entry = clip(row) {
             self?.run(action, on: entry, copies: copies(entry))
@@ -932,6 +949,9 @@ final class Daemon {
         add(text: entry.text, source: "clipboard")
       }
     case .deleteSecrets: deleteSecrets()
+    case .sendToMachines:
+      meshService?.send(Self.clipboardEvent, arguments: [entry.text])
+      Alert.show("Sent to every machine's clipboard: " + Picker.singleLine(entry.text, limit: 100))
     case .prompt: Daemon.postAction("herdr.promptWith", arguments: [entry.text])
     }
   }

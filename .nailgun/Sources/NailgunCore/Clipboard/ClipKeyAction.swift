@@ -15,6 +15,8 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case copyPaths
   case save
   case deleteSecrets
+  /// Sends a text to the clipboard of every other machine of the mesh: only once the mesh has hosts.
+  case sendToMachines
   /// Prompts an agent with the clip, as hyper+shift+i: only on the alert of a copy in Herdr, where it takes ⌘I, so it
   /// is left out of `allCases`, the table of the pickers.
   case prompt
@@ -22,6 +24,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   /// The actions of the pickers, in the order of their hints: every one but `prompt`.
   public static let allCases: [ClipKeyAction] = [
     .pickCopies, .space, .intake, .pasteAs, .link, .open, .markup, .remind, .copyPaths, .save, .deleteSecrets,
+    .sendToMachines,
   ]
 
   /// Its key, as typed without modifiers, ⏎ being `\r`.
@@ -37,6 +40,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .remind: return "r"
     case .copyPaths: return "c"
     case .deleteSecrets: return "d"
+    case .sendToMachines: return "b"
     }
   }
 
@@ -50,8 +54,9 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     return (shift ? "⇧⌘" : "⌘") + (self == .pickCopies ? "⏎" : key.uppercased())
   }
 
-  /// Whether it acts on `entry`, one of `copies` copies of the same item (see `ClipboardEntry.groupKey`).
-  public func applies(to entry: ClipboardEntry, copies: Int = 1) -> Bool {
+  /// Whether it acts on `entry`, one of `copies` copies of the same item (see `ClipboardEntry.groupKey`), `mesh` telling
+  /// whether the mesh has machines to send it to.
+  public func applies(to entry: ClipboardEntry, copies: Int = 1, mesh: Bool = false) -> Bool {
     switch self {
     case .pickCopies: return copies > 1
     case .space: return !ClipSpaceAction.applying(to: entry).isEmpty
@@ -64,6 +69,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .copyPaths: return !entry.paths.isEmpty
     case .save: return entry.isText && !entry.redacted
     case .deleteSecrets: return entry.secret != nil
+    case .sendToMachines: return mesh && entry.isText && !entry.redacted && entry.secret == nil
     case .prompt: return entry.isText && !entry.redacted && entry.text.contains { !$0.isWhitespace }
     }
   }
@@ -84,19 +90,22 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .copyPaths: description = "copies the paths"
     case .save: description = "saves as a snippet"
     case .deleteSecrets: description = "deletes all the secrets"
+    case .sendToMachines: description = "sends to every machine's clipboard"
     case .prompt: description = "prompts an agent with it"
     }
     return shortcut + " " + description
   }
 
-  /// Returns the actions acting on `entry`, one of `copies` copies of the same item, in the order of their hints.
-  public static func applying(to entry: ClipboardEntry, copies: Int = 1) -> [ClipKeyAction] {
-    return allCases.filter { $0.applies(to: entry, copies: copies) }
+  /// Returns the actions acting on `entry`, one of `copies` copies of the same item, in the order of their hints,
+  /// `mesh` telling whether the mesh has machines to send it to.
+  public static func applying(to entry: ClipboardEntry, copies: Int = 1, mesh: Bool = false) -> [ClipKeyAction] {
+    return allCases.filter { $0.applies(to: entry, copies: copies, mesh: mesh) }
   }
 
-  /// Returns the hints of the actions acting on `entry`, one of `copies` copies of the same item.
-  public static func hints(for entry: ClipboardEntry, copies: Int = 1) -> [String] {
-    return applying(to: entry, copies: copies).map { $0.hint(for: entry, copies: copies) }
+  /// Returns the hints of the actions acting on `entry`, one of `copies` copies of the same item, `mesh` telling
+  /// whether the mesh has machines to send it to.
+  public static func hints(for entry: ClipboardEntry, copies: Int = 1, mesh: Bool = false) -> [String] {
+    return applying(to: entry, copies: copies, mesh: mesh).map { $0.hint(for: entry, copies: copies) }
   }
 
   /// Herdr's bundle ID: its copies, e.g. a selection, offer only `prompt` on their alert.

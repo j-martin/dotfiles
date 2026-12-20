@@ -19,7 +19,9 @@ import Testing
 
   @Test func shortcutsShowTheirModifiers() {
     #expect(
-      ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘L", "⌘O", "⌘E", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
+      ClipKeyAction.allCases.map(\.shortcut) == [
+        "⌘⏎", "⌘S", "⌘I", "⌘M", "⌘L", "⌘O", "⌘E", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D", "⌘B",
+      ])
   }
 
   @Test func aPullRequestWithSeveralCopiesPicksOneOfThem() {
@@ -27,6 +29,16 @@ import Testing
       ClipKeyAction.applying(to: pullRequest(), copies: 3) == [
         .pickCopies, .space, .intake, .pasteAs, .link, .open, .remind, .save,
       ])
+  }
+
+  @Test func aTextGoesToTheOtherMachinesOnlyWithAMesh() {
+    let text = ClipboardEntry(text: "a", date: date)
+    #expect(ClipKeyAction.sendToMachines.applies(to: text, mesh: true))
+    #expect(!ClipKeyAction.sendToMachines.applies(to: text))
+    #expect(!ClipKeyAction.sendToMachines.applies(to: .redacted(date: date, app: nil), mesh: true))
+    #expect(
+      !ClipKeyAction.sendToMachines.applies(to: ClipboardEntry(text: "", date: date, image: "/a.png"), mesh: true))
+    #expect(ClipKeyAction.hints(for: text, mesh: true).last == "⌘B sends to every machine's clipboard")
   }
 
   @Test func aTextOrImageClipTakesAReminder() {
