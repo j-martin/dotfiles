@@ -8,7 +8,8 @@ alias vf='_with_fzf nvim'
 alias sf='_with_fzf subl'
 alias et='emacsclient --tty'
 alias ec='nailgun open'
-alias e='_with_fzf "nailgun open"'
+# Opens the file named, else picks one: the files git sees, ←/→ for all of them (`nailgun open --find`).
+alias e='nailgun open --find'
 alias eup='_edit_same_name_in_parents'
 alias etf='_with_fzf "emacsclient --tty"'
 

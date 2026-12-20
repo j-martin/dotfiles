@@ -6,6 +6,7 @@ import NailgunCore
 enum OpenCommand {
   static let usage = """
     Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -
+           nailgun open [--editor <name>] --find [query...]
       Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
       of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. A Reminders
       UUID (from `nailgun todo list`) or `x-apple-reminderkit://…` URL opens that task directly in Reminders. `-` opens
@@ -13,6 +14,9 @@ enum OpenCommand {
       started and the command retried until the app is ready. A project based editor (GoLand, IntelliJ) first opens
       the project of the space holding the file (the one shown in Herdr when several do, else the first), then the
       file through the space directory. Paths keep their symlinks, a relative one being taken from $PWD.
+      --find (-f) opens the file the query names, else picks one in the terminal, the query typed: the Tracked tab
+      lists the files git sees (tracked, or untracked and not ignored), else those not ignored outside a repository,
+      the All tab every file, ignored ones too, ←/→ switching; the alias `e`.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -26,6 +30,10 @@ enum OpenCommand {
   /// Runs the command with its `arguments`, those after `open`.
   static func run(_ arguments: [String]) {
     let (editor, rest) = OpenArguments.editorOption(arguments)
+    if let flag = rest.first, ["--find", "-f"].contains(flag) {
+      find(rest.dropFirst().joined(separator: " "), editor: editor)
+      return
+    }
     guard let request = OpenArguments.parse(rest) else {
       fail(usage)
     }
@@ -40,6 +48,60 @@ enum OpenCommand {
     case .stdin:
       open(stdinFile(), line: nil, column: nil, editor: editor, config: config)
     }
+  }
+
+  /// Opens the file `query` names, else the one picked among the files under the current directory, see `usage`.
+  private static func find(_ query: String, editor: String?) {
+    let config = Settings().value("editor", as: EditorConfig.self) ?? EditorConfig()
+    if let path = OpenFinder.directPath(query, exists: { FileManager.default.fileExists(atPath: $0) }) {
+      open(path, line: nil, column: nil, editor: editor, config: config)
+      return
+    }
+    var tracked: [String] = []
+    var all: [String] = []
+    let group = DispatchGroup()
+    DispatchQueue.global().async(group: group) { tracked = trackedFiles() }
+    DispatchQueue.global().async(group: group) {
+      all = listing("rg --files --hidden --no-ignore --glob '!.git' | head -n \(OpenFinder.allLimit)")
+    }
+    group.wait()
+    let tabs = [
+      PickerTab(title: "Tracked", items: tracked, details: preview(tracked)),
+      PickerTab(title: OpenFinder.allTitle(count: all.count), items: all, details: preview(all)),
+    ]
+    do {
+      let picked = try TerminalPicker.run(title: "Open a file", tabs: tabs, query: query)
+      open(tabs[picked.tab].items[picked.item], line: nil, column: nil, editor: editor, config: config)
+    } catch let cancelled as PromptCancelled {
+      fail("\(cancelled)")
+    } catch {
+      fail("\(error)")
+    }
+  }
+
+  /// Returns the files git sees under the current directory, tracked or untracked and not ignored, else, outside a
+  /// repository or when it sees none, those not ignored.
+  private static func trackedFiles() -> [String] {
+    let seen = (try? Shell.run("git", ["ls-files", "--cached", "--others", "--exclude-standard"])).map {
+      OpenFinder.files(String(decoding: $0, as: UTF8.self))
+    }
+    if let seen, !seen.isEmpty {
+      return seen
+    }
+    return listing("rg --files --hidden --glob '!{.git,node_modules,out}'")
+  }
+
+  /// Returns the files a listing `command` prints, none when it fails, e.g. rg finding no file.
+  private static func listing(_ command: String) -> [String] {
+    guard let output = try? Shell.run("sh", ["-c", command + " 2> /dev/null"]) else {
+      return []
+    }
+    return OpenFinder.files(String(decoding: output, as: UTF8.self))
+  }
+
+  /// Returns the details of `files`, their first lines read once shown, as `space cd`'s Files tab shows them.
+  private static func preview(_ files: [String]) -> PickerDetails {
+    return SpaceCd.fileDetails(files.map { SpaceCd.Go.open($0) })
   }
 
   /// Returns the path of a temporary file holding what is read on stdin.

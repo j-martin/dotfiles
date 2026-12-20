@@ -22,14 +22,15 @@ public enum TerminalPicker {
   }
 
   /// Returns the tab and the index in it of the item picked among `tabs`, the `selected` one shown first, switched with
-  /// ←/→ and ⇥/⇧⇥, the query kept from one to the other; throws `PromptCancelled` on esc or without a terminal.
+  /// ←/→ and ⇥/⇧⇥, the query kept from one to the other, `query` typed first; throws `PromptCancelled` on esc or
+  /// without a terminal.
   public static func run(
-    title: String, tabs: [PickerTab], selected: Int = 0, tolerance: TypoTolerance = .standard,
-    allowPipedInput: Bool = false
+    title: String, tabs: [PickerTab], selected: Int = 0, query initial: String = "",
+    tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
   ) throws -> TabPick {
     let (tab, outcome, query) = try loop(
-      title: title, tabs: tabs, selected: selected, multiple: false, preselected: [], keys: [], tolerance: tolerance,
-      allowPipedInput: allowPipedInput)
+      title: title, tabs: tabs, selected: selected, multiple: false, preselected: [], keys: [], query: initial,
+      tolerance: tolerance, allowPipedInput: allowPipedInput)
     switch outcome {
     case .picked(let picked):
       guard let first = picked.first else {
@@ -43,7 +44,7 @@ public enum TerminalPicker {
 
   private static func loop(
     title: String, tabs: [PickerTab], selected: Int = 0, multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
-    tolerance: TypoTolerance, allowPipedInput: Bool
+    query: String = "", tolerance: TypoTolerance, allowPipedInput: Bool
   ) throws -> (tab: Int, outcome: PickOutcome, query: String) {
     guard TerminalPrompter.isInteractive(allowPipedInput: allowPipedInput) else {
       throw PromptCancelled("No terminal for: \(title)")
@@ -71,6 +72,9 @@ public enum TerminalPicker {
         items: tab.items, searchTerms: tab.searchTerms, searchOnlyFrom: tab.searchOnlyFrom, multiple: multiple,
         preselected: index == 0 ? preselected : [], tolerance: tolerance)
       model.keys = Set((keys + tab.keys).compactMap(\.key.first))
+      if !query.isEmpty {
+        model.setQuery(query)
+      }
       return model
     }
     let titles = tabs.count > 1 ? tabs.map(\.title) : []
