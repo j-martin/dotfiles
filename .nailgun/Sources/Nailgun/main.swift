@@ -26,8 +26,8 @@ func usage(_ path: [String] = []) -> String {
 }
 
 let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space` and `utils machine` show their own trees' help.
-if arguments.first != "space", Array(arguments.prefix(2)) != ["utils", "machine"],
+// `space`, `utils machine` and `utils ssh` show their own trees' help.
+if arguments.first != "space", !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
   let path = NailgunCLI.tree.helpPath(arguments)
 {
   guard NailgunCLI.tree.node(at: path) != nil || path.isEmpty else {
@@ -90,6 +90,7 @@ func runUtilsCommand(_ arguments: [String]) {
   case "activity-hours": ActivityHoursCommand.run(rest)
   case "secure-input": SecureInputCommand.run(rest)
   case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
+  case "ssh": exit(SSHCLI.run(rest, program: "nailgun utils ssh"))
   default: fail(usage(["utils"]))
   }
 }

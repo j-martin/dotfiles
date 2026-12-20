@@ -151,7 +151,7 @@ enum NailgunCLI {
         "open", "Open files in the editor of the `editor` setting",
         "[--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -", aliases: ["o"]),
       Node(
-        name: "utils", aliases: ["u"], summary: "Jobs, activity hours, Secure Input and this machine's env",
+        name: "utils", aliases: ["u"], summary: "Jobs, activity hours, Secure Input, this machine's env and ssh",
         children: [
           Node(
             name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
@@ -166,6 +166,8 @@ enum NailgunCLI {
           leaf(
             "machine", "This machine's env (work, personal, ...), see `utils machine help`", "<command>",
             aliases: ["m"]),
+          leaf(
+            "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>"),
         ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
     ],
