@@ -362,7 +362,7 @@ extension SpaceCLI {
               """)
         ]),
       CommandTree.Node(
-        name: "agents", aliases: ["agent", "ag"],
+        name: "agents", aliases: ["agent", "ag", "a"],
         summary: "Start, prompt, and manage AI agents and sessions",
         children: [
           CommandTree.Node(
@@ -383,13 +383,14 @@ extension SpaceCLI {
                 Type text (or piped stdin, or prompted) with Enter into a running agent in the space.
               """),
           CommandTree.Node(
-            name: "prompts", aliases: ["prompt", "pm"],
+            name: "prompts", aliases: ["prompt", "pm", "p"],
             summary: "Buffer prompts for an agent, then send them as one message",
             detail: """
-              [--space <space>]
+              [--space <space>] [--all]
 
-                The prompts buffered for the agents of the space, in its `prompts.yaml`, the buffer hyper+shift+i fills
-                too: kept unsent, then sent to their agent as one message, now or once it is idle or done (never while
+                The prompts buffered for the agents of the space (the one holding the folder, else the one the Herdr
+                terminal is labeled with, the dotfiles included, else picked), in its `prompts.yaml`, the buffer
+                hyper+shift+i fills too: kept unsent, then sent to their agent as one message, now or once it is idle or done (never while
                 working or blocked). Without a command, lists the unsent ones.
               """,
             children: [
@@ -411,7 +412,7 @@ extension SpaceCLI {
                     List each agent with unsent prompts, live with its status or gone, then its prompts.
                   """),
               CommandTree.Node(
-                name: "submit", aliases: ["sb", "send"],
+                name: "submit", aliases: ["sb", "s", "send"],
                 summary: "Send an agent its buffered prompts as one message, now or once idle",
                 detail: """
                   [--space <space>] [--agent <address>] [--when-idle]

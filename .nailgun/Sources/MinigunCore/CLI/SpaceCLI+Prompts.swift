@@ -9,7 +9,7 @@ extension SpaceCLI {
     if verb == "deliver" {
       return try submitIdlePrompts(spaces: SpaceStore(root: settings.root).list().map(\.path))
     }
-    let space = try currentSpace(parsed, settings: settings, prompter: prompter)
+    let space = try promptSpace(parsed, settings: settings, prompter: prompter)
     let file = PromptBufferFile(space: space.path)
     switch verb {
     case "add":
@@ -56,6 +56,32 @@ extension SpaceCLI {
       throw SpaceStore.Failure(description: "Unknown prompts command: \(verb)")
     }
     return 0
+  }
+
+  /// Returns the space of `--space`, else the one holding the current folder, else the one the Herdr terminal is
+  /// labeled with (`jm.space`), else the `root: ~` one holding the folder (the dotfiles), the undated ones included,
+  /// else the one picked: the space whose agents the caller most likely means.
+  private static func promptSpace(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Space
+  {
+    if arguments.value("space") == nil, !arguments.flag("all") {
+      let store = SpaceStore(root: settings.root)
+      let folder = FileManager.default.currentDirectoryPath
+      if let holding = store.holding(folder) {
+        return holding
+      }
+      let terminal = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"] ?? ""
+      if !terminal.isEmpty, HcSocket.isAvailable,
+        let label = (try? HcSocket.terminal(terminal))?.details.labels?["jm.space"],
+        let labeled = store.list().first(where: { $0.path == label })
+      {
+        return labeled
+      }
+      let home = store.which(folder, homeRoot: true)
+      if home.count == 1 {
+        return home[0].space
+      }
+    }
+    return try currentSpace(arguments, settings: settings, prompter: prompter)
   }
 
   /// Returns the buffer's agent for the live agent `agent` of a space.

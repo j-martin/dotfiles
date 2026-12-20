@@ -13,6 +13,11 @@ import Testing
       [HcCoreTerminal].self, from: Data(("[" + entries.joined(separator: ",") + "]").utf8))
   }
 
+  @Test func oneLetterAliasesReachSubmit() {
+    #expect(SpaceCLI.commandTree.expand(["a", "p", "s"]) == ["agents", "prompts", "submit"])
+    #expect(SpaceCLI.commandTree.expand(["ag", "pm", "sb"]) == ["agents", "prompts", "submit"])
+  }
+
   @Test func keepsTheSubmitWhenIdleMarkOnlyWhileSet() throws {
     var buffer = PromptBuffer()
     let agent = PromptAgent(address: "t1", pid: 1, name: "t1-name")
