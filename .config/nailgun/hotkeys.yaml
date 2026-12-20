@@ -89,14 +89,14 @@ global:
     app: Claude
   - key: h
     action: herdr.focusSource
-    description: Herdr - Focus the pane, picking when several, else the space, of the repository or folder of the focused window
+    description: Herdr - Focus the pane, picking when several, else the space, of the repository or directory of the focused window
   - key: i
     action: herdr.focusNext
     description: Herdr - Activate it, then focus the next agent that needs you, else done, else working
   - key: i
     shift: true
     action: herdr.sendFileReference
-    description: Herdr - Prompt an agent with @file#line, @folder/ or the quoted selection, now, pasted, buffered or edited in Emacs first, or submit its buffered prompts (also the clipboard picker ⌘S on a clip)
+    description: Herdr - Prompt an agent with @file#line, @directory/ or the quoted selection, now, pasted, buffered or edited in Emacs first, or submit its buffered prompts (also the clipboard picker ⌘S on a clip)
   - key: j
     position:
       - [0.0, 0.0, 0.5, 1.0]

@@ -49,8 +49,8 @@ herdrWaitingAlertSeconds: 30
 # the built-in emacs, goland, intellij and sublime. In `command`, a missing column drops `:{column}`; a missing line drops
 # `:{line}` after `{path}`, or the whole argument holding `{line}` without `{path}`; a lone `{line}` or `{column}`
 # argument goes with the flag before it, e.g. `--line {line}`. `app` is brought to the front
-# after the command. `project` (goland, intellij) runs first with the folder of the space holding the
-# file as `{path}`, and the file is then opened through the space folder, so it lands in that space's
+# after the command. `project` (goland, intellij) runs first with the directory of the space holding the
+# file as `{path}`, and the file is then opened through the space directory, so it lands in that space's
 # IDE window.
 editor:
   default: emacs
@@ -154,6 +154,7 @@ snippets:
       - minigun
       - opencode
       - Granola
+      - AGENTS.md
 
 # Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun daemon logs`) or JSON Lines files.
 logFiles:

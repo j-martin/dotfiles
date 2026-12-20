@@ -75,12 +75,12 @@ _space_create() {
 # Adds repositories to the current space (`msa`, see `space repositories add`), then goes to the new worktree when there is one, e.g. on
 # a branch it took over from another worktree.
 _space_add() {
-  local folders
-  folders="$(_space repositories add --folders "$@")" || return
-  if [[ -n "${folders}" && "${folders}" != *$'\n'* ]]; then
-    cd "${folders}" || return
-  elif [[ -n "${folders}" ]]; then
-    printf '%s\n' "${folders}"
+  local directories
+  directories="$(_space repositories add --directories "$@")" || return
+  if [[ -n "${directories}" && "${directories}" != *$'\n'* ]]; then
+    cd "${directories}" || return
+  elif [[ -n "${directories}" ]]; then
+    printf '%s\n' "${directories}"
   fi
 }
 

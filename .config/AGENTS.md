@@ -1,6 +1,6 @@
 # Dotfiles `AGENTS.md`
 
-It lives in this folder since it is the working folder of `dot-agent`.
+It lives in this directory since it is the working directory of `dot-agent`.
 
 
 # ALWAYS
@@ -8,7 +8,7 @@ It lives in this folder since it is the working folder of `dot-agent`.
 - Add 🤖 at the end of your responses as the last word.
   Do not create new lines.
 - Never write any secrets or sensitive information in files that may be committed.
-- Avoid references to machine-specific local folder and file paths as much as possible.
+- Avoid references to machine-specific local directory and file paths as much as possible.
 - Use `mise` tasks (`mise.toml`, `mise run <task>`) for project tasks, never `Taskfile.yml`/`task` or Makefiles.
   Convert existing `Taskfile.yml` files to `mise.toml` when touching them.
 - Iterate on the `AGENTS.md` file to add new rules and instructions, and update the snippets library accordingly based on the instructions you are given during regular prompting.
@@ -156,6 +156,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - Its `Spaces` submenu: the space's own commands (`create`, `sync`, `delete`, ...) first, then a submenu per `space` group (`Repositories`, `Pull Requests`, `Tasks`, `Contexts`, `Agents`, `Herdr`, `Notes`), from each `SpaceCommand`'s `group`.
   - The hyper+x space command picker: the same order, each command's group shown under it.
   - The launcher (⌘Space) lists the menu bar's commands with the apps, each with its submenus and hotkey under it (`Nailgun › Spaces › Agents · Hyper-…`), from the same `NSMenuItem`s (`Daemon.commandItems`): a command added to the menu is searchable there too, never listed apart.
+- Say directory (`directory`, `directories`, `Directory`), never folder, everywhere in nailgun: names, help, prompts, alerts, menus, doc comments, `--json` keys and flags (e.g. `--directory`), and in these `AGENTS.md` files.
+  Terms that are not ours stay as they are: Herdr's `folder` (its layout and `space.new`/`tab.new` arguments), GCP's folders, Finder's (`apps finder folder`), SF Symbols' `folder`; a renamed flag or key keeps reading its former name (`--folder`, `--folders`, the `folder` of an older `space list --json`).
 - Show a hotkey with ⌘⌥⌃ (the `hyper` of `hotkeys.yaml`) as `Hyper-<key>`, and with shift too as `Hyper-Shift-<key>`, never as `⌃⌥⌘<key>`, wherever nailgun shows it (the menu bar, the hotkey list, alerts): `KeyChord.label(hyper:)` (`HotkeyConfig.label`) renders it.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
