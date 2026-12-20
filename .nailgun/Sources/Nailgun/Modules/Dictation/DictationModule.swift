@@ -53,6 +53,8 @@ final class DictationModule: Module {
   private var deleting = false
   /// The ⌫ pressed while a word was being dropped, each dropping the word before once done.
   private var pendingDeletes = 0
+  /// Steadies the live transcript, which each preview rewrites.
+  private var stabilizer = DictationStabilizer()
 
   init(context: ModuleContext) {
     self.context = context
@@ -274,6 +276,7 @@ final class DictationModule: Module {
     do {
       try recorder.start()
       context.automation.run(action: "audio.holdPause")
+      stabilizer = DictationStabilizer()
       editor.setText("")
       editor.showLive(hint: previewPrefix)
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
@@ -304,7 +307,7 @@ final class DictationModule: Module {
       guard current == (self.session, self.cuts), case .success(let text) = result, !text.isEmpty else {
         return
       }
-      self.editor.setText(text)
+      self.editor.setText(self.stabilizer.update(text))
     }
   }
 
@@ -333,7 +336,9 @@ final class DictationModule: Module {
         let start = DictationWords.lastWordStart(heard.tokens) ?? 0
         self.recorder.truncate(to: Int(start * DictationRecorder.sampleRate))
         self.cuts += 1
-        self.editor.setText(DictationWords.droppingLastWord(heard.text))
+        let kept = DictationWords.droppingLastWord(heard.text)
+        self.stabilizer.cut(to: kept)
+        self.editor.setText(kept)
       case .failure(let error):
         self.log("Could not find the last word to drop: \(error)", "error")
       }
