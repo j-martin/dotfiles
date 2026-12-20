@@ -1681,6 +1681,7 @@ final class Daemon {
           actionItem("Dictations…", "dictation.pick"),
           actionItem("Vocabulary…", "dictation.vocabulary"),
           actionItem("Options…", "dictation.options"),
+          actionItem("Show the Input Device", "dictation.input"),
           .separator(),
           ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
           ActionItem("Import a Dictation Database…") { Self.importDictations() },

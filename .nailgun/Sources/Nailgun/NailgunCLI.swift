@@ -124,7 +124,8 @@ enum NailgunCLI {
           leaf("to-markdown", "Replace the clipboard rich text, e.g. Google Docs, with Markdown", aliases: ["md"]),
         ]),
       Node(
-        name: "dictation", aliases: ["dt"], summary: "Fine-tune the dictation model and list its training data",
+        name: "dictation", aliases: ["dt"],
+        summary: "Fine-tune the dictation model, list its training data, show its input",
         children: [
           leaf(
             "fine-tune", "Fine-tune Parakeet TDT v3 on your dictations and install it", "[options]",
@@ -132,6 +133,7 @@ enum NailgunCLI {
           leaf(
             "import", "Merge other dictation databases, e.g. another machine's, into this one", "<database.sqlite>...",
             aliases: ["im"]),
+          leaf("input", "Show the input device dictation records from", "[--json]", aliases: ["in"]),
           leaf(
             "list", "List the dictations, the training data marked, and their size", "[--training] [--json]",
             aliases: ["ls"]),

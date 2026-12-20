@@ -1,5 +1,6 @@
 import CoreAudio
 import Foundation
+import NailgunCore
 
 /// A CoreAudio device.
 struct AudioDevice: Equatable {
@@ -212,6 +213,11 @@ enum AudioDevices {
 
   static var defaultOutput: AudioDevice? { defaultDevice(kAudioHardwarePropertyDefaultOutputDevice) }
   static var defaultInput: AudioDevice? { defaultDevice(kAudioHardwarePropertyDefaultInputDevice) }
+
+  /// The input dictation records from: the default one.
+  static var dictationInput: DictationInput? {
+    return defaultInput.map { DictationInput(name: $0.name, uid: $0.uid, transport: $0.transportType) }
+  }
 
   /// Makes `device` the default output, and the one of the system sounds when `effects`.
   static func setDefaultOutput(_ device: AudioDevice, effects: Bool) -> Bool {

@@ -20,6 +20,10 @@ enum DictationCommand {
       importDatabases(Array(arguments.dropFirst()))
       return
     }
+    if arguments.first == "input" || arguments.first == "in" {
+      input(Array(arguments.dropFirst()))
+      return
+    }
     if arguments.first == "vocabulary" {
       vocabulary(Array(arguments.dropFirst()))
       return
@@ -63,6 +67,36 @@ enum DictationCommand {
       print(arguments.contains("--json") ? try vocabulary.json() : vocabulary.text())
     } catch {
       fail("Could not read the dictation vocabulary: \(error)")
+    }
+  }
+
+  static let inputUsage = """
+    Usage: nailgun dictation input [--json]
+
+    Shows the input device dictation records from: the system's default input, which `audioInputPriority` in
+    nailgun.yaml and Pick Input Device… choose.
+    """
+
+  /// `nailgun dictation input [--json]`: prints the device dictation records from.
+  private static func input(_ arguments: [String]) {
+    if arguments.contains("--help") || arguments.contains("-h") {
+      print(inputUsage)
+      return
+    }
+    guard arguments.allSatisfy({ $0 == "--json" }) else {
+      fail(inputUsage)
+    }
+    let input = AudioDevices.dictationInput
+    guard arguments.contains("--json") else {
+      print(DictationInput.summary(input))
+      return
+    }
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    do {
+      print(String(decoding: try encoder.encode(input), as: UTF8.self))
+    } catch {
+      fail("Could not encode the input device: \(error)")
     }
   }
 

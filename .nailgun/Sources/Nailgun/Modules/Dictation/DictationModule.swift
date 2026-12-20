@@ -125,6 +125,9 @@ final class DictationModule: Module {
     context.automation.register("dictation.reloadModel") { [weak self] _ in self?.loadModel() }
     context.automation.register("dictation.toggle") { [weak self] _ in self?.toggle() }
     context.automation.register("dictation.options") { [weak self] _ in self?.pickOption() }
+    context.automation.register("dictation.input") { _ in
+      Alert.show("🎙 Dictation input: " + DictationInput.summary(AudioDevices.dictationInput), seconds: 4)
+    }
     guard settings.enabled else {
       return
     }
