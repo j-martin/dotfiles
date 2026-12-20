@@ -9,6 +9,8 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case pasteAs
   case link
   case open
+  /// Opens an image in Preview with its markup toolbar, to annotate it.
+  case markup
   case remind
   case copyPaths
   case save
@@ -19,7 +21,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
 
   /// The actions of the pickers, in the order of their hints: every one but `prompt`.
   public static let allCases: [ClipKeyAction] = [
-    .pickCopies, .space, .intake, .pasteAs, .link, .open, .remind, .copyPaths, .save, .deleteSecrets,
+    .pickCopies, .space, .intake, .pasteAs, .link, .open, .markup, .remind, .copyPaths, .save, .deleteSecrets,
   ]
 
   /// Its key, as typed without modifiers, ⏎ being `\r`.
@@ -31,6 +33,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .pasteAs: return "m"
     case .link: return "l"
     case .open: return "o"
+    case .markup: return "e"
     case .remind: return "r"
     case .copyPaths: return "c"
     case .deleteSecrets: return "d"
@@ -56,6 +59,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .pasteAs: return !ClipPasteAction.applying(to: entry).isEmpty
     case .link: return ClipPasteAction.applying(to: entry).contains(.link)
     case .open: return !entry.paths.isEmpty || entry.webURL != nil
+    case .markup: return entry.image != nil
     case .remind: return entry.isText && !entry.redacted
     case .copyPaths: return !entry.paths.isEmpty
     case .save: return entry.isText && !entry.redacted
@@ -75,6 +79,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .link: description = "pastes as a Markdown link"
     case .open:
       description = entry.image != nil ? "opens in Preview" : entry.files != nil ? "opens" : "opens in the browser"
+    case .markup: description = "annotates in Preview"
     case .remind: description = "adds a reminder…"
     case .copyPaths: description = "copies the paths"
     case .save: description = "saves as a snippet"
@@ -99,8 +104,11 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
 
   /// Returns the actions whose key works while the alert of the copy `entry` shows in the app with `bundleID`, ⌘R
   /// taking over the browsers' reload while it does: in Herdr, only ⌘I prompting an agent with it (its other keys
-  /// stay Herdr's).
+  /// stay Herdr's); for an image, opening it in Preview or annotating it there, in any app.
   public static func alertActions(for entry: ClipboardEntry, inApp bundleID: String? = nil) -> [ClipKeyAction] {
+    if entry.image != nil {
+      return [.open, .markup]
+    }
     let actions: [ClipKeyAction] = bundleID == herdr ? [.prompt] : [.space, .intake, .remind]
     return actions.filter { $0.applies(to: entry) }
   }
@@ -112,6 +120,12 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "org.chromium.Chromium",
     "com.microsoft.edgemac", "company.thebrowser.Browser", "com.vivaldi.Vivaldi", "com.operasoftware.Opera", herdr,
   ]
+
+  /// Returns whether the action keys of the alert of `entry` work in the app with `bundleID`: in any app for an image,
+  /// often copied by a screenshot whatever app is in front, else see `alertKeysWork(inApp:)`.
+  public static func alertKeysWork(for entry: ClipboardEntry, inApp bundleID: String?) -> Bool {
+    return entry.image != nil || alertKeysWork(inApp: bundleID)
+  }
 
   /// Returns whether the alert's action keys work in the app with `bundleID`: one of `alertApps`, or one of their web
   /// apps, e.g. `com.brave.Browser.app.<id>`.

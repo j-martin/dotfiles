@@ -915,6 +915,7 @@ final class Daemon {
       } else {
         Self.openClip(entry)
       }
+    case .markup: Self.annotateClip(entry)
     case .remind: Self.addReminder(entry)
     case .copyPaths:
       let paths = entry.paths.joined(separator: "\n")
@@ -1023,6 +1024,19 @@ final class Daemon {
   }
 
   /// Opens an image clip in Preview, the files of a files clip with their default app.
+  /// Opens the image `entry` in Preview, then shows its markup toolbar (View › Show Markup Toolbar, ⇧⌘A) once Preview is
+  /// in front.
+  private static func annotateClip(_ entry: ClipboardEntry) {
+    openClip(entry)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+      guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.Preview" else {
+        Alert.show("Preview is not in front: show its markup toolbar with ⇧⌘A")
+        return
+      }
+      KeyPoster.press(0, flags: [.maskShift, .maskCommand])
+    }
+  }
+
   private static func openClip(_ entry: ClipboardEntry) {
     let urls = entry.paths.map { URL(fileURLWithPath: $0) }
     guard entry.image != nil,

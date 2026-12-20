@@ -18,7 +18,8 @@ import Testing
   }
 
   @Test func shortcutsShowTheirModifiers() {
-    #expect(ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘L", "⌘O", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
+    #expect(
+      ClipKeyAction.allCases.map(\.shortcut) == ["⌘⏎", "⌘S", "⌘I", "⌘M", "⌘L", "⌘O", "⌘E", "⌘R", "⇧⌘C", "⇧⌘S", "⇧⌘D"])
   }
 
   @Test func aPullRequestWithSeveralCopiesPicksOneOfThem() {
@@ -92,7 +93,17 @@ import Testing
 
   @Test func anImagePromptsAnAgentOpensInPreviewAndCopiesItsPath() {
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
-    #expect(ClipKeyAction.hints(for: entry) == ["⌘S space…", "⌘O opens in Preview", "⇧⌘C copies the paths"])
+    #expect(
+      ClipKeyAction.hints(for: entry) == [
+        "⌘S space…", "⌘O opens in Preview", "⌘E annotates in Preview", "⇧⌘C copies the paths",
+      ])
+  }
+
+  @Test func theAlertOfAnImageOpensOrAnnotatesItInAnyApp() {
+    let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
+    #expect(ClipKeyAction.alertActions(for: entry, inApp: "org.gnu.Emacs") == [.open, .markup])
+    #expect(ClipKeyAction.alertKeysWork(for: entry, inApp: "org.gnu.Emacs"))
+    #expect(!ClipKeyAction.alertKeysWork(for: ClipboardEntry(text: "x", date: date), inApp: "org.gnu.Emacs"))
   }
 
   @Test func filesOpenAndCopyTheirPaths() {
