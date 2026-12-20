@@ -14,6 +14,16 @@ final class DictationTranscriber {
   var onDropped: ((String) -> Void)?
   /// Bumped on each load, so an older load finishing late is dropped.
   private var generation = 0
+  /// How long the last transcription took, set before its completion is called.
+  private(set) var lastTimings = Timings()
+
+  /// How long a transcription took, in seconds: waiting for the model (e.g. behind a preview), decoding, and the
+  /// voice check, run alongside the decoding.
+  struct Timings {
+    var queued: Double = 0
+    var decoding: Double = 0
+    var voiceCheck: Double = 0
+  }
 
   /// Whether a model is loaded.
   var isLoaded: Bool { manager != nil }
@@ -91,26 +101,45 @@ final class DictationTranscriber {
     let vad = speechThreshold > 0 ? vad : nil
     let threshold = speechThreshold
     let onDropped = onDropped
+    let submitted = Date()
     Task.detached(priority: .userInitiated) {
       do {
+        async let speech = Self.voiceProbabilities(samples, vad: vad)
+        var timings = Timings()
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
+        let decoding = Date()
+        timings.queued = decoding.timeIntervalSince(submitted)
         let result = try await manager.transcribe(padded, decoderState: &state)
+        timings.decoding = Date().timeIntervalSince(decoding)
         var text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
         var tokens = (result.tokenTimings ?? []).map {
           DictationWords.Token(text: $0.token, start: $0.startTime, end: $0.endTime)
         }
-        if !text.isEmpty, let vad, let chunks = try? await vad.process(samples),
-          !DictationSpeech.heard(chunks.map(\.probability), threshold: threshold)
-        {
+        let (probabilities, voiceCheck) = await speech
+        timings.voiceCheck = voiceCheck
+        if !text.isEmpty, let probabilities, !DictationSpeech.heard(probabilities, threshold: threshold) {
           let dropped = text
           DispatchQueue.main.async { onDropped?(dropped) }
           text = ""
           tokens = []
         }
-        DispatchQueue.main.async { [text, tokens] in completion(.success((text, tokens))) }
+        DispatchQueue.main.async { [text, tokens, timings] in
+          self.lastTimings = timings
+          completion(.success((text, tokens)))
+        }
       } catch {
         DispatchQueue.main.async { completion(.failure(error)) }
       }
     }
+  }
+
+  /// Returns the voice probability of each chunk of `samples`, nil without a check, with how long it took.
+  private static func voiceProbabilities(_ samples: [Float], vad: VadManager?) async -> ([Float]?, Double) {
+    guard let vad else {
+      return (nil, 0)
+    }
+    let started = Date()
+    let chunks = try? await vad.process(samples)
+    return (chunks.map { $0.map(\.probability) }, Date().timeIntervalSince(started))
   }
 }

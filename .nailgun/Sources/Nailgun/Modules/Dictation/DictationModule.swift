@@ -776,6 +776,8 @@ final class DictationModule: Module {
       finishPicker(target, samples: samples, clip: clip)
       return
     }
+    let released = Date()
+    let previewRunning = previewing
     transcribeTake(samples) { [weak self] result in
       guard let self else {
         return
@@ -785,12 +787,29 @@ final class DictationModule: Module {
       case .success(let text) where text.isEmpty:
         Alert.show("Dictation - Nothing heard")
       case .success(let text):
+        let transcribed = Date().timeIntervalSince(released)
         self.paste(text: self.cased(text), clip: clip, corrected: confirmed ? text : nil, heard: text)
+        self.logLag(
+          clip: clip, transcribed: transcribed, pasted: Date().timeIntervalSince(released),
+          previewRunning: previewRunning)
       case .failure(let error):
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
       }
     }
+  }
+
+  /// Logs where the time went from the key's release to the paste, its ⌘V sent 0.02 s later.
+  private func logLag(clip: Clip, transcribed: Double, pasted: Double, previewRunning: Bool) {
+    let timings = transcriber.lastTimings
+    let seconds = { (value: Double) in String(format: "%.2f s", value) }
+    log(
+      "Pasted \(seconds(clip.duration)) of dictation \(seconds(pasted)) after the release: "
+        + "transcribed in \(seconds(transcribed)) (waiting for the model \(seconds(timings.queued))"
+        + (previewRunning ? ", behind a preview" : "") + ", decoding \(seconds(timings.decoding)), "
+        + "voice check alongside \(seconds(timings.voiceCheck))), "
+        + "then \(seconds(pasted - transcribed)) to paste",
+      "info")
   }
 
   /// Puts the whole transcript of the dictation into the query of the picker dictated into, unless it was typed into
