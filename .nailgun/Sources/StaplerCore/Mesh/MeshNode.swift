@@ -156,7 +156,7 @@ public final class MeshNode: @unchecked Sendable {
     guard !stopped else {
       return
     }
-    let linked = Set(links.compactMap { $0.machine ?? $0.host })
+    let linked = Set(links.flatMap { [$0.machine, $0.host].compactMap { $0 } })
     for host in settings.hosts where !linked.contains(host.name) && host.name != name {
       connect(host)
     }
@@ -279,6 +279,9 @@ public final class MeshNode: @unchecked Sendable {
         return
       }
       link.machine = message.from
+      if let host = link.host, host != message.from {
+        log("Mesh host \(host) says it is \(message.from): name it so in the mesh setting", "warning")
+      }
       down[link.host ?? message.from] = nil
       graph.update(message.from, links: message.peers ?? [])
       log("Mesh link to \(message.from)", "info")
