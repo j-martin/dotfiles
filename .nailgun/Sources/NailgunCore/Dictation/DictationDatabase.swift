@@ -198,6 +198,80 @@ public final class DictationDatabase {
     return entries
   }
 
+  /// What `importDictations` did: the dictations added, those completed (what was said, or the clip, taken from the
+  /// other database where this one has none), and those left as they were.
+  public struct ImportCounts: Equatable, Sendable {
+    public var added: Int
+    public var completed: Int
+    public var unchanged: Int
+
+    public init(added: Int, completed: Int, unchanged: Int) {
+      self.added = added
+      self.completed = completed
+      self.unchanged = unchanged
+    }
+  }
+
+  /// Merges the dictations of the database at `path`, e.g. another machine's, into this one: those it lacks added,
+  /// those it has given what was said and the clip when it has none of them, a correction made here never replaced.
+  public func importDictations(from path: String) throws -> ImportCounts {
+    guard FileManager.default.fileExists(atPath: path) else {
+      throw Failure(description: "no database at \(path)")
+    }
+    let attach = try prepare("ATTACH DATABASE ? AS imported")
+    bind(attach, 1, path)
+    defer { try? execute("DETACH DATABASE imported") }
+    do {
+      try step(attach)
+      sqlite3_finalize(attach)
+    } catch {
+      sqlite3_finalize(attach)
+      throw Failure(description: "could not open \(path): \(error)")
+    }
+    guard try count("SELECT COUNT(*) FROM imported.sqlite_master WHERE type = 'table' AND name = 'dictations'") > 0
+    else {
+      throw Failure(description: "\(path) is not a dictation database: it has no dictations table")
+    }
+    let total = try count("SELECT COUNT(*) FROM imported.dictations")
+    try execute("BEGIN IMMEDIATE")
+    do {
+      try execute(
+        """
+        INSERT INTO main.dictations (\(Self.columns), audio)
+        SELECT \(Self.columns), audio FROM imported.dictations
+        WHERE id NOT IN (SELECT id FROM main.dictations)
+        """)
+      let added = Int(sqlite3_changes(db))
+      try execute(
+        """
+        UPDATE main.dictations SET
+          corrected_text = COALESCE(main.dictations.corrected_text, other.corrected_text),
+          audio = CASE WHEN length(main.dictations.audio) > 0 THEN main.dictations.audio ELSE other.audio END,
+          audio_format = CASE
+            WHEN length(main.dictations.audio) > 0 THEN main.dictations.audio_format ELSE other.audio_format END
+        FROM imported.dictations AS other
+        WHERE other.id = main.dictations.id AND (
+          (main.dictations.corrected_text IS NULL AND other.corrected_text IS NOT NULL)
+          OR (length(main.dictations.audio) = 0 AND length(other.audio) > 0))
+        """)
+      let completed = Int(sqlite3_changes(db))
+      try execute("COMMIT")
+      return ImportCounts(added: added, completed: completed, unchanged: total - added - completed)
+    } catch {
+      try? execute("ROLLBACK")
+      throw error
+    }
+  }
+
+  private func count(_ sql: String) throws -> Int {
+    let statement = try prepare(sql)
+    defer { sqlite3_finalize(statement) }
+    guard sqlite3_step(statement) == SQLITE_ROW else {
+      throw Self.failure(db)
+    }
+    return Int(sqlite3_column_int64(statement, 0))
+  }
+
   private func record(_ statement: OpaquePointer?) -> DictationRecord {
     return DictationRecord(
       id: text(statement, 0), createdAt: text(statement, 1), duration: sqlite3_column_double(statement, 2),

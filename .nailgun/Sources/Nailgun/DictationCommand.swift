@@ -16,6 +16,10 @@ enum DictationCommand {
       list(Array(arguments.dropFirst()))
       return
     }
+    if arguments.first == "import" {
+      importDatabases(Array(arguments.dropFirst()))
+      return
+    }
     if arguments.first == "vocabulary" {
       vocabulary(Array(arguments.dropFirst()))
       return
@@ -62,6 +66,49 @@ enum DictationCommand {
     }
   }
 
+  static let importUsage = """
+    Usage: nailgun dictation import <database.sqlite>...
+
+    Merges the dictations of other databases, e.g. another machine's `dictations.sqlite`, into this one, so
+    `nailgun dictation fine-tune` trains on them too: the dictations it lacks are added, the ones it has take what was
+    said and the clip from the other database when they have none, and a correction made here is never replaced.
+    """
+
+  /// `nailgun dictation import <path>...`: merges other dictation databases into this machine's.
+  private static func importDatabases(_ arguments: [String]) {
+    if arguments.contains("--help") || arguments.contains("-h") {
+      print(importUsage)
+      return
+    }
+    guard !arguments.isEmpty, arguments.allSatisfy({ !$0.hasPrefix("-") }) else {
+      fail(importUsage)
+    }
+    let paths = dictationPaths()
+    do {
+      let database = try DictationDatabase(path: paths.databasePath)
+      for argument in arguments {
+        let path = Paths.expand(argument)
+        guard URL(fileURLWithPath: path).standardized.path != URL(fileURLWithPath: paths.databasePath).standardized.path
+        else {
+          fail("\(path) is this machine's dictation database: nothing to import")
+        }
+        let counts = try database.importDictations(from: path)
+        print(
+          "Imported \(path): \(counts.added) added, \(counts.completed) completed, \(counts.unchanged) already there")
+      }
+      print("\(try database.correctedCount()) dictations to train on in \(paths.databasePath)")
+    } catch {
+      fail("dictation import failed: \(error)")
+    }
+  }
+
+  /// Returns the paths of the dictation data, from the `dictation` settings.
+  private static func dictationPaths() -> DictationPaths {
+    let settings = YAMLSettings.merged(paths: [YAMLSettings.publicPath, YAMLSettings.privatePath])["dictation"]
+      .flatMap { try? YAMLDecoder().decode(DictationSettings.self, from: $0) }
+    return DictationPaths(dataDir: settings?.dataDir ?? DictationPaths.defaultDataDir)
+  }
+
   /// `nailgun dictation list`: prints the dictations, the training data marked, and the space they take.
   private static func list(_ arguments: [String]) {
     let options: DictationListing.Options
@@ -74,9 +121,7 @@ enum DictationCommand {
       print(DictationListing.usage)
       return
     }
-    let settings = YAMLSettings.merged(paths: [YAMLSettings.publicPath, YAMLSettings.privatePath])["dictation"]
-      .flatMap { try? YAMLDecoder().decode(DictationSettings.self, from: $0) }
-    let paths = DictationPaths(dataDir: settings?.dataDir ?? DictationPaths.defaultDataDir)
+    let paths = dictationPaths()
     do {
       var rows: [DictationDatabase.Listed] = []
       if FileManager.default.fileExists(atPath: paths.databasePath) {

@@ -1664,6 +1664,7 @@ final class Daemon {
           actionItem("Vocabulary…", "dictation.vocabulary"),
           .separator(),
           ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
+          ActionItem("Import a Dictation Database…") { Self.importDictations() },
         ]),
       submenu(
         "Utils",
@@ -1754,6 +1755,31 @@ final class Daemon {
         Alert.show("Dictation fine-tuning failed (see logs)")
       }
     }
+  }
+
+  /// Asks for the path of another dictation database, then runs `nailgun dictation import` on it in the background.
+  private static func importDictations() {
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Path of the dictation database to merge, e.g. another machine's dictations.sqlite",
+        rows: { query in
+          let path = query.trimmingCharacters(in: .whitespaces)
+          return path.isEmpty ? [] : [PickerRow(text: path, subText: "Import its dictations", id: 0)]
+        },
+        onChoose: { row, query in
+          let path = query.trimmingCharacters(in: .whitespaces)
+          guard row != nil, !path.isEmpty, let binary = Bundle.main.executablePath else {
+            return
+          }
+          ProcessRunner.start(binary, ["dictation", "import", path], timeout: 300) { result in
+            if result.succeeded {
+              Alert.show("Dictation - " + result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), seconds: 5)
+            } else {
+              Output.log("Dictation import failed: \(result.stderr.suffix(2000))", level: "error", logger: "dictation")
+              Alert.show("Dictation import failed (see logs)")
+            }
+          }
+        }))
   }
 
   /// Runs `nailgun daemon reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this

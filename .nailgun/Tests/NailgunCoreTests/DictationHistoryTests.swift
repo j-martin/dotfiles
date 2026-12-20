@@ -48,6 +48,38 @@ import Yams
       app: "com.apple.Notes")
   }
 
+  @Test func importsAnotherDatabaseWithoutReplacingCorrections() throws {
+    let (database, _) = try temporaryDatabase()
+    let (other, otherDir) = try temporaryDatabase()
+    var corrected = record("kept", at: "2026-12-19T10:00:00Z")
+    corrected.correctedText = "Open Herdr"
+    try database.insert(corrected, audio: Data([1]))
+    try database.insert(record("missing", at: "2026-12-19T10:00:01Z"), audio: nil)
+    var otherCorrected = corrected
+    otherCorrected.correctedText = "open her door"
+    try other.insert(otherCorrected, audio: Data([9]))
+    var withClip = record("missing", at: "2026-12-19T10:00:01Z")
+    withClip.correctedText = "Missing"
+    try other.insert(withClip, audio: Data([3]))
+    try other.insert(record("new", at: "2026-12-19T10:00:02Z"), audio: Data([4]))
+
+    let counts = try database.importDictations(from: otherDir + "/dictations.sqlite")
+
+    #expect(counts == DictationDatabase.ImportCounts(added: 1, completed: 1, unchanged: 1))
+    let listed = try database.listed()
+    #expect(listed.map(\.record.id) == ["kept", "missing", "new"])
+    #expect(listed.map(\.record.correctedText) == ["Open Herdr", "Missing", nil])
+    #expect(listed.map(\.audioBytes) == [1, 1, 1])
+    #expect(try database.importDictations(from: otherDir + "/dictations.sqlite").added == 0)
+  }
+
+  @Test func refusesToImportWhatIsNotADictationDatabase() throws {
+    let (database, dir) = try temporaryDatabase()
+    #expect(throws: DictationDatabase.Failure.self) {
+      try database.importDictations(from: dir + "/nope.sqlite")
+    }
+  }
+
   @Test func savesDictationsAndReadsTheLastOne() throws {
     let (database, _) = try temporaryDatabase()
     #expect(try database.last() == nil)
