@@ -1532,10 +1532,6 @@ final class Daemon {
     let summary = NSMenuItem(title: status.summary(), action: nil, keyEquivalent: "")
     summary.isEnabled = false
     items.append(summary)
-    let machine = NSMenuItem(title: "Machine env: \(automation.env)", action: nil, keyEquivalent: "")
-    machine.isEnabled = false
-    machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
-    items.append(machine)
     if let holder = SecureInput.holder() {
       let item = NSMenuItem(title: SecureInput.message(app: holder), action: nil, keyEquivalent: "")
       item.isEnabled = false
@@ -1550,22 +1546,6 @@ final class Daemon {
       errors.submenu = submenu
       items.append(errors)
     }
-    items.append(.separator())
-    items.append(contentsOf: [
-      actionItem("Pick Snippet…", "snippets.pick"),
-      actionItem("Pick Emoji…", "snippets.pickEmoji"),
-      actionItem("Clipboard History…", "clipboard.pick"),
-      actionItem("Scan Clipboard for Secrets…", "clipboard.scan"),
-      actionItem("Convert Clipboard to Markdown", "clipboard.toMarkdown"),
-      actionItem("Run Job…", "jobs.pick"),
-      actionItem("Add a Dotfiles Todo…", "reminders.addTodo"),
-      actionItem("Check Secure Input", "secureInput"),
-      actionItem("Sync Reminders and Spaces", "schedules.syncAll"),
-      actionItem("Confirm the Last Dictation Was Right", "dictation.confirmLast"),
-      actionItem("Correct Last Dictation…", "dictation.correctLast"),
-      actionItem("Dictations…", "dictation.pick"),
-      ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
-    ])
     let recent = clipboard.history.entries.prefix(5)
     if !recent.isEmpty {
       items.append(.separator())
@@ -1590,6 +1570,27 @@ final class Daemon {
       }
     }
     items.append(.separator())
+    items.append(contentsOf: groupItems())
+    items.append(.separator())
+    items.append(spacesItem())
+    items.append(openItem())
+    items.append(.separator())
+    items.append(
+      submenu(
+        "Daemon",
+        [
+          ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() },
+          ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } },
+          .separator(),
+          ActionItem("Rebuild and Restart") { Self.rebuild() },
+          ActionItem("Quit Nailgun", key: "q") { Self.quit() },
+        ]))
+    return items
+  }
+
+  /// The submenus of the `nailgun` CLI's groups, in its order: `apps`, `snippets`, `reminders`, `todo`, `sync`,
+  /// `clipboard`, `dictation` and `utils`.
+  private func groupItems() -> [NSMenuItem] {
     let expansion = ActionItem("Pause Expansion") { [weak self] in
       guard let self else {
         return
@@ -1611,45 +1612,91 @@ final class Daemon {
     let selections = ActionItem("Copy Selections") { [weak self] in self?.selectionCopier.toggle() }
     selections.state = selectionCopier.enabled ? .on : .off
     selections.toolTip = "Selecting text copies it, like iTerm; `clipboard.autoCopySelection` in nailgun.yaml"
-    items.append(contentsOf: [expansion, recording, selections, .separator()])
-    items.append(ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() })
-    items.append(ActionItem("Rebuild and Restart") { Self.rebuild() })
-    items.append(ActionItem("Quit Nailgun", key: "q") { Self.quit() })
-    items.append(ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() })
-    items.append(
-      ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
-    items.append(
-      actionItem("Favorite Current Song", "audio.favorite")
-    )
-    items.append(
-      actionItem("Home Automation…", "home.pick"))
-    let spaces = NSMenuItem(title: "Spaces", action: nil, keyEquivalent: "")
-    let spaceCommands = NSMenu()
-    spaceCommands.addItem(
-      actionItem("Space Commands…", "spaces.command"))
-    spaceCommands.addItem(.separator())
-    for command in SpaceCommands.all {
-      spaceCommands.addItem(
-        actionItem(command.title, "spaces.\(command.id)"))
-    }
-    spaces.submenu = spaceCommands
-    items.append(spaces)
-    let open = NSMenuItem(title: "Open", action: nil, keyEquivalent: "")
-    let files = NSMenu()
+    let machine = NSMenuItem(title: "Machine Env: \(automation.env)", action: nil, keyEquivalent: "")
+    machine.isEnabled = false
+    machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
+    return [
+      submenu(
+        "Apps",
+        [
+          actionItem("Favorite Current Song", "audio.favorite"),
+          actionItem("Home Automation…", "home.pick"),
+        ]),
+      submenu(
+        "Snippets",
+        [
+          actionItem("Pick Snippet…", "snippets.pick"),
+          actionItem("Pick Emoji…", "snippets.pickEmoji"),
+          actionItem("Add a Snippet From the Selection…", "snippets.addFromSelection"),
+          .separator(),
+          ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() },
+          expansion,
+        ]),
+      submenu("Reminders", [actionItem("Add a Reminder…", "reminders.add")]),
+      submenu("Todo", [actionItem("Add a Dotfiles Todo…", "reminders.addTodo")]),
+      submenu("Sync", [actionItem("Sync Reminders and Spaces", "schedules.syncAll")]),
+      submenu(
+        "Clipboard",
+        [
+          actionItem("Clipboard History…", "clipboard.pick"),
+          actionItem("Scan Clipboard for Secrets…", "clipboard.scan"),
+          actionItem("Convert Clipboard to Markdown", "clipboard.toMarkdown"),
+          .separator(),
+          recording,
+          selections,
+        ]),
+      submenu(
+        "Dictation",
+        [
+          actionItem("Confirm the Last Dictation Was Right", "dictation.confirmLast"),
+          actionItem("Correct Last Dictation…", "dictation.correctLast"),
+          actionItem("Dictations…", "dictation.pick"),
+          .separator(),
+          ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
+        ]),
+      submenu(
+        "Utils",
+        [
+          actionItem("Run Job…", "jobs.pick"),
+          actionItem("Check Secure Input", "secureInput"),
+          machine,
+        ]),
+    ]
+  }
+
+  /// The Spaces submenu, `nailgun space`'s commands.
+  private func spacesItem() -> NSMenuItem {
+    var commands: [NSMenuItem] = [actionItem("Space Commands…", "spaces.command"), .separator()]
+    commands += SpaceCommands.all.map { actionItem($0.title, "spaces.\($0.id)") }
+    return submenu("Spaces", commands)
+  }
+
+  /// The Open submenu, as `nailgun open` opens them.
+  private func openItem() -> NSMenuItem {
+    var files: [NSMenuItem] = []
     for (index, group) in openMenuGroups().enumerated() {
       if index > 0 {
-        files.addItem(.separator())
+        files.append(.separator())
       }
       for entry in group {
         let item = ActionItem(entry.title) { NSWorkspace.shared.open(URL(fileURLWithPath: entry.path)) }
         item.image = NSImage(
           systemSymbolName: entry.isDirectory ? "folder" : "doc.text", accessibilityDescription: nil)
-        files.addItem(item)
+        files.append(item)
       }
     }
-    open.submenu = files
-    items.append(open)
-    return items
+    return submenu("Open", files)
+  }
+
+  /// Returns a menu item titled `title` opening a submenu of `items`.
+  private func submenu(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+    let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+    let menu = NSMenu()
+    for entry in items {
+      menu.addItem(entry)
+    }
+    item.submenu = menu
+    return item
   }
 
   /// The Open submenu: nailgun's config folder and files, the snippet files and folders, then its data, log and
