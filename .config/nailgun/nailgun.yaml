@@ -40,7 +40,8 @@ audioOutputMutedCheckSeconds: 60
 # + D) edits what was said of the last one, also replacing what it pasted with `replacePasted` (on by default) when its
 # app is in front and the text is still before the cursor (erased with ⌫ in `commandLineApps`), and
 # `dictation.confirmLast` (hyper + shift + Y) saves it as heard right, for `nailgun dictation fine-tune` to train the
-# model on. Read when the daemon starts.
+# model on. While a picker is open, the key dictates into its query instead, typing stopping it; the reminder pickers
+# (hyper + shift + R and T) start listening as they open, until the key is pressed. Read when the daemon starts.
 dictation:
   enabled: true
   key: 99

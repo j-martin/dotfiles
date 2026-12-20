@@ -69,6 +69,13 @@ public struct HoldKeyLatch: Equatable, Sendable {
     return .resume
   }
 
+  /// Starts latched, as after a double tap, e.g. a dictation started without the key: it goes on until the key is
+  /// pressed.
+  public mutating func latch() {
+    self = HoldKeyLatch(window: window)
+    latched = true
+  }
+
   /// Escape went down: ends a double tap's pause.
   public mutating func escape() -> Action {
     guard latched else {

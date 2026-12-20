@@ -89,6 +89,10 @@ final class DictationModule: Module {
   private var commandLine = false
   /// The text before the cursor of the app the dictation goes to, nil when it does not expose it.
   private var textBefore: String?
+  /// The picker dictated into, with its query before the dictation, nil when dictating into the text box.
+  private var pickerTarget: (id: UUID, base: String)?
+  /// The query last dictated into the picker, so the final transcript does not replace what was typed since.
+  private var pickerQuery = ""
   /// Whether ⌫ drops the last word while dictating, from `dictation.deleteWords` until ⌥⌫ turns it on or off.
   private var deleteWords: Bool
   /// `dictation.deleteWords` as last read, so a change of it, and only that, overrides ⌥⌫.
@@ -145,6 +149,7 @@ final class DictationModule: Module {
       }
     }
     editor.onClick = { [weak self] in self?.beginEdit() }
+    watchPickers()
     loadModel()
     tapKey()
     queue.async { [weak self] in
@@ -247,6 +252,10 @@ final class DictationModule: Module {
     }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let isDown = type == .keyDown
+    if keyCode != Int64(settings.key), pickerTarget != nil, recorder.isRecording {
+      // Dictating into a picker: its keys go to it, typing there stopping the dictation (see `watchPickers`).
+      return false
+    }
     if keyCode != Int64(settings.key) {
       let shortcut = !event.flags.intersection([.maskCommand, .maskControl]).isEmpty
       if isDown, recorder.isRecording, !shortcut {
@@ -268,7 +277,7 @@ final class DictationModule: Module {
             if keyCode == Self.casingKeyCode, option {
               if !repeated {
                 self.casing = self.casing.next
-                self.editor.setText(self.cased(self.take.text(self.segmentText)))
+                self.showLive(self.take.text(self.segmentText))
                 self.editor.setHint(self.previewPrefix)
               }
               return
@@ -335,7 +344,7 @@ final class DictationModule: Module {
       stopRecording()
     case .none:
       if latch.latched, recorder.isRecording {
-        editor.setHint(previewPrefix)
+        showHint()
       }
     }
   }
@@ -360,6 +369,55 @@ final class DictationModule: Module {
     }
     return "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · other keys or a click edit"
       + " · ⎋ cancel"
+  }
+
+  /// Shows the live transcript `text`: in the picker dictated into, after its query, else in the text box, cased.
+  private func showLive(_ text: String) {
+    guard let pickerTarget else {
+      editor.setText(cased(text))
+      return
+    }
+    pickerQuery = DictationTake.joined(pickerTarget.base, text)
+    Picker.shared.setDictated(pickerQuery, id: pickerTarget.id)
+  }
+
+  /// Shows the keys of the dictation: in the picker dictated into, above its rows, else in the text box.
+  private func showHint() {
+    guard let pickerTarget else {
+      editor.setHint(previewPrefix)
+      return
+    }
+    let stop = latch.latched ? "the key again stops it" : "release to stop"
+    Picker.shared.setDictationStatus("🎙️ Listening, \(stop) · typing stops it · ⎋ closes", id: pickerTarget.id)
+  }
+
+  /// Dictates into the pickers (see `PickerDictation`): one opting in starts listening as it opens, latched, as after
+  /// a double tap; typing into it stops the dictation, keeping what was dictated, and closing it cancels it.
+  private func watchPickers() {
+    Picker.shared.onShown = { [weak self] request in
+      guard let self, request.dictation == .listening, !self.recorder.isRecording, !self.editor.isEditing,
+        self.transcriber.isLoaded
+      else {
+        return
+      }
+      self.latch = HoldKeyLatch()
+      self.latch.latch()
+      self.startRecording()
+    }
+    Picker.shared.onClosed = { [weak self] in
+      guard let self, self.pickerTarget != nil, self.recorder.isRecording else {
+        return
+      }
+      self.latch = HoldKeyLatch()
+      self.cancelRecording()
+    }
+    Picker.shared.onTyped = { [weak self] in
+      guard let self, self.pickerTarget != nil, self.recorder.isRecording else {
+        return
+      }
+      self.latch = HoldKeyLatch()
+      self.stopRecording()
+    }
   }
 
   /// Notes the app the dictation goes to, and reads the text before its cursor in the background, for `cased`.
@@ -428,8 +486,15 @@ final class DictationModule: Module {
       take = DictationTake()
       segmentText = ""
       readCasingContext()
-      editor.setText("")
-      editor.showLive(hint: previewPrefix)
+      if let id = Picker.shared.dictationTarget {
+        pickerTarget = (id, Picker.shared.shownQuery ?? "")
+        pickerQuery = Picker.shared.shownQuery ?? ""
+        showHint()
+      } else {
+        pickerTarget = nil
+        editor.setText("")
+        editor.showLive(hint: previewPrefix)
+      }
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
         self?.preview()
       }
@@ -460,7 +525,7 @@ final class DictationModule: Module {
         return
       }
       self.segmentText = self.stabilizer.update(text)
-      self.editor.setText(self.cased(self.take.text(self.segmentText)))
+      self.showLive(self.take.text(self.segmentText))
     }
   }
 
@@ -537,7 +602,7 @@ final class DictationModule: Module {
     cuts += 1
     stabilizer = DictationStabilizer()
     segmentText = ""
-    editor.setText(cased(take.text("")))
+    showLive(take.text(""))
   }
 
   /// Stops dictating, dropping what was recorded: nothing is transcribed, pasted or saved.
@@ -560,6 +625,10 @@ final class DictationModule: Module {
   private func endRecording() -> [Float] {
     session += 1
     pendingDeletes = 0
+    if let pickerTarget {
+      Picker.shared.setDictationStatus(nil, id: pickerTarget.id)
+    }
+    pickerTarget = nil
     previewTimer?.invalidate()
     previewTimer = nil
     let samples = recorder.stop()
@@ -573,10 +642,15 @@ final class DictationModule: Module {
     guard recorder.isRecording else {
       return
     }
+    let target = pickerTarget
     let samples = endRecording()
     editor.close()
     guard let clip = Clip(samples) else {
       markBusy(false)
+      return
+    }
+    if let target {
+      finishPicker(target, samples: samples, clip: clip)
       return
     }
     transcribeTake(samples) { [weak self] result in
@@ -593,6 +667,26 @@ final class DictationModule: Module {
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
       }
+    }
+  }
+
+  /// Puts the whole transcript of the dictation into the query of the picker dictated into, unless it was typed into
+  /// or closed since, then saves the dictation, nothing pasted.
+  private func finishPicker(_ target: (id: UUID, base: String), samples: [Float], clip: Clip) {
+    let shown = pickerQuery
+    transcribeTake(samples) { [weak self] result in
+      guard let self else {
+        return
+      }
+      defer { self.markBusy(false) }
+      guard case .success(let text) = result, !text.isEmpty else {
+        return
+      }
+      let query = DictationTake.joined(target.base, self.replacements().apply(to: text))
+      if Picker.shared.dictationTarget == target.id, Picker.shared.shownQuery == shown {
+        Picker.shared.setDictated(query, id: target.id)
+      }
+      self.save(clip: clip, heard: text, pasted: query, corrected: nil)
     }
   }
 

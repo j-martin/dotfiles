@@ -51,6 +51,16 @@ struct PickerSearch {
   var finish: ([PickerRow]) -> [PickerRow] = { $0 }
 }
 
+/// How a picker takes dictation (see `DictationModule`): the dictation key dictates into its query.
+enum PickerDictation {
+  /// When the dictation key is pressed.
+  case available
+  /// As soon as the picker opens, music paused, e.g. to dictate a reminder: an opt-in.
+  case listening
+  /// Never: the dictation key dictates into the focused app's text box instead.
+  case off
+}
+
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
   /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row, ⇧⇥ marks every shown row or, when all are
@@ -108,6 +118,8 @@ struct PickerRequest {
   /// Called with the highlighted row whenever it changes, e.g. to show it in its app behind the picker, the way ⌘⇥
   /// shows the window it would switch to.
   var onHighlight: ((PickerRow) -> Void)? = nil
+  /// Whether the dictation key dictates into the query, and whether it starts listening as the picker opens.
+  var dictation = PickerDictation.available
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -348,6 +360,43 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return request == nil ? nil : queryBeforeTabSearch ?? field.stringValue
   }
 
+  /// Called once a picker is shown, with its request, e.g. to start listening, see `PickerDictation.listening`.
+  var onShown: ((PickerRequest) -> Void)?
+  /// Called when the picker shown closes or is replaced, before its `onChoose`.
+  var onClosed: (() -> Void)?
+  /// Called when the query is typed into, not set by `setDictated`.
+  var onTyped: (() -> Void)?
+
+  /// The id of the request shown when it takes dictation, nil when closed or opted out.
+  var dictationTarget: UUID? {
+    guard let request, request.dictation != .off, queryBeforeTabSearch == nil else {
+      return nil
+    }
+    return request.id
+  }
+
+  /// Sets the query of the request `id` to `query`, dictated, its rows read again; nothing once it is closed.
+  func setDictated(_ query: String, id: UUID) {
+    guard request?.id == id, field.stringValue != query else {
+      return
+    }
+    field.stringValue = query
+    field.currentEditor()?.selectedRange = NSRange(location: (query as NSString).length, length: 0)
+    fitQuery()
+    update()
+  }
+
+  /// Shows `status` (e.g. that it is listening) above the message of the request `id`, nil hiding it.
+  func setDictationStatus(_ status: String?, id: UUID) {
+    guard let request, request.id == id else {
+      return
+    }
+    let message = [status, request.message].compactMap { $0 }.joined(separator: "\n")
+    messageLabel.attributedStringValue = Self.linked(message, font: messageLabel.font)
+    messageLabel.isHidden = message.isEmpty
+    position()
+  }
+
   /// Closes the picker as if cancelled.
   func cancel() {
     close(with: nil)
@@ -357,6 +406,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   func show(_ request: PickerRequest) {
     if let previous = self.request {
       self.request = nil
+      onClosed?()
       previous.onChoose(nil, field.stringValue)
     }
     self.request = request
@@ -378,6 +428,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     panel.makeFirstResponder(field)
     field.currentEditor()?.selectedRange = NSRange(location: (request.query as NSString).length, length: 0)
     update()
+    onShown?(request)
   }
 
   /// Shows `message` above the rows of the picker of the request `id`, nil hiding it, and reads its rows again,
@@ -673,6 +724,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     closing = true
     let query = field.stringValue
     self.request = nil
+    onClosed?()
     hidePreview()
     panel.orderOut(nil)
     PromptMarker.set("picker", busy: false)
@@ -852,6 +904,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   func controlTextDidChange(_ notification: Notification) {
+    onTyped?()
     if let rewritten = request?.rewriteQuery?(field.stringValue) {
       field.stringValue = rewritten
       field.currentEditor()?.selectedRange = NSRange(location: (rewritten as NSString).length, length: 0)

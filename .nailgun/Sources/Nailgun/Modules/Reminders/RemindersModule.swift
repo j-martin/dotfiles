@@ -154,7 +154,8 @@ final class RemindersModule: Module {
             return
           }
           onText(query, row.id == 1)
-        }))
+        },
+        dictation: .listening))
   }
 
   private func promptList(_ lists: Lists, draft: Draft, text: String, noNote: Bool) {

@@ -10,6 +10,16 @@ import Testing
     return start.addingTimeInterval(seconds)
   }
 
+  @Test func startsLatchedUntilTheKeyIsPressed() {
+    var latch = HoldKeyLatch()
+    latch.latch()
+    #expect(latch.latched)
+    let now = Date()
+    #expect(latch.down(at: now) == .resume)
+    #expect(latch.up(at: now.addingTimeInterval(0.1)) == .none)
+    #expect(!latch.latched)
+  }
+
   @Test func pausesWhileHeld() {
     var latch = HoldKeyLatch()
     #expect(latch.down(at: at(0)) == .pause)
