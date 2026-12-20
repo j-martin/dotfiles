@@ -80,6 +80,9 @@ global:
   - key: e
     action: snippets.pickEmoji
     description: Snippets - Pick an emoji and paste
+  - key: e
+    shift: true
+    app: Messages
   - key: f
     app: Finder
   - key: f
