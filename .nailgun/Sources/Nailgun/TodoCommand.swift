@@ -13,7 +13,7 @@ enum TodoCommand {
       add [--type <type>] [--notes <text>] [--synchronous] [text...]
                                                Add a todo, titled `<type>: <text>` (asks task and type interactively
                                                when omitted)
-      ask [--notes <text>] <question>...       Add a question for the user, titled `Q: <question>`
+      ask [--notes <text>] <question>...       Add a question for the user to the `Dotfiles - Questions` list
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
       types                                    Print the types offered, the last picked first, then the most common
@@ -50,7 +50,8 @@ enum TodoCommand {
           fail("Usage: nailgun todo ask [--notes <text>] <question>...")
         }
         AppRelaunch.forReminders(["todo"] + arguments)
-        print(try add(DotfilesTodo.question(text), notes: parsed.value("notes")))
+        let store = try RemindersCommand.authorizedStore()
+        print(try add(text, notes: parsed.value("notes"), to: try questionsCalendar(store: store), store: store))
       case "done":
         guard let id = parsed.positionals.first else {
           fail("Usage: nailgun todo done <id> [--summary <text>]")
@@ -153,12 +154,56 @@ enum TodoCommand {
 
   /// Returns the todos and questions, the completed ones only with `all`.
   static func items(all: Bool, store: EKEventStore) throws -> [DotfilesTodo.Item] {
-    let reminders = try RemindersCommand.fetch(ReminderQuery(list: DotfilesTodo.list, prefix: nil), store: store)
-    return reminders.map(DotfilesTodo.item).filter { all || !$0.completed }
+    let todos = try RemindersCommand.fetch(ReminderQuery(list: DotfilesTodo.list, prefix: nil), store: store)
+      .map(DotfilesTodo.item)
+    let hasQuestions = store.calendars(for: .reminder).contains { $0.title == DotfilesTodo.questionsList }
+    let questions =
+      hasQuestions
+      ? try RemindersCommand.fetch(ReminderQuery(list: DotfilesTodo.questionsList, prefix: nil), store: store)
+        .map(DotfilesTodo.questionItem) : []
+    return (todos + questions).filter { all || !$0.completed }
+  }
+
+  /// Returns the questions list, made next to the todos' list (same account) when missing.
+  private static func questionsCalendar(store: EKEventStore) throws -> EKCalendar {
+    let calendars = store.calendars(for: .reminder)
+    if let found = calendars.first(where: { $0.title == DotfilesTodo.questionsList }) {
+      return found
+    }
+    let todos = try RemindersCommand.resolveList(DotfilesTodo.list, store: store)
+    let calendar = EKCalendar(for: .reminder, eventStore: store)
+    calendar.title = DotfilesTodo.questionsList
+    calendar.source = todos.source
+    try store.saveCalendar(calendar, commit: true)
+    FileHandle.standardError.write(Data("Made the Reminders list \(DotfilesTodo.questionsList)\n".utf8))
+    return calendar
+  }
+
+  /// Moves the open questions still in the todos' list, titled `Q: …`, to the questions list, without their prefix: new
+  /// reminders there, the old ones removed.
+  private static func moveQuestions(store: EKEventStore) throws {
+    let todos = try RemindersCommand.resolveList(DotfilesTodo.list, store: store)
+    let legacy = RemindersCommand.reminders(in: todos, store: store).filter {
+      !$0.isCompleted && ($0.title ?? "").hasPrefix(DotfilesTodo.questionPrefix)
+    }
+    guard !legacy.isEmpty else {
+      return
+    }
+    let questions = try questionsCalendar(store: store)
+    // Copied then removed: EventKit refuses to move a reminder to another list (reminderkit -3004).
+    for reminder in legacy {
+      let title = String((reminder.title ?? "").dropFirst(DotfilesTodo.questionPrefix.count))
+      _ = try add(title, notes: reminder.notes, to: questions, store: store)
+      try store.remove(reminder, commit: true)
+    }
+    FileHandle.standardError.write(
+      Data("Moved \(legacy.count) questions to the Reminders list \(DotfilesTodo.questionsList)\n".utf8))
   }
 
   private static func list(json: Bool, all: Bool, hyperlinks: Bool) throws {
-    let found = try items(all: all, store: try RemindersCommand.authorizedStore())
+    let store = try RemindersCommand.authorizedStore()
+    try moveQuestions(store: store)
+    let found = try items(all: all, store: store)
     if json {
       try RemindersCommand.printJSON(found)
       return
@@ -168,10 +213,17 @@ enum TodoCommand {
     }
   }
 
-  /// Adds a reminder titled `title` to the list, returning its id.
+  /// Adds a reminder titled `title` to the todos' list, returning its id.
   private static func add(_ title: String, notes: String?) throws -> String {
     let store = try RemindersCommand.authorizedStore()
-    let calendar = try RemindersCommand.resolveList(DotfilesTodo.list, store: store)
+    return try add(
+      title, notes: notes, to: try RemindersCommand.resolveList(DotfilesTodo.list, store: store), store: store)
+  }
+
+  /// Adds a reminder titled `title` to `calendar`, returning its id.
+  private static func add(_ title: String, notes: String?, to calendar: EKCalendar, store: EKEventStore) throws
+    -> String
+  {
     let reminder = EKReminder(eventStore: store)
     reminder.calendar = calendar
     reminder.title = title
@@ -183,7 +235,7 @@ enum TodoCommand {
   private static func complete(_ id: String, summary: String?) throws {
     let store = try RemindersCommand.authorizedStore()
     guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder,
-      reminder.calendar.title == DotfilesTodo.list
+      [DotfilesTodo.list, DotfilesTodo.questionsList].contains(reminder.calendar.title)
     else {
       throw RemindersCommand.Failure.reminderNotFound(id)
     }

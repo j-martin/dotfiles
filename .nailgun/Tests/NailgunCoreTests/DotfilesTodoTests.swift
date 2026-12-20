@@ -69,6 +69,17 @@ import Testing
     #expect(DotfilesTodo.appendingType("herdr", to: "- nailgun") == "- nailgun\n- herdr\n")
   }
 
+  @Test func readsEveryReminderOfTheQuestionsListAsAQuestion() {
+    let legacy = DotfilesTodo.questionItem(ReminderItem(id: "a", name: "Q: test it", body: "Task: x", completed: false))
+    let plain = DotfilesTodo.questionItem(ReminderItem(id: "b", name: "nailgun: test it", body: "", completed: true))
+    #expect(
+      legacy
+        == DotfilesTodo.Item(id: "a", type: nil, text: "test it", notes: "Task: x", question: true, completed: false))
+    #expect(plain.text == "nailgun: test it")
+    #expect(plain.question)
+    #expect(DotfilesTodo.lines([plain]) == ["b\tQ: nailgun: test it"])
+  }
+
   @Test func listsTheLastTypePickedFirst() {
     let types = ["nailgun", "shell", "herdr"]
     #expect(DotfilesTodo.types(types, lastFirst: "herdr") == ["herdr", "nailgun", "shell"])

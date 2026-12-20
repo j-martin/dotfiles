@@ -104,7 +104,8 @@ enum NailgunCLI {
             aliases: ["ls"]),
           leaf(
             "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]"),
-          leaf("ask", "Add a question for the user, titled `Q: <question>`", "[--notes <text>] <question>..."),
+          leaf(
+            "ask", "Add a question for the user to the `Dotfiles - Questions` list", "[--notes <text>] <question>..."),
           leaf("done", "Complete a todo or question, the summary added to its notes", "<id> [--summary <text>]"),
           leaf("types", "Print the types offered, most common first"),
         ]),

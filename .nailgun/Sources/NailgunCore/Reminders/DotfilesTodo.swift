@@ -1,10 +1,13 @@
 import Foundation
 
 /// The dotfiles todos: reminders of the `Dotfiles` list, each titled with its type, e.g. `nailgun, space/herdr: pause
-/// the music on F3`, a question for the user titled `Q: …`. Agents read and complete them with `nailgun todo`.
+/// the music on F3`, and the questions for the user, reminders of the `Dotfiles - Questions` list (formerly titled
+/// `Q: …` in the `Dotfiles` list). Agents read and complete them with `nailgun todo`.
 public enum DotfilesTodo {
-  /// The Reminders list holding them.
+  /// The Reminders list holding the todos.
   public static let list = "Dotfiles"
+  /// The Reminders list holding the questions.
+  public static let questionsList = "Dotfiles - Questions"
   /// What starts the title of a question.
   public static let questionPrefix = "Q: "
   /// What starts the summary added to the notes of a todo once done.
@@ -79,6 +82,14 @@ public enum DotfilesTodo {
     }
     return Item(
       id: reminder.id, type: nil, text: title, notes: reminder.body, question: false, completed: reminder.completed)
+  }
+
+  /// Returns the item of `reminder` of the questions list, its title without the `Q: ` it may still have.
+  public static func questionItem(_ reminder: ReminderItem) -> Item {
+    let title = reminder.name
+    let text = title.hasPrefix(questionPrefix) ? String(title.dropFirst(questionPrefix.count)) : title
+    return Item(
+      id: reminder.id, type: nil, text: text, notes: reminder.body, question: true, completed: reminder.completed)
   }
 
   /// Returns whether `text` looks like a type, e.g. `nailgun, space/herdr`.

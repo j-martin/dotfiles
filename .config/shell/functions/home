@@ -171,8 +171,8 @@ __home_todo_pick() {
   nailgun todo list | __fzf --multi --delimiter $'\t' --with-nth 2.. --query "$*"
 }
 
-# Lists the questions the agents left for the todos they did (`Q: …` reminders of the Dotfiles list): what to answer
-# or test by hand.
+# Lists the questions the agents left for the todos they did (the `Dotfiles - Questions` list, printed as `Q: …`):
+# what to answer or test by hand.
 _home_todo_questions() {
   __home_todo_available || return 1
   nailgun todo list | awk -F '\t' '$2 ~ /^Q: /'
