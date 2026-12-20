@@ -1949,10 +1949,10 @@ final class Daemon {
   }
 
   private func showLogs() {
-    LogWindow.shared.show(paths: store.config.logFiles)
+    LogWindow.shared.show(paths: [Log.path])
   }
 
   private func showErrors() {
-    LogWindow.shared.show(paths: store.config.logFiles, filter: LogFilter(level: .error, logger: "snippets"))
+    LogWindow.shared.show(paths: [Log.path], filter: LogFilter(level: .error, logger: "snippets"))
   }
 }

@@ -1,7 +1,7 @@
 import Foundation
 import Yams
 
-/// Settings of the snippet expander and the clipboard history, read from the `snippets`, `clipboard` and `logFiles`
+/// Settings of the snippet expander and the clipboard history, read from the `snippets` and `clipboard`
 /// keys of `nailgun.yaml`.
 public struct SnippetsConfig: Equatable, Sendable, Codable {
   /// Typed before a trigger, unless its group or snippet sets its own.
@@ -26,7 +26,6 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   public var vocabulary: VocabularyConfig? = nil
   public var clipboard: ClipboardConfig = ClipboardConfig()
   /// Logs shown by the log viewer of the menu bar: SQLite (`LogDatabase`, `.sqlite`) or JSON Lines files.
-  public var logFiles: [String] = ["~/Library/Logs/nailgun/logs.sqlite"]
 
   /// Directory of the public snippets, the first of `directories`, nil when it holds the private ones.
   public var publicDirectory: String? {
@@ -99,7 +98,6 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   private struct File: Decodable {
     var snippets: SnippetsConfig?
     var clipboard: ClipboardConfig?
-    var logFiles: [String]?
   }
 
   public init() {}
@@ -118,10 +116,9 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     emojiGroup = try container.decodeIfPresent(String.self, forKey: .emojiGroup) ?? defaults.emojiGroup
     vocabulary = try container.decodeIfPresent(VocabularyConfig.self, forKey: .vocabulary)
     clipboard = try container.decodeIfPresent(ClipboardConfig.self, forKey: .clipboard) ?? defaults.clipboard
-    logFiles = try container.decodeIfPresent([String].self, forKey: .logFiles) ?? defaults.logFiles
   }
 
-  /// Reads the `snippets`, `clipboard` and `logFiles` keys of the `nailgun.yaml` at `path`, relative paths in them
+  /// Reads the `snippets` and `clipboard` keys of the `nailgun.yaml` at `path`, relative paths in them
   /// resolved against its directory and `~` expanded.
   public static func read(path: String) throws -> SnippetsConfig {
     let url = URL(fileURLWithPath: Paths.expand(path))
@@ -129,7 +126,6 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     let file = try YAMLDecoder().decode(File.self, from: content)
     var config = file.snippets ?? SnippetsConfig()
     config.clipboard = file.clipboard ?? config.clipboard
-    config.logFiles = file.logFiles ?? config.logFiles
     let base = url.deletingLastPathComponent().path
     config.directories = config.directories.map { Paths.resolve($0, base: base) }
     config.newSnippetsFile = config.newSnippetsFile.map { Paths.resolve($0, base: base) }
@@ -137,7 +133,6 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
       VocabularyConfig(source: Paths.resolve($0.source, base: base), words: $0.words)
     }
     config.clipboard.path = Paths.resolve(config.clipboard.path, base: base)
-    config.logFiles = config.logFiles.map { Paths.resolve($0, base: base) }
     return config
   }
 }

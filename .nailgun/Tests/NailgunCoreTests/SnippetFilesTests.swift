@@ -236,7 +236,6 @@ import Testing
       clipboard:
         size: 5
         path: clips.yaml
-      logFiles: [logs.jsonl]
       """
     try yaml.write(toFile: root + "/nailgun.yaml", atomically: true, encoding: .utf8)
     let config = try SnippetsConfig.read(path: root + "/nailgun.yaml")
@@ -245,7 +244,6 @@ import Testing
     #expect(config.directories == [root + "/snippets", "/abs"])
     #expect(config.clipboard.size == 5)
     #expect(config.clipboard.path == root + "/clips.yaml")
-    #expect(config.logFiles == [root + "/logs.jsonl"])
   }
 
   @Test func usesTheDefaultsWithoutTheKeys() throws {

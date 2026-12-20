@@ -97,6 +97,22 @@ public final class LogDatabase {
   }
 
   /// Copies the lines of the JSON Lines log at `legacyPath` into the database at `path` when it does not exist yet,
+  /// Moves the database at `formerPath`, with its WAL files, to `path` when nothing is there yet, e.g. once the logs
+  /// moved directory; returns whether it moved it.
+  @discardableResult
+  public static func move(from formerPath: String, to path: String) throws -> Bool {
+    let manager = FileManager.default
+    guard !manager.fileExists(atPath: path), manager.fileExists(atPath: formerPath) else {
+      return false
+    }
+    try manager.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    for suffix in ["-wal", "-shm", ""] where manager.fileExists(atPath: formerPath + suffix) {
+      try manager.moveItem(atPath: formerPath + suffix, toPath: path + suffix)
+    }
+    return true
+  }
+
   /// then renames the file with a `.migrated` suffix. Returns whether it migrated.
   @discardableResult
   public static func migrate(legacyPath: String, to path: String) throws -> Bool {

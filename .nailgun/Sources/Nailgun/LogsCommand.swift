@@ -19,6 +19,7 @@ enum LogsCommand {
       fail(usage)
     }
     do {
+      try Log.prepare()
       let database = try LogDatabase(path: Log.path)
       var lastID = try printed(database.tail(count), after: 0)
       while follow {

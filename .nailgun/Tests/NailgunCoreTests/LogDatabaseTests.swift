@@ -49,4 +49,13 @@ import Testing
     #expect(FileManager.default.fileExists(atPath: legacy + ".migrated"))
     #expect(try !LogDatabase.migrate(legacyPath: legacy, to: path))
   }
+
+  @Test func movesTheDatabaseWithItsEntriesOnce() throws {
+    let former = directory + "/old/logs.sqlite"
+    try LogDatabase(path: former).append(line("kept"))
+    #expect(try LogDatabase.move(from: former, to: path))
+    #expect(try LogDatabase(path: path).tail(10).map(\.line) == [line("kept")])
+    #expect(!FileManager.default.fileExists(atPath: former))
+    #expect(try !LogDatabase.move(from: former, to: path))
+  }
 }

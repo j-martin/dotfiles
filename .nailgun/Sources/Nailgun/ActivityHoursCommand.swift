@@ -10,12 +10,13 @@ enum ActivityHoursCommand {
               Hammerspoon one by default
     """
 
-  /// Default logs: nailgun's SQLite one, its JSON Lines one before it, and Hammerspoon's for the events recorded
+  /// Default logs: nailgun's SQLite one (where it was before too), its JSON Lines one before it, and Hammerspoon's for the events recorded
   /// before nailgun replaced it.
   static var defaultFiles: [String] {
     let logs = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs")
     return [
       Log.path,
+      Log.formerPath,
       Log.legacyPath,
       logs.appendingPathComponent("hammerspoon/logs.jsonl").path,
     ]
