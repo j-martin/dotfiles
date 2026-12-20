@@ -173,6 +173,7 @@ enum NailgunCLI {
       leaf(
         "mesh", "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles, see `mesh help`",
         "<command>", aliases: ["me"]),
+      leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.")
 

@@ -10,27 +10,43 @@ public enum MeshHomeSync {
 
   private static var home: String { Paths.expand("~") }
 
-  /// The git arguments of a sync of the dotfiles, a bare repository with the home directory as work tree.
-  static func arguments(_ extra: [String]) -> [String] {
-    return ["--git-dir=\(home)/.files.git", "--work-tree=\(home)", "sync"] + extra
-  }
-
-  /// Syncs the dotfiles here, in the terminal, returning git's exit status.
-  public static func syncHere() throws -> Int32 {
-    return try Shell.runAttached("git", arguments([]), in: home)
+  /// Syncs the dotfiles here, in the terminal, returning its exit status.
+  public static func syncHere() -> Int32 {
+    return GitCLI.sync(
+      GitSync(
+        options: GitSync.Options(), console: .terminal, directory: home, environment: GitSync.homeEnvironment))
   }
 
   /// Pulls the dotfiles here without asking anything, and returns the reply: `ok` or `failed`, then the last lines
   /// of what it printed. Blocks: not on the main thread.
   public static func pull() -> [String] {
-    do {
-      let output = try Shell.run("env", ["GIT_MERGE_AUTOEDIT=no", "git"] + arguments(["--pull-only"]), in: home)
-      return ["ok", lastLines(String(decoding: output, as: UTF8.self))]
-    } catch let failure as Shell.Failure {
-      return ["failed", lastLines(failure.output)]
-    } catch {
-      return ["failed", "\(error)"]
+    let log = FileManager.default.temporaryDirectory.appendingPathComponent("mesh-sync-\(UUID().uuidString).log")
+    let output = open(log.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+    let input = open("/dev/null", O_RDONLY)
+    defer {
+      close(input)
+      try? FileManager.default.removeItem(at: log)
     }
+    guard output >= 0, input >= 0 else {
+      close(output)
+      return ["failed", "Could not open \(log.path): \(String(cString: strerror(errno)))"]
+    }
+    var options = GitSync.Options()
+    options.pullOnly = true
+    let sync = GitSync(
+      options: options, console: GitConsole(input: input, output: output, prompter: nil), directory: home,
+      environment: GitSync.homeEnvironment)
+    var status = "ok"
+    var reason = ""
+    do {
+      try sync.run()
+    } catch {
+      status = "failed"
+      reason = "\(error)"
+    }
+    close(output)
+    let printed = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
+    return [status, lastLines(printed + "\n" + reason)]
   }
 
   /// Answers the event: pulls on a background queue, then replies.

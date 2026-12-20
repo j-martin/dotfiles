@@ -96,7 +96,7 @@ public enum MeshCLI {
   /// as it comes; fails when the sync here or a pull fails, or a machine does not answer.
   public static func sync(here: Bool) throws -> Int32 {
     if here {
-      let status = try MeshHomeSync.syncHere()
+      let status = MeshHomeSync.syncHere()
       guard status == 0 else {
         return fail("The sync here failed (\(status)): not syncing the other machines")
       }
