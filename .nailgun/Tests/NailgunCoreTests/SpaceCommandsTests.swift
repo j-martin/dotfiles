@@ -110,8 +110,7 @@ struct SpaceCommandsTests {
     }
     #expect(
       titles == [
-        "cd", "-", "Create", "Management", "browse", "-", "Repositories", "Pull Requests", "Tasks", "Contexts",
-        "Agents", "Herdr",
+        "cd", "-", "Create", "Management", "browse", "-", "Pull Requests", "Agents", "Herdr",
       ])
     let places = Dictionary(
       uniqueKeysWithValues: SpaceMenu.places(items).map { ($0.command.id, $0.place) })
@@ -120,6 +119,9 @@ struct SpaceCommandsTests {
     #expect(places["snooze-many"] == "Management › Archive and Snooze › Snooze")
     #expect(places["restore"] == "Management › Archive and Snooze")
     #expect(places["review"] == "Create")
+    #expect(places["add"] == "Management › Repositories")
+    #expect(places["transition"] == "Management › Tasks › Transition")
+    #expect(places["context"] == "Management › Contexts")
     #expect(places["resume-last"] == "Agents › Resume")
     #expect(places["cd"] == .some(nil))
   }

@@ -1662,67 +1662,44 @@ final class Daemon {
     let machine = NSMenuItem(title: "Machine Env: \(automation.env)", action: nil, keyEquivalent: "")
     machine.isEnabled = false
     machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
-    return [
-      submenu(
-        "Apps",
-        [
-          actionItem("Favorite Current Song", "audio.favorite"),
-          actionItem("Home Automation…", "home.pick"),
-        ]),
-      submenu(
-        "Snippets",
-        [
-          actionItem("Pick Snippet…", "snippets.pick"),
-          actionItem("Pick Emoji…", "snippets.pickEmoji"),
-          actionItem("Add a Snippet From the Selection…", "snippets.addFromSelection"),
-          .separator(),
-          expansion,
-        ]),
-      submenu("Reminders", [actionItem("Add a Reminder…", "reminders.add")]),
-      submenu(
-        "Todo",
-        [
-          actionItem("Add a Dotfiles Todo…", "reminders.addTodo"),
-          ActionItem("Add the Reminder Images Shortcut") { Self.installReminderImages() },
-        ]),
-      submenu("Sync", [actionItem("Sync Reminders and Spaces", "schedules.syncAll")]),
-      submenu(
-        "Clipboard",
-        [
-          actionItem("Clipboard History…", "clipboard.pick"),
-          actionItem("Scan Clipboard for Secrets…", "clipboard.scan"),
-          actionItem("Convert Clipboard to CSV", "clipboard.toCSV"),
-          actionItem("Convert Clipboard to Markdown", "clipboard.toMarkdown"),
-          .separator(),
-          recording,
-          selections,
-        ]),
-      submenu(
-        "Dictation",
-        [
-          actionItem("Confirm the Last Dictation Was Right", "dictation.confirmLast"),
-          actionItem("Correct Last Dictation…", "dictation.correctLast"),
-          actionItem("Dictations…", "dictation.pick"),
-          actionItem("Vocabulary…", "dictation.vocabulary"),
-          actionItem("Options…", "dictation.options"),
-          actionItem("Show the Input Device", "dictation.input"),
-          .separator(),
-          ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
-          ActionItem("Import a Dictation Database…") { Self.importDictations() },
-        ]),
-      submenu(
-        "Utils",
-        [
-          actionItem("Run Job…", "jobs.pick"),
-          actionItem("Check Secure Input", "secureInput"),
-          machine,
-        ]),
+    let items: [String: NSMenuItem] = [
+      "snippets.pauseExpansion": expansion,
+      "todo.installReminderImages": ActionItem("Add the Reminder Images Shortcut") { Self.installReminderImages() },
+      "clipboard.pauseRecording": recording,
+      "clipboard.copySelections": selections,
+      "dictation.fineTune": ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
+      "dictation.import": ActionItem("Import a Dictation Database…") { Self.importDictations() },
+      "utils.machine": machine,
     ]
+    return menuItems(NailgunMenu.layout, items: items)
   }
 
-  /// The Spaces submenu, `nailgun space`'s commands grouped as its CLI, in its order: a submenu per command with
-  /// subcommands (`create`, `repositories`, ...), the space's own commands between them, and in each the commands
-  /// running the same one with other flags (e.g. `sync`, `sync --all`) in a submenu of their own.
+  /// Returns the menu items of `entries`, see `NailgunMenu`, the daemon's own `items` by id; logs the entries naming
+  /// an item or an action nailgun lacks, left out.
+  private func menuItems(_ entries: [MenuEntry], items: [String: NSMenuItem]) -> [NSMenuItem] {
+    return entries.compactMap { entry -> NSMenuItem? in
+      switch entry {
+      case .action(let title, let name):
+        guard automation.hasAction(name) else {
+          Output.log("The menu's \(title) runs \(name), no such action", level: "error", logger: "menu")
+          return nil
+        }
+        return actionItem(title, name)
+      case .item(let id):
+        guard let item = items[id] else {
+          Output.log("The menu's item \(id) is not made by the daemon", level: "error", logger: "menu")
+          return nil
+        }
+        return item
+      case .submenu(let title, let children):
+        return submenu(title, menuItems(children, items: items))
+      case .separator:
+        return .separator()
+      }
+    }
+  }
+
+  /// The Spaces submenu, laid out by `SpaceMenu`.
   private func spacesItem() -> NSMenuItem {
     let commands: [NSMenuItem] =
       [actionItem("Space Commands…", "spaces.command")]

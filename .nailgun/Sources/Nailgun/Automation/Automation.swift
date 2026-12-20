@@ -26,6 +26,11 @@ final class Automation {
     self.path = Paths.expand(path)
   }
 
+  /// Whether an action is registered as `name`.
+  func hasAction(_ name: String) -> Bool {
+    return actions[name] != nil
+  }
+
   /// Registers the native action `name`.
   func register(_ name: String, _ action: @escaping Action) {
     actions[name] = action
