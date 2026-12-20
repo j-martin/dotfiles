@@ -160,6 +160,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Generated data is SQLite, unless told otherwise: `NailgunStore` (`StaplerCore`, `~/.local/share/nailgun/nailgun.sqlite`, on Linux too) keeps each cache or state as a JSON document of its `documents` table and each log or cache of many entries in a table of its own (e.g. `herdr_notifications`, `space_cd`), through `SQLiteConnection`; never a new JSON or JSON lines file.
   A store moved there imports its former JSON file once, from the user's store only (`importsLegacy`), and renames it `.migrated`.
   Update the private file when adding a private setting to the public code.
+- The kind of machine (`work` or `personal`) is the `machineEnv` setting of `nailgun.yaml` (host name globs, the private file's winning): `nailgun utils machine env` prints it, and `--write` (run by the daemon) caches it in `~/.local/share/machine/env`, which the shell exports as `MISE_ENV`; branch on it, never on a host name.
 - Logs: `~/.local/share/nailgun/logs.sqlite`, with the rest of nailgun's data but in a database of its own, moved from `~/Library/Logs/nailgun` by whoever opens it first (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun daemon logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
   `logs.jsonl.migrated` is the JSON Lines log from before.
   Drive the daemon from scripts with `nailgun daemon send <command>` and `nailgun daemon action <name> [args...]`.
