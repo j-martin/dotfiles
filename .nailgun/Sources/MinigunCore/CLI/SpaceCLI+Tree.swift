@@ -383,6 +383,61 @@ extension SpaceCLI {
                 Type text (or piped stdin, or prompted) with Enter into a running agent in the space.
               """),
           CommandTree.Node(
+            name: "prompts", aliases: ["prompt", "pm"],
+            summary: "Buffer prompts for an agent, then send them as one message",
+            detail: """
+              [--space <space>]
+
+                The prompts buffered for the agents of the space, in its `prompts.yaml`, the buffer hyper+shift+i fills
+                too: kept unsent, then sent to their agent as one message, now or once it is idle or done (never while
+                working or blocked). Without a command, lists the unsent ones.
+              """,
+            children: [
+              CommandTree.Node(
+                name: "add", aliases: ["a"],
+                summary: "Buffer a prompt for an agent of the space",
+                detail: """
+                  [--space <space>] [--agent <address>] [--when-idle] [--] [text...]
+
+                    Buffer the text (or piped stdin, or prompted) for an agent of the space (--agent, else its only
+                    one, else picked); with --when-idle, its buffer is sent once it is idle.
+                  """),
+              CommandTree.Node(
+                name: "list", aliases: ["ls", "l"],
+                summary: "List the unsent prompts of each agent of the space",
+                detail: """
+                  [--space <space>] [--json]
+
+                    List each agent with unsent prompts, live with its status or gone, then its prompts.
+                  """),
+              CommandTree.Node(
+                name: "submit", aliases: ["sb", "send"],
+                summary: "Send an agent its buffered prompts as one message, now or once idle",
+                detail: """
+                  [--space <space>] [--agent <address>] [--when-idle]
+
+                    Send the unsent prompts of an agent (--agent, else the only one with some, else picked) as one
+                    message, then mark them sent; with --when-idle, once it is idle or done instead, nailgun's daemon
+                    checking every few seconds.
+                  """),
+              CommandTree.Node(
+                name: "delete", aliases: ["rm", "d"],
+                summary: "Discard an agent's unsent prompts",
+                detail: """
+                  [--space <space>] [--agent <address>]
+
+                    Discard the unsent prompts of an agent (--agent, else the only one with some, else picked).
+                  """),
+              CommandTree.Node(
+                name: "deliver", aliases: ["dl"],
+                summary: "Send the buffers waiting for their agent to be idle, of every space",
+                detail: """
+
+                    Send each idle agent its buffer marked --when-idle, of every space, as nailgun's daemon does every
+                    few seconds.
+                  """),
+            ], runnable: true),
+          CommandTree.Node(
             name: "handoff", aliases: ["ho"],
             summary: "Hand off a space to Claude on NOTES.md's Handoff",
             detail: """

@@ -120,6 +120,12 @@ public enum SpaceCommands {
     SpaceCommand(
       id: "send", title: "Prompt One of Its Agents…", kind: .cli(["agents", "send"]), needsSpace: true, asks: "Prompt"),
     SpaceCommand(
+      id: "buffer", title: "Buffer a Prompt for One of Its Agents…", kind: .cli(["agents", "prompts", "add"]),
+      needsSpace: true, asks: "Prompt"),
+    SpaceCommand(
+      id: "submit-idle", title: "Send Its Buffered Prompts Once the Agent Is Idle",
+      kind: .cli(["agents", "prompts", "submit", "--when-idle"]), needsSpace: true),
+    SpaceCommand(
       id: "context", title: "Add a Context…", kind: .cli(["contexts", "add"]), needsSpace: true, asks: "URL or folder"),
     SpaceCommand(
       id: "transition", title: "Transition the Ticket…", kind: .cli(["tasks", "transition"]), needsSpace: true),

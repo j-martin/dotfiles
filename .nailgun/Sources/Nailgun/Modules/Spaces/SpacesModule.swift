@@ -27,6 +27,11 @@ final class SpacesModule: Module {
   private let queue = DispatchQueue(label: "nailgun.spaces")
   private var upkeepTimer: Timer?
   private var renameTimer: Timer?
+  /// Sends the buffered prompts waiting for their agent to be idle, see `submitIdlePrompts`.
+  private var promptsTimer: Timer?
+  private let promptsQueue = DispatchQueue(label: "nailgun.spaces.prompts")
+  /// The last error sending them, logged once rather than every check.
+  private var promptsError: String?
   private var renames = HerdrRenames()
   private var prunedAt = Date.distantPast
   private var doneSuggestedAt = Date.distantPast
@@ -39,6 +44,9 @@ final class SpacesModule: Module {
   }
 
   func start() {
+    promptsTimer = Timer.scheduledTimer(withTimeInterval: Self.promptsInterval, repeats: true) { [weak self] _ in
+      self?.submitIdlePrompts()
+    }
     context.automation.register("spaces.command") { [weak self] _ in self?.pickCommand() }
     context.automation.register("spaces.reviews") { [weak self] _ in self?.pickReviewRequest() }
     context.automation.register("spaces.run") { [weak self] arguments in
@@ -215,6 +223,42 @@ final class SpacesModule: Module {
   private static func row(_ space: Space, id: Int, settings: SpacesSettings) -> PickerRow {
     let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
     return PickerRow(text: space.displayName, subText: space.folder + mark, id: id)
+  }
+
+  /// How often the buffers waiting for their agent to be idle are checked.
+  private static let promptsInterval: TimeInterval = 10
+
+  /// Sends each idle agent its buffered prompts marked to go once it is idle (`space agents prompts submit
+  /// --when-idle`, `PromptBufferFile.submitIdle`) on a queue of its own, then tells what was sent.
+  private func submitIdlePrompts() {
+    promptsQueue.async { [weak self, context] in
+      guard HcSocket.isAvailable else {
+        return
+      }
+      do {
+        let sent = try PromptBufferFile.submitIdle(
+          spaces: Self.store().list().map(\.path), terminals: { try HcSocket.terminals(labels: [:]) },
+          send: { try HcSocket.send($0, $1) })
+        DispatchQueue.main.async {
+          self?.promptsError = nil
+          for item in sent {
+            let message =
+              "Sent \(item.count) buffered prompt(s) to \(item.agent.program ?? "the agent") "
+              + "\(item.agent.address), idle now"
+            context.log(message, level: "info", logger: Self.name)
+            Alert.show(message, seconds: 3)
+          }
+        }
+      } catch {
+        DispatchQueue.main.async {
+          let message = "Could not send the buffered prompts waiting for an idle agent: \(error)"
+          if self?.promptsError != message {
+            self?.promptsError = message
+            context.log(message, level: "error", logger: Self.name)
+          }
+        }
+      }
+    }
   }
 
   private static func store() -> SpaceStore {

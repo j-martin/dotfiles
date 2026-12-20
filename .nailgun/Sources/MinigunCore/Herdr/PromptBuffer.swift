@@ -21,6 +21,15 @@ public struct PromptAgent: Equatable, Sendable {
     self.program = program
   }
 
+  /// Returns the agent a Herdr terminal runs as its buffers know it: the pid of its foreground program, else the
+  /// terminal's, its name, live folder and the agent Herdr shows, e.g. `claude-code`.
+  public static func of(_ terminal: HcCoreTerminal) -> PromptAgent {
+    let details = terminal.details
+    return PromptAgent(
+      address: terminal.address, pid: details.foreground?.pid ?? details.pid, name: details.name, cwd: details.liveCwd,
+      program: terminal.status?.app)
+  }
+
   /// The name its group falls back on once the pid is gone: the terminal's name, else its address.
   public var sessionName: String {
     if let name, !name.isEmpty {
@@ -105,6 +114,8 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
   public struct Group: Codable, Equatable, Sendable {
     public var agent: Agent
     public var prompts: [Prompt]
+    /// Whether its unsent prompts are sent once its agent is idle or done (`PromptBufferFile.submitIdle`).
+    public var submitWhenIdle = false
 
     /// Returns a group.
     public init(agent: Agent, prompts: [Prompt]) {
@@ -126,12 +137,13 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-      case agent, prompts, agentPid, sessionName
+      case agent, prompts, submitWhenIdle, agentPid, sessionName
     }
 
     public init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       prompts = try container.decodeIfPresent([Prompt].self, forKey: .prompts) ?? []
+      submitWhenIdle = try container.decodeIfPresent(Bool.self, forKey: .submitWhenIdle) ?? false
       if let agent = try container.decodeIfPresent(Agent.self, forKey: .agent) {
         self.agent = agent
         return
@@ -145,6 +157,9 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
       var container = encoder.container(keyedBy: CodingKeys.self)
       try container.encode(agent, forKey: .agent)
       try container.encode(prompts, forKey: .prompts)
+      if submitWhenIdle {
+        try container.encode(true, forKey: .submitWhenIdle)
+      }
     }
   }
 
@@ -206,6 +221,7 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
   /// Removes the unsent prompts of the group at `index`, and the group once it holds none.
   public mutating func discardUnsent(group index: Int) {
     groups[index].prompts.removeAll { $0.sentAt.isEmpty }
+    groups[index].submitWhenIdle = false
     if groups[index].prompts.isEmpty {
       groups.remove(at: index)
     }
@@ -219,6 +235,9 @@ public struct PromptBuffer: Codable, Equatable, Sendable {
     for prompt in groups[index].prompts.indices where left > 0 && groups[index].prompts[prompt].sentAt.isEmpty {
       groups[index].prompts[prompt].sentAt = stamp
       left -= 1
+    }
+    if groups[index].unsent.isEmpty {
+      groups[index].submitWhenIdle = false
     }
   }
 

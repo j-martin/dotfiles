@@ -70,20 +70,14 @@ struct HerdrPromptBuffers {
 
   /// Removes the unsent prompts of `pending`'s group.
   func discard(_ pending: HerdrPendingPrompts) throws {
-    try SpaceLock.with(space: pending.space) {
-      guard var buffer = try load(pending.space), let group = buffer.group(for: pending.agent) else {
-        return
-      }
-      buffer.discardUnsent(group: group)
-      try save(buffer, in: pending.space)
-    }
+    try PromptBufferFile(space: pending.space).discard(for: pending.agent)
   }
 
   /// Returns the buffer of every space holding one, by space folder.
   private func buffers() -> [(String, PromptBuffer)] {
     return store.list().compactMap { space in
       do {
-        return try load(space.path).map { (space.path, $0) }
+        return try PromptBufferFile(space: space.path).load().map { (space.path, $0) }
       } catch {
         log("Could not read \(PromptBuffer.path(inSpace: space.path)): \(error)", "error")
         return nil
@@ -93,11 +87,7 @@ struct HerdrPromptBuffers {
 
   /// Appends `prompt` to the buffer of `agent` in the space at `space`.
   func add(_ prompt: String, source: [String: String], for agent: PromptAgent, in space: String) throws {
-    try SpaceLock.with(space: space) {
-      var buffer = try load(space) ?? PromptBuffer()
-      buffer.add(prompt, source: source, for: agent, at: Date())
-      try save(buffer, in: space)
-    }
+    try PromptBufferFile(space: space).add(prompt, source: source, for: agent)
   }
 
   /// Types `text` into the agent at `address` and presses Enter. Returns whether it was sent.
@@ -124,29 +114,9 @@ struct HerdrPromptBuffers {
   /// Stamps the unsent prompts of `pending` sent, leaving any added since alone.
   func markSent(_ pending: HerdrPendingPrompts) {
     do {
-      try SpaceLock.with(space: pending.space) {
-        guard var buffer = try load(pending.space), let group = buffer.group(for: pending.agent) else {
-          return
-        }
-        buffer.markSent(group: group, count: pending.prompts.count, at: Date())
-        try save(buffer, in: pending.space)
-      }
+      try PromptBufferFile(space: pending.space).markSent(pending.prompts.count, for: pending.agent)
     } catch {
       log("Sent the buffered prompts of \(pending.agent.address) but could not mark them sent: \(error)", "error")
     }
-  }
-
-  /// Returns the buffer of the space at `space`, nil without one; throws when it cannot be read, so it is never
-  /// overwritten.
-  private func load(_ space: String) throws -> PromptBuffer? {
-    let path = PromptBuffer.path(inSpace: space)
-    guard FileManager.default.fileExists(atPath: path) else {
-      return nil
-    }
-    return try PromptBuffer.parse(String(contentsOfFile: path, encoding: .utf8))
-  }
-
-  private func save(_ buffer: PromptBuffer, in space: String) throws {
-    try buffer.yaml().write(toFile: PromptBuffer.path(inSpace: space), atomically: true, encoding: .utf8)
   }
 }

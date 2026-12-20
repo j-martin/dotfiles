@@ -82,7 +82,7 @@ public enum SpaceCLI {
     }
   }
 
-  private static func parseArguments(_ arguments: [String]) throws -> Arguments {
+  static func parseArguments(_ arguments: [String]) throws -> Arguments {
     let parsed = try Arguments(arguments, valued: valuedOptions, short: ["a": "all", "o": "open"])
     if parsed.flag("symlink") {
       throw SpaceStore.Failure(description: "--symlink is no longer supported: spaces always use worktrees")
@@ -256,7 +256,11 @@ public enum SpaceCLI {
     _ arguments: [String], settings: SpacesSettings, prompter: Prompter
   ) throws -> Int32 {
     guard let subcommand = arguments.first else {
-      throw SpaceStore.Failure(description: "usage: space agents <start|send|handoff|title|sessions|resume>")
+      throw SpaceStore.Failure(
+        description: "usage: space agents <start|send|prompts|handoff|title|sessions|resume>")
+    }
+    if subcommand == "prompts" {
+      return try dispatchPrompts(Array(arguments.dropFirst()), settings: settings, prompter: prompter)
     }
     let parsed = try parseArguments(Array(arguments.dropFirst()))
     switch subcommand {
