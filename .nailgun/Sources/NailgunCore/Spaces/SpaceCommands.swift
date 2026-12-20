@@ -44,6 +44,14 @@ public struct SpaceCommand: Equatable, Sendable {
     }
   }
 
+  /// The `space` command it runs first, e.g. `delete` for `delete --done`, nil for one run otherwise.
+  var command: String? {
+    guard case .cli(let arguments) = kind else {
+      return nil
+    }
+    return arguments.first
+  }
+
   /// Returns the `space` arguments: the command's, then the `answer` asked for, then `--space` when it acts on one
   /// and `space` is known (else the command asks), and the JSON prompts.
   public func arguments(space: String?, answer: String?) -> [String] {
@@ -153,7 +161,7 @@ public enum SpaceCommands {
 
   /// The groups of the `space` CLI, e.g. `repositories`, in its order, each with the title nailgun shows it under.
   public static let groups: [(name: String, title: String)] = SpaceCLI.commandTree.nodes.filter {
-    !$0.runnable && !$0.children.isEmpty
+    !$0.children.isEmpty
   }.map { ($0.name, title(ofGroup: $0.name)) }
 
   /// Returns the title of the group `name`, e.g. `Pull Requests` for `prs`.
@@ -161,14 +169,32 @@ public enum SpaceCommands {
     return name == "prs" ? "Pull Requests" : name.prefix(1).uppercased() + name.dropFirst()
   }
 
-  /// Returns `commands` grouped as the `space` CLI is: the space's own commands first (group nil), then each group's
-  /// in the CLI's order, the groups without a command left out.
+  /// Returns `commands` grouped as the `space` CLI is, in its order: each command with subcommands (e.g. `create`,
+  /// `repositories`) a group of its commands, the space's own commands between them (group nil), the groups without a
+  /// command left out.
   public static func grouped(_ commands: [SpaceCommand]) -> [(group: String?, commands: [SpaceCommand])] {
-    let own: [(group: String?, commands: [SpaceCommand])] = [(nil, commands.filter { $0.group == nil })]
-    let rest: [(group: String?, commands: [SpaceCommand])] = groups.map { group in
-      (group.name, commands.filter { $0.group == group.name })
+    var result: [(group: String?, commands: [SpaceCommand])] = []
+    var listed = Set<String>()
+    func append(_ group: String?, _ members: [SpaceCommand]) {
+      guard !members.isEmpty else {
+        return
+      }
+      listed.formUnion(members.map(\.id))
+      if group == nil, let last = result.last, last.group == nil {
+        result[result.count - 1].commands += members
+      } else {
+        result.append((group, members))
+      }
     }
-    return (own + rest).filter { !$0.commands.isEmpty }
+    for node in SpaceCLI.commandTree.nodes {
+      if node.children.isEmpty {
+        append(nil, commands.filter { $0.group == nil && $0.command == node.name })
+      } else {
+        append(node.name, commands.filter { $0.group == node.name })
+      }
+    }
+    append(nil, commands.filter { !listed.contains($0.id) })
+    return result
   }
 
   /// Returns the commands hyper + x offers: those acting on the space of the focused window when it is in one, else

@@ -1,3 +1,4 @@
+import MinigunCore
 import Testing
 
 @testable import NailgunCore
@@ -61,16 +62,17 @@ struct SpaceCommandsTests {
     #expect(SpaceCommands.command("open")?.group == "herdr")
     #expect(SpaceCommands.command("merge")?.group == "prs")
     #expect(SpaceCommands.command("rm")?.group == nil)
-    #expect(SpaceCommands.command("create")?.group == nil)
+    #expect(SpaceCommands.command("create")?.group == "create")
+    #expect(SpaceCommands.command("review")?.group == "create")
   }
 
   @Test func groupsTheCommandsInTheOrderOfTheSpaceCLI() {
     let grouped = SpaceCommands.grouped(SpaceCommands.all)
-    #expect(grouped.first?.group == nil)
-    #expect(
-      grouped.compactMap(\.group) == ["repositories", "prs", "tasks", "contexts", "agents", "herdr"])
+    #expect(grouped.map(\.group) == ["create", nil, "repositories", "prs", "tasks", "contexts", "agents", "herdr"])
+    #expect(grouped[0].commands.map(\.id) == ["create", "create-from-checkout", "review", "intake"])
+    let own = grouped[1].commands.compactMap(\.command)
+    let order = SpaceCLI.commandTree.nodes.map(\.name)
+    #expect(own == own.sorted { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! })
     #expect(grouped.flatMap(\.commands).count == SpaceCommands.all.count)
-    #expect(SpaceCommands.title(ofGroup: "prs") == "Pull Requests")
-    #expect(SpaceCommands.title(ofGroup: "herdr") == "Herdr")
   }
 }

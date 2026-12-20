@@ -153,7 +153,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - All command line commands should have their equivalent in the menu bar.
 - Every UI listing commands follows the structure of the CLI, its groups named and ordered as `NailgunCLI.tree` and `SpaceCLI.commandTree` are: a new item goes in its command's group, and a CLI regrouping regroups the UI in the same commit.
   - The menu bar: a submenu per `nailgun` group (`Apps`, `Snippets`, `Reminders`, `Todo`, `Sync`, `Clipboard`, `Dictation`, `Utils`), then `Spaces`, `Open` and `Daemon`.
-  - Its `Spaces` submenu: the space's own commands (`create`, `sync`, `delete`, ...) first, then a submenu per `space` group (`Repositories`, `Pull Requests`, `Tasks`, `Contexts`, `Agents`, `Herdr`, `Notes`), from each `SpaceCommand`'s `group`.
+  - Its `Spaces` submenu: in the order of `SpaceCLI.commandTree`, a submenu per command with subcommands (`Create`, `Repositories`, `Pull Requests`, `Tasks`, `Contexts`, `Agents`, `Herdr`, `Notes`), the space's own commands (`sync`, `delete`, ...) flat between them, from each `SpaceCommand`'s `group`.
   - The hyper+x space command picker: the same order, each command's group shown under it.
   - The launcher (⌘Space) lists the menu bar's commands with the apps, each with its submenus and hotkey under it (`Nailgun › Spaces › Agents · Hyper-…`), from the same `NSMenuItem`s (`Daemon.commandItems`): a command added to the menu is searchable there too, never listed apart.
 - Say directory (`directory`, `directories`, `Directory`), never folder, everywhere in nailgun: names, help, prompts, alerts, menus, doc comments, `--json` keys and flags (e.g. `--directory`), and in these `AGENTS.md` files.
