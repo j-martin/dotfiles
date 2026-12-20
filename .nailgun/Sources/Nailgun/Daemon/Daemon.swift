@@ -123,9 +123,11 @@ final class Daemon {
     }
     self.monitor = monitor
     registerActions()
+    let moduleSettings = Settings()
     let context = ModuleContext(
-      automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts(),
-      clipboard: clipboard, commands: { [weak self] in self?.commandItems() ?? [] })
+      automation: automation, settings: moduleSettings, appEvents: AppEvents(), contexts: AppContexts(),
+      clipboard: clipboard, mesh: MeshService(settings: moduleSettings),
+      commands: { [weak self] in self?.commandItems() ?? [] })
     let settings = context.settings
     self.settings = settings
     Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()

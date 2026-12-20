@@ -99,7 +99,11 @@ public enum UnixSocket {
     try payload.withUnsafeBytes { buffer in
       var sent = 0
       while sent < buffer.count {
-        let written = send(socket, buffer.baseAddress! + sent, buffer.count - sent, flags)
+        #if canImport(Glibc)
+          let written = Glibc.send(socket, buffer.baseAddress! + sent, buffer.count - sent, flags)
+        #else
+          let written = Darwin.send(socket, buffer.baseAddress! + sent, buffer.count - sent, flags)
+        #endif
         guard written > 0 else {
           throw Failure(description: "Could not write to \(path): \(String(cString: strerror(errno)))")
         }
@@ -108,7 +112,86 @@ public enum UnixSocket {
     }
   }
 
+  /// Returns a socket connected to `path`, its reads and writes waiting as long as it takes, e.g. to pipe a stream
+  /// both ways; the caller closes it.
+  public static func connected(path: String) throws -> Int32 {
+    return try open(path: path, timeout: 0)
+  }
+
+  /// Returns a socket listening at `path`, private to the user, replacing what a server gone left there; fails when
+  /// a server still answers there.
+  public static func listening(path: String) throws -> Int32 {
+    if let other = try? open(path: path, timeout: 1) {
+      close(other)
+      throw Failure(description: "Another server listens at \(path)")
+    }
+    unlink(path)
+    #if canImport(Glibc)
+      let socket = Glibc.socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+    #else
+      let socket = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+    #endif
+    guard socket >= 0 else {
+      throw Failure(description: "Could not create a socket: \(String(cString: strerror(errno)))")
+    }
+    let result = try withAddress(path) { address, length in
+      #if canImport(Glibc)
+        Glibc.bind(socket, address, length)
+      #else
+        Darwin.bind(socket, address, length)
+      #endif
+    }
+    guard result == 0, chmod(path, 0o600) == 0, listen(socket, 16) == 0 else {
+      let message = String(cString: strerror(errno))
+      close(socket)
+      throw Failure(description: "Could not listen at \(path): \(message)")
+    }
+    return socket
+  }
+
+  /// Returns the next connection to the listening `socket`, nil once it is closed.
+  public static func accept(_ socket: Int32) -> Int32? {
+    while true {
+      #if canImport(Glibc)
+        let connection = Glibc.accept(socket, nil, nil)
+      #else
+        let connection = Darwin.accept(socket, nil, nil)
+      #endif
+      if connection >= 0 {
+        #if canImport(Darwin)
+          var one: Int32 = 1
+          setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+        return connection
+      }
+      if errno != EINTR {
+        return nil
+      }
+    }
+  }
+
+  /// Writes all of `data` to `socket`, a connected one, `name` saying which in the error.
+  public static func send(_ data: Data, to socket: Int32, name: String) throws {
+    try write(data, to: socket, path: name)
+  }
+
   private static func connect(_ socket: Int32, path: String) throws {
+    let result = try withAddress(path) { address, length in
+      #if canImport(Glibc)
+        Glibc.connect(socket, address, length)
+      #else
+        Darwin.connect(socket, address, length)
+      #endif
+    }
+    guard result == 0 else {
+      throw Failure(description: "Cannot connect to \(path): \(String(cString: strerror(errno)))")
+    }
+  }
+
+  /// Returns what `body` returns from the address of `path` and its length.
+  private static func withAddress(
+    _ path: String, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32
+  ) throws -> Int32 {
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
     let bytes = Array(path.utf8)
@@ -119,17 +202,8 @@ public enum UnixSocket {
     #if canImport(Darwin)
       address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
     #endif
-    let result = withUnsafePointer(to: &address) {
-      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-        #if canImport(Glibc)
-          Glibc.connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-        #else
-          Darwin.connect(socket, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-        #endif
-      }
-    }
-    guard result == 0 else {
-      throw Failure(description: "Cannot connect to \(path): \(String(cString: strerror(errno)))")
+    return withUnsafePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { body($0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
     }
   }
 }

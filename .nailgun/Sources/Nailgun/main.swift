@@ -26,8 +26,9 @@ func usage(_ path: [String] = []) -> String {
 }
 
 let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space`, `utils machine` and `utils ssh` show their own trees' help.
-if arguments.first != "space", !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
+// `space`, `mesh`, `utils machine` and `utils ssh` show their own trees' help.
+if arguments.first != "space", arguments.first != "mesh",
+  !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
   let path = NailgunCLI.tree.helpPath(arguments)
 {
   guard NailgunCLI.tree.node(at: path) != nil || path.isEmpty else {
@@ -110,6 +111,8 @@ func runAppsCommand(_ arguments: [String]) {
 }
 
 switch arguments.first {
+case "mesh":
+  exit(MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun mesh"))
 case "space":
   exit(SpaceCLI.run(Array(arguments.dropFirst()), program: "nailgun space"))
 case "utils":

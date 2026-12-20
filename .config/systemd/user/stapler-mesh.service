@@ -1,0 +1,13 @@
+# This machine's node of the nailgun mesh, where nailgun's daemon does not run (Linux): `stapler mesh daemon`.
+# Enable it with `systemctl --user enable --now stapler-mesh`, after `mise run stapler:install`.
+[Unit]
+Description=stapler mesh node
+After=network-online.target
+
+[Service]
+ExecStart=%h/bin/stapler mesh daemon
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

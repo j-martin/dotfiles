@@ -57,6 +57,14 @@ dictation:
   key: 99
   deleteWords: true
 
+# The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (`stapler ssh key
+# <destination>` once per host), and pass events on to every machine however they are linked: pausing (the play/pause
+# key, `audio.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, and dictating holds
+# the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
+# machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
+# host goes in ~/.ssh/config), `options` and `command` (`~/bin/stapler mesh serve`). `nailgun mesh status` (Mesh ›
+# Mesh Status) shows it; on Linux, `stapler mesh daemon` runs the node (systemd: `stapler-mesh`).
+
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
 # any input; 0 turns both off. Read when the daemon starts.

@@ -9,7 +9,7 @@ public indirect enum MenuEntry: Equatable, Sendable {
 }
 
 /// The menu bar's layout of the `nailgun` CLI's groups, one submenu per group in the CLI's order (`NailgunCLI.tree`),
-/// before Spaces (`SpaceMenu`), Open and Daemon.
+/// then Mesh, before Spaces (`SpaceMenu`), Open and Daemon.
 public enum NailgunMenu {
   /// The submenus of the CLI groups.
   public static let layout: [MenuEntry] = [
@@ -61,6 +61,9 @@ public enum NailgunMenu {
         .item("utils.machine"),
       ]
     ),
+    .submenu(
+      "Mesh",
+      [.action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect")]),
   ]
 
   /// Returns the action names `entries` run, in order.

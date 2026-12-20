@@ -126,16 +126,24 @@ final class AudioModule: Module {
     }
     automation.register("audio.favorite") { [weak self] _ in self?.favoriteCurrentSong() }
     automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
-    // Pauses what plays until `audio.releaseHoldPause`, e.g. while dictating.
-    automation.register("audio.holdPause") { [weak self] _ in self?.media.holdPause() }
-    automation.register("audio.releaseHoldPause") { [weak self] _ in self?.media.releaseHoldPause() }
+    // Pauses what plays until `audio.releaseHoldPause`, e.g. while dictating, on the other machines of the mesh too.
+    automation.register("audio.holdPause") { [weak self] _ in
+      self?.media.holdPause()
+      self?.context.mesh.send("audio.holdPause")
+    }
+    automation.register("audio.releaseHoldPause") { [weak self] _ in
+      self?.media.releaseHoldPause()
+      self?.context.mesh.send("audio.releaseHoldPause")
+    }
     automation.register("audio.pauseAll") { [weak self] _ in
+      self?.context.mesh.send("audio.pause")
       self?.media.pauseAll { paused, _ in
         if paused.isEmpty {
           Alert.show("Nothing playing")
         }
       }
     }
+    handleMeshEvents()
     automation.register("audio.changeVolume") { [weak self] arguments in
       guard let increment = arguments.first?.number else {
         return
@@ -280,6 +288,25 @@ final class AudioModule: Module {
       device.setVolume(0)
       device.setMuted(true)
     }
+  }
+
+  /// Pauses here when another machine of the mesh pauses, replying how many players paused, so its play/pause key
+  /// does not resume there, and holds the pause while another machine dictates.
+  private func handleMeshEvents() {
+    media.pauseElsewhere = { [weak self] done in
+      guard let self else {
+        return
+      }
+      self.context.mesh.request("audio.pause") { replies in
+        done(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 })
+      }
+    }
+    context.mesh.handle("audio.pause") { [weak self] _, from, reply in
+      self?.context.log("Pausing for \(from)", logger: "media")
+      self?.media.pauseAll { paused, _ in reply([String(paused.count)]) }
+    }
+    context.mesh.handle("audio.holdPause") { [weak self] _, _, _ in self?.media.holdPause() }
+    context.mesh.handle("audio.releaseHoldPause") { [weak self] _, _, _ in self?.media.releaseHoldPause() }
   }
 
   private func pauseAllIfOutputSilenced() {

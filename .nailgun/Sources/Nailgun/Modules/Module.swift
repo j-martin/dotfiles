@@ -21,6 +21,8 @@ struct ModuleContext {
   let appEvents: AppEvents
   let contexts: AppContexts
   let clipboard: ClipboardMonitor
+  /// This Mac's node of the mesh, see `MeshService`.
+  let mesh: MeshService
   /// The commands of the menu bar, its submenus included, e.g. for the launcher to list them too.
   let commands: () -> [NSMenuItem]
 
@@ -41,6 +43,9 @@ final class Settings {
     # nailgun settings kept out of the public repository, merged over ~/.config/nailgun/nailgun.yaml.
     # Phone number or email of the iMessage recipient of `messages.sendSelection`.
     iMessageRecipient: ""
+    # The machines of the mesh, see nailgun.yaml, e.g. hosts: [{name: studio}, {name: box, destination: jm@box}].
+    # mesh:
+    #   hosts: []
     # Slack domain, with or without .slack.com, to team ID.
     slackTeamMapping: {}
     # Wi-Fi networks matched by SSID and address, `tailscale` being whether Tailscale is up on them, e.g.
@@ -218,7 +223,7 @@ final class AppContexts {
 /// The ported modules, started by the daemon. Add a module here once ported.
 enum Modules {
   static let all: [Module.Type] = [
-    AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
+    MeshModule.self, AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
     BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
     DeskPadModule.self,
     LinksModule.self,

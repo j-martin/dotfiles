@@ -24,6 +24,9 @@ final class MediaController {
   private var lastNowPlaying: NowPlaying?
   private var lastPauseID = ""
   private var statusAlert: Alert?
+  /// Asks the other machines of the mesh to pause, calling back on the main thread with whether one paused something,
+  /// so the play/pause key pauses there rather than resuming here; nil without a mesh.
+  var pauseElsewhere: ((@escaping (Bool) -> Void) -> Void)?
   private var mediaKeyTap: CFMachPort?
   private var nowPlayingStream: Process?
   private var playersState = PlayersState(music: false)
@@ -133,10 +136,29 @@ final class MediaController {
     statusAlert = Alert.show(message)
   }
 
+  /// Pauses what plays on the other machines of the mesh, then here too when something paused there, else toggles
+  /// here, see `toggleHere`.
+  func toggle() {
+    guard let pauseElsewhere else {
+      toggleHere()
+      return
+    }
+    pauseElsewhere { [weak self] paused in
+      guard let self else {
+        return
+      }
+      if paused {
+        self.pauseAll()
+      } else {
+        self.toggleHere()
+      }
+    }
+  }
+
   /// Shows an alert, then pauses everything playing, or resumes what the last pause paused when nothing was playing:
   /// the player picked when it paused several, see `pickResume`. Resumes Music at once when it was the only one
   /// paused and nothing plays, as pausing first takes seconds.
-  func toggle() {
+  private func toggleHere() {
     if MediaPlayback.resumesMusicAtOnce(lastPaused: lastPaused, state: playersState) {
       resume(.music, current: nil)
       return
