@@ -113,7 +113,7 @@ import Testing
 
   @Test func showsTheCachedDetailsWhileTheFreshOnesAreComputedThenCachesThem() throws {
     let temp = try TemporaryDirectory()
-    let path = temp.path + "/space-cd.json"
+    let path = temp.path + "/nailgun.sqlite"
     let before = Date(timeIntervalSinceNow: -600)
     SpaceCdCache(path: path).store(temp.path, text: "old", updated: before)
     let gate = DispatchSemaphore(value: 0)

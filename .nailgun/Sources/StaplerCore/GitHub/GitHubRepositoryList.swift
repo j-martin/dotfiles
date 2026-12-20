@@ -1,10 +1,12 @@
 import Foundation
 
 /// Every GitHub repository the user can open, for the repository picker: those of their organizations and their own and
-/// collaborator ones, archived ones left out, cached in `~/.local/share/nailgun/github-repositories.json`.
+/// collaborator ones, archived ones left out, cached as the `github-repositories` document of the `NailgunStore`.
 public enum GitHubRepositoryList {
-  /// The cache file.
-  public static let defaultCache = "~/.local/share/nailgun/github-repositories.json"
+  /// The name of the cache in the store.
+  static let document = "github-repositories"
+  /// The JSON file it was cached in before the store, imported once.
+  static let legacyCache = Paths.expand("~/.local/share/nailgun/github-repositories.json")
 
   /// The cached list.
   public struct Cache: Codable, Equatable, Sendable {
@@ -56,30 +58,26 @@ public enum GitHubRepositoryList {
     return Array(Set(orgRepositories.flatMap { $0 } + (try userRepositories(api)))).sorted()
   }
 
-  /// Returns the cache at `path`, nil when missing or unreadable.
-  public static func load(_ path: String = defaultCache) -> Cache? {
-    guard let data = FileManager.default.contents(atPath: Paths.expand(path)) else {
-      return nil
-    }
+  /// Returns the cache of the store at `path`, nil when missing or unreadable.
+  public static func load(_ path: String = NailgunStore.defaultPath) -> Cache? {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return try? decoder.decode(Cache.self, from: data)
+    return (try? NailgunStore(path: path))?.read(document, as: Cache.self, legacy: legacyCache, decoder: decoder)
   }
 
-  /// Writes `cache` to `path`.
-  public static func save(_ cache: Cache, to path: String = defaultCache) throws {
-    let file = Paths.expand(path)
-    try FileManager.default.createDirectory(
-      atPath: (file as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+  /// Writes `cache` to the store at `path`.
+  public static func save(_ cache: Cache, to path: String = NailgunStore.defaultPath) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-    try encoder.encode(cache).write(to: URL(fileURLWithPath: file), options: .atomic)
+    encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+    try NailgunStore(path: path).write(document, cache, encoder: encoder)
   }
 
   /// Fetches the list and writes it to the cache, returning it.
   @discardableResult
-  public static func refresh(_ api: GitHubAPI, cache path: String = defaultCache, now: Date = Date()) throws -> Cache {
+  public static func refresh(
+    _ api: GitHubAPI, cache path: String = NailgunStore.defaultPath, now: Date = Date()
+  ) throws -> Cache {
     let cache = Cache(updated: now, repositories: try fetch(api))
     try save(cache, to: path)
     return cache

@@ -16,7 +16,6 @@ final class LauncherModule: Module {
   ]
   private static let extraApps = ["/System/Library/CoreServices/Finder.app"]
   private static let panesDirectory = "/System/Library/ExtensionKit/Extensions"
-  private static let frecencyPath = NSHomeDirectory() + "/.local/share/nailgun/launcher.json"
   private static let maxRows = 50
   private static let placeholder = "Open an app, run a nailgun command, or calculate"
   /// Opens Spotlight's search bar, on its Applications view: the only URL of the Siri AI app showing it, its agent
@@ -34,7 +33,7 @@ final class LauncherModule: Module {
 
   private let context: ModuleContext
   private var entries: [LauncherApp] = []
-  private var frecency = Frecency.read(path: LauncherModule.frecencyPath)
+  private var frecency = Frecency.read()
   /// Icons by path, read once since `NSWorkspace` reads them from disk.
   private var icons: [String: NSImage] = [:]
 
@@ -191,9 +190,9 @@ final class LauncherModule: Module {
     let frecency = self.frecency
     DispatchQueue.global(qos: .utility).async {
       do {
-        try frecency.write(path: Self.frecencyPath)
+        try frecency.write()
       } catch {
-        Output.log("Could not save \(Self.frecencyPath): \(error)", level: "error", logger: Self.name)
+        Output.log("Could not save the launcher's frecency: \(error)", level: "error", logger: Self.name)
       }
     }
   }

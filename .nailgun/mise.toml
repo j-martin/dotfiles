@@ -57,5 +57,6 @@ run = [
 description = "Build `stapler` and run its tests on Linux, in the Swift Docker image"
 run = '''
 docker run --rm --volume "$PWD:/src" --workdir /src "swift:$(mise current swift)" \
-  bash -c "swift build --scratch-path .build/linux --product stapler && swift test --scratch-path .build/linux"
+  bash -c "apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null \
+    && swift build --scratch-path .build/linux --product stapler && swift test --scratch-path .build/linux"
 '''

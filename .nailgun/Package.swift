@@ -5,11 +5,22 @@ var products: [Product] = [.executable(name: "stapler", targets: ["Stapler"])]
 var dependencies: [Package.Dependency] = [
   .package(url: "https://github.com/jpsim/Yams.git", exact: "5.1.3")
 ]
-var targets: [Target] = [
-  .target(name: "StaplerCore", dependencies: ["Yams"]),
-  .executableTarget(name: "Stapler", dependencies: ["StaplerCore"]),
-  .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
-]
+// macOS has SQLite as the `SQLite3` module; elsewhere it is the system's libsqlite3 (`libsqlite3-dev`).
+#if os(macOS)
+  let sqlite: [Target.Dependency] = []
+  let sqliteTargets: [Target] = []
+#else
+  let sqlite: [Target.Dependency] = ["CSQLite"]
+  let sqliteTargets: [Target] = [
+    .systemLibrary(name: "CSQLite", pkgConfig: "sqlite3", providers: [.apt(["libsqlite3-dev"])])
+  ]
+#endif
+var targets: [Target] =
+  sqliteTargets + [
+    .target(name: "StaplerCore", dependencies: ["Yams"] + sqlite),
+    .executableTarget(name: "Stapler", dependencies: ["StaplerCore"]),
+    .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
+  ]
 
 // nailgun needs AppKit and CoreGraphics: only `stapler` builds elsewhere, e.g. on a Linux box.
 #if os(macOS)

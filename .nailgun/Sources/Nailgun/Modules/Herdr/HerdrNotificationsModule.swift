@@ -1,16 +1,15 @@
 import AppKit
 import NailgunCore
 
-/// Logs the Herdr agents turning blocked (needs you) or done to `~/.local/share/nailgun/herdr-notifications.jsonl`,
+/// Logs the Herdr agents turning blocked (needs you) or done to the `HerdrNotificationLog`,
 /// following Herdr core's events, since Herdr keeps no history of its notifications, and lists them with the
 /// `herdr.notifications` action, Enter focusing the agent. Also shows when an agent needs the user: a corner toast while
 /// the user works, a big overlay once the computer is left alone for `herdrWaitingAlertSeconds` (`HerdrWaitingOverlay`).
 final class HerdrNotificationsModule: Module {
   static let name = "herdrNotifications"
 
-  private static let path = Paths.expand("~/.local/share/nailgun/herdr-notifications.jsonl")
-  /// Lines kept when the log is trimmed at start, once it has twice as many.
-  private static let keptLines = 1000
+  /// Notifications kept when the log is trimmed at start.
+  private static let kept = 1000
   /// Seconds before `hc events` is started again once it ended, e.g. when herdr-core restarts.
   private static let restartDelay: TimeInterval = 10
   private static let appName = "Herdr"
@@ -42,7 +41,7 @@ final class HerdrNotificationsModule: Module {
   /// Follows Herdr core's events through its socket and logs their notifications, subscribing again whenever the
   /// connection ends, e.g. when `hc server` restarts. Blocks its thread.
   private func follow() {
-    Self.trim()
+    trim()
     var reported = false
     while true {
       var notifications = HerdrNotifications()
@@ -63,36 +62,30 @@ final class HerdrNotificationsModule: Module {
 
   private func append(_ notification: HerdrNotification) {
     do {
-      let line = try HerdrNotifications.line(notification) + "\n"
-      let directory = (Self.path as NSString).deletingLastPathComponent
-      try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-      if !FileManager.default.fileExists(atPath: Self.path) {
-        FileManager.default.createFile(atPath: Self.path, contents: nil)
-      }
-      let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: Self.path))
-      defer { try? handle.close() }
-      try handle.seekToEnd()
-      try handle.write(contentsOf: Data(line.utf8))
+      try HerdrNotificationLog().append(notification)
     } catch {
       context.log("Could not log the Herdr notification: \(error)", level: "error", logger: Self.name)
     }
   }
 
-  /// Keeps the last `keptLines` lines of the log once it has twice as many.
-  private static func trim() {
-    guard let content = try? String(contentsOfFile: path, encoding: .utf8) else {
-      return
+  /// Keeps the latest `kept` notifications.
+  private func trim() {
+    do {
+      try HerdrNotificationLog().trim(keeping: Self.kept)
+    } catch {
+      context.log("Could not trim the Herdr notifications: \(error)", level: "error", logger: Self.name)
     }
-    let lines = content.split(separator: "\n")
-    guard lines.count > 2 * keptLines else {
-      return
-    }
-    try? (lines.suffix(keptLines).joined(separator: "\n") + "\n").write(toFile: path, atomically: true, encoding: .utf8)
   }
 
   private func showPicker() {
-    let content = (try? String(contentsOfFile: Self.path, encoding: .utf8)) ?? ""
-    let notifications = HerdrNotifications.parse(content)
+    let notifications: [HerdrNotification]
+    do {
+      notifications = try HerdrNotificationLog().notifications()
+    } catch {
+      context.log("Could not read the Herdr notifications: \(error)", level: "error", logger: Self.name)
+      Alert.show("Herdr - Could not read the notifications (see logs)")
+      return
+    }
     let formatter = RelativeDateTimeFormatter()
     formatter.unitsStyle = .short
     Picker.shared.show(

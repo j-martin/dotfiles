@@ -1,4 +1,5 @@
 import Foundation
+import StaplerCore
 
 /// How often and how recently each launcher result was picked, ranked like zoxide: the pick count weighted by the age
 /// of the last pick.
@@ -45,20 +46,16 @@ public struct Frecency: Codable, Equatable, Sendable {
     return Double(visit.count) * weight
   }
 
-  /// Returns the frecency saved at `path`, empty when missing or unreadable.
-  public static func read(path: String) -> Frecency {
-    guard let data = FileManager.default.contents(atPath: path),
-      let frecency = try? JSONDecoder().decode(Frecency.self, from: data)
-    else {
-      return Frecency()
-    }
-    return frecency
+  /// The JSON file it was saved in before the `NailgunStore`, imported once.
+  static let legacyPath = Paths.expand("~/.local/share/nailgun/launcher.json")
+
+  /// Returns the frecency saved in the store at `path` (its `launcher` document), empty when missing or unreadable.
+  public static func read(path: String = NailgunStore.defaultPath) -> Frecency {
+    return (try? NailgunStore(path: path))?.read("launcher", as: Frecency.self, legacy: legacyPath) ?? Frecency()
   }
 
-  /// Saves it to `path`.
-  public func write(path: String) throws {
-    try FileManager.default.createDirectory(
-      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try JSONEncoder().encode(self).write(to: URL(fileURLWithPath: path), options: .atomic)
+  /// Saves it to the store at `path`.
+  public func write(path: String = NailgunStore.defaultPath) throws {
+    try NailgunStore(path: path).write("launcher", self)
   }
 }

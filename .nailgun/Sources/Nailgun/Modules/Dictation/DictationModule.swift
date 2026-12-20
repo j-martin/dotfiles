@@ -88,10 +88,11 @@ final class DictationModule: Module {
   private var pickerTarget: (id: UUID, base: String)?
   /// The query last dictated into the picker, so the final transcript does not replace what was typed since.
   private var pickerQuery = ""
-  /// The options picked in `dictation.options` (and ⌥⌫) over those of `nailgun.yaml`, by option name, kept in
-  /// `overridesPath`.
+  /// The options picked in `dictation.options` (and ⌥⌫) over those of `nailgun.yaml`, by option name, kept as the
+  /// `dictation-options` document of the `NailgunStore`.
   private var overrides: [String: String] = [:]
-  private static let overridesPath = Paths.expand("~/.local/share/nailgun/dictation-options.json")
+  /// The JSON file they were kept in before the store, imported once.
+  private static let legacyOverridesPath = Paths.expand("~/.local/share/nailgun/dictation-options.json")
   /// The options: `nailgun.yaml`'s, with `overrides`.
   private var options: DictationOptions {
     DictationOptions.applying(overrides, to: DictationOptions(settings: settings))
@@ -556,7 +557,7 @@ final class DictationModule: Module {
         }))
   }
 
-  /// Turns `option` to its next value, kept over `nailgun.yaml`'s in `overridesPath`.
+  /// Turns `option` to its next value, kept over `nailgun.yaml`'s in the store.
   private func change(_ option: DictationOptions.Option) {
     let base = DictationOptions(settings: settings)
     overrides = DictationOptions.overrides(options.changing(option), from: base)
@@ -567,22 +568,15 @@ final class DictationModule: Module {
   private func saveOverrides() {
     applySpeechCheck()
     do {
-      try FileManager.default.createDirectory(
-        atPath: (Self.overridesPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      let data = try JSONSerialization.data(withJSONObject: overrides, options: [.sortedKeys, .prettyPrinted])
-      try data.write(to: URL(fileURLWithPath: Self.overridesPath))
+      try NailgunStore().write("dictation-options", overrides)
     } catch {
-      log("Could not save the dictation options to \(Self.overridesPath): \(error)", "error")
+      log("Could not save the dictation options: \(error)", "error")
     }
   }
 
   private static func readOverrides() -> [String: String] {
-    guard let data = FileManager.default.contents(atPath: overridesPath),
-      let read = try? JSONSerialization.jsonObject(with: data) as? [String: String]
-    else {
-      return [:]
-    }
-    return read
+    return (try? NailgunStore())?.read(
+      "dictation-options", as: [String: String].self, legacy: legacyOverridesPath) ?? [:]
   }
 
   /// Gives the transcriber the speech threshold of the options: `dictation.speechThreshold`, 0 when the check is off.

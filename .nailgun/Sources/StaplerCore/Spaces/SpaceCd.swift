@@ -247,30 +247,67 @@ public enum SpaceCd {
   }
 }
 
-/// The last details `space cd` computed, by directory, in `~/.local/share/nailgun/space-cd.json`: shown while fresh ones
-/// are computed. Safe to use from any thread; each change is written at once, the entries of gone directories dropped.
+/// The last details `space cd` computed, by directory, in the `space_cd` table of the `NailgunStore`: shown while fresh
+/// ones are computed. Safe to use from any thread; each change is written at once, the entries of gone directories
+/// dropped.
 public final class SpaceCdCache: @unchecked Sendable {
   public struct Entry: Codable, Equatable, Sendable {
     public var text: String
     public var updated: Date
   }
 
-  public static let defaultPath = Paths.expand("~/.local/share/nailgun/space-cd.json")
+  /// The JSON file it was kept in before the store, imported once.
+  static let legacyPath = Paths.expand("~/.local/share/nailgun/space-cd.json")
 
-  private let path: String
+  private static let schema = """
+    CREATE TABLE IF NOT EXISTS space_cd (
+      key TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      updated REAL NOT NULL
+    )
+    """
+
+  private let store: NailgunStore?
   private let lock = NSLock()
   private var entries: [String: Entry]
 
-  /// Returns the cache at `path`, empty when missing or unreadable.
-  public init(path: String = defaultPath) {
-    self.path = path
+  /// Returns the cache of the store at `path`, empty when missing or unreadable.
+  public init(path: String = NailgunStore.defaultPath) {
+    store = try? NailgunStore(path: path)
+    try? store?.connection.script(Self.schema)
+    entries = Self.read(store)
+    if entries.isEmpty, store?.importsLegacy == true, let legacy = Self.legacy(Self.legacyPath) {
+      entries = legacy
+      try? store?.connection.transaction {
+        for (key, entry) in legacy {
+          try write(key, entry)
+        }
+      }
+      try? FileManager.default.moveItem(atPath: Self.legacyPath, toPath: Self.legacyPath + ".migrated")
+    }
+  }
+
+  private static func read(_ store: NailgunStore?) -> [String: Entry] {
+    let rows = (try? store?.connection.query("SELECT key, text, updated FROM space_cd")) ?? []
+    var entries: [String: Entry] = [:]
+    for row in rows {
+      if let key = row[0].text, let text = row[1].text, let updated = row[2].double {
+        entries[key] = Entry(text: text, updated: Date(timeIntervalSince1970: updated))
+      }
+    }
+    return entries
+  }
+
+  private static func legacy(_ path: String) -> [String: Entry]? {
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    entries =
-      (try? Data(contentsOf: URL(fileURLWithPath: path))).flatMap {
-        try? decoder.decode([String: Entry].self, from: $0)
-      }
-      ?? [:]
+    return FileManager.default.contents(atPath: path).flatMap { try? decoder.decode([String: Entry].self, from: $0) }
+  }
+
+  private func write(_ key: String, _ entry: Entry) throws {
+    try store?.connection.execute(
+      "INSERT OR REPLACE INTO space_cd (key, text, updated) VALUES (?, ?, ?)",
+      [.text(key), .text(entry.text), .real(entry.updated.timeIntervalSince1970)])
   }
 
   /// Returns the cached details of `key`.
@@ -281,27 +318,28 @@ public final class SpaceCdCache: @unchecked Sendable {
   /// How many days the details of a key not a directory (a PR's, a ticket's) are kept.
   static let urlDays: Double = 30
 
-  /// Caches `text` for `key`, computed at `updated`, and writes the cache, ignoring a failure: it is only a cache. The
+  /// Caches `text` for `key`, computed at `updated`, and writes it, ignoring a failure: it is only a cache. The
   /// entries of gone directories are dropped, and those of other keys (URLs) older than `urlDays`.
   public func store(_ key: String, text: String, updated: Date) {
     lock.withLock {
-      entries[key] = Entry(text: text, updated: updated)
+      let entry = Entry(text: text, updated: updated)
+      entries[key] = entry
       let oldest = updated.addingTimeInterval(-Self.urlDays * 86_400)
-      entries = entries.filter { key, entry in
+      let dropped = entries.filter { key, entry in
         guard key.hasPrefix("/") || key.hasPrefix("root:") else {
-          return entry.updated > oldest
+          return entry.updated <= oldest
         }
-        return FileManager.default.fileExists(atPath: key.hasPrefix("root:") ? String(key.dropFirst(5)) : key)
+        return !FileManager.default.fileExists(atPath: key.hasPrefix("root:") ? String(key.dropFirst(5)) : key)
+      }.keys
+      for key in dropped {
+        entries[key] = nil
       }
-      let encoder = JSONEncoder()
-      encoder.dateEncodingStrategy = .iso8601
-      encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-      guard let data = try? encoder.encode(entries) else {
-        return
+      try? store?.connection.transaction {
+        try write(key, entry)
+        for key in dropped {
+          try store?.connection.execute("DELETE FROM space_cd WHERE key = ?", [.text(key)])
+        }
       }
-      try? FileManager.default.createDirectory(
-        atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      try? data.write(to: URL(fileURLWithPath: path), options: .atomic)
     }
   }
 }

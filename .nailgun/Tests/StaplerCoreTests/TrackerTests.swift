@@ -190,7 +190,7 @@ class FakeTracker: Tracker {
   }
 
   @Test func cachesTheEditableFieldsByProject() throws {
-    let cache = NSTemporaryDirectory() + "jira-fields-\(UUID().uuidString).json"
+    let cache = NSTemporaryDirectory() + "jira-fields-\(UUID().uuidString).sqlite"
     defer { try? FileManager.default.removeItem(atPath: cache) }
     var requests = 0
     let client = JiraClient(baseURL: "https://x", email: "e", token: "t") { _, _, _, _ in

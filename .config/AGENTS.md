@@ -157,6 +157,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Add a clip action there, never to one view.
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`).
   Private settings go in `~/.config/private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`.
+  Generated data is SQLite, unless told otherwise: `NailgunStore` (`StaplerCore`, `~/.local/share/nailgun/nailgun.sqlite`, on Linux too) keeps each cache or state as a JSON document of its `documents` table and each log or cache of many entries in a table of its own (e.g. `herdr_notifications`, `space_cd`), through `SQLiteConnection`; never a new JSON or JSON lines file.
+  A store moved there imports its former JSON file once, from the user's store only (`importsLegacy`), and renames it `.migrated`.
   Update the private file when adding a private setting to the public code.
 - Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun daemon logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
   `logs.jsonl.migrated` is the JSON Lines log from before.

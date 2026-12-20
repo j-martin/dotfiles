@@ -84,7 +84,7 @@ private func fakeAPI(
   }
 
   @Test func cachesTheList() throws {
-    let path = NSTemporaryDirectory() + "stapler-repositories-\(UUID().uuidString).json"
+    let path = NSTemporaryDirectory() + "stapler-repositories-\(UUID().uuidString).sqlite"
     defer { try? FileManager.default.removeItem(atPath: path) }
     let now = Date(timeIntervalSince1970: 1_796_000_000)
     try GitHubRepositoryList.refresh(api, cache: path, now: now)

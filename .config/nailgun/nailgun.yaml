@@ -51,7 +51,7 @@ audioOutputMutedCheckSeconds: 60
 # capitals too: `automatic` (the default) in `commandLineApps` only, `lowercase` everywhere, `heard` never, the
 # vocabulary words kept; ⌥S goes through them for the dictation. Dictation › Options… (hyper + shift + O) turns
 # `casing` (automatic, commandLine, heard), `numbers`, `spelling`, `deleteWords`, `quotes`, the silence check and `replacePasted` to their next value, kept over this file in
-# `~/.local/share/nailgun/dictation-options.json` until reset there. Read when the daemon starts.
+# the `dictation-options` document of `~/.local/share/nailgun/nailgun.sqlite` until reset there. Read when the daemon starts.
 dictation:
   enabled: true
   key: 99

@@ -101,3 +101,25 @@ import Testing
     #expect(second.label == "Needs you")
   }
 }
+
+@Suite struct HerdrNotificationLogTests {
+  private func notification(_ title: String, at seconds: Double) -> HerdrNotification {
+    return HerdrNotification(
+      date: Date(timeIntervalSince1970: seconds), status: "done", terminal: "t1", title: title, directory: "/src")
+  }
+
+  @Test func listsTheLatestFirstAndKeepsTheLatestWhenTrimmed() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("herdr-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    let log = try HerdrNotificationLog(path: dir + "/nailgun.sqlite")
+    for (index, title) in ["a", "b", "c"].enumerated() {
+      try log.append(notification(title, at: 1_800_000_000 + Double(index)))
+    }
+    #expect(try log.notifications().map(\.title) == ["c", "b", "a"])
+    try log.trim(keeping: 2)
+    #expect(
+      try HerdrNotificationLog(path: dir + "/nailgun.sqlite").notifications() == [
+        notification("c", at: 1_800_000_002), notification("b", at: 1_800_000_001),
+      ])
+  }
+}

@@ -83,7 +83,7 @@ import Testing
 
   @Test func detailsLoadedOnDemandAreFetchedOnceWhenFirstShownThenCached() throws {
     let temp = try TemporaryDirectory()
-    let cache = SpaceCdCache(path: temp.path + "/space-cd.json")
+    let cache = SpaceCdCache(path: temp.path + "/nailgun.sqlite")
     let fetched = Concurrent.Locked<[Int]>([])
     let done = DispatchSemaphore(value: 0)
     let details = SpaceCd.loadOnDemand(keys: ["pr:a", "pr:b"], cache: cache) { index in
@@ -100,12 +100,12 @@ import Testing
     }
     #expect(fetched.withLock { $0 } == [1])
     #expect(details.entry(1).text == "fresh 1")
-    #expect(SpaceCdCache(path: temp.path + "/space-cd.json").entry("pr:b")?.text == "fresh 1")
+    #expect(SpaceCdCache(path: temp.path + "/nailgun.sqlite").entry("pr:b")?.text == "fresh 1")
   }
 
   @Test func theCacheDropsTheURLsNotUpdatedForAMonth() throws {
     let temp = try TemporaryDirectory()
-    let cache = SpaceCdCache(path: temp.path + "/space-cd.json")
+    let cache = SpaceCdCache(path: temp.path + "/nailgun.sqlite")
     cache.store("pr:old", text: "old", updated: Date(timeIntervalSinceNow: -40 * 86_400))
     cache.store("pr:new", text: "new", updated: Date())
     #expect(cache.entry("pr:old") == nil)

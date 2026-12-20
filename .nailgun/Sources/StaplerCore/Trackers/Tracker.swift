@@ -221,14 +221,15 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
   public let name = "jira"
   let client: JiraClient
   private let accountId = Concurrent.Locked<String?>(nil)
-  /// Where the editable fields of each project are cached, e.g. a field's allowed values.
+  /// The `NailgunStore` where the editable fields of each project are cached (its `jira-fields` document), e.g. a
+  /// field's allowed values.
   let fieldsCache: String
 
-  /// The default `fieldsCache`.
-  public static let defaultFieldsCache = Paths.expand("~/.local/share/nailgun/jira-fields.json")
+  /// The JSON file the fields were cached in before the store, imported once.
+  static let legacyFieldsCache = Paths.expand("~/.local/share/nailgun/jira-fields.json")
 
   /// Returns the tracker over `client`.
-  public init(client: JiraClient, fieldsCache: String = JiraTracker.defaultFieldsCache) {
+  public init(client: JiraClient, fieldsCache: String = NailgunStore.defaultPath) {
     self.client = client
     self.fieldsCache = fieldsCache
   }
@@ -308,9 +309,9 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
   /// or not cached; its assignee marked as such.
   public func editableFields(_ key: String, refresh: Bool) throws -> [TrackerField] {
     let project = String(key.prefix { $0 != "-" })
+    let store = try? NailgunStore(path: fieldsCache)
     var cache =
-      (try? JSONDecoder().decode(
-        [String: [TrackerField]].self, from: Data(contentsOf: URL(fileURLWithPath: fieldsCache)))) ?? [:]
+      store?.read("jira-fields", as: [String: [TrackerField]].self, legacy: Self.legacyFieldsCache) ?? [:]
     if !refresh, let cached = cache[project] {
       return cached
     }
@@ -318,9 +319,7 @@ public final class JiraTracker: Tracker, @unchecked Sendable {
       TrackerField(id: $0.id, name: $0.name, options: $0.options, isArray: $0.isArray, isAssignee: $0.id == "assignee")
     }
     cache[project] = fields
-    try? FileManager.default.createDirectory(
-      atPath: (fieldsCache as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-    try? JSONEncoder().encode(cache).write(to: URL(fileURLWithPath: fieldsCache), options: .atomic)
+    try? store?.write("jira-fields", cache)
     return fields
   }
 

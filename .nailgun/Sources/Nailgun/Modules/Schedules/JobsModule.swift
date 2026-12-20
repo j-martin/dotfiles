@@ -13,7 +13,8 @@ final class JobsModule: Module {
   static let name = "jobs"
 
   /// The last run of each job, by name.
-  static let statePath = Paths.expand("~/.local/share/nailgun/jobs.json")
+  /// The JSON file the last runs were saved in before the `NailgunStore` (its `jobs` document), imported once.
+  static let legacyStatePath = Paths.expand("~/.local/share/nailgun/jobs.json")
 
   private static let tickInterval: TimeInterval = 30
   private static let busyIdleSeconds: TimeInterval = 5 * 60
@@ -226,26 +227,22 @@ final class JobsModule: Module {
     return CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!)
   }
 
-  /// Returns the last runs saved in `statePath`.
+  /// Returns the last runs saved in the store.
   static func loadState() -> [String: Date] {
-    guard let data = FileManager.default.contents(atPath: statePath) else {
-      return [:]
-    }
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
-    return (try? decoder.decode([String: Date].self, from: data)) ?? [:]
+    return (try? NailgunStore())?.read("jobs", as: [String: Date].self, legacy: legacyStatePath, decoder: decoder)
+      ?? [:]
   }
 
   private func saveState() {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .iso8601
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+    encoder.outputFormatting = [.sortedKeys]
     do {
-      try FileManager.default.createDirectory(
-        atPath: (Self.statePath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      try encoder.encode(lastRuns).write(to: URL(fileURLWithPath: Self.statePath), options: .atomic)
+      try NailgunStore().write("jobs", lastRuns, encoder: encoder)
     } catch {
-      context.log("Could not save \(Self.statePath): \(error)", level: "error", logger: Self.name)
+      context.log("Could not save the jobs' last runs: \(error)", level: "error", logger: Self.name)
     }
   }
 }
