@@ -30,6 +30,30 @@ public struct KeyChord: Hashable, Sendable {
     self.key = key
   }
 
+  /// Returns the key as a menu item's key equivalent shows it, e.g. `j` or the up arrow's function key character; nil
+  /// for a key a menu cannot show.
+  public var menuKey: String? {
+    let functionKeys: [String: Int] = [
+      "up": 0xF700, "down": 0xF701, "left": 0xF702, "right": 0xF703, "home": 0xF729, "end": 0xF72B,
+      "pageup": 0xF72C, "pagedown": 0xF72D, "forwarddelete": 0xF728,
+    ]
+    let named: [String: String] = ["space": " ", "return": "\r", "tab": "\t", "delete": "\u{8}", "escape": "\u{1b}"]
+    let lowered = key.lowercased()
+    if lowered.count == 1 {
+      return lowered
+    }
+    if let character = named[lowered] {
+      return character
+    }
+    if let code = functionKeys[lowered]
+      ?? Int(lowered.dropFirst()).flatMap({ lowered.hasPrefix("f") ? 0xF703 + $0 : nil }),
+      let scalar = Unicode.Scalar(code)
+    {
+      return String(Character(scalar))
+    }
+    return nil
+  }
+
   /// Returns the chord as shown in the cheat sheet, e.g. `⌘⌥⌃J`.
   public var label: String {
     let name = key.count == 1 ? key.uppercased() : key.capitalized
@@ -175,6 +199,17 @@ public struct HotkeyConfig: Equatable, Sendable {
   public var passThrough = HotkeyPassThrough(release: KeyChord(modifiers: [.cmd, .alt, .ctrl], key: "escape"))
 
   public init() {}
+
+  /// Returns the chord of the first global binding running the action `name` without arguments, e.g. to show it next
+  /// to the menu item running the same action; nil when no hotkey runs it.
+  public func chord(forAction name: String) -> KeyChord? {
+    return global.first { binding in
+      if case .named(name, let arguments) = binding.action {
+        return arguments.isEmpty
+      }
+      return false
+    }?.chord
+  }
 
   /// Whether `chord` holds every hyper modifier, e.g. hyper + shift + J, a chord passed through to a `passThrough` app.
   public func isHyper(_ chord: KeyChord) -> Bool {

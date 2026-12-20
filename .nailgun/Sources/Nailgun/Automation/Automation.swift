@@ -306,6 +306,11 @@ final class Automation {
     }
   }
 
+  /// Returns the hotkey running the action `name`, nil without one.
+  func chord(forAction name: String) -> KeyChord? {
+    return config.chord(forAction: name)
+  }
+
   /// Shows every hotkey in the picker, the global ones, the ones of the frontmost app and of the modes, and runs the
   /// one picked.
   func showCheatsheet() {

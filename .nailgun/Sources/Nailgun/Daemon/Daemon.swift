@@ -1552,28 +1552,18 @@ final class Daemon {
     }
     items.append(.separator())
     items.append(contentsOf: [
-      ActionItem("Pick Snippet…") { [weak self] in self?.later { $0.run(command: "pick") } },
-      ActionItem("Pick Emoji…") { [weak self] in self?.later { $0.run(command: "pickEmoji") } },
-      ActionItem("Clipboard History…") { [weak self] in self?.later { $0.run(command: "clipboard") } },
-      ActionItem("Scan Clipboard for Secrets…") { [weak self] in self?.later { $0.scanClipboard() } },
-      ActionItem("Convert Clipboard to Markdown") { Self.copyAsMarkdown() },
-      ActionItem("Run Job…") { [weak self] in self?.later { $0.automation.run(action: "jobs.pick") } },
-      ActionItem("Add a Dotfiles Todo…") { [weak self] in
-        self?.later { $0.automation.run(action: "reminders.addTodo") }
-      },
-      ActionItem("Check Secure Input") { [weak self] in self?.later { $0.automation.run(action: "secureInput") } },
-      ActionItem("Sync Reminders and Spaces") { [weak self] in
-        self?.later { $0.automation.run(action: "schedules.syncAll") }
-      },
-      ActionItem("Confirm the Last Dictation Was Right") { [weak self] in
-        self?.later { $0.automation.run(action: "dictation.confirmLast") }
-      },
-      ActionItem("Correct Last Dictation…") { [weak self] in
-        self?.later { $0.automation.run(action: "dictation.correctLast") }
-      },
-      ActionItem("Dictations…") { [weak self] in
-        self?.later { $0.automation.run(action: "dictation.pick") }
-      },
+      actionItem("Pick Snippet…", "snippets.pick"),
+      actionItem("Pick Emoji…", "snippets.pickEmoji"),
+      actionItem("Clipboard History…", "clipboard.pick"),
+      actionItem("Scan Clipboard for Secrets…", "clipboard.scan"),
+      actionItem("Convert Clipboard to Markdown", "clipboard.toMarkdown"),
+      actionItem("Run Job…", "jobs.pick"),
+      actionItem("Add a Dotfiles Todo…", "reminders.addTodo"),
+      actionItem("Check Secure Input", "secureInput"),
+      actionItem("Sync Reminders and Spaces", "schedules.syncAll"),
+      actionItem("Confirm the Last Dictation Was Right", "dictation.confirmLast"),
+      actionItem("Correct Last Dictation…", "dictation.correctLast"),
+      actionItem("Dictations…", "dictation.pick"),
       ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
     ])
     let recent = clipboard.history.entries.prefix(5)
@@ -1629,18 +1619,18 @@ final class Daemon {
     items.append(
       ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } })
     items.append(
-      ActionItem("Favorite Current Song") { [weak self] in self?.later { $0.automation.run(action: "audio.favorite") } }
+      actionItem("Favorite Current Song", "audio.favorite")
     )
     items.append(
-      ActionItem("Home Automation…") { [weak self] in self?.later { $0.automation.run(action: "home.pick") } })
+      actionItem("Home Automation…", "home.pick"))
     let spaces = NSMenuItem(title: "Spaces", action: nil, keyEquivalent: "")
     let spaceCommands = NSMenu()
     spaceCommands.addItem(
-      ActionItem("Space Commands…") { [weak self] in self?.later { $0.automation.run(action: "spaces.command") } })
+      actionItem("Space Commands…", "spaces.command"))
     spaceCommands.addItem(.separator())
     for command in SpaceCommands.all {
       spaceCommands.addItem(
-        ActionItem(command.title) { [weak self] in self?.later { $0.automation.run(action: "spaces.\(command.id)") } })
+        actionItem(command.title, "spaces.\(command.id)"))
     }
     spaces.submenu = spaceCommands
     items.append(spaces)
@@ -1724,6 +1714,13 @@ final class Daemon {
   }
 
   /// Runs `action` once the menu is closed, so a picker or paste reaches the app that was focused.
+  /// Returns a menu item running the action `name`, showing the hotkey running it too.
+  private func actionItem(_ title: String, _ name: String) -> ActionItem {
+    let item = ActionItem(title) { [weak self] in self?.later { $0.automation.run(action: name) } }
+    item.show(automation.chord(forAction: name))
+    return item
+  }
+
   private func later(_ action: @escaping (Daemon) -> Void) {
     DispatchQueue.main.async { [weak self] in
       if let self {

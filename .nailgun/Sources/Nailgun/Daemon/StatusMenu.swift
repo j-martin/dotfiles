@@ -1,4 +1,5 @@
 import AppKit
+import NailgunCore
 
 /// A menu item calling a closure.
 final class ActionItem: NSMenuItem {
@@ -12,6 +13,17 @@ final class ActionItem: NSMenuItem {
 
   required init(coder: NSCoder) {
     fatalError("init(coder:) is not used")
+  }
+
+  /// Shows `chord` as its key equivalent, e.g. ⌃⌥⇧⌘Y, the hotkey running the same action; nothing when nil or when a
+  /// menu cannot show its key.
+  func show(_ chord: KeyChord?) {
+    guard let chord, let key = chord.menuKey else {
+      return
+    }
+    let flags: [Modifier: NSEvent.ModifierFlags] = [.cmd: .command, .alt: .option, .ctrl: .control, .shift: .shift]
+    keyEquivalent = key
+    keyEquivalentModifierMask = NSEvent.ModifierFlags(chord.modifiers.compactMap { flags[$0] })
   }
 
   @objc private func runHandler() {
