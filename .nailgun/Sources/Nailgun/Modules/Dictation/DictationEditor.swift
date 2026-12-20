@@ -21,8 +21,13 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
   /// Whether the text was typed into since editing began, so a late transcript does not replace it.
   private(set) var isEdited = false
 
-  /// The text shown.
-  var text: String { textView.string }
+  /// The text shown, without the live caret.
+  var text: String { isEditing ? textView.string : liveText }
+
+  /// The transcript shown live, followed by a blinking caret where the next words will appear.
+  private var liveText = ""
+  private var caretTimer: Timer?
+  private var caretShown = true
 
   private let panel: EditorPanel
   private let textView: EditorTextView
@@ -87,6 +92,14 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     hint.stringValue = text
     position()
     panel.orderFrontRegardless()
+    caretTimer?.invalidate()
+    caretTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+      guard let self, !self.isEditing else {
+        return
+      }
+      self.caretShown.toggle()
+      self.renderLive()
+    }
   }
 
   /// Shows it editing `text`, taking the keyboard, e.g. to correct a past dictation.
@@ -103,6 +116,14 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
 
   /// Replaces the text, scrolled to its end, e.g. with the live transcript; not an edit.
   func setText(_ text: String) {
+    guard isEditing else {
+      if liveText != text {
+        liveText = text
+        caretShown = true
+        renderLive()
+      }
+      return
+    }
     guard textView.string != text else {
       return
     }
@@ -110,8 +131,26 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     textView.scrollToEndOfDocument(nil)
   }
 
+  private var textAttributes: [NSAttributedString.Key: Any] {
+    return [.font: Self.font, .foregroundColor: NSColor.white]
+  }
+
+  /// Shows `liveText` with the caret after it.
+  private func renderLive() {
+    let shown = NSMutableAttributedString(string: liveText, attributes: textAttributes)
+    var caret = textAttributes
+    caret[.foregroundColor] = caretShown ? NSColor.controlAccentColor : NSColor.clear
+    shown.append(NSAttributedString(string: "▏", attributes: caret))
+    textView.textStorage?.setAttributedString(shown)
+    textView.scrollToEndOfDocument(nil)
+  }
+
   /// Makes it an editor taking the keyboard, the cursor at the end.
   func beginEditing(hint text: String) {
+    caretTimer?.invalidate()
+    caretTimer = nil
+    textView.typingAttributes = textAttributes
+    textView.string = liveText
     isEditing = true
     isEdited = false
     textView.isEditable = true
@@ -125,6 +164,8 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
 
   /// Closes it, calling nothing.
   func close() {
+    caretTimer?.invalidate()
+    caretTimer = nil
     panel.orderOut(nil)
     if isEditing {
       Picker.markOpen(false)
