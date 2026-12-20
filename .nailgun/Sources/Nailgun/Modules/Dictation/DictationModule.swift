@@ -67,6 +67,7 @@ final class DictationModule: Module {
     context.automation.register("dictation.confirmLast") { [weak self] _ in self?.confirmLast() }
     context.automation.register("dictation.correctLast") { [weak self] _ in self?.correctLast() }
     context.automation.register("dictation.pick") { [weak self] _ in self?.pick() }
+    context.automation.register("dictation.vocabulary") { [weak self] _ in self?.showVocabulary() }
     context.automation.register("dictation.reloadModel") { [weak self] _ in self?.loadModel() }
     context.automation.register("dictation.toggle") { [weak self] _ in self?.toggle() }
     guard settings.enabled else {
@@ -131,10 +132,11 @@ final class DictationModule: Module {
 
   private func loadModel() {
     log("Loading the dictation model", "info")
-    transcriber.load(modelDir: paths.modelDir) { [weak self] result in
+    let words = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.words ?? []
+    transcriber.load(modelDir: paths.modelDir, words: words) { [weak self] result in
       switch result {
       case .success(let description):
-        self?.log("Loaded the \(description)", "info")
+        self?.log("Loaded the \(description), biased toward \(words.count) vocabulary words", "info")
       case .failure(let error):
         self?.log("Could not load the dictation model: \(error)", "error")
         Alert.show("Dictation - Could not load the model (see logs)")
@@ -520,6 +522,41 @@ final class DictationModule: Module {
     }
     vocabulary = (modified, loaded)
     return loaded
+  }
+
+  /// Shows the vocabulary in the picker, as `nailgun dictation vocabulary` prints it: the words, then the
+  /// replacements; choosing one opens the file it comes from.
+  private func showVocabulary() {
+    let vocabulary: DictationVocabulary
+    do {
+      guard let loaded = try DictationVocabulary.load(SnippetsConfig.read(path: SnippetsConfig.defaultPath)) else {
+        Alert.show("Dictation - No snippets.vocabulary in nailgun.yaml")
+        return
+      }
+      vocabulary = loaded
+    } catch {
+      log("Could not read the dictation vocabulary: \(error)", "error")
+      Alert.show("Dictation - Could not read the vocabulary (see logs)")
+      return
+    }
+    let words = vocabulary.words.map { ($0, "Biased toward when decoding · nailgun.yaml", Settings.publicPath) }
+    let replacements = vocabulary.replacements.words.map {
+      (
+        "\($0.word) → \($0.replacement)", "Replaced when pasting · " + Paths.abbreviate(vocabulary.source ?? ""),
+        vocabulary.source ?? Settings.publicPath
+      )
+    }
+    let entries = words + replacements
+    let rows = entries.enumerated().map { PickerRow(text: $1.0, subText: $1.1, id: $0) }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Dictation vocabulary (\(words.count) words, \(replacements.count) replacements)",
+        rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
+        onChoose: { row, _ in
+          if let row {
+            NSWorkspace.shared.open(URL(fileURLWithPath: entries[row.id].2))
+          }
+        }))
   }
 
   // MARK: Correction

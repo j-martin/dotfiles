@@ -140,9 +140,11 @@ snippets:
   # files of the same name.
   newSnippetsFile: ~/.config/private/snippets/new.yaml
 
-  # The dictation vocabulary: the descriptions of the `source` snippets are spoken words, replaced by their text when
-  # dictating (`skipVocabulary: true` leaves one out), read again when the file changes; `words` are anchor words whose
-  # recall `nailgun dictation fine-tune` reports.
+  # The dictation vocabulary, listed by `nailgun dictation vocabulary` and Dictation › Vocabulary… in the menu bar: the
+  # descriptions of the `source` snippets are spoken words, replaced by their text when dictating (`skipVocabulary:
+  # true` leaves one out), read again when the file changes; the model is biased toward the `words` when decoding (read
+  # when it loads, e.g. `nailgun daemon action dictation.reloadModel`), and `nailgun dictation fine-tune` reports their
+  # recall.
   vocabulary:
     source: snippets/emojis.yaml
     words:

@@ -16,6 +16,10 @@ enum DictationCommand {
       list(Array(arguments.dropFirst()))
       return
     }
+    if arguments.first == "vocabulary" {
+      vocabulary(Array(arguments.dropFirst()))
+      return
+    }
     let options: DictationFineTuneOptions
     do {
       options = try DictationCLI.parse(arguments)
@@ -35,6 +39,26 @@ enum DictationCommand {
       try runFineTuningPipeline(options)
     } catch {
       fail("dictation fine-tune failed: \(error)")
+    }
+  }
+
+  /// `nailgun dictation vocabulary`: prints the words the model is biased toward and the replacements.
+  private static func vocabulary(_ arguments: [String]) {
+    if arguments.contains("--help") || arguments.contains("-h") {
+      print(DictationVocabulary.usage)
+      return
+    }
+    guard arguments.allSatisfy({ $0 == "--json" }) else {
+      fail(DictationVocabulary.usage)
+    }
+    do {
+      let config = try SnippetsConfig.read(path: SnippetsConfig.defaultPath)
+      let vocabulary =
+        try DictationVocabulary.load(config)
+        ?? DictationVocabulary(words: [], replacements: DictationReplacements([]), source: nil)
+      print(arguments.contains("--json") ? try vocabulary.json() : vocabulary.text())
+    } catch {
+      fail("Could not read the dictation vocabulary: \(error)")
     }
   }
 

@@ -131,6 +131,9 @@ enum NailgunCLI {
           leaf(
             "list", "List the dictations, the training data marked, and their size", "[--training] [--json]",
             aliases: ["ls"]),
+          leaf(
+            "vocabulary", "List the words the model is biased toward and the spoken-word replacements", "[--json]",
+            aliases: ["vocab", "v"]),
         ]),
       leaf(
         "open", "Open files in the editor of the `editor` setting",

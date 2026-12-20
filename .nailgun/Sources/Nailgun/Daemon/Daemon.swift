@@ -1653,6 +1653,7 @@ final class Daemon {
           actionItem("Confirm the Last Dictation Was Right", "dictation.confirmLast"),
           actionItem("Correct Last Dictation…", "dictation.correctLast"),
           actionItem("Dictations…", "dictation.pick"),
+          actionItem("Vocabulary…", "dictation.vocabulary"),
           .separator(),
           ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
         ]),

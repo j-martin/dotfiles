@@ -12,8 +12,9 @@ final class DictationTranscriber {
   /// Whether a model is loaded.
   var isLoaded: Bool { manager != nil }
 
-  /// Loads the model, then calls `completion` with what was loaded, or the error.
-  func load(modelDir: String, completion: @escaping (Result<String, Error>) -> Void) {
+  /// Loads the model, biased toward `words` when decoding (e.g. tool names), then calls `completion` with what was
+  /// loaded, or the error.
+  func load(modelDir: String, words: [String], completion: @escaping (Result<String, Error>) -> Void) {
     generation += 1
     let current = generation
     let local = URL(fileURLWithPath: modelDir, isDirectory: true)
@@ -30,6 +31,7 @@ final class DictationTranscriber {
         }
         let manager = AsrManager(config: .default)
         try await manager.loadModels(models)
+        await manager.setCustomVocabulary(words.map { CustomVocabularyTerm(text: $0) })
         DispatchQueue.main.async {
           guard current == self.generation else {
             return
