@@ -29,10 +29,11 @@ import Testing
       ])
   }
 
-  @Test func onlyATextClipTakesAReminder() {
+  @Test func aTextOrImageClipTakesAReminder() {
     #expect(ClipKeyAction.remind.applies(to: pullRequest()))
     #expect(!ClipKeyAction.remind.applies(to: .redacted(date: date, app: nil)))
-    #expect(!ClipKeyAction.remind.applies(to: ClipboardEntry(text: "", date: date, image: "/a.png")))
+    #expect(ClipKeyAction.remind.applies(to: ClipboardEntry(text: "", date: date, image: "/a.png")))
+    #expect(!ClipKeyAction.remind.applies(to: ClipboardEntry(text: "a", date: date, files: ["/a"])))
   }
 
   @Test func onlyAClipWithAPageOrTitleTakesAMarkdownLink() {
@@ -95,13 +96,14 @@ import Testing
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
     #expect(
       ClipKeyAction.hints(for: entry) == [
-        "⌘S space…", "⌘O opens in Preview", "⌘E annotates in Preview", "⇧⌘C copies the paths",
+        "⌘S space…", "⌘O opens in Preview", "⌘E annotates in Preview", "⌘R adds a reminder…",
+        "⇧⌘C copies the paths",
       ])
   }
 
-  @Test func theAlertOfAnImageOpensOrAnnotatesItInAnyApp() {
+  @Test func theAlertOfAnImageOpensAnnotatesOrRemindsOfItInAnyApp() {
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
-    #expect(ClipKeyAction.alertActions(for: entry, inApp: "org.gnu.Emacs") == [.open, .markup])
+    #expect(ClipKeyAction.alertActions(for: entry, inApp: "org.gnu.Emacs") == [.open, .markup, .remind])
     #expect(ClipKeyAction.alertKeysWork(for: entry, inApp: "org.gnu.Emacs"))
     #expect(!ClipKeyAction.alertKeysWork(for: ClipboardEntry(text: "x", date: date), inApp: "org.gnu.Emacs"))
   }

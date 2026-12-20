@@ -55,16 +55,24 @@ public struct ReminderUpdate: Equatable, Sendable, Codable {
   public var title: String?
   public var notes: String?
   public var completed: Bool?
+  /// The due date, seconds since 1970, with an alarm then when `alarm`.
+  public var due: Double?
+  public var alarm: Bool?
 
-  public init(id: String, title: String? = nil, notes: String? = nil, completed: Bool? = nil) {
+  public init(
+    id: String, title: String? = nil, notes: String? = nil, completed: Bool? = nil, due: Double? = nil,
+    alarm: Bool? = nil
+  ) {
     self.id = id
     self.title = title
     self.notes = notes
     self.completed = completed
+    self.due = due
+    self.alarm = alarm
   }
 
   private enum CodingKeys: String, CodingKey {
-    case id, title, notes, completed
+    case id, title, notes, completed, due, alarm
   }
 
   /// Decodes an id, or an object.
@@ -78,7 +86,9 @@ public struct ReminderUpdate: Equatable, Sendable, Codable {
       id: try container.decode(String.self, forKey: .id),
       title: try container.decodeIfPresent(String.self, forKey: .title),
       notes: try container.decodeIfPresent(String.self, forKey: .notes),
-      completed: try container.decodeIfPresent(Bool.self, forKey: .completed)
+      completed: try container.decodeIfPresent(Bool.self, forKey: .completed),
+      due: try container.decodeIfPresent(Double.self, forKey: .due),
+      alarm: try container.decodeIfPresent(Bool.self, forKey: .alarm)
     )
   }
 }

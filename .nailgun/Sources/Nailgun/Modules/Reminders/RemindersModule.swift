@@ -30,6 +30,13 @@ final class RemindersModule: Module {
       }
       self?.add(text: text, title: texts.count > 1 ? texts[1] : "", url: texts.count > 2 ? texts[2] : "")
     }
+    context.automation.register("reminders.addImage") { [weak self] arguments in
+      guard case .string(let image)? = arguments.first else {
+        Alert.show("reminders.addImage takes the path of an image")
+        return
+      }
+      self?.prompt(window: Window.focused(), appContext: nil, selected: "", image: image)
+    }
     context.automation.register("reminders.addTodo") { [weak self] _ in
       self?.add(list: DotfilesTodo.list)
     }
@@ -63,6 +70,8 @@ final class RemindersModule: Module {
     var oneLine: String
     /// The list it goes to, asked when nil.
     var list: String?
+    /// The image file attached to it, e.g. a copied image.
+    var image: String? = nil
 
     /// Returns the notes of the reminder typed as `text` and titled `title`, see `ReminderPrompt.notes`.
     func notes(text: String, title: String, noNote: Bool) -> String? {
@@ -114,11 +123,13 @@ final class RemindersModule: Module {
     prompt(window: Window.focused(), appContext: source, selected: text)
   }
 
-  private func prompt(window: Window?, appContext: AppContext?, selected: String, list: String? = nil) {
+  private func prompt(
+    window: Window?, appContext: AppContext?, selected: String, list: String? = nil, image: String? = nil
+  ) {
     let raw = selected.trimmingCharacters(in: .whitespacesAndNewlines)
     let draft = Draft(
       window: window, context: appContext, raw: raw, oneLine: SlackText.replace(#"\s+"#, in: raw, with: " "),
-      list: list)
+      list: list, image: image)
 
     let lists = Lists()
     RemindersStore.lists(preferred: context.settings.remindersList) { result in
@@ -151,7 +162,9 @@ final class RemindersModule: Module {
       PickerRequest(
         placeholder: todo
           ? "🛠️ Dotfiles todo, e.g. \"nailgun picker remembers its last query\", its type asked next"
-          : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
+          : draft.image != nil
+            ? "🖼️ Remind me of this image… e.g. \"fix this layout tomorrow 9am\", the image attached"
+            : "Remind me to… e.g. \"call bob tomorrow 9am\", \"in 30m\", \"fri at 14:30\"",
         query: ReminderPrompt.initialQuery(
           oneLine: draft.oneLine, contextTitle: draft.context?.title, empty: draft.list != nil),
         rows: { query in
@@ -177,8 +190,11 @@ final class RemindersModule: Module {
   }
 
   /// Returns what the notes of the reminder typed as `text` will hold, the app's context included, shown beside the
-  /// prompt so it is no surprise.
+  /// prompt so it is no surprise; its image instead when it has one.
   private static func notesPreview(draft: Draft, text: String, noNote: Bool) -> PickerPreview {
+    if let path = draft.image, let image = NSImage(contentsOfFile: path) {
+      return .image(image)
+    }
     let title = NlpDate.parse(DotfilesTodo.splitTitleAndNotes(text, notes: nil).title).title
     guard let notes = draft.notes(text: text, title: title, noNote: noNote) else {
       return .text("No notes", title: "Its notes")
@@ -264,7 +280,14 @@ final class RemindersModule: Module {
     let notes = draft.notes(text: text, title: parsed.title, noNote: noNote)
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
-    RemindersStore.apply(ReminderChanges(list: list, create: [reminder])) { [weak self] result in
+    let save: (@escaping (Result<Void, Error>) -> Void) -> Void = { completion in
+      if let image = draft.image {
+        RemindersStore.add(reminder, image: image, list: list, completion: completion)
+      } else {
+        RemindersStore.apply(ReminderChanges(list: list, create: [reminder]), completion: completion)
+      }
+    }
+    save { [weak self] result in
       switch result {
       case .success:
         let when = parsed.due.map { " — " + ReminderPrompt.format($0) } ?? ""

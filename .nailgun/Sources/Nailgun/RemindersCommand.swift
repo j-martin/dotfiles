@@ -161,6 +161,16 @@ enum RemindersCommand {
       }
   }
 
+  /// Sets the due date of `reminder` to `due` (seconds since 1970), with an alarm then when `alarm`.
+  private static func setDue(_ due: Double, alarm: Bool, of reminder: EKReminder) {
+    let date = Date(timeIntervalSince1970: due)
+    reminder.dueDateComponents = Calendar.current.dateComponents(
+      [.year, .month, .day, .hour, .minute, .second, .timeZone], from: date)
+    if alarm {
+      reminder.addAlarm(EKAlarm(absoluteDate: date))
+    }
+  }
+
   static func apply(_ changes: ReminderChanges, store: EKEventStore) throws {
     let calendar = try resolveList(changes.list, store: store)
     for new in changes.create ?? [] {
@@ -170,12 +180,7 @@ enum RemindersCommand {
       reminder.notes = new.notes
       reminder.url = new.url.flatMap(URL.init(string:))
       if let due = new.due {
-        let date = Date(timeIntervalSince1970: due)
-        reminder.dueDateComponents = Calendar.current.dateComponents(
-          [.year, .month, .day, .hour, .minute, .second, .timeZone], from: date)
-        if new.alarm == true {
-          reminder.addAlarm(EKAlarm(absoluteDate: date))
-        }
+        setDue(due, alarm: new.alarm == true, of: reminder)
       }
       try store.save(reminder, commit: false)
     }
@@ -191,6 +196,9 @@ enum RemindersCommand {
       }
       if let completed = update.completed {
         reminder.isCompleted = completed
+      }
+      if let due = update.due {
+        setDue(due, alarm: update.alarm == true, of: reminder)
       }
       try store.save(reminder, commit: false)
     }

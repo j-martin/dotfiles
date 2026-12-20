@@ -60,7 +60,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .link: return ClipPasteAction.applying(to: entry).contains(.link)
     case .open: return !entry.paths.isEmpty || entry.webURL != nil
     case .markup: return entry.image != nil
-    case .remind: return entry.isText && !entry.redacted
+    case .remind: return (entry.isText && !entry.redacted) || entry.image != nil
     case .copyPaths: return !entry.paths.isEmpty
     case .save: return entry.isText && !entry.redacted
     case .deleteSecrets: return entry.secret != nil
@@ -107,7 +107,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   /// stay Herdr's); for an image, opening it in Preview or annotating it there, in any app.
   public static func alertActions(for entry: ClipboardEntry, inApp bundleID: String? = nil) -> [ClipKeyAction] {
     if entry.image != nil {
-      return [.open, .markup]
+      return [.open, .markup, .remind]
     }
     let actions: [ClipKeyAction] = bundleID == herdr ? [.prompt] : [.space, .intake, .remind]
     return actions.filter { $0.applies(to: entry) }

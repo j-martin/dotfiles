@@ -47,6 +47,38 @@ enum RemindersStore {
     }
   }
 
+  /// Adds `reminder` to `list` with the image file `image` attached, through the `Add Reminder With Image` shortcut
+  /// (`ReminderImages`), then sets its due date, which the shortcut does not take: on the reminder of that title the
+  /// shortcut added to `list`.
+  static func add(
+    _ reminder: NewReminder, image: String, list: String, completion: @escaping (Result<Void, Error>) -> Void
+  ) {
+    run(completion) {
+      let store = try RemindersCommand.authorizedStore()
+      let query = ReminderQuery(list: list)
+      let titled = { try RemindersCommand.fetch(query, store: store).filter { $0.name == reminder.title }.map(\.id) }
+      let before = Set(try titled())
+      try ReminderImages.add(title: reminder.title, notes: reminder.notes, list: list, image: image)
+      guard let due = reminder.due else {
+        return
+      }
+      store.refreshSourcesIfNecessary()
+      guard let added = try titled().first(where: { !before.contains($0) }) else {
+        throw ImageReminderNotFound(title: reminder.title, list: list)
+      }
+      try RemindersCommand.apply(
+        ReminderChanges(list: list, update: [ReminderUpdate(id: added, due: due, alarm: reminder.alarm)]), store: store)
+    }
+  }
+
+  struct ImageReminderNotFound: Error, CustomStringConvertible {
+    let title: String
+    let list: String
+    var description: String {
+      return "the reminder \(title) the shortcut added to \(list) is not found, its due date not set"
+    }
+  }
+
   /// Calls `completion` with the names of the lists, the one `preferred` resolves to first.
   static func lists(preferred: String, completion: @escaping (Result<[String], Error>) -> Void) {
     run(completion) {

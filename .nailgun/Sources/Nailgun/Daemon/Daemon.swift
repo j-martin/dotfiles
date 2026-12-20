@@ -958,6 +958,10 @@ final class Daemon {
   /// Opens the reminder prompt (`reminders.add`) on the clip: its text, or the title of the page a link points to,
   /// the page it was copied from kept in the reminder's notes.
   private static func addReminder(_ entry: ClipboardEntry) {
+    if let image = entry.image {
+      Daemon.postAction("reminders.addImage", arguments: [image])
+      return
+    }
     let title = clipTitle(entry)
     let link = entry.webURL ?? entry.source?.url ?? ""
     let text = entry.isURL && title != entry.text ? title : entry.text

@@ -18,8 +18,8 @@ enum TodoCommand {
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
       images <id> | --install                  Export the images attached to a todo and print their paths; --install
-                                               adds the `Reminder Images` shortcut exporting them to Shortcuts,
-                                               unless it is there
+                                               adds the shortcuts exporting them and attaching
+                                               them (`Reminder Images`, `Add Reminder With Image`)
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -65,13 +65,12 @@ enum TodoCommand {
         try complete(id, summary: parsed.value("summary"))
       case "images":
         if parsed.flag("install") {
-          guard try !ReminderImages.isInstalled() else {
-            FileHandle.standardError.write(
-              Data("The \(ReminderImages.shortcut) shortcut is already in Shortcuts\n".utf8))
-            return
-          }
-          try ReminderImages.install()
-          FileHandle.standardError.write(Data("Add the \(ReminderImages.shortcut) shortcut in Shortcuts\n".utf8))
+          let opened = try ReminderImages.install()
+          let message =
+            opened.isEmpty
+            ? "The Reminder Images and Add Reminder With Image shortcuts are in Shortcuts"
+            : "Add the \(opened.joined(separator: " and ")) shortcut in Shortcuts"
+          FileHandle.standardError.write(Data((message + "\n").utf8))
           return
         }
         guard let id = parsed.positionals.first else {
@@ -244,9 +243,9 @@ enum TodoCommand {
   /// Returns `items` with the images of the open todos, see `ReminderImages`, told on stderr when the shortcut
   /// exporting them is missing or fails.
   private static func withImages(_ items: [DotfilesTodo.Item]) throws -> [DotfilesTodo.Item] {
-    guard try ReminderImages.isInstalled() else {
+    guard try !ReminderImages.missing().contains(where: { $0.name == ReminderImages.exporter.name }) else {
       FileHandle.standardError.write(
-        Data("No images: add the \(ReminderImages.shortcut) shortcut with `nailgun todo images --install`\n".utf8))
+        Data("No images: \(ReminderImages.Missing(name: ReminderImages.exporter.name))\n".utf8))
       return items
     }
     return items.map { item in
