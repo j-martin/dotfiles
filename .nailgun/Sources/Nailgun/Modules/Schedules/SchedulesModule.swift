@@ -43,6 +43,7 @@ final class SchedulesModule: Module {
       })
     let jira = scheduled(
       logger: "jiraTickets", interval: syncInterval, timeout: Self.syncTimeout,
+      enabled: { settings.value("atlassian", as: AtlassianSettings.self)?.isConfigured == true },
       arguments: {
         ScheduleOutput.syncArguments(
           "jira", list: settings.remindersList(for: .jira), dryRun: settings.remindersDryRun)
@@ -68,10 +69,11 @@ final class SchedulesModule: Module {
   }
 
   private func scheduled(
-    logger: String, interval: TimeInterval, timeout: TimeInterval, arguments: @escaping () -> [String]
+    logger: String, interval: TimeInterval, timeout: TimeInterval, enabled: @escaping () -> Bool = { true },
+    arguments: @escaping () -> [String]
   ) -> ScheduledCommand {
     let command = ScheduledCommand(
-      context: context, logger: logger, interval: interval, timeout: timeout, arguments: arguments)
+      context: context, logger: logger, interval: interval, timeout: timeout, enabled: enabled, arguments: arguments)
     commands.append(command)
     return command
   }
@@ -90,18 +92,20 @@ extension SchedulesModule {
     private let logger: String
     private var interval: TimeInterval
     private let timeout: TimeInterval
+    private let enabled: () -> Bool
     private let arguments: () -> [String]
     private var timer: Timer?
     private var running = false
 
     init(
       context: ModuleContext, logger: String, interval: TimeInterval, timeout: TimeInterval,
-      arguments: @escaping () -> [String]
+      enabled: @escaping () -> Bool = { true }, arguments: @escaping () -> [String]
     ) {
       self.context = context
       self.logger = logger
       self.interval = interval
       self.timeout = timeout
+      self.enabled = enabled
       self.arguments = arguments
     }
 
@@ -126,8 +130,11 @@ extension SchedulesModule {
       context.log("Runs every \(Int(interval)) seconds now", level: "info", logger: logger)
     }
 
-    /// Runs the command, unless the previous run is still going.
+    /// Runs the command, unless disabled or the previous run is still going.
     func run() {
+      guard enabled() else {
+        return
+      }
       guard !running else {
         context.log("Previous sync still running, skipping", level: "warning", logger: logger)
         return

@@ -78,10 +78,15 @@ enum JiraSync {
     let jql = options.value("jql", default: JiraReminders.defaultJQL)
     let dryRun = options.flag("dry-run") || settings.remindersDryRun
 
+    let atlassian = settings.value("atlassian", as: AtlassianSettings.self)
+    guard let atlassian, atlassian.isConfigured else {
+      log("atlassian.url is not set; skipping Jira sync")
+      return
+    }
     let client = try JiraClient.fromKeyring(
       get: { try Keyring.get(service: $0, account: $1) },
       send: { try HTTP.request($0, $1, headers: $2, json: $3) })
-    let ignored = settings.value("atlassian", as: AtlassianSettings.self)?.ignoredStatuses ?? []
+    let ignored = atlassian.ignoredStatuses
     var issues: [JiraIssue]
     do {
       issues = JiraReminders.withoutIgnored(try client.search(jql), statuses: ignored)

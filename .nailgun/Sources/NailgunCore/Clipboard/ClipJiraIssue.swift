@@ -12,6 +12,11 @@ public struct AtlassianSettings: Equatable, Sendable, Decodable {
 
   public static let defaultConfluencePath = "/wiki"
 
+  /// Whether a Jira site URL is configured (`atlassian.url` is non-empty).
+  public var isConfigured: Bool {
+    return !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   public init(
     url: String = "", projects: [String] = [], confluencePath: String = defaultConfluencePath,
     ignoredStatuses: [String] = []
