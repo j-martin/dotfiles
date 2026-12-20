@@ -181,13 +181,16 @@ final class DictationModule: Module {
         swallowing.insert(keyCode)
         if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 || keyCode == Self.deleteKeyCode {
           DispatchQueue.main.async { [weak self] in
+            // ⌫ keeps dictating, so the dictation key held is still released to paste.
+            if keyCode == Self.deleteKeyCode {
+              self?.deleteLastWord()
+              return
+            }
             self?.latch = HoldKeyLatch()
             if keyCode == Self.escapeKeyCode {
               self?.cancelRecording()
             } else if Self.returnKeyCodes.contains(keyCode) {
               self?.stopRecording(confirmed: true)
-            } else if keyCode == Self.deleteKeyCode {
-              self?.deleteLastWord()
             } else {
               self?.beginEdit()
             }
