@@ -205,7 +205,7 @@ extension SpaceCLI {
     guard arguments.flag("close-caller"), let caller else {
       return 0
     }
-    fflush(stdout)
+    fflush(nil)
     try HcSocket.kill(caller)
     try? HcSocket.remove(caller)
     return 0

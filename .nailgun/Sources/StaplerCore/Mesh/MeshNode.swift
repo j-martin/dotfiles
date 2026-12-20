@@ -69,7 +69,8 @@ public final class MeshNode: @unchecked Sendable {
   public static let commandRequestSeconds = 3600.0
 
   /// A connection to another node, or to a `mesh` command.
-  private final class Link {
+  /// Used only on the node's queue, but handed across threads to get there.
+  private final class Link: @unchecked Sendable {
     /// The machine at the other end, once its `hello` came; nil for a command.
     var machine: String?
     /// The host of the setting it was opened to, for one opened over ssh.
@@ -115,7 +116,7 @@ public final class MeshNode: @unchecked Sendable {
     let listener = listener
     Thread { [weak self] in
       while let connection = UnixSocket.accept(listener) {
-        self?.queue.async { self?.adopt(connection) }
+        self?.queue.async { [weak self] in self?.adopt(connection) }
       }
     }.start()
     let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -153,7 +154,7 @@ public final class MeshNode: @unchecked Sendable {
   /// Sends `event` to every other machine, then calls `completion` on the node's queue with their replies, once every
   /// machine reachable replied or after `timeout` seconds; at once with none when no machine is reachable.
   public func request(
-    _ event: String, arguments: [String] = [], timeout: Double, completion: @escaping ([Reply]) -> Void
+    _ event: String, arguments: [String] = [], timeout: Double, completion: @escaping @Sendable ([Reply]) -> Void
   ) {
     queue.async {
       let expected = self.graph.reachable(from: self.name).count - 1
@@ -270,7 +271,7 @@ public final class MeshNode: @unchecked Sendable {
       let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         .trimmingCharacters(in: .whitespacesAndNewlines)
       process.waitUntilExit()
-      self?.queue.async {
+      self?.queue.async { [weak self] in
         guard let self, !self.stopped else {
           return
         }
@@ -298,16 +299,23 @@ public final class MeshNode: @unchecked Sendable {
     Thread { [weak self] in
       var buffer = Data()
       while true {
-        let chunk = reading.availableData
-        if chunk.isEmpty {
+        // Not `availableData`, which traps on Linux when the peer resets the connection, nor `read(upToCount:)`, which
+        // waits there for the whole count: an error ends the link as its end does.
+        var bytes = [UInt8](repeating: 0, count: 65_536)
+        let count = read(reading.fileDescriptor, &bytes, bytes.count)
+        if count < 0, errno == EINTR {
+          continue
+        }
+        guard count > 0 else {
           break
         }
+        let chunk = Data(bytes[0..<count])
         buffer.append(chunk)
         while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
           let line = buffer[buffer.startIndex..<newline]
           buffer.removeSubrange(buffer.startIndex...newline)
           if let message = MeshMessage.parse(Data(line)) {
-            self?.queue.async { self?.received(message, on: link) }
+            self?.queue.async { [weak self] in self?.received(message, on: link) }
           }
         }
       }
