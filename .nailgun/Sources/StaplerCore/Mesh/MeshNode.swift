@@ -12,9 +12,10 @@ import Foundation
 /// down. Every machine passes on the `peers`, events and replies it did not see yet, so each reaches every machine
 /// however they are linked. Its state lives on its own queue; `onEvent` and `onChange` are called there.
 public final class MeshNode: @unchecked Sendable {
-  /// Answers an event, with its arguments and the machine it comes from: `reply` sends an answer back, once.
+  /// Answers an event, with its arguments and the machine it comes from: `session` replies, once, and may show text and
+  /// ask questions on that machine meanwhile.
   public typealias EventHandler = (
-    _ event: String, _ arguments: [String], _ from: String, _ reply: @escaping ([String]) -> Void
+    _ event: String, _ arguments: [String], _ from: String, _ session: MeshSession
   ) -> Void
   /// An answer to a request, from a machine.
   public struct Reply: Equatable, Sendable {
@@ -37,6 +38,8 @@ public final class MeshNode: @unchecked Sendable {
   private var graph = MeshGraph()
   private var seen = MeshSeen()
   private var pending: [String: Pending] = [:]
+  /// The prompts of this machine's sessions waiting for their answer, by id.
+  private var waiting: [String: AnswerBox] = [:]
   private var down: [String: String] = [:]
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
@@ -49,10 +52,21 @@ public final class MeshNode: @unchecked Sendable {
     /// Called with each reply as it comes.
     let each: (Reply) -> Void
     let done: ([Reply]) -> Void
+    /// The command that made the request, which gets the `output` and `prompt` of the machines handling it.
+    var command: Link?
   }
 
-  /// How long a `mesh` command's request waits for the replies, e.g. each machine pulling and rebuilding.
-  public static let commandRequestSeconds = 900.0
+  /// The answer to a prompt, once it came.
+  fileprivate final class AnswerBox: @unchecked Sendable {
+    let semaphore = DispatchSemaphore(value: 0)
+    var line: String?
+    /// The id of its prompt, set on the queue once sent.
+    var id: String?
+  }
+
+  /// How long a `mesh` command's request waits for the replies, and a session for an answer, e.g. a machine syncing
+  /// while its questions wait for someone to answer them.
+  public static let commandRequestSeconds = 3600.0
 
   /// A connection to another node, or to a `mesh` command.
   private final class Link {
@@ -147,32 +161,36 @@ public final class MeshNode: @unchecked Sendable {
         completion([])
         return
       }
-      self.ask(event, arguments: arguments, expected: expected, timeout: timeout, each: { _ in }, done: completion)
+      self.ask(
+        event, arguments: arguments, to: nil, expected: expected, timeout: timeout, each: { _ in }, done: completion)
     }
   }
 
-  /// Sends `event` to every other machine, waiting for `expected` replies or `timeout` seconds. On the queue.
+  /// Sends `event` to every other machine, or the one it is `to`, waiting for `expected` replies or `timeout` seconds;
+  /// the machines' output and prompts go to `command`. On the queue.
   private func ask(
-    _ event: String, arguments: [String], expected: Int, timeout: Double, each: @escaping (Reply) -> Void,
-    done: @escaping ([Reply]) -> Void
+    _ event: String, arguments: [String], to machine: String?, expected: Int, timeout: Double,
+    command: Link? = nil, each: @escaping (Reply) -> Void, done: @escaping ([Reply]) -> Void
   ) {
-    let message = MeshMessage(kind: .event, from: name, event: event, arguments: arguments)
-    pending[message.id] = Pending(expected: expected, each: each, done: done)
+    let message = MeshMessage(kind: .event, from: name, event: event, arguments: arguments, to: machine)
+    pending[message.id] = Pending(expected: expected, each: each, done: done, command: command)
     originate(message)
     queue.asyncAfter(deadline: .now() + timeout) {
       self.finish(message.id)
     }
   }
 
-  /// Sends the event of `message`, a `request` from a `mesh` command on `link`, to every other machine, writing back
-  /// each reply, then `done` with the machines that did not reply.
+  /// Sends the event of `message`, a `request` from a `mesh` command on `link`, to every other machine (or the one it
+  /// is `to`), writing back each reply, then `done` with the machines that did not reply.
   private func relay(_ message: MeshMessage, for link: Link) {
-    let machines = Set(graph.reachable(from: name).keys).subtracting([name])
+    let reachable = Set(graph.reachable(from: name).keys).subtracting([name])
+    let wanted = message.to.map { Set([$0]) } ?? reachable
+    let machines = wanted.intersection(reachable)
     let finish: ([Reply]) -> Void = { [weak self] replies in
       guard let self else {
         return
       }
-      let silent = machines.subtracting(replies.map(\.from)).sorted()
+      let silent = wanted.subtracting(replies.map(\.from)).sorted()
       self.write(MeshMessage(kind: .done, from: self.name, peers: silent), to: link)
       link.close()
     }
@@ -181,7 +199,8 @@ public final class MeshNode: @unchecked Sendable {
       return
     }
     ask(
-      event, arguments: message.arguments ?? [], expected: machines.count, timeout: Self.commandRequestSeconds,
+      event, arguments: message.arguments ?? [], to: message.to, expected: machines.count,
+      timeout: Self.commandRequestSeconds, command: link,
       each: { [weak self] reply in
         guard let self else {
           return
@@ -372,6 +391,10 @@ public final class MeshNode: @unchecked Sendable {
       relay(message, for: link)
       return
     }
+    if link.machine == nil, message.kind == .answer {
+      originate(message)
+      return
+    }
     if link.machine == nil, message.kind == .event {
       // From `mesh send` on this machine: done here too, as it is done everywhere.
       pass(message, except: link)
@@ -384,8 +407,17 @@ public final class MeshNode: @unchecked Sendable {
     case .peers:
       graph.update(message.from, links: message.peers ?? [])
       onChange?()
-    case .event where message.from != name:
+    case .event where message.from != name && (message.to == nil || message.to == name):
       deliver(message)
+    case .output where message.to == name, .prompt where message.to == name:
+      if let id = message.replyTo, let command = pending[id]?.command {
+        write(message, to: command)
+      }
+    case .answer where message.to == name:
+      if let id = message.replyTo, let box = waiting[id] {
+        box.line = message.arguments?.first
+        box.semaphore.signal()
+      }
     case .reply where message.to == name:
       if let id = message.replyTo, var request = pending[id] {
         let reply = Reply(from: message.from, arguments: message.arguments ?? [])
@@ -401,22 +433,55 @@ public final class MeshNode: @unchecked Sendable {
     }
   }
 
-  /// Hands `message`, an event, to `onEvent`, its reply sent back to where it came from.
+  /// Hands `message`, an event, to `onEvent`, with its session on the machine it came from.
   private func deliver(_ message: MeshMessage) {
     guard let event = message.event, let onEvent else {
       return
     }
-    var replied = false
-    onEvent(event, message.arguments ?? [], message.from) { [weak self] arguments in
-      self?.queue.async {
-        guard let self, !replied, message.from != self.name else {
-          return
-        }
-        replied = true
-        self.originate(
-          MeshMessage(kind: .reply, from: self.name, arguments: arguments, replyTo: message.id, to: message.from))
+    let session = MeshSession(
+      node: self, event: event, arguments: message.arguments ?? [], from: message.from, id: message.id)
+    onEvent(event, session.arguments, message.from, session)
+  }
+
+  // MARK: Sessions
+
+  /// Sends `arguments` back to the machine of `session`, once.
+  fileprivate func reply(_ session: MeshSession, _ arguments: [String]) {
+    queue.async {
+      guard !session.replied, session.from != self.name else {
+        return
+      }
+      session.replied = true
+      self.originate(
+        MeshMessage(kind: .reply, from: self.name, arguments: arguments, replyTo: session.id, to: session.from))
+    }
+  }
+
+  /// Sends `kind`, `output` or `prompt`, with `text` to the machine of `session`, a prompt's answer put in `box`.
+  fileprivate func send(_ kind: MeshMessage.Kind, _ text: String, for session: MeshSession, waiting box: AnswerBox?) {
+    queue.async {
+      let message = MeshMessage(
+        kind: kind, from: self.name, arguments: [text], replyTo: session.id, to: session.from)
+      if let box {
+        self.waiting[message.id] = box
+        box.id = message.id
+      }
+      self.originate(message)
+    }
+  }
+
+  /// Asks the prompt `line` on the machine of `session` and returns its answer, nil after `timeout` seconds. Blocks:
+  /// never on the node's queue.
+  fileprivate func ask(_ line: String, for session: MeshSession, timeout: Double) -> String? {
+    let box = AnswerBox()
+    send(.prompt, line, for: session, waiting: box)
+    _ = box.semaphore.wait(timeout: .now() + timeout)
+    queue.sync {
+      if let id = box.id {
+        waiting[id] = nil
       }
     }
+    return box.line
   }
 
   /// Sends `message`, from this machine, to every link.
@@ -437,5 +502,43 @@ public final class MeshNode: @unchecked Sendable {
       return
     }
     request.done(request.replies)
+  }
+}
+
+/// The handling of an event from another machine: replies to it, once, and meanwhile shows text and asks questions on
+/// that machine, e.g. `mesh sync` asking there whether to push here.
+public final class MeshSession: @unchecked Sendable {
+  public let event: String
+  public let arguments: [String]
+  /// The machine the event comes from.
+  public let from: String
+  /// The id of the event.
+  let id: String
+  private weak var node: MeshNode?
+  /// Whether it replied, read and written on the node's queue.
+  fileprivate var replied = false
+
+  fileprivate init(node: MeshNode, event: String, arguments: [String], from: String, id: String) {
+    self.node = node
+    self.event = event
+    self.arguments = arguments
+    self.from = from
+    self.id = id
+  }
+
+  /// Sends `arguments` back as the reply, once.
+  public func reply(_ arguments: [String]) {
+    node?.reply(self, arguments)
+  }
+
+  /// Shows `text` on the machine of the event.
+  public func print(_ text: String) {
+    node?.send(.output, text, for: self, waiting: nil)
+  }
+
+  /// Asks the prompt `line` (see `PromptProtocol`) on the machine of the event, and returns the answer line, nil
+  /// when it does not come within `timeout` seconds or the node is gone. Blocks: never on the node's queue.
+  public func ask(_ line: String, timeout: Double = MeshNode.commandRequestSeconds) -> String? {
+    return node?.ask(line, for: self, timeout: timeout)
   }
 }

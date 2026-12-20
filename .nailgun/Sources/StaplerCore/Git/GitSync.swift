@@ -53,12 +53,14 @@ public struct GitSync {
     return ["GIT_DIR": "\(home)/.files.git", "GIT_WORK_TREE": home]
   }
 
-  /// Runs the sync, every step but the ones `options` skip. Fails with the reason it stopped.
-  public func run() throws {
+  /// Runs the sync, every step but the ones `options` skip, and returns whether it pushed. Fails with the reason it
+  /// stopped.
+  @discardableResult
+  public func run() throws -> Bool {
     let base = try resolvedBase()
     if let reviewer = options.leakCheck {
       try leakCheckOnly(reviewer, base: base)
-      return
+      return false
     }
     clear()
     try prepare()
@@ -70,16 +72,16 @@ public struct GitSync {
     let unpushed = try lines(["rev-list", "\(base)..HEAD"])
     if options.pullOnly {
       console.print("Pulled; \(unpushed.count) commits left to push here (--pull-only).")
-      return
+      return false
     }
     guard !unpushed.isEmpty else {
       console.print("Nothing to push.")
-      return
+      return false
     }
     try abortIfWip(base: base)
     try showUnpushed(base: base)
     try checkLeaks(base: base)
-    try push()
+    return try push()
   }
 
   // MARK: Steps
@@ -91,10 +93,11 @@ public struct GitSync {
     try abortIfUncommitted()
   }
 
-  /// Pulls, then runs the `post-pull` hooks and `afterPull`. A merge commit takes its message without an editor when nobody can answer.
+  /// Pulls, then runs the `post-pull` hooks and `afterPull`. Away from the terminal (e.g. for another machine), a merge
+  /// commit takes its message without an editor and git asks for no credentials.
   public func pull() throws {
     let before = try text(["rev-parse", "HEAD"])
-    let quiet = console.prompter == nil ? ["GIT_MERGE_AUTOEDIT": "no"] : [:]
+    let quiet = console.isTerminal ? [:] : ["GIT_MERGE_AUTOEDIT": "no", "GIT_TERMINAL_PROMPT": "0"]
     guard try git(["pull"], environment: quiet) == 0 else {
       throw GitFailure("Failed to pull from upstream, see the git output above.")
     }
@@ -193,25 +196,28 @@ public struct GitSync {
     console.print()
   }
 
-  /// Pushes once confirmed, with `--force-with-lease` when the branch diverged from its upstream.
-  public func push() throws {
+  /// Pushes once confirmed, with `--force-with-lease` when the branch diverged from its upstream, and returns whether it
+  /// pushed.
+  @discardableResult
+  public func push() throws -> Bool {
     let upstream = try text(["rev-parse", "--abbrev-ref", "@{upstream}"])
     let replaced = try lines(["rev-list", "HEAD..@{upstream}"]).count
     var arguments = ["push", "--no-verify"]
     if replaced == 0 {
       guard try console.confirm("Push to \(upstream)?", default: true) else {
-        return
+        return false
       }
     } else {
       console.print("The branch diverged from \(upstream): \(replaced) of its commits would be replaced.")
       guard try console.confirm("Force-push (--force-with-lease) to \(upstream)?", default: false) else {
-        return
+        return false
       }
       arguments.append("--force-with-lease")
     }
     guard try git(arguments) == 0 else {
       throw GitFailure("Failed to push to \(upstream), see the git output above.")
     }
+    return true
   }
 
   // MARK: Helpers

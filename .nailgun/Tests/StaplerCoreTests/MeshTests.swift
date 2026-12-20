@@ -48,8 +48,8 @@ import Yams
   @Test func deliversAPeersEventAndSendsTheReplyBack() throws {
     let path = "/tmp/mesh-test-\(UUID().uuidString.prefix(8)).sock"
     let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600) { _, _ in }
-    node.onEvent = { event, arguments, from, reply in
-      reply([event, from] + arguments)
+    node.onEvent = { event, arguments, from, session in
+      session.reply([event, from] + arguments)
     }
     try node.start()
     defer { node.stop() }
@@ -109,8 +109,76 @@ import Yams
     #expect(answers.last?.peers == [])
   }
 
-  @Test func keepsTheLastLinesOfAPull() {
-    #expect(MeshHomeSync.lastLines("a\n\n b \nc\nd\ne\n") == "b\nc\nd\ne")
+  @Test func routesAMachinesOutputAndPromptToTheCommandAndTheAnswerBack() throws {
+    let path = "/tmp/mesh-test-\(UUID().uuidString.prefix(8)).sock"
+    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600) { _, _ in }
+    try node.start()
+    defer { node.stop() }
+    var peers: [Int32] = []
+    defer {
+      for peer in peers {
+        close(peer)
+      }
+    }
+    for machine in ["b", "c"] {
+      let peer = try UnixSocket.connected(path: path)
+      peers.append(peer)
+      Self.timeOut(peer)
+      try UnixSocket.send(MeshMessage(kind: .hello, from: machine, peers: ["a"]).line(), to: peer, name: "test")
+    }
+    let deadline = Date().addingTimeInterval(5)
+    while try MeshCLI.status(socketPath: path).links != ["b", "c"], Date() < deadline {
+      usleep(10_000)
+    }
+
+    let command = try UnixSocket.connected(path: path)
+    defer { close(command) }
+    Self.timeOut(command)
+    try UnixSocket.send(
+      MeshMessage(kind: .request, from: "a", event: MeshHomeSync.event, arguments: ["--no-pull"], to: "c").line(),
+      to: command, name: "test")
+    let event = try #require(Self.messages(peers[1]) { $0.kind == .event }.last)
+    #expect(event.to == "c")
+    #expect(event.arguments == ["--no-pull"])
+
+    let prompt = MeshMessage(kind: .prompt, from: "c", arguments: ["question"], replyTo: event.id, to: "a")
+    try UnixSocket.send(
+      MeshMessage(kind: .output, from: "c", arguments: ["diff"], replyTo: event.id, to: "a").line() + prompt.line(),
+      to: peers[1], name: "test")
+    let shown = Self.messages(command) { $0.kind == .prompt }.filter { $0.kind != .hello }
+    #expect(shown.map(\.kind) == [.output, .prompt])
+    #expect(shown.first?.arguments == ["diff"])
+
+    try UnixSocket.send(
+      MeshMessage(kind: .answer, from: "a", arguments: ["yes"], replyTo: prompt.id, to: "c").line(), to: command,
+      name: "test")
+    let answer = try #require(Self.messages(peers[1]) { $0.kind == .answer }.last)
+    #expect(answer.replyTo == prompt.id)
+    #expect(answer.arguments == ["yes"])
+
+    try UnixSocket.send(
+      MeshMessage(kind: .reply, from: "c", arguments: ["ok", "pushed", ""], replyTo: event.id, to: "a").line(),
+      to: peers[1], name: "test")
+    let end = Self.messages(command) { $0.kind == .done }
+    #expect(end.first { $0.kind == .reply }?.arguments == ["ok", "pushed", ""])
+    #expect(end.last?.peers == [])
+  }
+
+  @Test func syncsAgainWhenAMachinePushedAfterTheFirst() {
+    #expect(!MeshHomeSync.needsAnotherRound([true, false, false]))
+    #expect(MeshHomeSync.needsAnotherRound([false, true, false]))
+    #expect(!MeshHomeSync.needsAnotherRound([]))
+  }
+
+  @Test func answersAPromptWithAPrompter() {
+    let prompter = StubPrompter(confirmation: true, picked: [2])
+    #expect(
+      PromptProtocol.answer(PromptRequest(kind: .confirm, title: "Push?", defaultAnswer: false), with: prompter)
+        == PromptAnswer(confirmed: true))
+    #expect(
+      PromptProtocol.answer(PromptRequest(kind: .pick, title: "Checks", items: ["a", "b", "c"]), with: prompter)
+        == PromptAnswer(picked: [2]))
+    #expect(PromptProtocol.answer(PromptRequest(kind: .pick, title: "Tabs"), with: prompter) == PromptAnswer())
   }
 
   /// Makes a read of `socket` fail after 5 seconds rather than wait forever.
@@ -135,4 +203,15 @@ import Yams
       buffer.append(contentsOf: chunk[0..<count])
     }
   }
+}
+
+/// Answers every confirmation and pick the same way.
+private struct StubPrompter: Prompter {
+  let confirmation: Bool
+  let picked: [Int]
+
+  func pick(_ title: String, items: [String], multiple: Bool, preselected: Set<Int>) throws -> [Int] { picked }
+  func pickOne(_ title: String, tabs: [PickerTab], selected: Int) throws -> TabPick { TabPick(tab: 0, item: 0) }
+  func text(_ title: String, initial: String) throws -> String { initial }
+  func confirm(_ title: String, default: Bool) throws -> Bool { confirmation }
 }

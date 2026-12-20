@@ -64,8 +64,8 @@ dictation:
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
 # host goes in ~/.ssh/config), `options` and `command` (`~/bin/stapler mesh serve`). `nailgun mesh status` (Mesh ›
 # Mesh Status) shows it; on Linux, `stapler mesh daemon` runs the node (systemd: `stapler-mesh`). `nailgun mesh sync`
-# syncs the dotfiles here, then pulls them on the other machines (`daemon sync --pull-only`), which rebuild nailgun or
-# stapler when its sources changed.
+# syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
+# each rebuilds nailgun or stapler when its sources changed.
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by

@@ -65,15 +65,24 @@ public enum GitCLI {
   /// Runs `sync`, showing why it stopped in a red banner, the last thing on screen below the long diffs; returns its exit
   /// status.
   public static func sync(_ sync: GitSync) -> Int32 {
+    return syncReporting(sync).status
+  }
+
+  /// Runs `sync` like `sync(_:)`, and returns its exit status and whether it pushed.
+  public static func syncReporting(_ sync: GitSync) -> (status: Int32, pushed: Bool) {
     do {
-      try sync.run()
-      return 0
-    } catch let failure as GitFailure {
-      return banner(failure.description)
-    } catch let failure as Shell.Failure {
-      return banner("\(failure.command) failed (\(failure.status)): \(failure.output)")
+      return (0, try sync.run())
     } catch {
-      return banner("The sync failed: \(error)")
+      return (banner(reason(error)), false)
+    }
+  }
+
+  /// Returns why a sync stopped on `error`.
+  public static func reason(_ error: Error) -> String {
+    switch error {
+    case let failure as GitFailure: return failure.description
+    case let failure as Shell.Failure: return "\(failure.command) failed (\(failure.status)): \(failure.output)"
+    default: return "The sync failed: \(error)"
     }
   }
 
@@ -109,7 +118,9 @@ public enum GitCLI {
     return options
   }
 
-  private static func banner(_ message: String) -> Int32 {
+  /// Shows `message` in the red banner of a failed sync, and returns its exit status.
+  @discardableResult
+  public static func banner(_ message: String) -> Int32 {
     FileHandle.standardError.write(Data("\n\u{1b}[1;31m!!! git sync FAILED !!!\n\(message)\u{1b}[0m\n".utf8))
     return 1
   }

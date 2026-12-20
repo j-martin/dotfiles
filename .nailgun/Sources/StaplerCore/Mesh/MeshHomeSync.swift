@@ -1,59 +1,136 @@
 import Foundation
 
-/// `mesh sync`: the dotfiles synced on this machine (`git sync`, interactive), then pulled on every other machine
-/// (`git sync --pull-only`), each then rebuilding nailgun, or `stapler` on Linux, when its sources changed (`HomeSync`).
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
+/// `mesh sync`: the dotfiles synced here (`HomeSync`), then on each other machine in turn, its output shown here and its
+/// questions (the leak checks, the push) asked here, again until a round where only the first machine pushed, so every
+/// machine ends with every other's commits.
 public enum MeshHomeSync {
-  /// The event each other machine answers by pulling.
+  /// The event each other machine answers by syncing.
   public static let event = "home.sync"
-  /// How many of the last lines of the pull a machine replies with.
-  static let replyLines = 4
+  /// The most rounds before giving up on the machines converging.
+  public static let maxRounds = 3
 
-  private static var home: String { Paths.expand("~") }
-
-  /// Syncs the dotfiles here, in the terminal, returning its exit status.
-  public static func syncHere() -> Int32 {
-    return GitCLI.sync(HomeSync.sync(options: GitSync.Options(), console: .terminal))
+  /// Syncs the dotfiles here with `options`, in the terminal, and returns its exit status and whether it pushed.
+  public static func syncHere(_ options: GitSync.Options) -> (status: Int32, pushed: Bool) {
+    return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
   }
 
-  /// Pulls the dotfiles here without asking anything, and returns the reply: `ok` or `failed`, then the last lines
-  /// of what it printed. Blocks: not on the main thread.
-  public static func pull() -> [String] {
-    let log = FileManager.default.temporaryDirectory.appendingPathComponent("mesh-sync-\(UUID().uuidString).log")
-    let output = open(log.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
-    let input = open("/dev/null", O_RDONLY)
-    defer {
-      close(input)
-      try? FileManager.default.removeItem(at: log)
-    }
-    guard output >= 0, input >= 0 else {
-      close(output)
-      return ["failed", "Could not open \(log.path): \(String(cString: strerror(errno)))"]
-    }
-    var options = GitSync.Options()
-    options.pullOnly = true
-    let sync = HomeSync.sync(options: options, console: GitConsole(input: input, output: output, prompter: nil))
-    var status = "ok"
-    var reason = ""
-    do {
-      try sync.run()
-    } catch {
-      status = "failed"
-      reason = "\(error)"
-    }
-    close(output)
-    let printed = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
-    return [status, lastLines(printed + "\n" + reason)]
+  /// Returns whether the machines must sync again after a round where `pushes` tells, in their order, which pushed: a
+  /// push after the first machine synced brings commits the ones before it lack.
+  static func needsAnotherRound(_ pushes: [Bool]) -> Bool {
+    return pushes.dropFirst().contains(true)
   }
 
-  /// Answers the event: pulls on a background queue, then replies.
-  public static func handle(reply: @escaping ([String]) -> Void) {
+  /// Answers the event: syncs on a background queue, its output and questions sent to the machine that asked, then
+  /// replies `ok` or `failed`, `pushed` or not, and why it failed.
+  public static func handle(_ session: MeshSession) {
     DispatchQueue.global(qos: .utility).async {
-      reply(pull())
+      session.reply(run(session))
     }
   }
 
-  static func lastLines(_ text: String) -> String {
-    let lines = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    return lines.suffix(replyLines).joined(separator: "\n")
+  static func run(_ session: MeshSession) -> [String] {
+    let options: GitSync.Options
+    do {
+      options = try GitCLI.syncOptions(session.arguments)
+    } catch {
+      return ["failed", "", "\(error)"]
+    }
+    var descriptors: [Int32] = [0, 0]
+    let input = open("/dev/null", O_RDONLY)
+    guard pipe(&descriptors) == 0, input >= 0 else {
+      return ["failed", "", "Could not open a pipe: \(String(cString: strerror(errno)))"]
+    }
+    let output = MeshOutput(reading: descriptors[0], writing: descriptors[1], session: session)
+    let answer = AnswerBox()
+    let prompter = JSONPrompter(
+      write: { line in
+        output.flush()
+        answer.line = session.ask(line)
+      },
+      readAnswer: { answer.line })
+    let console = GitConsole(input: input, output: descriptors[1], prompter: prompter)
+    var reply: [String]
+    do {
+      let pushed = try HomeSync.sync(options: options, console: console).run()
+      reply = ["ok", pushed ? "pushed" : "", ""]
+    } catch {
+      reply = ["failed", "", GitCLI.reason(error)]
+    }
+    output.finish()
+    close(input)
+    return reply
+  }
+
+  /// The answer of the last prompt.
+  private final class AnswerBox: @unchecked Sendable {
+    var line: String?
+  }
+}
+
+/// What a sync for another machine prints, read from a pipe and sent there as it comes. `flush` waits until everything
+/// written so far was sent, e.g. the diff before the question about pushing it.
+final class MeshOutput: @unchecked Sendable {
+  private static let marker = "\u{1}flush"
+  private let writing: Int32
+  private let flushed = DispatchSemaphore(value: 0)
+  private let done = DispatchSemaphore(value: 0)
+
+  init(reading: Int32, writing: Int32, session: MeshSession) {
+    self.writing = writing
+    Thread { [flushed, done] in
+      var buffer = Data()
+      var chunk = [UInt8](repeating: 0, count: 65_536)
+      while true {
+        let count = read(reading, &chunk, chunk.count)
+        if count > 0 {
+          buffer.append(contentsOf: chunk[0..<count])
+        }
+        var text = ""
+        while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+          let line = String(decoding: buffer[buffer.startIndex..<newline], as: UTF8.self)
+          buffer.removeSubrange(buffer.startIndex...newline)
+          if line.hasSuffix(Self.marker) {
+            text += String(line.dropLast(Self.marker.count))
+            if !text.isEmpty {
+              session.print(text)
+              text = ""
+            }
+            flushed.signal()
+          } else {
+            text += line + "\n"
+          }
+        }
+        if count <= 0 {
+          text += String(decoding: buffer, as: UTF8.self)
+        }
+        if !text.isEmpty {
+          session.print(text)
+        }
+        if count <= 0 {
+          break
+        }
+      }
+      close(reading)
+      done.signal()
+    }.start()
+  }
+
+  /// Returns once everything written so far was sent.
+  func flush() {
+    let line = Array((Self.marker + "\n").utf8)
+    _ = line.withUnsafeBytes { write(writing, $0.baseAddress, $0.count) }
+    flushed.wait()
+  }
+
+  /// Closes the pipe, and returns once the rest was sent.
+  func finish() {
+    close(writing)
+    done.wait()
   }
 }

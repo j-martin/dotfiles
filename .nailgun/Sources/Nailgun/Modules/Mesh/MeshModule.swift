@@ -12,6 +12,7 @@ final class MeshService {
   private var node: MeshNode?
   private var current: MeshSettings?
   private var handlers: [String: Handler] = [:]
+  private var sessionHandlers: [String: (MeshSession) -> Void] = [:]
 
   init(settings: Settings) {
     self.settings = settings
@@ -26,6 +27,12 @@ final class MeshService {
   /// Answers `event` from the other machines with `handler`, on the main thread.
   func handle(_ event: String, _ handler: @escaping Handler) {
     handlers[event] = handler
+  }
+
+  /// Answers `event` from the other machines with `handler`, called on the main thread with the session, which can show
+  /// text and ask questions on the machine that sent it before replying.
+  func handleSession(_ event: String, _ handler: @escaping (MeshSession) -> Void) {
+    sessionHandlers[event] = handler
   }
 
   /// Sends `event` to the other machines, nothing without a node.
@@ -67,14 +74,18 @@ final class MeshService {
     let node = MeshNode(settings: wanted) { message, level in
       Output.log(message, level: level, logger: "mesh")
     }
-    node.onEvent = { [weak self] event, arguments, from, reply in
+    node.onEvent = { [weak self] event, arguments, from, session in
       DispatchQueue.main.async {
         Output.log("Mesh event \(event) from \(from)", level: "info", logger: "mesh")
+        if let handler = self?.sessionHandlers[event] {
+          handler(session)
+          return
+        }
         guard let handler = self?.handlers[event] else {
           Output.log("No handler of the mesh event \(event) from \(from)", level: "warning", logger: "mesh")
           return
         }
-        handler(arguments, from, reply)
+        handler(arguments, from, session.reply)
       }
     }
     do {
@@ -96,9 +107,9 @@ final class MeshModule: Module {
   }
 
   func start() {
-    context.mesh.handle(MeshHomeSync.event) { _, from, reply in
-      Output.log("Pulling the dotfiles for \(from)", level: "info", logger: "mesh")
-      MeshHomeSync.handle(reply: reply)
+    context.mesh.handleSession(MeshHomeSync.event) { session in
+      Output.log("Syncing the dotfiles for \(session.from)", level: "info", logger: "mesh")
+      MeshHomeSync.handle(session)
     }
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
@@ -115,7 +126,9 @@ final class MeshModule: Module {
       return
     }
     Alert.show("Mesh - Pulling the dotfiles on the other machines…")
-    ProcessRunner.start(binary, ["mesh", "sync", "--others"], timeout: MeshNode.commandRequestSeconds + 30) { result in
+    ProcessRunner.start(
+      binary, ["mesh", "sync", "--others", "--pull-only"], timeout: MeshNode.commandRequestSeconds + 30
+    ) { result in
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
       Alert.show("Mesh - " + (output.isEmpty ? "No other machine" : output), seconds: 8)

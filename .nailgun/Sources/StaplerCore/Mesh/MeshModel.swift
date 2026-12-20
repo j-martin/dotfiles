@@ -97,13 +97,16 @@ public struct MeshFailure: Error, CustomStringConvertible {
 }
 
 /// A line of the mesh protocol, JSON. A `hello` opens a link, telling the machine and its links; `peers` tells a
-/// machine's links to every machine; an `event` asks every other machine to do something, e.g. pause, each able to
-/// `reply`; `status` asks the node for its `MeshStatus`; a `request` from a `mesh` command sends its event to every
-/// other machine, the node writing back each reply, then `done`. Every message but `hello`, `status`, `request` and
-/// `done` goes to every machine: each node passes on what it did not see yet.
+/// machine's links to every machine; an `event` asks every other machine (or the one it is `to`) to do something, e.g.
+/// pause, each able to `reply`; `status` asks the node for its `MeshStatus`; a `request` from a `mesh` command sends
+/// its event to every other machine (or the one it is `to`), the node writing back each reply, then `done`. While it
+/// handles an event, a machine may send `output` (text to show) and `prompt` (a `PromptRequest` line) to the machine
+/// that sent it, which writes them to its command, the command's `answer` (a `PromptAnswer` line) going back. Every
+/// message but `hello`, `status`, `request` and `done` goes to every machine: each node passes on what it did not see
+/// yet.
 public struct MeshMessage: Codable, Equatable, Sendable {
   public enum Kind: String, Codable, Sendable {
-    case hello, peers, event, reply, status, request, done
+    case hello, peers, event, reply, status, request, done, output, prompt, answer
   }
 
   public var kind: Kind
@@ -116,7 +119,8 @@ public struct MeshMessage: Codable, Equatable, Sendable {
   public var event: String?
   /// With `event` and `reply`.
   public var arguments: [String]?
-  /// With `reply`: the id of the event, and the machine that sent it.
+  /// With `reply`, `output` and `prompt`: the id of the event, and the machine that sent it; with `answer`: the id of
+  /// the prompt, and the machine that asked. With `event` and `request`: the one machine it is for, every other when nil.
   public var replyTo: String?
   public var to: String?
 

@@ -72,8 +72,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   `--pull-only` stops after the pull and the `post-pull` hooks, asking nothing, and needs no terminal.
   `--base <commit>` starts the comparison (the commits listed, the diffs and the checks) at that commit instead of the upstream, e.g. the rewritten commit matching the old upstream.
   `--leak-check <reviewer>` (`ollama`, `claude`, `copilot` or `opencode`) runs only that LLM leak check, no other step, `--from-part <n>` resuming it at a part of the diff, e.g. `h sync --leak-check claude --base <commit> --from-part 55`.
-- `nailgun mesh sync` (`stapler mesh sync`) runs `home sync` here, then `daemon sync --pull-only` on every other machine of the mesh, in their node, printing each one's result, each then rebuilding nailgun (`stapler` and its `stapler-mesh` service on Linux) when `.nailgun` changed.
-  `--others` (the Mesh menu's Pull the Dotfiles on the Other Machines) skips the sync here.
+- `nailgun mesh sync [git sync options]` (`stapler mesh sync`) runs `daemon sync` here, then on each other machine of the mesh in turn, in its node: its output shows here and its questions (the leak checks, bypasses, push) are asked here, as `[machine] …`, so it may push its own commits once approved.
+  When a machine pushed after another one synced in that round, every machine syncs again, so they all converge, 3 rounds at most (`MeshHomeSync`); each rebuilds nailgun (`stapler` and its `stapler-mesh` service on Linux) when `.nailgun` changed.
+  `--others` skips the first sync here; the Mesh menu's Pull the Dotfiles on the Other Machines runs `--others --pull-only`, asking nothing.
 - Prefix commits with the part of the system or config: `<component>, <change-description>`.
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.

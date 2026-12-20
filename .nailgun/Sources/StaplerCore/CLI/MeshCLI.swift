@@ -22,8 +22,10 @@ public enum MeshCLI {
       Commands:
         status [--json]           Print the machines of the mesh and their links, and the hosts down (alias st)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
-        sync [--others]           Sync the dotfiles here (`git sync`, unless --others), then pull them on every other
-                                  machine (`daemon sync --pull-only`), which rebuild nailgun (alias sy)
+        sync [--others] [git sync options]
+                                  Sync the dotfiles here (`daemon sync`, unless --others), then on each other
+                                  machine in turn, its output shown and its questions asked here, again until no
+                                  machine pushed after another synced (3 rounds at most) (alias sy)
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
         daemon                    Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only
@@ -55,7 +57,7 @@ public enum MeshCLI {
         try send(event, arguments: Array(rest.dropFirst()))
         return 0
       case "sync":
-        return try sync(here: !rest.contains("--others"))
+        return try sync(rest)
       case "serve":
         return try serve()
       case "daemon":
@@ -92,38 +94,102 @@ public enum MeshCLI {
     _ = try UnixSocket.exchange(path: socketPath, payload: message.line(), timeout: 5)
   }
 
-  /// Syncs the dotfiles here unless not `here`, then asks every other machine to pull them, printing each one's reply
-  /// as it comes; fails when the sync here or a pull fails, or a machine does not answer.
-  public static func sync(here: Bool) throws -> Int32 {
-    if here {
-      let status = MeshHomeSync.syncHere()
-      guard status == 0 else {
-        return fail("The sync here failed (\(status)): not syncing the other machines")
-      }
-    }
-    FileHandle.standardError.write(Data("Pulling the dotfiles on the other machines…\n".utf8))
-    var failed = false
-    let request = MeshMessage(kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.event)
-    try UnixSocket.stream(path: MeshSettings.socketPath, payload: request.line()) { line in
-      guard let message = MeshMessage.parse(line) else {
-        return
-      }
-      switch message.kind {
-      case .reply:
-        let arguments = message.arguments ?? []
-        failed = failed || arguments.first != "ok"
-        let detail = arguments.dropFirst().joined(separator: "\n").replacingOccurrences(of: "\n", with: "\n  ")
-        print("\(arguments.first == "ok" ? "✓" : "✗") \(message.from)\n  \(detail)")
-      case .done:
-        for machine in message.peers ?? [] {
-          failed = true
-          print("✗ \(machine): no answer")
+  /// Syncs the dotfiles here (unless `--others`), then on each other machine in turn, its output shown and its
+  /// questions asked here, the other `arguments` the options of `git sync`, again while a machine pushed after the
+  /// first one of a round (`MeshHomeSync.maxRounds` at most). Fails when a sync fails or a machine does not answer.
+  public static func sync(_ arguments: [String], socketPath: String = MeshSettings.socketPath) throws -> Int32 {
+    let others = arguments.contains("--others")
+    let gitArguments = arguments.filter { $0 != "--others" }
+    let options = try GitCLI.syncOptions(gitArguments)
+    let status = try status(socketPath: socketPath)
+    let machines = status.machines.keys.filter { $0 != status.name }.sorted()
+    var failed: [String] = []
+    for round in 1...MeshHomeSync.maxRounds {
+      var pushes: [Bool] = []
+      if !others || round > 1 {
+        heading("Syncing here (\(status.name))", round: round)
+        let here = MeshHomeSync.syncHere(options)
+        guard here.status == 0 else {
+          return fail("The sync here failed: not syncing the other machines")
         }
-      default:
-        break
+        pushes.append(here.pushed)
+      }
+      for machine in machines {
+        heading("Syncing \(machine)", round: round)
+        let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
+        if let failure = result.failure {
+          GitCLI.banner("\(machine): \(failure)")
+          failed.append(machine)
+        }
+        pushes.append(result.pushed)
+      }
+      guard MeshHomeSync.needsAnotherRound(pushes) else {
+        if failed.isEmpty {
+          print("Every machine is in sync.")
+        }
+        return failed.isEmpty ? 0 : fail("Not synced: \(Array(Set(failed)).sorted().joined(separator: ", "))")
+      }
+      if round < MeshHomeSync.maxRounds {
+        print("A machine pushed after others synced: syncing every machine again, so they all get its commits.")
       }
     }
-    return failed ? 1 : 0
+    return fail("Machines still pushing after \(MeshHomeSync.maxRounds) rounds: sync again once they settle")
+  }
+
+  private static func heading(_ title: String, round: Int) {
+    print("\n\u{1b}[1m── \(title)\(round > 1 ? " (round \(round))" : "") ──\u{1b}[0m")
+  }
+
+  /// Syncs the dotfiles on `machine` through this machine's node, showing its output and asking its questions here, and
+  /// returns whether it pushed and why it failed, nil when it did not.
+  static func syncThere(
+    _ machine: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
+  ) throws -> (pushed: Bool, failure: String?) {
+    let prompter = prompter ?? (TerminalPrompter.isInteractive() ? TerminalPrompter() : nil)
+    let socket = try UnixSocket.connected(path: socketPath)
+    defer { close(socket) }
+    let request = MeshMessage(
+      kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.event, arguments: arguments, to: machine)
+    try UnixSocket.send(request.line(), to: socket, name: "mesh")
+    var result: (pushed: Bool, failure: String?) = (false, "no answer")
+    var buffer = Data()
+    var chunk = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let count = read(socket, &chunk, chunk.count)
+      guard count > 0 else {
+        return result
+      }
+      buffer.append(contentsOf: chunk[0..<count])
+      while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+        let line = buffer[buffer.startIndex..<newline]
+        buffer.removeSubrange(buffer.startIndex...newline)
+        guard let message = MeshMessage.parse(Data(line)) else {
+          continue
+        }
+        switch message.kind {
+        case .output:
+          FileHandle.standardOutput.write(Data((message.arguments?.first ?? "").utf8))
+        case .prompt:
+          var answer = PromptAnswer()
+          if let line = message.arguments?.first, var question = PromptProtocol.request(in: line), let prompter {
+            question.title = "[\(machine)] \(question.title)"
+            answer = PromptProtocol.answer(question, with: prompter)
+          }
+          let reply = MeshMessage(
+            kind: .answer, from: MeshSettings.defaultName(), arguments: [PromptProtocol.line(answer)],
+            replyTo: message.id, to: machine)
+          try UnixSocket.send(reply.line(), to: socket, name: "mesh")
+        case .reply:
+          let arguments = message.arguments ?? []
+          let failure = arguments.count > 2 ? arguments[2] : ""
+          result = (arguments.count > 1 && arguments[1] == "pushed", arguments.first == "ok" ? nil : failure)
+        case .done:
+          return result
+        default:
+          break
+        }
+      }
+    }
   }
 
   /// Copies stdin to this machine's node and what it answers to stdout until either closes.
@@ -156,9 +222,9 @@ public enum MeshCLI {
     let node = MeshNode(settings: settings) { message, level in
       FileHandle.standardError.write(Data("[\(level)] \(message)\n".utf8))
     }
-    node.onEvent = { event, _, _, reply in
+    node.onEvent = { event, _, _, session in
       if event == MeshHomeSync.event {
-        MeshHomeSync.handle(reply: reply)
+        MeshHomeSync.handle(session)
       }
     }
     try node.start()

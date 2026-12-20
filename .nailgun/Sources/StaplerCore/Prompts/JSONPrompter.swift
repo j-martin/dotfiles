@@ -201,6 +201,31 @@ public enum PromptProtocol {
   }
 }
 
+extension PromptProtocol {
+  /// Returns the answer of `prompter` to `request`, an empty one, read as cancelled, when it was cancelled or cannot be
+  /// shown, e.g. a pick among tabs or without a terminal.
+  public static func answer(_ request: PromptRequest, with prompter: Prompter) -> PromptAnswer {
+    do {
+      switch request.kind {
+      case .confirm:
+        return PromptAnswer(confirmed: try prompter.confirm(request.title, default: request.defaultAnswer ?? false))
+      case .text:
+        return PromptAnswer(text: try prompter.text(request.title, initial: request.initial ?? ""))
+      case .pick:
+        guard let items = request.items else {
+          return PromptAnswer()
+        }
+        let picked = try prompter.pick(
+          request.title, items: items, multiple: request.multiple ?? false,
+          preselected: Set(request.preselected ?? []))
+        return PromptAnswer(picked: picked)
+      }
+    } catch {
+      return PromptAnswer()
+    }
+  }
+}
+
 /// Prompts through the JSON prompt protocol: writes each prompt to `write` (stderr by default) and reads its answer
 /// from `readLine` (stdin by default), for nailgun to answer with its picker, e.g. through `hc exec -i --on <box>`.
 public struct JSONPrompter: Prompter {
