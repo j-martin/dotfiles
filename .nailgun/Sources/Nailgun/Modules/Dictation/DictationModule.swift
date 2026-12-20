@@ -5,7 +5,8 @@ import NailgunCore
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is
 /// paused meanwhile, and a text box shows the transcript live. Once the key is released the transcript, with the
-/// replacements of the vocabulary snippets, is pasted into the focused app. The `editKey` (Tab by default), pressed
+/// replacements of the vocabulary snippets, is pasted into the focused app; ⏎ pastes it too, confirming it as what was
+/// said, to train on. The `editKey` (Tab by default), pressed
 /// while dictating, or a click on the box stops it and makes the box an editor: ⌘⏎ pastes its text and saves it as
 /// what was said, as typed or confirmed unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes
 /// nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
@@ -17,6 +18,8 @@ final class DictationModule: Module {
   /// the latch's double tap window is over.
   private static let minimumSeconds = 0.6
   private static let escapeKeyCode: Int64 = 53
+  /// Return and the keypad's Enter: while dictating, they paste the transcript as what was said.
+  private static let returnKeyCodes: Set<Int64> = [36, 76]
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
 
@@ -164,15 +167,16 @@ final class DictationModule: Module {
     }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let isDown = type == .keyDown
-    if keyCode == Int64(settings.editKey) || keyCode == Self.escapeKeyCode {
+    if keyCode == Int64(settings.editKey) || keyCode == Self.escapeKeyCode || Self.returnKeyCodes.contains(keyCode) {
       if isDown, recorder.isRecording {
         swallowing.insert(keyCode)
         if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
-          let cancel = keyCode == Self.escapeKeyCode
           DispatchQueue.main.async { [weak self] in
             self?.latch = HoldKeyLatch()
-            if cancel {
+            if keyCode == Self.escapeKeyCode {
               self?.cancelRecording()
+            } else if Self.returnKeyCodes.contains(keyCode) {
+              self?.stopRecording(confirmed: true)
             } else {
               self?.beginEdit()
             }
@@ -242,8 +246,8 @@ final class DictationModule: Module {
 
   private var previewPrefix: String {
     return latch.latched
-      ? "🎙️ Key again to paste · ⇥ or click to edit · Escape to cancel"
-      : "🎙️ Release to paste · ⇥ or click to edit · Escape to cancel"
+      ? "🎙️ Key again to paste · ⏎ pastes it as right, to train on · ⇥ or click to edit · Escape to cancel"
+      : "🎙️ Release to paste · ⏎ pastes it as right, to train on · ⇥ or click to edit · Escape to cancel"
   }
 
   // MARK: Recording
@@ -312,8 +316,9 @@ final class DictationModule: Module {
     return samples
   }
 
-  /// Stops dictating, then pastes the transcript.
-  private func stopRecording() {
+  /// Stops dictating, then pastes the transcript, saved as what was said when `confirmed`, e.g. with ⏎, so
+  /// `nailgun dictation fine-tune` trains on it.
+  private func stopRecording(confirmed: Bool = false) {
     guard recorder.isRecording else {
       return
     }
@@ -330,7 +335,7 @@ final class DictationModule: Module {
       case .success(let text) where text.isEmpty:
         Alert.show("Dictation - Nothing heard")
       case .success(let text):
-        self.paste(text: text, clip: clip, corrected: nil)
+        self.paste(text: text, clip: clip, corrected: confirmed ? text : nil)
       case .failure(let error):
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
