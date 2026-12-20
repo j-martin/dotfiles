@@ -14,6 +14,8 @@
     "cmd-alt-[": "space.prev",
     "cmd-]": "jm-pane.forward",
     "cmd-[": "jm-pane.back",
+    "ctrl-cmd-]": "agent.next",
+    "ctrl-cmd-[": "agent.prev",
     "cmd-shift-l": "layout.switch",
     "cmd-n": "mod.open:jm-space-catchall",
     "cmd-p": "mod.open:jm-goto",
