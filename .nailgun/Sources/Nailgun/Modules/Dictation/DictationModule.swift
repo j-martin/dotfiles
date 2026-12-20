@@ -27,6 +27,8 @@ final class DictationModule: Module {
   private static let deleteKeyCode: Int64 = 51
   /// C: ⌥C, while dictating, goes through the casings of its first word, see `Casing`.
   private static let casingKeyCode: Int64 = 8
+  /// N: ⌥N, while dictating, goes through the ways of writing numbers, see `DictationNumbers`.
+  private static let numbersKeyCode: Int64 = 45
 
   /// How the first word of a dictation is cased, the model capitalizing it always.
   private enum Casing {
@@ -89,6 +91,8 @@ final class DictationModule: Module {
   private var segmentText = ""
   /// The casing of the first word, `automatic` until ⌥C changes it for the dictation.
   private var casing = Casing.automatic
+  /// How numbers are written, `dictation.numbers` until ⌥N changes it for the dictation.
+  private var numbers = DictationNumbers.heard
   /// Whether the dictation goes to one of the `commandLineApps`.
   private var commandLine = false
   /// The text before the cursor of the app the dictation goes to, nil when it does not expose it.
@@ -216,7 +220,10 @@ final class DictationModule: Module {
     transcriber.load(modelDir: paths.modelDir, words: words) { [weak self] result in
       switch result {
       case .success(let description):
-        self?.log("Loaded the \(description), biased toward \(words.count) vocabulary words", "info")
+        self?.log(
+          "Loaded the \(description), biased toward \(words.count) vocabulary words"
+            + (DictationNumberWriter.isAvailable ? "" : "; without NeMo, dictation.numbers writes them as heard"),
+          "info")
       case .failure(let error):
         self?.log("Could not load the dictation model: \(error)", "error")
         Alert.show("Dictation - Could not load the model (see logs)")
@@ -270,7 +277,9 @@ final class DictationModule: Module {
         swallowing.insert(keyCode)
         let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let option = event.flags.contains(.maskAlternate)
-        if !repeated || keyCode == Self.deleteKeyCode || keyCode == Self.casingKeyCode {
+        if !repeated || keyCode == Self.deleteKeyCode || keyCode == Self.casingKeyCode
+          || keyCode == Self.numbersKeyCode
+        {
           DispatchQueue.main.async { [weak self] in
             guard let self else {
               return
@@ -285,6 +294,14 @@ final class DictationModule: Module {
             if keyCode == Self.casingKeyCode, option {
               if !repeated {
                 self.casing = self.casing.next
+                self.showLive(self.take.text(self.segmentText))
+                self.editor.setHint(self.previewPrefix)
+              }
+              return
+            }
+            if keyCode == Self.numbersKeyCode, option {
+              if !repeated {
+                self.numbers = self.numbers.next
                 self.showLive(self.take.text(self.segmentText))
                 self.editor.setHint(self.previewPrefix)
               }
@@ -375,7 +392,9 @@ final class DictationModule: Module {
     case .commandLine: casing = "command line"
     case .heard: casing = "as heard"
     }
-    return "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · other keys or a click edit"
+    return
+      "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · ⌥N numbers: \(numbers.label)"
+      + " · other keys or a click edit"
       + " · ⎋ cancel"
   }
 
@@ -431,6 +450,7 @@ final class DictationModule: Module {
   /// Notes the app the dictation goes to, and reads the text before its cursor in the background, for `cased`.
   private func readCasingContext() {
     casing = .automatic
+    numbers = settings.numbers
     textBefore = nil
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
     commandLine = settings.commandLineApps.contains(app)
@@ -453,6 +473,7 @@ final class DictationModule: Module {
   /// capitalized only when the text before the cursor, when the app exposes it, starts a sentence; the vocabulary words
   /// keep their case.
   private func cased(_ text: String) -> String {
+    let text = DictationNumberWriter.write(text, as: numbers)
     let capitalize: Bool?
     switch casing {
     case .commandLine: capitalize = false

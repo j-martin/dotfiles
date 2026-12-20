@@ -70,6 +70,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   /// How many of the latest dictations keep their clip without what was said, to replay and correct them from
   /// `dictation.pick`; the corrected ones always keep theirs.
   public var keepClips: Int
+  /// How numbers are written, see `DictationNumbers`.
+  public var numbers: DictationNumbers
 
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
@@ -80,7 +82,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public init(
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
     commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true,
-    speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20
+    speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20, numbers: DictationNumbers = .heard
   ) {
     self.enabled = enabled
     self.key = key
@@ -90,10 +92,11 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.replacePasted = replacePasted
     self.speechThreshold = speechThreshold
     self.keepClips = keepClips
+    self.numbers = numbers
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips
+    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips, numbers
   }
 
   public init(from decoder: Decoder) throws {
@@ -108,6 +111,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       replacePasted: try container.decodeIfPresent(Bool.self, forKey: .replacePasted) ?? true,
       speechThreshold: try container.decodeIfPresent(Float.self, forKey: .speechThreshold)
         ?? DictationSpeech.defaultThreshold,
-      keepClips: try container.decodeIfPresent(Int.self, forKey: .keepClips) ?? 20)
+      keepClips: try container.decodeIfPresent(Int.self, forKey: .keepClips) ?? 20,
+      numbers: try container.decodeIfPresent(DictationNumbers.self, forKey: .numbers) ?? .heard)
   }
 }

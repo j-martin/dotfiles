@@ -180,6 +180,17 @@ import Yams
     let off = try YAMLDecoder().decode(DictationSettings.self, from: "speechThreshold: 0")
     #expect(off.speechThreshold == 0)
     #expect(defaults.keepClips == 20)
+    #expect(defaults.numbers == .heard)
+    #expect(try YAMLDecoder().decode(DictationSettings.self, from: "numbers: digits").numbers == .digits)
+    #expect(throws: DecodingError.self) {
+      try YAMLDecoder().decode(DictationSettings.self, from: "numbers: roman")
+    }
+  }
+
+  @Test func goesThroughTheWaysOfWritingNumbers() {
+    #expect(DictationNumbers.heard.next == .digits)
+    #expect(DictationNumbers.digits.next == .words)
+    #expect(DictationNumbers.words.next == .heard)
   }
 }
 

@@ -14,8 +14,11 @@ var targets: [Target] = [
 // nailgun needs AppKit and CoreGraphics: only `minigun` builds elsewhere, e.g. on a Linux box.
 #if os(macOS)
   products.append(.executable(name: "nailgun", targets: ["Nailgun"]))
-  // Parakeet speech recognition for dictation, without its text-to-speech, diarization and NeMo text normalization.
-  dependencies.append(.package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: []))
+  // Parakeet speech recognition for dictation, with NeMo text normalization for `dictation.numbers`, without its
+  // text-to-speech and diarization.
+  dependencies.append(
+    .package(
+      url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["NemoTextProcessing"]))
   targets += [
     .target(name: "NailgunCore", dependencies: ["MinigunCore", "Yams"]),
     .executableTarget(

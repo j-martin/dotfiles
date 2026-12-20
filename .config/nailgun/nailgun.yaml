@@ -32,7 +32,7 @@ audioOutputMutedCheckSeconds: 60
 # a mistake: the words kept are fixed, the model only hearing what comes after them, which goes on in lowercase unless
 # they end a sentence; without it, ⌫ is any other key. The model capitalizes the first word always: it is lowercased in
 # `commandLineApps` (terminals and Emacs by default, bundle identifiers), elsewhere unless the text before the cursor,
-# when the app exposes it, ends a sentence; ⌥C goes through automatic, command line and as heard for the dictation. Any other key pressed while dictating (Tab, a letter, ...; not a shortcut with ⌘ or ⌃), or
+# when the app exposes it, ends a sentence; ⌥C goes through automatic, command line and as heard for the dictation. Numbers are written as `numbers` says: `heard` (the default), `digits` ("two hundred" -> 200) or `words` (200 -> "two hundred"), English only, with NeMo text normalization; ⌥N goes through them for the dictation. Any other key pressed while dictating (Tab, a letter, ...; not a shortcut with ⌘ or ⌃), or
 # a click on the box, stops it and makes the box an editor: ⏎ pastes the text and saves it as what was said, edited or
 # confirmed as it is, ⌥⏎ pastes it without training on it, Escape drops it. What was heard goes to `dataDir`
 # (`~/.local/share/nailgun/dictation` by default) with the clip, kept once what was said is saved, else while it is one
