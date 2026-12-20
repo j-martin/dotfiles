@@ -11,7 +11,7 @@ struct SpaceCommandsTests {
           "add", "agent", "handoff", "resume", "resume-last", "send", "buffer", "submit-idle", "context", "transition",
           "start", "snooze",
           "wake",
-          "browse", "changes",
+          "browse",
           "sync", "rename",
           "rename-directory",
           "move", "merge", "rm", "rm-keep",
@@ -57,12 +57,12 @@ struct SpaceCommandsTests {
   }
 
   @Test func gathersTheCommandsRunningTheSameOneWithOtherFlags() {
-    let own = SpaceCommands.grouped(SpaceCommands.all).first { $0.group == nil }!.commands
+    let own = SpaceCommands.all.filter { $0.group == nil }
     let gathered = SpaceCommands.byCommand(own, depth: 0)
     #expect(gathered.first { $0.command == "sync" }?.commands.map(\.id) == ["sync-all", "sync"])
     #expect(gathered.first { $0.command == "delete" }?.commands.count == 4)
     #expect(gathered.contains { $0.command == nil && $0.commands.map(\.id) == ["wake"] })
-    let agents = SpaceCommands.grouped(SpaceCommands.all).first { $0.group == "agents" }!.commands
+    let agents = SpaceCommands.all.filter { $0.group == "agents" }
     #expect(
       SpaceCommands.byCommand(agents, depth: 1).first { $0.command == "resume" }?.commands.map(\.id)
         == ["resume-all", "resume", "resume-last"])
@@ -79,13 +79,55 @@ struct SpaceCommandsTests {
     #expect(SpaceCommands.command("review")?.group == "create")
   }
 
-  @Test func groupsTheCommandsInTheOrderOfTheSpaceCLI() {
-    let grouped = SpaceCommands.grouped(SpaceCommands.all)
-    #expect(grouped.map(\.group) == ["create", nil, "repositories", "prs", "tasks", "contexts", "agents", "herdr"])
-    #expect(grouped[0].commands.map(\.id) == ["create", "create-from-checkout", "review", "intake"])
-    let own = grouped[1].commands.compactMap(\.command)
-    let order = SpaceCLI.commandTree.nodes.map(\.name)
-    #expect(own == own.sorted { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! })
-    #expect(grouped.flatMap(\.commands).count == SpaceCommands.all.count)
+  @Test func theMenuPlacesEveryCommandOnce() {
+    let placed = SpaceMenu.places(SpaceMenu.items(SpaceCommands.all)).map(\.command.id)
+    #expect(placed.sorted() == SpaceCommands.all.map(\.id).sorted())
+  }
+
+  @Test func theLayoutNamesOnlyKnownCommands() {
+    func ids(_ entries: [SpaceMenuEntry]) -> [String] {
+      entries.flatMap { entry -> [String] in
+        switch entry {
+        case .command(let id): return [id]
+        case .submenu(_, let children): return ids(children)
+        default: return []
+        }
+      }
+    }
+    for id in ids(SpaceMenu.layout) {
+      #expect(SpaceCommands.command(id) != nil, "\(id)")
+    }
+  }
+
+  @Test func theMenuGoesToASpaceFirstThenCreatesAndManagesThem() {
+    let items = SpaceMenu.items(SpaceCommands.all)
+    let titles = items.map { item -> String in
+      switch item {
+      case .command(let command): return command.id
+      case .submenu(let title, _): return title
+      case .separator: return "-"
+      }
+    }
+    #expect(
+      titles == [
+        "cd", "-", "Create", "Management", "browse", "-", "Repositories", "Pull Requests", "Tasks", "Contexts",
+        "Agents", "Herdr",
+      ])
+    let places = Dictionary(
+      uniqueKeysWithValues: SpaceMenu.places(items).map { ($0.command.id, $0.place) })
+    #expect(places["status"] == "Management")
+    #expect(places["sync-all"] == "Management › Sync")
+    #expect(places["snooze-many"] == "Management › Archive and Snooze › Snooze")
+    #expect(places["restore"] == "Management › Archive and Snooze")
+    #expect(places["review"] == "Create")
+    #expect(places["resume-last"] == "Agents › Resume")
+    #expect(places["cd"] == .some(nil))
+  }
+
+  @Test func aSubmenuOfOneCommandIsTheCommandAlone() {
+    let inSpace = SpaceMenu.places(SpaceMenu.items(SpaceCommands.offered(inSpace: true)))
+    let places = Dictionary(uniqueKeysWithValues: inSpace.map { ($0.command.id, $0.place) })
+    #expect(places["snooze"] == "Management › Archive and Snooze")
+    #expect(places["sync"] == "Management")
   }
 }

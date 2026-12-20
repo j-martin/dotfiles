@@ -1724,19 +1724,22 @@ final class Daemon {
   /// subcommands (`create`, `repositories`, ...), the space's own commands between them, and in each the commands
   /// running the same one with other flags (e.g. `sync`, `sync --all`) in a submenu of their own.
   private func spacesItem() -> NSMenuItem {
-    var commands: [NSMenuItem] = [actionItem("Space Commands…", "spaces.command"), .separator()]
-    for (group, members) in SpaceCommands.grouped(SpaceCommands.all) {
-      let items = SpaceCommands.byCommand(members, depth: group == nil ? 0 : 1).map { command, members in
-        let items = members.map { actionItem($0.title, "spaces.\($0.id)") }
-        return command.map { submenu(SpaceCommands.title(ofGroup: $0), items) } ?? items[0]
-      }
-      if let group {
-        commands.append(submenu(SpaceCommands.title(ofGroup: group), items))
-      } else {
-        commands += items + [.separator()]
+    let commands: [NSMenuItem] =
+      [actionItem("Space Commands…", "spaces.command")]
+      + spaceMenuItems(
+        SpaceMenu.items(SpaceCommands.all))
+    return submenu("Spaces", commands)
+  }
+
+  /// Returns the menu items of the Spaces menu's `items`, see `SpaceMenu`.
+  private func spaceMenuItems(_ items: [SpaceMenuItem]) -> [NSMenuItem] {
+    return items.map { item in
+      switch item {
+      case .command(let command): return actionItem(command.title, "spaces.\(command.id)")
+      case .submenu(let title, let children): return submenu(title, spaceMenuItems(children))
+      case .separator: return .separator()
       }
     }
-    return submenu("Spaces", commands)
   }
 
   /// The Open submenu, as `nailgun open` opens them.

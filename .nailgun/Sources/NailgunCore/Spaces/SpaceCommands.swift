@@ -83,7 +83,7 @@ public struct SpaceCommand: Equatable, Sendable {
 
 /// The space commands of nailgun's UI.
 public enum SpaceCommands {
-  /// Every command, in the Spaces menu's order.
+  /// Every command, laid out in the Spaces menu by `SpaceMenu.layout`.
   public static let all: [SpaceCommand] = [
     SpaceCommand(id: "create", title: "Create Space…", kind: .cli(["create", "--show"]), needsSpace: false),
     SpaceCommand(
@@ -153,7 +153,6 @@ public enum SpaceCommands {
       id: "snooze-many", title: "Snooze Several Spaces…", kind: .cli(["snooze", "--all"]), needsSpace: false),
     SpaceCommand(id: "wake", title: "Wake the Space", kind: .cli(["wake"]), needsSpace: true),
     SpaceCommand(id: "browse", title: "Browse the Ticket or a PR…", kind: .cli(["browse"]), needsSpace: true),
-    SpaceCommand(id: "changes", title: "Open a Changed File…", kind: .cli(["changes", "--open"]), needsSpace: true),
     SpaceCommand(id: "sync", title: "Sync", kind: .cli(["sync"]), needsSpace: true),
     SpaceCommand(id: "rename", title: "Rename the Space…", kind: .cli(["rename"]), needsSpace: true),
     SpaceCommand(
@@ -177,35 +176,7 @@ public enum SpaceCommands {
     return name == "prs" ? "Pull Requests" : name.prefix(1).uppercased() + name.dropFirst()
   }
 
-  /// Returns `commands` grouped as the `space` CLI is, in its order: each command with subcommands (e.g. `create`,
-  /// `repositories`) a group of its commands, the space's own commands between them (group nil), the groups without a
-  /// command left out.
-  public static func grouped(_ commands: [SpaceCommand]) -> [(group: String?, commands: [SpaceCommand])] {
-    var result: [(group: String?, commands: [SpaceCommand])] = []
-    var listed = Set<String>()
-    func append(_ group: String?, _ members: [SpaceCommand]) {
-      guard !members.isEmpty else {
-        return
-      }
-      listed.formUnion(members.map(\.id))
-      if group == nil, let last = result.last, last.group == nil {
-        result[result.count - 1].commands += members
-      } else {
-        result.append((group, members))
-      }
-    }
-    for node in SpaceCLI.commandTree.nodes {
-      if node.children.isEmpty {
-        append(nil, commands.filter { $0.group == nil && $0.command == node.name })
-      } else {
-        append(node.name, commands.filter { $0.group == node.name })
-      }
-    }
-    append(nil, commands.filter { !listed.contains($0.id) })
-    return result
-  }
-
-  /// Returns `commands` (those of one group of `grouped`) gathered by the command they run, `depth` deep in its path
+  /// Returns `commands` (those of one CLI group, or the space's own) gathered by the command they run, `depth` deep in its path
   /// (0 for the space's own commands, 1 in a group): those running the same one with other flags (e.g. `sync` and
   /// `sync --all`) under its name, where the first of them is, the others alone (nil).
   public static func byCommand(_ commands: [SpaceCommand], depth: Int) -> [(command: String?, commands: [SpaceCommand])]
