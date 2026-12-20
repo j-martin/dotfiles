@@ -44,6 +44,15 @@ final class DictationRecorder {
     return lock.withLock { samples }
   }
 
+  /// Drops the samples recorded after the first `count`, e.g. a word dictated by mistake, the recording going on.
+  func truncate(to count: Int) {
+    lock.withLock {
+      if count < samples.count {
+        samples.removeLast(samples.count - max(0, count))
+      }
+    }
+  }
+
   /// Stops recording and returns the samples recorded since `start`.
   func stop() -> [Float] {
     guard isRecording else {

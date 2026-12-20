@@ -1,5 +1,6 @@
 import FluidAudio
 import Foundation
+import NailgunCore
 
 /// Transcribes 16 kHz mono samples with Parakeet TDT v3 on the Neural Engine: the fine-tuned model of `modelDir` when
 /// it is there, else the stock one, downloaded once to FluidAudio's cache. Calls back on the main queue.
@@ -44,6 +45,13 @@ final class DictationTranscriber {
 
   /// Transcribes `samples`, padded with silence to the shortest audio the model takes.
   func transcribe(_ samples: [Float], completion: @escaping (Result<String, Error>) -> Void) {
+    transcribeTimed(samples) { result in completion(result.map(\.text)) }
+  }
+
+  /// Transcribes `samples` like `transcribe`, with when each token starts, e.g. to cut the clip before a word.
+  func transcribeTimed(
+    _ samples: [Float], completion: @escaping (Result<(text: String, tokens: [DictationWords.Token]), Error>) -> Void
+  ) {
     guard let manager else {
       completion(
         .failure(
@@ -59,7 +67,8 @@ final class DictationTranscriber {
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
         let result = try await manager.transcribe(padded, decoderState: &state)
         let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        DispatchQueue.main.async { completion(.success(text)) }
+        let tokens = (result.tokenTimings ?? []).map { DictationWords.Token(text: $0.token, start: $0.startTime) }
+        DispatchQueue.main.async { completion(.success((text, tokens))) }
       } catch {
         DispatchQueue.main.async { completion(.failure(error)) }
       }

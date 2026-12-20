@@ -27,9 +27,10 @@ audioOutputMutedCheckSeconds: 60
 # Push-to-talk dictation with Parakeet TDT v3, in the daemon: hold `key` (a virtual key code, 99 is F3) to dictate, or
 # tap it twice to keep dictating until pressed again; Escape cancels it. What plays is paused meanwhile and a text box
 # shows the transcript live; it is pasted on release with the replacements of `snippets.vocabulary`, and ⏎ pastes it
-# too, confirmed as what was said, to train on. Any other key pressed while dictating (Tab, a letter, ...; not a
-# shortcut with ⌘ or ⌃), or a click on the box, stops it and makes the box an editor: ⏎ pastes the text and saves it
-# as what was said, edited or confirmed as it is, Escape drops it. What was heard goes to `dataDir`
+# too, confirmed as what was said, to train on; ⌫ drops the last word, cutting the clip before it, not to train on but
+# to take back a mistake. Any other key pressed while dictating (Tab, a letter, ...; not a shortcut with ⌘ or ⌃), or
+# a click on the box, stops it and makes the box an editor: ⏎ pastes the text and saves it as what was said, edited or
+# confirmed as it is, Escape drops it. What was heard goes to `dataDir`
 # (`~/.local/share/nailgun/dictation` by default) with the clip, kept once what was said is saved, else only until the
 # next dictation, and what is pasted to the clipboard picker's Dictations tab; `dictation.correctLast` (hyper + shift
 # + D) edits what was said of the last one, which `nailgun dictation fine-tune` trains the model on. Read when the
