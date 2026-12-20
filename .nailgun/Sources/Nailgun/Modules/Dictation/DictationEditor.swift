@@ -159,7 +159,7 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(textView)
     textView.setSelectedRange(NSRange(location: (textView.string as NSString).length, length: 0))
-    Picker.markOpen(true)
+    PromptMarker.set("dictationEditor", busy: true)
   }
 
   /// Closes it, calling nothing.
@@ -168,7 +168,7 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     caretTimer = nil
     panel.orderOut(nil)
     if isEditing {
-      Picker.markOpen(false)
+      PromptMarker.set("dictationEditor", busy: false)
     }
     isEditing = false
   }

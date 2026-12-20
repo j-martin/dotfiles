@@ -8,7 +8,7 @@ readonly APP="${HOME}/Applications/Nailgun.app"
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
 readonly ICON=".build/AppIcon.icns"
 readonly STAGING=".build/Nailgun.app"
-# Holds the pid of the daemon while one of its prompts (a picker) is up, see `Picker`.
+# Holds the pid of the daemon while one of its prompts (a picker, a dictation, ...) is up, see `PromptMarker`.
 readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
 # Seconds to wait at most for a prompt to close before restarting anyway.
 readonly PROMPT_WAIT_LIMIT=900

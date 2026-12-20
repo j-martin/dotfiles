@@ -348,21 +348,6 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return request == nil ? nil : queryBeforeTabSearch ?? field.stringValue
   }
 
-  /// Holds this daemon's pid while a prompt is up, so a rebuild waits for it before restarting the daemon (see
-  /// `scripts/nailgun-app`).
-  private static let openMarker = Paths.expand("~/.local/share/nailgun/picker-open")
-
-  /// Writes or removes `openMarker`, so a rebuild waits while a picker, or another prompt, is open.
-  static func markOpen(_ open: Bool) {
-    if open {
-      try? FileManager.default.createDirectory(
-        atPath: (openMarker as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      try? Data("\(ProcessInfo.processInfo.processIdentifier)".utf8).write(to: URL(fileURLWithPath: openMarker))
-    } else {
-      try? FileManager.default.removeItem(atPath: openMarker)
-    }
-  }
-
   /// Closes the picker as if cancelled.
   func cancel() {
     close(with: nil)
@@ -389,7 +374,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     showTabs(request.tabs, selected: request.tab)
     position()
     panel.makeKeyAndOrderFront(nil)
-    Self.markOpen(true)
+    PromptMarker.set("picker", busy: true)
     panel.makeFirstResponder(field)
     field.currentEditor()?.selectedRange = NSRange(location: (request.query as NSString).length, length: 0)
     update()
@@ -690,7 +675,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     self.request = nil
     hidePreview()
     panel.orderOut(nil)
-    Self.markOpen(false)
+    PromptMarker.set("picker", busy: false)
     DispatchQueue.main.async {
       if let action, let row {
         action(row)
