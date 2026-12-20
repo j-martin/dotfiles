@@ -16,6 +16,15 @@ public enum DictationCasing {
     }
   }
 
+  /// Returns `text` with its first letter cased as the first letter of `pasted`, e.g. a correction replacing what was
+  /// pasted, which was cased for where it went.
+  public static func matching(_ pasted: String, _ text: String) -> String {
+    guard let letter = pasted.first(where: \.isLetter) else {
+      return text
+    }
+    return apply(text, capitalize: letter.isUppercase ? true : (letter.isLowercase ? false : nil))
+  }
+
   /// Returns whether a dictation going after `before`, the text before the cursor, starts a sentence: nothing but
   /// spaces before it, or a line, a `.`, `!` or `?` ending before it.
   public static func startsSentence(after before: String) -> Bool {

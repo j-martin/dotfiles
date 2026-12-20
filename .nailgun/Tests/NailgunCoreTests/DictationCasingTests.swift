@@ -22,6 +22,12 @@ import Testing
     #expect(DictationCasing.lowercasingFirstWord("") == "")
   }
 
+  @Test func casesACorrectionAsWhatItReplaces() {
+    #expect(DictationCasing.matching("fix the pciker", "Fix the picker") == "fix the picker")
+    #expect(DictationCasing.matching("Fix the pciker", "fix the picker") == "Fix the picker")
+    #expect(DictationCasing.matching("😉", "wink") == "wink")
+  }
+
   @Test func capitalizesLowercasesOrLeavesTheFirstWord() {
     #expect(DictationCasing.apply("Fix it", capitalize: false) == "fix it")
     #expect(DictationCasing.apply("fix it", capitalize: true) == "Fix it")

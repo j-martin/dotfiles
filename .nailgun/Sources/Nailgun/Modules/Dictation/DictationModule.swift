@@ -759,7 +759,7 @@ final class DictationModule: Module {
       DispatchQueue.main.async {
         switch last {
         case .success(let record?):
-          self.promptCorrection(record)
+          self.promptCorrection(record, replacing: true)
         case .success(nil):
           Alert.show("Dictation - Nothing dictated yet")
         case .failure(let error):
@@ -850,18 +850,55 @@ final class DictationModule: Module {
 
   /// Edits what was said in a past dictation, from what the model heard: ⏎ saves it for
   /// `nailgun dictation fine-tune`.
-  private func promptCorrection(_ record: DictationRecord) {
+  /// Edits what was said of `record`, saved to train on; `replacing` what it pasted, see `replacePasted`.
+  private func promptCorrection(_ record: DictationRecord, replacing: Bool = false) {
     guard !recorder.isRecording, !editor.isEditing else {
       return
     }
     editor.onSubmit = { [weak self] text in
       self?.saveCorrection(id: record.id, text: text)
+      if replacing {
+        self?.replacePasted(record, with: text)
+      }
     }
     editor.onCancel = nil
     editor.showEditing(
       record.correctedText ?? record.rawText,
       hint: "What you said, word for word (\(DictationListing.duration(record.duration)) clip) · ⏎ saves it to "
         + "train on · Escape drops it")
+  }
+
+  /// Replaces what `record` pasted with `text`, its replacements applied and cased as it was, when
+  /// `dictation.replacePasted` is on and the app it went to is in front: selected through Accessibility when it is
+  /// right before the cursor, else erased with ⌫ in the `commandLineApps`, which do not expose it; else left alone.
+  private func replacePasted(_ record: DictationRecord, with text: String) {
+    let pasted = record.pastedText
+    let replacement = replacements().apply(to: DictationCasing.matching(pasted, text))
+    let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    guard settings.replacePasted, !pasted.isEmpty, replacement != pasted, let app, app == record.app else {
+      return
+    }
+    let commandLine = settings.commandLineApps.contains(app)
+    // After the editor closes, its panel never having taken the focus from the app.
+    DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15) { [weak self] in
+      let selected = !commandLine && FocusedText.selectBefore(pasted)
+      DispatchQueue.main.async {
+        guard let self else {
+          return
+        }
+        guard selected || commandLine else {
+          Alert.show("Dictation - Saved; what was pasted is no longer before the cursor, left as it is")
+          return
+        }
+        if commandLine {
+          KeyPoster.press(KeyPoster.delete, count: pasted.count)
+        }
+        Pasteboard.paste(RenderedSnippet(text: replacement), pasteDelay: 0.1, restoreDelay: 0.5)
+        self.context.clipboard.recordBelowLatest(
+          ClipboardEntry(text: replacement, date: Date(), app: app, dictated: true))
+        self.log("Replaced the dictation pasted in \(app)\(selected ? "" : " with ⌫")", "info")
+      }
+    }
   }
 
   private func saveCorrection(id: String, text: String) {

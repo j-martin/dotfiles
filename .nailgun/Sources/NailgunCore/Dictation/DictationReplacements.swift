@@ -61,6 +61,10 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   /// terminals and Emacs, which do not expose the text before the cursor.
   public var commandLineApps: [String]
 
+  /// Whether correcting the last dictation (`dictation.correctLast`) replaces what it pasted, when the same app is in
+  /// front and the text is still before the cursor; in the `commandLineApps`, which do not expose it, ⌫ erases it.
+  public var replacePasted: Bool
+
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
     "dev.herdr.app", "com.mitchellh.ghostty", "com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty",
@@ -69,17 +73,18 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
 
   public init(
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
-    commandLineApps: [String] = DictationSettings.defaultCommandLineApps
+    commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true
   ) {
     self.enabled = enabled
     self.key = key
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
     self.deleteWords = deleteWords
     self.commandLineApps = commandLineApps
+    self.replacePasted = replacePasted
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords, commandLineApps
+    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted
   }
 
   public init(from decoder: Decoder) throws {
@@ -90,6 +95,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand),
       deleteWords: try container.decodeIfPresent(Bool.self, forKey: .deleteWords) ?? false,
       commandLineApps: try container.decodeIfPresent([String].self, forKey: .commandLineApps)
-        ?? DictationSettings.defaultCommandLineApps)
+        ?? DictationSettings.defaultCommandLineApps,
+      replacePasted: try container.decodeIfPresent(Bool.self, forKey: .replacePasted) ?? true)
   }
 }

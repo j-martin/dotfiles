@@ -37,8 +37,10 @@ audioOutputMutedCheckSeconds: 60
 # confirmed as it is, Escape drops it. What was heard goes to `dataDir`
 # (`~/.local/share/nailgun/dictation` by default) with the clip, kept once what was said is saved, else only until the
 # next dictation, and what is pasted to the clipboard picker's Dictations tab. `dictation.correctLast` (hyper + shift
-# + D) edits what was said of the last one, and `dictation.confirmLast` (hyper + shift + Y) saves it as heard right,
-# for `nailgun dictation fine-tune` to train the model on. Read when the daemon starts.
+# + D) edits what was said of the last one, also replacing what it pasted with `replacePasted` (on by default) when its
+# app is in front and the text is still before the cursor (erased with ⌫ in `commandLineApps`), and
+# `dictation.confirmLast` (hyper + shift + Y) saves it as heard right, for `nailgun dictation fine-tune` to train the
+# model on. Read when the daemon starts.
 dictation:
   enabled: true
   key: 99
