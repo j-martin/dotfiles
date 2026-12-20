@@ -44,12 +44,39 @@ public enum DotfilesTodo {
     }
   }
 
-  /// Splits multi-line `text` into its first line (the reminder title) and any extra lines prepended to `notes`.
+  /// Titles longer than this are cut at their first sentence, the rest going to the notes.
+  public static let longTitle = 100
+
+  /// Returns `line` split after its first sentence when it is longer than `longTitle`, its rest empty otherwise, e.g.
+  /// for a dictated todo: the first `.`, `?` or `!` followed by a space, at least 15 characters in, not after `e.g`,
+  /// `i.e` or `etc`.
+  static func firstSentence(of line: String) -> (sentence: String, rest: String) {
+    guard line.count > longTitle else {
+      return (line, "")
+    }
+    let pattern = #"[.?!]\s+"#
+    var searchStart = line.startIndex
+    while let match = line.range(of: pattern, options: .regularExpression, range: searchStart..<line.endIndex) {
+      let sentence = String(line[..<match.lowerBound])
+      let lastWord = sentence.split(separator: " ").last.map { $0.lowercased() } ?? ""
+      if sentence.count >= 15, !["e.g", "i.e", "etc"].contains(lastWord) {
+        let end = line.index(after: match.lowerBound)
+        return (String(line[..<end]), String(line[match.upperBound...]))
+      }
+      searchStart = match.upperBound
+    }
+    return (line, "")
+  }
+
+  /// Splits multi-line `text` into its first line (the reminder title, its first sentence when long, see
+  /// `firstSentence`) and the rest, prepended to `notes`.
   public static func splitTitleAndNotes(_ text: String, notes: String?) -> (title: String, notes: String?) {
     let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(
       separator: "\n", omittingEmptySubsequences: false)
-    let first = lines.first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
-    let rest = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    let line = lines.first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
+    let (first, overflow) = firstSentence(of: line)
+    let rest = ([overflow] + lines.dropFirst().map(String.init)).joined(separator: "\n")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
     let existing = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     let combined: String?
     if rest.isEmpty {

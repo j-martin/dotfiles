@@ -120,4 +120,25 @@ import Testing
     #expect(DotfilesTodo.fallbackText(title: "nailgun, x", notes: "") == "nailgun, x")
     #expect(DotfilesTodo.fallbackText(title: "nailgun, x", notes: "more") == "nailgun, x\n\nmore")
   }
+
+  @Test func aLongFirstLineKeepsItsFirstSentenceAsTitle() {
+    let text =
+      "hto, when entering long text, take the first sentence as the title. The rest, e.g. this, goes to the notes"
+      + " with the other lines.\nmore"
+    let split = DotfilesTodo.splitTitleAndNotes(text, notes: "context")
+    #expect(split.title == "hto, when entering long text, take the first sentence as the title.")
+    #expect(split.notes == "The rest, e.g. this, goes to the notes with the other lines.\nmore\n\ncontext")
+  }
+
+  @Test func aShortOrUnpunctuatedLineStaysTheTitle() {
+    #expect(DotfilesTodo.splitTitleAndNotes("Fix it. Then test it.", notes: nil).title == "Fix it. Then test it.")
+    let long = String(repeating: "word ", count: 30).trimmingCharacters(in: .whitespaces)
+    #expect(DotfilesTodo.splitTitleAndNotes(long, notes: nil) == (long, nil))
+    let abbreviation =
+      "Use a picker, e.g. the clipboard one, for everything that lists items in nailgun and in the"
+      + " terminal. Then the rest"
+    #expect(
+      DotfilesTodo.splitTitleAndNotes(abbreviation, notes: nil).title
+        == "Use a picker, e.g. the clipboard one, for everything that lists items in nailgun and in the terminal.")
+  }
 }
