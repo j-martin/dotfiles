@@ -44,7 +44,7 @@ enum DictationCommand {
         try restoreStock(modelDir: options.paths.modelDir)
         return
       }
-      try runFineTuningPipeline(options)
+      try runTimed(options)
     } catch {
       fail("dictation fine-tune failed: \(error)")
     }
@@ -174,7 +174,36 @@ enum DictationCommand {
     }
   }
 
-  private static func runFineTuningPipeline(_ options: DictationFineTuneOptions) throws {
+  /// Runs the fine-tuning, telling how long it should take from the last runs of its kind, then records how long it
+  /// took, for the next runs' estimates and the daemon's progress.
+  private static func runTimed(_ options: DictationFineTuneOptions) throws {
+    let kind = DictationFineTuneEstimate.kind(evalOnly: options.evalOnly, skipSwap: options.skipSwap)
+    let databasePath = options.paths.databasePath
+    let seconds =
+      FileManager.default.fileExists(atPath: databasePath)
+      ? try DictationDatabase(path: databasePath).fineTuneRunSeconds(
+        kind: kind, last: DictationFineTuneEstimate.runsAveraged) : []
+    let estimate = DictationFineTuneEstimate(seconds: seconds)
+    if let estimate {
+      print("Fine-tuning takes \(estimate.expected).")
+    }
+    let started = Date()
+    try runFineTuningPipeline(
+      options,
+      progress: { message in
+        guard let estimate else {
+          return message
+        }
+        return "[\(estimate.progress(elapsed: Date().timeIntervalSince(started)))] \(message)"
+      })
+    let elapsed = Date().timeIntervalSince(started)
+    try DictationDatabase(path: databasePath).recordFineTuneRun(kind: kind, startedAt: started, seconds: elapsed)
+    print("Took \(DictationFineTuneEstimate.duration(elapsed)).")
+  }
+
+  private static func runFineTuningPipeline(
+    _ options: DictationFineTuneOptions, progress: (String) -> String
+  ) throws {
     try requireCommand("uv")
     try requireCommand("ffmpeg")
     if !options.evalOnly && !options.skipSwap {
@@ -255,15 +284,16 @@ enum DictationCommand {
       trainArgs.append("--eval-only")
     }
 
+    print(progress("Fine-tuning..."))
     try runChecked("uv", trainArgs)
     if options.evalOnly || options.skipSwap {
       return
     }
 
-    try convertAndSwap(options)
+    try convertAndSwap(options, progress: progress)
   }
 
-  private static func convertAndSwap(_ options: DictationFineTuneOptions) throws {
+  private static func convertAndSwap(_ options: DictationFineTuneOptions, progress: (String) -> String) throws {
     let fm = FileManager.default
     guard fm.fileExists(atPath: options.nemoOutputPath) else {
       fail("Expected fine-tuned NeMo archive not found: \(options.nemoOutputPath)")
@@ -291,7 +321,7 @@ enum DictationCommand {
     try fm.createDirectory(atPath: exportDir, withIntermediateDirectories: true)
     try fm.createDirectory(atPath: stagedDir, withIntermediateDirectories: true)
 
-    print("Exporting .nemo checkpoint to CoreML packages...")
+    print(progress("Exporting .nemo checkpoint to CoreML packages..."))
     try runChecked("uv", ["sync"], in: parakeetDir)
     try runChecked(
       "uv",
@@ -305,7 +335,7 @@ enum DictationCommand {
 
     var encoderPackage = (exportDir as NSString).appendingPathComponent("parakeet_encoder.mlpackage")
     if options.quantizeEncoder {
-      print("Quantizing encoder (6-bit palettize) to match stock ANE footprint...")
+      print(progress("Quantizing encoder (6-bit palettize) to match stock ANE footprint..."))
       try runChecked(
         "uv",
         [
@@ -323,7 +353,7 @@ enum DictationCommand {
       }
     }
 
-    print("Compiling CoreML packages to .mlmodelc...")
+    print(progress("Compiling CoreML packages to .mlmodelc..."))
     let compileTmp = (buildDir as NSString).appendingPathComponent("compiled_tmp")
     try compileMLPackage(
       encoderPackage, to: (stagedDir as NSString).appendingPathComponent("Encoder.mlmodelc"), tmpDir: compileTmp)
@@ -341,7 +371,7 @@ enum DictationCommand {
       tmpDir: compileTmp)
 
     let modelDir = options.paths.modelDir
-    print("Installing the fine-tuned model in \(modelDir)...")
+    print(progress("Installing the fine-tuned model in \(modelDir)..."))
     if fm.fileExists(atPath: modelDir) {
       try fm.removeItem(atPath: modelDir)
     }

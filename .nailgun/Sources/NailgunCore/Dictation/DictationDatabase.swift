@@ -22,7 +22,12 @@ public final class DictationDatabase {
       audio_format TEXT NOT NULL,
       audio BLOB NOT NULL
     );
-    CREATE INDEX IF NOT EXISTS dictations_created_at ON dictations (created_at)
+    CREATE INDEX IF NOT EXISTS dictations_created_at ON dictations (created_at);
+    CREATE TABLE IF NOT EXISTS fine_tune_runs (
+      started_at TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      seconds REAL NOT NULL
+    )
     """
 
   private static let columns = "id, created_at, duration, raw_text, pasted_text, corrected_text, app, audio_format"
@@ -277,6 +282,30 @@ public final class DictationDatabase {
       try? execute("ROLLBACK")
       throw error
     }
+  }
+
+  /// Records that a fine-tuning run of `kind` (e.g. `train`, `eval`) started at `startedAt` succeeded in `seconds`.
+  public func recordFineTuneRun(kind: String, startedAt: Date, seconds: Double) throws {
+    let statement = try prepare("INSERT INTO fine_tune_runs (started_at, kind, seconds) VALUES (?, ?, ?)")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, ISO8601DateFormatter().string(from: startedAt))
+    bind(statement, 2, kind)
+    sqlite3_bind_double(statement, 3, seconds)
+    try step(statement)
+  }
+
+  /// Returns how long the `last` fine-tuning runs of `kind` took, in seconds, the latest first.
+  public func fineTuneRunSeconds(kind: String, last: Int = 10) throws -> [Double] {
+    let statement = try prepare(
+      "SELECT seconds FROM fine_tune_runs WHERE kind = ? ORDER BY started_at DESC, rowid DESC LIMIT ?")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, kind)
+    sqlite3_bind_int64(statement, 2, Int64(max(last, 1)))
+    var seconds: [Double] = []
+    while sqlite3_step(statement) == SQLITE_ROW {
+      seconds.append(sqlite3_column_double(statement, 0))
+    }
+    return seconds
   }
 
   private func count(_ sql: String) throws -> Int {

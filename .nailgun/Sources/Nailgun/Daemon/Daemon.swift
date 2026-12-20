@@ -1699,7 +1699,7 @@ final class Daemon {
       "todo.installReminderImages": ActionItem("Add the Nailgun Reminders Shortcut") { Self.installReminderImages() },
       "clipboard.pauseRecording": recording,
       "clipboard.copySelections": selections,
-      "dictation.fineTune": ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
+      "dictation.fineTune": Self.fineTuneItem(),
       "dictation.import": ActionItem("Import a Dictation Database…") { Self.importDictations() },
       "utils.machine": machine,
     ]
@@ -1796,12 +1796,49 @@ final class Daemon {
   }
 
   /// Runs `nailgun dictation fine-tune` in the background, reporting completion or failure through an alert.
+  /// When the running fine-tuning started, with its estimate from the last runs, nil when none runs.
+  private static var fineTuning: (started: Date, estimate: DictationFineTuneEstimate?)?
+
+  /// Returns the menu item starting the fine-tuning, or showing its progress while it runs.
+  private static func fineTuneItem() -> NSMenuItem {
+    guard let progress = fineTuneProgress() else {
+      return ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() }
+    }
+    return ActionItem("Fine-Tuning Dictation: \(progress)") { Alert.show("Fine-tuning dictation: \(progress)") }
+  }
+
+  /// Returns the progress of the running fine-tuning, nil when none runs.
+  private static func fineTuneProgress() -> String? {
+    guard let fineTuning else {
+      return nil
+    }
+    let elapsed = Date().timeIntervalSince(fineTuning.started)
+    guard let estimate = fineTuning.estimate else {
+      return "\(DictationFineTuneEstimate.duration(elapsed)) so far, no earlier run to estimate from"
+    }
+    return estimate.progress(elapsed: elapsed)
+  }
+
+  /// Runs `nailgun dictation fine-tune` in the background, telling how long it should take from the last runs.
   private static func fineTuneDictation() {
-    guard let binary = Bundle.main.executablePath else {
+    guard let binary = Bundle.main.executablePath, fineTuning == nil else {
       return
     }
-    Alert.show("Fine-tuning dictation model…")
+    fineTuning = (Date(), nil)
+    DispatchQueue.global(qos: .utility).async {
+      let seconds =
+        (try? DictationDatabase(path: DictationPaths().databasePath).fineTuneRunSeconds(
+          kind: DictationFineTuneEstimate.trainKind, last: DictationFineTuneEstimate.runsAveraged)) ?? []
+      let estimate = DictationFineTuneEstimate(seconds: seconds)
+      DispatchQueue.main.async {
+        if let started = fineTuning?.started {
+          fineTuning = (started, estimate)
+        }
+        Alert.show("Fine-tuning dictation model…" + (estimate.map { ", \($0.expected)" } ?? ""), seconds: 4)
+      }
+    }
     ProcessRunner.start(binary, ["dictation", "fine-tune"], timeout: 1800) { result in
+      fineTuning = nil
       if result.succeeded {
         Alert.show("Dictation model fine-tuned and installed")
       } else {
