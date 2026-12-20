@@ -36,8 +36,7 @@ public struct DictationTake: Equatable, Sendable {
   }
 
   /// Returns `fixed` followed by `segment`, the first word of `segment` in lowercase when `fixed` does not end a
-  /// sentence, as the model capitalizes the start of every transcript; `I`, its contractions and words in capitals
-  /// (e.g. `PR`) are kept as they are.
+  /// sentence, as the model capitalizes the start of every transcript (see `DictationCasing.lowercasingFirstWord`).
   public static func joined(_ fixed: String, _ segment: String) -> String {
     let segment = segment.trimmingCharacters(in: .whitespacesAndNewlines)
     let fixed = fixed.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -50,12 +49,6 @@ public struct DictationTake: Equatable, Sendable {
     guard let end = fixed.last, !".!?".contains(end) else {
       return fixed + " " + segment
     }
-    let first = segment.prefix { !$0.isWhitespace }
-    let letters = first.filter(\.isLetter)
-    let isI = letters == "I" || first.hasPrefix("I'") || first.hasPrefix("I’")
-    guard !isI, letters.count < 2 || letters != letters.uppercased() else {
-      return fixed + " " + segment
-    }
-    return fixed + " " + segment.prefix(1).lowercased() + segment.dropFirst()
+    return fixed + " " + DictationCasing.lowercasingFirstWord(segment)
   }
 }

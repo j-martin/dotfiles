@@ -24,6 +24,26 @@ final class DictationModule: Module {
   /// Delete (⌫): while dictating, it drops the last word, cutting the clip before it, when `deleteWords` is on; ⌥⌫
   /// turns it on or off.
   private static let deleteKeyCode: Int64 = 51
+  /// C: ⌥C, while dictating, goes through the casings of its first word, see `Casing`.
+  private static let casingKeyCode: Int64 = 8
+
+  /// How the first word of a dictation is cased, the model capitalizing it always.
+  private enum Casing {
+    /// Lowercased in the `commandLineApps`, else capitalized only when the text before the cursor ends a sentence.
+    case automatic
+    /// Lowercased, as on a command line.
+    case commandLine
+    /// As the model heard it, capitalized.
+    case heard
+
+    var next: Casing {
+      switch self {
+      case .automatic: return .commandLine
+      case .commandLine: return .heard
+      case .heard: return .automatic
+      }
+    }
+  }
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
 
@@ -63,6 +83,12 @@ final class DictationModule: Module {
   private var take = DictationTake()
   /// The transcript of the segment shown, steadied by `stabilizer`, after the fixed words.
   private var segmentText = ""
+  /// The casing of the first word, `automatic` until ⌥C changes it for the dictation.
+  private var casing = Casing.automatic
+  /// Whether the dictation goes to one of the `commandLineApps`.
+  private var commandLine = false
+  /// The text before the cursor of the app the dictation goes to, nil when it does not expose it.
+  private var textBefore: String?
   /// Whether ⌫ drops the last word while dictating, from `dictation.deleteWords` until ⌥⌫ turns it on or off.
   private var deleteWords: Bool
   /// `dictation.deleteWords` as last read, so a change of it, and only that, overrides ⌥⌫.
@@ -227,7 +253,7 @@ final class DictationModule: Module {
         swallowing.insert(keyCode)
         let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let option = event.flags.contains(.maskAlternate)
-        if !repeated || keyCode == Self.deleteKeyCode {
+        if !repeated || keyCode == Self.deleteKeyCode || keyCode == Self.casingKeyCode {
           DispatchQueue.main.async { [weak self] in
             guard let self else {
               return
@@ -236,6 +262,14 @@ final class DictationModule: Module {
             if keyCode == Self.deleteKeyCode, option {
               if !repeated {
                 self.toggleDeleteWords()
+              }
+              return
+            }
+            if keyCode == Self.casingKeyCode, option {
+              if !repeated {
+                self.casing = self.casing.next
+                self.editor.setText(self.cased(self.take.text(self.segmentText)))
+                self.editor.setHint(self.previewPrefix)
               }
               return
             }
@@ -318,7 +352,55 @@ final class DictationModule: Module {
   private var previewPrefix: String {
     let paste = latch.latched ? "Key again to paste" : "Release to paste"
     let delete = deleteWords ? "⌫ drop a word (⌥⌫ off)" : "⌥⌫ turn ⌫ on"
-    return "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · other keys or a click edit · ⎋ cancel"
+    let casing: String
+    switch self.casing {
+    case .automatic: casing = commandLine ? "auto, command line" : "auto"
+    case .commandLine: casing = "command line"
+    case .heard: casing = "as heard"
+    }
+    return "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · other keys or a click edit"
+      + " · ⎋ cancel"
+  }
+
+  /// Notes the app the dictation goes to, and reads the text before its cursor in the background, for `cased`.
+  private func readCasingContext() {
+    casing = .automatic
+    textBefore = nil
+    let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+    commandLine = settings.commandLineApps.contains(app)
+    guard !commandLine else {
+      return
+    }
+    let current = session
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let before = FocusedText.before()
+      DispatchQueue.main.async {
+        guard let self, current == self.session else {
+          return
+        }
+        self.textBefore = before
+      }
+    }
+  }
+
+  /// Returns `text` with its first word cased as `casing` says: in the `commandLineApps` lowercased, elsewhere
+  /// capitalized only when the text before the cursor, when the app exposes it, starts a sentence; the vocabulary words
+  /// keep their case.
+  private func cased(_ text: String) -> String {
+    let capitalize: Bool?
+    switch casing {
+    case .commandLine: capitalize = false
+    case .heard: capitalize = nil
+    case .automatic:
+      if commandLine {
+        capitalize = false
+      } else if let textBefore {
+        capitalize = DictationCasing.startsSentence(after: textBefore) ? nil : false
+      } else {
+        capitalize = nil
+      }
+    }
+    return DictationCasing.apply(text, capitalize: capitalize, keep: Set(vocabularyWords))
   }
 
   /// Turns dropping words with ⌫ on or off until the settings change, telling which in the hint.
@@ -345,6 +427,7 @@ final class DictationModule: Module {
       stabilizer = DictationStabilizer()
       take = DictationTake()
       segmentText = ""
+      readCasingContext()
       editor.setText("")
       editor.showLive(hint: previewPrefix)
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
@@ -377,7 +460,7 @@ final class DictationModule: Module {
         return
       }
       self.segmentText = self.stabilizer.update(text)
-      self.editor.setText(self.take.text(self.segmentText))
+      self.editor.setText(self.cased(self.take.text(self.segmentText)))
     }
   }
 
@@ -454,7 +537,7 @@ final class DictationModule: Module {
     cuts += 1
     stabilizer = DictationStabilizer()
     segmentText = ""
-    editor.setText(take.text(""))
+    editor.setText(cased(take.text("")))
   }
 
   /// Stops dictating, dropping what was recorded: nothing is transcribed, pasted or saved.
@@ -505,7 +588,7 @@ final class DictationModule: Module {
       case .success(let text) where text.isEmpty:
         Alert.show("Dictation - Nothing heard")
       case .success(let text):
-        self.paste(text: text, clip: clip, corrected: confirmed ? text : nil)
+        self.paste(text: self.cased(text), clip: clip, corrected: confirmed ? text : nil, heard: text)
       case .failure(let error):
         self.log("Could not transcribe: \(error)", "error")
         Alert.show("Dictation - Could not transcribe (see logs)")
@@ -550,7 +633,7 @@ final class DictationModule: Module {
       case .success(let text):
         heard = text
         if !self.editor.isEdited {
-          self.editor.setText(text)
+          self.editor.setText(self.cased(text))
         }
         self.editor.setHint(hint)
       case .failure(let error):

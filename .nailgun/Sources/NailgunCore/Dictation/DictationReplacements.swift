@@ -57,18 +57,29 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var dataDir: String
   /// Whether ⌫ drops the last word while dictating, cutting the clip before it; ⌥⌫ turns it on or off meanwhile.
   public var deleteWords: Bool
+  /// The bundle identifiers of the apps a dictation goes to as a command line, its first word not capitalized:
+  /// terminals and Emacs, which do not expose the text before the cursor.
+  public var commandLineApps: [String]
+
+  /// The terminals and Emacs.
+  public static let defaultCommandLineApps = [
+    "dev.herdr.app", "com.mitchellh.ghostty", "com.apple.Terminal", "com.googlecode.iterm2", "net.kovidgoyal.kitty",
+    "com.github.wez.wezterm", "org.alacritty", "dev.warp.Warp-Stable", "org.gnu.Emacs",
+  ]
 
   public init(
-    enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false
+    enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
+    commandLineApps: [String] = DictationSettings.defaultCommandLineApps
   ) {
     self.enabled = enabled
     self.key = key
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
     self.deleteWords = deleteWords
+    self.commandLineApps = commandLineApps
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords
+    case enabled, key, dataDir, deleteWords, commandLineApps
   }
 
   public init(from decoder: Decoder) throws {
@@ -77,6 +88,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
       key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 99,
       dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand),
-      deleteWords: try container.decodeIfPresent(Bool.self, forKey: .deleteWords) ?? false)
+      deleteWords: try container.decodeIfPresent(Bool.self, forKey: .deleteWords) ?? false,
+      commandLineApps: try container.decodeIfPresent([String].self, forKey: .commandLineApps)
+        ?? DictationSettings.defaultCommandLineApps)
   }
 }

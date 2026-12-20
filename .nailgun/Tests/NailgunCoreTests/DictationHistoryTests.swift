@@ -137,5 +137,8 @@ import Yams
       DictationSettings.self, from: "{key: 118, dataDir: /data, deleteWords: true}")
     #expect(custom == DictationSettings(enabled: false, key: 118, dataDir: "/data", deleteWords: true))
     #expect(!defaults.deleteWords)
+    #expect(defaults.commandLineApps.contains("dev.herdr.app"))
+    let apps = try YAMLDecoder().decode(DictationSettings.self, from: "commandLineApps: [org.gnu.Emacs]")
+    #expect(apps.commandLineApps == ["org.gnu.Emacs"])
   }
 }
