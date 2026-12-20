@@ -6,7 +6,8 @@ import NailgunCore
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is
 /// paused meanwhile, and a text box shows the transcript live. Once the key is released the transcript, with the
 /// replacements of the vocabulary snippets, is pasted into the focused app; ⏎ pastes it too, confirming it as what was
-/// said, to train on; ⌫ drops the last word, cutting the clip before it. Any other key pressed while dictating, e.g. Tab, but a shortcut with ⌘ or ⌃, or a click on the
+/// said, to train on; with `deleteWords` (⌥⌫ turns it on or off), ⌫ drops the last word shown, cutting the clip
+/// before it. Any other key pressed while dictating, e.g. Tab, but a shortcut with ⌘ or ⌃, or a click on the
 /// box stops it and makes the box an editor: ⏎ pastes its text and saves it as what was said, as typed or confirmed
 /// unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
 /// the next dictation, and what is pasted to the clipboard history's Dictations tab; `dictation.correctLast` and
@@ -20,7 +21,8 @@ final class DictationModule: Module {
   /// Return and the keypad's Enter: while dictating, they paste the transcript as what was said, where any other key
   /// opens the editor.
   private static let returnKeyCodes: Set<Int64> = [36, 76]
-  /// Delete (⌫): while dictating, it drops the last word, cutting the clip before it.
+  /// Delete (⌫): while dictating, it drops the last word, cutting the clip before it, when `deleteWords` is on; ⌥⌫
+  /// turns it on or off.
   private static let deleteKeyCode: Int64 = 51
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
@@ -57,11 +59,17 @@ final class DictationModule: Module {
   private var pendingDeletes = 0
   /// Steadies the live transcript, which each preview rewrites.
   private var stabilizer = DictationStabilizer()
+  /// Whether ⌫ drops the last word while dictating, from `dictation.deleteWords` until ⌥⌫ turns it on or off.
+  private var deleteWords: Bool
+  /// `dictation.deleteWords` as last read, so a change of it, and only that, overrides ⌥⌫.
+  private var configuredDeleteWords: Bool
 
   init(context: ModuleContext) {
     self.context = context
     settings = context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
     paths = DictationPaths(dataDir: settings.dataDir)
+    deleteWords = settings.deleteWords
+    configuredDeleteWords = settings.deleteWords
     readVocabulary()
   }
 
@@ -88,6 +96,11 @@ final class DictationModule: Module {
     context.settings.onChange { [weak self] in
       guard let self else {
         return
+      }
+      let reread = self.context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
+      if reread.deleteWords != self.configuredDeleteWords {
+        self.configuredDeleteWords = reread.deleteWords
+        self.deleteWords = reread.deleteWords
       }
       let words = self.vocabularyWords
       self.readVocabulary()
@@ -208,20 +221,34 @@ final class DictationModule: Module {
       let shortcut = !event.flags.intersection([.maskCommand, .maskControl]).isEmpty
       if isDown, recorder.isRecording, !shortcut {
         swallowing.insert(keyCode)
-        if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 || keyCode == Self.deleteKeyCode {
+        let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        let option = event.flags.contains(.maskAlternate)
+        if !repeated || keyCode == Self.deleteKeyCode {
           DispatchQueue.main.async { [weak self] in
-            // ⌫ keeps dictating, so the dictation key held is still released to paste.
-            if keyCode == Self.deleteKeyCode {
-              self?.deleteLastWord()
+            guard let self else {
               return
             }
-            self?.latch = HoldKeyLatch()
+            // ⌫ and ⌥⌫ keep dictating, so the dictation key held is still released to paste.
+            if keyCode == Self.deleteKeyCode, option {
+              if !repeated {
+                self.toggleDeleteWords()
+              }
+              return
+            }
+            if keyCode == Self.deleteKeyCode, self.deleteWords {
+              self.deleteLastWord()
+              return
+            }
+            guard !repeated else {
+              return
+            }
+            self.latch = HoldKeyLatch()
             if keyCode == Self.escapeKeyCode {
-              self?.cancelRecording()
+              self.cancelRecording()
             } else if Self.returnKeyCodes.contains(keyCode) {
-              self?.stopRecording(confirmed: true)
+              self.stopRecording(confirmed: true)
             } else {
-              self?.beginEdit()
+              self.beginEdit()
             }
           }
         }
@@ -285,9 +312,16 @@ final class DictationModule: Module {
   }
 
   private var previewPrefix: String {
-    return latch.latched
-      ? "🎙️ Key again to paste · ⏎ paste as right, to train on · ⌫ drop a word · other keys or a click edit · ⎋ cancel"
-      : "🎙️ Release to paste · ⏎ paste as right, to train on · ⌫ drop a word · other keys or a click edit · ⎋ cancel"
+    let paste = latch.latched ? "Key again to paste" : "Release to paste"
+    let delete = deleteWords ? "⌫ drop a word (⌥⌫ off)" : "⌥⌫ turn ⌫ on"
+    return "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · other keys or a click edit · ⎋ cancel"
+  }
+
+  /// Turns dropping words with ⌫ on or off until the settings change, telling which in the hint.
+  private func toggleDeleteWords() {
+    deleteWords.toggle()
+    editor.setHint(previewPrefix)
+    log("⌫ \(deleteWords ? "drops the last word" : "opens the editor") while dictating", "info")
   }
 
   // MARK: Recording
@@ -339,8 +373,8 @@ final class DictationModule: Module {
     }
   }
 
-  /// Drops the last word dictated, to take back a mistake, not to train on: the clip is cut where Parakeet heard it
-  /// start, so the transcript, the preview and the clip saved all lose it, the recording going on.
+  /// Drops the last word shown, to take back a mistake, not to train on: the clip is cut in the silence before it (see
+  /// `DictationWords.cut`), so the transcript, the preview and the clip saved all lose it, the recording going on.
   private func deleteLastWord() {
     guard recorder.isRecording else {
       return
@@ -361,12 +395,13 @@ final class DictationModule: Module {
       }
       switch result {
       case .success(let heard):
-        let start = DictationWords.lastWordStart(heard.tokens) ?? 0
-        self.recorder.truncate(to: Int(start * DictationRecorder.sampleRate))
+        guard let cut = DictationWords.cut(dropping: self.editor.text, heard: heard.tokens) else {
+          break
+        }
+        self.recorder.truncate(to: Int(cut.seconds * DictationRecorder.sampleRate))
         self.cuts += 1
-        let kept = DictationWords.droppingLastWord(heard.text)
-        self.stabilizer.cut(to: kept)
-        self.editor.setText(kept)
+        self.stabilizer.cut(to: cut.kept)
+        self.editor.setText(cut.kept)
       case .failure(let error):
         self.log("Could not find the last word to drop: \(error)", "error")
       }

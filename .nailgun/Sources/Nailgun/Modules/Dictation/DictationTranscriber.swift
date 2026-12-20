@@ -79,7 +79,9 @@ final class DictationTranscriber {
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
         let result = try await manager.transcribe(padded, decoderState: &state)
         let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let tokens = (result.tokenTimings ?? []).map { DictationWords.Token(text: $0.token, start: $0.startTime) }
+        let tokens = (result.tokenTimings ?? []).map {
+          DictationWords.Token(text: $0.token, start: $0.startTime, end: $0.endTime)
+        }
         DispatchQueue.main.async { completion(.success((text, tokens))) }
       } catch {
         DispatchQueue.main.async { completion(.failure(error)) }

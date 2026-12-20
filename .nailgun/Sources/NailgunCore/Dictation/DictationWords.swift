@@ -1,34 +1,85 @@
 import Foundation
 
-/// The words of a transcript in its tokens, as Parakeet times them, to cut the clip before its last word.
+/// The words of a transcript in its tokens, as Parakeet times them, to cut the clip before the last word shown.
 public enum DictationWords {
-  /// A token of a transcript and the second it starts at in the clip.
+  /// A token of a transcript and the seconds it starts and ends at in the clip.
   public struct Token: Equatable, Sendable {
     public var text: String
     public var start: Double
+    public var end: Double
 
-    public init(text: String, start: Double) {
+    public init(text: String, start: Double, end: Double? = nil) {
       self.text = text
       self.start = start
+      self.end = end ?? start
     }
   }
 
-  /// Returns the second the last word of `tokens` starts at, a word starting at its first token or one starting with
-  /// whitespace; nil without a word.
-  public static func lastWordStart(_ tokens: [Token]) -> Double? {
-    var start: Double?
-    for (index, token) in tokens.enumerated() where index == 0 || token.text.first?.isWhitespace == true {
-      start = token.start
-    }
-    return start
+  /// A word of the tokens, from the start of its first token to the end of its last one.
+  public struct Word: Equatable, Sendable {
+    public var text: String
+    public var start: Double
+    public var end: Double
   }
 
-  /// Returns `text` without its last word, e.g. to show at once what the clip cut before it will be heard as.
-  public static func droppingLastWord(_ text: String) -> String {
-    var words = text.split(whereSeparator: \.isWhitespace)
-    if !words.isEmpty {
-      words.removeLast()
+  /// Where to cut the clip to drop the last word shown, and the text shown once it is cut.
+  public struct Cut: Equatable, Sendable {
+    /// The second to cut the clip at, in the silence before the word dropped.
+    public var seconds: Double
+    /// The words shown kept, as they were shown.
+    public var kept: String
+
+    public init(seconds: Double, kept: String) {
+      self.seconds = seconds
+      self.kept = kept
     }
-    return words.joined(separator: " ")
+  }
+
+  /// Returns the words of `tokens`, a word starting at the first token and at each token starting with whitespace.
+  public static func words(_ tokens: [Token]) -> [Word] {
+    var words: [Word] = []
+    for (index, token) in tokens.enumerated() {
+      if index == 0 || token.text.first?.isWhitespace == true || words.isEmpty {
+        words.append(Word(text: token.text, start: token.start, end: token.end))
+      } else {
+        words[words.count - 1].text += token.text
+        words[words.count - 1].end = token.end
+      }
+    }
+    return words.map { Word(text: $0.text.trimmingCharacters(in: .whitespaces), start: $0.start, end: $0.end) }
+      .filter { !$0.text.isEmpty }
+  }
+
+  /// Returns where to cut the clip heard as `tokens` to drop the last word of `shown`, the text the user sees: the
+  /// words shown before it are kept as long as what was heard agrees with them (ignoring case and punctuation), and
+  /// the clip is cut halfway between the last word kept and the next one, so no part of a dropped word is heard again;
+  /// everything heard after the words kept is dropped. Nil when nothing is shown.
+  public static func cut(dropping shown: String, heard tokens: [Token]) -> Cut? {
+    let visible = shown.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard !visible.isEmpty else {
+      return nil
+    }
+    let heard = words(tokens)
+    var keep = 0
+    while keep < min(visible.count - 1, heard.count), key(visible[keep]) == key(heard[keep].text) {
+      keep += 1
+    }
+    let kept = visible.prefix(keep).joined(separator: " ")
+    guard keep > 0 else {
+      return Cut(seconds: 0, kept: kept)
+    }
+    let last = heard[keep - 1]
+    guard keep < heard.count else {
+      return Cut(seconds: last.end + gapAfterLastWord, kept: kept)
+    }
+    return Cut(seconds: max(last.end, (last.end + heard[keep].start) / 2), kept: kept)
+  }
+
+  /// Seconds kept after the last word kept when nothing was heard after it, e.g. a word dropped before it was heard.
+  static let gapAfterLastWord = 0.1
+
+  /// A word without its case and punctuation, to compare two transcripts of it.
+  public static func key(_ word: String) -> String {
+    return word.lowercased().filter { $0.isLetter || $0.isNumber }
   }
 }

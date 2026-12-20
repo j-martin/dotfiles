@@ -47,6 +47,6 @@ public struct DictationStabilizer: Sendable {
 
   /// A word without its case and punctuation, to compare two previews.
   private static func key(_ word: String) -> String {
-    return word.lowercased().filter { $0.isLetter || $0.isNumber }
+    return DictationWords.key(word)
   }
 }

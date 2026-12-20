@@ -55,17 +55,20 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var key: Int
   /// Root of the history, clips, training data and fine-tuned model.
   public var dataDir: String
+  /// Whether ⌫ drops the last word while dictating, cutting the clip before it; ⌥⌫ turns it on or off meanwhile.
+  public var deleteWords: Bool
 
   public init(
-    enabled: Bool = false, key: Int = 99, dataDir: String? = nil
+    enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false
   ) {
     self.enabled = enabled
     self.key = key
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
+    self.deleteWords = deleteWords
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir
+    case enabled, key, dataDir, deleteWords
   }
 
   public init(from decoder: Decoder) throws {
@@ -73,6 +76,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.init(
       enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
       key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 99,
-      dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand))
+      dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand),
+      deleteWords: try container.decodeIfPresent(Bool.self, forKey: .deleteWords) ?? false)
   }
 }

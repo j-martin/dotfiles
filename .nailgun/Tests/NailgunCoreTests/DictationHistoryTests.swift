@@ -134,7 +134,8 @@ import Yams
     let defaults = try YAMLDecoder().decode(DictationSettings.self, from: "enabled: true")
     #expect(defaults == DictationSettings(enabled: true, key: 99, dataDir: DictationPaths.defaultDataDir))
     let custom = try YAMLDecoder().decode(
-      DictationSettings.self, from: "{key: 118, dataDir: /data}")
-    #expect(custom == DictationSettings(enabled: false, key: 118, dataDir: "/data"))
+      DictationSettings.self, from: "{key: 118, dataDir: /data, deleteWords: true}")
+    #expect(custom == DictationSettings(enabled: false, key: 118, dataDir: "/data", deleteWords: true))
+    #expect(!defaults.deleteWords)
   }
 }
