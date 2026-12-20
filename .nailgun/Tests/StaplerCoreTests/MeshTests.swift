@@ -22,6 +22,13 @@ import Yams
     #expect(settings.hosts[1].options == ["-p", "2200"])
   }
 
+  @Test func aSyncCountsTheHostsDownThatNoMachineReachableStandsFor() {
+    let status = MeshStatus(
+      name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"]],
+      down: ["box.local": "ssh failed", "jmbp1624.local": "no such host"])
+    #expect(status.unreached == ["jmbp1624.local": "no such host"])
+  }
+
   @Test func encodesAMessageAsOneLine() {
     let message = MeshMessage(kind: .event, from: "mini", id: "1", event: "audio.pause")
     let line = message.line()

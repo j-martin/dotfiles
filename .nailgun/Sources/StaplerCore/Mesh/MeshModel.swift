@@ -169,6 +169,15 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     self.down = down
   }
 
+  /// Returns the hosts of the setting down that no machine reachable stands for, their name before its first `.`
+  /// (`jmbp1624.local` is `jmbp1624`), with why: the machines a sync cannot reach.
+  public var unreached: [String: String] {
+    return down.filter { host, _ in
+      let short = host.split(separator: ".").first.map(String.init) ?? host
+      return machines[host] == nil && machines[short] == nil
+    }
+  }
+
   /// Returns it as lines for a terminal or an alert.
   public func text() -> String {
     var lines = ["\(name): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))]

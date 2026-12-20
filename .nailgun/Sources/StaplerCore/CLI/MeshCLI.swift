@@ -104,6 +104,10 @@ public enum MeshCLI {
     let status = try status(socketPath: socketPath)
     let machines = status.machines.keys.filter { $0 != status.name }.sorted()
     var failed: [String] = []
+    for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
+      GitCLI.banner("\(host): not reached, not synced: \(reason)")
+      failed.append(host)
+    }
     for round in 1...MeshHomeSync.maxRounds {
       var pushes: [Bool] = []
       if !others || round > 1 {
