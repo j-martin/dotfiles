@@ -249,7 +249,8 @@ final class RemindersModule: Module {
         Alert.show("⏰ \(parsed.title)\(when) — \(list)")
       case .failure(let error):
         self?.context.log("Failed to create reminder: \(error)", level: "error", logger: Self.name)
-        Alert.show("Failed to create reminder: \(error)", seconds: 5)
+        Pasteboard.write(text, record: true)
+        Alert.show("Failed to create reminder, copied it to the clipboard: \(error)", seconds: 5)
       }
     }
   }

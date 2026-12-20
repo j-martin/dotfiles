@@ -104,7 +104,13 @@ enum TodoCommand {
     relaunch += ["--", titleText]
     AppRelaunch.forReminders(relaunch)
     let title = DotfilesTodo.title(text: titleText, type: type)
-    let id = try add(title, notes: notes)
+    let id: String
+    do {
+      id = try add(title, notes: notes)
+    } catch {
+      Pasteboard.write(DotfilesTodo.fallbackText(title: title, notes: notes), record: true)
+      throw AddFailure(description: "\(error), the todo is copied to the clipboard")
+    }
     let shown = links ? DotfilesTodo.hyperlink(id: id, text: title) : title
     FileHandle.standardError.write(Data("Added to \(DotfilesTodo.list): \(shown) (\(id))\n".utf8))
     print(id)
@@ -211,6 +217,10 @@ enum TodoCommand {
     for line in DotfilesTodo.lines(found, hyperlinks: hyperlinks) {
       print(line)
     }
+  }
+
+  private struct AddFailure: Error, CustomStringConvertible {
+    let description: String
   }
 
   /// Adds a reminder titled `title` to the todos' list, returning its id.

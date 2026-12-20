@@ -133,6 +133,14 @@ public enum DotfilesTodo {
   /// What starts the notes of a synchronous todo.
   public static let synchronousPrefix = "synchronous: true"
 
+  /// Returns the text of a todo that could not be added, to copy so it is not lost: its title, then its notes.
+  public static func fallbackText(title: String, notes: String?) -> String {
+    guard let notes, !notes.isEmpty else {
+      return title
+    }
+    return title + "\n\n" + notes
+  }
+
   /// Returns `notes` prefixed with `synchronous: true` when `synchronous` is true and not already present.
   public static func synchronousNotes(_ notes: String?, synchronous: Bool) -> String? {
     let trimmed = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

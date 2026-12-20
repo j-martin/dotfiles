@@ -114,4 +114,10 @@ import Testing
           + "\u{1B}]8;;x-apple-reminderkit://REMCDReminder/ID-1\u{1B}\\shell: fix it\u{1B}]8;;\u{1B}\\"
       ])
   }
+
+  @Test func fallbackTextIsTheTitleThenTheNotes() {
+    #expect(DotfilesTodo.fallbackText(title: "nailgun, x", notes: nil) == "nailgun, x")
+    #expect(DotfilesTodo.fallbackText(title: "nailgun, x", notes: "") == "nailgun, x")
+    #expect(DotfilesTodo.fallbackText(title: "nailgun, x", notes: "more") == "nailgun, x\n\nmore")
+  }
 }
