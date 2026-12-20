@@ -3,9 +3,15 @@ import Foundation
 import NailgunCore
 
 /// Transcribes 16 kHz mono samples with Parakeet TDT v3 on the Neural Engine: the fine-tuned model of `modelDir` when
-/// it is there, else the stock one, downloaded once to FluidAudio's cache. Calls back on the main queue.
+/// it is there, else the stock one, downloaded once to FluidAudio's cache. A transcript of a clip where Silero VAD
+/// hears no voice is dropped, see `DictationSpeech`. Calls back on the main queue.
 final class DictationTranscriber {
   private var manager: AsrManager?
+  private var vad: VadManager?
+  /// The voice probability a chunk must reach for a transcript to be kept, 0 keeping them all.
+  var speechThreshold = DictationSpeech.defaultThreshold
+  /// Called with each transcript dropped for want of a voice.
+  var onDropped: ((String) -> Void)?
   /// Bumped on each load, so an older load finishing late is dropped.
   private var generation = 0
 
@@ -32,12 +38,20 @@ final class DictationTranscriber {
         let manager = AsrManager(config: .default)
         try await manager.loadModels(models)
         await manager.setCustomVocabulary(words.map { CustomVocabularyTerm(text: $0) })
+        var vad: VadManager?
+        var vadFailure = ""
+        do {
+          vad = try await VadManager()
+        } catch {
+          vadFailure = ", without the check that something was said: \(error)"
+        }
         DispatchQueue.main.async {
           guard current == self.generation else {
             return
           }
           self.manager = manager
-          completion(.success(description))
+          self.vad = vad
+          completion(.success(description + vadFailure))
         }
       } catch {
         DispatchQueue.main.async { completion(.failure(error)) }
@@ -74,15 +88,26 @@ final class DictationTranscriber {
     }
     let minimum = ASRConstants.minimumRequiredSamples(forSampleRate: Int(DictationRecorder.sampleRate))
     let padded = samples.count >= minimum ? samples : samples + [Float](repeating: 0, count: minimum - samples.count)
+    let vad = speechThreshold > 0 ? vad : nil
+    let threshold = speechThreshold
+    let onDropped = onDropped
     Task.detached(priority: .userInitiated) {
       do {
         var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
         let result = try await manager.transcribe(padded, decoderState: &state)
-        let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        let tokens = (result.tokenTimings ?? []).map {
+        var text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var tokens = (result.tokenTimings ?? []).map {
           DictationWords.Token(text: $0.token, start: $0.startTime, end: $0.endTime)
         }
-        DispatchQueue.main.async { completion(.success((text, tokens))) }
+        if !text.isEmpty, let vad, let chunks = try? await vad.process(samples),
+          !DictationSpeech.heard(chunks.map(\.probability), threshold: threshold)
+        {
+          let dropped = text
+          DispatchQueue.main.async { onDropped?(dropped) }
+          text = ""
+          tokens = []
+        }
+        DispatchQueue.main.async { [text, tokens] in completion(.success((text, tokens))) }
       } catch {
         DispatchQueue.main.async { completion(.failure(error)) }
       }

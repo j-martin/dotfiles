@@ -172,5 +172,23 @@ import Yams
     #expect(defaults.commandLineApps.contains("dev.herdr.app"))
     let apps = try YAMLDecoder().decode(DictationSettings.self, from: "commandLineApps: [org.gnu.Emacs]")
     #expect(apps.commandLineApps == ["org.gnu.Emacs"])
+    #expect(defaults.speechThreshold == DictationSpeech.defaultThreshold)
+    let off = try YAMLDecoder().decode(DictationSettings.self, from: "speechThreshold: 0")
+    #expect(off.speechThreshold == 0)
+  }
+}
+
+@Suite struct DictationSpeechTests {
+  @Test func keepsATranscriptWhenAChunkSoundsLikeAVoice() {
+    #expect(DictationSpeech.heard([0.02, 0.7, 0.1], threshold: 0.5))
+  }
+
+  @Test func dropsATranscriptWhenNoChunkSoundsLikeAVoice() {
+    #expect(!DictationSpeech.heard([0.02, 0.3, 0.1], threshold: 0.5))
+  }
+
+  @Test func keepsEveryTranscriptWhenTheCheckIsOffOrCannotTell() {
+    #expect(DictationSpeech.heard([0.01], threshold: 0))
+    #expect(DictationSpeech.heard([], threshold: 0.5))
   }
 }

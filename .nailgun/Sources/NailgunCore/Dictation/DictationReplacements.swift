@@ -64,6 +64,9 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   /// Whether correcting the last dictation (`dictation.correctLast`) replaces what it pasted, when the same app is in
   /// front and the text is still before the cursor; in the `commandLineApps`, which do not expose it, ⌫ erases it.
   public var replacePasted: Bool
+  /// The voice probability (0 to 1) a 256 ms chunk of the clip must reach for the transcript to be kept, so the words
+  /// the model makes up from noise when nothing was said are dropped (see `DictationSpeech`); 0 keeps every transcript.
+  public var speechThreshold: Float
 
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
@@ -73,7 +76,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
 
   public init(
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
-    commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true
+    commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true,
+    speechThreshold: Float = DictationSpeech.defaultThreshold
   ) {
     self.enabled = enabled
     self.key = key
@@ -81,10 +85,11 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.deleteWords = deleteWords
     self.commandLineApps = commandLineApps
     self.replacePasted = replacePasted
+    self.speechThreshold = speechThreshold
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted
+    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold
   }
 
   public init(from decoder: Decoder) throws {
@@ -96,6 +101,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       deleteWords: try container.decodeIfPresent(Bool.self, forKey: .deleteWords) ?? false,
       commandLineApps: try container.decodeIfPresent([String].self, forKey: .commandLineApps)
         ?? DictationSettings.defaultCommandLineApps,
-      replacePasted: try container.decodeIfPresent(Bool.self, forKey: .replacePasted) ?? true)
+      replacePasted: try container.decodeIfPresent(Bool.self, forKey: .replacePasted) ?? true,
+      speechThreshold: try container.decodeIfPresent(Float.self, forKey: .speechThreshold)
+        ?? DictationSpeech.defaultThreshold)
   }
 }

@@ -105,6 +105,10 @@ final class DictationModule: Module {
     deleteWords = settings.deleteWords
     configuredDeleteWords = settings.deleteWords
     readVocabulary()
+    transcriber.speechThreshold = settings.speechThreshold
+    transcriber.onDropped = { [weak self] text in
+      self?.log("Dropped \"\(text)\": no voice in the clip (dictation.speechThreshold)", "info")
+    }
   }
 
   /// Reads `snippets.vocabulary` of nailgun.yaml again, its replacements then read again when next pasting.
