@@ -144,6 +144,14 @@ public enum DotfilesTodo {
     return yaml + separator + "- \(trimmed)\n"
   }
 
+  /// Returns `types` with `last` moved to the top, when it is one of them.
+  public static func types(_ types: [String], lastFirst last: String?) -> [String] {
+    guard let last, types.contains(last) else {
+      return types
+    }
+    return [last] + types.filter { $0 != last }
+  }
+
   /// Returns the types offered when adding a todo, from `todo-types.yaml`'s list, most common first.
   public static func types(yaml: String) -> [String] {
     return yaml.split(separator: "\n").compactMap { line in

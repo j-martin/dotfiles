@@ -16,11 +16,13 @@ enum TodoCommand {
       ask [--notes <text>] <question>...       Add a question for the user, titled `Q: <question>`
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
-      types                                    Print the types offered, most common first (~/.config/nailgun/todo-types.yaml)
+      types                                    Print the types offered, the last picked first, then the most common
+                                               (~/.config/nailgun/todo-types.yaml)
     """
 
   /// The types offered when adding a todo, most common first.
   static let typesPath = Paths.expand("~/.config/nailgun/todo-types.yaml")
+  static let lastTypePath = Paths.expand("~/.local/share/nailgun/todo-last-type")
 
   /// Runs the `todo` subcommand in `arguments`.
   static func run(_ arguments: [String]) {
@@ -113,6 +115,7 @@ enum TodoCommand {
     let items = known + ["new type…"]
     let index = try prompter.pickOne("Type for: \(task)", items: items)
     if index < known.count {
+      rememberType(known[index])
       return known[index]
     }
     let created = try prompter.text("New type (e.g. nailgun, picker)", initial: "")
@@ -125,13 +128,27 @@ enum TodoCommand {
     if updated != existing {
       try updated.write(toFile: typesPath, atomically: true, encoding: .utf8)
     }
+    rememberType(created)
     return created
   }
 
-  /// Returns the types offered, most common first.
+  /// Returns the types offered, the last one picked first, then the most common.
   static func types() -> [String] {
     let yaml = (try? String(contentsOfFile: typesPath, encoding: .utf8)) ?? ""
-    return DotfilesTodo.types(yaml: yaml)
+    let last = (try? String(contentsOfFile: lastTypePath, encoding: .utf8))?
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return DotfilesTodo.types(DotfilesTodo.types(yaml: yaml), lastFirst: last)
+  }
+
+  /// Records `type` as the last one picked, so `types()` lists it first next time.
+  static func rememberType(_ type: String) {
+    do {
+      try FileManager.default.createDirectory(
+        atPath: (lastTypePath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+      try (type + "\n").write(toFile: lastTypePath, atomically: true, encoding: .utf8)
+    } catch {
+      FileHandle.standardError.write(Data("Could not record the last todo type in \(lastTypePath): \(error)\n".utf8))
+    }
   }
 
   /// Returns the todos and questions, the completed ones only with `all`.

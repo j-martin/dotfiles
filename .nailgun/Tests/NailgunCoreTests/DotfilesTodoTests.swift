@@ -69,6 +69,13 @@ import Testing
     #expect(DotfilesTodo.appendingType("herdr", to: "- nailgun") == "- nailgun\n- herdr\n")
   }
 
+  @Test func listsTheLastTypePickedFirst() {
+    let types = ["nailgun", "shell", "herdr"]
+    #expect(DotfilesTodo.types(types, lastFirst: "herdr") == ["herdr", "nailgun", "shell"])
+    #expect(DotfilesTodo.types(types, lastFirst: "gone") == types)
+    #expect(DotfilesTodo.types(types, lastFirst: nil) == types)
+  }
+
   @Test func splitsMultiLineTextIntoTitleAndNotes() {
     let single = DotfilesTodo.splitTitleAndNotes("just one line", notes: nil)
     #expect(single.title == "just one line")

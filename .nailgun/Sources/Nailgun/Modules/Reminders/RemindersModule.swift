@@ -221,6 +221,9 @@ final class RemindersModule: Module {
           let type =
             row.id < types.count
             ? types[row.id] : row.id == types.count ? query.trimmingCharacters(in: .whitespaces) : nil
+          if let type, !type.isEmpty {
+            TodoCommand.rememberType(type)
+          }
           self?.submit(text: text, noNote: noNote, draft: draft, list: list, type: type)
         }))
   }
