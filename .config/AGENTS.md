@@ -181,3 +181,4 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Never modify files in `~/.emacs.d/` or `~/.spacemacs.d/configuration.el`.
 - There is `~/.config/private/configuration.org` for config I do not want to be public.
 - Do not modify the config in `~/.emacs.d` beyond removing `.elc` files.
+- `~/.spacemacs.d/spacemacs.lock` records the Spacemacs commit of `~/.emacs.d` and its packages: `spacemacs-lock write` (`mise run emacs:lock`) records this machine, `spacemacs-lock check` (`mise run emacs:check`) tells what differs, and the dotfiles' `git sync` runs the check when it pulls a new lock.

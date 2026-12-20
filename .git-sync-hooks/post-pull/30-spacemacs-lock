@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# `git sync` hook of the dotfiles: when the pull changed the Spacemacs lock, tells how this machine's Spacemacs and
+# its packages differ from it (`spacemacs-lock check`), never failing the sync.
+
+set -o errexit
+set -o nounset
+set -o pipefail
+
+_main() {
+  if [[ ! -d "${HOME}/.emacs.d" ]] || ! command -v spacemacs-lock > /dev/null 2>&1; then
+    return 0
+  fi
+  if [[ -z "$(git diff --name-only "${GIT_SYNC_BEFORE}" "${GIT_SYNC_AFTER}" -- .spacemacs.d/spacemacs.lock)" ]]; then
+    return 0
+  fi
+  echo 'The sync pulled a new Spacemacs lock:'
+  spacemacs-lock check || true
+}
+
+_main "$@"

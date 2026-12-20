@@ -66,6 +66,14 @@ run = [
   "mise bootstrap packages prune --manager brew-cask",
 ]
 
+[tasks."emacs:lock"]
+description = "Record the Spacemacs commit and its packages in `~/.spacemacs.d/spacemacs.lock`"
+run = "spacemacs-lock write"
+
+[tasks."emacs:check"]
+description = "Tell how this machine's Spacemacs and its packages differ from `~/.spacemacs.d/spacemacs.lock`"
+run = "spacemacs-lock check"
+
 [tasks."nailgun:install"]
 description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
 alias = "nailgun"

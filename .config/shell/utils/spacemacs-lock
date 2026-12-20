@@ -1,0 +1,167 @@
+#!/usr/bin/env -S python3 -I -B
+"""Record the Spacemacs commit and its packages in a lockfile, or compare this machine with it.
+
+`spacemacs-lock write` records the Emacs version, the commit of `~/.emacs.d` and every package installed under
+`~/.emacs.d/elpa/<emacs version>/develop`. `spacemacs-lock check` (the default) tells what differs on this
+machine: an older or newer Spacemacs, packages older, newer, missing or extra; it exits 1 when something does.
+"""
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+EMACS_DIRECTORY = os.path.expanduser("~/.emacs.d")
+LOCK_PATH = os.path.expanduser("~/.spacemacs.d/spacemacs.lock")
+HEADER = "# Spacemacs lock: `spacemacs-lock write` records it, `spacemacs-lock check` compares this machine with it."
+PACKAGE_PATTERN = re.compile(r"^(?P<name>.+)-(?P<version>[0-9][0-9.]*)$")
+
+
+def _run(arguments):
+    """Return the stripped output of `arguments`, None when it fails."""
+    try:
+        result = subprocess.run(arguments, capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return result.stdout.strip()
+
+
+def _emacs_version():
+    """Return the version of `emacs` on the PATH, e.g. `31.1`."""
+    output = _run(["emacs", "--version"])
+    match = re.search(r"GNU Emacs ([0-9.]+)", output or "")
+    if not match:
+        sys.exit("spacemacs-lock: could not read the version of `emacs --version`")
+    return match.group(1)
+
+
+def _spacemacs_commit():
+    """Return the commit of `~/.emacs.d` and its date."""
+    output = _run(["git", "-C", EMACS_DIRECTORY, "log", "-1", "--format=%H %cs"])
+    if not output:
+        sys.exit(f"spacemacs-lock: {EMACS_DIRECTORY} is not a git checkout of Spacemacs")
+    commit, date = output.split(" ", 1)
+    return commit, date
+
+
+def _packages(emacs_version):
+    """Return the packages installed for `emacs_version`, name to version."""
+    directory = os.path.join(EMACS_DIRECTORY, "elpa", emacs_version, "develop")
+    if not os.path.isdir(directory):
+        sys.exit(f"spacemacs-lock: no packages in {directory}: start Emacs once to install them")
+    packages = {}
+    for entry in sorted(os.listdir(directory)):
+        match = PACKAGE_PATTERN.match(entry)
+        if match and os.path.isdir(os.path.join(directory, entry)):
+            packages[match.group("name")] = match.group("version")
+    return packages
+
+
+def _current():
+    """Return this machine's state: the Emacs version, the Spacemacs commit and date, and the packages."""
+    emacs_version = _emacs_version()
+    commit, date = _spacemacs_commit()
+    return {"emacs": emacs_version, "spacemacs": (commit, date), "packages": _packages(emacs_version)}
+
+
+def _render(state):
+    """Return the lockfile text of `state`, one sorted line per package, so it diffs well."""
+    lines = [HEADER, f"emacs {state['emacs']}", f"spacemacs {state['spacemacs'][0]} {state['spacemacs'][1]}"]
+    lines += [f"package {name} {version}" for name, version in sorted(state["packages"].items())]
+    return "\n".join(lines) + "\n"
+
+
+def _parse(text):
+    """Return the state recorded in the lockfile `text`."""
+    state = {"emacs": None, "spacemacs": None, "packages": {}}
+    for number, line in enumerate(text.splitlines(), start=1):
+        fields = line.split()
+        if not fields or line.startswith("#"):
+            continue
+        if fields[0] == "emacs" and len(fields) == 2:
+            state["emacs"] = fields[1]
+        elif fields[0] == "spacemacs" and len(fields) == 3:
+            state["spacemacs"] = (fields[1], fields[2])
+        elif fields[0] == "package" and len(fields) == 3:
+            state["packages"][fields[1]] = fields[2]
+        else:
+            sys.exit(f"spacemacs-lock: {LOCK_PATH}:{number}: unexpected line: {line}")
+    return state
+
+
+def _version_key(version):
+    return tuple(int(part) for part in version.split(".") if part.isdigit())
+
+
+def _spacemacs_difference(locked):
+    """Return how this machine's Spacemacs compares with the commit `locked`, None when they are the same."""
+    commit, date = _spacemacs_commit()
+    if commit == locked[0]:
+        return None
+    if _run(["git", "-C", EMACS_DIRECTORY, "cat-file", "-e", f"{locked[0]}^{{commit}}"]) is None:
+        return f"Spacemacs: {commit[:10]} ({date}) here, the lock's {locked[0][:10]} ({locked[1]}) unknown: git fetch"
+    if _run(["git", "-C", EMACS_DIRECTORY, "merge-base", "--is-ancestor", commit, locked[0]]) is not None:
+        return f"Spacemacs: older here, {commit[:10]} ({date}), than the lock's {locked[0][:10]} ({locked[1]})"
+    return f"Spacemacs: newer here, {commit[:10]} ({date}), than the lock's {locked[0][:10]} ({locked[1]})"
+
+
+def differences(locked, current):
+    """Return the lines telling how `current` differs from `locked`, packages only (Spacemacs is compared apart)."""
+    lines = []
+    if locked["emacs"] != current["emacs"]:
+        lines.append(f"Emacs: {current['emacs']} here, {locked['emacs']} in the lock")
+    for name in sorted(set(locked["packages"]) | set(current["packages"])):
+        here, there = current["packages"].get(name), locked["packages"].get(name)
+        if here == there:
+            continue
+        if here is None:
+            lines.append(f"missing here: {name} {there}")
+        elif there is None:
+            lines.append(f"not in the lock: {name} {here}")
+        elif _version_key(here) < _version_key(there):
+            lines.append(f"older here: {name} {here} < {there}")
+        else:
+            lines.append(f"newer here: {name} {here} > {there}")
+    return lines
+
+
+def _write():
+    text = _render(_current())
+    with open(LOCK_PATH, "w", encoding="utf-8") as lock:
+        lock.write(text)
+    print(f"Wrote {LOCK_PATH}: {text.count(chr(10) + 'package ')} packages")
+
+
+def _check():
+    if not os.path.exists(LOCK_PATH):
+        sys.exit(f"spacemacs-lock: no {LOCK_PATH}: record one with `spacemacs-lock write`")
+    with open(LOCK_PATH, encoding="utf-8") as lock:
+        locked = _parse(lock.read())
+    current = _current()
+    lines = differences(locked, current)
+    spacemacs = _spacemacs_difference(locked["spacemacs"]) if locked["spacemacs"] else None
+    if spacemacs:
+        lines.insert(0, spacemacs)
+    if not lines:
+        print(f"Up to date with {LOCK_PATH}")
+        return 0
+    print("\n".join(lines))
+    print(
+        "Update Spacemacs and its packages (SPC f e U) where older, or record this machine with `spacemacs-lock write`"
+    )
+    return 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", nargs="?", default="check", choices=["check", "write"])
+    arguments = parser.parse_args()
+    if arguments.command == "write":
+        _write()
+        return 0
+    return _check()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
