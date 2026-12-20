@@ -692,7 +692,8 @@ final class DictationModule: Module {
 
   /// Stops dictating and makes the text box an editor of the transcript, replaced by the transcript of the whole clip
   /// unless typed into first. ⏎ pastes the text and saves it as what was said: typed, it corrects the model; as it
-  /// is, it confirms it. Escape pastes nothing and saves the clip without what was said.
+  /// is, it confirms it. ⌥⏎ pastes it, saving the clip without what was said, e.g. a prompt edited beyond what was
+  /// said. Escape pastes nothing and saves the clip without what was said.
   private func beginEdit() {
     guard recorder.isRecording else {
       return
@@ -706,13 +707,21 @@ final class DictationModule: Module {
     }
     let editing = session
     var heard = editor.text
-    let hint = "⏎ pastes it and trains on it, edited or not · Escape drops it"
+    let hint = "⏎ pastes it and trains on it, edited or not · ⌥⏎ pastes it only · Escape drops it"
     editor.onSubmit = { [weak self] text in
       let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
       if said.isEmpty {
         self?.save(clip: clip, heard: heard, pasted: "", corrected: nil)
       } else {
         self?.paste(text: said, clip: clip, corrected: said, heard: heard)
+      }
+    }
+    editor.onPasteOnly = { [weak self] text in
+      let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      if said.isEmpty {
+        self?.save(clip: clip, heard: heard, pasted: "", corrected: nil)
+      } else {
+        self?.paste(text: said, clip: clip, corrected: nil, heard: heard)
       }
     }
     editor.onCancel = { [weak self] in
@@ -955,6 +964,7 @@ final class DictationModule: Module {
         self?.replacePasted(record, with: text)
       }
     }
+    editor.onPasteOnly = nil
     editor.onCancel = nil
     editor.showEditing(
       record.correctedText ?? record.rawText,

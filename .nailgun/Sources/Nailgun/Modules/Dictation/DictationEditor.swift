@@ -2,7 +2,7 @@ import AppKit
 
 /// The dictation's text box at the top of the screen. Live, it shows the transcript as it is spoken; once ⇥ is
 /// pressed or it is clicked, it becomes an editor taking the keyboard, without activating nailgun, so the app it
-/// pastes into stays frontmost, as `Picker` does: ⏎ or ⌘⏎ submits the text, Escape closes it. The one exception to text
+/// pastes into stays frontmost, as `Picker` does: ⏎ or ⌘⏎ submits the text, ⌥⏎ pastes it only, Escape closes it. The one exception to text
 /// prompts going through `Picker`, since it edits in place what it showed live.
 final class DictationEditor: NSObject, NSTextViewDelegate {
   private static let width: CGFloat = 680
@@ -13,6 +13,8 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
   var onClick: (() -> Void)?
   /// Called with the text on ⌘⏎ while editing, once closed.
   var onSubmit: ((String) -> Void)?
+  /// Called with the text on ⌥⏎ while editing, once closed: pasted, not trained on. ⌥⏎ does nothing without it.
+  var onPasteOnly: ((String) -> Void)?
   /// Called on Escape while editing, once closed.
   var onCancel: (() -> Void)?
 
@@ -73,6 +75,7 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     textView.textContainer?.widthTracksTextView = true
     textView.delegate = self
     textView.onClick = { [weak self] in self?.clicked() }
+    textView.onPasteOnly = { [weak self] in self?.pasteOnly() }
     textView.onCancel = { [weak self] in self?.cancel() }
     textView.onSubmit = { [weak self] in self?.submit() }
     scroll.documentView = textView
@@ -192,6 +195,15 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     DispatchQueue.main.async { [onSubmit] in onSubmit?(text) }
   }
 
+  private func pasteOnly() {
+    guard isEditing, let onPasteOnly else {
+      return
+    }
+    let text = textView.string
+    close()
+    DispatchQueue.main.async { onPasteOnly(text) }
+  }
+
   private func cancel() {
     guard isEditing else {
       return
@@ -241,11 +253,13 @@ private final class EditorPanel: NSPanel {
   }
 }
 
-/// The text, telling a click while it is not editable, Escape, and ⏎, which submits it: a dictation has no newlines.
+/// The text, telling a click while it is not editable, Escape, ⏎, which submits it, and ⌥⏎: a dictation has no
+/// newlines.
 private final class EditorTextView: NSTextView {
   var onClick: (() -> Void)?
   var onCancel: (() -> Void)?
   var onSubmit: (() -> Void)?
+  var onPasteOnly: (() -> Void)?
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -263,6 +277,10 @@ private final class EditorTextView: NSTextView {
 
   override func insertNewline(_ sender: Any?) {
     onSubmit?()
+  }
+
+  override func insertNewlineIgnoringFieldEditor(_ sender: Any?) {
+    onPasteOnly?()
   }
 }
 
