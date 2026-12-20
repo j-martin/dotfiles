@@ -18,8 +18,8 @@ enum TodoCommand {
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
       images <id> | --install                  Export the images attached to a todo and print their paths; --install
-                                               adds the shortcuts exporting them and attaching
-                                               them (`Reminder Images`, `Add Reminder With Image`)
+                                               adds the `Nailgun Reminders` shortcut reading and
+                                               attaching them
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -68,7 +68,7 @@ enum TodoCommand {
           let opened = try ReminderImages.install()
           let message =
             opened.isEmpty
-            ? "The Reminder Images and Add Reminder With Image shortcuts are in Shortcuts"
+            ? "The Nailgun Reminders shortcut is in Shortcuts"
             : "Add the \(opened.joined(separator: " and ")) shortcut in Shortcuts"
           FileHandle.standardError.write(Data((message + "\n").utf8))
           return
@@ -243,9 +243,9 @@ enum TodoCommand {
   /// Returns `items` with the images of the open todos, see `ReminderImages`, told on stderr when the shortcut
   /// exporting them is missing or fails.
   private static func withImages(_ items: [DotfilesTodo.Item]) throws -> [DotfilesTodo.Item] {
-    guard try !ReminderImages.missing().contains(where: { $0.name == ReminderImages.exporter.name }) else {
+    guard try !ReminderImages.missing().contains(where: { $0.name == ReminderImages.reminders.name }) else {
       FileHandle.standardError.write(
-        Data("No images: \(ReminderImages.Missing(name: ReminderImages.exporter.name))\n".utf8))
+        Data("No images: \(ReminderImages.Missing(name: ReminderImages.reminders.name))\n".utf8))
       return items
     }
     return items.map { item in

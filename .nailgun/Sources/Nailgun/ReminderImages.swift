@@ -2,10 +2,11 @@ import Foundation
 import NailgunCore
 import StaplerCore
 
-/// The images attached to reminders, which EventKit neither exposes nor attaches: two shortcuts do it, made from
-/// `~/.config/nailgun/shortcuts/`, `Reminder Images` outputting the images of the reminders titled as its input, and
-/// `Add Reminder With Image` adding one from `{title, notes, list, image}` JSON, the image in base64. Blocks: not on
-/// the main thread.
+/// The images attached to reminders, which EventKit neither exposes nor attaches: the `Nailgun Reminders` shortcut
+/// does it, made from `~/.config/nailgun/shortcuts/nailgun-reminders.plist`. Its input is `{add, find}` JSON: it adds
+/// a reminder for each `{title, notes, list, image}` of `add`, the image in base64, then outputs the images of the
+/// reminders titled `find`. It has no If, which the shortcuts generated never ran: each part goes over what is empty
+/// for the other (a Repeat over no item, a title no reminder has). Blocks: not on the main thread.
 enum ReminderImages {
   /// A shortcut of the Shortcuts app nailgun runs, made from its source file.
   struct Shortcut {
@@ -13,12 +14,9 @@ enum ReminderImages {
     let source: String
   }
 
-  static let exporter = Shortcut(
-    name: "Reminder Images", source: Paths.expand("~/.config/nailgun/shortcuts/reminder-images.plist"))
-  static let adder = Shortcut(
-    name: "Add Reminder With Image",
-    source: Paths.expand("~/.config/nailgun/shortcuts/add-reminder-with-image.plist"))
-  static let shortcuts = [exporter, adder]
+  static let reminders = Shortcut(
+    name: "Nailgun Reminders", source: Paths.expand("~/.config/nailgun/shortcuts/nailgun-reminders.plist"))
+  static let shortcuts = [reminders]
   /// Where the images go, a directory per reminder id.
   static let directory = Paths.expand("~/.local/share/nailgun/todo-images")
 
@@ -51,14 +49,20 @@ enum ReminderImages {
     return shortcuts.filter { installed[$0.name] == nil }
   }
 
-  /// Runs `shortcut` on the file `input`, its output written to `output` when given, by identifier: a name two
-  /// shortcuts share is not found by name.
-  private static func run(_ shortcut: Shortcut, input: String, output: String? = nil) throws {
-    guard let identifier = try identifiers()[shortcut.name] else {
-      throw Missing(name: shortcut.name)
+  /// Runs the shortcut on the reminders to `add` and the title to `find`, its output written to `output` when given,
+  /// by identifier: a name two shortcuts share is not found by name.
+  private static func run(add: [[String: String]], find: String, output: String? = nil) throws {
+    guard let identifier = try identifiers()[reminders.name] else {
+      throw Missing(name: reminders.name)
+    }
+    let input = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "nailgun-reminders-\(UUID().uuidString).json")
+    try JSONSerialization.data(withJSONObject: ["add": add, "find": find] as [String: Any]).write(to: input)
+    defer {
+      try? FileManager.default.removeItem(at: input)
     }
     try Shell.run(
-      "shortcuts", ["run", identifier, "--input-path", input] + (output.map { ["--output-path", $0] } ?? []))
+      "shortcuts", ["run", identifier, "--input-path", input.path] + (output.map { ["--output-path", $0] } ?? []))
   }
 
   /// Exports the images of the reminder `id` titled `title` to `<directory>/<id>/<n>.<extension>`, replacing those
@@ -74,9 +78,7 @@ enum ReminderImages {
     defer {
       try? files.removeItem(atPath: work)
     }
-    let input = work + "/title.txt"
-    try title.write(toFile: input, atomically: true, encoding: .utf8)
-    try run(exporter, input: input, output: work + "/output/image")
+    try run(add: [], find: title, output: work + "/output/image")
     let outputs = try outputFiles(in: work + "/output")
     let paths = try outputs.enumerated().map { index, file in
       let data = try Data(contentsOf: URL(fileURLWithPath: file))
@@ -93,16 +95,8 @@ enum ReminderImages {
   /// Adds a reminder titled `title` with `notes` to `list`, the image file `image` attached.
   static func add(title: String, notes: String?, list: String, image: String) throws {
     let data = try Data(contentsOf: URL(fileURLWithPath: image))
-    let payload: [String: String] = [
-      "title": title, "notes": notes ?? "", "list": list, "image": data.base64EncodedString(),
-    ]
-    let input = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "nailgun-reminder-\(UUID().uuidString).json")
-    try JSONSerialization.data(withJSONObject: payload).write(to: input)
-    defer {
-      try? FileManager.default.removeItem(at: input)
-    }
-    try run(adder, input: input.path)
+    let reminder = ["title": title, "notes": notes ?? "", "list": list, "image": data.base64EncodedString()]
+    try run(add: [reminder], find: "")
   }
 
   /// Returns the files under `directory`, sorted, those of its subdirectories included: the shortcut's output, one

@@ -47,7 +47,7 @@ enum RemindersStore {
     }
   }
 
-  /// Adds `reminder` to `list` with the image file `image` attached, through the `Add Reminder With Image` shortcut
+  /// Adds `reminder` to `list` with the image file `image` attached, through the `Nailgun Reminders` shortcut
   /// (`ReminderImages`), then sets its due date, which the shortcut does not take: on the reminder of that title the
   /// shortcut added to `list`.
   static func add(

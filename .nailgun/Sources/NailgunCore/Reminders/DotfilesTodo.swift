@@ -22,7 +22,7 @@ public enum DotfilesTodo {
     public var notes: String
     public var question: Bool
     public var completed: Bool
-    /// The files of the images attached to it, exported by the `Reminder Images` shortcut; nil when not looked for.
+    /// The files of the images attached to it, exported by the `Nailgun Reminders` shortcut; nil when not looked for.
     public var images: [String]?
 
     /// Returns an item.

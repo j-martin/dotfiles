@@ -1668,7 +1668,7 @@ final class Daemon {
     machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
     let items: [String: NSMenuItem] = [
       "snippets.pauseExpansion": expansion,
-      "todo.installReminderImages": ActionItem("Add the Reminder Images Shortcut") { Self.installReminderImages() },
+      "todo.installReminderImages": ActionItem("Add the Nailgun Reminders Shortcut") { Self.installReminderImages() },
       "clipboard.pauseRecording": recording,
       "clipboard.copySelections": selections,
       "dictation.fineTune": ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
@@ -1786,15 +1786,15 @@ final class Daemon {
   }
 
   /// Asks for the path of another dictation database, then runs `nailgun dictation import` on it in the background.
-  /// Opens the `Reminder Images` shortcut in Shortcuts, to add it, as `nailgun todo images --install` does.
+  /// Opens the `Nailgun Reminders` shortcut in Shortcuts, to add it, as `nailgun todo images --install` does.
   private static func installReminderImages() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
     ProcessRunner.start(binary, ["todo", "images", "--install"], timeout: 60) { result in
       guard result.succeeded else {
-        Output.log("Reminder Images install failed: \(result.stderr.suffix(2000))", level: "error", logger: "todo")
-        Alert.show("Todo - Could not open the Reminder Images shortcut, see logs", seconds: 5)
+        Output.log("Nailgun Reminders install failed: \(result.stderr.suffix(2000))", level: "error", logger: "todo")
+        Alert.show("Todo - Could not open the Nailgun Reminders shortcut, see logs", seconds: 5)
         return
       }
       Alert.show("Todo - " + result.stderr.trimmingCharacters(in: .whitespacesAndNewlines), seconds: 5)
