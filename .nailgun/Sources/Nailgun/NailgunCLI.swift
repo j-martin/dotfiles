@@ -100,7 +100,7 @@ enum NailgunCLI {
         name: "todo", aliases: ["td"], summary: "The dotfiles todos and questions, reminders of the Dotfiles list",
         children: [
           leaf(
-            "list", "Print the open todos, then the questions, each `<id>\\t<title>`", "[--json] [--all]",
+            "list", "Print the open todos, or the questions, each `<id>\\t<title>`", "[--questions] [--json] [--all]",
             aliases: ["ls"]),
           leaf(
             "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]"),

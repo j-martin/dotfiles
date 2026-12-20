@@ -159,7 +159,7 @@ _home_todo_agent() {
   __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
-# Lists the open dotfiles todos, then the questions (`Q: …`), each `<id>\t<title>` (`nailgun todo list`).
+# Lists the open dotfiles todos, each `<id>\t<title>` (`nailgun todo list`).
 _home_todo_list() {
   __home_todo_available || return 1
   nailgun todo list "$@"
@@ -175,7 +175,7 @@ __home_todo_pick() {
 # what to answer or test by hand.
 _home_todo_questions() {
   __home_todo_available || return 1
-  nailgun todo list | awk -F '\t' '$2 ~ /^Q: /'
+  nailgun todo list --questions
 }
 
 # Opens Reminders, where the dotfiles todos and questions are edited (its Dotfiles list).

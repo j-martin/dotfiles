@@ -8,8 +8,8 @@ import NailgunCore
 enum TodoCommand {
   static let usage = """
     Usage: nailgun todo <command>
-      list [--json] [--all]                    Print the open todos, then the questions (Q: …), each
-                                               `<id>\\t<title>`; --all adds the completed ones; --json adds the
+      list [--questions] [--json] [--all]      Print the open todos, each `<id>\\t<title>`, or with --questions the
+                                               questions (Q: …); --all adds the completed ones; --json adds the
                                                `images` of the open todos (see `images`)
       add [--type <type>] [--notes <text>] [--synchronous] [text...]
                                                Add a todo, titled `<type>: <text>` (asks task and type interactively
@@ -44,7 +44,8 @@ enum TodoCommand {
           relaunch.append("--links")
         }
         AppRelaunch.forReminders(relaunch)
-        try list(json: parsed.flag("json"), all: parsed.flag("all"), hyperlinks: links)
+        try list(
+          json: parsed.flag("json"), all: parsed.flag("all"), questions: parsed.flag("questions"), hyperlinks: links)
       case "add":
         try runAdd(parsed)
       case "ask":
@@ -220,10 +221,11 @@ enum TodoCommand {
       Data("Moved \(legacy.count) questions to the Reminders list \(DotfilesTodo.questionsList)\n".utf8))
   }
 
-  private static func list(json: Bool, all: Bool, hyperlinks: Bool) throws {
+  /// Prints the todos, or the questions with `questions`, the completed ones too with `all`.
+  private static func list(json: Bool, all: Bool, questions: Bool, hyperlinks: Bool) throws {
     let store = try RemindersCommand.authorizedStore()
     try moveQuestions(store: store)
-    let found = try items(all: all, store: store)
+    let found = try items(all: all, store: store).filter { $0.question == questions }
     if json {
       try RemindersCommand.printJSON(withImages(found))
       return

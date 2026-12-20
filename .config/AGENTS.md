@@ -29,7 +29,7 @@ The features and tasks I want Claude, Copilot or OpenCode to do are reminders of
 I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), hyper+shift+t (straight to the Dotfiles list, then its type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
 
 - A todo is titled `<type>: <task>`, its type one of `~/.config/nailgun/todo-types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
-  `nailgun todo list` prints the open todos, then my questions, each `<id>\t<title>` (`--json` for the type, text and notes apart).
+  `nailgun todo list` prints the open todos, each `<id>\t<title>` (`--json` for the type, text and notes apart), `--questions` my open questions instead.
 - A todo's attached images (e.g. a screenshot of what to change) are not in its notes: `nailgun todo list --json` exports them and lists their files in `images` (`nailgun todo images <id>` for one), read them.
   Reminders' framework does not expose them, the `Reminder Images` shortcut does (its source in `~/.config/nailgun/shortcuts/`, added with `nailgun todo images --install`).
 - A todo whose notes start with `synchronous: true` involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
@@ -47,7 +47,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Spell and grammar check this file.
 - Use sub-agents when it makes sense.
 - After completing a todo, commit, pull, and read for more todos to complete.
-- What I still need to answer or do for the todos you completed (e.g. a decision, a test by hand on the machine) goes in the `Dotfiles - Questions` list: `nailgun todo ask --notes "Task: <the todo's title>" "<question or action>"`, one per question or action, listed by `nailgun todo list` after the todos as `Q: …` (the list made when missing, and the old `Q: …` reminders of the `Dotfiles` list moved there).
+- What I still need to answer or do for the todos you completed (e.g. a decision, a test by hand on the machine) goes in the `Dotfiles - Questions` list: `nailgun todo ask --notes "Task: <the todo's title>" "<question or action>"`, one per question or action, listed by `nailgun todo list --questions` as `Q: …` (the list made when missing, and the old `Q: …` reminders of the `Dotfiles` list moved there).
   - If I say prompt me with remaining questions, list them, and as I answer them, mark them as complete
   - `htq` (`_home_todo_questions`) lists them.
 - Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per todo, a heading with the timestamp and the todo's title, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.
