@@ -38,7 +38,9 @@ import Testing
 
   @Test func keepsALittleAfterTheLastWordWhenTheDroppedOneWasNotHeardYet() {
     let heard = tokens([(" open", 0.2, 0.4)])
-    #expect(DictationWords.cut(dropping: "open herdr", heard: heard) == DictationWords.Cut(seconds: 0.5, kept: "open"))
+    let cut = DictationWords.cut(dropping: "open herdr", heard: heard)
+    #expect(cut?.seconds == 0.5)
+    #expect(cut?.words == [DictationWords.Word(text: "open", start: 0.2, end: 0.4)])
   }
 
   @Test func cutsNothingWhenNothingIsShown() {

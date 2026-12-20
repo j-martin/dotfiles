@@ -29,18 +29,6 @@ public struct DictationStabilizer: Sendable {
     return (shown + words.dropFirst(kept.count)).joined(separator: " ")
   }
 
-  /// Takes `text` as the transcript now, e.g. once ⌫ dropped its last word, keeping only the kept words it starts
-  /// with.
-  public mutating func cut(to text: String) {
-    let words = Self.words(text)
-    var common = 0
-    while common < min(kept.count, words.count), Self.key(kept[common]) == Self.key(words[common]) {
-      common += 1
-    }
-    kept = Array(words.prefix(common))
-    previous = words
-  }
-
   private static func words(_ text: String) -> [String] {
     return text.split(whereSeparator: \.isWhitespace).map(String.init)
   }

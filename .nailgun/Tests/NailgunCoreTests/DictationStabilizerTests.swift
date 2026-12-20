@@ -24,13 +24,4 @@ import Testing
     _ = stabilizer.update("open herdr then go")
     #expect(stabilizer.update("Open Herdr. Then go") == "Open Herdr. Then go")
   }
-
-  @Test func dropsTheKeptWordsACutRemoves() {
-    var stabilizer = DictationStabilizer()
-    _ = stabilizer.update("open herdr now")
-    _ = stabilizer.update("open herdr now please")
-    stabilizer.cut(to: "open herdr")
-    #expect(stabilizer.keptCount == 2)
-    #expect(stabilizer.update("open herdr later") == "open herdr later")
-  }
 }

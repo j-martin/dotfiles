@@ -59,6 +59,10 @@ final class DictationModule: Module {
   private var pendingDeletes = 0
   /// Steadies the live transcript, which each preview rewrites.
   private var stabilizer = DictationStabilizer()
+  /// The words ⌫ kept, fixed, and where the segment transcribed again starts, see `DictationTake`.
+  private var take = DictationTake()
+  /// The transcript of the segment shown, steadied by `stabilizer`, after the fixed words.
+  private var segmentText = ""
   /// Whether ⌫ drops the last word while dictating, from `dictation.deleteWords` until ⌥⌫ turns it on or off.
   private var deleteWords: Bool
   /// `dictation.deleteWords` as last read, so a change of it, and only that, overrides ⌥⌫.
@@ -339,6 +343,8 @@ final class DictationModule: Module {
       markBusy(true)
       context.automation.run(action: "audio.holdPause")
       stabilizer = DictationStabilizer()
+      take = DictationTake()
+      segmentText = ""
       editor.setText("")
       editor.showLive(hint: previewPrefix)
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
@@ -351,11 +357,12 @@ final class DictationModule: Module {
   }
 
   /// Transcribes what was recorded so far into the text box, as heard: the replacements are only applied once pasted.
+  /// Only the segment after the last cut is transcribed, after the words ⌫ fixed.
   private func preview() {
     guard recorder.isRecording, !previewing else {
       return
     }
-    let samples = recorder.snapshot()
+    let samples = segment(of: recorder.snapshot())
     guard Double(samples.count) / DictationRecorder.sampleRate >= Self.minimumSeconds else {
       return
     }
@@ -369,12 +376,32 @@ final class DictationModule: Module {
       guard current == (self.session, self.cuts), case .success(let text) = result, !text.isEmpty else {
         return
       }
-      self.editor.setText(self.stabilizer.update(text))
+      self.segmentText = self.stabilizer.update(text)
+      self.editor.setText(self.take.text(self.segmentText))
     }
   }
 
-  /// Drops the last word shown, to take back a mistake, not to train on: the clip is cut in the silence before it (see
-  /// `DictationWords.cut`), so the transcript, the preview and the clip saved all lose it, the recording going on.
+  /// Returns the samples of the segment, those after the last cut, of `samples`.
+  private func segment(of samples: [Float]) -> [Float] {
+    return Array(samples.dropFirst(Int(take.segmentStart * DictationRecorder.sampleRate)))
+  }
+
+  /// Transcribes the segment of `samples` with the words fixed before it, as the whole dictation; a segment too short
+  /// to hold a word is not transcribed, the model making one up from silence.
+  private func transcribeTake(_ samples: [Float], completion: @escaping (Result<String, Error>) -> Void) {
+    let take = take
+    let samples = segment(of: samples)
+    guard Double(samples.count) / DictationRecorder.sampleRate >= Self.minimumSeconds else {
+      completion(.success(take.text("")))
+      return
+    }
+    transcriber.transcribe(samples) { result in completion(result.map(take.text)) }
+  }
+
+  /// Drops the last word shown, to take back a mistake, not to train on, the recording going on: the clip is cut in
+  /// the silence before it (see `DictationWords.cut`), and the words kept are fixed (see `DictationTake`), so the
+  /// model only hears what comes after them, no preview rewriting them. A word of the segment shown is found in a new
+  /// transcription of the segment; once none is shown, each ⌫ drops a fixed word, at once.
   private func deleteLastWord() {
     guard recorder.isRecording else {
       return
@@ -383,9 +410,16 @@ final class DictationModule: Module {
       pendingDeletes += 1
       return
     }
+    guard !segmentText.isEmpty else {
+      if let seconds = take.dropLastFixed() {
+        cutClip(at: seconds)
+      }
+      return
+    }
     deleting = true
     let current = session
-    transcriber.transcribeTimed(recorder.snapshot()) { [weak self] result in
+    let shown = segmentText
+    transcriber.transcribeTimed(segment(of: recorder.snapshot())) { [weak self] result in
       guard let self else {
         return
       }
@@ -395,13 +429,9 @@ final class DictationModule: Module {
       }
       switch result {
       case .success(let heard):
-        guard let cut = DictationWords.cut(dropping: self.editor.text, heard: heard.tokens) else {
-          break
+        if let cut = DictationWords.cut(dropping: shown, heard: heard.tokens) {
+          self.cutClip(at: self.take.keep(cut))
         }
-        self.recorder.truncate(to: Int(cut.seconds * DictationRecorder.sampleRate))
-        self.cuts += 1
-        self.stabilizer.cut(to: cut.kept)
-        self.editor.setText(cut.kept)
       case .failure(let error):
         self.log("Could not find the last word to drop: \(error)", "error")
       }
@@ -410,6 +440,15 @@ final class DictationModule: Module {
         self.deleteLastWord()
       }
     }
+  }
+
+  /// Cuts the clip at `seconds`, where the segment starts again, showing the fixed words alone until the next preview.
+  private func cutClip(at seconds: Double) {
+    recorder.truncate(to: Int(seconds * DictationRecorder.sampleRate))
+    cuts += 1
+    stabilizer = DictationStabilizer()
+    segmentText = ""
+    editor.setText(take.text(""))
   }
 
   /// Stops dictating, dropping what was recorded: nothing is transcribed, pasted or saved.
@@ -451,7 +490,7 @@ final class DictationModule: Module {
       markBusy(false)
       return
     }
-    transcriber.transcribe(samples) { [weak self] result in
+    transcribeTake(samples) { [weak self] result in
       guard let self else {
         return
       }
@@ -497,7 +536,7 @@ final class DictationModule: Module {
       self?.save(clip: clip, heard: heard, pasted: "", corrected: nil)
     }
     editor.beginEditing(hint: "Transcribing the whole clip… " + hint)
-    transcriber.transcribe(samples) { [weak self] result in
+    transcribeTake(samples) { [weak self] result in
       guard let self, editing == self.session, self.editor.isEditing else {
         return
       }

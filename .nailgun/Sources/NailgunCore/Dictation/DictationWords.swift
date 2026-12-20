@@ -20,6 +20,12 @@ public enum DictationWords {
     public var text: String
     public var start: Double
     public var end: Double
+
+    public init(text: String, start: Double, end: Double) {
+      self.text = text
+      self.start = start
+      self.end = end
+    }
   }
 
   /// Where to cut the clip to drop the last word shown, and the text shown once it is cut.
@@ -28,10 +34,13 @@ public enum DictationWords {
     public var seconds: Double
     /// The words shown kept, as they were shown.
     public var kept: String
+    /// The words kept, as shown, with when they were heard.
+    public var words: [Word]
 
-    public init(seconds: Double, kept: String) {
+    public init(seconds: Double, kept: String, words: [Word] = []) {
       self.seconds = seconds
       self.kept = kept
+      self.words = words
     }
   }
 
@@ -65,14 +74,15 @@ public enum DictationWords {
       keep += 1
     }
     let kept = visible.prefix(keep).joined(separator: " ")
+    let words = (0..<keep).map { Word(text: visible[$0], start: heard[$0].start, end: heard[$0].end) }
     guard keep > 0 else {
       return Cut(seconds: 0, kept: kept)
     }
     let last = heard[keep - 1]
     guard keep < heard.count else {
-      return Cut(seconds: last.end + gapAfterLastWord, kept: kept)
+      return Cut(seconds: last.end + gapAfterLastWord, kept: kept, words: words)
     }
-    return Cut(seconds: max(last.end, (last.end + heard[keep].start) / 2), kept: kept)
+    return Cut(seconds: max(last.end, (last.end + heard[keep].start) / 2), kept: kept, words: words)
   }
 
   /// Seconds kept after the last word kept when nothing was heard after it, e.g. a word dropped before it was heard.
