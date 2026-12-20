@@ -4,6 +4,12 @@ import Testing
 @testable import NailgunCore
 
 @Suite struct AudioMediaTests {
+  @Test func offersThePausedPlayersTheOneResumedFirstFirst() {
+    #expect(MediaPlayback.resumeOptions([.music, .brave, .nowPlaying]) == [.nowPlaying, .brave, .music])
+    #expect(MediaPlayback.resumeOptions([.music]) == [.music])
+    #expect(MediaPlayback.resumeOptions([]) == [])
+  }
+
   @Test func resumesTheOnlyPausedPlayer() {
     #expect(MediaPlayback.resumeChoice([.brave]) == .brave)
   }

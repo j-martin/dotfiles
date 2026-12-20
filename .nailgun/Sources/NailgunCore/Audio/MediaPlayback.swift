@@ -51,6 +51,12 @@ public enum MediaPlayback {
     return resumePriority.first { paused.contains($0) }
   }
 
+  /// Returns the players paused by the last pause in the order of `resumeChoice`, the one it resumes first, to pick
+  /// the one to resume.
+  public static func resumeOptions(_ paused: [MediaSource]) -> [MediaSource] {
+    return resumePriority.filter { paused.contains($0) }
+  }
+
   /// Whether the play/pause key can resume Music at once, without first pausing every player: the last pause paused
   /// Music only and the players watcher sees nothing playing.
   public static func resumesMusicAtOnce(lastPaused: [MediaSource], state: PlayersState) -> Bool {

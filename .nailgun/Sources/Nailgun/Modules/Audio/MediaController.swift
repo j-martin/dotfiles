@@ -20,6 +20,8 @@ final class MediaController {
 
   private let log: (String, String) -> Void
   private var lastPaused: [MediaSource] = []
+  /// The Now Playing session the last pause paused, to tell what it was in the resume picker.
+  private var lastNowPlaying: NowPlaying?
   private var lastPauseID = ""
   private var statusAlert: Alert?
   private var mediaKeyTap: CFMachPort?
@@ -131,8 +133,9 @@ final class MediaController {
     statusAlert = Alert.show(message)
   }
 
-  /// Shows an alert, then pauses everything playing, or resumes what the last pause paused when nothing was playing.
-  /// Resumes Music at once when it was the only one paused and nothing plays, as pausing first takes seconds.
+  /// Shows an alert, then pauses everything playing, or resumes what the last pause paused when nothing was playing:
+  /// the player picked when it paused several, see `pickResume`. Resumes Music at once when it was the only one
+  /// paused and nothing plays, as pausing first takes seconds.
   func toggle() {
     if MediaPlayback.resumesMusicAtOnce(lastPaused: lastPaused, state: playersState) {
       resume(.music, current: nil)
@@ -143,7 +146,50 @@ final class MediaController {
       guard let self, paused.isEmpty else {
         return
       }
-      self.resume(MediaPlayback.resumeChoice(self.lastPaused), current: current)
+      let options = MediaPlayback.resumeOptions(self.lastPaused)
+      if options.count > 1 {
+        self.pickResume(options, current: current)
+      } else {
+        self.resume(MediaPlayback.resumeChoice(self.lastPaused), current: current)
+      }
+    }
+  }
+
+  /// Shows a picker of the players the last pause paused, the one `resumeChoice` resumes first, and resumes the one
+  /// picked; Escape resumes nothing.
+  private func pickResume(_ options: [MediaSource], current: NowPlaying?) {
+    statusAlert?.close()
+    let lastNowPlaying = lastNowPlaying
+    let rows = options.enumerated().map { index, source in
+      PickerRow(text: source.displayName, subText: Self.detail(of: source, nowPlaying: lastNowPlaying), id: index)
+    }
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Resume the playback of",
+        rows: { query in
+          rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) }
+        },
+        onChoose: { [weak self] row, _ in
+          guard let row else {
+            return
+          }
+          self?.resume(options[row.id], current: current)
+        }))
+  }
+
+  /// Returns what was playing in `source` when paused, as far as it is known: the title and app of the Now Playing
+  /// session.
+  private static func detail(of source: MediaSource, nowPlaying: NowPlaying?) -> String? {
+    switch source {
+    case .music:
+      return "Music app"
+    case .brave:
+      return "The Brave tabs paused"
+    case .nowPlaying:
+      let app = nowPlaying?.bundleIdentifier.flatMap {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+      }.map { FileManager.default.displayName(atPath: $0.path) }
+      return [nowPlaying?.title, app].compactMap { $0 }.joined(separator: " · ")
     }
   }
 
@@ -183,6 +229,7 @@ final class MediaController {
       finished = true
       if !paused.isEmpty {
         self.lastPaused = paused
+        self.lastNowPlaying = paused.contains(.nowPlaying) ? current : nil
         self.lastPauseID = pauseID
         self.log("Paused: " + paused.map(\.rawValue).joined(separator: ", "), "info")
         self.showStatus("All Paused")
