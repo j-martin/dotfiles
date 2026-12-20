@@ -23,4 +23,24 @@ import Testing
   @Test func returnsNilWithoutATable() {
     #expect(CSVTable.csv(html: "<p>x</p>", text: "just text") == nil)
   }
+
+  @Test func convertsAMarkdownTable() {
+    let text = """
+      Some intro
+      | Name | Note |
+      |:-----|-----:|
+      | a, b | say "hi" |
+      | c \\| d | one<br>two |
+      after
+      """
+    #expect(
+      CSVTable.csv(html: nil, text: text)
+        == "Name,Note\r\n\"a, b\",\"say \"\"hi\"\"\"\r\nc | d,\"one\ntwo\"\r\n")
+  }
+
+  @Test func readsMarkdownTablesWithoutOuterPipes() {
+    #expect(MarkdownTable.rows(markdown: "a | b\n--- | ---\n1 | 2") == [["a", "b"], ["1", "2"]])
+    #expect(MarkdownTable.rows(markdown: "a | b\nno delimiter") == nil)
+    #expect(MarkdownTable.rows(markdown: "just text - with a dash") == nil)
+  }
 }

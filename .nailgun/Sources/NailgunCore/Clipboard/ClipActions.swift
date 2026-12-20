@@ -114,7 +114,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
       case .quote: return entry.canQuote
       case .quoteAsCode: return entry.canQuote && entry.comment == nil
       case .unwrapped: return TerminalLog.isTerminal(entry) && TerminalLog.unwrapped(entry.text) != nil
-      case .csv: return entry.hasTable
+      case .csv: return entry.hasTable || entry.hasMarkdownTable
       case .plainQuote, .plainCodeBlock, .inlineCode, .details: return action.plainText(entry.text) != nil
       }
     }

@@ -120,6 +120,7 @@ case "apps":
 case "clipboard":
   switch arguments.dropFirst().first {
   case "scan": Daemon.postAction("clipboard.scan")
+  case "to-csv": Daemon.postAction("clipboard.toCSV")
   case "to-markdown": Daemon.postAction("clipboard.toMarkdown")
   default: fail(usage(["clipboard"]))
   }

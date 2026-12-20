@@ -2,8 +2,8 @@ import Foundation
 
 /// Converts a copied table, e.g. Google Sheets cells or a web page table, to CSV (RFC 4180).
 public enum CSVTable {
-  /// Returns the first table of `html` as CSV, its cells as plain text, else the tab-separated `text`, nil without
-  /// either. Parses HTML: not on the main thread.
+  /// Returns the first table of `html` as CSV, its cells as plain text, else the tab-separated `text`, else its first
+  /// Markdown table, nil without any. Parses HTML: not on the main thread.
   public static func csv(html: String?, text: String?) -> String? {
     if let html, let table = HTMLMarkdown.firstTable(html: html) {
       let rows = MarkdownTable.rows(table: table, read: HTMLMarkdown.plainText)
@@ -11,7 +11,7 @@ public enum CSVTable {
         return render(rows)
       }
     }
-    return text.flatMap(MarkdownTable.rows(tsv:)).map(render)
+    return text.flatMap { MarkdownTable.rows(tsv: $0) ?? MarkdownTable.rows(markdown: $0) }.map(render)
   }
 
   /// Returns `rows` as CSV lines ending with CRLF.

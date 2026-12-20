@@ -315,6 +315,12 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     return isText && !redacted && text.contains("\t")
   }
 
+  /// Whether it is a text holding a Markdown table, e.g. to paste as CSV.
+  public var hasMarkdownTable: Bool {
+    return isText && !redacted && text.contains("|") && text.contains("-")
+      && MarkdownTable.rows(markdown: text) != nil
+  }
+
   /// Whether it can be quoted under a link to its page: a text with a page that is not only its URL.
   public var canQuote: Bool {
     return !redacted && (comment != nil || (source != nil && !isPageURL))

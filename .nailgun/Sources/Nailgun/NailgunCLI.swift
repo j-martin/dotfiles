@@ -121,6 +121,8 @@ enum NailgunCLI {
         name: "clipboard", aliases: ["cb"], summary: "Scan and convert the clipboard",
         children: [
           leaf("scan", "Flag the secrets gitleaks finds in the clipboard history (Secrets tab)"),
+          leaf(
+            "to-csv", "Replace the clipboard table, e.g. Google Sheets cells or Markdown, with CSV", aliases: ["csv"]),
           leaf("to-markdown", "Replace the clipboard rich text, e.g. Google Docs, with Markdown", aliases: ["md"]),
         ]),
       Node(

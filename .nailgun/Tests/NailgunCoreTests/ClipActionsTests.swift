@@ -118,4 +118,12 @@ import Testing
     #expect(
       ClipPasteAction.csv.output(for: ClipboardEntry(text: "a\tb\nc\td", date: date), html: nil) == "a,b\r\nc,d\r\n")
   }
+
+  @Test func offersCSVForAMarkdownTableButNotMarkdown() {
+    let entry = ClipboardEntry(text: "| a | b |\n|---|---|\n| 1 | 2 |", date: date)
+    let actions = ClipPasteAction.applying(to: entry)
+    #expect(actions.contains(.csv))
+    #expect(!actions.contains(.markdown))
+    #expect(!ClipPasteAction.applying(to: ClipboardEntry(text: "a - b | c", date: date)).contains(.csv))
+  }
 }

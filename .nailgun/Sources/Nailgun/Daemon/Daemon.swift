@@ -1225,6 +1225,23 @@ final class Daemon {
     }
   }
 
+  /// Replaces the clipboard's table, its HTML (e.g. Google Sheets), tab-separated or Markdown text, with CSV.
+  private static func copyAsCSV() {
+    let html = Pasteboard.general.string(forType: .html)
+    let text = Pasteboard.general.string(forType: .string)
+    DispatchQueue.global(qos: .userInitiated).async {
+      let csv = CSVTable.csv(html: html, text: text)
+      DispatchQueue.main.async {
+        guard let csv else {
+          Alert.show("Clipboard - No table to convert to CSV")
+          return
+        }
+        Pasteboard.write(csv, record: true)
+        Alert.show("Copied as CSV: " + Picker.singleLine(csv, limit: 80))
+      }
+    }
+  }
+
   /// Puts `text` on the clipboard and pastes it into the focused app, without recording it: it is made of a clip the
   /// history already holds.
   private static func pasteText(_ text: String) {
@@ -1477,6 +1494,7 @@ final class Daemon {
     // Minutes of history to clear, every entry without one.
     automation.register("clipboard.scan") { [weak self] _ in self?.scanClipboard() }
     automation.register("clipboard.toMarkdown") { _ in Self.copyAsMarkdown() }
+    automation.register("clipboard.toCSV") { _ in Self.copyAsCSV() }
     automation.register("clipboard.clear") { [weak self] arguments in
       guard let self else {
         return
@@ -1668,6 +1686,7 @@ final class Daemon {
         [
           actionItem("Clipboard History…", "clipboard.pick"),
           actionItem("Scan Clipboard for Secrets…", "clipboard.scan"),
+          actionItem("Convert Clipboard to CSV", "clipboard.toCSV"),
           actionItem("Convert Clipboard to Markdown", "clipboard.toMarkdown"),
           .separator(),
           recording,

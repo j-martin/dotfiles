@@ -93,6 +93,77 @@ public enum MarkdownTable {
     return rows.map { $0.map { $0.trimmingCharacters(in: .whitespaces) } }
   }
 
+  /// Returns the rows of the first Markdown pipe table of `text`, its header first, cells trimmed, escaped pipes and
+  /// `<br>` read back, nil without one: a row of pipes, then a delimiter row (`| --- | :-: |`), then its rows up to
+  /// the first line without a pipe.
+  public static func rows(markdown text: String) -> [[String]]? {
+    let lines = text.replacingOccurrences(of: "\r\n", with: "\n").split(
+      separator: "\n", omittingEmptySubsequences: false
+    )
+    .map { $0.trimmingCharacters(in: .whitespaces) }
+    guard
+      let start = lines.indices.dropLast().first(where: {
+        lines[$0].contains("|") && isDelimiterRow(lines[$0 + 1])
+      })
+    else {
+      return nil
+    }
+    var rows = [cells(lines[start])]
+    for line in lines[(start + 2)...] {
+      guard line.contains("|") else {
+        break
+      }
+      rows.append(cells(line))
+    }
+    return rows
+  }
+
+  /// Whether `line` is the delimiter row under a table's header, e.g. `|---|:--:|`.
+  private static func isDelimiterRow(_ line: String) -> Bool {
+    let cells = cells(line)
+    return line.contains("-") && !cells.isEmpty
+      && cells.allSatisfy { cell in
+        !cell.isEmpty && cell.contains("-") && cell.allSatisfy { $0 == "-" || $0 == ":" }
+      }
+  }
+
+  /// Returns the cells of the table row `line`, split on its unescaped pipes, without the outer ones.
+  private static func cells(_ line: String) -> [String] {
+    var cells: [String] = []
+    var cell = ""
+    var escaped = false
+    for character in line {
+      if escaped {
+        if character != "|" {
+          cell.append("\\")
+        }
+        cell.append(character)
+        escaped = false
+      } else if character == "\\" {
+        escaped = true
+      } else if character == "|" {
+        cells.append(cell)
+        cell = ""
+      } else {
+        cell.append(character)
+      }
+    }
+    if escaped {
+      cell.append("\\")
+    }
+    cells.append(cell)
+    if line.hasPrefix("|") {
+      cells.removeFirst()
+    }
+    if line.hasSuffix("|") && !line.hasSuffix("\\|") && cells.count > 0 {
+      cells.removeLast()
+    }
+    return cells.map {
+      $0.trimmingCharacters(in: .whitespaces).replacingOccurrences(
+        of: "<br ?/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+    }
+  }
+
   /// Returns `cell` safe in a table row: pipes escaped and newlines as `<br>`.
   private static func escape(_ cell: String) -> String {
     return cell.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\r\n", with: "<br>")
