@@ -319,26 +319,29 @@ extension SpaceCLI {
     }
     while true {
       let holding = store.which(FileManager.default.currentDirectoryPath, homeRoot: false).map(\.space)
-      let others = store.list().sorted { $0.directory > $1.directory }.filter { !holding.map(\.path).contains($0.path) }
+      let unheld = store.list().sorted { $0.directory > $1.directory }.filter { !holding.map(\.path).contains($0.path) }
+      let others = SpaceCd.latestFirst(unheld.map(SpaceStatus.lastActivity(of:))).map { unheld[$0] }
       let spaces = holding + others
       guard !spaces.isEmpty else {
         throw SpaceStore.Failure(description: "No space in \(settings.root): create one with `space create`")
       }
       let spacesTab = spacesPickerTab(spaces, context: context)
       let space = selection.space
-      let offered = space.map { SpaceCd.offered(in: $0, withRoot: $0.path != inside?.path) } ?? []
+      let offered = space.map { latestFirst(SpaceCd.offered(in: $0, withRoot: $0.path != inside?.path), in: $0) } ?? []
       let elsewhere = space.map { SpaceCd.repositoryRows(of: store.list(), excluding: $0.path) } ?? []
       let repositoriesTab = space.map {
         repositoriesPickerTab(of: $0, offered: offered, elsewhere: elsewhere, context: context)
       }
       let choices = space.map(SpaceCd.choices) ?? []
       let base = selection.directory.map { choices[$0].path }
-      let files =
+      let modified =
         space.flatMap { space in
           selection.directory.map {
-            SpaceCd.files(from: choices[$0], rootChoice: $0 == 0, of: space, switching: switching)
+            SpaceCd.byModification(
+              SpaceCd.files(from: choices[$0], rootChoice: $0 == 0, of: space, switching: switching))
           }
         } ?? []
+      let files = modified.map(\.go)
       let scopeAgents = agents(space.map { [$0] } ?? spaces, selection.directory == 0 ? nil : base)
       if selection.tab == SpaceCdSelection.filesTab, let space, files.count == 1, scopeAgents.isEmpty {
         try go(to: files[0], in: space, context: context)
@@ -346,7 +349,12 @@ extension SpaceCLI {
       }
       let filesTab = PickerTab(
         title: "Files",
-        items: space.map { space in files.map { SpaceCd.label($0, in: space, base: base ?? "") } } ?? [],
+        items: space.map { space in
+          modified.enumerated().map { index, file in
+            let label = SpaceCd.label(file.go, in: space, base: base ?? "")
+            return index == 0 ? label : SpaceCd.aged(label, file.modified)
+          }
+        } ?? [],
         details: SpaceCd.fileDetails(files))
       let archived = store.list(archived: true)
       let title =
@@ -397,7 +405,10 @@ extension SpaceCLI {
   private static func spacesPickerTab(_ spaces: [Space], context: CdContext)
     -> (tab: PickerTab, spaces: [Space], repositories: [SpaceCd.RepositoryRow])
   {
-    let labels = spaces.map { SpaceStatus.label(of: $0, status: .of($0, settings: context.settings)) }
+    let labels = spaces.map {
+      SpaceCd.aged(
+        SpaceStatus.label(of: $0, status: .of($0, settings: context.settings)), SpaceStatus.lastActivity(of: $0))
+    }
     let repositories = SpaceCd.repositoryRows(of: spaces)
     let details = SpaceCd.load(
       keys: spaces.map(SpaceCd.rootKey) + repositories.map { SpaceCd.choices(in: $0.space)[$0.choice].key },
@@ -417,6 +428,14 @@ extension SpaceCLI {
     return (tab, spaces, repositories)
   }
 
+  /// Returns the `offered` choices of `space`, its root first when offered, then its repositories latest worked on first.
+  private static func latestFirst(_ offered: [Int], in space: Space) -> [Int] {
+    let choices = SpaceCd.choices(in: space)
+    let repositories = offered.filter { $0 != 0 }
+    let ordered = SpaceCd.latestFirst(repositories.map { SpaceStatus.lastActivity(ofRepository: choices[$0].path) })
+    return offered.filter { $0 == 0 } + ordered.map { repositories[$0] }
+  }
+
   /// The Repositories tab of `space cd` for `space`: its `offered` directories, then the repositories of the other spaces,
   /// searched only (`elsewhere`), with their details.
   private static func repositoriesPickerTab(
@@ -432,7 +451,12 @@ extension SpaceCLI {
     }
     let terms = SpaceCd.searchTerms(forChoicesIn: space)
     return PickerTab(
-      title: "Repositories", items: offered.map { choices[$0].label } + elsewhere.map(\.label),
+      title: "Repositories",
+      items: offered.map {
+        $0 == 0
+          ? choices[$0].label
+          : SpaceCd.aged(choices[$0].label, SpaceStatus.lastActivity(ofRepository: choices[$0].path))
+      } + elsewhere.map(\.label),
       searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
       details: details)
   }

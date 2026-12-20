@@ -71,6 +71,29 @@ import Testing
       ])
   }
 
+  @Test func ordersTheFilesLatestModifiedFirstTheirDirectoriesByTheirLatestFile() {
+    let at = { (seconds: Double) in Date(timeIntervalSince1970: seconds) }
+    let dates = ["/r/a/old.swift": at(1), "/r/a/new.swift": at(5), "/r/c.md": at(3)]
+    let files: [SpaceCd.Go] = [
+      .cd("/r"), .cd("/r/a"), .open("/r/a/old.swift"), .open("/r/a/new.swift"), .open("/r/c.md"),
+    ]
+    let ordered = SpaceCd.byModification(files) { dates[$0] }
+    #expect(
+      ordered.map(\.go) == [.cd("/r"), .cd("/r/a"), .open("/r/a/new.swift"), .open("/r/c.md"), .open("/r/a/old.swift")])
+    #expect(ordered.map(\.modified) == [at(5), at(5), at(5), at(3), at(1)])
+  }
+
+  @Test func putsTheLatestFirstThoseWithoutActivityLast() {
+    let at = { (seconds: Double) in Date(timeIntervalSince1970: seconds) }
+    #expect(SpaceCd.latestFirst([at(1), nil, at(3), at(1)]) == [2, 0, 3, 1])
+  }
+
+  @Test func labelsARowWithItsAge() {
+    let now = Date(timeIntervalSince1970: 10_000)
+    #expect(SpaceCd.aged("api", now.addingTimeInterval(-7200), now: now) == "api  · 2 h ago")
+    #expect(SpaceCd.aged("api", nil, now: now) == "api")
+  }
+
   @Test func detailsShowTheTrackingPRLastCommitAndChanges() {
     let outputs = [
       "status": "## feat/PLT-1/fix-login...origin/feat/PLT-1/fix-login [ahead 1]\n M Sources/a.swift\n?? b.txt",

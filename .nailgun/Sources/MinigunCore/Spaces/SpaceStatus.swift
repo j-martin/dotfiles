@@ -115,15 +115,19 @@ public enum SpaceStatus: String, Equatable, Sendable, Codable {
   /// or `space.yaml`, which sync rewrites. Nil when none can be read.
   public static func lastActivity(of space: Space) -> Date? {
     let created = (try? FileManager.default.attributesOfItem(atPath: space.path))?[.creationDate] as? Date
-    var paths = [space.path + "/NOTES.md"]
-    for repository in space.config.repositories {
-      let directory = space.path + "/" + repository.path
-      paths.append(directory)
-      if let gitDirectory = gitDirectory(of: directory) {
-        paths += [gitDirectory + "/HEAD", gitDirectory + "/index", gitDirectory + "/logs/HEAD"]
-      }
+    let notes = modified(space.path + "/NOTES.md")
+    let repositories = space.config.repositories.map { lastActivity(ofRepository: space.path + "/" + $0.path) }
+    return ([notes, created] + repositories).compactMap { $0 }.max()
+  }
+
+  /// Returns the last time the worktree `directory` was worked on: the latest change of the directory and of its git
+  /// state (`HEAD`, its log and the index). Nil when none can be read.
+  public static func lastActivity(ofRepository directory: String) -> Date? {
+    var paths = [directory]
+    if let gitDirectory = gitDirectory(of: directory) {
+      paths += [gitDirectory + "/HEAD", gitDirectory + "/index", gitDirectory + "/logs/HEAD"]
     }
-    return (paths.compactMap(modified) + [created].compactMap { $0 }).max()
+    return paths.compactMap(modified).max()
   }
 
   /// Returns the label of `space` in a picker: its directory, then its mark when it has one.

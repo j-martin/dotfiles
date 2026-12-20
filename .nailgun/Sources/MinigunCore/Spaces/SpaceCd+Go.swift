@@ -72,6 +72,61 @@ extension SpaceCd {
     return [go(choice.path)] + under
   }
 
+  /// Returns `label` followed by how long ago `activity` was, e.g. `api  · 3 h ago`; `label` alone without it.
+  public static func aged(_ label: String, _ activity: Date?, now: Date = Date()) -> String {
+    return activity.map { label + "  · " + RelativeTime.ago($0, now: now) } ?? label
+  }
+
+  /// Returns the indices of `items` ordered by `activity`, latest first, those without one last, ties in their order.
+  public static func latestFirst(_ activity: [Date?]) -> [Int] {
+    return activity.indices.sorted { left, right in
+      switch (activity[left], activity[right]) {
+      case (let a?, let b?) where a != b: return a > b
+      case (.some, nil): return true
+      case (nil, .some): return false
+      default: return left < right
+      }
+    }
+  }
+
+  /// Returns `files`, as `files(from:)` lists them, with when each was last modified: the directory picked first, then
+  /// the others latest first, a file by its own modification, a directory by the latest of the files listed under it.
+  public static func byModification(
+    _ files: [Go],
+    modified: (String) -> Date? = { path in
+      (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    }
+  ) -> [(go: Go, modified: Date?)] {
+    var latest: [String: Date] = [:]
+    var dates: [Date?] = []
+    for go in files {
+      guard case .open(let path) = go, let date = modified(path) else {
+        dates.append(nil)
+        continue
+      }
+      dates.append(date)
+      var parent = (path as NSString).deletingLastPathComponent
+      while parent.count > 1 {
+        if let known = latest[parent], known >= date {
+          break
+        }
+        latest[parent] = date
+        parent = (parent as NSString).deletingLastPathComponent
+      }
+    }
+    let activity = files.enumerated().map { index, go -> Date? in
+      switch go {
+      case .cd(let path), .show(let path): return latest[path]
+      default: return dates[index]
+      }
+    }
+    guard !files.isEmpty else {
+      return []
+    }
+    let rest = latestFirst(Array(activity.dropFirst())).map { $0 + 1 }
+    return ([0] + rest).map { (files[$0], activity[$0]) }
+  }
+
   /// Returns the files of `paths` (relative, as `git ls-files` lists them) with their directories, each directory ending with
   /// `/`, in path order, a directory before what it holds.
   public static func tree(of paths: [String]) -> [String] {
