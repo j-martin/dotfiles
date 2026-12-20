@@ -123,7 +123,7 @@ final class Daemon {
     registerActions()
     let context = ModuleContext(
       automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts(),
-      clipboard: clipboard)
+      clipboard: clipboard, commands: { [weak self] in self?.commandItems() ?? [] })
     let settings = context.settings
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
       settings.value("atlassian", as: AtlassianSettings.self).flatMap { $0.hasSite ? $0 : nil }
@@ -1570,12 +1570,14 @@ final class Daemon {
       }
     }
     items.append(.separator())
-    items.append(contentsOf: groupItems())
-    items.append(.separator())
-    items.append(spacesItem())
-    items.append(openItem())
-    items.append(.separator())
-    items.append(
+    items.append(contentsOf: commandItems())
+    return items
+  }
+
+  /// The commands of the menu, below its status and recent clipboard: the CLI's groups, Spaces, Open and Daemon. The
+  /// launcher lists them too.
+  private func commandItems() -> [NSMenuItem] {
+    return groupItems() + [.separator(), spacesItem(), openItem(), .separator()] + [
       submenu(
         "Daemon",
         [
@@ -1584,8 +1586,8 @@ final class Daemon {
           .separator(),
           ActionItem("Rebuild and Restart") { Self.rebuild() },
           ActionItem("Quit Nailgun", key: "q") { Self.quit() },
-        ]))
-    return items
+        ])
+    ]
   }
 
   /// The submenus of the `nailgun` CLI's groups, in its order: `apps`, `snippets`, `reminders`, `todo`, `sync`,

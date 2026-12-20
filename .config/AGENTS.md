@@ -155,6 +155,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - The menu bar: a submenu per `nailgun` group (`Apps`, `Snippets`, `Reminders`, `Todo`, `Sync`, `Clipboard`, `Dictation`, `Utils`), then `Spaces`, `Open` and `Daemon`.
   - Its `Spaces` submenu: the space's own commands (`create`, `sync`, `delete`, ...) first, then a submenu per `space` group (`Repositories`, `Pull Requests`, `Tasks`, `Contexts`, `Agents`, `Herdr`, `Notes`), from each `SpaceCommand`'s `group`.
   - The hyper+x space command picker: the same order, each command's group shown under it.
+  - The launcher (⌘Space) lists the menu bar's commands with the apps, each with its submenus and hotkey under it (`Nailgun › Spaces › Agents · Hyper-…`), from the same `NSMenuItem`s (`Daemon.commandItems`): a command added to the menu is searchable there too, never listed apart.
 - Show a hotkey with ⌘⌥⌃ (the `hyper` of `hotkeys.yaml`) as `Hyper-<key>`, and with shift too as `Hyper-Shift-<key>`, never as `⌃⌥⌘<key>`, wherever nailgun shows it (the menu bar, the hotkey list, alerts): `KeyChord.label(hyper:)` (`HotkeyConfig.label`) renders it.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.

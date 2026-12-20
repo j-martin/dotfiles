@@ -21,6 +21,8 @@ struct ModuleContext {
   let appEvents: AppEvents
   let contexts: AppContexts
   let clipboard: ClipboardMonitor
+  /// The commands of the menu bar, its submenus included, e.g. for the launcher to list them too.
+  let commands: () -> [NSMenuItem]
 
   /// Logs `message` under `logger`.
   func log(_ message: String, level: String = "info", logger: String) {

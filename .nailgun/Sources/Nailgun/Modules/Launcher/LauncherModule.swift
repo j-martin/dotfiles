@@ -1,8 +1,8 @@
 import AppKit
 import NailgunCore
 
-/// The `launcher` action, replacing Alfred: a picker of the apps, browser web apps and System Settings panes, ranked by
-/// match then frecency, with a calculator row when the query is arithmetic. Enter opens the app or copies the result,
+/// The `launcher` action, replacing Alfred: a picker of the apps, browser web apps, System Settings panes and nailgun's
+/// own commands (those of its menu bar, listed without a query once run), ranked by match then frecency, with a calculator row when the query is arithmetic. Enter opens the app or copies the result,
 /// ⌘Enter reveals the app in Finder, ⌥Enter quits it, and typing `=` after a calculation replaces it with its result.
 /// Its hotkey pressed again while it shows opens Spotlight. The apps are scanned again each time it shows, its rows
 /// updated when one was installed or removed, and the apps installed within the hour lead it without a query.
@@ -18,7 +18,7 @@ final class LauncherModule: Module {
   private static let panesDirectory = "/System/Library/ExtensionKit/Extensions"
   private static let frecencyPath = NSHomeDirectory() + "/.local/share/nailgun/launcher.json"
   private static let maxRows = 50
-  private static let placeholder = "Open an app, or calculate"
+  private static let placeholder = "Open an app, run a nailgun command, or calculate"
   /// Opens Spotlight's search bar, on its Applications view: the only URL of the Siri AI app showing it, its agent
   /// having no shortcut once cmd+space is the launcher's.
   private static let spotlightURL = URL(string: "spotlight://apps")!
@@ -72,6 +72,7 @@ final class LauncherModule: Module {
       return
     }
     let frecency = self.frecency
+    let commands = Self.commands(context.commands())
     var shown: [LauncherApp] = []
     let request = PickerRequest(
       placeholder: Self.placeholder,
@@ -88,10 +89,11 @@ final class LauncherModule: Module {
           rows += Self.clearRows.sorted { $0.key > $1.key }.map { PickerRow(text: $0.value.title, id: $0.key) }
         }
         let hidden = self?.context.settings.value("launcherHiddenApps", as: [String].self) ?? []
-        let entries = Launcher.visible(self?.entries ?? [], hiding: hidden)
+        let found = Launcher.commands(commands.map(\.entry), query: query, frecency: frecency, now: Date())
+        let entries = Launcher.visible((self?.entries ?? []) + found, hiding: hidden)
         shown = Array(Launcher.rank(entries, query: query, frecency: frecency, now: Date()).prefix(Self.maxRows))
         rows += shown.enumerated().map { index, entry in
-          PickerRow(text: entry.name, subText: Self.subText(entry), id: index, icon: self?.icon(entry))
+          PickerRow(text: entry.name, subText: Self.subText(entry, commands), id: index, icon: self?.icon(entry))
         }
         return rows
       },
@@ -103,12 +105,15 @@ final class LauncherModule: Module {
           self.copyResult(query)
         } else if let clear = Self.clearRows[row.id] {
           self.context.automation.run(action: "clipboard.clear", arguments: clear.minutes.map { [.number($0)] } ?? [])
+        } else if let command = commands.first(where: { $0.entry == shown[row.id] }) {
+          self.record(command.entry)
+          command.item.run()
         } else {
           self.open(shown[row.id])
         }
       },
       onModifiedChoose: { row, modifiers in
-        guard row.id >= 0 else {
+        guard row.id >= 0, !Launcher.isCommand(shown[row.id]) else {
           return
         }
         let entry = shown[row.id]
@@ -130,7 +135,9 @@ final class LauncherModule: Module {
 
   /// Returns the icon of `entry`, System Settings' for a pane.
   private func icon(_ entry: LauncherApp) -> NSImage {
-    let path = entry.path.hasPrefix(SettingsPanes.urlPrefix) ? Self.settingsAppPath : entry.path
+    let path =
+      Launcher.isCommand(entry)
+      ? Bundle.main.bundlePath : entry.path.hasPrefix(SettingsPanes.urlPrefix) ? Self.settingsAppPath : entry.path
     if let icon = icons[path] {
       return icon
     }
@@ -148,16 +155,23 @@ final class LauncherModule: Module {
     Alert.show("Copied \(result)")
   }
 
-  private func open(_ entry: LauncherApp) {
-    frecency.record(entry.path, at: Date())
-    let frecency = self.frecency
-    DispatchQueue.global(qos: .utility).async {
-      do {
-        try frecency.write(path: Self.frecencyPath)
-      } catch {
-        Output.log("Could not save \(Self.frecencyPath): \(error)", level: "error", logger: Self.name)
+  /// Returns the enabled commands of the menu bar `items`, its submenus walked, each with its launcher entry.
+  private static func commands(_ items: [NSMenuItem], in menus: [String] = []) -> [(
+    entry: LauncherApp, item: ActionItem
+  )] {
+    return items.flatMap { item -> [(entry: LauncherApp, item: ActionItem)] in
+      if let submenu = item.submenu {
+        return commands(submenu.items, in: menus + [item.title])
       }
+      guard let action = item as? ActionItem, action.isEnabled, !action.isAlternate else {
+        return []
+      }
+      return [(Launcher.command(action.title, in: menus), action)]
     }
+  }
+
+  private func open(_ entry: LauncherApp) {
+    record(entry)
     if entry.path.hasPrefix(SettingsPanes.urlPrefix), let url = URL(string: entry.path) {
       NSWorkspace.shared.open(url)
       return
@@ -167,6 +181,19 @@ final class LauncherModule: Module {
     ) { _, error in
       if let error {
         DispatchQueue.main.async { Alert.show("Could not open \(entry.name): \(error.localizedDescription)") }
+      }
+    }
+  }
+
+  /// Records that `entry` was opened or run, for its frecency.
+  private func record(_ entry: LauncherApp) {
+    frecency.record(entry.path, at: Date())
+    let frecency = self.frecency
+    DispatchQueue.global(qos: .utility).async {
+      do {
+        try frecency.write(path: Self.frecencyPath)
+      } catch {
+        Output.log("Could not save \(Self.frecencyPath): \(error)", level: "error", logger: Self.name)
       }
     }
   }
@@ -189,7 +216,13 @@ final class LauncherModule: Module {
     }
   }
 
-  private static func subText(_ entry: LauncherApp) -> String {
+  /// Returns the line under `entry`: a command's submenus and hotkey, e.g. `Nailgun › Dictation · Hyper-Shift-Y`, a
+  /// pane's `System Settings`, else the app's path.
+  private static func subText(_ entry: LauncherApp, _ commands: [(entry: LauncherApp, item: ActionItem)]) -> String {
+    if let command = commands.first(where: { $0.entry == entry }) {
+      return (["Nailgun › " + Launcher.menus(of: entry)] + [command.item.hint].compactMap { $0 }).joined(
+        separator: " · ")
+    }
     if entry.path.hasPrefix(SettingsPanes.urlPrefix) {
       return "System Settings"
     }

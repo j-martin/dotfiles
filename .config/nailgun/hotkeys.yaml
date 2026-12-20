@@ -29,7 +29,7 @@ global:
   - key: space
     mods: [cmd]
     action: launcher
-    description: Launcher - Open an app or a System Settings pane, or calculate
+    description: Launcher - Open an app or a System Settings pane, run a nailgun command, or calculate
   - key: "1"
     action: siri.trigger
     description: Siri - Trigger

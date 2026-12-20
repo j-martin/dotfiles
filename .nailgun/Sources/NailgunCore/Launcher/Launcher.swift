@@ -7,6 +7,12 @@ public struct LauncherApp: Equatable, Sendable {
   /// When it was installed, i.e. added to its folder, nil when unknown, e.g. for a System Settings pane.
   public var installedAt: Date?
 
+  /// The text a query matches: the name, then the submenus of a nailgun command, e.g. `Sync Spaces`.
+  public var searchText: String {
+    return Launcher.isCommand(self)
+      ? name + " " + Launcher.menus(of: self).replacingOccurrences(of: " › ", with: " ") : name
+  }
+
   public init(name: String, path: String, installedAt: Date? = nil) {
     self.name = name
     self.path = path
@@ -18,6 +24,36 @@ public struct LauncherApp: Equatable, Sendable {
 public enum Launcher {
   /// How long a newly installed app leads the launcher without a query.
   public static let recentInstall: TimeInterval = 3600
+
+  /// Scheme of the paths of nailgun's own commands, those of its menu bar, e.g. `nailgun-command:Spaces › Sync`.
+  public static let commandPrefix = "nailgun-command:"
+
+  /// Returns the launcher entry of the menu bar command `title` under the submenus `menus`, e.g. `["Spaces"]`.
+  public static func command(_ title: String, in menus: [String]) -> LauncherApp {
+    return LauncherApp(name: title, path: commandPrefix + (menus + [title]).joined(separator: " › "))
+  }
+
+  /// Returns the submenus holding the command `app`, e.g. `Spaces › Agents`, nailgun's menu itself as `Menu`.
+  public static func menus(of app: LauncherApp) -> String {
+    let parts = app.path.dropFirst(commandPrefix.count).components(separatedBy: " › ").dropLast()
+    return parts.isEmpty ? "Menu" : parts.joined(separator: " › ")
+  }
+
+  /// Returns whether `app` is one of nailgun's commands rather than an app or a System Settings pane.
+  public static func isCommand(_ app: LauncherApp) -> Bool {
+    return app.path.hasPrefix(commandPrefix)
+  }
+
+  /// Returns the `commands` the launcher lists for `query`: every one for a query, only those run before (a
+  /// frecency) without one, so the apps keep leading the launcher until a command is used.
+  public static func commands(_ commands: [LauncherApp], query: String, frecency: Frecency, now: Date)
+    -> [LauncherApp]
+  {
+    guard query.trimmingCharacters(in: .whitespaces).isEmpty else {
+      return commands
+    }
+    return commands.filter { frecency.score($0.path, now: now) > 0 }
+  }
 
   /// The apps the launcher never lists, besides the `launcherHiddenApps` setting: nailgun itself.
   public static let alwaysHidden = ["Nailgun"]
@@ -42,7 +78,7 @@ public enum Launcher {
   /// `recentInstall` first, the latest first, then every other app by frecency.
   public static func rank(_ apps: [LauncherApp], query: String, frecency: Frecency, now: Date) -> [LauncherApp] {
     let scores = Dictionary(apps.map { ($0.path, frecency.score($0.path, now: now)) }, uniquingKeysWith: max)
-    let ranked = FuzzyMatcher.rank(apps, query: FuzzyQuery(query), text: \.name) { left, right in
+    let ranked = FuzzyMatcher.rank(apps, query: FuzzyQuery(query), text: \.searchText) { left, right in
       let leftScore = scores[left.path] ?? 0
       let rightScore = scores[right.path] ?? 0
       if leftScore != rightScore {

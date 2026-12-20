@@ -180,3 +180,33 @@ import Testing
     #expect(SettingsPanes.entry(info: info) == nil)
   }
 }
+
+@Suite struct LauncherCommandsTests {
+  private let now = Date(timeIntervalSince1970: 1_000_000)
+
+  @Test func namesACommandAfterItsTitleAndKeepsItsSubmenus() {
+    let command = Launcher.command("Resume a Session…", in: ["Spaces", "Agents"])
+    #expect(command.name == "Resume a Session…")
+    #expect(Launcher.isCommand(command))
+    #expect(Launcher.menus(of: command) == "Spaces › Agents")
+    #expect(Launcher.menus(of: Launcher.command("Quit", in: [])) == "Menu")
+    #expect(!Launcher.isCommand(LauncherApp(name: "Safari", path: "/Applications/Safari.app")))
+  }
+
+  @Test func listsEveryCommandForAQueryButOnlyTheOnesRunBeforeWithout() {
+    let sync = Launcher.command("Sync", in: ["Spaces"])
+    let logs = Launcher.command("Show Logs…", in: ["Daemon"])
+    var frecency = Frecency()
+    frecency.record(logs.path, at: now)
+    #expect(Launcher.commands([sync, logs], query: "sy", frecency: frecency, now: now) == [sync, logs])
+    #expect(Launcher.commands([sync, logs], query: " ", frecency: frecency, now: now) == [logs])
+  }
+
+  @Test func ranksTheCommandsWithTheApps() {
+    let apps = [
+      LauncherApp(name: "Safari", path: "/Applications/Safari.app"), Launcher.command("Show Logs…", in: ["Daemon"]),
+    ]
+    #expect(Launcher.rank(apps, query: "logs", frecency: Frecency(), now: now).map(\.name) == ["Show Logs…"])
+    #expect(Launcher.rank(apps, query: "daemon logs", frecency: Frecency(), now: now).map(\.name) == ["Show Logs…"])
+  }
+}

@@ -18,6 +18,11 @@ final class ActionItem: NSMenuItem {
   /// The hotkey running the same action, e.g. `Hyper-Shift-Y`, shown right-aligned by `StatusMenu.showHints`.
   var hint: String?
 
+  /// Runs its handler, as choosing it in the menu does, e.g. from the launcher.
+  func run() {
+    handler()
+  }
+
   @objc private func runHandler() {
     handler()
   }
