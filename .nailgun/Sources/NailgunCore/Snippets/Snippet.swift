@@ -91,6 +91,8 @@ public struct Snippet: Equatable, Sendable, Codable {
   public var suffix: SnippetSuffix?
   /// Excludes the snippet from the dictation vocabulary.
   public var skipVocabulary: Bool?
+  /// Other spoken words of the dictation vocabulary replaced by the text, besides the description.
+  public var spoken: [String]?
   /// Other triggers for the same text, e.g. `:ss:` for `:sweat_smile:`.
   public var aliases: [String]?
   /// Suffixes added back after the text when they end the typed trigger, set by `SnippetMatcher.flatten`.
@@ -114,6 +116,7 @@ public struct Snippet: Equatable, Sendable, Codable {
     prefix: String? = nil,
     suffix: SnippetSuffix? = nil,
     skipVocabulary: Bool? = nil,
+    spoken: [String]? = nil,
     aliases: [String]? = nil,
     suffixes: [String]? = nil,
     shown: [String]? = nil,
@@ -129,6 +132,7 @@ public struct Snippet: Equatable, Sendable, Codable {
     self.prefix = prefix
     self.suffix = suffix
     self.skipVocabulary = skipVocabulary
+    self.spoken = spoken
     self.aliases = aliases
     self.suffixes = suffixes
     self.shown = shown

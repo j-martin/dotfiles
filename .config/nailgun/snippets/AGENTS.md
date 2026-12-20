@@ -21,11 +21,11 @@ Snippet fields, see `Snippet` in `~/.nailgun/Sources/NailgunCore/Snippets/Snippe
   a copy of it, the latest knowing its title, like ⌘M in the clipboard picker, else `[{cursor}](clipboard)`), `{clipboard:N}` (the Nth latest text clip of the clipboard history, up to 20, e.g. `clips.yaml`'s `;c2`).
 - `trigger`, typed between the group `prefix` and `suffix` to expand it, none for snippets only in the picker.
 - `description`, the label in the picker, also the spoken word of the emojis in the dictation vocabulary (`snippets.vocabulary` in `nailgun.yaml`), replaced by the snippet's text.
-- `aliases`, other triggers, `prefix` and `suffix` overriding the group ones, `skipVocabulary`.
+- `aliases`, other triggers, `spoken`, other spoken words of the dictation vocabulary replaced by the text (e.g. `winking emoji` besides the `wink emoji` description), `prefix` and `suffix` overriding the group ones, `skipVocabulary`.
 - `suffix` is a string, a list of strings, any of them ending the trigger, or `sentence`, any punctuation ending a word in a sentence.
   The one typed is added back after the text, except a whitespace one longer than a character.
 
-Snippets are block mappings, never `{...}` flow mappings, with 2-space indents and their keys in the order `trigger`, `aliases`, `description`, `prefix`, `suffix`, `skipVocabulary`, `prompts`, `text`.
+Snippets are block mappings, never `{...}` flow mappings, with 2-space indents and their keys in the order `trigger`, `aliases`, `description`, `spoken`, `prefix`, `suffix`, `skipVocabulary`, `prompts`, `text`.
 Multiline texts are `|-` literal blocks.
 Quote values starting with a special character, e.g. `trigger: ':)'`.
 Run `nailgun snippets fmt` (also run by `mise run fmt` in `~`) after editing: it rewrites every snippet file in that style, commented-out snippets included, keeps the comments, and checks the snippets read back the same.

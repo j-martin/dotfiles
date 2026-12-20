@@ -188,6 +188,9 @@ public enum SnippetWriter {
     if let desc = snippet.description {
       lines.append("description: " + inline(desc))
     }
+    if let spoken = snippet.spoken {
+      lines += list("spoken", spoken)
+    }
     if let prefix = snippet.prefix {
       lines.append("prefix: " + inline(prefix, forceQuotes: true))
     }

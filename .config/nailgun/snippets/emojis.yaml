@@ -81,6 +81,8 @@ snippets:
     text: '👋'
   - trigger: ';)'
     description: wink emoji
+    spoken:
+      - winking emoji
     text: '😉'
   - trigger: '<3'
     aliases:

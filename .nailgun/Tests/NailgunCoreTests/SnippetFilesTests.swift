@@ -125,6 +125,13 @@ import Testing
     #expect(try SnippetLoader.parse(yaml, source: "x.yaml").0.snippets == snippets)
   }
 
+  @Test func writesTheSpokenWordsAfterTheDescription() throws {
+    let snippet = Snippet(trigger: ";)", text: "😉", description: "wink emoji", spoken: ["winking emoji"])
+    let yaml = try SnippetWriter.listDocument([snippet])
+    #expect(yaml.contains("description: wink emoji\n  spoken:\n    - winking emoji\n"))
+    #expect(try SnippetLoader.parse(yaml, source: "x.yaml").0.snippets == [snippet])
+  }
+
   @Test func keepsEmojisAsTyped() throws {
     #expect(try SnippetWriter.listDocument([Snippet(text: "🙂")]).contains("🙂"))
   }

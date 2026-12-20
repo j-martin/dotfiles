@@ -15,15 +15,15 @@ public struct DictationReplacements: Equatable, Sendable {
       .sorted { $0.word.count > $1.word.count }
   }
 
-  /// Returns the replacements of the vocabulary snippets: each description, the spoken word, by its text, except the
+  /// Returns the replacements of the vocabulary snippets: each description and `spoken` word by its text, except the
   /// snippets with `skipVocabulary`.
   public init(snippets: [Snippet]) {
     self.init(
-      snippets.compactMap { snippet in
-        guard let word = snippet.description, snippet.skipVocabulary != true else {
-          return nil
+      snippets.flatMap { snippet -> [(word: String, replacement: String)] in
+        guard snippet.skipVocabulary != true else {
+          return []
         }
-        return (word, snippet.text)
+        return ([snippet.description].compactMap { $0 } + (snippet.spoken ?? [])).map { ($0, snippet.text) }
       })
   }
 

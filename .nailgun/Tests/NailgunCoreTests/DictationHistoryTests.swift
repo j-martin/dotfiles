@@ -122,9 +122,12 @@ import Yams
     let snippets = [
       Snippet(trigger: ":cry:", text: "😭", description: "crying emoji"),
       Snippet(trigger: ":x:", text: "x"),
-      Snippet(trigger: ":s:", text: "s", description: "skipped", skipVocabulary: true),
+      Snippet(trigger: ":s:", text: "s", description: "skipped", skipVocabulary: true, spoken: ["skip"]),
+      Snippet(trigger: ";)", text: "😉", description: "wink emoji", spoken: ["winking emoji"]),
     ]
-    #expect(DictationReplacements(snippets: snippets) == DictationReplacements([("crying emoji", "😭")]))
+    #expect(
+      DictationReplacements(snippets: snippets)
+        == DictationReplacements([("crying emoji", "😭"), ("wink emoji", "😉"), ("winking emoji", "😉")]))
   }
 
   @Test func decodesTheSettingsWithDefaults() throws {
