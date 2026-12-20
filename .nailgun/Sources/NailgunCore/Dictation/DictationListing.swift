@@ -5,9 +5,10 @@ public enum DictationListing {
   public static let usage = """
     Usage: nailgun dictation list (ls) [--training] [--json]
 
-    List the dictations, oldest first: when, how long, the size of the clip (– when not kept, a
-    transcript pasted without opening the ⇥ editor), whether it is training data (✓, what was said
-    saved with its clip, from the ⇥ editor or Correct Last Dictation…) and what was said, else heard.
+    List the dictations, oldest first: when, how long, the size of the clip (– when not kept: only
+    the training data and the latest dictation keep theirs), whether it is training data (✓, what
+    was said saved with its clip, from the ⇥ editor or Correct Last Dictation…) and what was said,
+    else heard.
     Then the totals and the size of the database on disk. Dictations… in the menu bar picks one to
     correct.
 

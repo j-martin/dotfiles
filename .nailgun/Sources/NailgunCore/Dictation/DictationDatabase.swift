@@ -2,8 +2,8 @@ import Foundation
 import SQLite3
 
 /// The SQLite database of the dictations: one row per dictation, its text and its clip, encoded (FLAC) as a blob, empty
-/// when the clip was not kept, e.g. a transcript pasted without editing it. WAL mode, so the daemon writes while
-/// `nailgun dictation fine-tune` reads.
+/// when the clip was not kept: only the training data and the latest dictation keep theirs (see `dropClips`). WAL mode,
+/// so the daemon writes while `nailgun dictation fine-tune` reads.
 public final class DictationDatabase {
   /// Raised when SQLite fails, with its message.
   public struct Failure: Error, CustomStringConvertible {
@@ -72,6 +72,18 @@ public final class DictationDatabase {
       sqlite3_bind_zeroblob(statement, 9, 0)
     }
     try step(statement)
+  }
+
+  /// Drops the clips of the dictations without what was said, except the one of `id`, e.g. the latest, which can
+  /// still be corrected; returns how many were dropped.
+  @discardableResult
+  public func dropClips(except id: String) throws -> Int {
+    let statement = try prepare(
+      "UPDATE dictations SET audio = zeroblob(0) WHERE id != ? AND corrected_text IS NULL AND length(audio) > 0")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, id)
+    try step(statement)
+    return Int(sqlite3_changes(db))
   }
 
   /// Returns whether a dictation of `id` is saved.

@@ -81,6 +81,17 @@ import Yams
     #expect(FileManager.default.contents(atPath: dir + "/clips/a.flac") == Data([1, 2, 3]))
   }
 
+  @Test func dropsTheClipsOfTheUncorrectedDictationsButOne() throws {
+    let (database, _) = try temporaryDatabase()
+    try database.insert(record("a", at: "1"), audio: Data([1]))
+    try database.insert(record("b", at: "2"), audio: Data([2]))
+    try database.insert(record("c", at: "3"), audio: Data([3]))
+    try database.correct(id: "a", text: "Open Herdr")
+    #expect(try database.dropClips(except: "c") == 1)
+    #expect(try database.listed().map(\.hasAudio) == [true, false, true])
+    #expect(try database.last()?.id == "c")
+  }
+
   @Test func keepsADictationWithoutItsClipOutOfTheTrainingData() throws {
     let (database, dir) = try temporaryDatabase()
     try database.insert(record("a", at: "1"), audio: Data([1]))

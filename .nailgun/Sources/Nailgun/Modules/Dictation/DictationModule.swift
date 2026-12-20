@@ -8,9 +8,9 @@ import NailgunCore
 /// replacements of the vocabulary snippets, is pasted into the focused app. The `editKey` (Tab by default), pressed
 /// while dictating, or a click on the box stops it and makes the box an editor: ⌘⏎ pastes its text and saves it as
 /// what was said, as typed or confirmed unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes
-/// nothing. What the model heard goes to the database, with the clip only when what was said is saved, and what is
-/// pasted to the clipboard history's Dictations tab; `dictation.correctLast` and `dictation.pick` edit what was said of
-/// a past one with its clip.
+/// nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
+/// the next dictation, and what is pasted to the clipboard history's Dictations tab; `dictation.correctLast` and
+/// `dictation.pick` edit what was said of a past one with its clip.
 final class DictationModule: Module {
   static let name = "dictation"
   /// Recordings shorter than this, in seconds, are dropped, e.g. a key tapped once by mistake, which records until
@@ -410,8 +410,9 @@ final class DictationModule: Module {
     save(clip: clip, heard: heard ?? text, pasted: pasted, corrected: corrected)
   }
 
-  /// Saves the dictation in the database, with its clip encoded as FLAC only when `corrected`, what was said, edited
-  /// or confirmed: `nailgun dictation fine-tune` trains on it.
+  /// Saves the dictation in the database with its clip encoded as FLAC, so it can still be corrected, and drops the clip
+  /// of the dictations before it without what was said. `nailgun dictation fine-tune` trains on it once `corrected`,
+  /// what was said, edited or confirmed.
   private func save(clip: Clip, heard: String, pasted: String, corrected: String?) {
     let id = UUID().uuidString.lowercased()
     let record = DictationRecord(
@@ -422,8 +423,9 @@ final class DictationModule: Module {
         guard let self else {
           return
         }
-        try self.openDatabase().insert(
-          record, audio: corrected == nil ? nil : DictationRecorder.encode(clip.samples))
+        let database = try self.openDatabase()
+        try database.insert(record, audio: DictationRecorder.encode(clip.samples))
+        try database.dropClips(except: id)
       } catch {
         self?.log("Could not save the dictation \(id): \(error)", "error")
       }
@@ -465,7 +467,7 @@ final class DictationModule: Module {
         case .success(let record?):
           self.promptCorrection(record)
         case .success(nil):
-          Alert.show("Dictation - No dictation with its clip yet: ⇥ while dictating keeps it")
+          Alert.show("Dictation - Nothing dictated yet")
         case .failure(let error):
           self.log("Could not read the dictation history: \(error)", "error")
           Alert.show("Dictation - Could not read the history (see logs)")
@@ -520,7 +522,7 @@ final class DictationModule: Module {
           if rows[row.id].hasAudio {
             self?.promptCorrection(rows[row.id].record)
           } else {
-            Alert.show("Dictation - Its clip was not kept, pasted without editing: nothing to train on")
+            Alert.show("Dictation - Its clip was not kept, a later one replaced it: nothing to train on")
           }
         },
         message:
