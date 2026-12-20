@@ -1637,8 +1637,14 @@ final class Daemon {
           ActionItem("Reload Config", key: "r") { [weak self] in self?.reloadConfig() },
           ActionItem("Rebuild and Restart") { Self.rebuild() },
           ActionItem("Quit Nailgun", key: "q") { Self.quit() },
-        ])
+        ] + menuItems(NailgunMenu.daemonEntries(meshHosts: meshHasHosts()), items: [:]))
     ]
+  }
+
+  /// Whether the `mesh` setting lists a host to link to.
+  private func meshHasHosts() -> Bool {
+    let mesh = settings?.value(MeshSettings.settingKey, as: MeshSettings.self)
+    return !(mesh?.hosts.isEmpty ?? true)
   }
 
   /// The submenus of the `nailgun` CLI's groups, in its order: `apps`, `snippets`, `reminders`, `todo`, `sync`,
@@ -1677,8 +1683,7 @@ final class Daemon {
       "dictation.import": ActionItem("Import a Dictation Database…") { Self.importDictations() },
       "utils.machine": machine,
     ]
-    let mesh = settings?.value(MeshSettings.settingKey, as: MeshSettings.self)
-    return menuItems(NailgunMenu.layout(meshHosts: !(mesh?.hosts.isEmpty ?? true)), items: items)
+    return menuItems(NailgunMenu.layout, items: items)
   }
 
   /// Returns the menu items of `entries`, see `NailgunMenu`, the daemon's own `items` by id; logs the entries naming

@@ -9,14 +9,14 @@ struct NailgunMenuTests {
       }
       return nil
     }
-    #expect(titles == ["Apps", "Snippets", "Reminders", "Todo", "Sync", "Clipboard", "Dictation", "Utils", "Mesh"])
+    #expect(titles == ["Apps", "Snippets", "Reminders", "Todo", "Sync", "Clipboard", "Dictation", "Utils"])
     #expect(titles.count == NailgunMenu.layout.count)
   }
 
-  @Test func showsTheMeshOnlyWithHosts() {
-    #expect(NailgunMenu.layout(meshHosts: true).contains(NailgunMenu.mesh))
-    #expect(!NailgunMenu.layout(meshHosts: false).contains(NailgunMenu.mesh))
-    #expect(NailgunMenu.layout(meshHosts: false).count == NailgunMenu.layout.count - 1)
+  @Test func showsTheMeshInTheDaemonMenuOnlyWithHosts() {
+    #expect(NailgunMenu.daemonEntries(meshHosts: true) == [.separator, NailgunMenu.mesh])
+    #expect(NailgunMenu.daemonEntries(meshHosts: false).isEmpty)
+    #expect(!NailgunMenu.layout.contains(NailgunMenu.mesh))
   }
 
   @Test func listsEachActionAndItemOnce() {

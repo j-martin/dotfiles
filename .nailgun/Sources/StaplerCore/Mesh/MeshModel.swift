@@ -15,7 +15,7 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     /// What ssh runs there, bridging the connection to the mesh node there.
     public var command: String
 
-    public static let defaultCommand = "~/bin/stapler mesh serve"
+    public static let defaultCommand = "~/bin/stapler daemon mesh serve"
 
     public init(name: String, destination: String? = nil, options: [String] = [], command: String? = nil) {
       self.name = name

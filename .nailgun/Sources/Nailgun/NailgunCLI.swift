@@ -37,6 +37,12 @@ enum NailgunCLI {
               """,
             passThrough: true),
           Node(
+            name: "mesh", aliases: ["me"],
+            summary: "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles",
+            detail:
+              "<command>\n\nThe machines sharing events over ssh, see `daemon mesh help`; also `stapler daemon mesh`.",
+            passThrough: true),
+          Node(
             name: "reload", aliases: ["rl"], summary: "Rebuild, install and restart Nailgun.app",
             detail: """
 
@@ -180,9 +186,6 @@ enum NailgunCLI {
             "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>"),
         ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
-      leaf(
-        "mesh", "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles, see `mesh help`",
-        "<command>", aliases: ["me"]),
       leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.")

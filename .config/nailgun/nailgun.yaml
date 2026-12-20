@@ -62,8 +62,9 @@ dictation:
 # key, `audio.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, and dictating holds
 # the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
-# host goes in ~/.ssh/config), `options` and `command` (`~/bin/stapler mesh serve`). `nailgun mesh status` (Mesh ›
-# Mesh Status) shows it; on Linux, `stapler mesh daemon` runs the node (systemd: `stapler-mesh`). `nailgun mesh sync`
+# host goes in ~/.ssh/config), `options` and `command` (`~/bin/stapler daemon mesh serve`). `nailgun daemon mesh status` (Daemon ›
+# Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `stapler daemon mesh run` runs the node (systemd:
+# `stapler-mesh`). `nailgun daemon mesh sync`
 # syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
 # each rebuilds nailgun or stapler when its sources changed.
 

@@ -26,8 +26,8 @@ func usage(_ path: [String] = []) -> String {
 }
 
 let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space`, `mesh`, `git`, `utils machine` and `utils ssh` show their own trees' help.
-if arguments.first != "space", arguments.first != "mesh", arguments.first != "git",
+// `space`, `git`, `daemon mesh`, `utils machine` and `utils ssh` show their own trees' help.
+if arguments.first != "space", arguments.first != "git", Array(arguments.prefix(2)) != ["daemon", "mesh"],
   !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
   let path = NailgunCLI.tree.helpPath(arguments)
 {
@@ -58,6 +58,8 @@ func runDaemonCommand(_ arguments: [String]) {
     Daemon.post(command)
   case "sync":
     exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
+  case "mesh":
+    exit(MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun daemon mesh"))
   case "reload":
     let source =
       ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
@@ -113,8 +115,6 @@ func runAppsCommand(_ arguments: [String]) {
 }
 
 switch arguments.first {
-case "mesh":
-  exit(MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun mesh"))
 case "git":
   exit(GitCLI.run(Array(arguments.dropFirst()), program: "nailgun git"))
 case "space":

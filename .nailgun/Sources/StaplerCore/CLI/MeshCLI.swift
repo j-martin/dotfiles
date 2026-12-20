@@ -6,8 +6,8 @@ import Foundation
   import Darwin
 #endif
 
-/// `mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere, the
-/// same in `nailgun` and `stapler`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh daemon` does.
+/// `daemon mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
+/// the same in `nailgun` and `stapler`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String) -> Int32 {
@@ -27,11 +27,11 @@ public enum MeshCLI {
                                   machine in turn, its output shown and its questions asked here, again until no
                                   machine pushed after another synced (3 rounds at most) (alias sy)
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
-        daemon                    Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
+        run                       Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only
         help                      Show this help
       """
-    let commands = ["st": "status", "s": "send", "sy": "sync"]
+    let commands = ["st": "status", "s": "send", "sy": "sync", "daemon": "run"]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -60,8 +60,8 @@ public enum MeshCLI {
         return try sync(rest)
       case "serve":
         return try serve()
-      case "daemon":
-        return try daemon()
+      case "run":
+        return try runNode()
       default:
         return fail("No command \(arguments[0])\n\n\(usage)")
       }
@@ -217,7 +217,7 @@ public enum MeshCLI {
   }
 
   /// Runs this machine's node, relaying the other machines' events without doing them, until killed.
-  private static func daemon() throws -> Int32 {
+  private static func runNode() throws -> Int32 {
     let settings = try MeshSettings.load() ?? MeshSettings()
     let node = MeshNode(settings: settings) { message, level in
       FileHandle.standardError.write(Data("[\(level)] \(message)\n".utf8))

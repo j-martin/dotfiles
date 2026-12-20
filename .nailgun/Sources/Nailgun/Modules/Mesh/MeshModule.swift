@@ -120,14 +120,15 @@ final class MeshModule: Module {
     }
   }
 
-  /// Pulls the dotfiles on the other machines (`mesh sync --others`) in the background, then shows how it went.
+  /// Pulls the dotfiles on the other machines (`daemon mesh sync --others --pull-only`) in the background, then shows
+  /// how it went.
   private static func syncOthers() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
     Alert.show("Mesh - Pulling the dotfiles on the other machines…")
     ProcessRunner.start(
-      binary, ["mesh", "sync", "--others", "--pull-only"], timeout: MeshNode.commandRequestSeconds + 30
+      binary, ["daemon", "mesh", "sync", "--others", "--pull-only"], timeout: MeshNode.commandRequestSeconds + 30
     ) { result in
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")

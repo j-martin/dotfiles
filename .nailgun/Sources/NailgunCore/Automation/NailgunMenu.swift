@@ -9,7 +9,7 @@ public indirect enum MenuEntry: Equatable, Sendable {
 }
 
 /// The menu bar's layout of the `nailgun` CLI's groups, one submenu per group in the CLI's order (`NailgunCLI.tree`),
-/// then Mesh, before Spaces (`SpaceMenu`), Open and Daemon.
+/// before Spaces (`SpaceMenu`), Open and Daemon, whose Mesh submenu is `daemonEntries`.
 public enum NailgunMenu {
   /// The submenus of the CLI groups.
   public static let layout: [MenuEntry] = [
@@ -61,10 +61,9 @@ public enum NailgunMenu {
         .item("utils.machine"),
       ]
     ),
-    mesh,
   ]
 
-  /// The Mesh submenu, shown only once the mesh has hosts.
+  /// The Mesh submenu of the Daemon submenu, shown only once the mesh has hosts.
   public static let mesh = MenuEntry.submenu(
     "Mesh",
     [
@@ -72,10 +71,10 @@ public enum NailgunMenu {
       .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
     ])
 
-  /// Returns the layout, without the Mesh submenu unless `meshHosts`: a machine with no host to link to has no use for
-  /// it.
-  public static func layout(meshHosts: Bool) -> [MenuEntry] {
-    return meshHosts ? layout : layout.filter { $0 != mesh }
+  /// Returns the entries of the Daemon submenu after its own items: the Mesh submenu once `meshHosts`, a machine with no
+  /// host to link to having no use for it.
+  public static func daemonEntries(meshHosts: Bool) -> [MenuEntry] {
+    return meshHosts ? [.separator, mesh] : []
   }
 
   /// Returns the action names `entries` run, in order.
