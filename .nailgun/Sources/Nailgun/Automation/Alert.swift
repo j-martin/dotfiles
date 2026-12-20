@@ -1,16 +1,19 @@
 import AppKit
 import NailgunCore
 
-/// Short messages in a rounded box at the top of the main screen (or the one asked for), just under the menu bar and the notch, stacked
-/// downward when several are shown. Typing while they show closes those shown until typing, and moves the others to
-/// the bottom of the screen, unless the text cursor is in its lower half; they go back to the top once they are all
-/// closed.
+/// Short messages in a rounded box centered on the main screen (or the one asked for), stacked when several are
+/// shown: where `settings` says for the frontmost app, by default on the half of the screen the text cursor is not in,
+/// at the bottom just above the Dock when the app does not tell where it is. Typing while they show closes those shown
+/// until typing, and moves the others away from the cursor again.
 final class Alert {
   private static var shown: [Alert] = []
   private static let font = NSFont.systemFont(ofSize: 20)
   /// Width of the text, wrapped beyond it.
   private static let maxWidth: CGFloat = 900
-  private static var edge = AlertLayout.Edge.top
+  /// Where alerts show, the `alerts` settings of nailgun.yaml.
+  static var settings = AlertSettings()
+  private static var edge = AlertLayout.Edge.bottom
+  private static var placement = AlertPlacement.caret
   private static var keyMonitor: Any?
   private static var locatingCaret = false
 
@@ -57,8 +60,12 @@ final class Alert {
     _ message: String, seconds: TimeInterval = 2, on screen: NSScreen? = nil, untilTyping: Bool = false
   ) -> Alert {
     let alert = Alert(message, screen: screen, untilTyping: untilTyping)
+    let first = shown.isEmpty
     shown.append(alert)
     watchTyping()
+    if first {
+      place()
+    }
     layout()
     alert.panel.orderFrontRegardless()
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak alert] in
@@ -116,11 +123,19 @@ final class Alert {
       NSEvent.removeMonitor(keyMonitor)
     }
     keyMonitor = nil
-    edge = .top
+  }
+
+  /// Picks the placement of the frontmost app for the alerts about to show, then the edge away from its text cursor
+  /// once Accessibility tells where it is.
+  private static func place() {
+    let app = NSWorkspace.shared.frontmostApplication
+    placement = settings.placement(bundleID: app?.bundleIdentifier, name: app?.localizedName)
+    edge = placement.edge(caretY: nil, frame: layoutScreen?.frame ?? .zero)
+    moveAwayFromCaret()
   }
 
   private static func moveAwayFromCaret() {
-    guard edge == .top, !locatingCaret, !shown.isEmpty else {
+    guard placement == .caret, !locatingCaret, !shown.isEmpty else {
       return
     }
     locatingCaret = true
@@ -129,7 +144,11 @@ final class Alert {
       guard let screen = layoutScreen, !shown.isEmpty else {
         return
       }
-      edge = AlertLayout.edge(awayFromCaretY: point?.y, frame: screen.frame)
+      let away = placement.edge(caretY: point?.y, frame: screen.frame)
+      guard away != edge else {
+        return
+      }
+      edge = away
       layout()
     }
   }

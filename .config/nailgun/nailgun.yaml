@@ -175,6 +175,14 @@ snippets:
 logFiles:
   - ~/Library/Logs/nailgun/logs.sqlite
 
+# Where alerts show, centered: `caret` (on the half of the screen the text cursor is not in, at the bottom when the app
+# does not tell where it is through Accessibility), `top` or `bottom`; `apps` overrides it while an app (bundle
+# identifier or name) is frontmost, e.g. Herdr, whose text cursor is unknown and its prompts at the bottom.
+alerts:
+  placement: caret
+  apps:
+    dev.herdr.app: top
+
 # The clipboard history; copied Jira issue URLs and keys become Jira clips with the `atlassian` settings above.
 clipboard:
   # Entries are kept this many days, and at most `size` of them.

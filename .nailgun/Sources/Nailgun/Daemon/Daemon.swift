@@ -128,6 +128,10 @@ final class Daemon {
       clipboard: clipboard, commands: { [weak self] in self?.commandItems() ?? [] })
     let settings = context.settings
     self.settings = settings
+    Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
+    settings.onChange {
+      Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
+    }
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
       settings.value("atlassian", as: AtlassianSettings.self).flatMap { $0.hasSite ? $0 : nil }
     }
