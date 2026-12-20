@@ -26,8 +26,10 @@ func usage(_ path: [String] = []) -> String {
 }
 
 let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space` and `machine` show their own trees' help.
-if !["space", "machine"].contains(arguments.first), let path = NailgunCLI.tree.helpPath(arguments) {
+// `space` and `utils machine` show their own trees' help.
+if arguments.first != "space", Array(arguments.prefix(2)) != ["utils", "machine"],
+  let path = NailgunCLI.tree.helpPath(arguments)
+{
   guard NailgunCLI.tree.node(at: path) != nil || path.isEmpty else {
     fail("No command \(path.joined(separator: " "))\n\n" + usage())
   }
@@ -80,6 +82,18 @@ func runDaemonCommand(_ arguments: [String]) {
   }
 }
 
+/// Runs the `utils` subcommand in `arguments`, those after `utils`.
+func runUtilsCommand(_ arguments: [String]) {
+  let rest = Array(arguments.dropFirst())
+  switch arguments.first {
+  case "jobs": JobsCommand.run(rest)
+  case "activity-hours": ActivityHoursCommand.run(rest)
+  case "secure-input": SecureInputCommand.run(rest)
+  case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
+  default: fail(usage(["utils"]))
+  }
+}
+
 /// Runs the `apps` subcommand in `arguments`, those after `apps`.
 func runAppsCommand(_ arguments: [String]) {
   switch arguments.first {
@@ -97,8 +111,8 @@ func runAppsCommand(_ arguments: [String]) {
 switch arguments.first {
 case "space":
   exit(SpaceCLI.run(Array(arguments.dropFirst()), program: "nailgun space"))
-case "machine":
-  exit(MachineCLI.run(Array(arguments.dropFirst()), program: "nailgun machine"))
+case "utils":
+  runUtilsCommand(Array(arguments.dropFirst()))
 case "daemon":
   runDaemonCommand(Array(arguments.dropFirst()))
 case "apps":
@@ -124,12 +138,6 @@ case "sync":
   case "all": SyncAll.run(Array(arguments.dropFirst(2)))
   default: fail(usage(["sync"]))
   }
-case "jobs":
-  JobsCommand.run(Array(arguments.dropFirst()))
-case "activity-hours":
-  ActivityHoursCommand.run(Array(arguments.dropFirst()))
-case "secure-input":
-  SecureInputCommand.run(Array(arguments.dropFirst()))
 case "open":
   OpenCommand.run(Array(arguments.dropFirst()))
 case "dictation":

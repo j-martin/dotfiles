@@ -1,10 +1,10 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun jobs`: lists the jobs of `nailgun.yaml` with their last and next runs, or runs one now in the daemon.
+/// `nailgun utils jobs`: lists the jobs of `nailgun.yaml` with their last and next runs, or runs one now in the daemon.
 enum JobsCommand {
   static let usage = """
-    Usage: nailgun jobs [run <name>]
+    Usage: nailgun utils jobs [run <name>]
       Without arguments, lists the jobs with their last and next runs
       run  Runs the job now, in the daemon
     """

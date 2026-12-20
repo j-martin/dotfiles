@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
 # Follows the nailgun log, see ~/.nailgun.
 alias ngl='nailgun daemon logs --follow | jq'
-alias activity-hours='nailgun activity-hours'
+alias activity-hours='nailgun utils activity-hours'

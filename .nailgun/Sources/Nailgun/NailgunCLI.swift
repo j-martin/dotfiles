@@ -123,10 +123,6 @@ enum NailgunCLI {
           leaf("to-markdown", "Replace the clipboard rich text, e.g. Google Docs, with Markdown", aliases: ["md"]),
         ]),
       Node(
-        name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
-        detail: "\n\nList the jobs of nailgun.yaml with their last and next runs.",
-        children: [leaf("run", "Run the job now, in the daemon", "<name>")], runnable: true),
-      Node(
         name: "dictation", aliases: ["dt"], summary: "Fine-tune the dictation model and list its training data",
         children: [
           leaf(
@@ -139,11 +135,23 @@ enum NailgunCLI {
       leaf(
         "open", "Open files in the editor of the `editor` setting",
         "[--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -", aliases: ["o"]),
-      leaf(
-        "activity-hours", "Print the unlocked time of each recent day", "[--days <n>] [--file <path,...>]",
-        aliases: ["ah"]),
-      leaf("secure-input", "Print the app holding Secure Input, which stops snippets from expanding", aliases: ["si"]),
-      leaf("machine", "This machine's env (work, personal, ...), see `machine help`", "<command>", aliases: ["m"]),
+      Node(
+        name: "utils", aliases: ["u"], summary: "Jobs, activity hours, Secure Input and this machine's env",
+        children: [
+          Node(
+            name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
+            detail: "\n\nList the jobs of nailgun.yaml with their last and next runs.",
+            children: [leaf("run", "Run the job now, in the daemon", "<name>")], runnable: true),
+          leaf(
+            "activity-hours", "Print the unlocked time of each recent day", "[--days <n>] [--file <path,...>]",
+            aliases: ["ah"]),
+          leaf(
+            "secure-input", "Print the app holding Secure Input, which stops snippets from expanding",
+            aliases: ["si"]),
+          leaf(
+            "machine", "This machine's env (work, personal, ...), see `utils machine help`", "<command>",
+            aliases: ["m"]),
+        ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.")

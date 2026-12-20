@@ -16,12 +16,12 @@ extension SecureInput {
   }
 }
 
-/// `nailgun secure-input`: prints the app holding Secure Input, or that it is off.
+/// `nailgun utils secure-input`: prints the app holding Secure Input, or that it is off.
 enum SecureInputCommand {
   /// Runs the command with its `arguments`, those after `secure-input`.
   static func run(_ arguments: [String]) {
     guard arguments.isEmpty else {
-      fail("Usage: nailgun secure-input")
+      fail("Usage: nailgun utils secure-input")
     }
     print(SecureInput.status())
   }

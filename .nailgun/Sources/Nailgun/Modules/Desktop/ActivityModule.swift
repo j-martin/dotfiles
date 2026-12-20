@@ -2,7 +2,7 @@ import AppKit
 import NailgunCore
 
 /// Records login, logout, screen lock, unlock, sleep and shutdown events in the nailgun log under the logger
-/// `activity`, for `nailgun activity-hours`. Logging in emits no unlock, so a login is logged when the daemon starts
+/// `activity`, for `nailgun utils activity-hours`. Logging in emits no unlock, so a login is logged when the daemon starts
 /// in an unlocked session, dated at the console login, once per login.
 final class ActivityModule: Module {
   static let name = "activity"

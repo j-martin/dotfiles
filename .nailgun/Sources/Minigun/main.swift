@@ -2,7 +2,7 @@ import Foundation
 import MinigunCore
 
 // `minigun space <command>` (or `s`) is `nailgun space <command>`; `minigun <command>` is a shortcut, but
-// `minigun machine` is `nailgun machine`.
+// `minigun machine` is `nailgun utils machine`.
 var arguments = Array(CommandLine.arguments.dropFirst())
 if arguments.first == "machine" {
   exit(MachineCLI.run(Array(arguments.dropFirst()), program: "minigun machine"))

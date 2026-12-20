@@ -1,10 +1,10 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun activity-hours`: prints the unlocked time of each recent day from the activity events of the logs.
+/// `nailgun utils activity-hours`: prints the unlocked time of each recent day from the activity events of the logs.
 enum ActivityHoursCommand {
   static let usage = """
-    Usage: nailgun activity-hours [--days <n>] [--file <path,...>]
+    Usage: nailgun utils activity-hours [--days <n>] [--file <path,...>]
       --days  Number of days to show, including today, 7 by default
       --file  Comma separated logs, SQLite (.sqlite) or JSON Lines, missing ones skipped; nailgun's logs and the old
               Hammerspoon one by default
