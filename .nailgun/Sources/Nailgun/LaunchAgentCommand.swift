@@ -1,13 +1,13 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun quit` and `nailgun start`: unload and load the LaunchAgent running the daemon, which would restart it if
+/// `nailgun daemon quit` and `nailgun daemon start`: unload and load the LaunchAgent running the daemon, which would restart it if
 /// it only exited.
 enum LaunchAgentCommand {
   /// Runs `quit` or `start`, the first of `arguments`.
   static func run(_ arguments: [String]) {
     guard arguments.count == 1 else {
-      fail("Usage: nailgun quit|start")
+      fail("Usage: nailgun daemon quit|start")
     }
     let uid = getuid()
     let plist = LaunchAgent.plistPath(home: FileManager.default.homeDirectoryForCurrentUser.path)

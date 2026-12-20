@@ -1,17 +1,17 @@
 import Foundation
 import NailgunCore
 
-/// `nailgun browser|finder ...`: scripts apps with Apple Events, printing JSON.
+/// `nailgun apps browser|finder ...`: scripts apps with Apple Events, printing JSON.
 enum AppsCommand {
   static let usage = """
     Usage:
-      nailgun browser tab <app>                    Print the {title, url} of the active tab
-      nailgun browser activate-tab <app> <title>   Activate the app and the first tab whose title has it
-      nailgun browser close-tabs <app> <matchers>  Close the tabs matched by {name: {titles, urlPrefixes}}
-      nailgun browser move-tabs <app> <hosts>      Close the http(s) tabs not on the hosts, printing their URLs
-      nailgun browser run-js <app> <javascript>    Run JavaScript in every tab, printing {count, error}
-      nailgun finder selection                     Print the {title, url} of the first selected file
-      nailgun finder folder                        Print the folder of the front window, or the desktop
+      nailgun apps browser tab <app>                    Print the {title, url} of the active tab
+      nailgun apps browser activate-tab <app> <title>   Activate the app and the first tab whose title has it
+      nailgun apps browser close-tabs <app> <matchers>  Close the tabs matched by {name: {titles, urlPrefixes}}
+      nailgun apps browser move-tabs <app> <hosts>      Close the http(s) tabs not on the hosts, printing their URLs
+      nailgun apps browser run-js <app> <javascript>    Run JavaScript in every tab, printing {count, error}
+      nailgun apps finder selection                     Print the {title, url} of the first selected file
+      nailgun apps finder folder                        Print the folder of the front window, or the desktop
     Safari is scripted as Safari, other browsers as Chromium.
     """
 

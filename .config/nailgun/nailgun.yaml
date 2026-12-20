@@ -153,7 +153,7 @@ snippets:
       - opencode
       - Granola
 
-# Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun logs`) or JSON Lines files.
+# Shown together by Show Logs… in the menu bar: SQLite logs (.sqlite, `nailgun daemon logs`) or JSON Lines files.
 logFiles:
   - ~/Library/Logs/nailgun/logs.sqlite
 

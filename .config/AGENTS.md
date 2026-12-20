@@ -108,7 +108,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - `ng` -> `nailgun`
 - `nailgun` (`~/.nailgun`, Swift, SwiftPM) is the automation app that replaced Hammerspoon: hotkeys and hyper mode, window positions, app automations (Herdr, Slack, browsers, editors, ...), watchers (apps, audio, USB, Wi-Fi), schedules (Reminders syncs, snippet generator), the snippet expander and the clipboard history.
   Never reintroduce Hammerspoon or Lua automation.
-- It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent (`nailgun quit` unloads it until `nailgun start` or the next login), and signed with the self-signed `nailgun` identity so its permissions survive rebuilds.
+- It runs as `~/Applications/Nailgun.app` (`daemon --standalone`), kept alive by the `dev.nailgun` LaunchAgent (`nailgun daemon quit` unloads it until `nailgun daemon start` or the next login), and signed with the self-signed `nailgun` identity so its permissions survive rebuilds.
   `~/bin/nailgun` links to its binary for the CLI subcommands.
   Never use the Xcode UI.
 - In `~/.nailgun`: `mise run build` (build, sign and install the app, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
@@ -127,6 +127,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - Put every sub-resource and Herdr operation under its plural command group (`repositories`, `prs`, `tasks`, `contexts`, `agents`, `herdr`, `notes`) with standard verbs (`add`, `list`, `set`, `delete`, `current`, `move`, ...); never add new flat top-level commands for a sub-resource.
   - Register every command, group, alias, one-line `summary` and full `detail` in `SpaceCLI.commandTree`: usage always shows aliases inline next to each command/group (e.g. `delete (rm, d)`), keeps root and group listings to one-line summaries, and puts full docs in `<command|group> --help`.
   - Never add `--pick` flags: commands taking a space act on the current space inside one and pick outside one, with `--all` (`-a`) opening the picker even inside a space (or across all items, as in `notes delete --all`); use a descriptive flag (e.g. `changes --open`) when picking another kind of object.
+- The `nailgun` CLI itself follows the same `gcloud`-style tree, `NailgunCLI.tree` (`Sources/Nailgun/NailgunCLI.swift`): top-level commands only for what stands alone (`open`, `jobs`, `activity-hours`, `secure-input`, `machine`, `space`), the rest in groups (`daemon` for the daemon and driving it: `send`, `action`, `reload`, `quit`, `start`, `logs`; `apps` for scripting apps: `browser`, `finder`, `display`, `messages`, `scene`; `snippets`, `reminders`, `todo`, `sync`, `clipboard`, `dictation`).
+  Register every new command there, with its aliases, summary and synopsis, and never add a flat top-level command that belongs in a group.
+  `nailgun daemon` alone (with `--standalone`) still runs the daemon, as its LaunchAgent does.
 - Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket (`HcSocket` and `HcRpc` in `MinigunCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`).
   One `terminal.list` gives every terminal with what `hc get` shows.
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
@@ -144,9 +147,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Config is YAML in `~/.config/nailgun/`, reloaded live, no rebuild: `hotkeys.yaml` (hotkeys, app bindings, modes, actions with `args`), `nailgun.yaml` (module settings, the snippet expander's under `snippets`, the clipboard history's under `clipboard`) and `snippets/` (see `snippets/AGENTS.md`).
   Private settings go in `~/.config/private/nailgun.yaml`, generated data in `~/.local/share/nailgun/`.
   Update the private file when adding a private setting to the public code.
-- Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
+- Logs: `~/Library/Logs/nailgun/logs.sqlite` (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun daemon logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
   `logs.jsonl.migrated` is the JSON Lines log from before.
-  Drive the daemon from scripts with `nailgun send <command>` and `nailgun action <name> [args...]`.
+  Drive the daemon from scripts with `nailgun daemon send <command>` and `nailgun daemon action <name> [args...]`.
 - All command line commands should have their equivalent in the menu bar.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.

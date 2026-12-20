@@ -1,7 +1,7 @@
 import Foundation
 
 /// The `dev.nailgun` LaunchAgent keeping the daemon running: it restarts it whenever it exits, so quitting unloads it
-/// instead, until `nailgun start` or the next login.
+/// instead, until `nailgun daemon start` or the next login.
 public enum LaunchAgent {
   /// Label of the LaunchAgent, installed by `scripts/nailgun-agent`.
   public static let label = "dev.nailgun"

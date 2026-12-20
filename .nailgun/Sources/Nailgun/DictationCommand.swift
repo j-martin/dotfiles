@@ -270,7 +270,7 @@ enum DictationCommand {
   /// Asks the running daemon to load the dictation model again.
   private static func reloadDaemonModel() {
     guard let binary = Bundle.main.executablePath,
-      (try? Shell.run(binary, ["action", "dictation.reloadModel"])) != nil
+      (try? Shell.run(binary, ["daemon", "action", "dictation.reloadModel"])) != nil
     else {
       print("Could not reach the daemon: restart it to load the model.")
       return

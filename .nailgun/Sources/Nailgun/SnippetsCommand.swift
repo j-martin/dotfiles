@@ -15,7 +15,7 @@ enum SnippetsCommand {
     case "fmt":
       format(Array(arguments.dropFirst()), config: readConfig(configPath))
     default:
-      fail(usage)
+      fail(usage(["snippets"]))
     }
   }
 

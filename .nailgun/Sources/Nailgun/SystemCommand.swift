@@ -1,12 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// `nailgun display|messages ...`: system settings and Messages, printing JSON.
+/// `nailgun apps display|messages ...`: system settings and Messages, printing JSON.
 enum SystemCommand {
   static let usage = """
     Usage:
-      nailgun display brightness [value]     Print, or set from 0 to 1, the brightness of the main display
-      nailgun messages send <recipient> <text>  Send an iMessage
+      nailgun apps display brightness [value]     Print, or set from 0 to 1, the brightness of the main display
+      nailgun apps messages send <recipient> <text>  Send an iMessage
     """
 
   enum Failure: Error, CustomStringConvertible {

@@ -23,6 +23,19 @@ __prompt_open() {
   kill -0 "${pid}" 2> /dev/null
 }
 
+# Runs the daemon command `$1` of the installed nailgun, e.g. `action`, which may still be one from before the
+# commands moved under `nailgun daemon`: that one would take `daemon action` as running a second daemon.
+__nailgun_daemon() {
+  local command="$1" help
+  shift
+  help="$("${HOME}/bin/nailgun" daemon --help 2> /dev/null || true)"
+  if [[ "${help}" == *"${command}"* ]]; then
+    "${HOME}/bin/nailgun" daemon "${command}" "$@"
+  else
+    "${HOME}/bin/nailgun" "${command}" "$@"
+  fi
+}
+
 # Waits, saying so in an alert, until the daemon's prompt is closed for two seconds in a row (one prompt can follow
 # another), so a restart never loses what is typed in it.
 __wait_for_prompt() {
@@ -30,7 +43,7 @@ __wait_for_prompt() {
   if ! __prompt_open; then
     return 0
   fi
-  "${HOME}/bin/nailgun" action waitingForPrompt > /dev/null 2>&1 || true
+  __nailgun_daemon action waitingForPrompt > /dev/null 2>&1 || true
   echo "Waiting for the nailgun prompt to close before restarting it" >&2
   while [[ "${clear}" -lt 2 && "${waited}" -lt "${PROMPT_WAIT_LIMIT}" ]]; do
     sleep 1

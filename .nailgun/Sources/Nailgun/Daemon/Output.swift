@@ -30,7 +30,7 @@ enum Output {
   }
 }
 
-/// The SQLite log of nailgun (`LogDatabase`), shown by the log viewer and `nailgun logs`. Its first use imports the
+/// The SQLite log of nailgun (`LogDatabase`), shown by the log viewer and `nailgun daemon logs`. Its first use imports the
 /// JSON Lines log it replaced.
 enum Log {
   static let path = Paths.expand("~/Library/Logs/nailgun/logs.sqlite")

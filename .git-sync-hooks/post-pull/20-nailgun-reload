@@ -8,6 +8,19 @@ set -o pipefail
 
 _LOG="$HOME/Library/Logs/nailgun/reload.log"
 
+# Runs the daemon command `$1` of the installed nailgun, e.g. `reload`, which may still be one from before the
+# commands moved under `nailgun daemon`: that one would take `daemon reload` as running a second daemon.
+_nailgun_daemon() {
+  local command="$1" help
+  shift
+  help="$(nailgun daemon --help 2> /dev/null || true)"
+  if [[ "${help}" == *"${command}"* ]]; then
+    nailgun daemon "${command}" "$@"
+  else
+    nailgun "${command}" "$@"
+  fi
+}
+
 _main() {
   if [[ "$(uname)" != 'Darwin' ]] || ! command -v nailgun > /dev/null 2>&1; then
     return 0
@@ -15,10 +28,10 @@ _main() {
   if [[ -n "$(git diff --name-only "${GIT_SYNC_BEFORE}" "${GIT_SYNC_AFTER}" -- .nailgun)" ]]; then
     echo "The sync pulled nailgun changes: rebuilding it in the background (${_LOG})"
     mkdir -p "$(dirname "${_LOG}")"
-    (nailgun reload > "${_LOG}" 2>&1 &)
+    (_nailgun_daemon reload > "${_LOG}" 2>&1 &)
   else
     echo 'Reloading the nailgun config'
-    nailgun send reload
+    _nailgun_daemon send reload
   fi
 }
 

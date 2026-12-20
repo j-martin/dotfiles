@@ -19,7 +19,7 @@ final class Daemon {
   private var secureInputWatch = SecureInput.Watch()
   /// How often Secure Input is checked, to tell who holds it and keeps snippets and hotkeys from working.
   private static let secureInputInterval: TimeInterval = 15
-  /// Shown while `nailgun reload` rebuilds the app, until it restarts this daemon or fails.
+  /// Shown while `nailgun daemon reload` rebuilds the app, until it restarts this daemon or fails.
   private var rebuildAlert: Alert?
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
@@ -35,11 +35,11 @@ final class Daemon {
   private var modules: [Module] = []
   private var status = DaemonStatus()
 
-  /// Name of the distributed notifications carrying commands from `nailgun send` and `nailgun action`, their object
+  /// Name of the distributed notifications carrying commands from `nailgun daemon send` and `nailgun daemon action`, their object
   /// being the JSON command, e.g. `{"command":"action","name":"cheatsheet"}`.
   static let commandNotification = Notification.Name("dev.nailgun.command")
 
-  /// Posts `command` to the running daemon, like `nailgun send`.
+  /// Posts `command` to the running daemon, like `nailgun daemon send`.
   static func post(_ command: [String: Any]) {
     guard let data = try? JSONSerialization.data(withJSONObject: command) else {
       return
@@ -48,7 +48,7 @@ final class Daemon {
       commandNotification, object: String(decoding: data, as: UTF8.self), userInfo: nil, deliverImmediately: true)
   }
 
-  /// Asks the running daemon to run the action `name` with `arguments`, like `nailgun action`.
+  /// Asks the running daemon to run the action `name` with `arguments`, like `nailgun daemon action`.
   static func postAction(_ name: String, arguments: [Any] = []) {
     post(["command": "action", "name": name, "args": arguments])
   }
@@ -1686,26 +1686,26 @@ final class Daemon {
     }
   }
 
-  /// Runs `nailgun reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
-  /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun reload`.
+  /// Runs `nailgun daemon reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
+  /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun daemon reload`.
   private static func rebuild() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
-    ProcessRunner.start(binary, ["reload"], timeout: 600) { result in
+    ProcessRunner.start(binary, ["daemon", "reload"], timeout: 600) { result in
       if !result.succeeded {
         Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
       }
     }
   }
 
-  /// Runs `nailgun quit` in the background, which unloads the LaunchAgent and so stops this daemon. Exits when that
+  /// Runs `nailgun daemon quit` in the background, which unloads the LaunchAgent and so stops this daemon. Exits when that
   /// fails, e.g. when not started by the LaunchAgent.
   private static func quit() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
-    ProcessRunner.start(binary, ["quit"], timeout: 30) { result in
+    ProcessRunner.start(binary, ["daemon", "quit"], timeout: 30) { result in
       if !result.succeeded {
         Output.log("Quit through the LaunchAgent failed, exiting: \(result.stderr.suffix(2000))", level: "error")
         exit(0)
