@@ -386,16 +386,22 @@ final class DictationModule: Module {
     return Array(samples.dropFirst(Int(take.segmentStart * DictationRecorder.sampleRate)))
   }
 
-  /// Transcribes the segment of `samples` with the words fixed before it, as the whole dictation; a segment too short
-  /// to hold a word is not transcribed, the model making one up from silence.
+  /// Transcribes the segment of `samples` with the words fixed before it, as the whole dictation, the way the text box
+  /// shows it: through the stabilizer of the previews, so the words it kept are pasted as they were shown, only those
+  /// after them coming from this last transcription. A segment too short to hold a word is not transcribed, the model
+  /// making one up from silence: what was shown of it is kept.
   private func transcribeTake(_ samples: [Float], completion: @escaping (Result<String, Error>) -> Void) {
     let take = take
+    var stabilizer = stabilizer
+    let shown = segmentText
     let samples = segment(of: samples)
     guard Double(samples.count) / DictationRecorder.sampleRate >= Self.minimumSeconds else {
-      completion(.success(take.text("")))
+      completion(.success(take.text(shown)))
       return
     }
-    transcriber.transcribe(samples) { result in completion(result.map(take.text)) }
+    transcriber.transcribe(samples) { result in
+      completion(result.map { $0.isEmpty ? take.text(shown) : take.text(stabilizer.update($0)) })
+    }
   }
 
   /// Drops the last word shown, to take back a mistake, not to train on, the recording going on: the clip is cut in
