@@ -16,8 +16,8 @@ for lang in go typescript markdown python yaml json bash; do
 done
 
 if [ -n "$ZSH_VERSION" ]; then
-  alias -g Y='| bat --language yaml'
-  for lang in go TYPESCRIPT MARKDOWN PYTHON YAML JSON BASH; do
+  alias -g BY='| yq --prettyPrint --output-format yaml | bat --language yaml'
+  for lang in go TYPESCRIPT MARKDOWN PYTHON JSON BASH; do
     alias -g B${lang:0:1}="| bat --language '${lang}'"
   done
 fi
