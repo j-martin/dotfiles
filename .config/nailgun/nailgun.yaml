@@ -45,7 +45,10 @@ audioOutputMutedCheckSeconds: 60
 # (hyper + shift + R and T) start listening as they open, until the key is pressed. A transcript of a clip where Silero
 # VAD hears no voice, no 256 ms chunk reaching `speechThreshold` (0.5 by default; 0 turns the check off), is dropped:
 # the words the model makes up from noise. `nailgun dictation import <database>` merges another machine's dictations.
-# Read when the daemon starts.
+# "quote unquote age" writes "age", and "quote … unquote" (or "end quote") quotes the words between, with `quotes` (on
+# by default). Dictation › Options… (hyper + shift + O) turns `casing` (automatic, commandLine, heard), `numbers`,
+# `deleteWords`, `quotes`, the silence check and `replacePasted` to their next value, kept over this file in
+# `~/.local/share/nailgun/dictation-options.json` until reset there. Read when the daemon starts.
 dictation:
   enabled: true
   key: 99

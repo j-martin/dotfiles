@@ -30,28 +30,11 @@ final class DictationModule: Module {
   /// N: ⌥N, while dictating, goes through the ways of writing numbers, see `DictationNumbers`.
   private static let numbersKeyCode: Int64 = 45
 
-  /// How the first word of a dictation is cased, the model capitalizing it always.
-  private enum Casing {
-    /// Lowercased in the `commandLineApps`, else capitalized only when the text before the cursor ends a sentence.
-    case automatic
-    /// Lowercased, as on a command line.
-    case commandLine
-    /// As the model heard it, capitalized.
-    case heard
-
-    var next: Casing {
-      switch self {
-      case .automatic: return .commandLine
-      case .commandLine: return .heard
-      case .heard: return .automatic
-      }
-    }
-  }
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
 
   private let context: ModuleContext
-  private let settings: DictationSettings
+  private var settings: DictationSettings
   private let paths: DictationPaths
   /// Opened on `queue` once needed, only used there.
   private var database: DictationDatabase?
@@ -90,7 +73,7 @@ final class DictationModule: Module {
   /// The transcript of the segment shown, steadied by `stabilizer`, after the fixed words.
   private var segmentText = ""
   /// The casing of the first word, `automatic` until ⌥C changes it for the dictation.
-  private var casing = Casing.automatic
+  private var casing = DictationCasingMode.automatic
   /// How numbers are written, `dictation.numbers` until ⌥N changes it for the dictation.
   private var numbers = DictationNumbers.heard
   /// Whether the dictation goes to one of the `commandLineApps`.
@@ -101,19 +84,24 @@ final class DictationModule: Module {
   private var pickerTarget: (id: UUID, base: String)?
   /// The query last dictated into the picker, so the final transcript does not replace what was typed since.
   private var pickerQuery = ""
-  /// Whether ⌫ drops the last word while dictating, from `dictation.deleteWords` until ⌥⌫ turns it on or off.
-  private var deleteWords: Bool
-  /// `dictation.deleteWords` as last read, so a change of it, and only that, overrides ⌥⌫.
-  private var configuredDeleteWords: Bool
+  /// The options picked in `dictation.options` (and ⌥⌫) over those of `nailgun.yaml`, by option name, kept in
+  /// `overridesPath`.
+  private var overrides: [String: String] = [:]
+  private static let overridesPath = Paths.expand("~/.local/share/nailgun/dictation-options.json")
+  /// The options: `nailgun.yaml`'s, with `overrides`.
+  private var options: DictationOptions {
+    DictationOptions.applying(overrides, to: DictationOptions(settings: settings))
+  }
+  /// Whether ⌫ drops the last word while dictating.
+  private var deleteWords: Bool { options.deleteWords }
 
   init(context: ModuleContext) {
     self.context = context
     settings = context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
     paths = DictationPaths(dataDir: settings.dataDir)
-    deleteWords = settings.deleteWords
-    configuredDeleteWords = settings.deleteWords
+    overrides = Self.readOverrides()
     readVocabulary()
-    transcriber.speechThreshold = settings.speechThreshold
+    applySpeechCheck()
     transcriber.onDropped = { [weak self] text in
       self?.log("Dropped \"\(text)\": no voice in the clip (dictation.speechThreshold)", "info")
     }
@@ -136,6 +124,7 @@ final class DictationModule: Module {
     context.automation.register("dictation.vocabulary") { [weak self] _ in self?.showVocabulary() }
     context.automation.register("dictation.reloadModel") { [weak self] _ in self?.loadModel() }
     context.automation.register("dictation.toggle") { [weak self] _ in self?.toggle() }
+    context.automation.register("dictation.options") { [weak self] _ in self?.pickOption() }
     guard settings.enabled else {
       return
     }
@@ -144,10 +133,13 @@ final class DictationModule: Module {
         return
       }
       let reread = self.context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
-      if reread.deleteWords != self.configuredDeleteWords {
-        self.configuredDeleteWords = reread.deleteWords
-        self.deleteWords = reread.deleteWords
-      }
+      self.settings.deleteWords = reread.deleteWords
+      self.settings.casing = reread.casing
+      self.settings.numbers = reread.numbers
+      self.settings.quotes = reread.quotes
+      self.settings.speechThreshold = reread.speechThreshold
+      self.settings.replacePasted = reread.replacePasted
+      self.applySpeechCheck()
       let words = self.vocabularyWords
       self.readVocabulary()
       if self.vocabularyWords != words {
@@ -389,8 +381,7 @@ final class DictationModule: Module {
     let casing: String
     switch self.casing {
     case .automatic: casing = commandLine ? "auto, command line" : "auto"
-    case .commandLine: casing = "command line"
-    case .heard: casing = "as heard"
+    case .commandLine, .heard: casing = self.casing.label
     }
     return
       "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · ⌥N numbers: \(numbers.label)"
@@ -449,8 +440,8 @@ final class DictationModule: Module {
 
   /// Notes the app the dictation goes to, and reads the text before its cursor in the background, for `cased`.
   private func readCasingContext() {
-    casing = .automatic
-    numbers = settings.numbers
+    casing = options.casing
+    numbers = options.numbers
     textBefore = nil
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
     commandLine = settings.commandLineApps.contains(app)
@@ -473,7 +464,10 @@ final class DictationModule: Module {
   /// capitalized only when the text before the cursor, when the app exposes it, starts a sentence; the vocabulary words
   /// keep their case.
   private func cased(_ text: String) -> String {
-    let text = DictationNumberWriter.write(text, as: numbers)
+    var text = DictationNumberWriter.write(text, as: numbers)
+    if options.quotes {
+      text = DictationQuotes.apply(text)
+    }
     let capitalize: Bool?
     switch casing {
     case .commandLine: capitalize = false
@@ -490,11 +484,83 @@ final class DictationModule: Module {
     return DictationCasing.apply(text, capitalize: capitalize, keep: Set(vocabularyWords))
   }
 
-  /// Turns dropping words with ⌫ on or off until the settings change, telling which in the hint.
+  /// Turns dropping words with ⌫ on or off, as the options picker does, telling which in the hint.
   private func toggleDeleteWords() {
-    deleteWords.toggle()
+    change(.deleteWords)
     editor.setHint(previewPrefix)
     log("⌫ \(deleteWords ? "drops the last word" : "opens the editor") while dictating", "info")
+  }
+
+  // MARK: Options
+
+  /// Lists the options with their values: the one picked turns to its next value, kept over `nailgun.yaml`'s until
+  /// reset, then the list shows again.
+  private func pickOption(highlighting highlighted: DictationOptions.Option? = nil) {
+    let current = options
+    let all = DictationOptions.Option.allCases
+    var rows = all.enumerated().map { index, option in
+      PickerRow(
+        text: "\(option.title): \(current.label(option))",
+        subText: overrides[option.rawValue] == nil ? "as in nailgun.yaml" : "changed here, over nailgun.yaml", id: index
+      )
+    }
+    if !overrides.isEmpty {
+      rows.append(PickerRow(text: "Reset to nailgun.yaml", subText: nil, id: all.count))
+    }
+    let first = highlighted.flatMap(all.firstIndex(of:)) ?? 0
+    let ordered = Array(rows[first...]) + Array(rows[..<first])
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "Dictation options: ⏎ turns the one picked to its next value",
+        rows: { query in FuzzyMatcher.rank(ordered, query: FuzzyQuery(query)) { $0.text }.map(\.item) },
+        onChoose: { [weak self] row, _ in
+          guard let self, let row else {
+            return
+          }
+          guard row.id < all.count else {
+            self.overrides = [:]
+            self.saveOverrides()
+            self.pickOption()
+            return
+          }
+          self.change(all[row.id])
+          self.pickOption(highlighting: all[row.id])
+        }))
+  }
+
+  /// Turns `option` to its next value, kept over `nailgun.yaml`'s in `overridesPath`.
+  private func change(_ option: DictationOptions.Option) {
+    let base = DictationOptions(settings: settings)
+    overrides = DictationOptions.overrides(options.changing(option), from: base)
+    saveOverrides()
+    log("Dictation option \(option.rawValue): \(options.value(option))", "info")
+  }
+
+  private func saveOverrides() {
+    applySpeechCheck()
+    do {
+      try FileManager.default.createDirectory(
+        atPath: (Self.overridesPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+      let data = try JSONSerialization.data(withJSONObject: overrides, options: [.sortedKeys, .prettyPrinted])
+      try data.write(to: URL(fileURLWithPath: Self.overridesPath))
+    } catch {
+      log("Could not save the dictation options to \(Self.overridesPath): \(error)", "error")
+    }
+  }
+
+  private static func readOverrides() -> [String: String] {
+    guard let data = FileManager.default.contents(atPath: overridesPath),
+      let read = try? JSONSerialization.jsonObject(with: data) as? [String: String]
+    else {
+      return [:]
+    }
+    return read
+  }
+
+  /// Gives the transcriber the speech threshold of the options: `dictation.speechThreshold`, 0 when the check is off.
+  private func applySpeechCheck() {
+    let configured = settings.speechThreshold > 0 ? settings.speechThreshold : DictationSpeech.defaultThreshold
+    transcriber.speechThreshold = options.speechCheck ? configured : 0
   }
 
   // MARK: Recording
@@ -1050,7 +1116,7 @@ final class DictationModule: Module {
     let pasted = record.pastedText
     let replacement = replacements().apply(to: DictationCasing.matching(pasted, text))
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-    guard settings.replacePasted, !pasted.isEmpty, replacement != pasted, let app, app == record.app else {
+    guard options.replacePasted, !pasted.isEmpty, replacement != pasted, let app, app == record.app else {
       return
     }
     let commandLine = settings.commandLineApps.contains(app)

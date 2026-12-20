@@ -72,6 +72,10 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var keepClips: Int
   /// How numbers are written, see `DictationNumbers`.
   public var numbers: DictationNumbers
+  /// How the first word is cased, see `DictationCasingMode`.
+  public var casing: DictationCasingMode
+  /// Whether "quote unquote" and "quote … unquote" write quotes, see `DictationQuotes`.
+  public var quotes: Bool
 
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
@@ -82,7 +86,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public init(
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
     commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true,
-    speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20, numbers: DictationNumbers = .heard
+    speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20, numbers: DictationNumbers = .heard,
+    casing: DictationCasingMode = .automatic, quotes: Bool = true
   ) {
     self.enabled = enabled
     self.key = key
@@ -93,10 +98,13 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.speechThreshold = speechThreshold
     self.keepClips = keepClips
     self.numbers = numbers
+    self.casing = casing
+    self.quotes = quotes
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips, numbers
+    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips, numbers,
+      casing, quotes
   }
 
   public init(from decoder: Decoder) throws {
@@ -112,6 +120,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       speechThreshold: try container.decodeIfPresent(Float.self, forKey: .speechThreshold)
         ?? DictationSpeech.defaultThreshold,
       keepClips: try container.decodeIfPresent(Int.self, forKey: .keepClips) ?? 20,
-      numbers: try container.decodeIfPresent(DictationNumbers.self, forKey: .numbers) ?? .heard)
+      numbers: try container.decodeIfPresent(DictationNumbers.self, forKey: .numbers) ?? .heard,
+      casing: try container.decodeIfPresent(DictationCasingMode.self, forKey: .casing) ?? .automatic,
+      quotes: try container.decodeIfPresent(Bool.self, forKey: .quotes) ?? true)
   }
 }

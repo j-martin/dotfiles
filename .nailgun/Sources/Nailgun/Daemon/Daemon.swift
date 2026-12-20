@@ -1662,6 +1662,7 @@ final class Daemon {
           actionItem("Correct Last Dictation…", "dictation.correctLast"),
           actionItem("Dictations…", "dictation.pick"),
           actionItem("Vocabulary…", "dictation.vocabulary"),
+          actionItem("Options…", "dictation.options"),
           .separator(),
           ActionItem("Fine-Tune Dictation Model") { Self.fineTuneDictation() },
           ActionItem("Import a Dictation Database…") { Self.importDictations() },

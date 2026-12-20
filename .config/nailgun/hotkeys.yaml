@@ -157,6 +157,10 @@ global:
     description: Window - Move to the previous screen
   - key: o
     app: GoLand
+  - key: o
+    shift: true
+    action: dictation.options
+    description: Dictation - Options (casing, numbers, quotes, ⌫, silence check, replacing what was pasted)
   - key: p
     app: Sublime Text
   - key: p
