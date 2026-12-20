@@ -18,7 +18,8 @@ enum TodoCommand {
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
       images <id> | --install                  Export the images attached to a todo and print their paths; --install
-                                               adds the `Reminder Images` shortcut exporting them to Shortcuts
+                                               adds the `Reminder Images` shortcut exporting them to Shortcuts,
+                                               unless it is there
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -64,6 +65,11 @@ enum TodoCommand {
         try complete(id, summary: parsed.value("summary"))
       case "images":
         if parsed.flag("install") {
+          guard try !ReminderImages.isInstalled() else {
+            FileHandle.standardError.write(
+              Data("The \(ReminderImages.shortcut) shortcut is already in Shortcuts\n".utf8))
+            return
+          }
           try ReminderImages.install()
           FileHandle.standardError.write(Data("Add the \(ReminderImages.shortcut) shortcut in Shortcuts\n".utf8))
           return

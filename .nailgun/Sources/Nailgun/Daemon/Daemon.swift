@@ -1793,7 +1793,7 @@ final class Daemon {
         Alert.show("Todo - Could not open the Reminder Images shortcut, see logs", seconds: 5)
         return
       }
-      Alert.show("Todo - Add the Reminder Images shortcut in Shortcuts", seconds: 5)
+      Alert.show("Todo - " + result.stderr.trimmingCharacters(in: .whitespacesAndNewlines), seconds: 5)
     }
   }
 
