@@ -74,6 +74,15 @@ import Testing
     #expect(PickerModel.toggledAll(shown: [1, 3], marked: [3, 1, 0]) == [0])
   }
 
+  @Test func invertsTheMarksOfTheShownRows() {
+    #expect(PickerModel.inverted(shown: [1, 3], marked: [3, 0]) == [0, 1])
+    var model = PickerModel(items: repositories, multiple: true, preselected: [2])
+    type("infra", into: &model)
+    _ = model.handle(.control("r"))
+    #expect(model.marked == PickerModel.inverted(shown: model.rows.map(\.index), marked: [2]))
+    #expect(model.marked != [2])
+  }
+
   @Test func marksSurviveFiltering() {
     var model = PickerModel(items: repositories, multiple: true, preselected: [])
     _ = model.handle(.tab)

@@ -121,6 +121,8 @@ public struct PickerModel {
       move(by: 1)
     case .shiftTab where multiple, .control("a") where multiple:
       marked = Self.toggledAll(shown: rows.map(\.index), marked: marked)
+    case .control("r") where multiple && !keys.contains("r"):
+      marked = Self.inverted(shown: rows.map(\.index), marked: marked)
     case .enter:
       if multiple && !marked.isEmpty {
         return .done(marked)
@@ -134,6 +136,12 @@ public struct PickerModel {
       break
     }
     return .none
+  }
+
+  /// Returns `marked` with every `shown` item marked if it was not, unmarked if it was, the hidden ones kept, the
+  /// newly marked ones after the others: what ⌃R (⌘R in nailgun's picker) does in a multiselect.
+  public static func inverted(shown: [Int], marked: [Int]) -> [Int] {
+    return marked.filter { !shown.contains($0) } + shown.filter { !marked.contains($0) }
   }
 
   /// Returns `marked` with every `shown` item unmarked when all of them are marked, else with them all marked, the

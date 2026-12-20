@@ -190,6 +190,11 @@ public enum SpaceSnoozes {
     }
   }
 
+  /// Returns the spaces `space snooze` offers to pick: the dated ones not snoozed, newest first.
+  public static func offered(_ spaces: [Space]) -> [Space] {
+    return spaces.filter { $0.kind != .undated && $0.config.snoozed == nil }.sorted { $0.directory > $1.directory }
+  }
+
   /// Returns the spaces the sync woke whose wake is not reported yet, the earliest first.
   public static func woken(in store: SpaceStore) -> [Space] {
     return store.list().filter { $0.config.woke != nil }.sorted {

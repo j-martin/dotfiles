@@ -106,6 +106,15 @@ import Testing
     #expect(actions.store.load(space.path).config.snoozed == nil)
   }
 
+  @Test func offersTheDatedSpacesNotSnoozedNewestFirst() {
+    var snoozed = Space(path: "/s/20270103-snoozed")
+    snoozed.config.snoozed = snooze()
+    let offered = SpaceSnoozes.offered([
+      Space(path: "/s/20270101-old"), snoozed, Space(path: "/s/catchall"), Space(path: "/s/20270102-new"),
+    ])
+    #expect(offered.map(\.directory) == ["20270102-new", "20270101-old"])
+  }
+
   @Test func refusesAnUntilThatIsNotADay() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())

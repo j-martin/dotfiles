@@ -64,7 +64,7 @@ enum PickerDictation {
 /// What the picker shows, and what happens on a pick.
 struct PickerRequest {
   /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row, ⇧⇥ marks every shown row or, when all are
-  /// marked, unmarks them, and ⏎ calls it with the marked rows, in
+  /// marked, unmarks them, ⌘R inverts the marks of the shown rows, and ⏎ calls it with the marked rows, in
   /// their order, else the highlighted one, instead of `onChoose`, which still gets a cancel.
   var onChooseMany: (([PickerRow]) -> Void)? = nil
   /// The ids of the rows a multiselect starts with marked.
@@ -126,6 +126,8 @@ struct PickerRequest {
 /// gets the paste.
 private final class PickerPanel: NSPanel {
   var onCopyKey: (() -> Bool)?
+  /// Called on ⌘R; returns whether it inverted the marks of a multiselect.
+  var onInvertKey: (() -> Bool)?
   var onSaveKey: (() -> Bool)?
   /// Called with a key, without modifiers and lowercased, and its modifiers; returns whether it handled it.
   var onKeyAction: ((String, NSEvent.ModifierFlags) -> Bool)?
@@ -163,6 +165,9 @@ private final class PickerPanel: NSPanel {
       return true
     }
     if flags == .command && event.charactersIgnoringModifiers == "c", let onCopyKey, onCopyKey() {
+      return true
+    }
+    if flags == .command && event.charactersIgnoringModifiers?.lowercased() == "r", let onInvertKey, onInvertKey() {
       return true
     }
     if flags == [.command, .shift] && event.charactersIgnoringModifiers?.lowercased() == "s", let onSaveKey,
@@ -266,6 +271,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       panel.standardWindowButton(button)?.isHidden = true
     }
     panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
+    panel.onInvertKey = { [weak self] in self?.invertMarks() ?? false }
     panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
     panel.onKeyAction = { [weak self] key, modifiers in self?.runKeyAction(key: key, modifiers: modifiers) ?? false }
     panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
@@ -822,6 +828,16 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
       return false
     }
     marked = Set(PickerModel.toggledAll(shown: rows.map(\.id), marked: Array(marked)))
+    table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<rows.count), columnIndexes: IndexSet(integer: 0))
+    return true
+  }
+
+  /// Marks every shown row of a multiselect that is not, and unmarks those that are.
+  private func invertMarks() -> Bool {
+    guard request?.onChooseMany != nil, queryBeforeTabSearch == nil else {
+      return false
+    }
+    marked = Set(PickerModel.inverted(shown: rows.map(\.id), marked: Array(marked)))
     table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<rows.count), columnIndexes: IndexSet(integer: 0))
     return true
   }

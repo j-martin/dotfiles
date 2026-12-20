@@ -181,7 +181,7 @@ public enum TerminalPicker {
     let switching = tabs.isEmpty ? "" : "←/→ or ⇥ tabs · "
     let keys =
       own + switching
-      + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
+      + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⌃R invert · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
     var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
     screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
     return screen

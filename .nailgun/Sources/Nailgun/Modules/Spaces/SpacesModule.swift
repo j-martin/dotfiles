@@ -555,7 +555,8 @@ final class SpacesModule: Module {
         picker.onChooseMany = { picked in completion(PromptAnswer(picked: picked.map(\.id))) }
         picker.marked = marked
         picker.message =
-          (message.map { $0 + "\n" } ?? "") + "⇥ marks or unmarks, ⇧⇥ marks all or none, ⏎ picks the marked ones"
+          (message.map { $0 + "\n" } ?? "")
+          + "⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones"
       }
       let keys = request.keys ?? []
       picker.keyActions = keys.map { key in

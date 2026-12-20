@@ -133,10 +133,11 @@ extension SpaceCLI {
         name: "snooze", aliases: ["sn"],
         summary: "Hide a space until a review, ticket change, or date",
         detail: """
-          [space] [--until <YYYY-MM-DD>]
+          [space...] [--until <YYYY-MM-DD>] [--all]
 
             Close the space's Herdr space and hide it until a PR review from someone else, a ticket
-            status change, or the given date.
+            status change, or the given date. Without a space named, snoozes the current one; outside
+            one, or with --all, picks several among the spaces not snoozed (⇥ marks, ⌃R inverts).
           """),
       CommandTree.Node(
         name: "wake", aliases: ["wa"],

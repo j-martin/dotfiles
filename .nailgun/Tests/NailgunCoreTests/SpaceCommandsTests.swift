@@ -22,7 +22,7 @@ struct SpaceCommandsTests {
         "prune",
         "rename-all",
         "sync-all", "status", "layout",
-        "arrange", "arrange-ask", "rm-done", "rm-pick",
+        "arrange", "arrange-ask", "rm-done", "rm-pick", "snooze-many",
       ])
   }
 
