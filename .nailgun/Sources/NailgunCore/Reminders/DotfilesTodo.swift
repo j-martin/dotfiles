@@ -22,15 +22,25 @@ public enum DotfilesTodo {
     public var notes: String
     public var question: Bool
     public var completed: Bool
+    /// The files of the images attached to it, exported by the `Reminder Images` shortcut; nil when not looked for.
+    public var images: [String]?
 
     /// Returns an item.
-    public init(id: String, type: String?, text: String, notes: String, question: Bool, completed: Bool) {
+    public init(
+      id: String, type: String?, text: String, notes: String, question: Bool, completed: Bool, images: [String]? = nil
+    ) {
       self.id = id
       self.type = type
       self.text = text
       self.notes = notes
       self.question = question
       self.completed = completed
+      self.images = images
+    }
+
+    /// Its reminder's title, `<type>: <text>`.
+    public var title: String {
+      return DotfilesTodo.title(text: text, type: type)
     }
   }
 

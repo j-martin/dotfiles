@@ -9,13 +9,16 @@ enum TodoCommand {
   static let usage = """
     Usage: nailgun todo <command>
       list [--json] [--all]                    Print the open todos, then the questions (Q: …), each
-                                               `<id>\\t<title>`; --all adds the completed ones
+                                               `<id>\\t<title>`; --all adds the completed ones; --json adds the
+                                               `images` of the open todos (see `images`)
       add [--type <type>] [--notes <text>] [--synchronous] [text...]
                                                Add a todo, titled `<type>: <text>` (asks task and type interactively
                                                when omitted)
       ask [--notes <text>] <question>...       Add a question for the user to the `Dotfiles - Questions` list
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
+      images <id> | --install                  Export the images attached to a todo and print their paths; --install
+                                               adds the `Reminder Images` shortcut exporting them to Shortcuts
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -58,6 +61,17 @@ enum TodoCommand {
         }
         AppRelaunch.forReminders(["todo"] + arguments)
         try complete(id, summary: parsed.value("summary"))
+      case "images":
+        if parsed.flag("install") {
+          try ReminderImages.install()
+          FileHandle.standardError.write(Data("Add the \(ReminderImages.shortcut) shortcut in Shortcuts\n".utf8))
+          return
+        }
+        guard let id = parsed.positionals.first else {
+          fail("Usage: nailgun todo images <id> | --install")
+        }
+        AppRelaunch.forReminders(["todo"] + arguments)
+        try images(id)
       case "types":
         print(types().joined(separator: "\n"))
       default:
@@ -211,11 +225,44 @@ enum TodoCommand {
     try moveQuestions(store: store)
     let found = try items(all: all, store: store)
     if json {
-      try RemindersCommand.printJSON(found)
+      try RemindersCommand.printJSON(withImages(found))
       return
     }
     for line in DotfilesTodo.lines(found, hyperlinks: hyperlinks) {
       print(line)
+    }
+  }
+
+  /// Returns `items` with the images of the open todos, see `ReminderImages`, told on stderr when the shortcut
+  /// exporting them is missing or fails.
+  private static func withImages(_ items: [DotfilesTodo.Item]) throws -> [DotfilesTodo.Item] {
+    guard try ReminderImages.isInstalled() else {
+      FileHandle.standardError.write(
+        Data("No images: add the \(ReminderImages.shortcut) shortcut with `nailgun todo images --install`\n".utf8))
+      return items
+    }
+    return items.map { item in
+      guard !item.question, !item.completed else {
+        return item
+      }
+      var item = item
+      do {
+        item.images = try ReminderImages.export(id: item.id, title: item.title)
+      } catch {
+        FileHandle.standardError.write(Data("Could not export the images of \(item.id): \(error)\n".utf8))
+      }
+      return item
+    }
+  }
+
+  /// Prints the paths of the images attached to the todo or question `id`, one per line.
+  private static func images(_ id: String) throws {
+    let store = try RemindersCommand.authorizedStore()
+    guard let item = try items(all: true, store: store).first(where: { $0.id == id }) else {
+      throw RemindersCommand.Failure.reminderNotFound(id)
+    }
+    for path in try ReminderImages.export(id: id, title: item.question ? item.text : item.title) {
+      print(path)
     }
   }
 

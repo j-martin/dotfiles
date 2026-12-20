@@ -1679,7 +1679,12 @@ final class Daemon {
           expansion,
         ]),
       submenu("Reminders", [actionItem("Add a Reminder…", "reminders.add")]),
-      submenu("Todo", [actionItem("Add a Dotfiles Todo…", "reminders.addTodo")]),
+      submenu(
+        "Todo",
+        [
+          actionItem("Add a Dotfiles Todo…", "reminders.addTodo"),
+          ActionItem("Add the Reminder Images Shortcut") { Self.installReminderImages() },
+        ]),
       submenu("Sync", [actionItem("Sync Reminders and Spaces", "schedules.syncAll")]),
       submenu(
         "Clipboard",
@@ -1797,6 +1802,21 @@ final class Daemon {
   }
 
   /// Asks for the path of another dictation database, then runs `nailgun dictation import` on it in the background.
+  /// Opens the `Reminder Images` shortcut in Shortcuts, to add it, as `nailgun todo images --install` does.
+  private static func installReminderImages() {
+    guard let binary = Bundle.main.executablePath else {
+      return
+    }
+    ProcessRunner.start(binary, ["todo", "images", "--install"], timeout: 60) { result in
+      guard result.succeeded else {
+        Output.log("Reminder Images install failed: \(result.stderr.suffix(2000))", level: "error", logger: "todo")
+        Alert.show("Todo - Could not open the Reminder Images shortcut, see logs", seconds: 5)
+        return
+      }
+      Alert.show("Todo - Add the Reminder Images shortcut in Shortcuts", seconds: 5)
+    }
+  }
+
   private static func importDictations() {
     Picker.shared.show(
       PickerRequest(

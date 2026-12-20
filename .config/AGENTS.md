@@ -30,6 +30,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 
 - A todo is titled `<type>: <task>`, its type one of `~/.config/nailgun/todo-types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
   `nailgun todo list` prints the open todos, then my questions, each `<id>\t<title>` (`--json` for the type, text and notes apart).
+- A todo's attached images (e.g. a screenshot of what to change) are not in its notes: `nailgun todo list --json` exports them and lists their files in `images` (`nailgun todo images <id>` for one), read them.
+  Reminders' framework does not expose them, the `Reminder Images` shortcut does (its source in `~/.config/nailgun/shortcuts/`, added with `nailgun todo images --install`).
 - A todo whose notes start with `synchronous: true` involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
   Without it, the todo is async: an agent can do it alone, still asking when something is unclear.
 - If I say `todo`, run `git pull` before, then `nailgun todo list`.

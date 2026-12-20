@@ -107,6 +107,9 @@ enum NailgunCLI {
           leaf(
             "ask", "Add a question for the user to the `Dotfiles - Questions` list", "[--notes <text>] <question>..."),
           leaf("done", "Complete a todo or question, the summary added to its notes", "<id> [--summary <text>]"),
+          leaf(
+            "images", "Export the images attached to a todo and print their paths, or add the shortcut exporting them",
+            "<id> | --install", aliases: ["img"]),
           leaf("types", "Print the types offered, most common first"),
         ]),
       Node(
