@@ -31,6 +31,9 @@ final class HerdrNotificationsModule: Module {
     ) { [context] message in context.log(message, level: "info", logger: Self.name) }
     overlay.start()
     waitingOverlay = overlay
+    context.settings.onChange { [weak overlay, context] in
+      overlay?.threshold = context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30
+    }
     let thread = Thread { [weak self] in self?.follow() }
     thread.name = "nailgun.herdr.notifications"
     thread.start()

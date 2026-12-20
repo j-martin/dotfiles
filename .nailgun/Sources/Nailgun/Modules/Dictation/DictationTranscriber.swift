@@ -45,6 +45,16 @@ final class DictationTranscriber {
     }
   }
 
+  /// Biases the loaded model toward `words` from now on; the next `load` takes its own.
+  func setWords(_ words: [String]) {
+    guard let manager else {
+      return
+    }
+    Task.detached(priority: .utility) {
+      await manager.setCustomVocabulary(words.map { CustomVocabularyTerm(text: $0) })
+    }
+  }
+
   /// Transcribes `samples`, padded with silence to the shortest audio the model takes.
   func transcribe(_ samples: [Float], completion: @escaping (Result<String, Error>) -> Void) {
     transcribeTimed(samples) { result in completion(result.map(\.text)) }

@@ -33,6 +33,8 @@ final class Daemon {
   private var menu: StatusMenu?
   private let automation = Automation()
   private var modules: [Module] = []
+  /// The settings of the modules, nailgun.yaml's, read again by `reloadConfig`.
+  private var settings: Settings?
   private var status = DaemonStatus()
 
   /// Name of the distributed notifications carrying commands from `nailgun daemon send` and `nailgun daemon action`, their object
@@ -125,6 +127,7 @@ final class Daemon {
       automation: automation, settings: Settings(), appEvents: AppEvents(), contexts: AppContexts(),
       clipboard: clipboard, commands: { [weak self] in self?.commandItems() ?? [] })
     let settings = context.settings
+    self.settings = settings
     let enricher = ClipboardEnricher(contexts: context.contexts, monitor: clipboard) {
       settings.value("atlassian", as: AtlassianSettings.self).flatMap { $0.hasSite ? $0 : nil }
     }
@@ -237,7 +240,7 @@ final class Daemon {
     case "add":
       add(text: object["text"] as? String ?? "", source: object["source"] as? String ?? "selection")
     case "reload":
-      store.reload()
+      reloadConfig()
     case "logs":
       showLogs()
     case "action":
@@ -1451,11 +1454,7 @@ final class Daemon {
     automation.register("snippets.pickEmoji") { [weak self] _ in self?.run(command: "pickEmoji") }
     automation.register("clipboard.pick") { [weak self] _ in self?.run(command: "clipboard") }
     automation.register("snippets.reload") { [weak self] _ in self?.store.reload() }
-    automation.register("reload") { [weak self] _ in
-      self?.store.reload()
-      self?.automation.reload()
-      Alert.show("Nailgun - Reloaded")
-    }
+    automation.register("reload") { [weak self] _ in self?.reloadConfig() }
     automation.register("logs") { [weak self] _ in self?.showLogs() }
     // Minutes of history to clear, every entry without one.
     automation.register("clipboard.scan") { [weak self] _ in self?.scanClipboard() }
@@ -1574,6 +1573,15 @@ final class Daemon {
     return items
   }
 
+  /// Reads every config again: the snippets and nailgun.yaml's `snippets`, the hotkeys, and the module settings of
+  /// nailgun.yaml and its private file, whose modules re-read them (e.g. the dictation vocabulary).
+  private func reloadConfig() {
+    store.reload()
+    automation.reload()
+    settings?.refresh()
+    Alert.show("Nailgun - Reloaded the config, \(store.library.snippets.count) snippets")
+  }
+
   /// The commands of the menu, below its status and recent clipboard: the CLI's groups, Spaces, Open and Daemon. The
   /// launcher lists them too.
   private func commandItems() -> [NSMenuItem] {
@@ -1584,6 +1592,7 @@ final class Daemon {
           ActionItem("Show Logs…", key: "l") { [weak self] in self?.showLogs() },
           ActionItem("Show Hotkeys…", key: "k") { [weak self] in self?.later { $0.automation.showCheatsheet() } },
           .separator(),
+          ActionItem("Reload Config", key: "r") { [weak self] in self?.reloadConfig() },
           ActionItem("Rebuild and Restart") { Self.rebuild() },
           ActionItem("Quit Nailgun", key: "q") { Self.quit() },
         ])
@@ -1631,7 +1640,6 @@ final class Daemon {
           actionItem("Pick Emoji…", "snippets.pickEmoji"),
           actionItem("Add a Snippet From the Selection…", "snippets.addFromSelection"),
           .separator(),
-          ActionItem("Reload Snippets", key: "r") { [weak self] in self?.store.reload() },
           expansion,
         ]),
       submenu("Reminders", [actionItem("Add a Reminder…", "reminders.add")]),

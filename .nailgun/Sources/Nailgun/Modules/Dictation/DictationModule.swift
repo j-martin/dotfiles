@@ -39,7 +39,9 @@ final class DictationModule: Module {
   /// The keys that went down while dictating, so their release is swallowed too.
   private var swallowing = Set<Int64>()
   /// The snippet file of the vocabulary, see `replacements`.
-  private let vocabularySource: String?
+  private var vocabularySource: String?
+  /// The words the model is biased toward, `snippets.vocabulary.words`.
+  private var vocabularyWords: [String] = []
   private var vocabulary: (modified: Date?, replacements: DictationReplacements)?
   private let editor = DictationEditor()
   private var previewTimer: Timer?
@@ -60,7 +62,17 @@ final class DictationModule: Module {
     self.context = context
     settings = context.settings.value("dictation", as: DictationSettings.self) ?? DictationSettings()
     paths = DictationPaths(dataDir: settings.dataDir)
-    vocabularySource = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.source
+    readVocabulary()
+  }
+
+  /// Reads `snippets.vocabulary` of nailgun.yaml again, its replacements then read again when next pasting.
+  private func readVocabulary() {
+    let config = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary
+    if config?.source != vocabularySource {
+      vocabulary = nil
+    }
+    vocabularySource = config?.source
+    vocabularyWords = config?.words ?? []
   }
 
   func start() {
@@ -72,6 +84,17 @@ final class DictationModule: Module {
     context.automation.register("dictation.toggle") { [weak self] _ in self?.toggle() }
     guard settings.enabled else {
       return
+    }
+    context.settings.onChange { [weak self] in
+      guard let self else {
+        return
+      }
+      let words = self.vocabularyWords
+      self.readVocabulary()
+      if self.vocabularyWords != words {
+        self.transcriber.setWords(self.vocabularyWords)
+        self.log("Biased the dictation model toward \(self.vocabularyWords.count) vocabulary words", "info")
+      }
     }
     AVCaptureDevice.requestAccess(for: .audio) { [weak self] granted in
       if !granted {
@@ -132,7 +155,8 @@ final class DictationModule: Module {
 
   private func loadModel() {
     log("Loading the dictation model", "info")
-    let words = (try? SnippetsConfig.read(path: SnippetsConfig.defaultPath))?.vocabulary?.words ?? []
+    readVocabulary()
+    let words = vocabularyWords
     transcriber.load(modelDir: paths.modelDir, words: words) { [weak self] result in
       switch result {
       case .success(let description):

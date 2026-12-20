@@ -18,7 +18,8 @@ final class HerdrWaitingOverlay {
   ])
 
   private let client: HerdrClient
-  private let threshold: Double
+  /// Seconds without input before the overlay shows, `herdrWaitingAlertSeconds`.
+  var threshold: Double
   private let log: (String) -> Void
   private var timer: Timer?
   private var panel: NSPanel?

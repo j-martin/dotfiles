@@ -58,6 +58,13 @@ final class SchedulesModule: Module {
       logger: "snippetsGenerator", interval: generateInterval, timeout: Self.generateTimeout,
       arguments: { ["snippets", "generate", "-output-dir", Self.snippetsDirectory] })
     generator.start(immediately: Self.isMissingSnippets)
+    context.settings.onChange {
+      let syncInterval = settings.value("remindersSyncInterval", as: Double.self) ?? Self.defaultSyncInterval
+      github.reschedule(syncInterval)
+      jira.reschedule(syncInterval)
+      generator.reschedule(
+        settings.value("snippetsGenerateInterval", as: Double.self) ?? Self.defaultGenerateInterval)
+    }
   }
 
   private func scheduled(
@@ -81,7 +88,7 @@ extension SchedulesModule {
   fileprivate final class ScheduledCommand {
     private let context: ModuleContext
     private let logger: String
-    private let interval: TimeInterval
+    private var interval: TimeInterval
     private let timeout: TimeInterval
     private let arguments: () -> [String]
     private var timer: Timer?
@@ -106,6 +113,17 @@ extension SchedulesModule {
       if immediately {
         run()
       }
+    }
+
+    /// Runs the command every `interval` seconds from now on, when it changed and it is running on a schedule.
+    func reschedule(_ interval: TimeInterval) {
+      guard interval != self.interval, timer != nil else {
+        return
+      }
+      self.interval = interval
+      timer?.invalidate()
+      start(immediately: false)
+      context.log("Runs every \(Int(interval)) seconds now", level: "info", logger: logger)
     }
 
     /// Runs the command, unless the previous run is still going.

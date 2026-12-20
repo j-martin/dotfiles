@@ -70,10 +70,15 @@ final class Settings {
       guard let self, changed.contains(where: { names.contains(($0 as NSString).lastPathComponent) }) else {
         return
       }
-      self.reload()
-      for observer in self.observers {
-        observer()
-      }
+      self.refresh()
+    }
+  }
+
+  /// Reads the settings again, then calls the observers, as a change of their files does.
+  func refresh() {
+    reload()
+    for observer in observers {
+      observer()
     }
   }
 

@@ -46,8 +46,18 @@ final class AudioModule: Module {
       self?.media.pauseAll()
     }
     setDefaultInputDevice()
+    startTimers()
+    context.settings.onChange { [weak self] in self?.startTimers() }
+  }
+
+  /// Checks the input device and the silenced output every `audioInputCheckSeconds` and
+  /// `audioOutputMutedCheckSeconds`, replacing the timers of the previous settings.
+  private func startTimers() {
     let inputSeconds = context.settings.value("audioInputCheckSeconds", as: Double.self) ?? 30
     let mutedSeconds = context.settings.value("audioOutputMutedCheckSeconds", as: Double.self) ?? 60
+    for timer in timers {
+      timer.invalidate()
+    }
     timers = [
       Timer.scheduledTimer(withTimeInterval: inputSeconds, repeats: true) { [weak self] _ in
         self?.setDefaultInputDevice()
