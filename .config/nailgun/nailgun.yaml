@@ -32,9 +32,9 @@ audioOutputMutedCheckSeconds: 60
 # a click on the box, stops it and makes the box an editor: ⏎ pastes the text and saves it as what was said, edited or
 # confirmed as it is, Escape drops it. What was heard goes to `dataDir`
 # (`~/.local/share/nailgun/dictation` by default) with the clip, kept once what was said is saved, else only until the
-# next dictation, and what is pasted to the clipboard picker's Dictations tab; `dictation.correctLast` (hyper + shift
-# + D) edits what was said of the last one, which `nailgun dictation fine-tune` trains the model on. Read when the
-# daemon starts.
+# next dictation, and what is pasted to the clipboard picker's Dictations tab. `dictation.correctLast` (hyper + shift
+# + D) edits what was said of the last one, and `dictation.confirmLast` (hyper + shift + Y) saves it as heard right,
+# for `nailgun dictation fine-tune` to train the model on. Read when the daemon starts.
 dictation:
   enabled: true
   key: 99

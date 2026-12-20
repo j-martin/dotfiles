@@ -64,6 +64,7 @@ final class DictationModule: Module {
   }
 
   func start() {
+    context.automation.register("dictation.confirmLast") { [weak self] _ in self?.confirmLast() }
     context.automation.register("dictation.correctLast") { [weak self] _ in self?.correctLast() }
     context.automation.register("dictation.pick") { [weak self] _ in self?.pick() }
     context.automation.register("dictation.reloadModel") { [weak self] _ in self?.loadModel() }
@@ -275,6 +276,7 @@ final class DictationModule: Module {
     }
     do {
       try recorder.start()
+      markBusy(true)
       context.automation.run(action: "audio.holdPause")
       stabilizer = DictationStabilizer()
       editor.setText("")
@@ -356,6 +358,13 @@ final class DictationModule: Module {
     }
     _ = endRecording()
     editor.close()
+    markBusy(false)
+  }
+
+  /// Marks a dictation as under way, from its recording to its paste, so a rebuild waits for it before restarting the
+  /// daemon; the editor marks itself while it edits.
+  private func markBusy(_ busy: Bool) {
+    PromptMarker.set("dictation", busy: busy)
   }
 
   /// Stops recording, the preview and the players' pause, returning what was recorded.
@@ -378,12 +387,14 @@ final class DictationModule: Module {
     let samples = endRecording()
     editor.close()
     guard let clip = Clip(samples) else {
+      markBusy(false)
       return
     }
     transcriber.transcribe(samples) { [weak self] result in
       guard let self else {
         return
       }
+      defer { self.markBusy(false) }
       switch result {
       case .success(let text) where text.isEmpty:
         Alert.show("Dictation - Nothing heard")
@@ -405,6 +416,7 @@ final class DictationModule: Module {
     }
     latch = HoldKeyLatch()
     let samples = endRecording()
+    defer { markBusy(false) }
     guard let clip = Clip(samples) else {
       editor.close()
       return
@@ -524,6 +536,29 @@ final class DictationModule: Module {
         switch last {
         case .success(let record?):
           self.promptCorrection(record)
+        case .success(nil):
+          Alert.show("Dictation - Nothing dictated yet")
+        case .failure(let error):
+          self.log("Could not read the dictation history: \(error)", "error")
+          Alert.show("Dictation - Could not read the history (see logs)")
+        }
+      }
+    }
+  }
+
+  /// Saves the last dictation as heard right, once pasted, so `nailgun dictation fine-tune` trains on it as it is.
+  private func confirmLast() {
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      let last = Result { try self.openDatabase().last() }
+      DispatchQueue.main.async {
+        switch last {
+        case .success(let record?) where record.correctedText != nil:
+          Alert.show("Dictation - Already saved as: \(record.correctedText ?? "")")
+        case .success(let record?):
+          self.saveCorrection(id: record.id, text: record.rawText)
         case .success(nil):
           Alert.show("Dictation - Nothing dictated yet")
         case .failure(let error):

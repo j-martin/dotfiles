@@ -1565,6 +1565,9 @@ final class Daemon {
       ActionItem("Sync Reminders and Spaces") { [weak self] in
         self?.later { $0.automation.run(action: "schedules.syncAll") }
       },
+      ActionItem("Confirm the Last Dictation Was Right") { [weak self] in
+        self?.later { $0.automation.run(action: "dictation.confirmLast") }
+      },
       ActionItem("Correct Last Dictation…") { [weak self] in
         self?.later { $0.automation.run(action: "dictation.correctLast") }
       },

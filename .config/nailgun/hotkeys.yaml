@@ -197,6 +197,10 @@ global:
     description: Clipboard - Convert copied rich text, e.g. Google Docs or Sheets, to Markdown
   - key: y
     app: Gmail
+  - key: y
+    shift: true
+    action: dictation.confirmLast
+    description: Dictation - Confirm the last one was right, saving it as heard to fine-tune the model on
   - key: z
     action: meetings.cycle
     description: Meetings - Focus the next open one (Google Meet, DeskPad, Zoom, Slack huddle, Teams), else bring up Google Meet
