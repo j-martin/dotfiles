@@ -63,6 +63,19 @@ final class RemindersModule: Module {
     var oneLine: String
     /// The list it goes to, asked when nil.
     var list: String?
+
+    /// Returns the notes of the reminder typed as `text` and titled `title`, see `ReminderPrompt.notes`.
+    func notes(text: String, title: String, noNote: Bool) -> String? {
+      return ReminderPrompt.notes(
+        text: text, title: title, raw: raw, oneLine: oneLine,
+        context: context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) },
+        noNote: noNote)
+    }
+  }
+
+  /// The text typed in the reminder prompt, for its preview.
+  private final class Typed {
+    var query = ""
   }
 
   /// The names of the lists, fetched while the reminder is typed.
@@ -133,6 +146,7 @@ final class RemindersModule: Module {
   private func promptReminder(_ draft: Draft, onText: @escaping (String, Bool) -> Void) {
     let hasNotes = draft.context != nil || !draft.raw.isEmpty
     let todo = draft.list == DotfilesTodo.list
+    let typed = Typed()
     Picker.shared.show(
       PickerRequest(
         placeholder: todo
@@ -141,7 +155,8 @@ final class RemindersModule: Module {
         query: ReminderPrompt.initialQuery(
           oneLine: draft.oneLine, contextTitle: draft.context?.title, empty: draft.list != nil),
         rows: { query in
-          ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
+          typed.query = query
+          return ReminderPrompt.preview(query: query, contextTitle: draft.context?.title, hasNotes: hasNotes)
             .enumerated().map { index, row in
               PickerRow(
                 text: todo ? "🛠️ Dotfiles todo: " + row.text : row.text,
@@ -155,7 +170,20 @@ final class RemindersModule: Module {
           }
           onText(query, row.id == 1)
         },
+        preview: { row in
+          Self.notesPreview(draft: draft, text: typed.query, noNote: row.id == 1)
+        },
         dictation: .listening))
+  }
+
+  /// Returns what the notes of the reminder typed as `text` will hold, the app's context included, shown beside the
+  /// prompt so it is no surprise.
+  private static func notesPreview(draft: Draft, text: String, noNote: Bool) -> PickerPreview {
+    let title = NlpDate.parse(DotfilesTodo.splitTitleAndNotes(text, notes: nil).title).title
+    guard let notes = draft.notes(text: text, title: title, noNote: noNote) else {
+      return .text("No notes", title: "Its notes")
+    }
+    return .text(notes, title: "Its notes")
   }
 
   private func promptList(_ lists: Lists, draft: Draft, text: String, noNote: Bool) {
@@ -233,13 +261,7 @@ final class RemindersModule: Module {
     let split = DotfilesTodo.splitTitleAndNotes(text, notes: nil)
     var parsed = NlpDate.parse(split.title)
     parsed.title = DotfilesTodo.title(text: parsed.title, type: type)
-    let contextNotes =
-      noNote
-      ? nil
-      : ReminderPrompt.notes(
-        raw: draft.raw, oneLine: draft.oneLine, title: parsed.title,
-        context: draft.context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) })
-    let notes = DotfilesTodo.splitTitleAndNotes(text, notes: contextNotes).notes
+    let notes = draft.notes(text: text, title: parsed.title, noNote: noNote)
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
     RemindersStore.apply(ReminderChanges(list: list, create: [reminder])) { [weak self] result in

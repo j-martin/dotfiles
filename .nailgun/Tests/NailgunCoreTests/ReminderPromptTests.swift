@@ -40,4 +40,21 @@ private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 
     #expect(ReminderPrompt.initialQuery(oneLine: "", contextTitle: "Page", empty: false) == "Page")
     #expect(ReminderPrompt.initialQuery(oneLine: "", contextTitle: nil, empty: false) == "")
   }
+
+  @Test func notesOfATypedReminderKeepTheTypedLinesThenTheContext() {
+    let notes = ReminderPrompt.notes(
+      text: "call bob\nabout the lease", title: "call bob", raw: "bob's number", oneLine: "bob's number",
+      context: "Contacts\nhttps://example.com", noNote: false)
+    #expect(notes == "about the lease\n\nbob's number\n\nContacts\nhttps://example.com")
+  }
+
+  @Test func notesWithoutNoteKeepOnlyTheTypedLines() {
+    let notes = ReminderPrompt.notes(
+      text: "call bob\nabout the lease", title: "call bob", raw: "x", oneLine: "x", context: "Contacts",
+      noNote: true)
+    #expect(notes == "about the lease")
+    #expect(
+      ReminderPrompt.notes(text: "call bob", title: "call bob", raw: "", oneLine: "", context: nil, noNote: true)
+        == nil)
+  }
 }

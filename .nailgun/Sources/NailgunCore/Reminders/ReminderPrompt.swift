@@ -62,4 +62,13 @@ public enum ReminderPrompt {
     }
     return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
   }
+
+  /// Returns the notes of the reminder typed as `text` and titled `title`: the lines typed after the first, then,
+  /// unless `noNote`, the selection `raw` unless it is the title and the window's `context`; nil without any.
+  public static func notes(
+    text: String, title: String, raw: String, oneLine: String, context: String?, noNote: Bool
+  ) -> String? {
+    let contextNotes = noNote ? nil : notes(raw: raw, oneLine: oneLine, title: title, context: context)
+    return DotfilesTodo.splitTitleAndNotes(text, notes: contextNotes).notes
+  }
 }
