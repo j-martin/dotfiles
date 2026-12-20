@@ -151,17 +151,88 @@ __ssh_reverse_caffeinate() {
   fi
 }
 
+# Creates the SSH key at the path when missing, as `~/.config/shell/setup/bootstrap` creates `~/.ssh/github` (which
+# cannot source this file, so keep both alike): ECDSA 521, its comment the second argument, then adds it to the agent,
+# its passphrase in the macOS keychain.
+# Usage: _ssh_key_create <path> <comment>
+_ssh_key_create() {
+  local key="$1"
+  local comment="$2"
+  if [[ ! -f "${key}" ]]; then
+    mkdir -p "$(dirname "${key}")"
+    chmod 700 "$HOME/.ssh"
+    ssh-keygen -t ecdsa -b 521 -C "${comment}" -f "${key}" || return 1
+  fi
+  if [[ "$(uname)" == 'Darwin' ]]; then
+    # The system ssh-add: Homebrew's lacks the keychain option.
+    /usr/bin/ssh-add --apple-use-keychain "${key}" 2> /dev/null
+  else
+    ssh-add "${key}" 2> /dev/null || true
+  fi
+}
+
+# Prints the path of the SSH key of this Mac for the host, `~/.ssh/host-<host>`.
+__ssh_host_key_path() {
+  printf '%s\n' "$HOME/.ssh/host-${1//[^A-Za-z0-9._-]/_}"
+}
+
+# Copies the key to the host with `ssh-copy-id` (asking its password), recording it next to the key
+# (`<key>.copied`) so it is copied only once. The other arguments go to ssh.
+# Usage: __ssh_host_key_copy <host> <key> [ssh options...]
+__ssh_host_key_copy() {
+  local host="$1"
+  local key="$2"
+  _info "Copying ${key}.pub to ${host}: its password may be asked"
+  if ! ssh-copy-id -f -i "${key}.pub" "${@:3}" "${host}"; then
+    _error "Could not copy ${key}.pub to ${host}"
+    return 1
+  fi
+  date -u +%Y-%m-%dT%H:%M:%SZ > "${key}.copied"
+}
+
+# Makes sure the host takes this Mac's key for it (see `__ssh_host_key_path`): creates it, copies it there once, then
+# checks it is accepted, keys only; when it is rejected, e.g. the host's authorized_keys was reset, it offers to copy
+# it again. Prints the key's path. The other arguments go to ssh.
+# Usage: __ssh_host_key <host> [ssh options...]
+__ssh_host_key() {
+  local host="$1"
+  local key answer output
+  key="$(__ssh_host_key_path "${host}")"
+  _ssh_key_create "${key}" "${USER}@$(hostname -s) for ${host}" >&2 || return 1
+  if [[ ! -f "${key}.copied" ]]; then
+    __ssh_host_key_copy "${host}" "${key}" "${@:2}" >&2 || return 1
+  fi
+  if ! output="$(ssh -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes -o PasswordAuthentication=no \
+    -o ConnectTimeout=10 "${@:2}" "${host}" true 2>&1)"; then
+    if [[ "${output}" != *'Permission denied'* ]]; then
+      _error "Could not reach ${host}: ${output}"
+      return 1
+    fi
+    _warn "${host} rejects ${key}, copied $(cat "${key}.copied" 2> /dev/null || echo 'before'): ${output}"
+    printf 'Copy the key to %s again? [y/N] ' "${host}" >&2
+    read -r answer
+    if [[ "${answer}" != 'y' ]] && [[ "${answer}" != 'Y' ]]; then
+      return 1
+    fi
+    __ssh_host_key_copy "${host}" "${key}" "${@:2}" >&2 || return 1
+  fi
+  printf '%s\n' "${key}"
+}
+
 # Opens a reverse tunnel to the host in the background, so that from there `sshr`, or `ssh -p <port> <user>@localhost`,
 # opens a shell back on this Mac, e.g. A -> B, then B -> A. It first authorizes the host's keys here, then tests the
 # way back with keys only, unlocking a passphrase from the host's keychain (`ssh-add --apple-use-keychain`). A tunnel
 # already open to the host is kept unless restarting it is confirmed, and what else holds the port there is killed.
-# `caffeinate` keeps this Mac and the host awake until the tunnel closes. This Mac needs Remote Login (System Settings >
-# General > Sharing) allowing the user. Other arguments go to ssh. Without a host, on the host, it goes back instead.
+# `caffeinate` keeps this Mac and the host awake until the tunnel closes. It connects with this Mac's key for the host,
+# `~/.ssh/host-<host>`, made and copied there the first time (see `__ssh_host_key`). This Mac needs Remote Login (System Settings >
+# General > Sharing) allowing the user. It connects with this Mac's key for the host, `~/.ssh/host-<host>`, made and
+# copied there the first time (see `__ssh_host_key`). Other arguments go to ssh. Without a host, on the host, it goes back instead.
 # Usage: _ssh_reverse <host> [port, 2222 by default] [ssh options...]
 _ssh_reverse() {
   local host="$1"
   local port="${2:-2222}"
-  local socket back test answer
+  local socket back test answer key
+  local -a options
   if [[ -z "${host}" ]]; then
     __ssh_reverse_back
     return
@@ -188,10 +259,12 @@ _ssh_reverse() {
     _error "Remote Login does not allow ${USER}: allow them in the Sharing settings (Remote Login, Allow access for)."
     return 1
   fi
-  __ssh_reverse_authorize "${host}" "${@:3}" || return 1
-  __ssh_reverse_free_port "${host}" "${port}" "${@:3}" || return 1
+  key="$(__ssh_host_key "${host}" "${@:3}")" || return 1
+  options=(-i "${key}" -o IdentitiesOnly=yes "${@:3}")
+  __ssh_reverse_authorize "${host}" "${options[@]}" || return 1
+  __ssh_reverse_free_port "${host}" "${port}" "${options[@]}" || return 1
   if ! ssh -f -N -M -S "${socket}" -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
-    -R "${port}:127.0.0.1:22" "${@:3}" "${host}"; then
+    -R "${port}:127.0.0.1:22" "${options[@]}" "${host}"; then
     _error "Could not open the tunnel to ${host}, is port ${port} free there?"
     return 1
   fi

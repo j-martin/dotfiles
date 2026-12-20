@@ -7,6 +7,7 @@
 # Existing files that would be overwritten are moved to ~/.files-backup/<timestamp>/.
 # Then runs ~/.config/shell/setup/setup, unless DOTFILES_SKIP_SETUP=true.
 # It cannot source the shared functions before the dotfiles are checked out, so it holds its own.
+# Its key is made as `_ssh_key_create` (~/.config/shell/functions/ssh) makes the others: keep them alike.
 # Safe to rerun, e.g. after a failed submodule update.
 
 set -o errexit
