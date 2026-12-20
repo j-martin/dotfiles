@@ -39,6 +39,8 @@ struct PickerKeyAction {
   /// Whether it acts on the row; the key is left to the picker otherwise.
   var applies: (PickerRow) -> Bool
   var run: (PickerRow) -> Void
+  /// Whether the picker stays open, e.g. to play the highlighted row's clip, else it closes first.
+  var keepsOpen = false
 }
 
 /// The search of a typed query, run off the main thread so typing never waits for it, see `PickerRequest.search`.
@@ -878,7 +880,11 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     else {
       return false
     }
-    close(with: row, action: action.run)
+    if action.keepsOpen {
+      action.run(row)
+    } else {
+      close(with: row, action: action.run)
+    }
     return true
   }
 

@@ -67,6 +67,9 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   /// The voice probability (0 to 1) a 256 ms chunk of the clip must reach for the transcript to be kept, so the words
   /// the model makes up from noise when nothing was said are dropped (see `DictationSpeech`); 0 keeps every transcript.
   public var speechThreshold: Float
+  /// How many of the latest dictations keep their clip without what was said, to replay and correct them from
+  /// `dictation.pick`; the corrected ones always keep theirs.
+  public var keepClips: Int
 
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
@@ -77,7 +80,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public init(
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
     commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true,
-    speechThreshold: Float = DictationSpeech.defaultThreshold
+    speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20
   ) {
     self.enabled = enabled
     self.key = key
@@ -86,10 +89,11 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.commandLineApps = commandLineApps
     self.replacePasted = replacePasted
     self.speechThreshold = speechThreshold
+    self.keepClips = keepClips
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold
+    case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips
   }
 
   public init(from decoder: Decoder) throws {
@@ -103,6 +107,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
         ?? DictationSettings.defaultCommandLineApps,
       replacePasted: try container.decodeIfPresent(Bool.self, forKey: .replacePasted) ?? true,
       speechThreshold: try container.decodeIfPresent(Float.self, forKey: .speechThreshold)
-        ?? DictationSpeech.defaultThreshold)
+        ?? DictationSpeech.defaultThreshold,
+      keepClips: try container.decodeIfPresent(Int.self, forKey: .keepClips) ?? 20)
   }
 }

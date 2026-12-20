@@ -9,8 +9,9 @@ import NailgunCore
 /// said, to train on; with `deleteWords` (⌥⌫ turns it on or off), ⌫ drops the last word shown, cutting the clip
 /// before it. Any other key pressed while dictating, e.g. Tab, but a shortcut with ⌘ or ⌃, or a click on the
 /// box stops it and makes the box an editor: ⏎ pastes its text and saves it as what was said, as typed or confirmed
-/// unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
-/// the next dictation, and what is pasted to the clipboard history's Dictations tab; `dictation.correctLast` and
+/// unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes nothing. What the model heard goes to
+/// the database with the clip, kept once what was said is saved, else while it is one of the latest `keepClips`
+/// dictations, and what is pasted to the clipboard history's Dictations tab; `dictation.correctLast` and
 /// `dictation.pick` edit what was said of a past one with its clip.
 final class DictationModule: Module {
   static let name = "dictation"
@@ -54,6 +55,9 @@ final class DictationModule: Module {
   private var database: DictationDatabase?
   private let recorder = DictationRecorder()
   private let transcriber = DictationTranscriber()
+  /// Plays a clip picked in `dictation.pick`, `playing` its dictation's id.
+  private var player: AVAudioPlayer?
+  private var playing: String?
   /// Serial queue of the database.
   private let queue = DispatchQueue(label: "nailgun.dictation", qos: .userInitiated)
   private var keyTap: CFMachPort?
@@ -791,7 +795,7 @@ final class DictationModule: Module {
         }
         let database = try self.openDatabase()
         try database.insert(record, audio: DictationRecorder.encode(clip.samples))
-        try database.dropClips(except: id)
+        try database.dropClips(keeping: self.settings.keepClips)
       } catch {
         self?.log("Could not save the dictation \(id): \(error)", "error")
       }
@@ -921,6 +925,43 @@ final class DictationModule: Module {
     }
   }
 
+  /// Plays the clip of `record`, or stops it when it is the one playing.
+  private func play(_ record: DictationRecord) {
+    if let player, player.isPlaying, playing == record.id {
+      player.stop()
+      self.player = nil
+      return
+    }
+    queue.async { [weak self] in
+      guard let self else {
+        return
+      }
+      do {
+        guard let audio = try self.openDatabase().audio(id: record.id) else {
+          DispatchQueue.main.async { Alert.show("Dictation - Its clip was not kept") }
+          return
+        }
+        let path = (NSTemporaryDirectory() as NSString).appendingPathComponent(
+          "nailgun-dictation.\(record.audioFormat)")
+        try audio.write(to: URL(fileURLWithPath: path))
+        DispatchQueue.main.async {
+          do {
+            self.player?.stop()
+            let player = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: path))
+            player.play()
+            self.player = player
+            self.playing = record.id
+          } catch {
+            self.log("Could not play the clip of \(record.id): \(error)", "error")
+            Alert.show("Dictation - Could not play its clip (see logs)")
+          }
+        }
+      } catch {
+        self.log("Could not read the clip of \(record.id): \(error)", "error")
+      }
+    }
+  }
+
   private func showPicker(_ rows: [DictationDatabase.Listed], databaseBytes: Int64) {
     let totals = DictationListing.Totals(rows, databaseBytes: databaseBytes)
     let pickerRows = rows.enumerated().map { index, row in
@@ -946,13 +987,18 @@ final class DictationModule: Module {
           if rows[row.id].hasAudio {
             self?.promptCorrection(rows[row.id].record)
           } else {
-            Alert.show("Dictation - Its clip was not kept, a later one replaced it: nothing to train on")
+            Alert.show("Dictation - Its clip was not kept, later ones replaced it: nothing to train on")
           }
         },
         message:
-          "\(totals.dictations) dictations, \(DictationListing.duration(totals.seconds)) in "
+          "⌘P plays the clip, ⏎ corrects what was said · \(totals.dictations) dictations, \(DictationListing.duration(totals.seconds)) in "
           + "\(DictationListing.bytes(Int64(totals.audioBytes))); \(totals.training) for training, "
-          + "\(DictationListing.duration(totals.trainingSeconds)); database \(DictationListing.bytes(databaseBytes))"))
+          + "\(DictationListing.duration(totals.trainingSeconds)); database \(DictationListing.bytes(databaseBytes))",
+        keyActions: [
+          PickerKeyAction(
+            key: "p", modifiers: .command, applies: { rows[$0.id].hasAudio },
+            run: { [weak self] row in self?.play(rows[row.id].record) }, keepsOpen: true)
+        ]))
   }
 
   /// Edits what was said in a past dictation, from what the model heard: ⏎ saves it for

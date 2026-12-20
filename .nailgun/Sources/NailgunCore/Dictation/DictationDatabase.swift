@@ -2,7 +2,7 @@ import Foundation
 import SQLite3
 
 /// The SQLite database of the dictations: one row per dictation, its text and its clip, encoded (FLAC) as a blob, empty
-/// when the clip was not kept: only the training data and the latest dictation keep theirs (see `dropClips`). WAL mode,
+/// when the clip was not kept: only the training data and the latest dictations keep theirs (see `dropClips`). WAL mode,
 /// so the daemon writes while `nailgun dictation fine-tune` reads.
 public final class DictationDatabase {
   /// Raised when SQLite fails, with its message.
@@ -74,16 +74,32 @@ public final class DictationDatabase {
     try step(statement)
   }
 
-  /// Drops the clips of the dictations without what was said, except the one of `id`, e.g. the latest, which can
-  /// still be corrected; returns how many were dropped.
+  /// Drops the clips of the dictations without what was said, except those of the `keeping` latest dictations, which
+  /// can still be replayed and corrected (at least the latest); returns how many were dropped.
   @discardableResult
-  public func dropClips(except id: String) throws -> Int {
+  public func dropClips(keeping latest: Int) throws -> Int {
     let statement = try prepare(
-      "UPDATE dictations SET audio = zeroblob(0) WHERE id != ? AND corrected_text IS NULL AND length(audio) > 0")
+      """
+      UPDATE dictations SET audio = zeroblob(0)
+      WHERE corrected_text IS NULL AND length(audio) > 0
+        AND id NOT IN (SELECT id FROM dictations ORDER BY created_at DESC, rowid DESC LIMIT ?)
+      """)
     defer { sqlite3_finalize(statement) }
-    bind(statement, 1, id)
+    sqlite3_bind_int64(statement, 1, Int64(max(latest, 1)))
     try step(statement)
     return Int(sqlite3_changes(db))
+  }
+
+  /// Returns the encoded clip of the dictation of `id`, nil when it was not kept.
+  public func audio(id: String) throws -> Data? {
+    let statement = try prepare("SELECT audio FROM dictations WHERE id = ? AND length(audio) > 0")
+    defer { sqlite3_finalize(statement) }
+    bind(statement, 1, id)
+    guard sqlite3_step(statement) == SQLITE_ROW else {
+      return nil
+    }
+    let count = Int(sqlite3_column_bytes(statement, 0))
+    return sqlite3_column_blob(statement, 0).map { Data(bytes: $0, count: count) }
   }
 
   /// Returns whether a dictation of `id` is saved.
