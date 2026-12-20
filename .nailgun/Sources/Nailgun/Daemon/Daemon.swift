@@ -1717,7 +1717,7 @@ final class Daemon {
   /// Returns a menu item running the action `name`, showing the hotkey running it too.
   private func actionItem(_ title: String, _ name: String) -> ActionItem {
     let item = ActionItem(title) { [weak self] in self?.later { $0.automation.run(action: name) } }
-    item.show(automation.chord(forAction: name))
+    item.hint = automation.chord(forAction: name).map(automation.label)
     return item
   }
 

@@ -206,7 +206,8 @@ final class Automation {
       registerGlobals()
       registerRelease()
       Output.log("Passing the hyper chords through to \(app.bundleIdentifier ?? "?")", logger: "hotkeys")
-      Alert.show("\(app.localizedName ?? "App") gets hyper, \(config.passThrough.release.label) leaves it", seconds: 2)
+      Alert.show(
+        "\(app.localizedName ?? "App") gets hyper, \(config.label(config.passThrough.release)) leaves it", seconds: 2)
       return
     }
     previousApp = app
@@ -306,6 +307,11 @@ final class Automation {
     }
   }
 
+  /// Returns `chord` as shown to people, e.g. `Hyper-Shift-J`.
+  func label(_ chord: KeyChord) -> String {
+    return config.label(chord)
+  }
+
   /// Returns the hotkey running the action `name`, nil without one.
   func chord(forAction name: String) -> KeyChord? {
     return config.chord(forAction: name)
@@ -320,8 +326,9 @@ final class Automation {
     {
       sections.append((name, bindings))
     }
-    sections += config.modes.map { ("\($0.name) mode, \($0.trigger.label) then", $0.bindings) }
+    sections += config.modes.map { ("\($0.name) mode, \(config.label($0.trigger)) then", $0.bindings) }
     let rows = sections.flatMap { section, bindings in bindings.map { (section, $0) } }
+    let config = config
     Picker.shared.show(
       PickerRequest(
         placeholder: "Hotkeys",
@@ -330,7 +337,8 @@ final class Automation {
             let (section, binding) = row
             let text = binding.label
             let subText =
-              section + " · " + (section.hasSuffix("then") ? binding.chord.key.uppercased() : binding.chord.label)
+              section + " · "
+              + (section.hasSuffix("then") ? binding.chord.key.uppercased() : config.label(binding.chord))
             return FuzzyMatcher.matches(text + " " + subText, query: query)
               ? PickerRow(text: text, subText: subText, id: index) : nil
           }

@@ -15,6 +15,16 @@ public enum Modifier: String, Codable, CaseIterable, Sendable, Comparable {
     }
   }
 
+  /// Name shown after `Hyper-`, e.g. `Shift`.
+  public var name: String {
+    switch self {
+    case .cmd: return "Cmd"
+    case .alt: return "Opt"
+    case .ctrl: return "Ctrl"
+    case .shift: return "Shift"
+    }
+  }
+
   public static func < (lhs: Modifier, rhs: Modifier) -> Bool {
     return allCases.firstIndex(of: lhs)! < allCases.firstIndex(of: rhs)!
   }
@@ -30,34 +40,22 @@ public struct KeyChord: Hashable, Sendable {
     self.key = key
   }
 
-  /// Returns the key as a menu item's key equivalent shows it, e.g. `j` or the up arrow's function key character; nil
-  /// for a key a menu cannot show.
-  public var menuKey: String? {
-    let functionKeys: [String: Int] = [
-      "up": 0xF700, "down": 0xF701, "left": 0xF702, "right": 0xF703, "home": 0xF729, "end": 0xF72B,
-      "pageup": 0xF72C, "pagedown": 0xF72D, "forwarddelete": 0xF728,
-    ]
-    let named: [String: String] = ["space": " ", "return": "\r", "tab": "\t", "delete": "\u{8}", "escape": "\u{1b}"]
-    let lowered = key.lowercased()
-    if lowered.count == 1 {
-      return lowered
-    }
-    if let character = named[lowered] {
-      return character
-    }
-    if let code = functionKeys[lowered]
-      ?? Int(lowered.dropFirst()).flatMap({ lowered.hasPrefix("f") ? 0xF703 + $0 : nil }),
-      let scalar = Unicode.Scalar(code)
-    {
-      return String(Character(scalar))
-    }
-    return nil
-  }
-
   /// Returns the chord as shown in the cheat sheet, e.g. `⌘⌥⌃J`.
   public var label: String {
-    let name = key.count == 1 ? key.uppercased() : key.capitalized
-    return modifiers.sorted().map(\.symbol).joined() + name
+    return modifiers.sorted().map(\.symbol).joined() + keyName
+  }
+
+  /// Returns the chord as shown to people, `hyper` named, e.g. `Hyper-J` and `Hyper-Shift-J`, else as `label`.
+  public func label(hyper: Set<Modifier>) -> String {
+    guard !hyper.isEmpty, hyper.isSubset(of: modifiers) else {
+      return label
+    }
+    let rest = modifiers.subtracting(hyper).sorted().map(\.name)
+    return (["Hyper"] + rest + [keyName]).joined(separator: "-")
+  }
+
+  private var keyName: String {
+    return key.count == 1 ? key.uppercased() : key.capitalized
   }
 }
 
@@ -212,6 +210,11 @@ public struct HotkeyConfig: Equatable, Sendable {
   }
 
   /// Whether `chord` holds every hyper modifier, e.g. hyper + shift + J, a chord passed through to a `passThrough` app.
+  /// Returns `chord` as shown to people, e.g. `Hyper-Shift-J`.
+  public func label(_ chord: KeyChord) -> String {
+    return chord.label(hyper: hyper)
+  }
+
   public func isHyper(_ chord: KeyChord) -> Bool {
     return hyper.isSubset(of: chord.modifiers)
   }

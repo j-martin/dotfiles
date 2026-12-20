@@ -15,16 +15,8 @@ final class ActionItem: NSMenuItem {
     fatalError("init(coder:) is not used")
   }
 
-  /// Shows `chord` as its key equivalent, e.g. ⌃⌥⇧⌘Y, the hotkey running the same action; nothing when nil or when a
-  /// menu cannot show its key.
-  func show(_ chord: KeyChord?) {
-    guard let chord, let key = chord.menuKey else {
-      return
-    }
-    let flags: [Modifier: NSEvent.ModifierFlags] = [.cmd: .command, .alt: .option, .ctrl: .control, .shift: .shift]
-    keyEquivalent = key
-    keyEquivalentModifierMask = NSEvent.ModifierFlags(chord.modifiers.compactMap { flags[$0] })
-  }
+  /// The hotkey running the same action, e.g. `Hyper-Shift-Y`, shown right-aligned by `StatusMenu.showHints`.
+  var hint: String?
 
   @objc private func runHandler() {
     handler()
@@ -57,6 +49,33 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     menu.removeAllItems()
     for entry in items() {
       menu.addItem(entry)
+    }
+    Self.showHints(in: menu)
+  }
+
+  /// Shows each `ActionItem`'s hint in grey after its title, right-aligned in one column, as a key equivalent would
+  /// be: a key equivalent can only show the modifiers' symbols, not `Hyper`.
+  private static func showHints(in menu: NSMenu) {
+    let font = NSFont.menuFont(ofSize: 0)
+    let width = { (text: String) in (text as NSString).size(withAttributes: [.font: font]).width }
+    let hinted = menu.items.compactMap { $0 as? ActionItem }.filter { $0.hint != nil }
+    let titles = hinted.map { width($0.title) }.max() ?? 0
+    let hints = hinted.compactMap { $0.hint.map(width) }.max() ?? 0
+    let style = NSMutableParagraphStyle()
+    style.tabStops = [NSTextTab(textAlignment: .right, location: ceil(titles + 32 + hints))]
+    for item in hinted {
+      let title = NSMutableAttributedString(
+        string: item.title, attributes: [.font: font, .paragraphStyle: style])
+      title.append(
+        NSAttributedString(
+          string: "\t" + (item.hint ?? ""),
+          attributes: [.font: font, .paragraphStyle: style, .foregroundColor: NSColor.secondaryLabelColor]))
+      item.attributedTitle = title
+    }
+    for item in menu.items {
+      if let submenu = item.submenu {
+        showHints(in: submenu)
+      }
     }
   }
 }

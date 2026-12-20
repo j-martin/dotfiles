@@ -19,11 +19,27 @@ import Testing
     #expect(config.chord(forAction: "missing") == nil)
   }
 
-  @Test func showsLettersArrowsAndFunctionKeysInAMenu() {
-    #expect(KeyChord(modifiers: [], key: "J").menuKey == "j")
-    #expect(KeyChord(modifiers: [], key: "up").menuKey == "\u{F700}")
-    #expect(KeyChord(modifiers: [], key: "f3").menuKey == "\u{F706}")
-    #expect(KeyChord(modifiers: [], key: "space").menuKey == " ")
-    #expect(KeyChord(modifiers: [], key: "mute").menuKey == nil)
+  @Test func namesHyperAndTheModifiersAddedToIt() {
+    let hyper: Set<Modifier> = [.cmd, .alt, .ctrl]
+    #expect(KeyChord(modifiers: hyper, key: "j").label(hyper: hyper) == "Hyper-J")
+    #expect(KeyChord(modifiers: hyper.union([.shift]), key: "y").label(hyper: hyper) == "Hyper-Shift-Y")
+    #expect(KeyChord(modifiers: hyper, key: "space").label(hyper: hyper) == "Hyper-Space")
+  }
+
+  @Test func showsTheSymbolsOfAChordWithoutHyper() {
+    let hyper: Set<Modifier> = [.cmd, .alt, .ctrl]
+    #expect(KeyChord(modifiers: [.cmd, .ctrl], key: "space").label(hyper: hyper) == "⌘⌃Space")
+    #expect(KeyChord(modifiers: [.cmd], key: "j").label(hyper: []) == "⌘J")
+  }
+
+  @Test func usesTheHyperOfTheConfig() throws {
+    let config = try HotkeyConfig.parse(
+      """
+      hyper: [ctrl, alt]
+      global:
+        - key: k
+          action: snippets.pick
+      """)
+    #expect(config.label(KeyChord(modifiers: [.ctrl, .alt], key: "k")) == "Hyper-K")
   }
 }

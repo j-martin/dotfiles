@@ -151,6 +151,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   `logs.jsonl.migrated` is the JSON Lines log from before.
   Drive the daemon from scripts with `nailgun daemon send <command>` and `nailgun daemon action <name> [args...]`.
 - All command line commands should have their equivalent in the menu bar.
+- Show a hotkey with ⌘⌥⌃ (the `hyper` of `hotkeys.yaml`) as `Hyper-<key>`, and with shift too as `Hyper-Shift-<key>`, never as `⌃⌥⌘<key>`, wherever nailgun shows it (the menu bar, the hotkey list, alerts): `KeyChord.label(hyper:)` (`HotkeyConfig.label`) renders it.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
 - Non-interactive terminals: never open `/dev/tty` unconditionally for prompts or pickers.
