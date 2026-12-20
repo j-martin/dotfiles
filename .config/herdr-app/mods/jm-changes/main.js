@@ -80,11 +80,11 @@ const key = () => {
   return JSON.stringify([p, entered.get(p) ?? null]);
 };
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
 
-// The repositories of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else minigun, null when
+// The repositories of the space of ~/src/spaces at a folder ({ name, path }), through nailgun (macOS) else stapler, null when
 // the folder is no space root.
 async function spaceRepositories(folder, on) {
   try {

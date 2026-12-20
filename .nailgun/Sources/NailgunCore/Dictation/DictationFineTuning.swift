@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// One NeMo-compatible JSONL dictation training manifest entry.
 public struct DictationEntry: Equatable, Sendable, Codable {

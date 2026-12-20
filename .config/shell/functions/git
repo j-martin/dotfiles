@@ -483,7 +483,7 @@ _git_get_pr_message() {
 }
 
 # Clones a repository (`<repository>` in GITHUB_WORK_ORG, `<org>/<repository>` or a URL) into ~/src/<forge>/<org>/<repository> unless it is
-# there, then goes to it: through `space clone` when nailgun or minigun is installed.
+# there, then goes to it: through `space clone` when nailgun or stapler is installed.
 _git_clone() {
   local repository="$1"
   if _space_available; then

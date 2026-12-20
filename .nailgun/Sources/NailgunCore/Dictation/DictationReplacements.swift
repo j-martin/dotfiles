@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// The vocabulary replacements applied to a transcript before pasting it, e.g. "crying emoji" -> 😭, from the snippets
 /// of `snippets.vocabulary.source`.

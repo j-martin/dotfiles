@@ -1,6 +1,6 @@
 import Foundation
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// The images attached to reminders, which EventKit neither exposes nor attaches: two shortcuts do it, made from
 /// `~/.config/nailgun/shortcuts/`, `Reminder Images` outputting the images of the reminders titled as its input, and

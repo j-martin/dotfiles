@@ -26,9 +26,9 @@ import {
 import { NOTE_BLUE, SCOPES, noteBlocks, noteCommand, notesOf, updatedLine } from "./notes.js";
 import { targets } from "./target.js";
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
 
 const NAMES = { pane: "Pane", tab: "Tab", space: "Space" };
 

@@ -1,6 +1,6 @@
 import Foundation
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// Talks to the Herdr app through its socket and runs `hc`, which block: only call it off the main thread.
 final class HerdrClient {

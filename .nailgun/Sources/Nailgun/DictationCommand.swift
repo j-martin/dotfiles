@@ -1,6 +1,6 @@
 import Foundation
-import MinigunCore
 import NailgunCore
+import StaplerCore
 import Yams
 
 /// `nailgun dictation fine-tune [options]`: prepares manifests, fine-tunes Parakeet TDT v3 with NeMo,

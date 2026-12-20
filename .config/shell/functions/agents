@@ -9,8 +9,8 @@ __AGENT_CLAUDE_ALLOWED_TOOLS=(
   'Bash(hc read:*)'
   'Bash(hc ls:*)'
   'Bash(hc get:*)'
-  'Bash(minigun space which:*)'
-  'Bash(minigun space list:*)'
+  'Bash(stapler space which:*)'
+  'Bash(stapler space list:*)'
   'Bash(nailgun space which:*)'
   'Bash(nailgun space list:*)'
 )
@@ -381,7 +381,7 @@ _agent_home_tool() {
 }
 
 # Starts an agent in a new scratch space `~/src/spaces/<date>-scratch-<title>` (see `_space`), the title asked,
-# prefilled with the prompt's first words, the time when left empty; without nailgun or minigun, in a new `<date-time>`
+# prefilled with the prompt's first words, the time when left empty; without nailgun or stapler, in a new `<date-time>`
 # folder of `$SCRATCHPAD_DIR`, else of `$TMPDIR/agent-scratch`. Uses `$AGENT` (`local`, `claude`, `copilot` or
 # `opencode`) when set, else prompts for it: Local (OpenCode on Ollama with the `agent` model of `_agent_model`), Claude,
 # Copilot or OpenCode;

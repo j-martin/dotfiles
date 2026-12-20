@@ -1,6 +1,6 @@
 import Foundation
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// The unsent prompts of one agent, in the `prompts.yaml` of a space: a live one, or an orphaned group's, its agent
 /// as recorded then.

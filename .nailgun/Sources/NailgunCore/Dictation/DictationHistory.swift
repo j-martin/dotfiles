@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// Where nailgun keeps its dictations, the clips it exports for training and its fine-tuned model.
 public struct DictationPaths: Equatable, Sendable {

@@ -1,6 +1,6 @@
 import AppKit
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// A pick among tabs of `space … --prompts json` (e.g. `space cd`'s) in nailgun's picker: its tabs above the rows,
 /// each tab's ⌘ keys, and the highlighted item's details in the overlay beside it, asked for with `PromptShow` lines

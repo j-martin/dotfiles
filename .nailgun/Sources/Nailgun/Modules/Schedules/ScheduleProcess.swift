@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// Runs programs in the background with a timeout, for the schedules.
 enum ScheduleProcess {

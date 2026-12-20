@@ -86,11 +86,11 @@ run = [
   "mise run check",
 ]
 
-[tasks."minigun:install"]
-description = "Install `minigun`, the space commands without the app, e.g. on a Linux box"
-alias = "minigun"
+[tasks."stapler:install"]
+description = "Install `stapler`, the space commands without the app, e.g. on a Linux box"
+alias = "stapler"
 dir = "{{env.HOME}}/.nailgun"
-run = ["mise trust --quiet .", "mise install", "mise run minigun:install"]
+run = ["mise trust --quiet .", "mise install", "mise run stapler:install"]
 
 [tasks."meetings:install"]
 description = "Install `meetings`, the Granola sync and redaction of the meeting notes"

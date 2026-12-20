@@ -1,4 +1,4 @@
-import MinigunCore
+import StaplerCore
 import Testing
 
 @testable import NailgunCore

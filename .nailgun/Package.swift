@@ -1,17 +1,17 @@
 // swift-tools-version:6.1
 import PackageDescription
 
-var products: [Product] = [.executable(name: "minigun", targets: ["Minigun"])]
+var products: [Product] = [.executable(name: "stapler", targets: ["Stapler"])]
 var dependencies: [Package.Dependency] = [
   .package(url: "https://github.com/jpsim/Yams.git", exact: "5.1.3")
 ]
 var targets: [Target] = [
-  .target(name: "MinigunCore", dependencies: ["Yams"]),
-  .executableTarget(name: "Minigun", dependencies: ["MinigunCore"]),
-  .testTarget(name: "MinigunCoreTests", dependencies: ["MinigunCore", "Yams"]),
+  .target(name: "StaplerCore", dependencies: ["Yams"]),
+  .executableTarget(name: "Stapler", dependencies: ["StaplerCore"]),
+  .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
 ]
 
-// nailgun needs AppKit and CoreGraphics: only `minigun` builds elsewhere, e.g. on a Linux box.
+// nailgun needs AppKit and CoreGraphics: only `stapler` builds elsewhere, e.g. on a Linux box.
 #if os(macOS)
   products.append(.executable(name: "nailgun", targets: ["Nailgun"]))
   // Parakeet speech recognition for dictation, with NeMo text normalization for `dictation.numbers`, without its
@@ -20,10 +20,10 @@ var targets: [Target] = [
     .package(
       url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["NemoTextProcessing"]))
   targets += [
-    .target(name: "NailgunCore", dependencies: ["MinigunCore", "Yams"]),
+    .target(name: "NailgunCore", dependencies: ["StaplerCore", "Yams"]),
     .executableTarget(
       name: "Nailgun",
-      dependencies: ["MinigunCore", "NailgunCore", .product(name: "FluidAudio", package: "FluidAudio")],
+      dependencies: ["StaplerCore", "NailgunCore", .product(name: "FluidAudio", package: "FluidAudio")],
       swiftSettings: [.swiftLanguageMode(.v5)]
     ),
     .testTarget(name: "NailgunCoreTests", dependencies: ["NailgunCore", "Yams"]),

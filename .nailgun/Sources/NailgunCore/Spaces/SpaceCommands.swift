@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// A `space` command nailgun's UI offers (hyper + x and the Spaces menu).
 public struct SpaceCommand: Equatable, Sendable {

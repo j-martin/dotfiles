@@ -1,6 +1,6 @@
 import CoreGraphics
 import Foundation
-import MinigunCore
+import StaplerCore
 import Testing
 
 @testable import NailgunCore

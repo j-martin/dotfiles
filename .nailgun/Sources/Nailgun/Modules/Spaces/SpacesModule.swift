@@ -1,6 +1,6 @@
 import AppKit
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// What a `space` command run from the UI ended with.
 private struct SpaceCommandResult {

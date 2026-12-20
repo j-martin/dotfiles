@@ -1,6 +1,6 @@
 import AppKit
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// A row of the picker; `id` identifies it for the caller.
 struct PickerRow {

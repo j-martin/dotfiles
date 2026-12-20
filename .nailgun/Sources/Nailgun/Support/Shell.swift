@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 extension Shell {
   /// Starts `program` with `arguments` without waiting for it, e.g. for a program that never exits, calling `onLine`

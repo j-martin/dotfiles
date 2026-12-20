@@ -1,1 +1,1 @@
-@_exported import MinigunCore
+@_exported import StaplerCore

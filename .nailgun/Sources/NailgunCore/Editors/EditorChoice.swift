@@ -1,5 +1,5 @@
 import Foundation
-import MinigunCore
+import StaplerCore
 
 /// How to open a file in an editor: its command, with `{path}`, `{line}` and `{column}` placeholders, the app to
 /// bring to the front after it, and for a project based editor (GoLand, IntelliJ) the command opening, or focusing, a

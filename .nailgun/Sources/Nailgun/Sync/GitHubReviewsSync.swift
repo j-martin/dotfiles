@@ -21,8 +21,8 @@
 // or closed, or moves on to the other action.
 import EventKit
 import Foundation
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {

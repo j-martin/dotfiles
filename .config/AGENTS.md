@@ -82,7 +82,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 # Platform (OS)
 
 - Assume all machines are running macOS.
-- Except a Linux box running `minigun` (see Nailgun): the shell functions it uses (`functions/spaces`, `git`, `herdr`, `agents`) must also work on Linux, guarded with `uname` where they differ.
+- Except a Linux box running `stapler` (see Nailgun): the shell functions it uses (`functions/spaces`, `git`, `herdr`, `agents`) must also work on Linux, guarded with `uname` where they differ.
 
 # Shell
 
@@ -120,8 +120,8 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
 - A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests.
   Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
-- Project/task spaces (`~/src/spaces`) live in `Sources/MinigunCore/` (Foundation and Yams only, no macOS frameworks), so `minigun` builds on Linux: `nailgun space …` and `minigun space …` run the same `SpaceCLI` command tree (`Sources/MinigunCore/CLI/SpaceCLI+Tree.swift`, built on `CommandTree`).
-  `mise run minigun:linux` builds and tests it in the `swift` Docker image; `mise run minigun:install` links it in `~/bin`.
+- Project/task spaces (`~/src/spaces`) live in `Sources/StaplerCore/` (Foundation and Yams only, no macOS frameworks), so `stapler` builds on Linux: `nailgun space …` and `stapler space …` run the same `SpaceCLI` command tree (`Sources/StaplerCore/CLI/SpaceCLI+Tree.swift`, built on `CommandTree`).
+  `mise run stapler:linux` builds and tests it in the `swift` Docker image; `mise run stapler:install` links it in `~/bin`.
   Code both binaries need (`Shell`, `Paths`, `YAMLSettings`, `GitRepository`) goes there too.
 - Preserving the `gcloud`-style `space` CLI structure:
   - Keep top-level `space <verb>` strictly for the space's own lifecycle and navigation (`create`, `list`, `status`, `sync`, `rename`, `delete`/`rm`, `restore`, `prune`, `snooze`, `wake`, `cd`, `browse`, `changes`, `history`, `which`, `pick`, `version`).
@@ -132,15 +132,15 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - The `nailgun` CLI itself follows the same `gcloud`-style tree, `NailgunCLI.tree` (`Sources/Nailgun/NailgunCLI.swift`): top-level commands only for what stands alone (`open`, `space`), the rest in groups (`utils` for small tools: `jobs`, `activity-hours`, `secure-input`, `machine`; `daemon` for the daemon and driving it: `send`, `action`, `reload`, `quit`, `start`, `logs`; `apps` for scripting apps: `browser`, `finder`, `display`, `messages`, `scene`; `snippets`, `reminders`, `todo`, `sync`, `clipboard`, `dictation`).
   Register every new command there, with its aliases, summary and synopsis, and never add a flat top-level command that belongs in a group.
   `nailgun daemon` alone (with `--standalone`) still runs the daemon, as its LaunchAgent does.
-- Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket (`HcSocket` and `HcRpc` in `MinigunCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`).
+- Code talks to Herdr through its socket APIs, never by running `hc` or `herdr-app`: herdr-core's JSON-RPC socket (`HcSocket` and `HcRpc` in `StaplerCore`, the API `hc` itself speaks, `hc schema` lists its methods) and the app's `herdr-app.sock` (`HerdrSocket`, `HerdrRequest`).
   One `terminal.list` gives every terminal with what `hc get` shows.
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
   Shell functions and agents (e.g. `hc run` sub-agents) keep using the `hc` CLI.
-- Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `minigun`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
+- Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `stapler`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
 - A command's prompts go through `Prompter`: nailgun's one shared `Picker` (`Sources/Nailgun/Daemon/Picker.swift`) when triggered from the UI, and `TerminalPrompter` when run in a terminal.
   Never `fzf` or a terminal prompt from the UI, and never build a separate custom picker or text-prompt window: reuse `Picker` everywhere so features like `⇧⏎`/`⌥⏎` multi-line input, tabs, previews, and shortcuts work uniformly across every picker.
   The one exception is dictation's text box (`DictationEditor`), which shows the transcript live, then edits it in place.
-- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space tasks transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`MinigunCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
+- All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space tasks transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`StaplerCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.
   Never `contains`, `hasPrefix` or `lowercased()` comparisons of a query; improve the matcher instead.
 - Every picker takes dictation: the dictation key dictates into its query (`PickerRequest.dictation`, `.available` by default); a picker opts in to listening as it opens (`.listening`, e.g. the reminder pickers) or out (`.off`).
 - Every multiselect marks the same way, the terminal's `PickerModel` and nailgun's `Picker` alike: ⇥ marks or unmarks the highlighted row, ⇧⇥ (and ⌃A in the terminal) marks or unmarks all the shown rows, ⌃R (⌘R in nailgun's picker) inverts their marks.

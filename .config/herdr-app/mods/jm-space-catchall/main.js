@@ -1,13 +1,13 @@
 // @ts-check
 // cmd-n (mod.open:jm-space-catchall): opens a new tab in the `catchall` space through `nailgun space open catchall`
-// (else `minigun space`), creating the `catchall` space and its Herdr space when missing.
+// (else `stapler space`), creating the `catchall` space and its Herdr space when missing.
 
 import { View, div } from "gpui-kit";
 import { checking, closeOverlay, exec, notify, props } from "herdr";
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `minigun space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec minigun space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
 
 export default class SpaceCatchall extends View {
   init(_props, cx) {

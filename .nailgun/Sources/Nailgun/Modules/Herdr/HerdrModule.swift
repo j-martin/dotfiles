@@ -1,6 +1,6 @@
 import AppKit
-import MinigunCore
 import NailgunCore
+import StaplerCore
 
 /// What a window shows as a file or directory to prompt an agent about.
 private struct HerdrSource {
