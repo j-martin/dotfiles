@@ -61,13 +61,22 @@ public enum NailgunMenu {
         .item("utils.machine"),
       ]
     ),
-    .submenu(
-      "Mesh",
-      [
-        .action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect"),
-        .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
-      ]),
+    mesh,
   ]
+
+  /// The Mesh submenu, shown only once the mesh has hosts.
+  public static let mesh = MenuEntry.submenu(
+    "Mesh",
+    [
+      .action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect"),
+      .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
+    ])
+
+  /// Returns the layout, without the Mesh submenu unless `meshHosts`: a machine with no host to link to has no use for
+  /// it.
+  public static func layout(meshHosts: Bool) -> [MenuEntry] {
+    return meshHosts ? layout : layout.filter { $0 != mesh }
+  }
 
   /// Returns the action names `entries` run, in order.
   public static func actionNames(_ entries: [MenuEntry] = layout) -> [String] {

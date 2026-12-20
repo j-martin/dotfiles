@@ -13,6 +13,12 @@ struct NailgunMenuTests {
     #expect(titles.count == NailgunMenu.layout.count)
   }
 
+  @Test func showsTheMeshOnlyWithHosts() {
+    #expect(NailgunMenu.layout(meshHosts: true).contains(NailgunMenu.mesh))
+    #expect(!NailgunMenu.layout(meshHosts: false).contains(NailgunMenu.mesh))
+    #expect(NailgunMenu.layout(meshHosts: false).count == NailgunMenu.layout.count - 1)
+  }
+
   @Test func listsEachActionAndItemOnce() {
     let names = NailgunMenu.actionNames()
     #expect(Set(names).count == names.count)

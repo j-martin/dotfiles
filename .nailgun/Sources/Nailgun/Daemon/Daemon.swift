@@ -1677,7 +1677,8 @@ final class Daemon {
       "dictation.import": ActionItem("Import a Dictation Database…") { Self.importDictations() },
       "utils.machine": machine,
     ]
-    return menuItems(NailgunMenu.layout, items: items)
+    let mesh = settings?.value(MeshSettings.settingKey, as: MeshSettings.self)
+    return menuItems(NailgunMenu.layout(meshHosts: !(mesh?.hosts.isEmpty ?? true)), items: items)
   }
 
   /// Returns the menu items of `entries`, see `NailgunMenu`, the daemon's own `items` by id; logs the entries naming
