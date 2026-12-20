@@ -98,10 +98,9 @@ _gcp_k8s_auth() {
 
 _fzf_pick() {
   local query="$1"
-  fzf -0 -1 --header-lines=1 --query "'${query}" \
-    | awk '{print $1}' || {
+  if ! fzf -0 -1 --header-lines=1 --query "'${query}" | awk '{print $1}'; then
     _fatal "Could not find '${query}'"
-  }
+  fi
 }
 
 _k8s_pick_resource() {

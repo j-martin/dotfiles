@@ -44,7 +44,8 @@ lazygit = "latest"
 neovim = "latest"
 tmux = "latest"
 shellcheck = "latest"
-shfmt = "latest"
+# Pinned: its formatting changes between versions (3.15 reindents `|| {`)
+shfmt = "3.15.0"
 
 # Go tooling
 gofumpt = "latest"
