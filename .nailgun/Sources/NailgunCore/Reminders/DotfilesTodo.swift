@@ -1,4 +1,5 @@
 import Foundation
+import StaplerCore
 
 /// The dotfiles todos: reminders of the `Dotfiles` list, each titled with its type, e.g. `nailgun, space/herdr: pause
 /// the music on F3`, and the questions for the user, reminders of the `Dotfiles - Questions` list (formerly titled
@@ -218,5 +219,30 @@ public enum DotfilesTodo {
       let type = trimmed.dropFirst(2).trimmingCharacters(in: .whitespaces)
       return type.isEmpty ? nil : type
     }
+  }
+
+  /// A row of the picker of a todo's type.
+  public enum TypeChoice: Equatable, Sendable {
+    /// The known type at this index.
+    case known(Int)
+    /// The type typed, a new one.
+    case new(String)
+    /// No type.
+    case none
+  }
+
+  /// Returns the rows of the type picker for `query`: the known types matching it, the best first, then no type, then
+  /// the typed one as a new type, last; first when nothing matches, so ⏎ keeps what was typed.
+  public static func typeChoices(_ types: [String], query: String) -> [TypeChoice] {
+    let typed = query.trimmingCharacters(in: .whitespaces)
+    guard !typed.isEmpty else {
+      return types.indices.map { .known($0) } + [.none]
+    }
+    let matching = FuzzyMatcher.rank(Array(types.enumerated()), query: FuzzyQuery(typed), text: \.element)
+      .map { TypeChoice.known($0.item.offset) }
+    guard !types.contains(typed) else {
+      return matching + [.none]
+    }
+    return matching.isEmpty ? [.new(typed), .none] : matching + [.none, .new(typed)]
   }
 }

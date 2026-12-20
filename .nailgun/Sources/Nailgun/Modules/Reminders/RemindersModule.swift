@@ -249,22 +249,26 @@ final class RemindersModule: Module {
       PickerRequest(
         placeholder: "Type of the todo, e.g. nailgun, space/herdr (⏎ on a typed one keeps it)",
         rows: { query in
-          let typed = query.trimmingCharacters(in: .whitespaces)
-          let matching = types.enumerated().filter { FuzzyMatcher.matches($0.element, query: typed) }
-            .map { PickerRow(text: $0.element, subText: nil, id: $0.offset) }
-          let custom =
-            typed.isEmpty || types.contains(typed)
-            ? [] : [PickerRow(text: typed, subText: "A new type", id: types.count)]
-          return custom + matching + [PickerRow(text: "No type", subText: nil, id: types.count + 1)]
+          DotfilesTodo.typeChoices(types, query: query).enumerated().map { index, choice in
+            switch choice {
+            case .known(let type): return PickerRow(text: types[type], subText: nil, id: index)
+            case .new(let typed): return PickerRow(text: typed, subText: "A new type", id: index)
+            case .none: return PickerRow(text: "No type", subText: nil, id: index)
+            }
+          }
         },
         onChoose: { [weak self] row, query in
           draft.window?.focus()
           guard let row else {
             return
           }
-          let type =
-            row.id < types.count
-            ? types[row.id] : row.id == types.count ? query.trimmingCharacters(in: .whitespaces) : nil
+          let choices = DotfilesTodo.typeChoices(types, query: query)
+          var type: String?
+          switch choices.indices.contains(row.id) ? choices[row.id] : .none {
+          case .known(let index): type = types[index]
+          case .new(let typed): type = typed
+          case .none: type = nil
+          }
           if let type, !type.isEmpty {
             TodoCommand.rememberType(type)
           }
