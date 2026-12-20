@@ -53,23 +53,19 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var enabled: Bool
   /// Virtual key code held to dictate, or tapped twice to keep dictating until pressed again or Escape: 99 is F3.
   public var key: Int
-  /// Virtual key code that, pressed while dictating, stops and edits the transcript before pasting it: 48 is Tab. It is
-  /// swallowed then, reaching the apps otherwise.
-  public var editKey: Int
   /// Root of the history, clips, training data and fine-tuned model.
   public var dataDir: String
 
   public init(
-    enabled: Bool = false, key: Int = 99, editKey: Int = 48, dataDir: String? = nil
+    enabled: Bool = false, key: Int = 99, dataDir: String? = nil
   ) {
     self.enabled = enabled
     self.key = key
-    self.editKey = editKey
     self.dataDir = dataDir ?? DictationPaths.defaultDataDir
   }
 
   enum CodingKeys: String, CodingKey {
-    case enabled, key, editKey, dataDir
+    case enabled, key, dataDir
   }
 
   public init(from decoder: Decoder) throws {
@@ -77,7 +73,6 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.init(
       enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? false,
       key: try container.decodeIfPresent(Int.self, forKey: .key) ?? 99,
-      editKey: try container.decodeIfPresent(Int.self, forKey: .editKey) ?? 48,
       dataDir: try container.decodeIfPresent(String.self, forKey: .dataDir).map(Paths.expand))
   }
 }

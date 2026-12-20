@@ -2,7 +2,7 @@ import AppKit
 
 /// The dictation's text box at the top of the screen. Live, it shows the transcript as it is spoken; once ⇥ is
 /// pressed or it is clicked, it becomes an editor taking the keyboard, without activating nailgun, so the app it
-/// pastes into stays frontmost, as `Picker` does: ⌘⏎ submits the text, Escape closes it. The one exception to text
+/// pastes into stays frontmost, as `Picker` does: ⏎ or ⌘⏎ submits the text, Escape closes it. The one exception to text
 /// prompts going through `Picker`, since it edits in place what it showed live.
 final class DictationEditor: NSObject, NSTextViewDelegate {
   private static let width: CGFloat = 680
@@ -69,6 +69,7 @@ final class DictationEditor: NSObject, NSTextViewDelegate {
     textView.delegate = self
     textView.onClick = { [weak self] in self?.clicked() }
     textView.onCancel = { [weak self] in self?.cancel() }
+    textView.onSubmit = { [weak self] in self?.submit() }
     scroll.documentView = textView
 
     hint.font = .systemFont(ofSize: 12)
@@ -199,10 +200,11 @@ private final class EditorPanel: NSPanel {
   }
 }
 
-/// The text, telling a click while it is not editable, and Escape.
+/// The text, telling a click while it is not editable, Escape, and ⏎, which submits it: a dictation has no newlines.
 private final class EditorTextView: NSTextView {
   var onClick: (() -> Void)?
   var onCancel: (() -> Void)?
+  var onSubmit: (() -> Void)?
 
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -216,6 +218,10 @@ private final class EditorTextView: NSTextView {
 
   override func cancelOperation(_ sender: Any?) {
     onCancel?()
+  }
+
+  override func insertNewline(_ sender: Any?) {
+    onSubmit?()
   }
 }
 

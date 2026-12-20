@@ -6,10 +6,9 @@ import NailgunCore
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is
 /// paused meanwhile, and a text box shows the transcript live. Once the key is released the transcript, with the
 /// replacements of the vocabulary snippets, is pasted into the focused app; ⏎ pastes it too, confirming it as what was
-/// said, to train on. The `editKey` (Tab by default), pressed
-/// while dictating, or a click on the box stops it and makes the box an editor: ⌘⏎ pastes its text and saves it as
-/// what was said, as typed or confirmed unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes
-/// nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
+/// said, to train on. Any other key pressed while dictating, e.g. Tab, but a shortcut with ⌘ or ⌃, or a click on the
+/// box stops it and makes the box an editor: ⏎ pastes its text and saves it as what was said, as typed or confirmed
+/// unchanged, so `nailgun dictation fine-tune` trains on the clip; Escape pastes nothing. What the model heard goes to the database with the clip, kept once what was said is saved, else only until
 /// the next dictation, and what is pasted to the clipboard history's Dictations tab; `dictation.correctLast` and
 /// `dictation.pick` edit what was said of a past one with its clip.
 final class DictationModule: Module {
@@ -18,7 +17,8 @@ final class DictationModule: Module {
   /// the latch's double tap window is over.
   private static let minimumSeconds = 0.6
   private static let escapeKeyCode: Int64 = 53
-  /// Return and the keypad's Enter: while dictating, they paste the transcript as what was said.
+  /// Return and the keypad's Enter: while dictating, they paste the transcript as what was said, where any other key
+  /// opens the editor.
   private static let returnKeyCodes: Set<Int64> = [36, 76]
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
@@ -34,7 +34,7 @@ final class DictationModule: Module {
   private let queue = DispatchQueue(label: "nailgun.dictation", qos: .userInitiated)
   private var keyTap: CFMachPort?
   private var latch = HoldKeyLatch()
-  /// The edit key or Escape, when it went down while dictating, so its release is swallowed too.
+  /// The keys that went down while dictating, so their release is swallowed too.
   private var swallowing = Set<Int64>()
   /// The snippet file of the vocabulary, see `replacements`.
   private let vocabularySource: String?
@@ -167,8 +167,9 @@ final class DictationModule: Module {
     }
     let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
     let isDown = type == .keyDown
-    if keyCode == Int64(settings.editKey) || keyCode == Self.escapeKeyCode || Self.returnKeyCodes.contains(keyCode) {
-      if isDown, recorder.isRecording {
+    if keyCode != Int64(settings.key) {
+      let shortcut = !event.flags.intersection([.maskCommand, .maskControl]).isEmpty
+      if isDown, recorder.isRecording, !shortcut {
         swallowing.insert(keyCode)
         if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
           DispatchQueue.main.async { [weak self] in
@@ -190,9 +191,6 @@ final class DictationModule: Module {
         }
         return true
       }
-      return false
-    }
-    guard keyCode == Int64(settings.key) else {
       return false
     }
     // The key is dictation's alone: an app never gets it, e.g. F3 starting a keyboard macro in Emacs.
@@ -246,8 +244,8 @@ final class DictationModule: Module {
 
   private var previewPrefix: String {
     return latch.latched
-      ? "🎙️ Key again to paste · ⏎ pastes it as right, to train on · ⇥ or click to edit · Escape to cancel"
-      : "🎙️ Release to paste · ⏎ pastes it as right, to train on · ⇥ or click to edit · Escape to cancel"
+      ? "🎙️ Key again to paste · ⏎ pastes it as right, to train on · any other key or a click edits · Escape cancels"
+      : "🎙️ Release to paste · ⏎ pastes it as right, to train on · any other key or a click edits · Escape cancels"
   }
 
   // MARK: Recording
@@ -344,7 +342,7 @@ final class DictationModule: Module {
   }
 
   /// Stops dictating and makes the text box an editor of the transcript, replaced by the transcript of the whole clip
-  /// unless typed into first. ⌘⏎ pastes the text and saves it as what was said: typed, it corrects the model; as it
+  /// unless typed into first. ⏎ pastes the text and saves it as what was said: typed, it corrects the model; as it
   /// is, it confirms it. Escape pastes nothing and saves the clip without what was said.
   private func beginEdit() {
     guard recorder.isRecording else {
@@ -358,7 +356,7 @@ final class DictationModule: Module {
     }
     let editing = session
     var heard = editor.text
-    let hint = "⌘⏎ pastes it and trains on it, edited or not · Escape drops it"
+    let hint = "⏎ pastes it and trains on it, edited or not · Escape drops it"
     editor.onSubmit = { [weak self] text in
       let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
       if said.isEmpty {
@@ -536,7 +534,7 @@ final class DictationModule: Module {
           + "\(DictationListing.duration(totals.trainingSeconds)); database \(DictationListing.bytes(databaseBytes))"))
   }
 
-  /// Edits what was said in a past dictation, from what the model heard: ⌘⏎ saves it for
+  /// Edits what was said in a past dictation, from what the model heard: ⏎ saves it for
   /// `nailgun dictation fine-tune`.
   private func promptCorrection(_ record: DictationRecord) {
     guard !recorder.isRecording, !editor.isEditing else {
@@ -548,7 +546,7 @@ final class DictationModule: Module {
     editor.onCancel = nil
     editor.showEditing(
       record.correctedText ?? record.rawText,
-      hint: "What you said, word for word (\(DictationListing.duration(record.duration)) clip) · ⌘⏎ saves it to "
+      hint: "What you said, word for word (\(DictationListing.duration(record.duration)) clip) · ⏎ saves it to "
         + "train on · Escape drops it")
   }
 
