@@ -275,29 +275,58 @@ public struct LineEditor: Equatable, Sendable {
       output += "\u{1B}[\(state.cursorRow)A"
     }
     output += "\r\u{1B}[J"
+    let columns = terminalColumns(descriptor)
     let continuation = String(repeating: " ", count: prompt.count)
     let lines = editor.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     for (index, line) in lines.enumerated() {
-      output += (index == 0 ? prompt : continuation) + line
+      let shown = (index == 0 ? prompt : continuation) + line
+      output += shown
+      if !shown.isEmpty, shown.count % columns == 0 {
+        // The terminal waits at the last column; this starts the row the cursor goes to at the end of the line.
+        output += "\r\n"
+      }
       if index < lines.count - 1 {
         output += "\r\n"
       }
     }
     let beforeCursor = String(editor.characters[..<editor.cursor])
     let cursorLines = beforeCursor.split(separator: "\n", omittingEmptySubsequences: false)
-    let cursorRow = max(0, cursorLines.count - 1)
-    let cursorCol = (cursorRow == 0 ? prompt.count : continuation.count) + (cursorLines.last?.count ?? 0)
-    let totalRows = max(1, lines.count)
-    let up = totalRows - 1 - cursorRow
+    let placed = layout(
+      widths: lines.enumerated().map { ($0.offset == 0 ? prompt.count : continuation.count) + $0.element.count },
+      cursorLine: max(0, cursorLines.count - 1),
+      cursorWidth: (cursorLines.count <= 1 ? prompt.count : continuation.count) + (cursorLines.last?.count ?? 0),
+      columns: columns)
+    let up = placed.totalRows - 1 - placed.cursorRow
     if up > 0 {
       output += "\u{1B}[\(up)A"
     }
     output += "\r"
-    if cursorCol > 0 {
-      output += "\u{1B}[\(cursorCol)C"
+    if placed.cursorColumn > 0 {
+      output += "\u{1B}[\(placed.cursorColumn)C"
     }
     writeAll(descriptor, output)
-    state = RenderState(cursorRow: cursorRow, totalRows: totalRows)
+    state = RenderState(cursorRow: placed.cursorRow, totalRows: placed.totalRows)
+  }
+
+  /// Where the text goes on a terminal `columns` wide, its lines `widths` wide (the prompt included) wrapping: the row
+  /// and column of the cursor, `cursorWidth` into line `cursorLine`, and the rows taken. A line exactly a multiple of
+  /// `columns` wide takes one more row, where the cursor goes at its end.
+  public static func layout(widths: [Int], cursorLine: Int, cursorWidth: Int, columns: Int) -> (
+    cursorRow: Int, cursorColumn: Int, totalRows: Int
+  ) {
+    let columns = max(columns, 1)
+    let rows = widths.map { $0 / columns + 1 }
+    let cursorRow = rows.prefix(cursorLine).reduce(0, +) + cursorWidth / columns
+    return (cursorRow, cursorWidth % columns, max(1, rows.reduce(0, +)))
+  }
+
+  /// Returns the width of the terminal of `descriptor`, 80 when unknown.
+  private static func terminalColumns(_ descriptor: Int32) -> Int {
+    var size = winsize()
+    guard ioctl(descriptor, UInt(TIOCGWINSZ), &size) == 0, size.ws_col > 0 else {
+      return 80
+    }
+    return Int(size.ws_col)
   }
 
   private static func readKey(from descriptor: Int32, pasting: inout Bool) -> Key? {

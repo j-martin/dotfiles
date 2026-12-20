@@ -88,4 +88,25 @@ import Testing
     #expect(LineEditor.decodeCSI("127;9u") == .killToStart)
     #expect(LineEditor.decodeCSI("13;2u") == .newline)
   }
+
+  @Test func placesTheCursorOnTheRowsALongLineWrapsTo() {
+    let placed = LineEditor.layout(widths: [25], cursorLine: 0, cursorWidth: 25, columns: 10)
+    #expect(placed.cursorRow == 2)
+    #expect(placed.cursorColumn == 5)
+    #expect(placed.totalRows == 3)
+  }
+
+  @Test func countsTheWrappedRowsOfTheLinesBeforeTheCursor() {
+    let placed = LineEditor.layout(widths: [25, 4, 12], cursorLine: 2, cursorWidth: 11, columns: 10)
+    #expect(placed.cursorRow == 5)
+    #expect(placed.cursorColumn == 1)
+    #expect(placed.totalRows == 6)
+  }
+
+  @Test func givesALineFillingItsRowsTheRowTheCursorEndsOn() {
+    let placed = LineEditor.layout(widths: [20], cursorLine: 0, cursorWidth: 20, columns: 10)
+    #expect(placed.cursorRow == 2)
+    #expect(placed.cursorColumn == 0)
+    #expect(placed.totalRows == 3)
+  }
 }
