@@ -38,6 +38,7 @@ import {
   terminals,
 } from "herdr";
 import { HISTORY, lastFocused, recordCommand, recordFocus, step } from "./history.js";
+import { isRemote } from "./remote.js";
 import { NOTE_BLUE, blocksText, noteBlocks, notesOf, shortNote } from "./notes.js";
 
 // Match the first visible tab frame, including the active child of a stack.
@@ -143,6 +144,9 @@ let localMachine = null;
 
 /** The header's background for a terminal outside the space it is labelled with: a dark, orange-ish black. */
 const STRAY_BACKGROUND = "#2a1d14";
+
+/** The alpha of the accent color tinting the header of a pane working on another machine (see `isRemote`). */
+const REMOTE_ALPHA = "26";
 
 // Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
 const SPACE_SCRIPT =
@@ -433,7 +437,7 @@ export default class Pane extends View {
       .px(4)
       .rounded(5)
       .font_medium()
-      .text_color(t.foreground)
+      .text_color(isRemote(p.program, machineOf(p)) ? t.accent : t.foreground)
       .when(Boolean(p.terminal), (el) =>
         el
           .cursor_pointer()
@@ -722,7 +726,15 @@ export default class Pane extends View {
       .px(10)
       .gap(8)
       .items_center()
-      .bg(zoomed ? zoomColor(t) + "0d" : this.stray(p) ? STRAY_BACKGROUND : t.background)
+      .bg(
+        zoomed
+          ? zoomColor(t) + "0d"
+          : this.stray(p)
+            ? STRAY_BACKGROUND
+            : isRemote(p.program, machineOf(p))
+              ? t.accent + REMOTE_ALPHA
+              : t.background,
+      )
       .when(bottom, (el) => el.border_t(1))
       .when(!bottom, (el) => el.border_b(1))
       .border_color(zoomed ? zoomColor(t) + ZOOM_ALPHA : t.border)
