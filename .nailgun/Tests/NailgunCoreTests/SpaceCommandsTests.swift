@@ -56,6 +56,19 @@ struct SpaceCommandsTests {
     #expect(other.arguments(["x"], startingAt: "t2") == ["x"])
   }
 
+  @Test func gathersTheCommandsRunningTheSameOneWithOtherFlags() {
+    let own = SpaceCommands.grouped(SpaceCommands.all).first { $0.group == nil }!.commands
+    let gathered = SpaceCommands.byCommand(own, depth: 0)
+    #expect(gathered.first { $0.command == "sync" }?.commands.map(\.id) == ["sync-all", "sync"])
+    #expect(gathered.first { $0.command == "delete" }?.commands.count == 4)
+    #expect(gathered.contains { $0.command == nil && $0.commands.map(\.id) == ["wake"] })
+    let agents = SpaceCommands.grouped(SpaceCommands.all).first { $0.group == "agents" }!.commands
+    #expect(
+      SpaceCommands.byCommand(agents, depth: 1).first { $0.command == "resume" }?.commands.map(\.id)
+        == ["resume-all", "resume", "resume-last"])
+    #expect(SpaceCommands.byCommand(own, depth: 0).flatMap(\.commands).count == own.count)
+  }
+
   @Test func belongsToTheGroupOfItsSpaceCommand() {
     #expect(SpaceCommands.command("resume")?.group == "agents")
     #expect(SpaceCommands.command("agent")?.group == "agents")

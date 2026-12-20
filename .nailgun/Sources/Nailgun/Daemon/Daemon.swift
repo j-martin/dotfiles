@@ -1676,11 +1676,15 @@ final class Daemon {
   }
 
   /// The Spaces submenu, `nailgun space`'s commands grouped as its CLI, in its order: a submenu per command with
-  /// subcommands (`create`, `repositories`, ...), the space's own commands flat between them.
+  /// subcommands (`create`, `repositories`, ...), the space's own commands between them, and in each the commands
+  /// running the same one with other flags (e.g. `sync`, `sync --all`) in a submenu of their own.
   private func spacesItem() -> NSMenuItem {
     var commands: [NSMenuItem] = [actionItem("Space Commands…", "spaces.command"), .separator()]
     for (group, members) in SpaceCommands.grouped(SpaceCommands.all) {
-      let items = members.map { actionItem($0.title, "spaces.\($0.id)") }
+      let items = SpaceCommands.byCommand(members, depth: group == nil ? 0 : 1).map { command, members in
+        let items = members.map { actionItem($0.title, "spaces.\($0.id)") }
+        return command.map { submenu(SpaceCommands.title(ofGroup: $0), items) } ?? items[0]
+      }
       if let group {
         commands.append(submenu(SpaceCommands.title(ofGroup: group), items))
       } else {

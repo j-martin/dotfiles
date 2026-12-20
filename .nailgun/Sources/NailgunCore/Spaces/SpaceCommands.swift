@@ -46,10 +46,16 @@ public struct SpaceCommand: Equatable, Sendable {
 
   /// The `space` command it runs first, e.g. `delete` for `delete --done`, nil for one run otherwise.
   var command: String? {
+    return path.first
+  }
+
+  /// The `space` command path it runs, its arguments before the first flag, e.g. `["agents", "resume"]` for
+  /// `agents resume --all`, empty for one run otherwise.
+  public var path: [String] {
     guard case .cli(let arguments) = kind else {
-      return nil
+      return []
     }
-    return arguments.first
+    return Array(arguments.prefix { !$0.hasPrefix("-") })
   }
 
   /// Returns the `space` arguments: the command's, then the `answer` asked for, then `--space` when it acts on one
@@ -194,6 +200,33 @@ public enum SpaceCommands {
       }
     }
     append(nil, commands.filter { !listed.contains($0.id) })
+    return result
+  }
+
+  /// Returns `commands` (those of one group of `grouped`) gathered by the command they run, `depth` deep in its path
+  /// (0 for the space's own commands, 1 in a group): those running the same one with other flags (e.g. `sync` and
+  /// `sync --all`) under its name, where the first of them is, the others alone (nil).
+  public static func byCommand(_ commands: [SpaceCommand], depth: Int) -> [(command: String?, commands: [SpaceCommand])]
+  {
+    let key = { (command: SpaceCommand) in command.path.count > depth ? command.path[depth] : nil }
+    var counts: [String: Int] = [:]
+    for command in commands {
+      if let name = key(command) {
+        counts[name, default: 0] += 1
+      }
+    }
+    var result: [(command: String?, commands: [SpaceCommand])] = []
+    for command in commands {
+      guard let name = key(command), counts[name, default: 0] > 1 else {
+        result.append((nil, [command]))
+        continue
+      }
+      if let index = result.firstIndex(where: { $0.command == name }) {
+        result[index].commands.append(command)
+      } else {
+        result.append((name, [command]))
+      }
+    }
     return result
   }
 

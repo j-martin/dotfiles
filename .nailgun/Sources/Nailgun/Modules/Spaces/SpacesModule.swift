@@ -268,9 +268,17 @@ final class SpacesModule: Module {
   /// Shows a picker of the space commands for the space of the focused window, see `SpaceCommands.offered`.
   private func pickCommand() {
     focusedSpace { [self] space in
-      let commands = SpaceCommands.grouped(SpaceCommands.offered(inSpace: space != nil)).flatMap(\.commands)
+      var commands: [SpaceCommand] = []
+      var places: [String?] = []
+      for (group, members) in SpaceCommands.grouped(SpaceCommands.offered(inSpace: space != nil)) {
+        for (command, members) in SpaceCommands.byCommand(members, depth: group == nil ? 0 : 1) {
+          let place = [group, command].compactMap { $0 }.map(SpaceCommands.title(ofGroup:))
+          commands += members
+          places += members.map { _ in place.isEmpty ? nil : place.joined(separator: " › ") }
+        }
+      }
       let rows = commands.enumerated().map { index, command in
-        PickerRow(text: command.title, subText: command.group.map(SpaceCommands.title(ofGroup:)), id: index)
+        PickerRow(text: command.title, subText: places[index], id: index)
       }
       Picker.shared.show(
         PickerRequest(
