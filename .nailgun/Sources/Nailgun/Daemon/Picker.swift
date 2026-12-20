@@ -219,6 +219,11 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private var queryBeforeTabSearch: String?
   private let tabSearchPlaceholder = "Find a tab: ⏎ or ⇥ picks it, esc goes back"
   private var tabScrollHeight: NSLayoutConstraint!
+  /// Height of the query field, set from its text wrapped (see `queryExtraHeight`): an editable field does not
+  /// measure its wrapped lines while typed in.
+  private var fieldHeight: NSLayoutConstraint!
+  /// Height of the query field on one line.
+  private var fieldLineHeight: CGFloat = 0
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
   /// The ids of the rows marked in a multiselect, kept once closed, e.g. for a key action to read.
@@ -271,6 +276,8 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     field.cell?.lineBreakMode = .byWordWrapping
     field.maximumNumberOfLines = Self.maxQueryLines
     field.preferredMaxLayoutWidth = width - 32
+    fieldLineHeight = ceil(field.intrinsicContentSize.height)
+    fieldHeight = field.heightAnchor.constraint(equalToConstant: fieldLineHeight)
 
     messageLabel.font = .systemFont(ofSize: 12)
     messageLabel.textColor = .secondaryLabelColor
@@ -311,6 +318,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
     NSLayoutConstraint.activate([
       field.topAnchor.constraint(equalTo: background.topAnchor, constant: 14),
+      fieldHeight,
       field.leadingAnchor.constraint(equalTo: background.leadingAnchor, constant: 16),
       field.trailingAnchor.constraint(equalTo: background.trailingAnchor, constant: -16),
       messageLabel.topAnchor.constraint(equalTo: field.bottomAnchor, constant: 6),
@@ -407,17 +415,19 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     guard let frame = screen?.visibleFrame else {
       return
     }
-    field.invalidateIntrinsicContentSize()
-    let height = fittedHeight()
+    let height = fitHeight()
     panel.setFrame(
       NSRect(x: frame.midX - width / 2, y: frame.minY + frame.height * 0.72 - height, width: width, height: height),
       display: true)
   }
 
-  /// Returns the height that shows the whole query, the message, the tabs and `maxVisibleRows` rows.
-  private func fittedHeight() -> CGFloat {
+  /// Sizes the query field to show its whole text, then returns the picker's height that shows it, the message, the
+  /// tabs and `maxVisibleRows` rows.
+  private func fitHeight() -> CGFloat {
+    let extra = queryExtraHeight()
+    fieldHeight.constant = fieldLineHeight + extra
     let messageHeight: CGFloat = request?.message == nil ? 0 : min(110, messageLabel.intrinsicContentSize.height + 6)
-    return 62 + queryExtraHeight() + messageHeight + tabScrollHeight.constant + CGFloat(maxVisibleRows) * rowHeight
+    return 62 + extra + messageHeight + tabScrollHeight.constant + CGFloat(maxVisibleRows) * rowHeight
   }
 
   /// Returns the height the query takes beyond its first line, wrapped to the field's width, up to `maxQueryLines`.
@@ -436,8 +446,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
 
   /// Grows or shrinks the picker to show the whole query, its top kept where it is.
   private func fitQuery() {
-    field.invalidateIntrinsicContentSize()
-    let height = fittedHeight()
+    let height = fitHeight()
     guard abs(panel.frame.height - height) > 0.5 else {
       return
     }
