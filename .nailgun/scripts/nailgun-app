@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Assembles Nailgun.app around the release binary and the icon drawn by `nailgun-icon.swift` in .build, signs it
 # with the `nailgun` identity (see `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, swaps it in for
-# ~/Applications/Nailgun.app, points ~/bin/nailgun at its binary, and restarts the LaunchAgent.
+# ~/Applications/Nailgun.app, points ~/bin/nailgun at its binary, and restarts the LaunchAgent, checking it runs.
 set -o errexit -o nounset -o pipefail
 
 readonly APP="${HOME}/Applications/Nailgun.app"
@@ -12,6 +12,10 @@ readonly STAGING=".build/Nailgun.app"
 readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
 # Seconds to wait at most for a prompt to close before restarting anyway.
 readonly PROMPT_WAIT_LIMIT=900
+# Seconds to wait at most for the restarted daemon to run, before restarting it once more.
+readonly START_WAIT_LIMIT=15
+SERVICE="gui/$(id -u)/dev.nailgun"
+readonly SERVICE
 
 # Succeeds while the running daemon shows one of its prompts.
 __prompt_open() {
@@ -56,6 +60,41 @@ __wait_for_prompt() {
   done
 }
 
+# Succeeds once launchd runs the daemon.
+__running() {
+  grep --quiet "state = running" <<< "$(launchctl print "${SERVICE}" 2> /dev/null)"
+}
+
+# Waits up to `START_WAIT_LIMIT` seconds for the daemon to run.
+__wait_for_start() {
+  local waited=0
+  while [[ "${waited}" -lt "${START_WAIT_LIMIT}" ]]; do
+    if __running; then
+      return 0
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
+  return 1
+}
+
+# Restarts the daemon on the new app, once its signature checks: launchd may have tried to relaunch it while the app
+# was swapped (OS_REASON_CODESIGNING), then waits to spawn it again ("spawn scheduled"); a second kickstart starts it.
+__restart() {
+  codesign --verify --strict "${APP}"
+  __wait_for_prompt
+  launchctl kickstart -k "${SERVICE}"
+  if __wait_for_start; then
+    return 0
+  fi
+  echo "The daemon did not start: restarting it once more" >&2
+  launchctl kickstart -k "${SERVICE}"
+  if ! __wait_for_start; then
+    echo "The daemon still does not run: see \`launchctl print ${SERVICE}\`" >&2
+    return 1
+  fi
+}
+
 _main() {
   local binary
   binary="$(swift build --configuration release --show-bin-path)/nailgun"
@@ -87,9 +126,8 @@ _main() {
   mkdir -p "${HOME}/bin"
   ln -sf "${APP}/Contents/MacOS/nailgun" "${HOME}/bin/nailgun"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${APP}"
-  if launchctl print "gui/$(id -u)/dev.nailgun" > /dev/null 2>&1; then
-    __wait_for_prompt
-    launchctl kickstart -k "gui/$(id -u)/dev.nailgun"
+  if launchctl print "${SERVICE}" > /dev/null 2>&1; then
+    __restart
   fi
 }
 
