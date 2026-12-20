@@ -53,4 +53,23 @@ struct SpaceCommandsTests {
     let other = try #require(SpaceCommands.all.first { $0.id != "cd" })
     #expect(other.arguments(["x"], startingAt: "t2") == ["x"])
   }
+
+  @Test func belongsToTheGroupOfItsSpaceCommand() {
+    #expect(SpaceCommands.command("resume")?.group == "agents")
+    #expect(SpaceCommands.command("agent")?.group == "agents")
+    #expect(SpaceCommands.command("open")?.group == "herdr")
+    #expect(SpaceCommands.command("merge")?.group == "prs")
+    #expect(SpaceCommands.command("rm")?.group == nil)
+    #expect(SpaceCommands.command("create")?.group == nil)
+  }
+
+  @Test func groupsTheCommandsInTheOrderOfTheSpaceCLI() {
+    let grouped = SpaceCommands.grouped(SpaceCommands.all)
+    #expect(grouped.first?.group == nil)
+    #expect(
+      grouped.compactMap(\.group) == ["repositories", "prs", "tasks", "contexts", "agents", "herdr"])
+    #expect(grouped.flatMap(\.commands).count == SpaceCommands.all.count)
+    #expect(SpaceCommands.title(ofGroup: "prs") == "Pull Requests")
+    #expect(SpaceCommands.title(ofGroup: "herdr") == "Herdr")
+  }
 }

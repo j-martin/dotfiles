@@ -1,4 +1,5 @@
 import Foundation
+import MinigunCore
 
 /// A `space` command nailgun's UI offers (hyper + x and the Spaces menu).
 public struct SpaceCommand: Equatable, Sendable {
@@ -28,6 +29,19 @@ public struct SpaceCommand: Equatable, Sendable {
     self.kind = kind
     self.needsSpace = needsSpace
     self.asks = asks
+  }
+
+  /// The `space` CLI group it belongs to, e.g. `agents` for `agents resume`, nil for a command of the space itself,
+  /// e.g. `delete`.
+  public var group: String? {
+    switch kind {
+    case .cli(let arguments):
+      return arguments.first.flatMap { SpaceCommands.groups.map(\.name).contains($0) ? $0 : nil }
+    case .terminal:
+      return "agents"
+    case .open:
+      return "herdr"
+    }
   }
 
   /// Returns the `space` arguments: the command's, then the `answer` asked for, then `--space` when it acts on one
@@ -129,6 +143,26 @@ public enum SpaceCommands {
       id: "rm-keep", title: "Remove the Space, Keeping Its Tickets…", kind: .cli(["delete", "--keep-tickets"]),
       needsSpace: true),
   ]
+
+  /// The groups of the `space` CLI, e.g. `repositories`, in its order, each with the title nailgun shows it under.
+  public static let groups: [(name: String, title: String)] = SpaceCLI.commandTree.nodes.filter {
+    !$0.runnable && !$0.children.isEmpty
+  }.map { ($0.name, title(ofGroup: $0.name)) }
+
+  /// Returns the title of the group `name`, e.g. `Pull Requests` for `prs`.
+  public static func title(ofGroup name: String) -> String {
+    return name == "prs" ? "Pull Requests" : name.prefix(1).uppercased() + name.dropFirst()
+  }
+
+  /// Returns `commands` grouped as the `space` CLI is: the space's own commands first (group nil), then each group's
+  /// in the CLI's order, the groups without a command left out.
+  public static func grouped(_ commands: [SpaceCommand]) -> [(group: String?, commands: [SpaceCommand])] {
+    let own: [(group: String?, commands: [SpaceCommand])] = [(nil, commands.filter { $0.group == nil })]
+    let rest: [(group: String?, commands: [SpaceCommand])] = groups.map { group in
+      (group.name, commands.filter { $0.group == group.name })
+    }
+    return (own + rest).filter { !$0.commands.isEmpty }
+  }
 
   /// Returns the commands hyper + x offers: those acting on the space of the focused window when it is in one, else
   /// those making or opening one.

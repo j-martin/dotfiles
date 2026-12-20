@@ -224,12 +224,14 @@ final class SpacesModule: Module {
   /// Shows a picker of the space commands for the space of the focused window, see `SpaceCommands.offered`.
   private func pickCommand() {
     focusedSpace { [self] space in
-      let commands = SpaceCommands.offered(inSpace: space != nil)
-      let rows = commands.enumerated().map { PickerRow(text: $1.title, id: $0) }
+      let commands = SpaceCommands.grouped(SpaceCommands.offered(inSpace: space != nil)).flatMap(\.commands)
+      let rows = commands.enumerated().map { index, command in
+        PickerRow(text: command.title, subText: command.group.map(SpaceCommands.title(ofGroup:)), id: index)
+      }
       Picker.shared.show(
         PickerRequest(
           placeholder: space.map { "Space \($0.displayName)" } ?? "Spaces (the focused window is in no space)",
-          rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+          rows: { query in rows.filter { FuzzyMatcher.matches($0.text + " " + ($0.subText ?? ""), query: query) } },
           onChoose: { [self] row, _ in
             if let row {
               run(commands[row.id], in: space)
