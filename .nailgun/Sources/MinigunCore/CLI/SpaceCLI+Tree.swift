@@ -486,6 +486,17 @@ extension SpaceCLI {
                 Print every space with its Herdr space, tabs, panes, terminals, and labels.
               """),
           CommandTree.Node(
+            name: "pane", aliases: ["pa"],
+            summary: "Tell everything known of a terminal, and where its space is ambiguous",
+            detail: """
+              [terminal] [--json]
+
+                Tell everything known of a Herdr terminal, the caller's ($HC_TERMINAL_ID) without one: where Herdr
+                shows it (space, tab, pane), the space its `jm.space` label names, its folders and program, the spaces
+                holding its folder, its session, sub-agents and other labels, and what `space herdr arrange` would do
+                with it. Each disagreement between the space Herdr shows it in, its label and its folder is marked ⚠️.
+              """),
+          CommandTree.Node(
             name: "adopt", aliases: ["ado"],
             summary: "Move running terminals into a space's Herdr space",
             detail: """

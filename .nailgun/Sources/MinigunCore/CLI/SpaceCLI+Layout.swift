@@ -62,4 +62,90 @@ extension SpaceCLI {
     return [pane.terminal, what, Paths.abbreviate(pane.liveFolder ?? pane.folder ?? ""), labels]
       .filter { !$0.isEmpty }.joined(separator: "\t")
   }
+
+  /// Runs `space herdr pane [terminal] [--json]`: tells everything known of a Herdr terminal (`$HC_TERMINAL_ID`, the
+  /// caller's, without one): where Herdr shows it, its label, folders and program, the spaces holding its folder,
+  /// what `space herdr arrange` would do with it, and where those disagree (`PaneReport`).
+  static func pane(_ arguments: Arguments, settings: SpacesSettings) throws -> Int32 {
+    let environment = ProcessInfo.processInfo.environment["HC_TERMINAL_ID"].flatMap { $0.isEmpty ? nil : $0 }
+    guard let address = arguments.positionals.first ?? environment else {
+      throw SpaceStore.Failure(description: "Name a Herdr terminal, or run it in one ($HC_TERMINAL_ID is not set)")
+    }
+    guard HcSocket.isAvailable, HerdrSocket.isAvailable else {
+      throw SpaceStore.Failure(description: "Herdr is not running")
+    }
+    let store = SpaceStore(root: settings.root)
+    let spaces = store.list()
+    let herdr = LiveHerdr()
+    let window = try herdr.layout()
+    let terminals = try HcSocket.terminals()
+    guard let terminal = terminals.first(where: { $0.address == address }) else {
+      throw SpaceStore.Failure(description: "No Herdr terminal \(address)")
+    }
+    let archived = Set(store.list(archived: true).map { store.root + "/" + $0.folder })
+    let facts = try herdr.facts(spaces: spaces.map(\.path), archived: archived)
+    let plan = SpacePlan.make(layout: window, facts: facts, store: store)
+    let layout = SpaceLayout.make(spaces: spaces, window: window, terminals: terminals)
+    var found: (pane: SpaceLayout.Pane, space: SpaceLayout.HerdrSpace?, tab: String?, shownIn: String?)?
+    let shown = layout.bySpace.map { ($0.value, Optional($0.key)) } + layout.unmanaged.map { ($0, String?.none) }
+    for (herdrSpace, path) in shown {
+      for tab in herdrSpace.tabs {
+        if let pane = tab.panes.first(where: { $0.terminal == address }) {
+          found = (pane, herdrSpace, tab.name, path)
+        }
+      }
+    }
+    let pane =
+      found?.pane ?? layout.paneless.first { $0.terminal == address }
+      ?? SpaceLayout.Pane(
+        pane: nil, terminal: address, app: terminal.status?.app, name: terminal.details.name, state: terminal.state,
+        status: terminal.status?.state, parent: terminal.parent, folder: terminal.details.cwd,
+        liveFolder: terminal.details.foreground?.cwd, command: terminal.details.foreground?.argv,
+        labels: terminal.details.labels ?? [:], children: [])
+    let folder = facts.strayFolder(of: address)
+    var byFolder = folder.map { store.which($0, homeRoot: false, among: spaces).map(\.space.path) } ?? []
+    let home = SpaceStore.normalize(Paths.expand("~"))
+    let entry = folder.map { SpaceStore.normalize($0) }.flatMap { path -> String? in
+      path.hasPrefix(home + "/") ? String(path.dropFirst(home.count + 1).split(separator: "/").first ?? "") : nil
+    }
+    if byFolder.isEmpty, let folder, entry.map({ facts.homeEntries?.contains($0) ?? true }) ?? true,
+      GitRepository.root(of: SpaceStore.normalize(folder), exists: { FileManager.default.fileExists(atPath: $0) })
+        == home
+    {
+      // The home folder's own repository is the `root: ~` space's (dotfiles), as `space herdr arrange` counts it.
+      byFolder = store.which(folder, homeRoot: true, among: spaces).map(\.space.path)
+    }
+    var names = Dictionary(spaces.map { ($0.path, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+    for path in archived {
+      names[path] = (path as NSString).lastPathComponent + " (archived)"
+    }
+    let report = PaneReport(
+      pane: pane, herdrSpace: found?.space?.name, machine: found?.space?.machine, tab: found?.tab,
+      shownIn: found?.shownIn, labeled: facts.labels[address] ?? facts.archivedLabels[address], folder: folder,
+      byFolder: byFolder, arrange: arrangeVerdict(address, plan: plan),
+      arrangeChanges: plan.strays.contains { $0.terminal == address }
+        || plan.moves.contains { $0.terminals.contains(address) }, names: names,
+      catchall: store.root + "/" + SpaceName.catchall)
+    if arguments.flag("json") {
+      printJSON(report)
+    } else {
+      print(report.lines(names: names).joined(separator: "\n"))
+    }
+    return 0
+  }
+
+  /// Returns what `space herdr arrange` would do with the terminal `address` in `plan`.
+  private static func arrangeVerdict(_ address: String, plan: SpacePlan) -> String {
+    if let stray = plan.strays.first(where: { $0.terminal == address }) {
+      let holder = stray.holder.map { "\($0.name)'s folder" } ?? "no space's folder"
+      return "asks what to do: labeled \(stray.label.name), it is in \(holder)"
+    }
+    if let move = plan.moves.first(where: { $0.terminals.contains(address) }) {
+      return "moves it to \(move.to.name)" + (move.whole ? ", with its tab" : "")
+    }
+    if plan.ambiguous.contains(where: { $0.terminal == address }) {
+      return "leaves it: several spaces hold its folder"
+    }
+    return "leaves it where it is"
+  }
 }

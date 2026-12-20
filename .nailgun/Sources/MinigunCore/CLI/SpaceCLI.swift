@@ -276,7 +276,7 @@ public enum SpaceCLI {
   ) throws -> Int32 {
     guard let subcommand = arguments.first else {
       throw SpaceStore.Failure(
-        description: "usage: space herdr <show|open|close|run|arrange|plan|layout|adopt|label|target>")
+        description: "usage: space herdr <show|open|close|run|arrange|plan|layout|pane|adopt|label|target>")
     }
     let parsed = try parseArguments(Array(arguments.dropFirst()))
     switch subcommand {
@@ -287,6 +287,7 @@ public enum SpaceCLI {
     case "arrange": return try arrange(parsed, settings: settings, prompter: prompter)
     case "plan": return try plan(parsed, settings: settings)
     case "layout": return try layout(parsed, settings: settings)
+    case "pane": return try pane(parsed, settings: settings)
     case "adopt": return try adopt(parsed, settings: settings)
     case "label": return label(parsed, settings: settings)
     case "target": return try printTarget(parsed, settings: settings, prompter: prompter)
