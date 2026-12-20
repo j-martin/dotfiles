@@ -46,8 +46,11 @@ audioOutputMutedCheckSeconds: 60
 # VAD hears no voice, no 256 ms chunk reaching `speechThreshold` (0.5 by default; 0 turns the check off), is dropped:
 # the words the model makes up from noise. `nailgun dictation import <database>` merges another machine's dictations.
 # "quote unquote age" writes "age", and "quote … unquote" (or "end quote") quotes the words between, with `quotes` (on
-# by default). Dictation › Options… (hyper + shift + O) turns `casing` (automatic, commandLine, heard), `numbers`,
-# `deleteWords`, `quotes`, the silence check and `replacePasted` to their next value, kept over this file in
+# by default). The model joins spelled letters into capitals ("S H F M T" -> SHFMT): "spell" before them writes them
+# as one word in lowercase (shfmt), "spell backtick" in backticks (`shfmt`); `spelling` lowercases the other words in
+# capitals too: `automatic` (the default) in `commandLineApps` only, `lowercase` everywhere, `heard` never, the
+# vocabulary words kept; ⌥S goes through them for the dictation. Dictation › Options… (hyper + shift + O) turns
+# `casing` (automatic, commandLine, heard), `numbers`, `spelling`, `deleteWords`, `quotes`, the silence check and `replacePasted` to their next value, kept over this file in
 # `~/.local/share/nailgun/dictation-options.json` until reset there. Read when the daemon starts.
 dictation:
   enabled: true

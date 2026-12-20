@@ -34,6 +34,7 @@ public enum DictationCasingMode: String, Decodable, Equatable, Sendable, CaseIte
 public struct DictationOptions: Equatable, Sendable {
   public var casing: DictationCasingMode
   public var numbers: DictationNumbers
+  public var spelling: DictationSpelling
   public var deleteWords: Bool
   public var quotes: Bool
   public var speechCheck: Bool
@@ -41,13 +42,14 @@ public struct DictationOptions: Equatable, Sendable {
 
   /// One of the options.
   public enum Option: String, CaseIterable, Sendable {
-    case casing, numbers, deleteWords, quotes, speechCheck, replacePasted
+    case casing, numbers, spelling, deleteWords, quotes, speechCheck, replacePasted
 
     /// What the picker calls it.
     public var title: String {
       switch self {
       case .casing: return "First word casing (⌥C while dictating)"
       case .numbers: return "Numbers (⌥N while dictating)"
+      case .spelling: return "Words in capitals lowercased, \"spell\" always (⌥S while dictating)"
       case .deleteWords: return "⌫ drops the last word while dictating (⌥⌫)"
       case .quotes: return "\"quote unquote\" writes quotes"
       case .speechCheck: return "Drop what was heard when no voice is in the clip"
@@ -60,6 +62,7 @@ public struct DictationOptions: Equatable, Sendable {
   public init(settings: DictationSettings) {
     casing = settings.casing
     numbers = settings.numbers
+    spelling = settings.spelling
     deleteWords = settings.deleteWords
     quotes = settings.quotes
     speechCheck = settings.speechThreshold > 0
@@ -71,6 +74,7 @@ public struct DictationOptions: Equatable, Sendable {
     switch option {
     case .casing: return casing.rawValue
     case .numbers: return numbers.rawValue
+    case .spelling: return spelling.rawValue
     case .deleteWords: return Self.text(deleteWords)
     case .quotes: return Self.text(quotes)
     case .speechCheck: return Self.text(speechCheck)
@@ -83,6 +87,7 @@ public struct DictationOptions: Equatable, Sendable {
     switch option {
     case .casing: return casing.label
     case .numbers: return numbers.label
+    case .spelling: return spelling.label
     default: return value(option)
     }
   }
@@ -93,6 +98,7 @@ public struct DictationOptions: Equatable, Sendable {
     switch option {
     case .casing: changed.casing = casing.next
     case .numbers: changed.numbers = numbers.next
+    case .spelling: changed.spelling = spelling.next
     case .deleteWords: changed.deleteWords.toggle()
     case .quotes: changed.quotes.toggle()
     case .speechCheck: changed.speechCheck.toggle()
@@ -117,6 +123,7 @@ public struct DictationOptions: Equatable, Sendable {
       switch Option(rawValue: name) {
       case .casing: options.casing = DictationCasingMode(rawValue: value) ?? options.casing
       case .numbers: options.numbers = DictationNumbers(rawValue: value) ?? options.numbers
+      case .spelling: options.spelling = DictationSpelling(rawValue: value) ?? options.spelling
       case .deleteWords: options.deleteWords = flag(value) ?? options.deleteWords
       case .quotes: options.quotes = flag(value) ?? options.quotes
       case .speechCheck: options.speechCheck = flag(value) ?? options.speechCheck

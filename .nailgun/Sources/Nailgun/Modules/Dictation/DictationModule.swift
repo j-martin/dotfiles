@@ -29,6 +29,8 @@ final class DictationModule: Module {
   private static let casingKeyCode: Int64 = 8
   /// N: ⌥N, while dictating, goes through the ways of writing numbers, see `DictationNumbers`.
   private static let numbersKeyCode: Int64 = 45
+  /// S: ⌥S, while dictating, goes through the ways of writing words in capitals, see `DictationSpelling`.
+  private static let spellingKeyCode: Int64 = 1
 
   /// Seconds between the transcriptions of the live preview.
   private static let previewSeconds = 0.8
@@ -76,6 +78,8 @@ final class DictationModule: Module {
   private var casing = DictationCasingMode.automatic
   /// How numbers are written, `dictation.numbers` until ⌥N changes it for the dictation.
   private var numbers = DictationNumbers.heard
+  /// Whether words in capitals are lowercased, `dictation.spelling` until ⌥S changes it for the dictation.
+  private var spelling = DictationSpelling.automatic
   /// Whether the dictation goes to one of the `commandLineApps`.
   private var commandLine = false
   /// The text before the cursor of the app the dictation goes to, nil when it does not expose it.
@@ -139,6 +143,7 @@ final class DictationModule: Module {
       self.settings.deleteWords = reread.deleteWords
       self.settings.casing = reread.casing
       self.settings.numbers = reread.numbers
+      self.settings.spelling = reread.spelling
       self.settings.quotes = reread.quotes
       self.settings.speechThreshold = reread.speechThreshold
       self.settings.replacePasted = reread.replacePasted
@@ -273,7 +278,7 @@ final class DictationModule: Module {
         let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         let option = event.flags.contains(.maskAlternate)
         if !repeated || keyCode == Self.deleteKeyCode || keyCode == Self.casingKeyCode
-          || keyCode == Self.numbersKeyCode
+          || keyCode == Self.numbersKeyCode || keyCode == Self.spellingKeyCode
         {
           DispatchQueue.main.async { [weak self] in
             guard let self else {
@@ -297,6 +302,14 @@ final class DictationModule: Module {
             if keyCode == Self.numbersKeyCode, option {
               if !repeated {
                 self.numbers = self.numbers.next
+                self.showLive(self.take.text(self.segmentText))
+                self.editor.setHint(self.previewPrefix)
+              }
+              return
+            }
+            if keyCode == Self.spellingKeyCode, option {
+              if !repeated {
+                self.spelling = self.spelling.next
                 self.showLive(self.take.text(self.segmentText))
                 self.editor.setHint(self.previewPrefix)
               }
@@ -388,8 +401,17 @@ final class DictationModule: Module {
     }
     return
       "🎙️ \(paste) · ⏎ paste as right, to train on · \(delete) · ⌥C casing: \(casing) · ⌥N numbers: \(numbers.label)"
+      + " · ⌥S capitals: \(spellingLabel)"
       + " · other keys or a click edit"
       + " · ⎋ cancel"
+  }
+
+  /// How the hint shows `spelling`, telling whether `automatic` lowercases here.
+  private var spellingLabel: String {
+    guard spelling == .automatic else {
+      return spelling.label
+    }
+    return commandLine ? "auto, lowercased" : "auto, as heard"
   }
 
   /// Shows the live transcript `text`: in the picker dictated into, after its query, else in the text box, cased.
@@ -445,6 +467,7 @@ final class DictationModule: Module {
   private func readCasingContext() {
     casing = options.casing
     numbers = options.numbers
+    spelling = options.spelling
     textBefore = nil
     let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
     commandLine = settings.commandLineApps.contains(app)
@@ -471,6 +494,8 @@ final class DictationModule: Module {
     if options.quotes {
       text = DictationQuotes.apply(text)
     }
+    text = DictationSpelling.apply(
+      text, lowercaseCapitals: spelling.lowercasesCapitals(commandLine: commandLine), keep: Set(vocabularyWords))
     let capitalize: Bool?
     switch casing {
     case .commandLine: capitalize = false

@@ -76,6 +76,8 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
   public var casing: DictationCasingMode
   /// Whether "quote unquote" and "quote … unquote" write quotes, see `DictationQuotes`.
   public var quotes: Bool
+  /// Whether the words in capitals are lowercased, see `DictationSpelling`.
+  public var spelling: DictationSpelling
 
   /// The terminals and Emacs.
   public static let defaultCommandLineApps = [
@@ -87,7 +89,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     enabled: Bool = false, key: Int = 99, dataDir: String? = nil, deleteWords: Bool = false,
     commandLineApps: [String] = DictationSettings.defaultCommandLineApps, replacePasted: Bool = true,
     speechThreshold: Float = DictationSpeech.defaultThreshold, keepClips: Int = 20, numbers: DictationNumbers = .heard,
-    casing: DictationCasingMode = .automatic, quotes: Bool = true
+    casing: DictationCasingMode = .automatic, quotes: Bool = true, spelling: DictationSpelling = .automatic
   ) {
     self.enabled = enabled
     self.key = key
@@ -100,11 +102,12 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
     self.numbers = numbers
     self.casing = casing
     self.quotes = quotes
+    self.spelling = spelling
   }
 
   enum CodingKeys: String, CodingKey {
     case enabled, key, dataDir, deleteWords, commandLineApps, replacePasted, speechThreshold, keepClips, numbers,
-      casing, quotes
+      casing, quotes, spelling
   }
 
   public init(from decoder: Decoder) throws {
@@ -122,6 +125,7 @@ public struct DictationSettings: Decodable, Equatable, Sendable {
       keepClips: try container.decodeIfPresent(Int.self, forKey: .keepClips) ?? 20,
       numbers: try container.decodeIfPresent(DictationNumbers.self, forKey: .numbers) ?? .heard,
       casing: try container.decodeIfPresent(DictationCasingMode.self, forKey: .casing) ?? .automatic,
-      quotes: try container.decodeIfPresent(Bool.self, forKey: .quotes) ?? true)
+      quotes: try container.decodeIfPresent(Bool.self, forKey: .quotes) ?? true,
+      spelling: try container.decodeIfPresent(DictationSpelling.self, forKey: .spelling) ?? .automatic)
   }
 }

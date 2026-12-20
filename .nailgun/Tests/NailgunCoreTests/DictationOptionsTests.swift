@@ -10,11 +10,13 @@ import Testing
     #expect(!options.speechCheck)
     #expect(options.casing == .automatic)
     #expect(options.quotes)
+    #expect(options.spelling == .automatic)
   }
 
   @Test func turnsEachOptionToItsNextValue() {
     #expect(base.changing(.casing).casing == .commandLine)
     #expect(base.changing(.numbers).numbers == .digits)
+    #expect(base.changing(.spelling).spelling == .lowercase)
     #expect(base.changing(.quotes).quotes == false)
     #expect(base.changing(.speechCheck).value(.speechCheck) == "off")
   }
