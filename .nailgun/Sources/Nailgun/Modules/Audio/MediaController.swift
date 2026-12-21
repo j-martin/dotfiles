@@ -27,6 +27,8 @@ final class MediaController {
   /// The Now Playing session the last pause paused, to tell what it was in the resume picker.
   private var lastNowPlaying: NowPlaying?
   private var lastPauseID = ""
+  /// The last warning logged by `warnOnce`, until a pause reaches Brave and the Now Playing session again.
+  private var lastWarning: String?
   private var statusAlert: Alert?
   /// Asks the other machines of the mesh to pause, calling back on the main thread with whether one paused something,
   /// so the play/pause key pauses there rather than resuming here; nil without a mesh.
@@ -263,13 +265,13 @@ final class MediaController {
       completion?(paused, current)
     }
     guard braveJobs == 0 else {
-      log("Brave or Now Playing still busy, only Music was paused", "warning")
+      warnOnce("Brave or Now Playing still busy, only Music was paused")
       finish(music, nil)
       return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.braveDeadline) { [weak self] in
       if !finished {
-        self?.log("Brave or Now Playing did not answer within \(Self.braveDeadline)s, a Brave tab may hang", "warning")
+        self?.warnOnce("Brave or Now Playing did not answer within \(Self.braveDeadline)s, a Brave tab may hang")
       }
       finish(music, nil)
     }
@@ -287,7 +289,12 @@ final class MediaController {
         self.mediaControl("pause")
         paused.append(.nowPlaying)
       }
-      DispatchQueue.main.async { finish(paused, current) }
+      DispatchQueue.main.async {
+        if !finished {
+          self.lastWarning = nil
+        }
+        finish(paused, current)
+      }
     }
   }
 
@@ -302,6 +309,15 @@ final class MediaController {
       let count = self?.runInBrave(MusicFavorite.braveScript) ?? 0
       DispatchQueue.main.async { completion(MusicFavorite.braveMessage(count: count)) }
     }
+  }
+
+  /// Logs `message` as a warning unless it was the last one, so a pause retried every minute logs a hang once.
+  private func warnOnce(_ message: String) {
+    guard message != lastWarning else {
+      return
+    }
+    lastWarning = message
+    log(message, "warning")
   }
 
   /// Runs `work` on `braveQueue`, counted in `braveJobs` until done. Call on the main thread.

@@ -24,6 +24,8 @@ final class AudioModule: Module {
   private var knownInputs: Set<String> = []
   /// The last decision about the input device logged, so a check every few seconds logs it once.
   private var lastInputDecision: String?
+  /// The silenced output last logged, so the check every minute logs it once, until it is no longer silenced.
+  private var silencedOutput: String?
   private var inputChangedWork: DispatchWorkItem?
   private var outputChangedWork: DispatchWorkItem?
   private var timers: [Timer] = []
@@ -313,9 +315,13 @@ final class AudioModule: Module {
     guard let device = AudioDevices.defaultOutput,
       AudioPolicy.isSilenced(muted: device.isMuted, volume: device.volume)
     else {
+      silencedOutput = nil
       return
     }
-    context.log("Output muted: \(device.name)", logger: "audio")
+    if device.name != silencedOutput {
+      context.log("Output muted: \(device.name)", logger: "audio")
+      silencedOutput = device.name
+    }
     media.pauseAll()
   }
 

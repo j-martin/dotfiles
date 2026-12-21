@@ -8,6 +8,7 @@ final class SnippetStore {
   private(set) var library = SnippetLibrary(snippets: [])
   private var watcher: FileWatcher?
   private var formatting = false
+  private var loggedSnippetCount: Int?
   /// Called on the main queue after every reload.
   var onReload: (() -> Void)?
 
@@ -32,7 +33,10 @@ final class SnippetStore {
     for error in library.errors {
       Output.log("Invalid snippet " + error, level: "error", logger: "snippets")
     }
-    Output.log("Loaded \(library.snippets.count) snippets", logger: "snippets")
+    if library.snippets.count != loggedSnippetCount {
+      Output.log("Loaded \(library.snippets.count) snippets", logger: "snippets")
+      loggedSnippetCount = library.snippets.count
+    }
     watch()
     formatFiles()
     onReload?()

@@ -29,6 +29,7 @@ final class JobsModule: Module {
   private var snoozedUntil: [String: Date] = [:]
   private var running: Set<String> = []
   private var asking = false
+  private var loggedJobCount: Int?
   private var timer: Timer?
   private var observers: [NSObjectProtocol] = []
 
@@ -74,7 +75,10 @@ final class JobsModule: Module {
       lastRuns[job.name] = now
     }
     saveState()
-    context.log("\(jobs.count) jobs", logger: Self.name)
+    if jobs.count != loggedJobCount {
+      context.log("\(jobs.count) jobs", logger: Self.name)
+      loggedJobCount = jobs.count
+    }
   }
 
   private func tick() {
