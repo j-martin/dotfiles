@@ -142,7 +142,7 @@ final class MeshModule: Module {
       return
     }
     DispatchQueue.global(qos: .userInitiated).async {
-      status.tunnels = SSHReverse.openTunnels()
+      status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
       DispatchQueue.main.async { Alert.show("Mesh\n" + status.text(), seconds: 8) }
     }
   }

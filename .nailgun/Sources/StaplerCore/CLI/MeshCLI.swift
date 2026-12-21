@@ -43,7 +43,7 @@ public enum MeshCLI {
       switch command {
       case "status":
         var status = try status()
-        status.tunnels = SSHReverse.openTunnels()
+        status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

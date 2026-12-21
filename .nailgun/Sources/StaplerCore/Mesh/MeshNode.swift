@@ -41,6 +41,8 @@ public final class MeshNode: @unchecked Sendable {
   /// The prompts of this machine's sessions waiting for their answer, by id.
   private var waiting: [String: AnswerBox] = [:]
   private var down: [String: String] = [:]
+  /// Why the reverse port of a host's link did not open, by host, until it links again.
+  private var forwardFailures: [String: String] = [:]
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
@@ -216,8 +218,21 @@ public final class MeshNode: @unchecked Sendable {
   }
 
   private func currentStatus() -> MeshStatus {
-    return MeshStatus(
+    var status = MeshStatus(
       name: name, links: linkedMachines(), machines: graph.reachable(from: name), down: down)
+    status.tunnels = meshTunnels()
+    return status
+  }
+
+  /// The reverse tunnels the links to the hosts with a `reversePort` carry.
+  private func meshTunnels() -> [SSHTunnel] {
+    let linked = Set(links.compactMap(\.host))
+    return settings.hosts.compactMap { host in
+      guard let port = host.reversePort, linked.contains(host.name) else {
+        return nil
+      }
+      return SSHTunnel(host: host.name, port: port, mesh: true, failure: forwardFailures[host.name])
+    }
   }
 
   private func linkedMachines() -> [String] {
@@ -245,11 +260,9 @@ public final class MeshNode: @unchecked Sendable {
     }
     let process = Process()
     process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
-    process.arguments =
-      key.connectOptions + [
-        "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
-        "-o", "ServerAliveCountMax=3", host.destination, host.command,
-      ]
+    let user = ProcessInfo.processInfo.environment["USER"] ?? ProcessInfo.processInfo.userName
+    process.arguments = host.linkArguments(connectOptions: key.connectOptions, user: user)
+    forwardFailures[host.name] = nil
     let input = Pipe()
     let output = Pipe()
     let errors = Pipe()
@@ -268,8 +281,28 @@ public final class MeshNode: @unchecked Sendable {
     }
     let name = host.name
     Thread { [weak self] in
-      let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
+      // Read as it comes, as ssh says a reverse port failed while the link stays open.
+      var collected = Data()
+      var failed = false
+      while true {
+        var bytes = [UInt8](repeating: 0, count: 4096)
+        let count = read(errors.fileHandleForReading.fileDescriptor, &bytes, bytes.count)
+        if count < 0, errno == EINTR {
+          continue
+        }
+        guard count > 0 else {
+          break
+        }
+        collected.append(contentsOf: bytes[0..<count])
+        if !failed, let failure = MeshSettings.Host.forwardFailure(String(decoding: collected, as: UTF8.self)) {
+          failed = true
+          self?.queue.async { [weak self] in
+            self?.forwardFailures[name] = failure
+            self?.log("Mesh link to \(name): \(failure)", "warning")
+          }
+        }
+      }
+      let message = String(decoding: collected, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
       process.waitUntilExit()
       self?.queue.async { [weak self] in
         guard let self, !self.stopped else {

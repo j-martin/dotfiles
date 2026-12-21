@@ -42,10 +42,17 @@ public enum SSHCLI {
         return 0
       case "reverse":
         let reverse: SSHReverse
+        let meshHosts: [MeshSettings.Host]
         do {
-          reverse = try SSHReverse.parse(rest, meshHosts: MeshSettings.load()?.hosts ?? [])
+          meshHosts = try MeshSettings.load()?.hosts ?? []
+          reverse = try SSHReverse.parse(rest, meshHosts: meshHosts)
         } catch {
           return fail("\(error)\nUsage: \(program) reverse <host> [--port <n>] [ssh options...]")
+        }
+        // Opening it again would find the port taken there and kill its holder: the mesh link.
+        if let status = try? MeshCLI.status(), let tunnel = reverse.carried(by: status, meshHosts: meshHosts) {
+          print("✓ \(tunnel.line)")
+          return 0
         }
         try reverse.open(prompter: prompter)
         return 0

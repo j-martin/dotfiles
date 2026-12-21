@@ -20,6 +20,28 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
 
     public static let defaultCommand = "~/bin/stapler daemon mesh serve"
 
+    /// Returns the arguments of the ssh linking to it, after `connectOptions` (its key's): with a `reversePort`, the
+    /// link also forwards that port there to ssh here, and saves it there for `sshr` (`SSHReverse.back`) as `user`.
+    public func linkArguments(connectOptions: [String], user: String) -> [String] {
+      var arguments =
+        connectOptions + [
+          "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
+          "-o", "ServerAliveCountMax=3",
+        ]
+      guard let reversePort else {
+        return arguments + [destination, command]
+      }
+      arguments += ["-R", "\(reversePort):127.0.0.1:22", destination]
+      let save = "mkdir -p ~/.cache && echo \(Shell.quote("\(reversePort) \(user)")) > ~/.cache/sshr-back"
+      return arguments + ["\(save); exec \(command)"]
+    }
+
+    /// Returns the line of ssh's `errors` saying the reverse port could not be opened, e.g. taken there.
+    public static func forwardFailure(_ errors: String) -> String? {
+      return errors.split(separator: "\n").first { $0.contains("forwarding failed") }
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
     public init(
       name: String, destination: String? = nil, options: [String] = [], command: String? = nil,
       reversePort: Int? = nil

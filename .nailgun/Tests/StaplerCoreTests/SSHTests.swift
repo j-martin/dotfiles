@@ -53,4 +53,15 @@ import Testing
     #expect(SSHTunnel(host: "box", port: nil).line == "sshr to box: open on an unknown port there")
     #expect(SSHTunnel(host: nil, port: 2222).line == "sshr back here: open on port 2222, `sshr` goes back")
   }
+
+  @Test func aMeshLinkAlreadyCarriesTheTunnel() throws {
+    let hosts = [MeshSettings.Host(name: "box", destination: "box.example", reversePort: 2223)]
+    var status = MeshStatus(name: "mac", links: ["box"], machines: [:], down: [:])
+    status.tunnels = [SSHTunnel(host: "box", port: 2223, mesh: true)]
+    #expect(try SSHReverse.parse(["box.example"], meshHosts: hosts).carried(by: status, meshHosts: hosts) != nil)
+    #expect(
+      try SSHReverse.parse(["box", "--port", "2224"], meshHosts: hosts).carried(by: status, meshHosts: hosts) == nil)
+    status.tunnels = [SSHTunnel(host: "box", port: 2223, mesh: true, failure: "taken")]
+    #expect(try SSHReverse.parse(["box"], meshHosts: hosts).carried(by: status, meshHosts: hosts) == nil)
+  }
 }

@@ -58,6 +58,14 @@ public struct SSHReverse {
     return SSHReverse(host: host, port: number, options: options)
   }
 
+  /// Returns the tunnel of the mesh link to its host, in `status`, when it already opens its port there.
+  public func carried(by status: MeshStatus, meshHosts: [MeshSettings.Host]) -> SSHTunnel? {
+    let names = Set(meshHosts.filter { $0.name == host || $0.destination == host }.map(\.name) + [host])
+    return status.tunnels?.first {
+      $0.mesh == true && $0.failure == nil && $0.port == port && $0.host.map(names.contains) == true
+    }
+  }
+
   /// The ssh master's control socket.
   var socket: String {
     return Self.socket(host: host)
@@ -306,10 +314,16 @@ public struct SSHReverse {
 public struct SSHTunnel: Codable, Equatable, Sendable {
   public var host: String?
   public var port: Int?
+  /// Whether the mesh link to the host carries it (its `reversePort`), rather than `sshr <host>`.
+  public var mesh: Bool?
+  /// Why it could not open, e.g. the port taken there.
+  public var failure: String?
 
-  public init(host: String?, port: Int?) {
+  public init(host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil) {
     self.host = host
     self.port = port
+    self.mesh = mesh
+    self.failure = failure
   }
 
   /// One line, e.g. `sshr to jmbp: open on port 2223 there`.
@@ -318,6 +332,10 @@ public struct SSHTunnel: Codable, Equatable, Sendable {
     guard let host else {
       return "sshr back here: open on \(port), `sshr` goes back"
     }
-    return "sshr to \(host): open on \(port) there"
+    let link = mesh == true ? " (mesh link)" : ""
+    if let failure {
+      return "sshr to \(host): \(port) not open there\(link), \(failure)"
+    }
+    return "sshr to \(host): open on \(port) there\(link)"
   }
 }

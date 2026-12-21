@@ -38,6 +38,30 @@ import Yams
     #expect(status.text() == "mac: no link\nsshr to box: open on port 2223 there")
   }
 
+  @Test func aLinkForwardsTheReversePortOfItsHost() {
+    let plain = MeshSettings.Host(name: "box").linkArguments(connectOptions: ["-i", "key"], user: "jm")
+    #expect(!plain.contains("-R"))
+    #expect(plain.suffix(2) == ["box", MeshSettings.Host.defaultCommand])
+    let reverse = MeshSettings.Host(name: "box", reversePort: 2223).linkArguments(connectOptions: [], user: "jm")
+    #expect(reverse.contains("2223:127.0.0.1:22"))
+    #expect(
+      reverse.last
+        == "mkdir -p ~/.cache && echo '2223 jm' > ~/.cache/sshr-back; exec \(MeshSettings.Host.defaultCommand)")
+  }
+
+  @Test func readsAReversePortThatFailed() {
+    let errors = "Pseudo-terminal will not be allocated\nWarning: remote port forwarding failed for listen port 2223\n"
+    #expect(MeshSettings.Host.forwardFailure(errors) == "Warning: remote port forwarding failed for listen port 2223")
+    #expect(MeshSettings.Host.forwardFailure("Connection closed") == nil)
+  }
+
+  @Test func showsTheTunnelOfAMeshLink() {
+    #expect(SSHTunnel(host: "box", port: 2223, mesh: true).line == "sshr to box: open on port 2223 there (mesh link)")
+    #expect(
+      SSHTunnel(host: "box", port: 2223, mesh: true, failure: "taken").line
+        == "sshr to box: port 2223 not open there (mesh link), taken")
+  }
+
   @Test func encodesAMessageAsOneLine() {
     let message = MeshMessage(kind: .event, from: "mini", id: "1", event: "audio.pause")
     let line = message.line()
