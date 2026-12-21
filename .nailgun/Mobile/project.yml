@@ -1,0 +1,61 @@
+# Nailgun for iOS and iPadOS: an app joining the mesh of nailgun and stapler over SSH. Its Xcode project is generated
+# from this spec (`mise run mobile:generate` in ~/.nailgun), never edited in the Xcode UI. Signing for a device takes
+# the team of NAILGUN_TEAM_ID; simulator builds need none.
+name: NailgunMobile
+options:
+  bundleIdPrefix: dev.nailgun
+  deploymentTarget:
+    iOS: "26.0"
+  createIntermediateGroups: true
+packages:
+  # The nailgun package, for MeshCore: the mesh protocol and its routing.
+  Nailgun:
+    path: ..
+  SwiftNIO:
+    url: https://github.com/apple/swift-nio
+    from: 2.106.1
+  SwiftNIOSSH:
+    url: https://github.com/apple/swift-nio-ssh
+    exactVersion: 0.15.5
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: ${NAILGUN_TEAM_ID}
+    CODE_SIGN_STYLE: Automatic
+targets:
+  NailgunMobile:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: Nailgun
+        product: MeshCore
+      - package: SwiftNIO
+        product: NIOPosix
+      - package: SwiftNIOSSH
+        product: NIOSSH
+    info:
+      path: .build/Info.plist
+      properties:
+        CFBundleDisplayName: Nailgun
+        CFBundleShortVersionString: "0.1"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSLocalNetworkUsageDescription: Nailgun connects over SSH to the Macs and servers of your mesh.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.nailgun.mobile
+        PRODUCT_NAME: Nailgun
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_STRICT_CONCURRENCY: complete

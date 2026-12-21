@@ -20,6 +20,8 @@
 !/.nailgun/
 !/.nailgun/**
 /.nailgun/.build/
+/.nailgun/Mobile/.build/
+/.nailgun/Mobile/*.xcodeproj/
 !/.config/herdr-app/
 !/.config/herdr-app/keys.json
 !/.config/herdr-app/**/

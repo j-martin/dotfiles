@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+# Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it for
+# the simulator unsigned, `run` installs and launches it on a booted simulator, `device` signs it with the team of
+# `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
+set -o errexit -o nounset -o pipefail
+
+readonly MOBILE="Mobile"
+readonly PROJECT="${MOBILE}/NailgunMobile.xcodeproj"
+readonly SCHEME="NailgunMobile"
+readonly BUNDLE_ID="dev.nailgun.mobile"
+readonly DERIVED_DATA="${MOBILE}/.build/mobile"
+readonly PACKAGES="${MOBILE}/.build/SourcePackages"
+readonly RESOLVED="Package.resolved"
+
+__generate() {
+  xcodegen generate --quiet --spec "${MOBILE}/project.yml"
+}
+
+# Xcode writes the app's pins into the `Package.resolved` of the package it uses locally, which `swift build` then
+# drops: it is kept as it was, the app's versions pinned in `project.yml`.
+__xcodebuild() {
+  local resolved
+  resolved="$(mktemp)"
+  cp "${RESOLVED}" "${resolved}"
+  local status=0
+  xcodebuild -project "${PROJECT}" -scheme "${SCHEME}" -derivedDataPath "${DERIVED_DATA}" \
+    -clonedSourcePackagesDirPath "${PACKAGES}" -quiet "$@" || status=$?
+  mv "${resolved}" "${RESOLVED}"
+  return "${status}"
+}
+
+__build_simulator() {
+  __generate
+  __xcodebuild -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
+}
+
+__run_simulator() {
+  local app="${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/Nailgun.app"
+  if ! grep --quiet "Booted" < <(xcrun simctl list devices booted); then
+    echo "No simulator booted: boot one with xcrun simctl boot <device>, after xcodebuild -downloadPlatform iOS when none is installed." >&2
+    return 1
+  fi
+  __build_simulator
+  xcrun simctl install booted "${app}"
+  xcrun simctl launch booted "${BUNDLE_ID}"
+}
+
+__device() {
+  local app="${DERIVED_DATA}/Build/Products/Debug-iphoneos/Nailgun.app"
+  local device="${1:-}"
+  if [[ -z "${NAILGUN_TEAM_ID:-}" ]]; then
+    echo "NAILGUN_TEAM_ID is not set: export your Apple developer team id in your private profile." >&2
+    return 1
+  fi
+  if [[ -z "${device}" ]]; then
+    device="$(xcrun devicectl list devices --hide-default-columns --columns Identifier --hide-headers 2> /dev/null | head -n 1 | tr -d '[:space:]')"
+  fi
+  if [[ -z "${device}" ]]; then
+    echo "No iPhone or iPad connected: connect one, or name it." >&2
+    return 1
+  fi
+  __generate
+  __xcodebuild -destination "generic/platform=iOS" -allowProvisioningUpdates build
+  xcrun devicectl device install app --device "${device}" "${app}"
+  xcrun devicectl device process launch --device "${device}" "${BUNDLE_ID}"
+}
+
+_main() {
+  local command="${1:-build}"
+  shift || true
+  case "${command}" in
+    generate) __generate ;;
+    build) __build_simulator ;;
+    run) __run_simulator ;;
+    device) __device "$@" ;;
+    *)
+      echo "Unknown command: ${command} (generate, build, run or device)" >&2
+      return 1
+      ;;
+  esac
+}
+
+_main "$@"

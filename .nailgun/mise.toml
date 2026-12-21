@@ -24,11 +24,11 @@ run = '"$HOME/bin/nailgun" snippets check'
 
 [tasks.fmt]
 description = "Format the Swift sources"
-run = "swift format --in-place --recursive Package.swift Sources Tests"
+run = "swift format --in-place --recursive Package.swift Sources Tests Mobile/Sources"
 
 [tasks.lint]
 description = "Lint the Swift sources"
-run = "swift format lint --strict --recursive Package.swift Sources Tests"
+run = "swift format lint --strict --recursive Package.swift Sources Tests Mobile/Sources"
 
 [tasks.signing]
 description = "Create the self-signed `nailgun` code signing identity once, asking for the login password"
@@ -60,3 +60,19 @@ docker run --rm --volume "$PWD:/src" --workdir /src "swift:$(mise current swift)
   bash -c "apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null \
     && swift build --scratch-path .build/linux --product stapler && swift test --scratch-path .build/linux"
 '''
+
+[tasks."mobile:generate"]
+description = "Make the Xcode project of Nailgun for iOS and iPadOS (`Mobile/`) with XcodeGen"
+run = "scripts/nailgun-mobile generate"
+
+[tasks."mobile:build"]
+description = "Build Nailgun for iOS and iPadOS for the simulator, unsigned"
+run = "scripts/nailgun-mobile build"
+
+[tasks."mobile:run"]
+description = "Build Nailgun for iOS and iPadOS, then install and launch it on the booted simulator"
+run = "scripts/nailgun-mobile run"
+
+[tasks."mobile:device"]
+description = "Sign Nailgun for iOS and iPadOS with the team of `NAILGUN_TEAM_ID`, then install and launch it on a connected device"
+run = "scripts/nailgun-mobile device"
