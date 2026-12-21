@@ -169,4 +169,25 @@ import Testing
     #expect(AudioPolicy.ranking(above: "AirPods Pro", priority: priority, available: available).count == 2)
     #expect(AudioPolicy.ranking(above: "RØDE VideoMic GO II", priority: priority, available: available).isEmpty)
   }
+
+  @Test func scriptsBraveOnlyWhenItsSessionPlays() {
+    let brave = MediaPlayback.braveBundleID
+    #expect(MediaPlayback.braveTarget(nil) == .every)
+    #expect(MediaPlayback.braveTarget([]) == .skip)
+    #expect(
+      MediaPlayback.braveTarget([MediaSession(bundleIdentifier: brave, title: "A video", playbackRate: 0)]) == .skip)
+    #expect(
+      MediaPlayback.braveTarget([MediaSession(bundleIdentifier: brave, title: "A video", playbackRate: 1)])
+        == .title("A video"))
+    #expect(MediaPlayback.braveTarget([MediaSession(bundleIdentifier: brave, title: "", playbackRate: 1)]) == .every)
+  }
+
+  @Test func picksTheBraveTabsTitledAfterTheMedia() {
+    let video = BrowserTab(window: 1, index: 2, title: "A video - YouTube", url: "https://youtube.com/watch")
+    let other = BrowserTab(window: 1, index: 1, title: "Inbox", url: "https://mail.example.com")
+    #expect(MediaPlayback.tabs([other, video], for: .title("A video")) == [video])
+    #expect(MediaPlayback.tabs([other, video], for: .title("Elsewhere")) == [other, video])
+    #expect(MediaPlayback.tabs([other, video], for: .skip).isEmpty)
+    #expect(MediaPlayback.tabs([other, video], for: .every) == [other, video])
+  }
 }

@@ -119,6 +119,41 @@ public enum MediaPlayback {
     return current?.bundleIdentifier != nil ? .nowPlaying : .music
   }
 
+  /// The Brave tabs to script: none, those whose title has the media's, or every one.
+  public enum BraveTarget: Equatable, Sendable {
+    case skip
+    case title(String)
+    case every
+  }
+
+  /// Returns the Brave tabs to script from the media `sessions` (`nailgun apps media list`): none when Brave's session
+  /// is paused or missing, the tabs titled after its media when it plays, every tab when the sessions are unknown.
+  public static func braveTarget(_ sessions: [MediaSession]?) -> BraveTarget {
+    guard let sessions else {
+      return .every
+    }
+    guard let session = sessions.first(where: { $0.bundleIdentifier == braveBundleID }), session.playing else {
+      return .skip
+    }
+    guard let title = session.title, !title.isEmpty else {
+      return .every
+    }
+    return .title(title)
+  }
+
+  /// Returns the `tabs` of `target`, every tab when none has its title, e.g. a page that titles itself otherwise.
+  public static func tabs(_ tabs: [BrowserTab], for target: BraveTarget) -> [BrowserTab] {
+    switch target {
+    case .skip:
+      return []
+    case .every:
+      return tabs
+    case .title(let title):
+      let matching = tabs.filter { $0.title.contains(title) }
+      return matching.isEmpty ? tabs : matching
+    }
+  }
+
   /// JavaScript pausing the playing media of a page, marking them with `id` so a resume only plays those. Returns
   /// how many it paused.
   public static func pauseScript(id: String) -> String {

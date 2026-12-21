@@ -124,16 +124,17 @@ enum AppsCommand {
     return urls
   }
 
-  /// Runs `source` in every tab but those `skip` says, returning the sum of the numbers it returned, the last error,
+  /// Runs `source` in every tab, or in `only`, but those `skip` says, returning the sum of the numbers it returned, the last error,
   /// and the URLs of the tabs that failed (`failed`). Stops at the first error saying JavaScript from Apple Events is
   /// turned off. With a `timeout`, a tab not answering within that many seconds fails, e.g. one the browser put to sleep.
   static func runJavaScript(
-    app: String, source: String, timeout: Int? = nil, skip: (BrowserTab) -> Bool = { _ in false }
+    app: String, source: String, timeout: Int? = nil, in only: [BrowserTab]? = nil,
+    skip: (BrowserTab) -> Bool = { _ in false }
   ) throws -> [String: Any] {
     var count = 0
     var lastError: String? = nil
     var failed: [String] = []
-    for tab in try tabs(app: app) where !skip(tab) {
+    for tab in try only ?? tabs(app: app) where !skip(tab) {
       do {
         let location = "tab \(tab.index) of window \(tab.window)"
         let script =

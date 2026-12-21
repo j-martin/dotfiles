@@ -2,8 +2,8 @@ import AppKit
 import NailgunCore
 
 /// Pauses and resumes the media playing across apps: macOS Now Playing (through
-/// `media-control`), Music and every Brave tab, since the Now Playing session only controls the most recent
-/// player. Also keeps only one player playing, following Music's notifications and `media-control stream`. Every
+/// `media-control`), Music and the Brave tabs playing, found from the media sessions (`MediaSessions`), since the
+/// Now Playing session only controls the most recent player. Also keeps only one player playing, following Music's notifications and `media-control stream`. Every
 /// subprocess and Apple Event runs on a background queue.
 final class MediaController {
   private static let braveName = "Brave Browser"
@@ -19,6 +19,10 @@ final class MediaController {
   private static let unresponsiveTabSeconds: TimeInterval = 600
   /// The URLs of the Brave tabs that did not answer, and when. Only used on `braveQueue`.
   private var unresponsiveTabs: [String: Date] = [:]
+  /// The Brave tabs the last pause paused, so the resume only scripts those. Only used on `braveQueue`.
+  private var pausedBraveTarget: MediaPlayback.BraveTarget = .every
+  /// Whether listing the media sessions failed last time, to log it once. Only used on `braveQueue`.
+  private var sessionsFailed = false
   /// Seconds a pause waits for Brave and the Now Playing session before going on with Music only.
   private static let braveDeadline = 3.0
 
@@ -281,9 +285,11 @@ final class MediaController {
       }
       var paused = music
       let current = self.nowPlaying()
-      let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID)) : nil
+      let target = braveRunning ? self.braveTarget() : .skip
+      let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID), target: target) : nil
       if let brave, brave > 0 {
         paused.append(.brave)
+        self.pausedBraveTarget = target
       }
       if MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: brave != nil) {
         self.mediaControl("pause")
@@ -306,7 +312,10 @@ final class MediaController {
       return
     }
     onBraveQueue { [weak self] in
-      let count = self?.runInBrave(MusicFavorite.braveScript) ?? 0
+      guard let self else {
+        return
+      }
+      let count = self.runInBrave(MusicFavorite.braveScript, target: self.braveTarget()) ?? 0
       DispatchQueue.main.async { completion(MusicFavorite.braveMessage(count: count)) }
     }
   }
@@ -415,7 +424,7 @@ final class MediaController {
       playing.append(recent)
     }
     if recent != .brave && !playing.isEmpty && braveRunning,
-      let count = runInBrave(MediaPlayback.playingScript), count > 0
+      let count = runInBrave(MediaPlayback.playingScript, target: braveTarget()), count > 0
     {
       playing.append(.brave)
     }
@@ -434,7 +443,9 @@ final class MediaController {
     for source in paused {
       switch source {
       case .music: PlayerApp.queue.async { PlayerApp.music.sendBlocking("pause") }
-      case .brave: _ = runInBrave(MediaPlayback.pauseScript(id: String(Int(Date().timeIntervalSince1970 * 1000))))
+      case .brave:
+        _ = runInBrave(
+          MediaPlayback.pauseScript(id: String(Int(Date().timeIntervalSince1970 * 1000))), target: braveTarget())
       case .nowPlaying: mediaControl("pause")
       }
     }
@@ -452,11 +463,32 @@ final class MediaController {
     case .music: PlayerApp.music.play()
     case .brave:
       let script = MediaPlayback.playScript(id: lastPauseID)
-      onBraveQueue { [weak self] in _ = self?.runInBrave(script) }
+      onBraveQueue { [weak self] in
+        guard let self else {
+          return
+        }
+        _ = self.runInBrave(script, target: self.pausedBraveTarget)
+      }
     case .nowPlaying:
       onBraveQueue { [weak self] in self?.mediaControl("play") }
     }
     showStatus("Play: " + source.displayName)
+  }
+
+  /// Returns the Brave tabs to script from the media sessions, every tab when they cannot be listed. Blocking: call on
+  /// `braveQueue`.
+  private func braveTarget() -> MediaPlayback.BraveTarget {
+    do {
+      let sessions = try MediaSessions.list()
+      sessionsFailed = false
+      return MediaPlayback.braveTarget(sessions)
+    } catch {
+      if !sessionsFailed {
+        log("Could not list the media sessions, scripting every Brave tab: \(error)", "warning")
+        sessionsFailed = true
+      }
+      return .every
+    }
   }
 
   /// Returns the Now Playing session, blocking: call on `braveQueue`.
@@ -477,16 +509,21 @@ final class MediaController {
     }
   }
 
-  /// Runs `script` in every Brave tab, returning the number it returned, or nil when Brave refuses JavaScript from Apple
+  /// Runs `script` in the Brave tabs of `target` (see `braveTarget`), returning the number it returned, 0 when it
+  /// skips Brave, or nil when Brave refuses JavaScript from Apple
   /// Events, each tab having `braveTabTimeout` seconds; those that did not answer lately are skipped (see
   /// `unresponsiveTabs`). Blocking: call on `braveQueue`.
-  private func runInBrave(_ script: String) -> Int? {
+  private func runInBrave(_ script: String, target: MediaPlayback.BraveTarget) -> Int? {
+    guard target != .skip else {
+      return 0
+    }
     do {
       let now = Date()
       unresponsiveTabs = unresponsiveTabs.filter { now.timeIntervalSince($0.value) < Self.unresponsiveTabSeconds }
       let skipped = unresponsiveTabs
+      let tabs = MediaPlayback.tabs(try AppsCommand.tabs(app: Self.braveName), for: target)
       let result = try AppsCommand.runJavaScript(
-        app: Self.braveName, source: script, timeout: Self.braveTabTimeout
+        app: Self.braveName, source: script, timeout: Self.braveTabTimeout, in: tabs
       ) { skipped[$0.url] != nil }
       let failed = result["failed"] as? [String] ?? []
       for url in failed {
