@@ -267,6 +267,12 @@ import Yams
     }
   }
 
+  @Test func skipsAMachineWithoutDotfilesAndReadsTheOthersSync() {
+    #expect(MeshCLI.SyncResult(reply: []) == MeshCLI.SyncResult(pushed: false, failure: nil, synced: false))
+    #expect(MeshCLI.SyncResult(reply: ["ok", "pushed", ""]) == MeshCLI.SyncResult(pushed: true, failure: nil))
+    #expect(MeshCLI.SyncResult(reply: ["failed", "", "dirty"]) == MeshCLI.SyncResult(pushed: false, failure: "dirty"))
+  }
+
   @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {
     var prefixer = LinePrefixer("[mini] ")
     #expect(prefixer.prefixed(Data("one\ntw".utf8)) == Data("[mini] one\n[mini] tw".utf8))

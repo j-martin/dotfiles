@@ -113,7 +113,7 @@ public enum MeshCLI {
     let gitArguments = arguments.filter { $0 != "--others" }
     let options = try GitCLI.syncOptions(gitArguments)
     let status = try status(socketPath: socketPath)
-    let machines = status.machines.keys.filter { $0 != status.name }.sorted()
+    var machines = status.machines.keys.filter { $0 != status.name }.sorted()
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
       GitCLI.banner("\(host): not reached, not synced: \(reason)")
@@ -132,6 +132,11 @@ public enum MeshCLI {
       for machine in machines {
         heading("Syncing \(machine)", round: round)
         let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
+        guard result.synced else {
+          print("\(machine) has no dotfiles to sync (a phone or a tablet): skipped.")
+          machines.removeAll { $0 == machine }
+          continue
+        }
         if let failure = result.failure {
           GitCLI.banner("\(machine): \(failure)")
           failed.append(machine)
@@ -156,17 +161,17 @@ public enum MeshCLI {
   }
 
   /// Syncs the dotfiles on `machine` through this machine's node, showing its output and asking its questions here, and
-  /// returns whether it pushed and why it failed, nil when it did not.
+  /// returns whether it pushed and why it failed, nil when it did not, `synced` false when the machine has no dotfiles.
   static func syncThere(
     _ machine: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
-  ) throws -> (pushed: Bool, failure: String?) {
+  ) throws -> SyncResult {
     let prompter = prompter ?? (TerminalPrompter.isInteractive() ? TerminalPrompter() : nil)
     let socket = try UnixSocket.connected(path: socketPath)
     defer { close(socket) }
     let request = MeshMessage(
       kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.event, arguments: arguments, to: machine)
     try UnixSocket.send(request.line(), to: socket, name: "mesh")
-    var result: (pushed: Bool, failure: String?) = (false, "no answer")
+    var result = SyncResult(pushed: false, failure: "no answer")
     var buffer = Data()
     var prefixer = LinePrefixer("[\(machine)] ")
     var chunk = [UInt8](repeating: 0, count: 65_536)
@@ -196,15 +201,38 @@ public enum MeshCLI {
             replyTo: message.id, to: machine)
           try UnixSocket.send(reply.line(), to: socket, name: "mesh")
         case .reply:
-          let arguments = message.arguments ?? []
-          let failure = arguments.count > 2 ? arguments[2] : ""
-          result = (arguments.count > 1 && arguments[1] == "pushed", arguments.first == "ok" ? nil : failure)
+          result = SyncResult(reply: message.arguments ?? [])
         case .done:
           return result
         default:
           break
         }
       }
+    }
+  }
+
+  /// How a machine's sync went, as its reply to `MeshHomeSync.event` tells.
+  struct SyncResult: Equatable {
+    var pushed: Bool
+    var failure: String?
+    /// False for a machine without dotfiles, e.g. the iOS app, which answers every event with an empty reply.
+    var synced = true
+
+    init(pushed: Bool, failure: String?, synced: Bool = true) {
+      self.pushed = pushed
+      self.failure = failure
+      self.synced = synced
+    }
+
+    /// Reads the reply of `MeshHomeSync.handle`: its status (`ok` or not), `pushed` or not, then why it failed.
+    init(reply arguments: [String]) {
+      guard !arguments.isEmpty else {
+        self.init(pushed: false, failure: nil, synced: false)
+        return
+      }
+      self.init(
+        pushed: arguments.count > 1 && arguments[1] == "pushed",
+        failure: arguments.first == "ok" ? nil : (arguments.count > 2 ? arguments[2] : ""))
     }
   }
 
