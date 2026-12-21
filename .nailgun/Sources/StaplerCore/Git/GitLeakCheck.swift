@@ -99,7 +99,8 @@ public struct GitLeakCheck {
     return findings
   }
 
-  /// Runs the reviewer on `diff`, given through stdin (a file for OpenCode) since it can exceed the max argument size.
+  /// Runs the reviewer on `diff`, given through stdin (a file for OpenCode and Copilot, whose `-p` ignores stdin) since
+  /// it can exceed the max argument size.
   private func run(_ diff: String) throws -> Shell.Captured {
     let prompt = Self.prompt(host: Self.hostName())
     let input = Data(diff.utf8)
@@ -114,14 +115,26 @@ public struct GitLeakCheck {
         ["-p", prompt, "--model", Self.agentModel.replacingOccurrences(of: ".", with: "-"), "--output-format", "text"],
         input: input)
     case .agent("opencode"):
-      let file = FileManager.default.temporaryDirectory.appendingPathComponent("git-sync-\(UUID().uuidString).diff")
-      try input.write(to: file)
+      let file = try Self.diffFile(input)
       defer { try? FileManager.default.removeItem(at: file) }
       return try Shell.capture("opencode", ["run", prompt, "--file", file.path, "--archived"])
     case .agent:
+      let file = try Self.diffFile(input)
+      defer { try? FileManager.default.removeItem(at: file) }
       return try Shell.capture(
-        "copilot", ["-p", prompt, "--model", Self.agentModel, "--silent", "--no-custom-instructions"], input: input)
+        "copilot",
+        [
+          "-p", "\(prompt)\n\nThe diff is @\(file.path)", "--model", Self.agentModel, "--silent",
+          "--no-custom-instructions", "--add-dir", file.deletingLastPathComponent().path,
+        ])
     }
+  }
+
+  /// Writes `input` to a new temporary diff file and returns it, for the agents reading the diff from a file.
+  private static func diffFile(_ input: Data) throws -> URL {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("git-sync-\(UUID().uuidString).diff")
+    try input.write(to: file)
+    return file
   }
 
   /// Returns whether gitleaks finds nothing in `diff`, printing what it finds, redacted; true when it is not installed.

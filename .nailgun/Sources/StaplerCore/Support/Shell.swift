@@ -102,9 +102,11 @@ public enum Shell {
       }
     }
     if let input {
+      // A program exiting before reading it all must fail its own way, not kill this process with SIGPIPE.
+      signal(SIGPIPE, SIG_IGN)
       // Written from its own thread: a program printing a lot before reading it all would otherwise block both.
       Thread {
-        stdin.fileHandleForWriting.write(input)
+        try? stdin.fileHandleForWriting.write(contentsOf: input)
         try? stdin.fileHandleForWriting.close()
       }.start()
     }
