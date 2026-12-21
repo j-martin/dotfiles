@@ -881,7 +881,12 @@ public enum SpaceCLI {
     }
     let removal = SpaceRemoval(
       actions: trackedActions(settings: settings, prompter: prompter), terminals: HerdrTerminals())
-    let tickets = TicketQuestions(leaveAll: arguments.flag("keep-tickets"))
+    let keepTickets = arguments.flag("keep-tickets") || arguments.flag("force")
+    guard try keepTickets || removal.askAboutOpenTickets(space) else {
+      printError("Aborted: \(space.directory) is untouched")
+      return 1
+    }
+    let tickets = TicketQuestions(leaveAll: true)
     guard let archived = try removal.remove(space, force: arguments.flag("force"), tickets: tickets) else {
       printError("Aborted: \(space.directory) is untouched past that point")
       return 1
@@ -909,8 +914,8 @@ public enum SpaceCLI {
   }
 
   /// Checks `space` before any removal but a forced one: synced first, then, with PRs still open (closed and merged
-  /// ones are fine), asks to merge them first (`space merge`), remove it anyway or abort; its tickets not done are
-  /// offered Done by the removal itself (`SpaceRemoval.offerDone`).
+  /// ones are fine), asks to merge them first (`space merge`), remove it anyway or abort; its tickets not done are asked
+  /// about next (`SpaceRemoval.askAboutOpenTickets`).
   private static func checkedBeforeRemoval(_ given: Space, settings: SpacesSettings, prompter: Prompter) throws
     -> RemovalCheck
   {
@@ -932,10 +937,12 @@ public enum SpaceCLI {
   static func removeChecked(_ space: Space, removal: SpaceRemoval, settings: SpacesSettings, prompter: Prompter)
     throws -> String?
   {
-    guard case .remove(let synced) = try checkedBeforeRemoval(space, settings: settings, prompter: prompter) else {
+    guard case .remove(let synced) = try checkedBeforeRemoval(space, settings: settings, prompter: prompter),
+      try removal.askAboutOpenTickets(synced)
+    else {
       return nil
     }
-    return try removal.remove(synced)
+    return try removal.remove(synced, tickets: TicketQuestions(leaveAll: true))
   }
 
   /// Returns `space` synced (its PRs and tickets as GitHub and the tracker have them now), so `rm` asks about the

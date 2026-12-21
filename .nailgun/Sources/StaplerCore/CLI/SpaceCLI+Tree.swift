@@ -105,8 +105,9 @@ extension SpaceCLI {
         detail: """
           [space] [--space <space>] [--all] [--done] [--force] [--keep-tickets]
 
-            Sync first (unless --force), ask about open PRs, end terminals, remove worktrees (keeping
-            branches), offer Done for open tickets, archive to .archive/, and close its Herdr space.
+            Sync first (unless --force), ask about open PRs, then about each open ticket (move it to
+            Done, remove anyway, abort), end terminals, remove worktrees (keeping branches), archive to
+            .archive/, and close its Herdr space. With several spaces, Done is offered per ticket instead.
             Outside a space (or with --all / -a inside one), opens a multi-select picker of dated spaces
             with closable ones preselected. --done picks among closable spaces. --force asks nothing.
           """),

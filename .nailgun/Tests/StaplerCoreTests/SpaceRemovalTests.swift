@@ -147,6 +147,33 @@ final class FakeTerminals: SpaceTerminals, @unchecked Sendable {
     #expect(prompter.asked == ["Move https://x.atlassian.net/browse/PLT-1 “Fix the login” to Done?"])
   }
 
+  @Test func asksAboutEachOpenTicketUpFrontThenNothingMore() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
+    let tracker = FakeTracker()
+    tracker.tasks = [
+      "PLT-1": TrackerTask(key: "PLT-1", title: "Fix the login", status: "In Progress", stage: .inProgress)
+    ]
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[1]]
+    var actions = workspace.actions(prompter)
+    actions.tracking = SpaceTransitions(trackers: tracker.trackers, prompter: prompter, report: { _ in })
+    let removal = SpaceRemoval(actions: actions, terminals: FakeTerminals(), caller: nil)
+    #expect(try removal.askAboutOpenTickets(space))
+    #expect(try removal.remove(space, tickets: TicketQuestions(leaveAll: true)) != nil)
+    #expect(prompter.asked == ["https://x.atlassian.net/browse/PLT-1 “Fix the login” is In Progress"])
+  }
+
+  @Test func abortingOnAnOpenTicketKeepsTheSpace() throws {
+    let workspace = try Workspace()
+    let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[2]]
+    let removal = SpaceRemoval(actions: trackedActions(workspace, prompter), terminals: FakeTerminals(), caller: nil)
+    #expect(try !removal.askAboutOpenTickets(space))
+    #expect(FileManager.default.fileExists(atPath: space.path))
+  }
+
   @Test func keepingTheTicketsAsksNothing() throws {
     let workspace = try Workspace()
     let space = try workspace.actions(ScriptedPrompter()).create(typed: "PLT-1 one", date: date, repositories: [])

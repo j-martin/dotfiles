@@ -337,46 +337,102 @@ public struct SpaceRemoval {
     return (archived, failed)
   }
 
-  /// Offers Done for each ticket of `space` the sync has not seen done, saying which other spaces hold it, unless every
-  /// remaining ticket is left alone (`questions`).
-  func offerDone(_ space: Space, questions: TicketQuestions = TicketQuestions()) throws {
+  /// A ticket of a space about to be removed, not done as its tracker has it now.
+  struct OpenTicket {
+    var key: String
+    var tracker: String?
+    /// Its link and title, e.g. `https://…/PLT-1 “Fix the login”`.
+    var name: String
+    /// Its status, e.g. `In Progress`, empty when unknown.
+    var status: String
+    /// The other spaces holding it.
+    var holders: [String]
+  }
+
+  /// Returns the tickets of `space` the sync has not seen done and its tracker does not have done, reporting those it
+  /// has done since; none without a tracker.
+  func openTickets(_ space: Space) -> [OpenTicket] {
     guard let tracking = actions.tracking else {
-      return
+      return []
     }
     let others = actions.store.list().filter { $0.path != space.path }
     let done = Set(space.config.tasks.filter { $0.done == true }.map(\.key))
-    for ticket in space.tickets where !done.contains(ticket) {
-      guard !questions.leaveAll else {
-        return
-      }
-      let holders = others.filter { $0.tickets.contains(ticket) }.map(\.directory)
-      let also = holders.isEmpty ? "" : " (also in \(holders.joined(separator: ", ")))"
+    return space.tickets.filter { !done.contains($0) }.compactMap { ticket in
       let recorded = space.config.tasks.first { $0.key == ticket }
-      let name = recorded?.tracker
-      let link = tracking.link(ticket, tracker: name)
-      let current = try? tracking.trackers.tracker(name).task(ticket)
+      let tracker = recorded?.tracker
+      let link = tracking.link(ticket, tracker: tracker)
+      let current = try? tracking.trackers.tracker(tracker).task(ticket)
       let title = (current?.title ?? recorded?.title).flatMap { $0.isEmpty ? nil : " “\($0)”" } ?? ""
       if let current, current.stage == .done {
         actions.report("\(link)\(title) is already \(current.status.isEmpty ? "done" : current.status)")
-        continue
+        return nil
       }
+      return OpenTicket(
+        key: ticket, tracker: tracker, name: link + title, status: current?.status ?? recorded?.status ?? "",
+        holders: others.filter { $0.tickets.contains(ticket) }.map(\.directory))
+    }
+  }
+
+  /// The choices asked about each open ticket before removing its space, see `askAboutOpenTickets`.
+  public static let openTicketChoices = ["Move it to Done", "Remove the space anyway, leaving it open", "Abort"]
+
+  /// Asks about each open ticket of `space` before removing it, as `space rm` does about its open PRs: move it to Done,
+  /// remove anyway leaving it open, or abort. Returns false when aborted; the removal then asks nothing more about
+  /// them (`TicketQuestions(leaveAll: true)`).
+  public func askAboutOpenTickets(_ space: Space) throws -> Bool {
+    for ticket in openTickets(space) {
+      let status = ticket.status.isEmpty ? "still open" : ticket.status
+      let also = ticket.holders.isEmpty ? "" : " (also in \(ticket.holders.joined(separator: ", ")))"
       let choice = try actions.prompter.pickOne(
-        "Move \(link)\(title) to Done?\(also)", items: TicketQuestions.choices, preselected: holders.isEmpty ? 0 : 1)
+        "\(ticket.name) is \(status)\(also)", items: Self.openTicketChoices, preselected: ticket.holders.isEmpty ? 0 : 1
+      )
+      switch choice {
+      case 0: try moveToDone(ticket)
+      case 1: continue
+      default: return false
+      }
+    }
+    return true
+  }
+
+  /// Offers Done for each ticket of `space` the sync has not seen done, saying which other spaces hold it, unless every
+  /// remaining ticket is left alone (`questions`).
+  func offerDone(_ space: Space, questions: TicketQuestions = TicketQuestions()) throws {
+    guard !questions.leaveAll else {
+      return
+    }
+    for ticket in openTickets(space) {
+      guard !questions.leaveAll else {
+        return
+      }
+      let also = ticket.holders.isEmpty ? "" : " (also in \(ticket.holders.joined(separator: ", ")))"
+      let choice = try actions.prompter.pickOne(
+        "Move \(ticket.name) to Done?\(also)", items: TicketQuestions.choices,
+        preselected: ticket.holders.isEmpty ? 0 : 1)
       if choice == 2 {
         questions.leaveAll = true
       }
-      guard choice == 0 else {
-        continue
+      if choice == 0 {
+        try moveToDone(ticket)
       }
-      do {
-        if try !tracking.move(ticket, tracker: name, from: nil, to: .done, preferred: "Done") {
-          actions.report("\(link) is already done")
-        }
-      } catch let cancelled as PromptCancelled {
-        throw cancelled
-      } catch {
-        actions.report("Could not move \(link) to Done: \(error)")
+    }
+  }
+
+  /// Moves `ticket` to Done, reporting a failure rather than stopping the removal; a question of the move cancelled
+  /// (e.g. a field it needs) stops it.
+  private func moveToDone(_ ticket: OpenTicket) throws {
+    guard let tracking = actions.tracking else {
+      return
+    }
+    let link = tracking.link(ticket.key, tracker: ticket.tracker)
+    do {
+      if try !tracking.move(ticket.key, tracker: ticket.tracker, from: nil, to: .done, preferred: "Done") {
+        actions.report("\(link) is already done")
       }
+    } catch let cancelled as PromptCancelled {
+      throw cancelled
+    } catch {
+      actions.report("Could not move \(link) to Done: \(error)")
     }
   }
 
