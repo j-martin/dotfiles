@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it for
-# the simulator, signed ad hoc, `run [--ipad]` installs and launches it on an iPhone simulator, or an iPad one (the one
-# booted, else one it makes and boots, downloading the iOS runtime first when none is installed), `device` signs it with the team of
-# `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
+# Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it
+# for the simulator, signed ad hoc, `run [--ipad]` installs and launches it on an iPhone 15 Pro Max simulator, or an
+# iPad one (the one booted, else one it makes and boots, downloading the iOS runtime first when none is installed),
+# `device` signs it with the team of `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
 set -o errexit -o nounset -o pipefail
 
 readonly MOBILE="Mobile"
@@ -12,6 +12,7 @@ readonly BUNDLE_ID="dev.nailgun.mobile"
 readonly DERIVED_DATA="${MOBILE}/.build/mobile"
 readonly PACKAGES="${MOBILE}/.build/SourcePackages"
 readonly RESOLVED="Package.resolved"
+readonly IPHONE_MODEL="com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max"
 
 __generate() {
   xcodegen generate --quiet --spec "${MOBILE}/project.yml"
@@ -47,22 +48,53 @@ __simulator_runtime() {
     | jq --raw-output '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier // empty'
 }
 
-# Prints the UDID of the simulator of `family` (`iPhone` or `iPad`) booted, else of the one named `Nailgun <family>`
-# on `runtime`.
-__simulator_find() {
+# Prints the identifier of the model to simulate for `family` (`iPhone` or `iPad`) on `runtime`: `IPHONE_MODEL` for an
+# iPhone, else the newest Pro model the runtime supports (else its newest model).
+__simulator_model() {
   local runtime="$1"
   local family="$2"
-  xcrun simctl list --json devices | jq --raw-output --arg runtime "${runtime}" --arg family "${family}" '
-    [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
-      | select(.isAvailable and (.deviceTypeIdentifier | contains(".\($family)")))] as $devices
-    | ([$devices[] | select(.state == "Booted")]
-      + [.devices[$runtime][]? | select(.name == "Nailgun \($family)")])
-    | first | .udid // empty'
+  local wanted=""
+  if [[ "${family}" == "iPhone" ]]; then
+    wanted="${IPHONE_MODEL}"
+  fi
+  xcrun simctl list --json | jq --raw-output --arg runtime "${runtime}" --arg family "${family}" --arg wanted "${wanted}" '
+    ([.runtimes[] | select(.identifier == $runtime) | .supportedDeviceTypes[]?.identifier]) as $supported
+    | [.devicetypes[] | select((.name | startswith($family))
+        and ($supported == [] or (.identifier | IN($supported[]))))] as $models
+    | ([$models[] | select(.identifier == $wanted)] | first)
+      // ($models | max_by([(.name | test(" Pro( |$)")), .minRuntimeVersion]))
+    | .identifier // empty'
 }
 
-# Prints the UDID of the simulator of `family` (`iPhone` or `iPad`) to run on: the one booted, else
-# `Nailgun <family>`, made on the latest runtime with the newest Pro device of the family it supports (else the
-# newest device), the runtime downloaded first when none is installed, then boots it.
+# Prints the UDID of a simulator of `model` on `runtime`: the one booted, else the one named `Nailgun <family>`.
+__simulator_find() {
+  local runtime="$1"
+  local model="$2"
+  local family="$3"
+  xcrun simctl list --json devices | jq --raw-output --arg runtime "${runtime}" --arg model "${model}" \
+    --arg name "Nailgun ${family}" '
+    [.devices[$runtime][]? | select(.isAvailable and .deviceTypeIdentifier == $model)]
+    | ([.[] | select(.state == "Booted")] + [.[] | select(.name == $name)]) | first | .udid // empty'
+}
+
+# Removes the simulators named `Nailgun <family>` of another model than `model`, made before it changed.
+__simulator_remove_others() {
+  local model="$1"
+  local family="$2"
+  local udid
+  while read -r udid; do
+    if [[ -n "${udid}" ]]; then
+      echo "Removing the simulator Nailgun ${family} of another model (${udid})" >&2
+      xcrun simctl shutdown "${udid}" 2> /dev/null || true
+      xcrun simctl delete "${udid}"
+    fi
+  done < <(xcrun simctl list --json devices | jq --raw-output --arg model "${model}" --arg name "Nailgun ${family}" '
+    .devices[][] | select(.name == $name and .deviceTypeIdentifier != $model) | .udid')
+}
+
+# Prints the UDID of the simulator of `family` (`iPhone` or `iPad`) to run on, of the model `__simulator_model` picks:
+# the one booted, else `Nailgun <family>`, made on the latest runtime, the runtime downloaded first when none is
+# installed, then boots it.
 __simulator() {
   local family="$1"
   local runtime
@@ -76,17 +108,18 @@ __simulator() {
     echo "No iOS simulator runtime, even after downloading it." >&2
     return 1
   fi
+  local model
+  model="$(__simulator_model "${runtime}" "${family}")"
+  if [[ -z "${model}" ]]; then
+    echo "The iOS runtime ${runtime} simulates no ${family}." >&2
+    return 1
+  fi
   local udid
-  udid="$(__simulator_find "${runtime}" "${family}")"
+  udid="$(__simulator_find "${runtime}" "${model}" "${family}")"
   if [[ -z "${udid}" ]]; then
-    local device_type
-    device_type="$(xcrun simctl list --json | jq --raw-output --arg runtime "${runtime}" --arg family "${family}" '
-      ([.runtimes[] | select(.identifier == $runtime) | .supportedDeviceTypes[]?.identifier]) as $supported
-      | [.devicetypes[] | select((.name | startswith($family))
-          and ($supported == [] or (.identifier | IN($supported[]))))]
-      | max_by([(.name | test(" Pro( |$)")), .minRuntimeVersion]) | .identifier // empty')"
-    echo "Making the simulator Nailgun ${family} (${device_type}, ${runtime})" >&2
-    udid="$(xcrun simctl create "Nailgun ${family}" "${device_type}" "${runtime}")"
+    __simulator_remove_others "${model}" "${family}"
+    echo "Making the simulator Nailgun ${family} (${model}, ${runtime})" >&2
+    udid="$(xcrun simctl create "Nailgun ${family}" "${model}" "${runtime}")"
   fi
   xcrun simctl bootstatus "${udid}" -b > /dev/null
   # Xcode 27 shows the simulators in DeviceHub, earlier ones in Simulator.
