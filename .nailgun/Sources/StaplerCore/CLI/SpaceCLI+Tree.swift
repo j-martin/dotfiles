@@ -63,7 +63,7 @@ extension SpaceCLI {
         ],
         runnable: true),
       CommandTree.Node(
-        name: "list", aliases: ["l"],
+        name: "list", aliases: ["ls", "l"],
         summary: "List spaces",
         detail: """
           [--archived] [--json] [--machines]
@@ -229,7 +229,7 @@ extension SpaceCLI {
                 omitted), printing the space path or (with --directories) the added worktree paths.
               """),
           CommandTree.Node(
-            name: "list", aliases: ["l"],
+            name: "list", aliases: ["ls", "l"],
             summary: "List GitHub repositories from the picker cache",
             detail: """
               [--refresh] [--json]

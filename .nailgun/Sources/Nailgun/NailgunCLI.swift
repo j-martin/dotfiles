@@ -94,7 +94,9 @@ enum NailgunCLI {
           Node(
             name: "media", aliases: ["me"], summary: "Read the media sessions of the Mac",
             children: [
-              leaf("list", "Print every app with a media session, playing or paused, with its title", "[--json]")
+              leaf(
+                "list", "Print every app with a media session, playing or paused, with its title", "[--json]",
+                aliases: ["ls"])
             ]),
           Node(
             name: "messages", aliases: ["msg"], summary: "Send iMessages",

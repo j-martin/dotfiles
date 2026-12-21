@@ -182,6 +182,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Show a hotkey with ⌘⌥⌃ (the `hyper` of `hotkeys.yaml`) as `Hyper-<key>`, and with shift too as `Hyper-Shift-<key>`, never as `⌃⌥⌘<key>`, wherever nailgun shows it (the menu bar, the hotkey list, alerts): `KeyChord.label(hyper:)` (`HotkeyConfig.label`) renders it.
 - All commands need a `--help` section.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
+  Every `list` command takes `ls` too, with its other aliases (e.g. `space list (ls, l)`).
 - Non-interactive terminals: never open `/dev/tty` unconditionally for prompts or pickers.
   Check `isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1` first (`STDERR_FILENO` alone when stdin carries piped input, as in `space pick`), because a subprocess (an agent's shell tool, `</dev/null`, CI) can inherit a controlling `/dev/tty` and hang.
   Commands that agents invoke (e.g. `space create`, `space repositories add`, `space contexts add`) must never prompt when non-interactive: use safe defaults where unambiguous, and fail immediately with a clear error when required input is missing.
