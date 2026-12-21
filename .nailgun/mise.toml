@@ -73,6 +73,10 @@ run = "scripts/nailgun-mobile build"
 description = "Build Nailgun for iOS and iPadOS, then install and launch it on a simulator, booted (and its runtime downloaded) when needed"
 run = "scripts/nailgun-mobile run"
 
+[tasks."mobile:ipad"]
+description = "Build Nailgun for iOS and iPadOS, then install and launch it on an iPad simulator, booted (and its runtime downloaded) when needed"
+run = "scripts/nailgun-mobile run --ipad"
+
 [tasks."mobile:device"]
 description = "Sign Nailgun for iOS and iPadOS with the team of `NAILGUN_TEAM_ID`, then install and launch it on a connected device"
 run = "scripts/nailgun-mobile device"
