@@ -30,9 +30,14 @@ __xcodebuild() {
   return "${status}"
 }
 
+# Builds for the simulator of UDID `$1`, else for any simulator.
 __build_simulator() {
+  local destination="generic/platform=iOS Simulator"
+  if [[ -n "${1:-}" ]]; then
+    destination="id=$1"
+  fi
   __generate
-  __xcodebuild -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
+  __xcodebuild -destination "${destination}" CODE_SIGNING_ALLOWED=NO build
 }
 
 # Prints the identifier of the latest iOS simulator runtime installed, nothing when none is.
@@ -83,7 +88,9 @@ __simulator() {
     udid="$(xcrun simctl create "Nailgun ${family}" "${device_type}" "${runtime}")"
   fi
   xcrun simctl bootstatus "${udid}" -b > /dev/null
-  open -a Simulator
+  if ! open -b com.apple.iphonesimulator 2> /dev/null; then
+    echo "No Simulator app to show it, it runs without a window: xcrun simctl io ${udid} screenshot --display=1 <file.png> shows its screen." >&2
+  fi
   echo "${udid}"
 }
 
@@ -100,7 +107,7 @@ __run_simulator() {
   esac
   local udid
   udid="$(__simulator "${family}")"
-  __build_simulator
+  __build_simulator "${udid}"
   xcrun simctl install "${udid}" "${app}"
   xcrun simctl launch "${udid}" "${BUNDLE_ID}"
 }
