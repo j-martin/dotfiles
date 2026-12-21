@@ -53,9 +53,14 @@ struct DeviceKey: Sendable {
       return nil
     }
     guard status == errSecSuccess, let data = result as? Data else {
-      throw Failure(description: "Could not read the SSH key from the Keychain: \(status)")
+      throw Failure(description: "Could not read the SSH key from the Keychain: \(message(status))")
     }
     return data
+  }
+
+  private static func message(_ status: OSStatus) -> String {
+    let text = SecCopyErrorMessageString(status, nil) as String?
+    return text.map { "\($0) (\(status))" } ?? "\(status)"
   }
 
   private static func save(_ data: Data) throws {
@@ -64,7 +69,7 @@ struct DeviceKey: Sendable {
     item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
     let status = SecItemAdd(item as CFDictionary, nil)
     guard status == errSecSuccess else {
-      throw Failure(description: "Could not save the SSH key in the Keychain: \(status)")
+      throw Failure(description: "Could not save the SSH key in the Keychain: \(message(status))")
     }
   }
 }

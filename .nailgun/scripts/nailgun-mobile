@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it for
-# the simulator unsigned, `run [--ipad]` installs and launches it on an iPhone simulator, or an iPad one (the one
+# the simulator, signed ad hoc, `run [--ipad]` installs and launches it on an iPhone simulator, or an iPad one (the one
 # booted, else one it makes and boots, downloading the iOS runtime first when none is installed), `device` signs it with the team of
 # `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
 set -o errexit -o nounset -o pipefail
@@ -30,14 +30,15 @@ __xcodebuild() {
   return "${status}"
 }
 
-# Builds for the simulator of UDID `$1`, else for any simulator.
+# Builds for the simulator of UDID `$1`, else for any simulator, signed ad hoc: no team needed, and the entitlements it
+# embeds give the app its Keychain, which refuses an unsigned one (`errSecMissingEntitlement`).
 __build_simulator() {
   local destination="generic/platform=iOS Simulator"
   if [[ -n "${1:-}" ]]; then
     destination="id=$1"
   fi
   __generate
-  __xcodebuild -destination "${destination}" CODE_SIGNING_ALLOWED=NO build
+  __xcodebuild -destination "${destination}" CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build
 }
 
 # Prints the identifier of the latest iOS simulator runtime installed, nothing when none is.
