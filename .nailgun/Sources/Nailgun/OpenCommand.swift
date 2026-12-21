@@ -18,7 +18,8 @@ enum OpenCommand {
       file through the space directory. Paths keep their symlinks, a relative one being taken from $PWD.
       --find (-f) opens the file the query names, else picks one in the terminal, the query typed: the Tracked tab
       lists the files git sees (tracked, or untracked and not ignored), else those not ignored outside a repository,
-      the All tab every file, ignored ones too, ←/→ switching; the alias `e`.
+      the All tab every file, ignored ones too, ←/→ switching; the alias `e`. Files piped to it replace the Tracked
+      tab, e.g. `git ls-files | e`.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -59,20 +60,22 @@ enum OpenCommand {
       open(path, line: nil, column: nil, editor: editor, config: config)
       return
     }
+    let piped = isatty(STDIN_FILENO) == 1 ? nil : pipedFiles()
     var tracked: [String] = []
     var all: [String] = []
     let group = DispatchGroup()
-    DispatchQueue.global().async(group: group) { tracked = trackedFiles() }
+    DispatchQueue.global().async(group: group) { tracked = piped ?? trackedFiles() }
     DispatchQueue.global().async(group: group) {
       all = listing("rg --files --hidden --no-ignore --glob '!.git' | head -n \(OpenFinder.allLimit)")
     }
     group.wait()
     let tabs = [
-      PickerTab(title: "Tracked", items: tracked, details: preview(tracked)),
+      PickerTab(title: piped == nil ? "Tracked" : "Listed", items: tracked, details: preview(tracked)),
       PickerTab(title: OpenFinder.allTitle(count: all.count), items: all, details: preview(all)),
     ]
     do {
-      let picked = try TerminalPicker.run(title: "Open a file", tabs: tabs, query: query)
+      let picked = try TerminalPicker.run(
+        title: "Open a file", tabs: tabs, query: query, allowPipedInput: piped != nil)
       open(tabs[picked.tab].items[picked.item], line: nil, column: nil, editor: editor, config: config)
     } catch let cancelled as PromptCancelled {
       fail("\(cancelled)")
@@ -91,6 +94,11 @@ enum OpenCommand {
       return seen
     }
     return listing("rg --files --hidden --glob '!{.git,node_modules,out}'")
+  }
+
+  /// Returns the files piped on stdin, one a line.
+  private static func pipedFiles() -> [String] {
+    return OpenFinder.files(String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self))
   }
 
   /// Returns the files a listing `command` prints, none when it fails, e.g. rg finding no file.
