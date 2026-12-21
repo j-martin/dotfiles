@@ -145,8 +145,10 @@ let localMachine = null;
 /** The header's background for a terminal outside the space it is labelled with: a dark, orange-ish black. */
 const STRAY_BACKGROUND = "#2a1d14";
 
-/** The alpha of the accent color tinting the header of a pane working on another machine (see `isRemote`). */
-const REMOTE_ALPHA = "26";
+/** The color of a pane working on another machine (see `isRemote`): One Dark's orange, which its ANSI colors lack. */
+const REMOTE_COLOR = "#d19a66";
+/** The alpha of `REMOTE_COLOR` tinting the header of a pane working on another machine. */
+const REMOTE_ALPHA = "33";
 
 // Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
 const SPACE_SCRIPT =
@@ -437,7 +439,7 @@ export default class Pane extends View {
       .px(4)
       .rounded(5)
       .font_medium()
-      .text_color(isRemote(p.program, machineOf(p)) ? t.accent : t.foreground)
+      .text_color(isRemote(p.program, machineOf(p)) ? REMOTE_COLOR : t.foreground)
       .when(Boolean(p.terminal), (el) =>
         el
           .cursor_pointer()
@@ -588,7 +590,7 @@ export default class Pane extends View {
     const remote = machineOf(p);
     const name = remote ?? (machines().length > 1 ? localMachine : "");
     if (!name) return null;
-    const color = remote ? t.accent : t.dim;
+    const color = remote ? REMOTE_COLOR : t.dim;
     return div()
       .flex_none()
       .px(6)
@@ -732,7 +734,7 @@ export default class Pane extends View {
           : this.stray(p)
             ? STRAY_BACKGROUND
             : isRemote(p.program, machineOf(p))
-              ? t.accent + REMOTE_ALPHA
+              ? REMOTE_COLOR + REMOTE_ALPHA
               : t.background,
       )
       .when(bottom, (el) => el.border_t(1))
