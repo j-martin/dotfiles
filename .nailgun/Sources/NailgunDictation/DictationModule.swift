@@ -88,6 +88,8 @@ package final class DictationModule: Module {
   private var textBefore: String?
   /// The picker dictated into, with its query before the dictation, nil when dictating into the text box.
   private var pickerTarget: (id: UUID, base: String)?
+  /// Whether the players stay paused until the picker dictated into closes, its dictation over but not its prompt.
+  private var pauseHeldForPicker = false
   /// The query last dictated into the picker, so the final transcript does not replace what was typed since.
   private var pickerQuery = ""
   /// The options picked in `dictation.options` (and ⌥⌫) over those of `nailgun.yaml`, by option name, kept as the
@@ -451,11 +453,17 @@ package final class DictationModule: Module {
       self.startRecording()
     }
     Picker.shared.onClosed = { [weak self] in
-      guard let self, self.pickerTarget != nil, self.recorder.isRecording else {
+      guard let self else {
         return
       }
-      self.latch = HoldKeyLatch()
-      self.cancelRecording()
+      if self.pickerTarget != nil, self.recorder.isRecording {
+        self.latch = HoldKeyLatch()
+        self.cancelRecording()
+      }
+      if self.pauseHeldForPicker {
+        self.pauseHeldForPicker = false
+        self.context.automation.run(action: "audio.releaseHoldPause")
+      }
     }
     Picker.shared.onTyped = { [weak self] in
       guard let self, self.pickerTarget != nil, self.recorder.isRecording else {
@@ -740,18 +748,22 @@ package final class DictationModule: Module {
     PromptMarker.set("dictation", busy: busy)
   }
 
-  /// Stops recording, the preview and the players' pause, returning what was recorded.
+  /// Stops recording, the preview and the players' pause, kept while the picker dictated into is open, returning
+  /// what was recorded.
   private func endRecording() -> [Float] {
     session += 1
     pendingDeletes = 0
     if let pickerTarget {
       Picker.shared.setDictationStatus(nil, id: pickerTarget.id)
     }
+    pauseHeldForPicker = pickerTarget != nil && Picker.shared.shownPlaceholder != nil
     pickerTarget = nil
     previewTimer?.invalidate()
     previewTimer = nil
     let samples = recorder.stop()
-    context.automation.run(action: "audio.releaseHoldPause")
+    if !pauseHeldForPicker {
+      context.automation.run(action: "audio.releaseHoldPause")
+    }
     return samples
   }
 
