@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it for
-# the simulator unsigned, `run` installs and launches it on a booted simulator, `device` signs it with the team of
+# the simulator unsigned, `run` installs and launches it on a simulator (the one booted, else one it makes and boots,
+# downloading the iOS runtime first when none is installed), `device` signs it with the team of
 # `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
 set -o errexit -o nounset -o pipefail
 
@@ -11,6 +12,7 @@ readonly BUNDLE_ID="dev.nailgun.mobile"
 readonly DERIVED_DATA="${MOBILE}/.build/mobile"
 readonly PACKAGES="${MOBILE}/.build/SourcePackages"
 readonly RESOLVED="Package.resolved"
+readonly SIMULATOR_NAME="Nailgun iPhone"
 
 __generate() {
   xcodegen generate --quiet --spec "${MOBILE}/project.yml"
@@ -34,15 +36,59 @@ __build_simulator() {
   __xcodebuild -destination "generic/platform=iOS Simulator" CODE_SIGNING_ALLOWED=NO build
 }
 
-__run_simulator() {
-  local app="${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/Nailgun.app"
-  if ! grep --quiet "Booted" < <(xcrun simctl list devices booted); then
-    echo "No simulator booted: boot one with xcrun simctl boot <device>, after xcodebuild -downloadPlatform iOS when none is installed." >&2
+# Prints the identifier of the latest iOS simulator runtime installed, nothing when none is.
+__simulator_runtime() {
+  xcrun simctl list --json runtimes \
+    | jq --raw-output '[.runtimes[] | select(.platform == "iOS" and .isAvailable)] | last | .identifier // empty'
+}
+
+# Prints the UDID of the iOS simulator booted, else of the one named `SIMULATOR_NAME` on `runtime`.
+__simulator_find() {
+  local runtime="$1"
+  xcrun simctl list --json devices | jq --raw-output --arg runtime "${runtime}" --arg name "${SIMULATOR_NAME}" '
+    [.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.isAvailable)] as $devices
+    | ([$devices[] | select(.state == "Booted")] + [.devices[$runtime][]? | select(.name == $name)])
+    | first | .udid // empty'
+}
+
+# Prints the UDID of the iOS simulator to run on: the one booted, else `SIMULATOR_NAME`, made on the latest runtime
+# with the newest iPhone it supports, the runtime downloaded first when none is installed, then boots it.
+__simulator() {
+  local runtime
+  runtime="$(__simulator_runtime)"
+  if [[ -z "${runtime}" ]]; then
+    echo "Downloading the iOS simulator runtime (about 8 GB)…" >&2
+    xcodebuild -downloadPlatform iOS >&2
+    runtime="$(__simulator_runtime)"
+  fi
+  if [[ -z "${runtime}" ]]; then
+    echo "No iOS simulator runtime, even after downloading it." >&2
     return 1
   fi
+  local udid
+  udid="$(__simulator_find "${runtime}")"
+  if [[ -z "${udid}" ]]; then
+    local device_type
+    device_type="$(xcrun simctl list --json | jq --raw-output --arg runtime "${runtime}" '
+      ([.runtimes[] | select(.identifier == $runtime) | .supportedDeviceTypes[]?.identifier]) as $supported
+      | [.devicetypes[] | select((.name | startswith("iPhone"))
+          and ($supported == [] or (.identifier | IN($supported[]))))]
+      | max_by(.minRuntimeVersion) | .identifier // empty')"
+    echo "Making the simulator ${SIMULATOR_NAME} (${device_type}, ${runtime})" >&2
+    udid="$(xcrun simctl create "${SIMULATOR_NAME}" "${device_type}" "${runtime}")"
+  fi
+  xcrun simctl bootstatus "${udid}" -b > /dev/null
+  open -a Simulator
+  echo "${udid}"
+}
+
+__run_simulator() {
+  local app="${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/Nailgun.app"
+  local udid
+  udid="$(__simulator)"
   __build_simulator
-  xcrun simctl install booted "${app}"
-  xcrun simctl launch booted "${BUNDLE_ID}"
+  xcrun simctl install "${udid}" "${app}"
+  xcrun simctl launch "${udid}" "${BUNDLE_ID}"
 }
 
 __device() {
