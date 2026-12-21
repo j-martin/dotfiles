@@ -326,6 +326,9 @@ modes:
       - key: k
         action: audio.previous
         description: Previous song
+      - key: l
+        action: audio.playMusic
+        description: Pause all media, then play Music
       - key: m
         action: audio.pickInputDevice
         description: Audio - Pick input device

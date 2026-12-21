@@ -139,6 +139,14 @@ package final class AudioModule: Module {
       self?.media.releaseHoldPause()
       self?.context.mesh.send("audio.releaseHoldPause")
     }
+    // Pauses every other player, on the other machines of the mesh too, then plays Music.
+    automation.register("audio.playMusic") { [weak self] _ in
+      self?.context.mesh.send("audio.pause")
+      self?.media.pauseAll { _, _ in
+        PlayerApp.music.play()
+        Alert.show("🎵 Music")
+      }
+    }
     automation.register("audio.pauseAll") { [weak self] _ in
       self?.context.mesh.send("audio.pause")
       self?.media.pauseAll { paused, _ in
