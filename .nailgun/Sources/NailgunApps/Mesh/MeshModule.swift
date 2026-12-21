@@ -13,7 +13,7 @@ package final class MeshModule: Module {
   }
 
   package func start() {
-    context.mesh.handleSession(MeshHomeSync.event) { session in
+    context.mesh.handleSession(MeshHomeSync.info) { session in
       Output.log("Syncing the dotfiles for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handle(session)
     }

@@ -23,6 +23,8 @@ public struct GitSync {
     public var leakCheck: String?
     /// The part of the diff the LLM leak check starts at, counted from 1.
     public var fromPart = 1
+    /// Clears the terminal first; off where the sync shows among others, e.g. `mesh sync`.
+    public var clearsScreen = true
 
     public init() {}
   }
@@ -301,7 +303,7 @@ public struct GitSync {
 
   /// Clears the terminal and its scrollback, so the sync's output starts at the top; not one shown among others.
   private func clear() {
-    guard console.isTerminal, console.output == nil else {
+    guard options.clearsScreen, console.isTerminal else {
       return
     }
     if ProcessInfo.processInfo.environment["TMUX"] != nil {

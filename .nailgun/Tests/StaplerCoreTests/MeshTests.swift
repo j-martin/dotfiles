@@ -267,10 +267,15 @@ import Yams
     }
   }
 
-  @Test func skipsAMachineWithoutDotfilesAndReadsTheOthersSync() {
-    #expect(MeshCLI.SyncResult(reply: []) == MeshCLI.SyncResult(pushed: false, failure: nil, synced: false))
-    #expect(MeshCLI.SyncResult(reply: ["ok", "pushed", ""]) == MeshCLI.SyncResult(pushed: true, failure: nil))
-    #expect(MeshCLI.SyncResult(reply: ["failed", "", "dirty"]) == MeshCLI.SyncResult(pushed: false, failure: "dirty"))
+  @Test func syncsOnlyTheMachinesTellingTheySyncTheirDotfiles() {
+    let replies = [
+      MeshMessage(kind: .reply, from: "mini", arguments: [MeshHomeSync.info.argument()]),
+      MeshMessage(kind: .reply, from: "ipad", arguments: []),
+      MeshMessage(kind: .reply, from: "old", arguments: [MeshEventInfo(event: "clipboard", summary: "").argument()]),
+      MeshMessage(kind: .done, from: "here"),
+    ]
+    #expect(MeshHomeSync.syncing(replies) == ["mini"])
+    #expect(MeshHomeSync.info.offered == false)
   }
 
   @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {

@@ -12,12 +12,29 @@ import Foundation
 public enum MeshHomeSync {
   /// The event each other machine answers by syncing.
   public static let event = "home.sync"
+
+  /// How a machine that syncs its dotfiles describes the event to the others, for `mesh sync` to know which to sync: a
+  /// `mesh` command's own event, which the apps do not offer.
+  public static let info = MeshEventInfo(
+    event: event, summary: "Syncs the dotfiles (daemon sync), its output and questions on the machine asking",
+    arguments: [.init(name: "options", summary: "The options of git sync", optional: true)],
+    reply: "ok or failed, pushed or not, then why it failed", offered: false)
+
+  /// Returns the machines that sync their dotfiles, among those answering `MeshRouter.eventsEvent` with `replies`.
+  static func syncing(_ replies: [MeshMessage]) -> Set<String> {
+    return Set(
+      replies.filter { reply in
+        reply.kind == .reply && (reply.arguments ?? []).contains { MeshEventInfo.parse($0)?.event == event }
+      }.map(\.from))
+  }
   /// The most rounds before giving up on the machines converging.
   public static let maxRounds = 3
 
   /// Syncs the dotfiles here with `options`, in the terminal, each line of its output behind `[name] `, its questions
   /// asked there, and returns its exit status and whether it pushed.
   public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
+    var options = options
+    options.clearsScreen = false
     guard let output = try? PrefixedOutput(prefix: "[\(name)] ") else {
       return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
     }
@@ -41,9 +58,10 @@ public enum MeshHomeSync {
   }
 
   static func run(_ session: MeshSession) -> [String] {
-    let options: GitSync.Options
+    var options: GitSync.Options
     do {
       options = try GitCLI.syncOptions(session.arguments)
+      options.clearsScreen = false
     } catch {
       return ["failed", "", "\(error)"]
     }

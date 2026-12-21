@@ -164,12 +164,17 @@ public struct MeshEventInfo: Codable, Equatable, Sendable {
   public var arguments: [Argument]
   /// What it replies, nil when it replies nothing worth waiting for.
   public var reply: String?
+  /// False for the event of a `mesh` command, e.g. the dotfiles sync, which an app does not offer to send.
+  public var offered: Bool?
 
-  public init(event: String, summary: String, arguments: [Argument] = [], reply: String? = nil) {
+  public init(
+    event: String, summary: String, arguments: [Argument] = [], reply: String? = nil, offered: Bool? = nil
+  ) {
     self.event = event
     self.summary = summary
     self.arguments = arguments
     self.reply = reply
+    self.offered = offered
   }
 
   /// Returns it as a reply argument.

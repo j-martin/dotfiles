@@ -33,10 +33,12 @@ package final class MeshService {
     node?.describe(info)
   }
 
-  /// Answers `event` from the other machines with `handler`, called on the main thread with the session, which can show
-  /// text and ask questions on the machine that sent it before replying.
-  package func handleSession(_ event: String, _ handler: @escaping (MeshSession) -> Void) {
-    sessionHandlers[event] = handler
+  /// Answers the event `info` describes, from the other machines, with `handler`, called on the main thread with the
+  /// session, which can show text and ask questions on the machine that sent it before replying.
+  package func handleSession(_ info: MeshEventInfo, _ handler: @escaping (MeshSession) -> Void) {
+    sessionHandlers[info.event] = handler
+    described.append(info)
+    node?.describe(info)
   }
 
   /// Sends `event` to the other machines, nothing without a node.

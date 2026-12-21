@@ -151,7 +151,7 @@ final class MeshClient {
         var infos: [String: MeshEventInfo] = [:]
         var machines: [String: [String]] = [:]
         for reply in replies {
-          for info in reply.arguments.compactMap(MeshEventInfo.parse) {
+          for info in reply.arguments.compactMap(MeshEventInfo.parse) where info.offered != false {
             infos[info.event] = info
             machines[info.event, default: []].append(reply.from)
           }
