@@ -14,6 +14,9 @@ readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
 readonly PROMPT_WAIT_LIMIT=900
 # Seconds to wait at most for the restarted daemon to run, before restarting it once more.
 readonly START_WAIT_LIMIT=15
+readonly PLIST="${HOME}/Library/LaunchAgents/dev.nailgun.plist"
+# Tenths of a second to wait at most for launchd to unload the daemon.
+readonly BOOTOUT_WAIT_LIMIT=50
 SERVICE="gui/$(id -u)/dev.nailgun"
 readonly SERVICE
 
@@ -65,29 +68,45 @@ __running() {
   grep --quiet "state = running" <<< "$(launchctl print "${SERVICE}" 2> /dev/null)"
 }
 
-# Waits up to `START_WAIT_LIMIT` seconds for the daemon to run.
+# Waits up to `START_WAIT_LIMIT` seconds for the daemon to run, checking every 0.2 s.
 __wait_for_start() {
-  local waited=0
-  while [[ "${waited}" -lt "${START_WAIT_LIMIT}" ]]; do
+  local checks=0
+  while [[ "${checks}" -lt $((START_WAIT_LIMIT * 5)) ]]; do
     if __running; then
       return 0
     fi
-    sleep 1
-    waited=$((waited + 1))
+    sleep 0.2
+    checks=$((checks + 1))
   done
   return 1
 }
 
-# Restarts the daemon on the new app, once its signature checks: launchd may have tried to relaunch it while the app
-# was swapped (OS_REASON_CODESIGNING), then waits to spawn it again ("spawn scheduled"); a second kickstart starts it.
+# Unloads the daemon and loads it again, so it starts the new app at once: launchd keeps the launch constraint of the
+# binary it loaded, refuses a rebuilt one (OS_REASON_CODESIGNING, "Launch Constraint Violation"), then waits its 10 s
+# throttle to spawn it again, which a kickstart alone runs into. Fails when it cannot load it again.
+__reload() {
+  local waited=0
+  launchctl bootout "${SERVICE}" 2> /dev/null || true
+  # bootout returns before launchd is done, and a bootstrap meanwhile fails.
+  while launchctl print "${SERVICE}" > /dev/null 2>&1 && [[ "${waited}" -lt "${BOOTOUT_WAIT_LIMIT}" ]]; do
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  launchctl bootstrap "gui/$(id -u)" "${PLIST}"
+}
+
+# Restarts the daemon on the new app, once its signature checks, reloading it in launchd (see `__reload`); when that
+# fails or it does not run, kickstarts it, waiting for launchd to spawn it again.
 __restart() {
   codesign --verify --strict "${APP}"
   __wait_for_prompt
-  launchctl kickstart -k "${SERVICE}"
-  if __wait_for_start; then
+  if __reload && __wait_for_start; then
     return 0
   fi
-  echo "The daemon did not start: restarting it once more" >&2
+  echo "The daemon did not start: kickstarting it" >&2
+  if ! launchctl print "${SERVICE}" > /dev/null 2>&1; then
+    launchctl bootstrap "gui/$(id -u)" "${PLIST}" || true
+  fi
   launchctl kickstart -k "${SERVICE}"
   if ! __wait_for_start; then
     echo "The daemon still does not run: see \`launchctl print ${SERVICE}\`" >&2
