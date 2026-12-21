@@ -3,7 +3,9 @@ import IOKit.pwr_mgt
 import NailgunCore
 
 /// Home automation: turns on Home Assistant scenes, e.g. the desk or the office light, with their side effects, one
-/// at a time (`home.automation`) or picked from the scenes Home Assistant has (`home.pick`).
+/// at a time (`home.automation`) or picked from the scenes Home Assistant has (`home.pick`). Running one also checks,
+/// at most once a day, the TLS certificates of the `homeCertificateHosts`, warning of one expiring within
+/// `homeCertificateWarnDays`.
 final class HomeAutomationModule: Module {
   static let name = "home"
 
@@ -11,6 +13,8 @@ final class HomeAutomationModule: Module {
   private let queue = DispatchQueue(label: "nailgun.home")
   /// The scenes Home Assistant answered last, shown when it cannot be reached and naming the scenes' alerts.
   private var known: [HomeAutomation.Scene] = []
+  /// When the certificates were checked last.
+  private var certificatesChecked: Date?
 
   required init(context: ModuleContext) {
     self.context = context
@@ -71,6 +75,7 @@ final class HomeAutomationModule: Module {
   /// Turns on the Home Assistant scene `id`, e.g. `desk_off`, doing its side effects: pausing music, the default
   /// volume for a call that ends, and sleeping the Mac when the desk goes off.
   private func run(id: String) {
+    checkCertificates()
     for effect in HomeAutomation.before(id: id) {
       perform(effect)
     }
@@ -100,6 +105,40 @@ final class HomeAutomationModule: Module {
       DispatchQueue.main.async {
         for effect in after {
           self.perform(effect)
+        }
+      }
+    }
+  }
+
+  /// Checks the certificates of the `homeCertificateHosts` in the background when a day passed since the last check,
+  /// alerting of each one expired or expiring within `homeCertificateWarnDays` (21 by default).
+  private func checkCertificates() {
+    let now = Date()
+    let hosts = context.settings.value("homeCertificateHosts", as: [String].self) ?? []
+    guard !hosts.isEmpty, CertificateExpiry.isDue(last: certificatesChecked, now: now) else {
+      return
+    }
+    certificatesChecked = now
+    let warnDays = context.settings.value("homeCertificateWarnDays", as: Int.self) ?? 21
+    let log = context.log
+    queue.async {
+      for host in hosts {
+        guard let endpoint = CertificateExpiry.Endpoint(host) else {
+          log("homeCertificateHosts has \(host), not a host or host:port", "error", Self.name)
+          continue
+        }
+        do {
+          let expires = try CertificateCheck.expiry(of: endpoint)
+          guard
+            let warning = CertificateExpiry.warning(endpoint: endpoint, expires: expires, now: now, warnDays: warnDays)
+          else {
+            log("The certificate of \(endpoint.name) expires on \(expires)", "info", Self.name)
+            continue
+          }
+          log(warning, "warning", Self.name)
+          DispatchQueue.main.async { Alert.show("🔒 " + warning, seconds: 8) }
+        } catch {
+          log("Could not check the certificate of \(endpoint.name): \(error)", "error", Self.name)
         }
       }
     }

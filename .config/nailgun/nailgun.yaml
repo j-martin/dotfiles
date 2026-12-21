@@ -186,6 +186,13 @@ snippets:
       - Granola
       - AGENTS.md
 
+# The TLS certificates checked, at most once a day, as a home automation runs (`host` or `host:port`), alerting of
+# one expired or expiring within `homeCertificateWarnDays`.
+homeCertificateHosts:
+  - home.jmartin.ca:5001
+  - assistant.home.jmartin.ca
+homeCertificateWarnDays: 21
+
 # Where alerts show, centered: `caret` (on the half of the screen the text cursor is not in, at the bottom when the app
 # does not tell where it is through Accessibility), `top` or `bottom`; `apps` overrides it while an app (bundle
 # identifier or name) is frontmost, e.g. Herdr, whose text cursor is unknown and its prompts at the bottom.
