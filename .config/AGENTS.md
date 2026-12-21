@@ -162,6 +162,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Update the private file when adding a private setting to the public code.
 - The kind of machine (`work` or `personal`) is the `machineEnv` setting of `nailgun.yaml` (host name globs, the private file's winning): `nailgun utils machine env` prints it, and `--write` (run by the daemon) caches it in `~/.local/share/machine/env`, which the shell exports as `MISE_ENV`; branch on it, never on a host name.
 - Logs: `~/.local/share/nailgun/logs.sqlite`, with the rest of nailgun's data but in a database of its own, moved from `~/Library/Logs/nailgun` by whoever opens it first (SQLite, a `logs` table whose `entry` column holds each entry as JSON; `nailgun daemon logs [--follow]` prints it as JSON lines, `ngl` follows it), also shown by Show Logs… in its menu bar menu.
+  It keeps a day of entries, the `activity` events 31 days for `nailgun utils activity-hours`, deleted hourly as it writes.
   `logs.jsonl.migrated` is the JSON Lines log from before.
   Drive the daemon from scripts with `nailgun daemon send <command>` and `nailgun daemon action <name> [args...]`.
 - All command line commands should have their equivalent in the menu bar.

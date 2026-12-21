@@ -58,4 +58,22 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: former))
     #expect(try !LogDatabase.move(from: former, to: path))
   }
+
+  @Test func prunesTheEntriesBeforeTheCutoffKeepingSomeLoggersLonger() throws {
+    let db = try LogDatabase(path: path)
+    let entry = { (logger: String, message: String, timestamp: String) in
+      #"{"level":"info","logger":"\#(logger)","message":"\#(message)","timestamp":"\#(timestamp)"}"#
+    }
+    try db.append([
+      entry("test", "old", "2026-12-05T12:00:00-07:00"),
+      entry("test", "new", "2026-12-06T12:00:00-07:00"),
+      entry("activity", "kept", "2026-12-04T12:00:00-07:00"),
+      entry("activity", "too old", "2026-11-01T12:00:00-07:00"),
+    ])
+    let formatter = ISO8601DateFormatter()
+    let cutoff = try #require(formatter.date(from: "2026-12-06T00:00:00Z"))
+    let activityCutoff = try #require(formatter.date(from: "2026-12-01T00:00:00Z"))
+    #expect(try db.prune(before: cutoff, kept: ["activity": activityCutoff]) == 2)
+    #expect(try db.tail(10).compactMap { LogEntry.parse($0.line)?.message } == ["new", "kept"])
+  }
 }

@@ -85,6 +85,30 @@ public final class LogDatabase {
     }
   }
 
+  /// Deletes the entries written before `cutoff`, those of the loggers in `kept` only before their own cutoff, and
+  /// returns how many it deleted. Compares the instants, so the time zone of each timestamp does not matter.
+  @discardableResult
+  public func prune(before cutoff: Date, kept: [String: Date] = [:]) throws -> Int {
+    let formatter = ISO8601DateFormatter()
+    let loggers = kept.keys.sorted()
+    var deleted = 0
+    let others = loggers.map { _ in "?" }.joined(separator: ", ")
+    deleted += try delete(
+      "DELETE FROM logs WHERE julianday(timestamp) < julianday(?) AND logger NOT IN (\(others))",
+      [formatter.string(from: cutoff)] + loggers)
+    for logger in loggers {
+      deleted += try delete(
+        "DELETE FROM logs WHERE logger = ? AND julianday(timestamp) < julianday(?)",
+        [logger, formatter.string(from: kept[logger] ?? cutoff)])
+    }
+    return deleted
+  }
+
+  /// Rebuilds the file to give back the space of the deleted entries.
+  public func vacuum() throws {
+    try execute("VACUUM")
+  }
+
   /// Returns the last `count` entries, oldest first.
   public func tail(_ count: Int) throws -> [Row] {
     return try rows(
@@ -138,6 +162,18 @@ public final class LogDatabase {
       rows.append(Row(id: sqlite3_column_int64(statement, 0), line: String(cString: text)))
     }
     return rows
+  }
+
+  private func delete(_ sql: String, _ values: [String]) throws -> Int {
+    let statement = try prepare(sql)
+    defer { sqlite3_finalize(statement) }
+    for (index, value) in values.enumerated() {
+      sqlite3_bind_text(statement, Int32(index + 1), value, -1, Self.transient)
+    }
+    guard sqlite3_step(statement) == SQLITE_DONE else {
+      throw Self.failure(db)
+    }
+    return Int(sqlite3_changes(db))
   }
 
   private func prepare(_ sql: String) throws -> OpaquePointer? {

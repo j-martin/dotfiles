@@ -48,7 +48,17 @@ enum Log {
     }
   }
 
+  /// How long the entries are kept, the activity events longer for `nailgun utils activity-hours`.
+  static let keptSeconds: TimeInterval = 24 * 60 * 60
+  static let activityKeptSeconds: TimeInterval = 31 * 24 * 60 * 60
+  /// How often the old entries are deleted.
+  private static let pruneSeconds: TimeInterval = 60 * 60
+  /// Deleted entries past which the file is rebuilt to shrink it.
+  private static let vacuumRows = 10000
+
   private static let queue = DispatchQueue(label: "nailgun.log")
+  /// When the old entries were last deleted, on `queue`.
+  private static var prunedAt: Date?
   /// Opened on `queue` by the first entry.
   private static var database: LogDatabase?
   private static let formatter: ISO8601DateFormatter = {
@@ -76,10 +86,28 @@ enum Log {
   static func append(_ line: String) {
     queue.async {
       do {
-        try open().append(line)
+        let database = try open()
+        try database.append(line)
+        try pruneIfDue(database)
       } catch {
         FileHandle.standardError.write(Data("[log] error: could not write \(path): \(error)\n".utf8))
       }
+    }
+  }
+
+  /// Deletes the entries older than `keptSeconds`, and the activity events older than `activityKeptSeconds`, at
+  /// most every `pruneSeconds`. Call on `queue`.
+  private static func pruneIfDue(_ database: LogDatabase) throws {
+    let now = Date()
+    if let prunedAt, now.timeIntervalSince(prunedAt) < pruneSeconds {
+      return
+    }
+    prunedAt = now
+    let deleted = try database.prune(
+      before: now.addingTimeInterval(-keptSeconds),
+      kept: [ActivityHours.logger: now.addingTimeInterval(-activityKeptSeconds)])
+    if deleted >= vacuumRows {
+      try database.vacuum()
     }
   }
 
