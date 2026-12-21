@@ -26,9 +26,16 @@ final class SSHMeshTransport: Sendable {
     return connection
   }
 
-  /// Runs `command` on `host`, signed in as `user` with `password`; throws why it failed, its standard error when it
-  /// exited with a failure.
-  func run(_ command: String, on host: MeshHost, user: String, password: String) async throws {
+  /// How `run` signs in.
+  enum SignIn: Sendable {
+    /// As the host's user, with the device's key.
+    case key(DeviceKey)
+    case password(user: String, password: String)
+  }
+
+  /// Runs `command` on `host`, signed in as `signIn` says; throws why it failed, its standard error when it exited
+  /// with a failure.
+  func run(_ command: String, on host: MeshHost, signIn: SignIn) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       let connection = SSHMeshConnection { reason in
         if let reason {
@@ -37,7 +44,13 @@ final class SSHMeshTransport: Sendable {
           continuation.resume()
         }
       }
-      let auth = PasswordAuthentication(host: host, user: user, password: password, connection: connection)
+      let auth: NIOSSHClientUserAuthenticationDelegate & Sendable
+      switch signIn {
+      case .key(let key):
+        auth = KeyAuthentication(host: host, key: key.sshKey, connection: connection)
+      case .password(let user, let password):
+        auth = PasswordAuthentication(host: host, user: user, password: password, connection: connection)
+      }
       open(host, auth: auth, connection: connection) {
         CommandHandler(command: command, host: host, connection: connection)
       }

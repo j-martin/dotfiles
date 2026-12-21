@@ -1,37 +1,31 @@
 import MeshCore
 import SwiftUI
 
-/// The machines linked and reachable, and why the others are not.
+/// Every machine of the mesh, how each is reached, and those not reachable now.
 struct MeshView: View {
   @Environment(MeshClient.self) private var client
 
   var body: some View {
     List {
-      Section("Linked") {
-        if client.status.links.isEmpty {
-          Text("No link yet").foregroundStyle(.secondary)
+      Section("Machines") {
+        if client.machines.isEmpty {
+          Text("No machine reachable yet").foregroundStyle(.secondary)
         }
-        ForEach(client.status.links, id: \.self) { Text($0) }
-      }
-      Section("Reachable") {
         ForEach(client.machines, id: \.self) { machine in
           VStack(alignment: .leading) {
             Text(machine)
-            let path = client.status.machines[machine] ?? []
-            if path.count > 2 {
-              Text("via " + path.dropFirst().dropLast().joined(separator: " › "))
-                .font(.caption).foregroundStyle(.secondary)
-            }
+            Text(reach(machine)).font(.caption).foregroundStyle(.secondary)
           }
         }
       }
-      if !client.status.down.isEmpty {
-        Section("Down") {
-          ForEach(client.status.down.sorted(by: { $0.key < $1.key }), id: \.key) { name, reason in
+      if !client.unreachableMachines.isEmpty {
+        Section("Not Reachable") {
+          ForEach(client.unreachableMachines, id: \.self) { machine in
             VStack(alignment: .leading) {
-              Text(name)
-              Text(reason).font(.caption).foregroundStyle(.secondary)
-              if let host = client.hosts.first(where: { $0.name == name }) {
+              Text(machine)
+              Text(client.status.down[machine] ?? "Not linked to a machine reachable")
+                .font(.caption).foregroundStyle(.secondary)
+              if let host = client.hosts.first(where: { $0.name == machine }) {
                 SignInButton(host: host)
               }
             }
@@ -49,13 +43,24 @@ struct MeshView: View {
     .navigationTitle(client.name)
     .refreshable { client.relink() }
   }
+
+  private func reach(_ machine: String) -> String {
+    guard let route = client.route(to: machine) else {
+      return "Reachable"
+    }
+    return route.isEmpty ? "Linked" : "Via " + route.joined(separator: " › ")
+  }
 }
 
-/// Sends an event, or a request whose replies it shows, to every machine or one.
+/// Sends an event the machines describe, with its arguments, or any event, to every machine or one, waiting for the
+/// replies when asked.
 struct SendView: View {
   @Environment(MeshClient.self) private var client
-  @State private var event = ""
-  @State private var arguments = ""
+  /// The event picked, empty for another one, typed.
+  @State private var picked = ""
+  @State private var typedEvent = ""
+  @State private var typedArguments = ""
+  @State private var values: [String] = []
   @State private var machine = ""
   @State private var replies: [MeshRouter.Reply]?
   @State private var waiting = false
@@ -63,20 +68,47 @@ struct SendView: View {
   var body: some View {
     Form {
       Section {
-        TextField("Event, e.g. audio.pause", text: $event)
-        TextField("Arguments, one a line", text: $arguments, axis: .vertical)
-        Picker("To", selection: $machine) {
-          Text("Every machine").tag("")
-          ForEach(client.machines, id: \.self) { Text($0).tag($0) }
+        Picker("Event", selection: $picked) {
+          ForEach(client.events) { option in
+            Text(option.info.event).tag(option.info.event)
+          }
+          Text("Another Event…").tag("")
+        }
+        .onChange(of: picked) { values = Array(repeating: "", count: option?.info.arguments.count ?? 0) }
+        if let option {
+          Text(option.info.summary).font(.callout).foregroundStyle(.secondary)
+        } else {
+          TextField("Event", text: $typedEvent)
+        }
+      } footer: {
+        if client.loadingEvents {
+          Text("Asking the machines which events they handle…")
+        } else if client.events.isEmpty {
+          Text("No machine described the events it handles: type one.")
         }
       }
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
+      arguments
       Section {
-        Button("Send") { client.send(trimmedEvent, arguments: argumentList) }
-          .disabled(trimmedEvent.isEmpty || !machine.isEmpty)
+        Picker("To", selection: $machine) {
+          Text("Every machine").tag("")
+          ForEach(targets, id: \.self) { Text($0).tag($0) }
+        }
+      } footer: {
+        if let option {
+          Text("Handled by " + option.machines.joined(separator: ", ") + ".")
+        }
+      }
+      Section {
+        Button("Send") { client.send(event, arguments: argumentList, to: machine.isEmpty ? nil : machine) }
+          .disabled(event.isEmpty)
         Button("Request and Wait for the Replies") { request() }
-          .disabled(trimmedEvent.isEmpty || waiting)
+          .disabled(event.isEmpty || waiting)
+      } footer: {
+        if let reply = option?.info.reply {
+          Text("It replies: \(reply).")
+        }
       }
       if waiting {
         Section { ProgressView() }
@@ -96,20 +128,75 @@ struct SendView: View {
       }
     }
     .navigationTitle("Send")
+    .task { load() }
+    .refreshable { load() }
   }
 
-  private var trimmedEvent: String {
-    return event.trimmingCharacters(in: .whitespacesAndNewlines)
+  @ViewBuilder private var arguments: some View {
+    if let option {
+      if !option.info.arguments.isEmpty {
+        Section("Arguments") {
+          ForEach(Array(option.info.arguments.enumerated()), id: \.offset) { index, argument in
+            if index < values.count {
+              VStack(alignment: .leading) {
+                if let choices = argument.values {
+                  Picker(argument.name, selection: $values[index]) {
+                    if argument.optional {
+                      Text("None").tag("")
+                    }
+                    ForEach(choices, id: \.self) { Text($0).tag($0) }
+                  }
+                } else {
+                  TextField(
+                    argument.name + (argument.optional ? " (optional)" : ""), text: $values[index], axis: .vertical)
+                }
+                Text(argument.summary).font(.caption).foregroundStyle(.secondary)
+              }
+            }
+          }
+        }
+      }
+    } else {
+      Section("Arguments") {
+        TextField("One a line", text: $typedArguments, axis: .vertical)
+      }
+      .textInputAutocapitalization(.never)
+      .autocorrectionDisabled()
+    }
+  }
+
+  private var option: MeshClient.EventOption? {
+    return client.events.first { $0.info.event == picked }
+  }
+
+  /// The machines to send to: those handling the event picked, else every machine reachable.
+  private var targets: [String] {
+    return option?.machines ?? client.machines
+  }
+
+  private var event: String {
+    return option?.info.event ?? typedEvent.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   private var argumentList: [String] {
-    return arguments.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    guard let option else {
+      return typedArguments.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+    }
+    var list = values
+    while let last = list.last, last.isEmpty, list.count > option.info.arguments.filter({ !$0.optional }).count {
+      list.removeLast()
+    }
+    return list
+  }
+
+  private func load() {
+    client.loadEvents()
   }
 
   private func request() {
     waiting = true
     replies = nil
-    client.request(trimmedEvent, arguments: argumentList, to: machine.isEmpty ? nil : machine) { replies in
+    client.request(event, arguments: argumentList, to: machine.isEmpty ? nil : machine) { replies in
       self.replies = replies
       waiting = false
     }
@@ -143,7 +230,6 @@ struct SettingsView: View {
   @State private var name = ""
 
   var body: some View {
-    @Bindable var client = client
     Form {
       Section("Device") {
         TextField("Name in the mesh", text: $name)
@@ -165,15 +251,14 @@ struct SettingsView: View {
         Text("Sign in to a host from its settings to add it to ~/.ssh/authorized_keys there, or add it yourself.")
       }
       Section("Hosts") {
-        ForEach($client.hosts) { $host in
-          NavigationLink(host.name.isEmpty ? "New Host" : host.name) {
-            HostView(host: $host)
-          }
+        ForEach(client.hosts) { host in
+          NavigationLink(host.name) { HostView(host: host, isNew: false) }
         }
         .onDelete { client.hosts.remove(atOffsets: $0) }
-        Button("Add a Host") {
-          client.hosts.append(MeshHost(name: "", address: "", user: ""))
+        NavigationLink("Add a Host") {
+          HostView(host: MeshHost(name: "", address: "", user: ""), isNew: true)
         }
+        .foregroundStyle(.tint)
       }
     }
     .navigationTitle("Settings")
@@ -181,24 +266,50 @@ struct SettingsView: View {
   }
 }
 
-/// A host's settings, saved as they are left.
+/// A host's settings, saved with Save, and tested as they are with Test.
 struct HostView: View {
   @Environment(MeshClient.self) private var client
-  @Binding var host: MeshHost
+  @Environment(\.dismiss) private var dismiss
+  let host: MeshHost
+  let isNew: Bool
   @State private var draft = MeshHost(name: "", address: "", user: "")
+  @State private var testing = false
+  @State private var testResult: (passed: Bool, text: String)?
 
   var body: some View {
     Form {
       Section {
-        TextField("Name in the mesh", text: $draft.name)
-        TextField("Address", text: $draft.address)
-        TextField("Port", value: $draft.port, format: .number.grouping(.never))
-          .keyboardType(.numberPad)
-        TextField("User", text: $draft.user)
-        TextField("Command", text: $draft.command, axis: .vertical)
+        LabeledContent("Name") { TextField("Its name in the mesh", text: $draft.name) }
+        LabeledContent("Address") { TextField("Host name or IP address", text: $draft.address) }
+        LabeledContent("Port") {
+          TextField("22", value: $draft.port, format: .number.grouping(.never)).keyboardType(.numberPad)
+        }
+        LabeledContent("User") { TextField("User", text: $draft.user) }
+        DisclosureGroup("Advanced") {
+          LabeledContent("Command") { TextField(MeshHost.defaultCommand, text: $draft.command, axis: .vertical) }
+        }
       }
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
+      Section {
+        Button {
+          test()
+        } label: {
+          if testing {
+            ProgressView()
+          } else {
+            Text("Test")
+          }
+        }
+        .disabled(!draft.isComplete || testing)
+        if let testResult {
+          Label(testResult.text, systemImage: testResult.passed ? "checkmark.circle" : "xmark.circle")
+            .foregroundStyle(testResult.passed ? .green : .red)
+            .font(.callout)
+        }
+      } footer: {
+        Text("Signs in with this device's key, as these settings say, and checks the command is there.")
+      }
       Section {
         SignInButton(host: draft)
           .disabled(!draft.isComplete)
@@ -218,12 +329,33 @@ struct HostView: View {
         Text("Trusted the first time it links, then required to match.")
       }
     }
-    .navigationTitle(draft.name.isEmpty ? "New Host" : draft.name)
-    .onAppear { draft = host }
-    .onDisappear {
-      if draft != host {
-        host = draft
+    .navigationTitle(isNew ? "New Host" : host.name)
+    .toolbar(.hidden, for: .tabBar)
+    .toolbar {
+      ToolbarItem(placement: .confirmationAction) {
+        Button("Save") {
+          client.save(draft)
+          dismiss()
+        }
+        .disabled(!draft.isComplete || (!isNew && draft == host))
       }
+    }
+    .onAppear { draft = host }
+    .onChange(of: draft) { testResult = nil }
+  }
+
+  private func test() {
+    testing = true
+    testResult = nil
+    let tested = draft
+    Task {
+      do {
+        try await client.test(tested)
+        testResult = (true, "Signed in to \(tested.address) as \(tested.user) with this device's key.")
+      } catch {
+        testResult = (false, "\(error)")
+      }
+      testing = false
     }
   }
 }

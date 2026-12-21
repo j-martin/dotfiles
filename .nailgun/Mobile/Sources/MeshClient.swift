@@ -17,6 +17,13 @@ final class MeshClient {
     let from: String
   }
 
+  /// An event the machines handle, with the machines handling it.
+  struct EventOption: Identifiable {
+    var id: String { info.event }
+    let info: MeshEventInfo
+    let machines: [String]
+  }
+
   /// A line of the log shown in the app.
   struct LogLine: Identifiable {
     let id = UUID()
@@ -31,12 +38,21 @@ final class MeshClient {
   private static let keptLines = 200
   private static let hostsKey = "hosts"
   private static let nameKey = "deviceName"
+  private static let machinesKey = "knownMachines"
+  private static let eventsSeconds = 5.0
 
   private(set) var status: MeshStatus
   private(set) var received: [Received] = []
   private(set) var log: [LogLine] = []
   /// Why the device has no SSH key, when it could not be made.
   private(set) var keyFailure: String?
+  /// The events the machines reachable said they handle, by name.
+  private(set) var events: [EventOption] = []
+  private(set) var loadingEvents = false
+  /// Every machine the device reached once, kept to tell which are not reachable now.
+  private(set) var knownMachines: Set<String> {
+    didSet { UserDefaults.standard.set(knownMachines.sorted(), forKey: Self.machinesKey) }
+  }
   var hosts: [MeshHost] {
     didSet {
       save(hosts, as: Self.hostsKey)
@@ -69,6 +85,7 @@ final class MeshClient {
     let name = UserDefaults.standard.string(forKey: Self.nameKey) ?? Self.defaultName
     self.name = name
     hosts = Self.load([MeshHost].self, as: Self.hostsKey) ?? []
+    knownMachines = Set(UserDefaults.standard.stringArray(forKey: Self.machinesKey) ?? [])
     transport = SSHMeshTransport(knownHosts: knownHosts)
     router = MeshRouter(name: name, log: sink.write)
     status = MeshStatus(name: name, links: [], machines: [:], down: [:])
@@ -92,6 +109,82 @@ final class MeshClient {
     return status.machines.keys.filter { $0 != name }.sorted()
   }
 
+  /// The machines known, from a host or reached once, not reachable now, sorted.
+  var unreachableMachines: [String] {
+    let known = knownMachines.union(hosts.filter(\.isComplete).map(\.name))
+    return known.subtracting(status.machines.keys).subtracting([name]).sorted()
+  }
+
+  /// The machines a message goes through to reach `machine`, empty when it is linked; nil when it is not reachable.
+  func route(to machine: String) -> [String]? {
+    var previous: [String: String] = [:]
+    var queue = [name]
+    var seen: Set<String> = [name]
+    while !queue.isEmpty {
+      let current = queue.removeFirst()
+      if current == machine {
+        var path: [String] = []
+        var step = previous[machine]
+        while let hop = step, hop != name {
+          path.insert(hop, at: 0)
+          step = previous[hop]
+        }
+        return path
+      }
+      for peer in status.machines[current] ?? [] where !seen.contains(peer) {
+        seen.insert(peer)
+        previous[peer] = current
+        queue.append(peer)
+      }
+    }
+    return nil
+  }
+
+  /// Asks every machine reachable which events it handles (`MeshRouter.eventsEvent`).
+  func loadEvents() {
+    guard !loadingEvents else {
+      return
+    }
+    loadingEvents = true
+    router.request(MeshRouter.eventsEvent, timeout: Self.eventsSeconds) { replies in
+      Task { @MainActor in
+        var infos: [String: MeshEventInfo] = [:]
+        var machines: [String: [String]] = [:]
+        for reply in replies {
+          for info in reply.arguments.compactMap(MeshEventInfo.parse) {
+            infos[info.event] = info
+            machines[info.event, default: []].append(reply.from)
+          }
+        }
+        self.events = infos.keys.sorted().compactMap { event in
+          infos[event].map { EventOption(info: $0, machines: (machines[event] ?? []).sorted()) }
+        }
+        self.loadingEvents = false
+      }
+    }
+  }
+
+  /// Saves `host`, a new one or a change of one, then links it.
+  func save(_ host: MeshHost) {
+    if let index = hosts.firstIndex(where: { $0.id == host.id }) {
+      hosts[index] = host
+    } else {
+      hosts.append(host)
+    }
+  }
+
+  /// Signs in to `host`, as it is set, with the device's key, and checks its command is there; throws why not.
+  func test(_ host: MeshHost) async throws {
+    guard let key else {
+      throw MeshFailure(description: keyFailure ?? "This device has no SSH key")
+    }
+    let program = host.command.split(separator: " ").first.map(String.init) ?? ""
+    let check =
+      program.contains("=") || program.isEmpty
+      ? "true" : "test -x \(program) || { echo \"\(program) is missing\" >&2; exit 1; }"
+    try await transport.run(check, on: host, signIn: .key(key))
+  }
+
   /// Links the hosts now, then every 30 seconds.
   func start() {
     relink()
@@ -110,10 +203,11 @@ final class MeshClient {
     }
   }
 
-  /// Sends `event` to every other machine.
-  func send(_ event: String, arguments: [String]) {
-    router.send(event, arguments: arguments)
-    write("Sent \(([event] + arguments).joined(separator: " "))", level: "info")
+  /// Sends `event` to every other machine, or `machine`.
+  func send(_ event: String, arguments: [String], to machine: String? = nil) {
+    router.send(event, arguments: arguments, to: machine)
+    let target = machine.map { " to \($0)" } ?? ""
+    write("Sent \(([event] + arguments).joined(separator: " "))\(target)", level: "info")
   }
 
   /// Sends `event` to every other machine, or `machine`, then calls `done` with their replies.
@@ -150,7 +244,8 @@ final class MeshClient {
     guard let key = authorizedKey else {
       throw MeshFailure(description: keyFailure ?? "This device has no SSH key")
     }
-    try await transport.run(Self.addKeyCommand(key), on: host, user: user, password: password)
+    try await transport.run(
+      Self.addKeyCommand(key), on: host, signIn: .password(user: user, password: password))
     write("Installed this device's key for \(user) on \(host.name)", level: "info")
     if let index = hosts.firstIndex(where: { $0.id == host.id }), hosts[index].user != user {
       hosts[index].user = user
@@ -219,6 +314,10 @@ final class MeshClient {
       Task { @MainActor in
         if router === self.router {
           self.status = status
+          let reached = Set(status.machines.keys).subtracting([self.name])
+          if !reached.isSubset(of: self.knownMachines) {
+            self.knownMachines.formUnion(reached)
+          }
         }
       }
     }
