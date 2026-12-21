@@ -39,7 +39,7 @@ run = [
   "if command -v herdr-app > /dev/null; then {{vars.herdr_mods}} | xargs -0 -r -n 1 -P 4 sh -c 'herdr-app check \"$0\" > /dev/null 2>&1 || herdr-app check \"$0\"'; fi",
   "mise --cd .nailgun run lint",
   "mise --cd .config/meetings run lint",
-  'GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/stapler" git leaks',
+  'if [ -x "$HOME/bin/stapler" ]; then GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/stapler" git leaks; else echo "Leak check skipped: no ~/bin/stapler yet (mise run stapler:install in ~/.nailgun)"; fi',
 ]
 
 [tasks.check]
