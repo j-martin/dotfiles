@@ -2,13 +2,19 @@
 gh = "latest"
 swift = "6.4.2"
 
+[env]
+# Release builds compile each file apart, on every core, rather than the whole module on one: a change rebuilds in a
+# third of the time for the same binary size. Only the deprecated `native` build system takes the flag: the default
+# one fails to find its per-file dependency files.
+NAILGUN_RELEASE_BUILD = "--configuration release --build-system native -Xswiftc -no-whole-module-optimization"
+
 [tasks.build]
 description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, and ~/bin/stapler (built along), skipped when up to date"
 alias = "install"
 sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "App/MediaSessions/*", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun"]
 run = [
-  "swift build --configuration release",
+  "swift build $NAILGUN_RELEASE_BUILD",
   'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"',
   "scripts/nailgun-app",
 ]
@@ -49,7 +55,7 @@ description = "Build `stapler`, the space commands without the app (e.g. on a Li
 sources = ["Package.swift", "Package.resolved", "Sources/StaplerCore/**/*.swift", "Sources/Stapler/**/*.swift"]
 outputs = ["{{env.HOME}}/bin/stapler"]
 run = [
-  "swift build --configuration release --product stapler",
+  "swift build $NAILGUN_RELEASE_BUILD --product stapler",
   'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"',
 ]
 

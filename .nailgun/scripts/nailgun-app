@@ -125,7 +125,9 @@ __build_media_sessions() {
 
 _main() {
   local binary
-  binary="$(swift build --configuration release --show-bin-path)/nailgun"
+  local -a build
+  read -r -a build <<< "${NAILGUN_RELEASE_BUILD:---configuration release}"
+  binary="$(swift build "${build[@]}" --show-bin-path)/nailgun"
   rm -rf "${STAGING}"
   mkdir -p "${STAGING}/Contents/MacOS"
   install -m 0644 App/Info.plist "${STAGING}/Contents/Info.plist"
