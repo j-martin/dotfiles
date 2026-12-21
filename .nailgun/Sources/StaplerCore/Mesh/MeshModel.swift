@@ -42,8 +42,9 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
 
     /// Returns the arguments of the ssh running `command` (`cancel`, then `forward`) on the reverse port of the link's
     /// master at `controlPath`, to ask for the port again after it failed (e.g. held there by a session not ended
-    /// yet) without ending the link; nil without a `reversePort`. A forward the master has, failed or not, is only
-    /// asked for again once cancelled: until then the master says it is there.
+    /// yet) without ending the link, or `cancel` alone for the link of a node gone to give it up; nil without a
+    /// `reversePort`. A forward the master has, failed or not, is only asked for again once cancelled: until then the
+    /// master says it is there.
     public func forwardArguments(_ command: String, connectOptions: [String], controlPath: String) -> [String]? {
       guard let reversePort else {
         return nil
@@ -52,12 +53,6 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
         "-o", "BatchMode=yes", "-o", "ControlPath=\(controlPath)", "-O", command, "-R",
         "\(reversePort):127.0.0.1:22", destination,
       ]
-    }
-
-    /// Returns the arguments of the ssh ending the master at `controlPath`, e.g. the link of a node gone, which a
-    /// connection through its reverse port keeps open, holding the port there.
-    public func exitArguments(connectOptions: [String], controlPath: String) -> [String] {
-      return connectOptions + ["-o", "BatchMode=yes", "-o", "ControlPath=\(controlPath)", "-O", "exit", destination]
     }
 
     /// Returns the control socket of the link to the host named `name`, next to the mesh's own `socketPath`.

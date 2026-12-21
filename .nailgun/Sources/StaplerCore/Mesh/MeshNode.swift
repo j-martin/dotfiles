@@ -185,12 +185,13 @@ public final class MeshNode: @unchecked Sendable {
     process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
     let user = ProcessInfo.processInfo.environment["USER"] ?? ProcessInfo.processInfo.userName
     let controlPath = MeshSettings.Host.controlPath(name: host.name, socketPath: socketPath)
-    if host.reversePort != nil, FileManager.default.fileExists(atPath: controlPath) {
-      // The link of a node gone, e.g. before the daemon restarted: a connection through its reverse port keeps it, and
-      // the port there, open. Ending it is quick, and must come before this link asks for the port.
-      _ = try? Shell.capture(
-        Shell.which("ssh") ?? "/usr/bin/ssh",
-        host.exitArguments(connectOptions: key.connectOptions, controlPath: controlPath), timeout: 5)
+    if FileManager.default.fileExists(atPath: controlPath),
+      let cancel = host.forwardArguments("cancel", connectOptions: key.connectOptions, controlPath: controlPath)
+    {
+      // The link of a node gone, e.g. before the daemon restarted, kept by the connections through its reverse port,
+      // e.g. a session from there: it gives up the port, for this link to ask for it, its connections kept until
+      // they end, then it exits.
+      _ = try? Shell.capture(Shell.which("ssh") ?? "/usr/bin/ssh", cancel, timeout: 5)
       unlink(controlPath)
     }
     process.arguments = host.linkArguments(connectOptions: key.connectOptions, user: user, controlPath: controlPath)

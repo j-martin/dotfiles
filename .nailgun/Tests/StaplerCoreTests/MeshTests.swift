@@ -65,9 +65,6 @@ import Yams
     #expect(
       MeshSettings.Host(name: "box").forwardArguments("forward", connectOptions: [], controlPath: "/run/c") == nil)
     #expect(
-      host.exitArguments(connectOptions: [], controlPath: "/run/c")
-        == ["-o", "BatchMode=yes", "-o", "ControlPath=/run/c", "-O", "exit", "box.local"])
-    #expect(
       !MeshSettings.Host(name: "box").linkArguments(connectOptions: [], user: "jm", controlPath: "/run/c")
         .contains("ControlMaster=yes"))
     #expect(
