@@ -21,8 +21,9 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     public static let defaultCommand = "~/bin/stapler daemon mesh serve"
 
     /// Returns the arguments of the ssh linking to it, after `connectOptions` (its key's): with a `reversePort`, the
-    /// link also forwards that port there to ssh here, and saves it there for `sshr` (`SSHReverse.back`) as `user`.
-    public func linkArguments(connectOptions: [String], user: String) -> [String] {
+    /// link also forwards that port there to ssh here, and saves it there for `sshr` (`SSHReverse.back`) as `user`;
+    /// it is then the master of `controlPath`, through which `forwardArguments` asks for the port again.
+    public func linkArguments(connectOptions: [String], user: String, controlPath: String? = nil) -> [String] {
       var arguments =
         connectOptions + [
           "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
@@ -31,9 +32,38 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
       guard let reversePort else {
         return arguments + [destination, command]
       }
+      if let controlPath {
+        arguments += ["-o", "ControlMaster=yes", "-o", "ControlPath=\(controlPath)"]
+      }
       arguments += ["-R", "\(reversePort):127.0.0.1:22", destination]
       let save = "mkdir -p ~/.cache && echo \(Shell.quote("\(reversePort) \(user)")) > ~/.cache/sshr-back"
       return arguments + ["\(save); exec \(command)"]
+    }
+
+    /// Returns the arguments of the ssh running `command` (`cancel`, then `forward`) on the reverse port of the link's
+    /// master at `controlPath`, to ask for the port again after it failed (e.g. held there by a session not ended
+    /// yet) without ending the link; nil without a `reversePort`. A forward the master has, failed or not, is only
+    /// asked for again once cancelled: until then the master says it is there.
+    public func forwardArguments(_ command: String, connectOptions: [String], controlPath: String) -> [String]? {
+      guard let reversePort else {
+        return nil
+      }
+      return connectOptions + [
+        "-o", "BatchMode=yes", "-o", "ControlPath=\(controlPath)", "-O", command, "-R",
+        "\(reversePort):127.0.0.1:22", destination,
+      ]
+    }
+
+    /// Returns the arguments of the ssh ending the master at `controlPath`, e.g. the link of a node gone, which a
+    /// connection through its reverse port keeps open, holding the port there.
+    public func exitArguments(connectOptions: [String], controlPath: String) -> [String] {
+      return connectOptions + ["-o", "BatchMode=yes", "-o", "ControlPath=\(controlPath)", "-O", "exit", destination]
+    }
+
+    /// Returns the control socket of the link to the host named `name`, next to the mesh's own `socketPath`.
+    public static func controlPath(name: String, socketPath: String = MeshSettings.socketPath) -> String {
+      return ((socketPath as NSString).deletingLastPathComponent as NSString).appendingPathComponent(
+        "mesh-\(name).ctl")
     }
 
     /// Returns the line of ssh's `errors` saying the reverse port could not be opened, e.g. taken there.

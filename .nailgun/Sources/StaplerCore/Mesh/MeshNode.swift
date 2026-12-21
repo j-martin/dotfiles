@@ -38,6 +38,8 @@ public final class MeshNode: @unchecked Sendable {
   private var queue: DispatchQueue { router.queue }
   /// Why the reverse port of a host's link did not open, by host, until it links again.
   private var forwardFailures: [String: String] = [:]
+  /// The hosts whose reverse port is being asked for again.
+  private var reforwarding: Set<String> = []
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
@@ -137,6 +139,40 @@ public final class MeshNode: @unchecked Sendable {
     for host in settings.hosts where !linked.contains(host.name) && host.name != name {
       connect(host)
     }
+    for host in settings.hosts where linked.contains(host.name) && forwardFailures[host.name] != nil {
+      reforward(host)
+    }
+  }
+
+  /// Asks the link to `host`, up, to forward its reverse port again, after it failed, e.g. held there by the session
+  /// of a link gone but not ended there yet. On the queue.
+  private func reforward(_ host: MeshSettings.Host) {
+    let key = SSHHostKey(host: host.destination, options: host.options)
+    let controlPath = MeshSettings.Host.controlPath(name: host.name, socketPath: socketPath)
+    guard !reforwarding.contains(host.name),
+      let cancel = host.forwardArguments("cancel", connectOptions: key.connectOptions, controlPath: controlPath),
+      let forward = host.forwardArguments("forward", connectOptions: key.connectOptions, controlPath: controlPath)
+    else {
+      return
+    }
+    reforwarding.insert(host.name)
+    let ssh = Shell.which("ssh") ?? "/usr/bin/ssh"
+    let name = host.name
+    DispatchQueue.global().async { [weak self] in
+      _ = try? Shell.capture(ssh, cancel, timeout: 20)
+      let result = try? Shell.capture(ssh, forward, timeout: 20)
+      self?.queue.async { [weak self] in
+        guard let self else {
+          return
+        }
+        self.reforwarding.remove(name)
+        guard result?.status == 0, self.forwardFailures[name] != nil, self.router.linkedNames.contains(name) else {
+          return
+        }
+        self.forwardFailures[name] = nil
+        self.log("Mesh link to \(name): its reverse port \(host.reversePort ?? 0) is open again", "info")
+      }
+    }
   }
 
   private func connect(_ host: MeshSettings.Host) {
@@ -148,7 +184,16 @@ public final class MeshNode: @unchecked Sendable {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
     let user = ProcessInfo.processInfo.environment["USER"] ?? ProcessInfo.processInfo.userName
-    process.arguments = host.linkArguments(connectOptions: key.connectOptions, user: user)
+    let controlPath = MeshSettings.Host.controlPath(name: host.name, socketPath: socketPath)
+    if host.reversePort != nil, FileManager.default.fileExists(atPath: controlPath) {
+      // The link of a node gone, e.g. before the daemon restarted: a connection through its reverse port keeps it, and
+      // the port there, open. Ending it is quick, and must come before this link asks for the port.
+      _ = try? Shell.capture(
+        Shell.which("ssh") ?? "/usr/bin/ssh",
+        host.exitArguments(connectOptions: key.connectOptions, controlPath: controlPath), timeout: 5)
+      unlink(controlPath)
+    }
+    process.arguments = host.linkArguments(connectOptions: key.connectOptions, user: user, controlPath: controlPath)
     forwardFailures[host.name] = nil
     let input = Pipe()
     let output = Pipe()

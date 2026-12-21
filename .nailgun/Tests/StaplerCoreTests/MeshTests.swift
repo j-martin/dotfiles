@@ -49,6 +49,32 @@ import Yams
         == "mkdir -p ~/.cache && echo '2223 jm' > ~/.cache/sshr-back; exec \(MeshSettings.Host.defaultCommand)")
   }
 
+  @Test func aLinkWithAReversePortCanBeAskedForItAgain() {
+    let host = MeshSettings.Host(name: "box", destination: "box.local", reversePort: 2223)
+    let link = host.linkArguments(connectOptions: [], user: "jm", controlPath: "/run/mesh-box.ctl")
+    #expect(link.contains("ControlMaster=yes"))
+    #expect(link.contains("ControlPath=/run/mesh-box.ctl"))
+    #expect(
+      host.forwardArguments("forward", connectOptions: ["-i", "key"], controlPath: "/run/mesh-box.ctl")
+        == [
+          "-i", "key", "-o", "BatchMode=yes", "-o", "ControlPath=/run/mesh-box.ctl", "-O", "forward", "-R",
+          "2223:127.0.0.1:22", "box.local",
+        ])
+    #expect(
+      host.forwardArguments("cancel", connectOptions: [], controlPath: "/run/c")?.contains("cancel") == true)
+    #expect(
+      MeshSettings.Host(name: "box").forwardArguments("forward", connectOptions: [], controlPath: "/run/c") == nil)
+    #expect(
+      host.exitArguments(connectOptions: [], controlPath: "/run/c")
+        == ["-o", "BatchMode=yes", "-o", "ControlPath=/run/c", "-O", "exit", "box.local"])
+    #expect(
+      !MeshSettings.Host(name: "box").linkArguments(connectOptions: [], user: "jm", controlPath: "/run/c")
+        .contains("ControlMaster=yes"))
+    #expect(
+      MeshSettings.Host.controlPath(name: "box", socketPath: "/home/jm/.local/share/nailgun/mesh.sock")
+        == "/home/jm/.local/share/nailgun/mesh-box.ctl")
+  }
+
   @Test func readsAReversePortThatFailed() {
     let errors = "Pseudo-terminal will not be allocated\nWarning: remote port forwarding failed for listen port 2223\n"
     #expect(MeshSettings.Host.forwardFailure(errors) == "Warning: remote port forwarding failed for listen port 2223")
