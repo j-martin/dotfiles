@@ -88,8 +88,9 @@ __simulator() {
     udid="$(xcrun simctl create "Nailgun ${family}" "${device_type}" "${runtime}")"
   fi
   xcrun simctl bootstatus "${udid}" -b > /dev/null
-  if ! open -b com.apple.iphonesimulator 2> /dev/null; then
-    echo "No Simulator app to show it, it runs without a window: xcrun simctl io ${udid} screenshot --display=1 <file.png> shows its screen." >&2
+  # Xcode 27 shows the simulators in DeviceHub, earlier ones in Simulator.
+  if ! open -b com.apple.dt.Devices 2> /dev/null && ! open -b com.apple.iphonesimulator 2> /dev/null; then
+    echo "No DeviceHub nor Simulator app to show it, it runs without a window: xcrun simctl io ${udid} screenshot --display=1 <file.png> shows its screen." >&2
   fi
   echo "${udid}"
 }
