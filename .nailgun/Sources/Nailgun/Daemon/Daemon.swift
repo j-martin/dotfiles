@@ -135,7 +135,10 @@ final class Daemon {
     let settings = context.settings
     self.settings = settings
     meshService = context.mesh
-    context.mesh.handle(Self.clipboardEvent) { arguments, from, _ in
+    let clipboardInfo = MeshEventInfo(
+      event: Self.clipboardEvent, summary: "Copies text to the clipboard, recorded in its history, and shows it.",
+      arguments: [.init(name: "text", summary: "The text to copy")])
+    context.mesh.handle(clipboardInfo) { arguments, from, _ in
       guard let text = arguments.first, Pasteboard.write(text, record: true) else {
         return
       }

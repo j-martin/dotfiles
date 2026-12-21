@@ -130,7 +130,58 @@ public struct MeshGraph: Equatable, Sendable {
         queue.append(peer)
       }
     }
-    return links.filter { seen.contains($0.key) }.merging([origin: links[origin] ?? []]) { _, own in own }
+    var reachable = links.filter { seen.contains($0.key) }
+    for machine in seen where reachable[machine] == nil {
+      // Known only as another machine's peer, until it tells its own links.
+      reachable[machine] = []
+    }
+    reachable[origin] = links[origin] ?? []
+    return reachable
+  }
+}
+
+/// An event a machine handles, as it describes it to the others (`MeshRouter.eventsEvent`), e.g. for an app to offer
+/// it with its arguments.
+public struct MeshEventInfo: Codable, Equatable, Sendable {
+  /// An argument of the event, in order.
+  public struct Argument: Codable, Equatable, Sendable {
+    public var name: String
+    public var summary: String
+    /// The values it takes, nil when it takes any text.
+    public var values: [String]?
+    public var optional: Bool
+
+    public init(name: String, summary: String, values: [String]? = nil, optional: Bool = false) {
+      self.name = name
+      self.summary = summary
+      self.values = values
+      self.optional = optional
+    }
+  }
+
+  public var event: String
+  public var summary: String
+  public var arguments: [Argument]
+  /// What it replies, nil when it replies nothing worth waiting for.
+  public var reply: String?
+
+  public init(event: String, summary: String, arguments: [Argument] = [], reply: String? = nil) {
+    self.event = event
+    self.summary = summary
+    self.arguments = arguments
+    self.reply = reply
+  }
+
+  /// Returns it as a reply argument.
+  public func argument() -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    return String(decoding: (try? encoder.encode(self)) ?? Data(), as: UTF8.self)
+  }
+
+  /// Returns the event a reply argument describes, nil when it describes none.
+  public static func parse(_ argument: String) -> MeshEventInfo? {
+    return try? JSONDecoder().decode(MeshEventInfo.self, from: Data(argument.utf8))
   }
 }
 

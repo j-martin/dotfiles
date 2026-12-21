@@ -110,6 +110,11 @@ public final class MeshNode: @unchecked Sendable {
     return router.status()
   }
 
+  /// Tells the other machines this one handles `info`'s event, when they ask (`MeshRouter.eventsEvent`).
+  public func describe(_ info: MeshEventInfo) {
+    router.describe(info)
+  }
+
   /// The reverse tunnels the links to the hosts with a `reversePort` carry. On the queue.
   private func meshTunnels() -> [SSHTunnel] {
     let linked = router.linkedHosts

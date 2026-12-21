@@ -58,6 +58,9 @@ public final class MeshRouter: @unchecked Sendable {
   /// while its questions wait for someone to answer them.
   public static let commandRequestSeconds = 3600.0
 
+  /// The event every node answers with the events it handles, one `MeshEventInfo` argument each.
+  public static let eventsEvent = "mesh.events"
+
   /// This machine's name in the mesh.
   public let name: String
   /// Called on the queue with each event another machine sends.
@@ -77,6 +80,7 @@ public final class MeshRouter: @unchecked Sendable {
   /// The prompts of this machine's sessions waiting for their answer, by id.
   private var waiting: [String: AnswerBox] = [:]
   private var down: [String: String] = [:]
+  private var described: [String: MeshEventInfo] = [:]
 
   /// A request waiting for its replies.
   private struct Pending {
@@ -105,10 +109,10 @@ public final class MeshRouter: @unchecked Sendable {
 
   // MARK: From anywhere
 
-  /// Sends `event` to every other machine.
-  public func send(_ event: String, arguments: [String] = []) {
+  /// Sends `event` to every other machine, or the one it is `to`.
+  public func send(_ event: String, arguments: [String] = [], to machine: String? = nil) {
     queue.async {
-      self.originate(MeshMessage(kind: .event, from: self.name, event: event, arguments: arguments))
+      self.originate(MeshMessage(kind: .event, from: self.name, event: event, arguments: arguments, to: machine))
     }
   }
 
@@ -130,6 +134,11 @@ public final class MeshRouter: @unchecked Sendable {
         event, arguments: arguments, to: machine, expected: expected, timeout: timeout, each: { _ in },
         done: completion)
     }
+  }
+
+  /// Tells the other machines this one handles `info`'s event, when they ask (`eventsEvent`).
+  public func describe(_ info: MeshEventInfo) {
+    queue.async { self.described[info.event] = info }
   }
 
   /// Returns how the mesh is.
@@ -279,6 +288,7 @@ public final class MeshRouter: @unchecked Sendable {
       graph.update(message.from, links: message.peers ?? [])
       log("Mesh link to \(message.from)", "info")
       changed()
+      tellGraph(to: link)
       return
     case .status:
       write(
@@ -342,12 +352,24 @@ public final class MeshRouter: @unchecked Sendable {
 
   /// Hands `message`, an event, to `onEvent`, with its session on the machine it came from.
   private func deliver(_ message: MeshMessage) {
-    guard let event = message.event, let onEvent else {
+    guard let event = message.event else {
       return
     }
     let session = MeshSession(
       router: self, event: event, arguments: message.arguments ?? [], from: message.from, id: message.id)
-    onEvent(event, session.arguments, message.from, session)
+    if event == Self.eventsEvent {
+      session.reply(described.keys.sorted().compactMap { described[$0]?.argument() })
+      return
+    }
+    onEvent?(event, session.arguments, message.from, session)
+  }
+
+  /// Tells a machine that just linked the links of the others, as their `peers`, so it knows the whole mesh at once
+  /// rather than as each machine's links change.
+  private func tellGraph(to link: MeshLink) {
+    for (machine, peers) in graph.links where machine != name && machine != link.machine {
+      write(MeshMessage(kind: .peers, from: machine, peers: peers), to: link)
+    }
   }
 
   // MARK: Sessions

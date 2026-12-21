@@ -94,6 +94,43 @@ import Testing
     #expect(Set(a.status().machines.keys) == ["a", "b", "c"])
   }
 
+  @Test func aMachineKnownOnlyAsAPeerIsReachable() {
+    var graph = MeshGraph()
+    graph.update("a", links: ["b"])
+    graph.update("b", links: ["a", "c"])
+    #expect(graph.reachable(from: "a") == ["a": ["b"], "b": ["a", "c"], "c": []])
+  }
+
+  @Test func aMachineThatLinksLearnsTheWholeMesh() {
+    let a = MeshRouter(name: "a") { _, _ in }
+    let b = MeshRouter(name: "b") { _, _ in }
+    let c = MeshRouter(name: "c") { _, _ in }
+    let d = MeshRouter(name: "d") { _, _ in }
+    let e = MeshRouter(name: "e") { _, _ in }
+    link(a, b)
+    link(b, c)
+    link(c, d)
+    settle(a, b, c, d)
+    link(e, a)
+    settle(a, b, c, d, e)
+    #expect(Set(e.status().machines.keys) == ["a", "b", "c", "d", "e"])
+  }
+
+  @Test func everyMachineDescribesTheEventsItHandles() async {
+    let a = MeshRouter(name: "a") { _, _ in }
+    let b = MeshRouter(name: "b") { _, _ in }
+    let pause = MeshEventInfo(event: "audio.pause", summary: "Pauses", reply: "players paused")
+    b.describe(pause)
+    b.describe(MeshEventInfo(event: "clipboard.set", summary: "Copies", arguments: [.init(name: "text", summary: "")]))
+    link(a, b)
+    let replies = await withCheckedContinuation { continuation in
+      a.request(MeshRouter.eventsEvent, timeout: 5) { continuation.resume(returning: $0) }
+    }
+    #expect(replies.map(\.from) == ["b"])
+    #expect(replies.first?.arguments.compactMap(MeshEventInfo.parse).map(\.event) == ["audio.pause", "clipboard.set"])
+    #expect(replies.first?.arguments.first.flatMap(MeshEventInfo.parse) == pause)
+  }
+
   @Test func aRequestToNoMachineEndsAtOnce() async {
     let a = MeshRouter(name: "a") { _, _ in }
     let replies = await withCheckedContinuation { continuation in

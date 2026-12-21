@@ -12,6 +12,7 @@ final class MeshService {
   private var node: MeshNode?
   private var current: MeshSettings?
   private var handlers: [String: Handler] = [:]
+  private var described: [MeshEventInfo] = []
   private var sessionHandlers: [String: (MeshSession) -> Void] = [:]
 
   init(settings: Settings) {
@@ -24,9 +25,12 @@ final class MeshService {
     settings.onChange { [weak self] in self?.restart() }
   }
 
-  /// Answers `event` from the other machines with `handler`, on the main thread.
-  func handle(_ event: String, _ handler: @escaping Handler) {
-    handlers[event] = handler
+  /// Answers the event `info` describes, from the other machines, with `handler`, on the main thread; the other
+  /// machines see the description when they ask what this one handles (`MeshRouter.eventsEvent`).
+  func handle(_ info: MeshEventInfo, _ handler: @escaping Handler) {
+    handlers[info.event] = handler
+    described.append(info)
+    node?.describe(info)
   }
 
   /// Answers `event` from the other machines with `handler`, called on the main thread with the session, which can show
@@ -87,6 +91,9 @@ final class MeshService {
         }
         handler(arguments, from, session.reply)
       }
+    }
+    for info in described {
+      node.describe(info)
     }
     do {
       try node.start()

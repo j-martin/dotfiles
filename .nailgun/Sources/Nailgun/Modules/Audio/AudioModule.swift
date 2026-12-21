@@ -304,12 +304,19 @@ final class AudioModule: Module {
         done(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 })
       }
     }
-    context.mesh.handle("audio.pause") { [weak self] _, from, reply in
+    let pause = MeshEventInfo(
+      event: "audio.pause", summary: "Pauses every player playing: Music, the Brave tabs, the Now Playing session.",
+      reply: "How many players it paused")
+    context.mesh.handle(pause) { [weak self] _, from, reply in
       self?.context.log("Pausing for \(from)", logger: "media")
       self?.media.pauseAll { paused, _ in reply([String(paused.count)]) }
     }
-    context.mesh.handle("audio.holdPause") { [weak self] _, _, _ in self?.media.holdPause() }
-    context.mesh.handle("audio.releaseHoldPause") { [weak self] _, _, _ in self?.media.releaseHoldPause() }
+    let hold = MeshEventInfo(
+      event: "audio.holdPause", summary: "Keeps the players paused, e.g. while another machine dictates.")
+    context.mesh.handle(hold) { [weak self] _, _, _ in self?.media.holdPause() }
+    let release = MeshEventInfo(
+      event: "audio.releaseHoldPause", summary: "Lets the players play again after audio.holdPause.")
+    context.mesh.handle(release) { [weak self] _, _, _ in self?.media.releaseHoldPause() }
   }
 
   private func pauseAllIfOutputSilenced() {
