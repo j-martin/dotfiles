@@ -34,9 +34,9 @@ enum CertificateCheck {
   }
 
   private static func notAfter(of certificate: SecCertificate, name: String) throws -> Date {
-    let key = kSecOIDX509V1ValidityNotAfter
-    let values = SecCertificateCopyValues(certificate, [key] as CFArray, nil) as? [CFString: [CFString: Any]]
-    guard let seconds = (values?[key]?[kSecPropertyKeyValue] as? NSNumber)?.doubleValue else {
+    let field = kSecOIDX509V1ValidityNotAfter
+    let values = SecCertificateCopyValues(certificate, [field] as CFArray, nil) as? [CFString: [CFString: Any]]
+    guard let seconds = (values?[field]?[kSecPropertyKeyValue] as? NSNumber)?.doubleValue else {
       throw Failure(description: "Could not read the expiry of the certificate of \(name)")
     }
     return Date(timeIntervalSinceReferenceDate: seconds)

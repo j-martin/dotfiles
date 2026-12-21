@@ -18,11 +18,15 @@ public enum GitCLI {
                                   and the checks
           --leak-check <reviewer> Only run the LLM leak check of ollama, claude, copilot or opencode
           --from-part <n>         Start the leak check at that part of the diff, e.g. after a failure
+        leaks [--base <commit>]
+                         Check the changes not pushed yet, committed or not, and their commit messages, for
+                         secrets with gitleaks, as `sync` does first, asking nothing; fails on a finding, e.g. for
+                         a lint (alias lk)
         help             Show this help
 
       Run in the repository; a bare one with its work tree elsewhere through `git --git-dir --work-tree sync`.
       """
-    let commands = ["sy": "sync"]
+    let commands = ["sy": "sync", "lk": "leaks"]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -33,6 +37,13 @@ public enum GitCLI {
       do {
         let options = try syncOptions(Array(arguments.dropFirst()))
         return sync(GitSync(options: options, console: .terminal))
+      } catch {
+        return banner("\(error)")
+      }
+    case "leaks":
+      do {
+        let options = try syncOptions(Array(arguments.dropFirst()))
+        return try GitSync(options: options, console: .terminal).gitleaks() ? 0 : 1
       } catch {
         return banner("\(error)")
       }

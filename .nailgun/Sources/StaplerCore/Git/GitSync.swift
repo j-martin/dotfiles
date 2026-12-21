@@ -167,6 +167,12 @@ public struct GitSync {
     console.print()
   }
 
+  /// Returns whether gitleaks finds nothing in the changes from `--base`, else the upstream, committed or not, and in
+  /// their commit messages: `checkLeaks`'s first check alone, asking nothing.
+  public func gitleaks() throws -> Bool {
+    return try GitLeakCheck.gitleaks(leakDiff(base: resolvedBase()), console: console)
+  }
+
   /// Runs gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the `$AGENT`, both (the
   /// `$AGENT` double checks the local model, with the same prompt) or none. Findings are bypassed only once confirmed.
   public func checkLeaks(base: String) throws {

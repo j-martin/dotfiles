@@ -33,12 +33,13 @@ run = [
 ]
 
 [tasks.lint]
-description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed), nailgun and meetings"
+description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed), nailgun and meetings, then check the changes not pushed yet for secrets (gitleaks, as `git sync` does)"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
   "if command -v herdr-app > /dev/null; then {{vars.herdr_mods}} | xargs -0 -r -n 1 -P 4 sh -c 'herdr-app check \"$0\" > /dev/null 2>&1 || herdr-app check \"$0\"'; fi",
   "mise --cd .nailgun run lint",
   "mise --cd .config/meetings run lint",
+  'GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/stapler" git leaks',
 ]
 
 [tasks.check]

@@ -64,6 +64,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - Only use plain `git` inside directories that are their own repository (e.g. vendored submodules, `~/src/...`).
     When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - `git sync` is `stapler git sync` (`nailgun git sync`, `GitSync` in `StaplerCore/Git`), `~/bin/git-sync` only running it; new git workflows go in that `git` group too.
+  `git leaks` (`stapler git leaks`) runs its gitleaks check alone, asking nothing, on the changes not pushed yet (committed or not) and their messages: the dotfiles' `mise run lint` runs it.
   It runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree, if a repository has some: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`).
 - The dotfiles sync with `nailgun daemon sync` (`stapler daemon sync`, `h sync`, `hsync`; `HomeSync` in `StaplerCore/Git`): `git sync` of the dotfiles, then what the pull calls for, nailgun rebuilt in the background when `.nailgun` changed (`stapler` and its `stapler-mesh` service on Linux), else its config reloaded, and `spacemacs-lock check` when the Spacemacs lock changed.
   Put what must follow a pull of the dotfiles in `HomeSync`, not in hooks or a shell wrapper.
