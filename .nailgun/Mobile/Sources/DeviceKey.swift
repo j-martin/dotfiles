@@ -13,7 +13,7 @@ struct DeviceKey: Sendable {
   private static let service = "dev.nailgun.mobile.ssh-key"
   private static let account = "ed25519"
 
-  let privateKey: Curve25519.Signing.PrivateKey
+  let privateKey: Curve25519.Signing.PrivateKey  // gitleaks:allow, a type, not a key
 
   /// The key for SSH.
   var sshKey: NIOSSHPrivateKey {
