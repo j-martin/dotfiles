@@ -1,7 +1,11 @@
 // swift-tools-version:6.1
 import PackageDescription
 
-var products: [Product] = [.executable(name: "stapler", targets: ["Stapler"])]
+var products: [Product] = [
+  .executable(name: "stapler", targets: ["Stapler"]),
+  // The mesh protocol and its routing, Foundation only, for the iOS app (`Mobile`) too.
+  .library(name: "MeshCore", targets: ["MeshCore"]),
+]
 var dependencies: [Package.Dependency] = [
   .package(url: "https://github.com/jpsim/Yams.git", exact: "5.1.3")
 ]
@@ -17,8 +21,10 @@ var dependencies: [Package.Dependency] = [
 #endif
 var targets: [Target] =
   sqliteTargets + [
-    .target(name: "StaplerCore", dependencies: ["Yams"] + sqlite),
+    .target(name: "MeshCore"),
+    .target(name: "StaplerCore", dependencies: ["MeshCore", "Yams"] + sqlite),
     .executableTarget(name: "Stapler", dependencies: ["StaplerCore"]),
+    .testTarget(name: "MeshCoreTests", dependencies: ["MeshCore"]),
     .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
   ]
 
@@ -43,7 +49,7 @@ var targets: [Target] =
 
 let package = Package(
   name: "nailgun",
-  platforms: [.macOS(.v14)],
+  platforms: [.macOS(.v14), .iOS("26.0")],
   products: products,
   dependencies: dependencies,
   targets: targets

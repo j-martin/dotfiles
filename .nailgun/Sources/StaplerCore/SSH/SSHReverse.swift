@@ -308,34 +308,3 @@ public struct SSHReverse {
     FileHandle.standardError.write(Data("⚠️ \(message)\n".utf8))
   }
 }
-
-/// A reverse tunnel open here: to `host` (`sshr <host>`) on `port` there, or, without a host, the tunnel back here
-/// another machine opened, on `port` here.
-public struct SSHTunnel: Codable, Equatable, Sendable {
-  public var host: String?
-  public var port: Int?
-  /// Whether the mesh link to the host carries it (its `reversePort`), rather than `sshr <host>`.
-  public var mesh: Bool?
-  /// Why it could not open, e.g. the port taken there.
-  public var failure: String?
-
-  public init(host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil) {
-    self.host = host
-    self.port = port
-    self.mesh = mesh
-    self.failure = failure
-  }
-
-  /// One line, e.g. `sshr to jmbp: open on port 2223 there`.
-  public var line: String {
-    let port = self.port.map { "port \($0)" } ?? "an unknown port"
-    guard let host else {
-      return "sshr back here: open on \(port), `sshr` goes back"
-    }
-    let link = mesh == true ? " (mesh link)" : ""
-    if let failure {
-      return "sshr to \(host): \(port) not open there\(link), \(failure)"
-    }
-    return "sshr to \(host): open on \(port) there\(link)"
-  }
-}
