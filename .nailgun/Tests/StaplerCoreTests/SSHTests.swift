@@ -39,4 +39,18 @@ import Testing
     #expect(try SSHReverse.parse(["other"], meshHosts: hosts).port == SSHReverse.defaultPort)
     #expect(try SSHReverse.parse(["box"], meshHosts: [MeshSettings.Host(name: "box")]).port == SSHReverse.defaultPort)
   }
+
+  @Test func readsTheTunnelOfTheMaster() {
+    #expect(SSHReverse.masterPID("Master running (pid=4242)\r\n") == "4242")
+    #expect(SSHReverse.masterPID("Control socket connect: No such file") == nil)
+    let command = "ssh -f -N -M -S /h/.ssh/sshr-box.sock -o ExitOnForwardFailure=yes -R 2223:127.0.0.1:22 box"
+    #expect(SSHReverse.remotePort(command) == 2223)
+    #expect(SSHReverse.remotePort("ssh box") == nil)
+  }
+
+  @Test func describesTheTunnels() {
+    #expect(SSHTunnel(host: "box", port: 2223).line == "sshr to box: open on port 2223 there")
+    #expect(SSHTunnel(host: "box", port: nil).line == "sshr to box: open on an unknown port there")
+    #expect(SSHTunnel(host: nil, port: 2222).line == "sshr back here: open on port 2222, `sshr` goes back")
+  }
 }

@@ -20,7 +20,8 @@ public enum MeshCLI {
       `stapler ssh key <destination>` once per host, to make and copy this machine's key for it.
 
       Commands:
-        status [--json]           Print the machines of the mesh and their links, and the hosts down (alias st)
+        status [--json]           Print the machines of the mesh and their links, the hosts down, and the sshr
+                                  tunnels open here with their port (alias st)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -41,7 +42,8 @@ public enum MeshCLI {
     do {
       switch command {
       case "status":
-        let status = try status()
+        var status = try status()
+        status.tunnels = SSHReverse.openTunnels()
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

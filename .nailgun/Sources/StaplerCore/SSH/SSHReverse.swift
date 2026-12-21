@@ -60,7 +60,55 @@ public struct SSHReverse {
 
   /// The ssh master's control socket.
   var socket: String {
-    return Paths.expand("~/.ssh/sshr-\(host).sock")
+    return Self.socket(host: host)
+  }
+
+  private static let socketPrefix = "sshr-"
+  private static let socketSuffix = ".sock"
+
+  private static func socket(host: String) -> String {
+    return Paths.expand("~/.ssh/\(socketPrefix)\(host)\(socketSuffix)")
+  }
+
+  /// Returns the tunnels open from here (`sshr <host>`), each with the port it opened on its host, nil when its master
+  /// does not say, and the tunnel back here another machine opened (`back`, port 0) when it listens. Blocking: runs ssh
+  /// and ps for each.
+  public static func openTunnels() -> [SSHTunnel] {
+    let directory = Paths.expand("~/.ssh")
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+    var tunnels: [SSHTunnel] = []
+    for name in names.sorted() where name.hasPrefix(socketPrefix) && name.hasSuffix(socketSuffix) {
+      let host = String(name.dropFirst(socketPrefix.count).dropLast(socketSuffix.count))
+      let check = "ssh -S \(Shell.quote(socket(host: host))) -O check \(Shell.quote(host)) 2>&1"
+      guard let output = try? Shell.run("sh", ["-c", check]) else {
+        continue
+      }
+      let pid = masterPID(String(decoding: output, as: UTF8.self))
+      let command = pid.flatMap { try? Shell.run("ps", ["-o", "command=", "-p", $0]) }
+      tunnels.append(
+        SSHTunnel(host: host, port: command.flatMap { remotePort(String(decoding: $0, as: UTF8.self)) }))
+    }
+    if let saved = try? String(contentsOfFile: backPath, encoding: .utf8),
+      let port = saved.split(whereSeparator: \.isWhitespace).first.flatMap({ Int($0) }),
+      (try? Shell.run("nc", ["-z", "127.0.0.1", String(port)])) != nil
+    {
+      tunnels.append(SSHTunnel(host: nil, port: port))
+    }
+    return tunnels
+  }
+
+  /// Returns the pid in what `ssh -O check` prints, e.g. `Master running (pid=123)`.
+  static func masterPID(_ check: String) -> String? {
+    return check.range(of: #"pid=(\d+)"#, options: .regularExpression).map { String(check[$0].dropFirst(4)) }
+  }
+
+  /// Returns the port of the first `-R <port>:…` forward in an ssh command line.
+  static func remotePort(_ command: String) -> Int? {
+    let words = command.split(whereSeparator: \.isWhitespace).map(String.init)
+    guard let index = words.firstIndex(of: "-R"), index + 1 < words.count else {
+      return nil
+    }
+    return words[index + 1].split(separator: ":").first.flatMap { Int($0) }
   }
 
   private var user: String {
@@ -211,7 +259,7 @@ public struct SSHReverse {
   private func caffeinate() {
     #if os(macOS)
       let check = checkOutput()
-      if let pid = check.range(of: #"pid=(\d+)"#, options: .regularExpression).map({ String(check[$0].dropFirst(4)) }) {
+      if let pid = Self.masterPID(check) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/caffeinate")
         process.arguments = ["-i", "-w", pid]
@@ -250,5 +298,26 @@ public struct SSHReverse {
 
   private func warn(_ message: String) {
     FileHandle.standardError.write(Data("⚠️ \(message)\n".utf8))
+  }
+}
+
+/// A reverse tunnel open here: to `host` (`sshr <host>`) on `port` there, or, without a host, the tunnel back here
+/// another machine opened, on `port` here.
+public struct SSHTunnel: Codable, Equatable, Sendable {
+  public var host: String?
+  public var port: Int?
+
+  public init(host: String?, port: Int?) {
+    self.host = host
+    self.port = port
+  }
+
+  /// One line, e.g. `sshr to jmbp: open on port 2223 there`.
+  public var line: String {
+    let port = self.port.map { "port \($0)" } ?? "an unknown port"
+    guard let host else {
+      return "sshr back here: open on \(port), `sshr` goes back"
+    }
+    return "sshr to \(host): open on \(port) there"
   }
 }

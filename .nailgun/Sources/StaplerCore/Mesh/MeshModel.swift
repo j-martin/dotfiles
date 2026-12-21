@@ -169,6 +169,8 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   public var machines: [String: [String]]
   /// The hosts of the setting with no link, and why, e.g. their key missing.
   public var down: [String: String]
+  /// The reverse tunnels open here (`sshr`), added by whoever shows the status: the node does not know them.
+  public var tunnels: [SSHTunnel]?
 
   public init(name: String, links: [String], machines: [String: [String]], down: [String: String]) {
     self.name = name
@@ -195,6 +197,9 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     }
     for host in down.keys.sorted() {
       lines.append("\(host): down, \(down[host] ?? "")")
+    }
+    if let tunnels {
+      lines += tunnels.isEmpty ? ["sshr: no tunnel open"] : tunnels.map(\.line)
     }
     return lines.joined(separator: "\n")
   }

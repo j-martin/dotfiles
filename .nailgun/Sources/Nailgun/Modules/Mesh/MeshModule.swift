@@ -137,10 +137,13 @@ final class MeshModule: Module {
   }
 
   private func showStatus() {
-    guard let status = context.mesh.status() else {
+    guard var status = context.mesh.status() else {
       Alert.show("Mesh - No `mesh` setting in nailgun.yaml", seconds: 4)
       return
     }
-    Alert.show("Mesh\n" + status.text(), seconds: 8)
+    DispatchQueue.global(qos: .userInitiated).async {
+      status.tunnels = SSHReverse.openTunnels()
+      DispatchQueue.main.async { Alert.show("Mesh\n" + status.text(), seconds: 8) }
+    }
   }
 }

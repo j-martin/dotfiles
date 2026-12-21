@@ -29,6 +29,15 @@ import Yams
     #expect(status.unreached == ["jmbp1624.local": "no such host"])
   }
 
+  @Test func theStatusShowsTheTunnelsOnceKnown() {
+    var status = MeshStatus(name: "mac", links: [], machines: [:], down: [:])
+    #expect(status.text() == "mac: no link")
+    status.tunnels = []
+    #expect(status.text() == "mac: no link\nsshr: no tunnel open")
+    status.tunnels = [SSHTunnel(host: "box", port: 2223)]
+    #expect(status.text() == "mac: no link\nsshr to box: open on port 2223 there")
+  }
+
   @Test func encodesAMessageAsOneLine() {
     let message = MeshMessage(kind: .event, from: "mini", id: "1", event: "audio.pause")
     let line = message.line()
