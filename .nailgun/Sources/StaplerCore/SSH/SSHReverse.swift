@@ -25,6 +25,39 @@ public struct SSHReverse {
     self.options = options
   }
 
+  /// Reads the arguments of `ssh reverse`: the host, then the port on the host as `--port <n>`, `--port=<n>` or a bare
+  /// number right after the host, else the `reversePort` of the mesh host of that name or destination in `meshHosts`,
+  /// the rest going to ssh. Fails without a host or with a port that is not one.
+  public static func parse(_ arguments: [String], meshHosts: [MeshSettings.Host] = []) throws -> SSHReverse {
+    guard let host = arguments.first, !host.hasPrefix("-") else {
+      throw Failure(description: "Missing the host")
+    }
+    var options = Array(arguments.dropFirst())
+    var port: String?
+    if let index = options.firstIndex(where: { $0 == "--port" || $0.hasPrefix("--port=") }) {
+      if options[index] == "--port" {
+        guard index + 1 < options.count else {
+          throw Failure(description: "Missing the port after --port")
+        }
+        port = options[index + 1]
+        options.removeSubrange(index...(index + 1))
+      } else {
+        port = String(options[index].dropFirst("--port=".count))
+        options.remove(at: index)
+      }
+    } else if let first = options.first, Int(first) != nil {
+      port = options.removeFirst()
+    }
+    guard let port else {
+      let mesh = meshHosts.first { $0.name == host || $0.destination == host }
+      return SSHReverse(host: host, port: mesh?.reversePort ?? defaultPort, options: options)
+    }
+    guard let number = Int(port), (1...65535).contains(number) else {
+      throw Failure(description: "Expected a port from 1 to 65535, got \(port)")
+    }
+    return SSHReverse(host: host, port: number, options: options)
+  }
+
   /// The ssh master's control socket.
   var socket: String {
     return Paths.expand("~/.ssh/sshr-\(host).sock")
@@ -90,7 +123,7 @@ public struct SSHReverse {
       }
     }
     guard (try? Shell.run("nc", ["-z", "127.0.0.1", port])) != nil else {
-      throw Failure(description: "No sshr tunnel on port \(port) here. Usage: ssh reverse <host> [port]")
+      throw Failure(description: "No sshr tunnel on port \(port) here. Usage: ssh reverse <host> [--port <n>]")
     }
     FileHandle.standardError.write(Data("Back through the tunnel: ssh -p \(port) \(user)@localhost\n".utf8))
     return try Shell.runAttached(

@@ -60,8 +60,8 @@ _ssh_status() {
 
 # Opens a reverse tunnel to the host in the background (`stapler ssh reverse`), so that from there `sshr` opens a shell
 # back on this machine; without a host, on the host, it goes back instead (`stapler ssh back`). The other arguments
-# (a port, 2222 by default, then ssh options) go to `stapler ssh reverse`.
-# Usage: _ssh_reverse [host] [port] [ssh options...]
+# (`--port <n>`, the port on the host, 2222 by default, then ssh options) go to `stapler ssh reverse`.
+# Usage: _ssh_reverse [host] [--port <n>] [ssh options...]
 _ssh_reverse() {
   if [[ -z "$1" ]]; then
     stapler ssh back

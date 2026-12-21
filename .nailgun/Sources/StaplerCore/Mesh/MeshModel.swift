@@ -14,14 +14,21 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     public var options: [String]
     /// What ssh runs there, bridging the connection to the mesh node there.
     public var command: String
+    /// The port `ssh reverse` (sshr) opens on it for the way back here, `SSHReverse.defaultPort` by default: each
+    /// machine opening a tunnel to the same host needs its own.
+    public var reversePort: Int?
 
     public static let defaultCommand = "~/bin/stapler daemon mesh serve"
 
-    public init(name: String, destination: String? = nil, options: [String] = [], command: String? = nil) {
+    public init(
+      name: String, destination: String? = nil, options: [String] = [], command: String? = nil,
+      reversePort: Int? = nil
+    ) {
       self.name = name
       self.destination = destination ?? name
       self.options = options
       self.command = command ?? Self.defaultCommand
+      self.reversePort = reversePort
     }
 
     public init(from decoder: Decoder) throws {
@@ -30,11 +37,12 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
         name: try container.decode(String.self, forKey: .name),
         destination: try container.decodeIfPresent(String.self, forKey: .destination),
         options: try container.decodeIfPresent([String].self, forKey: .options) ?? [],
-        command: try container.decodeIfPresent(String.self, forKey: .command))
+        command: try container.decodeIfPresent(String.self, forKey: .command),
+        reversePort: try container.decodeIfPresent(Int.self, forKey: .reversePort))
     }
 
     private enum CodingKeys: String, CodingKey {
-      case name, destination, options, command
+      case name, destination, options, command, reversePort
     }
   }
 

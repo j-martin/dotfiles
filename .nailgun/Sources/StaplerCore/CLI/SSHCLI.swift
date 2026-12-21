@@ -11,9 +11,14 @@ public enum SSHCLI {
       Commands:
         key <host> [ssh options...]              Make this machine's key for the host, ~/.ssh/host-<host>, copy it
                                                  there once (its password asked), and check it is accepted (alias k)
-        reverse <host> [port] [ssh options...]   Open a reverse tunnel to the host in the background (sshr), port
-                                                 \(SSHReverse.defaultPort) by default, so `\(program) back` there opens a shell
-                                                 back here; both stay awake while it is open (alias r)
+        reverse <host> [--port <n>] [ssh options...]
+                                                 Open a reverse tunnel to the host in the background (sshr), on
+                                                 port <n> there (a bare number after the host too), else
+                                                 the `reversePort` of the mesh host of that name or destination
+                                                 (`mesh.hosts` of nailgun.yaml), else \(SSHReverse.defaultPort): each
+                                                 machine tunneling to the same host needs its own.
+                                                 `\(program) back` there opens a shell back here; both stay awake
+                                                 while it is open (alias r)
         back                                     On the host of a tunnel, open a shell back on the machine it came
                                                  from (alias b)
         help                                     Show this help
@@ -36,16 +41,13 @@ public enum SSHCLI {
         print(key.path)
         return 0
       case "reverse":
-        guard let host = rest.first else {
-          return fail("Usage: \(program) reverse <host> [port] [ssh options...]")
+        let reverse: SSHReverse
+        do {
+          reverse = try SSHReverse.parse(rest, meshHosts: MeshSettings.load()?.hosts ?? [])
+        } catch {
+          return fail("\(error)\nUsage: \(program) reverse <host> [--port <n>] [ssh options...]")
         }
-        var options = Array(rest.dropFirst())
-        var port = SSHReverse.defaultPort
-        if let first = options.first, let number = Int(first) {
-          port = number
-          options.removeFirst()
-        }
-        try SSHReverse(host: host, port: port, options: options).open(prompter: prompter)
+        try reverse.open(prompter: prompter)
         return 0
       case "back":
         return try SSHReverse.back()

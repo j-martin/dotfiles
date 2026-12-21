@@ -62,10 +62,10 @@ dictation:
 # key, `audio.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, and dictating holds
 # the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
-# host goes in ~/.ssh/config), `options` and `command` (`~/bin/stapler daemon mesh serve`). `nailgun daemon mesh status` (Daemon ›
-# Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `stapler daemon mesh run` runs the node (systemd:
-# `stapler-mesh`). `nailgun daemon mesh sync`
-# syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
+# host goes in ~/.ssh/config), `options`, `command` (`~/bin/stapler daemon mesh serve`) and `reversePort`, the port
+# `sshr <host>` opens there (2222 by default; each machine tunneling to the same host needs its own).
+# `nailgun daemon mesh status` (Daemon › Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `stapler
+# daemon mesh run` runs the node (systemd: `stapler-mesh`). `nailgun daemon mesh sync` syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
 # each rebuilds nailgun or stapler when its sources changed.
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
