@@ -2,9 +2,8 @@ import Foundation
 
 /// The sync of the dotfiles (`nailgun daemon sync`, `h sync`, the mesh's pull): `git sync` of the bare repository with
 /// the home directory as work tree, then what the pull calls for: nailgun rebuilt in the background when its sources
-/// changed (`stapler` and its `stapler-mesh` service on Linux), else its config reloaded, and the Spacemacs lock
-/// checked against this machine when it changed, as the global mise lockfile is: a warning for the tools it locks that
-/// this machine has not installed.
+/// changed (`stapler` and its `stapler-mesh` service on Linux), else its config reloaded, the Spacemacs lock checked
+/// against this machine when it changed, and the tools and packages of the global mise config installed.
 public enum HomeSync {
   private static var home: String { Paths.expand("~") }
 
@@ -21,6 +20,9 @@ public enum HomeSync {
   /// Does what the pull of the paths `changed` calls for.
   static func afterPull(changed: [String], console: GitConsole) throws {
     let actions = Self.actions(changed: changed, linux: isLinux)
+    if actions.contains(.installMiseTools), Shell.has("mise") {
+      installMiseTools(console: console)
+    }
     if actions.contains(.rebuildNailgun), Shell.has("nailgun") {
       let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
       console.print("The sync pulled nailgun changes: rebuilding it in the background (\(log))")
@@ -44,40 +46,29 @@ public enum HomeSync {
       console.print("The sync pulled a new Spacemacs lock:")
       _ = try? console.run("spacemacs-lock", ["check"], in: home, environment: [:])
     }
-    if actions.contains(.checkMiseLock), Shell.has("mise") {
-      warnAboutMissingMiseTools(console: console)
-    }
   }
 
-  /// Warns about the tools of the global mise config whose locked version this machine has not installed, e.g. one
-  /// another machine upgraded, so they differ between machines until `mise install`. Its `MISE_ENV` is this
-  /// machine's, which a daemon started without the shell's environment lacks, so the env's own tools are checked too.
-  private static func warnAboutMissingMiseTools(console: GitConsole) {
-    guard
-      let captured = try? Shell.capture(
-        "mise", ["ls", "--global", "--missing"], in: home, environment: ["MISE_ENV": MachineEnv.resolved()]),
-      captured.status == 0
-    else {
-      console.printError("⚠️ The sync pulled a new mise lockfile, but `mise ls --global --missing` failed")
-      return
+  /// Installs the tools and the bootstrap packages of the global mise config missing here, e.g. a version another
+  /// machine upgraded in the lockfile or a tool just added, running `mise install` in the home directory. Its
+  /// `MISE_ENV` is this machine's, which a daemon started without the shell's environment lacks. A failure is a
+  /// warning: the pull is done.
+  private static func installMiseTools(console: GitConsole) {
+    let status = try? console.run(
+      "mise", ["install"], in: home, environment: ["MISE_ENV": MachineEnv.resolved()])
+    if status != 0 {
+      console.printError("⚠️ `mise install` failed in \(home): the tools of the global mise config may be missing")
     }
-    let missing = String(decoding: captured.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-    if missing.isEmpty {
-      return
-    }
-    console.printError(
-      "⚠️ The sync pulled a mise lockfile with versions this machine does not have (`mise install` installs them):")
-    console.printError(missing)
   }
 
   /// What a pull calls for.
   enum Action: Equatable {
-    case rebuildNailgun, rebuildStapler, reloadConfig, checkSpacemacsLock, checkMiseLock
+    case rebuildNailgun, rebuildStapler, reloadConfig, checkSpacemacsLock, installMiseTools
   }
 
-  /// Returns what the pull of the paths `changed` calls for, on Linux when `linux`.
+  /// Returns what the pull of the paths `changed` calls for, on Linux when `linux`: the mise tools first, as a rebuild
+  /// may need a version the pull brought.
   static func actions(changed: [String], linux: Bool) -> [Action] {
-    var actions: [Action] = []
+    var actions: [Action] = [.installMiseTools]
     if changed.contains(where: { $0.hasPrefix(".nailgun/") }) {
       actions.append(linux ? .rebuildStapler : .rebuildNailgun)
     } else if !linux {
@@ -85,9 +76,6 @@ public enum HomeSync {
     }
     if changed.contains(".spacemacs.d/spacemacs.lock") {
       actions.append(.checkSpacemacsLock)
-    }
-    if changed.contains(".config/mise/mise.lock") {
-      actions.append(.checkMiseLock)
     }
     return actions
   }

@@ -32,9 +32,10 @@ enum NailgunCLI {
             detail: """
               [git sync options]
 
-              Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then rebuild nailgun
-              in the background when the pull changed its sources, else reload its config, and check the Spacemacs
-              lock when it changed. `h sync` runs it; also `stapler daemon sync`.
+              Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then install the
+              tools of the global mise config (`mise install` in ~), rebuild nailgun in the background when the pull
+              changed its sources, else reload its config, and check the Spacemacs lock when it changed. `h sync` runs
+              it; also `stapler daemon sync`.
               """,
             passThrough: true),
           Node(

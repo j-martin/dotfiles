@@ -60,9 +60,10 @@ public enum GitCLI {
         """
         Usage: \(program) [git sync options]
 
-        Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then rebuild nailgun in
-        the background when the pull changed its sources (stapler and its stapler-mesh service on Linux), else
-        reload its config, and check the Spacemacs lock when it changed. `h sync` runs it.
+        Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then install the tools
+        of the global mise config (`mise install` in ~), rebuild nailgun in the background when the pull changed its
+        sources (stapler and its stapler-mesh service on Linux), else reload its config, and check the Spacemacs lock
+        when it changed. `h sync` runs it.
         """)
       return 0
     }

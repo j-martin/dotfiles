@@ -11,14 +11,16 @@ import Testing
     #expect(GitAutocommit.name(":(top)dir/*.md") == "dir/*.md")
   }
 
-  @Test func rebuildsOnANailgunChangeElseReloads() {
-    #expect(HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: false) == [.rebuildNailgun])
-    #expect(HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: true) == [.rebuildStapler])
-    #expect(HomeSync.actions(changed: [".config/x"], linux: false) == [.reloadConfig])
-    #expect(HomeSync.actions(changed: [".config/x"], linux: true) == [])
+  @Test func installsTheMiseToolsThenRebuildsOnANailgunChangeElseReloads() {
     #expect(
-      HomeSync.actions(changed: [".spacemacs.d/spacemacs.lock"], linux: false) == [.reloadConfig, .checkSpacemacsLock])
-    #expect(HomeSync.actions(changed: [".config/mise/mise.lock"], linux: true) == [.checkMiseLock])
+      HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: false) == [.installMiseTools, .rebuildNailgun])
+    #expect(
+      HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: true) == [.installMiseTools, .rebuildStapler])
+    #expect(HomeSync.actions(changed: [".config/x"], linux: false) == [.installMiseTools, .reloadConfig])
+    #expect(HomeSync.actions(changed: [], linux: true) == [.installMiseTools])
+    #expect(
+      HomeSync.actions(changed: [".spacemacs.d/spacemacs.lock"], linux: false)
+        == [.installMiseTools, .reloadConfig, .checkSpacemacsLock])
   }
 
   @Test func findsTheWordWipOnly() {
