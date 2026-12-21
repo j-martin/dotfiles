@@ -67,7 +67,8 @@ enum NailgunCLI {
             passThrough: true),
         ], runnable: true),
       Node(
-        name: "apps", aliases: ["ap"], summary: "Script apps: browsers, Finder, the display, Messages, Home Assistant",
+        name: "apps", aliases: ["ap"],
+        summary: "Script apps: browsers, Finder, the display, media, Messages, Home Assistant",
         children: [
           Node(
             name: "browser", aliases: ["br"], summary: "Read and change the tabs of a browser",
@@ -89,6 +90,11 @@ enum NailgunCLI {
             name: "display", aliases: ["di"], summary: "Read or set the brightness",
             children: [
               leaf("brightness", "Print, or set from 0 to 1, the brightness of the main display", "[value]")
+            ]),
+          Node(
+            name: "media", aliases: ["me"], summary: "Read the media sessions of the Mac",
+            children: [
+              leaf("list", "Print every app with a media session, playing or paused, with its title", "[--json]")
             ]),
           Node(
             name: "messages", aliases: ["msg"], summary: "Send iMessages",

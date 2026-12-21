@@ -95,6 +95,15 @@ __restart() {
   fi
 }
 
+# Builds the media sessions helper of `nailgun apps media list` into the resources directory `$1`: its library and
+# the perl script loading it, see `App/MediaSessions`.
+__build_media_sessions() {
+  local resources="$1"
+  clang -fobjc-arc -Wall -Werror -O2 -dynamiclib -framework Foundation \
+    -o "${resources}/media-sessions.dylib" App/MediaSessions/media-sessions.m
+  install -m 0644 App/MediaSessions/media-sessions.pl "${resources}/media-sessions.pl"
+}
+
 _main() {
   local binary
   binary="$(swift build --configuration release --show-bin-path)/nailgun"
@@ -107,11 +116,14 @@ _main() {
   fi
   mkdir -p "${STAGING}/Contents/Resources"
   install -m 0644 "${ICON}" "${STAGING}/Contents/Resources/AppIcon.icns"
+  __build_media_sessions "${STAGING}/Contents/Resources"
   if grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
+    codesign --force --sign "${IDENTITY}" "${STAGING}/Contents/Resources/media-sessions.dylib"
     codesign --force --sign "${IDENTITY}" --identifier dev.nailgun "${STAGING}"
   else
     echo "No ${IDENTITY} code signing identity, signing ad hoc: permissions reset on every build." >&2
     echo "Run \`mise run signing\` once to create it." >&2
+    codesign --force --sign - "${STAGING}/Contents/Resources/media-sessions.dylib"
     codesign --force --sign - --identifier dev.nailgun "${STAGING}"
   fi
   # Renamed, not overwritten: macOS kills a daemon whose executable changes under it (OS_REASON_CODESIGNING), and

@@ -107,6 +107,8 @@ func runAppsCommand(_ arguments: [String]) {
     AppsCommand.run(arguments)
   case "display", "messages":
     SystemCommand.run(arguments)
+  case "media":
+    MediaCommand.run(Array(arguments.dropFirst()))
   case "scene":
     HomeAssistantCommand.run(Array(arguments.dropFirst()))
   default:

@@ -15,7 +15,11 @@ public enum NailgunMenu {
   public static let layout: [MenuEntry] = [
     .submenu(
       "Apps",
-      [.action("Favorite Current Song", name: "audio.favorite"), .action("Home Automation…", name: "home.pick")]),
+      [
+        .action("Favorite Current Song", name: "audio.favorite"),
+        .action("Show the Media Sessions", name: "audio.mediaSessions"),
+        .action("Home Automation…", name: "home.pick"),
+      ]),
     .submenu(
       "Snippets",
       [

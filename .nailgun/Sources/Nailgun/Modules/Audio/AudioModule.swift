@@ -120,6 +120,7 @@ final class AudioModule: Module {
     automation.register("audio.pickOutputDevice") { [weak self] _ in self?.pickDevice(input: false) }
     automation.register("audio.pickInputDevice") { [weak self] _ in self?.pickDevice(input: true) }
     automation.register("audio.current") { _ in Self.displayCurrentTrack() }
+    automation.register("audio.mediaSessions") { [weak self] _ in self?.showMediaSessions() }
     automation.register("audio.next") { _ in
       PlayerApp.music.send("next track") { Self.displayCurrentTrack() }
     }
@@ -348,6 +349,22 @@ final class AudioModule: Module {
         }
         music.favoriteCurrentTrack { message in
           Alert.show(message ?? "Music is not playing", seconds: 1.75)
+        }
+      }
+    }
+  }
+
+  /// Shows every media session of the Mac, playing or paused, see `nailgun apps media list`.
+  private func showMediaSessions() {
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let result = Result { try MediaSessions.list() }
+      DispatchQueue.main.async {
+        switch result {
+        case .success(let sessions):
+          Alert.show(sessions.isEmpty ? "No media session" : sessions.map(\.line).joined(separator: "\n"), seconds: 4)
+        case .failure(let error):
+          self?.context.log("Could not list the media sessions: \(error)", level: "error", logger: "audio")
+          Alert.show("Could not list the media sessions")
         }
       }
     }
