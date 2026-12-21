@@ -1,6 +1,7 @@
 import CoreAudio
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// A CoreAudio device.
 struct AudioDevice: Equatable {

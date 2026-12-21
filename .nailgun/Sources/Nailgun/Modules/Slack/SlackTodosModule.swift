@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Syncs the in progress to-dos of Slack's To-dos tab with Reminders, while that tab is shown.
 ///

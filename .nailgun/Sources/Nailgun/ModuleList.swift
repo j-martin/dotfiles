@@ -1,0 +1,19 @@
+import AppKit
+import NailgunCore
+import NailgunKit
+import Yams
+
+/// The ported modules, started by the daemon. Add a module here once ported.
+enum Modules {
+  static let all: [Module.Type] = [
+    MeshModule.self, AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
+    BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
+    DeskPadModule.self,
+    LinksModule.self,
+    EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,
+    MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
+    AutoQuitModule.self, SelectionModule.self, ActivityModule.self, WindowSwitcherModule.self,
+    SlackModule.self, SlackTodosModule.self, RemindersModule.self, SchedulesModule.self, JobsModule.self,
+    HerdrModule.self, HerdrNotificationsModule.self, LauncherModule.self, SpacesModule.self, DictationModule.self,
+  ]
+}

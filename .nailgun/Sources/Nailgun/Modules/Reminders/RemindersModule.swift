@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Adds a reminder to Reminders with a simple natural language due date.
 ///

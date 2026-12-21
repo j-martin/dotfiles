@@ -3,8 +3,8 @@ import CryptoKit
 import NailgunCore
 
 /// Records the texts copied to the clipboard, polling its change count since macOS has no clipboard notification.
-final class ClipboardMonitor {
-  private(set) var history = ClipboardHistory(size: 0)
+package final class ClipboardMonitor {
+  package private(set) var history = ClipboardHistory(size: 0)
   private var config = SnippetsConfig.ClipboardConfig()
   private var timer: Timer?
   private var changeCount = NSPasteboard.general.changeCount
@@ -12,11 +12,11 @@ final class ClipboardMonitor {
   /// Whether the saved history could not be read, so saving would lose it, and the files it refers to.
   private var unreadable = false
   /// Copies are not recorded while true.
-  var paused = false
+  package var paused = false
   /// Called with each text copy recorded, unless nailgun made it, e.g. to look up what it refers to.
-  var onRecordText: ((ClipboardEntry) -> Void)?
+  package var onRecordText: ((ClipboardEntry) -> Void)?
   /// Runs a key action of a copy, its key pressed in any app while its alert shows (see `ClipKeyAction.alertActions`).
-  var onAlertAction: ((ClipKeyAction, ClipboardEntry) -> Void)?
+  package var onAlertAction: ((ClipKeyAction, ClipboardEntry) -> Void)?
   private var alertHotkeys: [UInt32] = []
   /// The copy whose alert shows, its alert and an id telling it from a later one, while it shows.
   private var shownAlert: (id: UUID, entry: ClipboardEntry, alert: Alert)?
@@ -46,9 +46,11 @@ final class ClipboardMonitor {
     return (Paths.expand(config.path) as NSString).deletingLastPathComponent + "/clipboard-html"
   }
 
+  package init() {}
+
   /// Applies `config`, reading the saved history when its file or size changed, dropping its expired entries and the
   /// ones of the exception apps, and polls the clipboard.
-  func configure(_ config: SnippetsConfig.ClipboardConfig) {
+  package func configure(_ config: SnippetsConfig.ClipboardConfig) {
     let previous = self.config
     self.config = config
     if history.size == 0 || previous.path != config.path || previous.size != config.size {
@@ -275,13 +277,13 @@ final class ClipboardMonitor {
   }
 
   /// Flags the next copy as a selection, after ⌘C copied one.
-  func flagNextCopyAsSelection() {
+  package func flagNextCopyAsSelection() {
     selectionAfterChange = NSPasteboard.general.changeCount
     selectionDeadline = Date().addingTimeInterval(Self.mergeWindow)
   }
 
   /// Merges the next copy into the previous one, after a double ⌘C.
-  func mergeNextCopy() {
+  package func mergeNextCopy() {
     mergeAfterChange = NSPasteboard.general.changeCount
     mergeDeadline = Date().addingTimeInterval(Self.mergeWindow)
   }
@@ -298,13 +300,13 @@ final class ClipboardMonitor {
   }
 
   /// Removes `entry` from the history.
-  func remove(_ entry: ClipboardEntry) {
+  package func remove(_ entry: ClipboardEntry) {
     history.remove(entry)
     scheduleWrite()
   }
 
   /// Removes the entries copied in the last `seconds`, all of them when nil, and returns how many were removed.
-  func clear(lastSeconds seconds: TimeInterval?) -> Int {
+  package func clear(lastSeconds seconds: TimeInterval?) -> Int {
     let removed = history.removeCopied(since: seconds.map { Date().addingTimeInterval(-$0) } ?? .distantPast)
     scheduleWrite()
     return removed
@@ -312,7 +314,7 @@ final class ClipboardMonitor {
 
   /// Adds the text `entry`, not copied, e.g. a page visited, below the latest entry so the clipboard and what ⌘V
   /// pastes are left alone, then looks up what it refers to. Nothing while paused or when `entry.app` is an exception.
-  func recordBelowLatest(_ entry: ClipboardEntry) {
+  package func recordBelowLatest(_ entry: ClipboardEntry) {
     if paused || ClipboardHistory.decision(types: [], app: entry.app, exceptions: config.exceptions) != .record {
       return
     }
@@ -324,7 +326,7 @@ final class ClipboardMonitor {
 
   /// Adds the `links` a sync found missing from the history below its latest entry, the first one right below it, like
   /// `recordBelowLatest`, leaving those already in it where they are.
-  func recordBelowLatestIfMissing(_ links: [ScheduleOutput.Link], app: String? = nil) {
+  package func recordBelowLatestIfMissing(_ links: [ScheduleOutput.Link], app: String? = nil) {
     for link in links.reversed() where !history.contains(text: link.url) {
       recordBelowLatest(
         ClipboardEntry(text: link.url, date: Date(), app: app, source: ClipSource(title: link.title, url: link.url)))
@@ -332,14 +334,14 @@ final class ClipboardMonitor {
   }
 
   /// Changes the latest entry with `text`, e.g. adding what it refers to once looked up.
-  func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) {
+  package func annotate(text: String, _ change: (inout ClipboardEntry) -> Void) {
     if history.annotate(text: text, change) {
       scheduleWrite()
     }
   }
 
   /// Removes the entry with `text` from the history.
-  func remove(text: String) {
+  package func remove(text: String) {
     history.remove(text: text)
     scheduleWrite()
   }

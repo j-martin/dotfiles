@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 extension Settings {
   /// The lists of the `remindersLists` setting, by source (e.g. `jira: Tickets`) and `default`.

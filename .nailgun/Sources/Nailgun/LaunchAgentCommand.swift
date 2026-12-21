@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun daemon quit` and `nailgun daemon start`: unload and load the LaunchAgent running the daemon, which would restart it if
 /// it only exited.

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Runs AppleScript in this process, sending its Apple Events directly instead of starting `osascript`.
-enum AppleScript {
+package enum AppleScript {
   // The `msng` type code of `missing value`.
   static let missingValue: OSType = 0x6D73_6E67
 
@@ -30,7 +30,7 @@ enum AppleScript {
 
   /// Runs `source` and returns its result as strings, numbers, booleans and arrays, nil for `missing value`.
   @discardableResult
-  static func run(_ source: String) throws -> Any? {
+  package static func run(_ source: String) throws -> Any? {
     guard let script = NSAppleScript(source: source) else {
       throw Failure(message: "Invalid script", number: 0)
     }
@@ -70,7 +70,7 @@ enum AppleScript {
   }
 
   /// Returns `value` as a string, empty for `missing value`.
-  static func string(_ value: Any?) -> String {
+  package static func string(_ value: Any?) -> String {
     return value as? String ?? ""
   }
 }

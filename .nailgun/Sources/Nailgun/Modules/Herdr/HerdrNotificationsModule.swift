@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Logs the Herdr agents turning blocked (needs you) or done to the `HerdrNotificationLog`,
 /// following Herdr core's events, since Herdr keeps no history of its notifications, and lists them with the

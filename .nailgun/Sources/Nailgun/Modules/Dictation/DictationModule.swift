@@ -1,6 +1,7 @@
 import AVFoundation
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is

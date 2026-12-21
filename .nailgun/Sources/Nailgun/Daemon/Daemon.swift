@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// `nailgun daemon`: expands snippets as they are typed, records the clipboard, and runs the commands

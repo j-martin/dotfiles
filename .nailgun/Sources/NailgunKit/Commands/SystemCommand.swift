@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 /// `nailgun apps display|messages ...`: system settings and Messages, printing JSON.
-enum SystemCommand {
+package enum SystemCommand {
   static let usage = """
     Usage:
       nailgun apps display brightness [value]     Print, or set from 0 to 1, the brightness of the main display
@@ -22,7 +22,7 @@ enum SystemCommand {
   }
 
   /// Runs the `display` or `messages` subcommand in `arguments`.
-  static func run(_ arguments: [String]) {
+  package static func run(_ arguments: [String]) {
     do {
       switch (arguments.first, arguments.dropFirst().first) {
       case ("display", "brightness") where arguments.count == 2:
@@ -45,7 +45,7 @@ enum SystemCommand {
   }
 
   /// Sends `text` to `recipient`, a phone number or email, with the first iMessage account.
-  static func sendMessage(to recipient: String, text: String) throws {
+  package static func sendMessage(to recipient: String, text: String) throws {
     try AppleScript.run(
       """
       tell application "Messages"
@@ -58,7 +58,7 @@ enum SystemCommand {
 
   /// The brightness of the main display, through the private DisplayServices framework since the public IOKit
   /// display API does not work on Apple silicon.
-  enum Brightness {
+  package enum Brightness {
     private typealias Getter = @convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32
     private typealias Setter = @convention(c) (CGDirectDisplayID, Float) -> Int32
 

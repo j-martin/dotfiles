@@ -1,4 +1,5 @@
 import Foundation
+import NailgunKit
 import StaplerCore
 
 /// Runs programs in the background with a timeout, for the schedules.

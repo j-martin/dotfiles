@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// What Google Chrome shares with the other modules: opening a URL there, which keeps its host there.
 enum GoogleChrome {

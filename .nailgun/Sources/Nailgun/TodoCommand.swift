@@ -1,6 +1,7 @@
 import EventKit
 import Foundation
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// `nailgun todo ...`: the dotfiles todos and questions, reminders of the `Dotfiles` list (see `DotfilesTodo`), what

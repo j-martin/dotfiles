@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import NailgunCore
+import NailgunKit
 
 @_silgen_name("CGSSetSymbolicHotKeyEnabled")
 private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGError

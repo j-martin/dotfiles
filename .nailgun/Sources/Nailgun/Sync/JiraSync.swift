@@ -20,6 +20,7 @@
 import EventKit
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun sync jira`.
 enum JiraSync {

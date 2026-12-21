@@ -2,6 +2,7 @@ import CoreLocation
 import CoreWLAN
 import Foundation
 import NailgunCore
+import NailgunKit
 import SystemConfiguration
 
 /// Turns Tailscale on or off when joining a Wi-Fi network of the private setting `networks`.

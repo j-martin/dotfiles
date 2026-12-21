@@ -3,12 +3,12 @@ import NailgunCore
 
 /// The file holding the daemon's pid while one of its prompts is up (a picker, a dictation, ...), so a rebuild
 /// (`scripts/nailgun-app`) waits before restarting it and losing what is typed or said. Main thread only.
-enum PromptMarker {
+package enum PromptMarker {
   private static let path = Paths.expand("~/.local/share/nailgun/picker-open")
   nonisolated(unsafe) private static var holders = Set<String>()
 
   /// Marks `holder`, e.g. `picker`, as busy or not: the file stays while any holder is busy.
-  static func set(_ holder: String, busy: Bool) {
+  package static func set(_ holder: String, busy: Bool) {
     let wasBusy = !holders.isEmpty
     if busy {
       holders.insert(holder)

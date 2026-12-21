@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun utils jobs`: lists the jobs of `nailgun.yaml` with their last and next runs, or runs one now in the daemon.
 enum JobsCommand {

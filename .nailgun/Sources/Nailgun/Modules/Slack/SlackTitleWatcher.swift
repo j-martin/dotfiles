@@ -1,5 +1,6 @@
 import ApplicationServices
 import Foundation
+import NailgunKit
 
 /// Calls back when a Slack window is created or its title changes,
 /// e.g. on opening the To-dos tab.

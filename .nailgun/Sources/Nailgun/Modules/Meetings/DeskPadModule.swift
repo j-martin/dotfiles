@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// DeskPad, a virtual display shown in a window to share a smaller desktop, see `DeskPadSettings`: DeskPad coming to
 /// the front focuses the app of its display, a click on its window bringing it to the front is clicked again there,

@@ -1,6 +1,7 @@
 import AppKit
 import CoreAudio
 import NailgunCore
+import NailgunKit
 
 /// Audio devices, volume, and the media keys.
 ///

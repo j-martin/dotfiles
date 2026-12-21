@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 import NailgunCore
+import NailgunKit
 
 /// Cmd-click in Herdr goes to the `jm-open-file` mod's `link.js` for what Herdr detects as a link. Herdr skips bare
 /// filenames and cannot tell a mod where a click was, so when `link.js` did not run, this opens the word under the

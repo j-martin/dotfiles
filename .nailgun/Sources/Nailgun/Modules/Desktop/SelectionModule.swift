@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// The actions on the selected text: `selection.search` opens a URL, shows how long ago an epoch
 /// is, or searches the web, and `selection.paste` types the clipboard.

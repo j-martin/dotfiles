@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// Runs the jobs of the `jobs` setting on their schedule, in the local time zone: a shell command in the background,

@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// The Google Meet app: opening URLs in it.
 enum GoogleMeet {

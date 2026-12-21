@@ -5,11 +5,11 @@ import NailgunCore
 /// a new window, a frontmost app cycles to its next window, an app not answering is left alone, and the pointer goes back where it was in the window.
 /// The Accessibility, Spotlight and window work runs on a background queue, so a slow app never blocks the main
 /// thread; activating, launching and the completions happen on the main thread, where follow-up work continues.
-enum AppSwitcher {
+package enum AppSwitcher {
   /// Seconds a running app has to become frontmost.
-  static let switchTimeout: TimeInterval = 2
+  package static let switchTimeout: TimeInterval = 2
   /// Seconds a launched app has to become frontmost.
-  static let launchTimeout: TimeInterval = 5
+  package static let launchTimeout: TimeInterval = 5
   /// Seconds before "Waiting for <app>…" shows, until the app is frontmost.
   static let waitingAlertDelay: TimeInterval = 1
 
@@ -20,7 +20,7 @@ enum AppSwitcher {
 
   /// Focuses the app `name`, or its next window when it is frontmost, then calls `completion` on the main thread with
   /// whether it is frontmost in time.
-  static func launchOrCycleFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
+  package static func launchOrCycleFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
     queue.async {
       if let window = Window.focused() {
         pointerPositions[window.title] = currentPointer()
@@ -43,7 +43,7 @@ enum AppSwitcher {
   }
 
   /// Focuses the first of `names` running, else installed, else the last one, as `launchOrCycleFocus` does.
-  static func launchOrCycleFocus(firstOf names: [String]) {
+  package static func launchOrCycleFocus(firstOf names: [String]) {
     guard names.count > 1 else {
       names.first.map { launchOrCycleFocus($0) }
       return
@@ -79,7 +79,7 @@ enum AppSwitcher {
   /// Launches or focuses the app `name` unless it is not responding, then calls `completion` on the main thread with
   /// whether it is frontmost in time, showing an alert otherwise. "Waiting for <app>…" shows when it takes more than
   /// `waitingAlertDelay`, until then.
-  static func launchOrFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
+  package static func launchOrFocus(_ name: String, completion: ((Bool) -> Void)? = nil) {
     let waiting = WaitingAlert(message: "Waiting for \(name)…", delay: waitingAlertDelay)
     let done = { (ok: Bool) in
       waiting.finish()
@@ -192,7 +192,7 @@ enum AppSwitcher {
 
   /// Returns the app bundle named `name`, in the usual directories, including the web apps of `~/Applications`, then
   /// through Spotlight. Blocks on Spotlight: in the daemon, only call it on the switcher's queue.
-  static func path(of name: String) -> URL? {
+  package static func path(of name: String) -> URL? {
     if let cached = paths[name], FileManager.default.fileExists(atPath: cached.path) {
       return cached
     }

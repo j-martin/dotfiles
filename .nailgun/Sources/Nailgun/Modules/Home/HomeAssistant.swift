@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// Talks to Home Assistant with the `homeassistant` token of the `system` keyring service. Its calls block: make them
 /// on a background queue.

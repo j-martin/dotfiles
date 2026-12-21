@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// The images attached to reminders, which EventKit neither exposes nor attaches: the `Nailgun Reminders` shortcut

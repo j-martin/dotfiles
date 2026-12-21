@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import NailgunKit
 
 /// Reports each window getting the focus, in any app: a window focused in its app, or the focused window of an app
 /// being activated. Its Accessibility observers run on a thread of their own, so a slow app never blocks the main one.

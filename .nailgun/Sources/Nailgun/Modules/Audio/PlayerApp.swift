@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Music, scripted with Apple Events on a serial background queue so the main thread never waits on them.
 /// Nothing is sent to an app that is not running, so it is never launched.

@@ -2,7 +2,7 @@ import Foundation
 import NailgunCore
 
 /// `nailgun apps browser|finder ...`: scripts apps with Apple Events, printing JSON.
-enum AppsCommand {
+package enum AppsCommand {
   static let usage = """
     Usage:
       nailgun apps browser tab <app>                    Print the {title, url} of the active tab
@@ -16,7 +16,7 @@ enum AppsCommand {
     """
 
   /// Runs the `browser` or `finder` subcommand in `arguments`.
-  static func run(_ arguments: [String]) {
+  package static func run(_ arguments: [String]) {
     do {
       switch (arguments.first, arguments.dropFirst().first) {
       case ("browser", "tab") where arguments.count == 3:
@@ -59,7 +59,7 @@ enum AppsCommand {
     return "application " + (isBundleID ? "id " : "") + AppleScript.literal(app)
   }
 
-  static func tab(app: String) throws -> [String: String]? {
+  package static func tab(app: String) throws -> [String: String]? {
     let properties = isSafari(app) ? "{name, URL} of current tab" : "{title, URL} of active tab"
     let tab = try AppleScript.run("tell \(target(app)) to tell front window to get \(properties)") as? [Any?]
     guard let tab, tab.count == 2 else {
@@ -69,7 +69,7 @@ enum AppsCommand {
   }
 
   /// Returns every tab of every window of `app`, each Apple Event failing after `timeout` seconds when set.
-  static func tabs(app: String, timeout: Int? = nil) throws -> [BrowserTab] {
+  package static func tabs(app: String, timeout: Int? = nil) throws -> [BrowserTab] {
     let title = isSafari(app) ? "name" : "title"
     let count =
       try AppleScript.run(AppleScriptSource.withTimeout("tell \(target(app)) to count windows", seconds: timeout))
@@ -99,7 +99,7 @@ enum AppsCommand {
     }
   }
 
-  static func activateTab(app: String, title: String) throws -> Bool {
+  package static func activateTab(app: String, title: String) throws -> Bool {
     try AppleScript.run("tell \(target(app)) to activate")
     guard let tab = try tabs(app: app).first(where: { $0.title.contains(title) }) else {
       return false
@@ -112,13 +112,15 @@ enum AppsCommand {
 
   /// Closes the tabs of `app` matching `matchers`, returning their URLs by matcher name, each Apple Event failing after
   /// `timeout` seconds when set.
-  static func closeTabs(app: String, matchers: [String: TabMatcher], timeout: Int? = nil) throws -> [String: [String]] {
+  package static func closeTabs(app: String, matchers: [String: TabMatcher], timeout: Int? = nil) throws -> [String:
+    [String]]
+  {
     let (matched, closing) = BrowserTabs.matching(try tabs(app: app, timeout: timeout), matchers: matchers)
     try close(closing, app: app, timeout: timeout)
     return matched
   }
 
-  static func moveTabs(app: String, stayingHosts: [String]) throws -> [String] {
+  package static func moveTabs(app: String, stayingHosts: [String]) throws -> [String] {
     let (urls, closing) = BrowserTabs.moving(try tabs(app: app), stayingHosts: stayingHosts)
     try close(closing, app: app)
     return urls
@@ -127,7 +129,7 @@ enum AppsCommand {
   /// Runs `source` in every tab, or in `only`, but those `skip` says, returning the sum of the numbers it returned, the last error,
   /// and the URLs of the tabs that failed (`failed`). Stops at the first error saying JavaScript from Apple Events is
   /// turned off. With a `timeout`, a tab not answering within that many seconds fails, e.g. one the browser put to sleep.
-  static func runJavaScript(
+  package static func runJavaScript(
     app: String, source: String, timeout: Int? = nil, in only: [BrowserTab]? = nil,
     skip: (BrowserTab) -> Bool = { _ in false }
   ) throws -> [String: Any] {
@@ -157,7 +159,7 @@ enum AppsCommand {
     return result
   }
 
-  static func finderSelection() throws -> [String: String]? {
+  package static func finderSelection() throws -> [String: String]? {
     let file =
       try AppleScript.run(
         """
@@ -177,7 +179,7 @@ enum AppsCommand {
   }
 
   /// Returns the directory of the front Finder window, or the desktop without windows, with a trailing `/`.
-  static func finderDirectory() throws -> String? {
+  package static func finderDirectory() throws -> String? {
     let path =
       try AppleScript.run(
         """

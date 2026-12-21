@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 extension Screens {
   /// The visible frame of the laptop screen, in the coordinates of `Window`.

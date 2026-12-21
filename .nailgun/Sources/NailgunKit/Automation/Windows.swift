@@ -7,12 +7,20 @@ private func axWindowID(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWin
 
 /// A window of another app, through the Accessibility API, its frame in global coordinates with the origin at the top
 /// left of the main screen, like `CGWarpMouseCursorPosition`.
-struct Window {
-  let element: AXUIElement
-  let pid: pid_t
+package struct Window {
+  package let element: AXUIElement
+  package let pid: pid_t
+
+  package init(
+    element: AXUIElement,
+    pid: pid_t
+  ) {
+    self.element = element
+    self.pid = pid
+  }
 
   /// The focused window of the frontmost app.
-  static func focused() -> Window? {
+  package static func focused() -> Window? {
     guard let app = NSWorkspace.shared.frontmostApplication else {
       return nil
     }
@@ -24,13 +32,13 @@ struct Window {
     return Window(element: window, pid: app.processIdentifier)
   }
 
-  var id: CGWindowID {
+  package var id: CGWindowID {
     var id: CGWindowID = 0
     _ = axWindowID(element, &id)
     return id
   }
 
-  var title: String {
+  package var title: String {
     return Accessibility.value(element, kAXTitleAttribute) ?? ""
   }
 
@@ -38,7 +46,7 @@ struct Window {
     return (Accessibility.value(element, kAXSubroleAttribute) as String?) == (kAXStandardWindowSubrole as String)
   }
 
-  var frame: CGRect {
+  package var frame: CGRect {
     get {
       var position = CGPoint.zero
       var size = CGSize.zero
@@ -84,14 +92,14 @@ struct Window {
   }
 
   /// Brings the window to the front of its app and activates the app.
-  func focus() {
+  package func focus() {
     AXUIElementPerformAction(element, kAXRaiseAction as CFString)
     AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
     NSRunningApplication(processIdentifier: pid)?.activate()
   }
 
   /// The standard windows of the app with `pid`.
-  static func all(pid: pid_t) -> [Window] {
+  package static func all(pid: pid_t) -> [Window] {
     let app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, 1)
     let windows: [AXUIElement] = Accessibility.value(app, kAXWindowsAttribute) ?? []
@@ -100,9 +108,9 @@ struct Window {
 }
 
 /// Reads Accessibility attributes.
-enum Accessibility {
+package enum Accessibility {
   /// Returns the `attribute` of `element` as `T`, nil when missing or of another type.
-  static func value<T>(_ element: AXUIElement, _ attribute: String) -> T? {
+  package static func value<T>(_ element: AXUIElement, _ attribute: String) -> T? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else {
       return nil
@@ -112,7 +120,7 @@ enum Accessibility {
 
   /// Returns whether the app with `pid` answers an Accessibility request within `timeout` seconds, like
   /// the app guard.
-  static func isResponsive(pid: pid_t, timeout: Float = 0.5) -> Bool {
+  package static func isResponsive(pid: pid_t, timeout: Float = 0.5) -> Bool {
     let element = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(element, timeout)
     var value: CFTypeRef?
@@ -122,9 +130,9 @@ enum Accessibility {
 }
 
 /// Screens in the coordinates of `Window`.
-enum Screens {
+package enum Screens {
   /// The visible frames of the screens, in `NSScreen.screens` order.
-  static var visibleFrames: [CGRect] {
+  package static var visibleFrames: [CGRect] {
     let height = NSScreen.screens.first?.frame.height ?? 0
     return NSScreen.screens.map { screen in
       let visible = screen.visibleFrame

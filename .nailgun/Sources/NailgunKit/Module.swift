@@ -4,7 +4,7 @@ import Yams
 
 /// A feature, e.g. Herdr or Slack: it registers its named actions, used by
 /// `hotkeys.yaml`, and starts its watchers and timers.
-protocol Module: AnyObject {
+package protocol Module: AnyObject {
   /// Logger name of its log entries, e.g. `herdr`.
   static var name: String { get }
 
@@ -15,28 +15,46 @@ protocol Module: AnyObject {
 }
 
 /// What modules share.
-struct ModuleContext {
-  let automation: Automation
-  let settings: Settings
-  let appEvents: AppEvents
-  let contexts: AppContexts
-  let clipboard: ClipboardMonitor
+package struct ModuleContext {
+  package let automation: Automation
+  package let settings: Settings
+  package let appEvents: AppEvents
+  package let contexts: AppContexts
+  package let clipboard: ClipboardMonitor
   /// This Mac's node of the mesh, see `MeshService`.
-  let mesh: MeshService
+  package let mesh: MeshService
   /// The commands of the menu bar, its submenus included, e.g. for the launcher to list them too.
-  let commands: () -> [NSMenuItem]
+  package let commands: () -> [NSMenuItem]
+
+  package init(
+    automation: Automation,
+    settings: Settings,
+    appEvents: AppEvents,
+    contexts: AppContexts,
+    clipboard: ClipboardMonitor,
+    mesh: MeshService,
+    commands: @escaping () -> [NSMenuItem]
+  ) {
+    self.automation = automation
+    self.settings = settings
+    self.appEvents = appEvents
+    self.contexts = contexts
+    self.clipboard = clipboard
+    self.mesh = mesh
+    self.commands = commands
+  }
 
   /// Logs `message` under `logger`.
-  func log(_ message: String, level: String = "info", logger: String) {
+  package func log(_ message: String, level: String = "info", logger: String) {
     Output.log(message, level: level, logger: logger)
   }
 }
 
 /// Settings of the modules: `~/.config/nailgun/nailgun.yaml`, public, and `~/.config/private/nailgun.yaml`, kept out of the
 /// repository, whose top level keys win. Both are read again when they change.
-final class Settings {
-  static let publicPath = YAMLSettings.publicPath
-  static let privatePath = YAMLSettings.privatePath
+package final class Settings {
+  package static let publicPath = YAMLSettings.publicPath
+  package static let privatePath = YAMLSettings.privatePath
 
   /// Written to `privatePath` when it does not exist.
   static let privateTemplate = """
@@ -62,7 +80,7 @@ final class Settings {
   private var watcher: FileWatcher?
   private var observers: [() -> Void] = []
 
-  init() {
+  package init() {
     if !FileManager.default.fileExists(atPath: Self.privatePath) {
       try? FileManager.default.createDirectory(
         atPath: (Self.privatePath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
@@ -80,7 +98,7 @@ final class Settings {
   }
 
   /// Reads the settings again, then calls the observers, as a change of their files does.
-  func refresh() {
+  package func refresh() {
     reload()
     for observer in observers {
       observer()
@@ -88,12 +106,12 @@ final class Settings {
   }
 
   /// Calls `observer` after the settings are read again.
-  func onChange(_ observer: @escaping () -> Void) {
+  package func onChange(_ observer: @escaping () -> Void) {
     observers.append(observer)
   }
 
   /// Returns the setting `key` decoded as `T`, nil when missing or invalid, logging why.
-  func value<T: Decodable>(_ key: String, as type: T.Type) -> T? {
+  package func value<T: Decodable>(_ key: String, as type: T.Type) -> T? {
     guard let node = values[key] else {
       return nil
     }
@@ -113,15 +131,15 @@ final class Settings {
 }
 
 /// App launches, terminations and activations.
-final class AppEvents {
-  enum Event {
+package final class AppEvents {
+  package enum Event {
     case launched, terminated, activated, deactivated, hidden, unhidden
   }
 
   private var handlers: [(Event, NSRunningApplication) -> Void] = []
   private var observers: [NSObjectProtocol] = []
 
-  init() {
+  package init() {
     let center = NSWorkspace.shared.notificationCenter
     let events: [(Notification.Name, Event)] = [
       (NSWorkspace.didLaunchApplicationNotification, .launched),
@@ -145,45 +163,65 @@ final class AppEvents {
   }
 
   /// Calls `handler` on the main queue on every app event.
-  func subscribe(_ handler: @escaping (Event, NSRunningApplication) -> Void) {
+  package func subscribe(_ handler: @escaping (Event, NSRunningApplication) -> Void) {
     handlers.append(handler)
   }
 }
 
 /// What a window shows: its title, URL, file and lines, details, and the
 /// selection when the app knows it better than the clipboard.
-struct AppContext: Equatable {
-  var title: String
-  var url: String? = nil
-  var path: String? = nil
-  var line: Int? = nil
-  var endLine: Int? = nil
-  var details: [String] = []
-  var selection: String? = nil
+package struct AppContext: Equatable {
+  package var title: String
+  package var url: String? = nil
+  package var path: String? = nil
+  package var line: Int? = nil
+  package var endLine: Int? = nil
+  package var details: [String] = []
+  package var selection: String? = nil
+
+  package init(
+    title: String,
+    url: String? = nil,
+    path: String? = nil,
+    line: Int? = nil,
+    endLine: Int? = nil,
+    details: [String] = [],
+    selection: String? = nil
+  ) {
+    self.title = title
+    self.url = url
+    self.path = path
+    self.line = line
+    self.endLine = endLine
+    self.details = details
+    self.selection = selection
+  }
 }
 
 /// The context providers of the apps, by bundle ID, registered by their modules, e.g. browsers give the URL of the
 /// tab and editors the file and line.
-final class AppContexts {
-  typealias Provider = (Window, NSRunningApplication) -> AppContext?
+package final class AppContexts {
+  package typealias Provider = (Window, NSRunningApplication) -> AppContext?
   /// A provider that must not block the main thread, e.g. one asking Herdr: it calls its completion on the main queue.
-  typealias AsyncProvider = (Window, NSRunningApplication, @escaping (AppContext?) -> Void) -> Void
+  package typealias AsyncProvider = (Window, NSRunningApplication, @escaping (AppContext?) -> Void) -> Void
 
   private var providers: [(matches: (String) -> Bool, provide: Provider)] = []
   private var asyncProviders: [String: AsyncProvider] = [:]
 
+  package init() {}
+
   /// Registers `provider` for the apps whose bundle ID `matches`.
-  func register(matching matches: @escaping (String) -> Bool, _ provider: @escaping Provider) {
+  package func register(matching matches: @escaping (String) -> Bool, _ provider: @escaping Provider) {
     providers.append((matches, provider))
   }
 
   /// Registers `provider` for the app with `bundleID`.
-  func register(bundleID: String, _ provider: @escaping Provider) {
+  package func register(bundleID: String, _ provider: @escaping Provider) {
     register(matching: { $0 == bundleID }, provider)
   }
 
   /// Returns what `window` shows when its app has a provider.
-  func context(of window: Window) -> AppContext? {
+  package func context(of window: Window) -> AppContext? {
     guard let app = NSRunningApplication(processIdentifier: window.pid), let bundleID = app.bundleIdentifier,
       let provider = providers.first(where: { $0.matches(bundleID) })
     else {
@@ -193,7 +231,7 @@ final class AppContexts {
   }
 
   /// Like `context(of:)`, falling back to `<app> — <window title>`.
-  func windowContext(of window: Window) -> AppContext {
+  package func windowContext(of window: Window) -> AppContext {
     if let context = context(of: window) {
       return context
     }
@@ -202,12 +240,12 @@ final class AppContexts {
   }
 
   /// Registers `provider` for the app with `bundleID`, used only by `windowContext(of:completion:)`.
-  func register(bundleID: String, async provider: @escaping AsyncProvider) {
+  package func register(bundleID: String, async provider: @escaping AsyncProvider) {
     asyncProviders[bundleID] = provider
   }
 
   /// Like `windowContext(of:)`, also asking the async providers: calls `completion` on the main queue.
-  func windowContext(of window: Window, completion: @escaping (AppContext) -> Void) {
+  package func windowContext(of window: Window, completion: @escaping (AppContext) -> Void) {
     guard let app = NSRunningApplication(processIdentifier: window.pid), let bundleID = app.bundleIdentifier,
       let provider = asyncProviders[bundleID]
     else {
@@ -218,19 +256,4 @@ final class AppContexts {
       completion(found ?? self?.windowContext(of: window) ?? AppContext(title: window.title))
     }
   }
-}
-
-/// The ported modules, started by the daemon. Add a module here once ported.
-enum Modules {
-  static let all: [Module.Type] = [
-    MeshModule.self, AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
-    BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
-    DeskPadModule.self,
-    LinksModule.self,
-    EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,
-    MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
-    AutoQuitModule.self, SelectionModule.self, ActivityModule.self, WindowSwitcherModule.self,
-    SlackModule.self, SlackTodosModule.self, RemindersModule.self, SchedulesModule.self, JobsModule.self,
-    HerdrModule.self, HerdrNotificationsModule.self, LauncherModule.self, SpacesModule.self, DictationModule.self,
-  ]
 }

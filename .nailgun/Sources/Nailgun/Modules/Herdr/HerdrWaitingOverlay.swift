@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Shows the Herdr agents that need the user: a small toast in the top right corner while the user works, once per
 /// agent, and a screen-wide overlay once nothing was typed or clicked for `threshold` seconds. Neither takes the focus

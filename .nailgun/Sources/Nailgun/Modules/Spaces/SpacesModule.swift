@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// What a `space` command run from the UI ended with.

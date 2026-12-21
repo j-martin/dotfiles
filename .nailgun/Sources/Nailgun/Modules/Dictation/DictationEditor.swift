@@ -1,4 +1,5 @@
 import AppKit
+import NailgunKit
 
 /// The dictation's text box at the top of the screen. Live, it shows the transcript as it is spoken; once ⇥ is
 /// pressed or it is clicked, it becomes an editor taking the keyboard, without activating nailgun, so the app it

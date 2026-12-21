@@ -2,12 +2,12 @@ import CoreServices
 import Foundation
 
 /// Calls back on the main queue when files under some directories change, coalescing the changes of `latency` seconds.
-final class FileWatcher {
+package final class FileWatcher {
   private var stream: FSEventStreamRef?
   private let onChange: ([String]) -> Void
 
   /// Watches the existing directories of `paths`, recursively.
-  init(paths: [String], latency: Double = 0.3, onChange: @escaping ([String]) -> Void) {
+  package init(paths: [String], latency: Double = 0.3, onChange: @escaping ([String]) -> Void) {
     self.onChange = onChange
     let existing = paths.filter { FileManager.default.fileExists(atPath: $0) }
     if existing.isEmpty {
@@ -32,7 +32,7 @@ final class FileWatcher {
   }
 
   /// Stops watching.
-  func stop() {
+  package func stop() {
     guard let stream else {
       return
     }

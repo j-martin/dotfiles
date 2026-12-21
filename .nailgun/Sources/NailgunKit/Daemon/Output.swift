@@ -2,11 +2,11 @@ import Foundation
 import NailgunCore
 
 /// Events sent to the program that started the daemon, one JSON object per line on stdout, and the log of nailgun.
-enum Output {
+package enum Output {
   private static let lock = NSLock()
 
   /// Writes `event` with its `fields` as a JSON line.
-  static func send(_ event: String, _ fields: [String: Any] = [:]) {
+  package static func send(_ event: String, _ fields: [String: Any] = [:]) {
     var object = fields
     object["event"] = event
     guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes]) else {
@@ -18,12 +18,12 @@ enum Output {
   }
 
   /// Appends `message` to the nailgun log, `level` being `error`, `warning`, `info` or `debug`, `logger` the module.
-  static func log(_ message: String, level: String = "info", logger: String = "nailgun") {
+  package static func log(_ message: String, level: String = "info", logger: String = "nailgun") {
     Log.write(message, level: level, logger: logger)
   }
 
   /// Shows `message` in an alert.
-  static func alert(_ message: String) {
+  package static func alert(_ message: String) {
     DispatchQueue.main.async {
       Alert.show(message)
     }
@@ -32,17 +32,17 @@ enum Output {
 
 /// The SQLite log of nailgun (`LogDatabase`), shown by the log viewer and `nailgun daemon logs`. Its first use imports the
 /// JSON Lines log it replaced.
-enum Log {
+package enum Log {
   /// Kept with the rest of nailgun's data, in a database of its own so its writes never wait on the store's.
-  static let path = Paths.expand("~/.local/share/nailgun/logs.sqlite")
+  package static let path = Paths.expand("~/.local/share/nailgun/logs.sqlite")
   /// Where the log was before, moved to `path` by `prepare`.
-  static let formerPath = Paths.expand("~/Library/Logs/nailgun/logs.sqlite")
+  package static let formerPath = Paths.expand("~/Library/Logs/nailgun/logs.sqlite")
   /// The JSON Lines log of nailgun before the SQLite one, imported then renamed with a `.migrated` suffix.
-  static let legacyPath = Paths.expand("~/Library/Logs/nailgun/logs.jsonl")
+  package static let legacyPath = Paths.expand("~/Library/Logs/nailgun/logs.jsonl")
 
   /// Moves the log from where it was before, else imports the JSON Lines log when it is new, so whoever opens it
   /// first, the daemon or `nailgun daemon logs`, never starts an empty one beside the old one.
-  static func prepare() throws {
+  package static func prepare() throws {
     if try !LogDatabase.move(from: formerPath, to: path) {
       try LogDatabase.migrate(legacyPath: legacyPath, to: path)
     }
@@ -83,7 +83,7 @@ enum Log {
   }
 
   /// Appends the JSON object `line`, e.g. a structured event.
-  static func append(_ line: String) {
+  package static func append(_ line: String) {
     queue.async {
       do {
         let database = try open()

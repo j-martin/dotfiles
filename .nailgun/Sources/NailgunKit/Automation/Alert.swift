@@ -5,13 +5,13 @@ import NailgunCore
 /// shown: where `settings` says for the frontmost app, by default on the half of the screen the text cursor is not in,
 /// at the bottom just above the Dock when the app does not tell where it is. Typing while they show closes those shown
 /// until typing, and moves the others away from the cursor again.
-final class Alert {
+package final class Alert {
   private static var shown: [Alert] = []
   private static let font = NSFont.systemFont(ofSize: 20)
   /// Width of the text, wrapped beyond it.
   private static let maxWidth: CGFloat = 900
   /// Where alerts show, the `alerts` settings of nailgun.yaml.
-  static var settings = AlertSettings()
+  package static var settings = AlertSettings()
   private static var edge = AlertLayout.Edge.bottom
   private static var placement = AlertPlacement.caret
   private static var keyMonitor: Any?
@@ -56,7 +56,7 @@ final class Alert {
   /// Shows `message` for `seconds` on `screen` (the main screen when nil), closing it earlier once a key is typed when
   /// `untilTyping`, and returns the alert, to close it earlier.
   @discardableResult
-  static func show(
+  package static func show(
     _ message: String, seconds: TimeInterval = 2, on screen: NSScreen? = nil, untilTyping: Bool = false
   ) -> Alert {
     let alert = Alert(message, screen: screen, untilTyping: untilTyping)
@@ -89,7 +89,7 @@ final class Alert {
   }
 
   /// Closes the alert.
-  func close() {
+  package func close() {
     guard !closed else {
       return
     }

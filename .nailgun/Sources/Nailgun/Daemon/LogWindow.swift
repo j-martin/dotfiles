@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Shows the logs of nailgun, SQLite (`LogDatabase`) or JSON Lines, following them while open, filtered by level,
 /// logger and words.

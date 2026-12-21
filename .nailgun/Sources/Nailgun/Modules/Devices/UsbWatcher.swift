@@ -1,6 +1,7 @@
 import Foundation
 import IOKit
 import NailgunCore
+import NailgunKit
 
 /// Watches the USB devices through IOKit, and tracks the attached ones.
 final class UsbWatcher {

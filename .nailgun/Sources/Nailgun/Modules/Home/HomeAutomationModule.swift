@@ -1,6 +1,7 @@
 import AppKit
 import IOKit.pwr_mgt
 import NailgunCore
+import NailgunKit
 
 /// Home automation: turns on Home Assistant scenes, e.g. the desk or the office light, with their side effects, one
 /// at a time (`home.automation`) or picked from the scenes Home Assistant has (`home.pick`). Running one also checks,

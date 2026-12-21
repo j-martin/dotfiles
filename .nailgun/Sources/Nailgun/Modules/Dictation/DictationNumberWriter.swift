@@ -1,5 +1,6 @@
 import FluidAudio
 import NailgunCore
+import NailgunKit
 
 /// Writes the numbers of a transcript as `DictationNumbers` says, with FluidAudio's NeMo text normalization (English):
 /// inverse normalization for digits, normalization for words.

@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 import Security
 
 /// Reads when the TLS certificate a host presents expires. It blocks: call it on a background queue.

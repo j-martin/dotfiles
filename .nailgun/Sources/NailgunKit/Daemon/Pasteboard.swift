@@ -2,25 +2,25 @@ import AppKit
 import NailgunCore
 
 /// Writes to the general pasteboard, and saves and restores its content around a paste.
-enum Pasteboard {
+package enum Pasteboard {
   /// Marks content the clipboard history must not record, see http://nspasteboard.org.
-  static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+  package static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 
   /// Copied content of every item, by type.
-  typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
+  package typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
 
-  static var general: NSPasteboard { NSPasteboard.general }
+  package static var general: NSPasteboard { NSPasteboard.general }
   /// Change count of the pasteboard after nailgun's last recorded write, e.g. ⌘C in a picker, which shows its own
   /// alert.
   nonisolated(unsafe) static var ownChangeCount = -1
 
   /// Returns the text of the pasteboard, empty without text.
-  static func text() -> String {
+  package static func text() -> String {
     return general.string(forType: .string) ?? ""
   }
 
   /// Returns a copy of the content of the pasteboard.
-  static func snapshot() -> Snapshot {
+  package static func snapshot() -> Snapshot {
     return (general.pasteboardItems ?? []).map { item in
       var data: [NSPasteboard.PasteboardType: Data] = [:]
       for type in item.types {
@@ -31,7 +31,7 @@ enum Pasteboard {
   }
 
   /// Replaces the content of the pasteboard with `snapshot`, marked transient so the history does not record it again.
-  static func restore(_ snapshot: Snapshot) {
+  package static func restore(_ snapshot: Snapshot) {
     if snapshot.isEmpty {
       return
     }
@@ -49,7 +49,7 @@ enum Pasteboard {
 
   /// Replaces the content of the pasteboard with the copy of `entry`: its text, image or files, recorded again so it
   /// moves to the top of the history.
-  static func write(_ entry: ClipboardEntry) {
+  package static func write(_ entry: ClipboardEntry) {
     if let files = entry.files {
       general.clearContents()
       general.writeObjects(files.map { NSURL(fileURLWithPath: $0) })
@@ -64,7 +64,7 @@ enum Pasteboard {
 
   /// Replaces the content of the pasteboard with `text`, marked transient unless `record` is true.
   @discardableResult
-  static func write(_ text: String, record: Bool) -> Bool {
+  package static func write(_ text: String, record: Bool) -> Bool {
     general.clearContents()
     let item = NSPasteboardItem()
     item.setString(text, forType: .string)
@@ -83,7 +83,7 @@ enum Pasteboard {
   }
 
   /// Replaces the content of the pasteboard with the selected `text`, marked so the history flags it.
-  static func writeSelection(_ text: String) {
+  package static func writeSelection(_ text: String) {
     general.clearContents()
     let item = NSPasteboardItem()
     item.setString(text, forType: .string)
@@ -94,7 +94,7 @@ enum Pasteboard {
   /// Pastes `text` into the focused app, then restores the previous content after `restoreDelay` seconds (only if the
   /// pasteboard has not changed since). Typed after the paste, `trailing` spaces are kept by apps trimming pasted text,
   /// and `cursorBack` left presses put the cursor back where `{cursor}` was.
-  static func paste(_ rendered: RenderedSnippet, pasteDelay: Double, restoreDelay: Double) {
+  package static func paste(_ rendered: RenderedSnippet, pasteDelay: Double, restoreDelay: Double) {
     let previous = snapshot()
     let before = general.changeCount
     let ok = write(rendered.text, record: false)

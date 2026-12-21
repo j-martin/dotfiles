@@ -1,32 +1,6 @@
 import AppKit
 import NailgunCore
-
-/// A menu item calling a closure.
-final class ActionItem: NSMenuItem {
-  private let handler: () -> Void
-
-  init(_ title: String, key: String = "", handler: @escaping () -> Void) {
-    self.handler = handler
-    super.init(title: title, action: #selector(runHandler), keyEquivalent: key)
-    target = self
-  }
-
-  required init(coder: NSCoder) {
-    fatalError("init(coder:) is not used")
-  }
-
-  /// The hotkey running the same action, e.g. `Hyper-Shift-Y`, shown right-aligned by `StatusMenu.showHints`.
-  var hint: String?
-
-  /// Runs its handler, as choosing it in the menu does, e.g. from the launcher.
-  func run() {
-    handler()
-  }
-
-  @objc private func runHandler() {
-    handler()
-  }
-}
+import NailgunKit
 
 /// The menu bar icon of the daemon, its menu rebuilt by `items` each time it opens.
 final class StatusMenu: NSObject, NSMenuDelegate {

@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import NailgunCore
+import NailgunKit
 
 /// Copies the text selected with the mouse in any app, like iTerm and Herdr: after a drag, a double or triple click or
 /// a shift click, reads the selection through Accessibility in the background, or presses ⌘C in the apps listed for

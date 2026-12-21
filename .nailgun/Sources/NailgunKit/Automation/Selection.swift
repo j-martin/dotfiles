@@ -3,9 +3,9 @@ import ApplicationServices
 
 /// The selected text of the focused app: through Accessibility, else by copying it, never
 /// returning stale clipboard content.
-enum Selection {
+package enum Selection {
   /// Calls `completion` on the main queue with the selected text, empty when nothing is selected.
-  static func text(completion: @escaping (String) -> Void) {
+  package static func text(completion: @escaping (String) -> Void) {
     if let text = accessibilityText() {
       completion(text)
       return
@@ -41,7 +41,7 @@ enum Selection {
 
   /// Calls `completion` with the selected text, or the clipboard text when nothing is selected, and where it comes
   /// from: `selection` or `clipboard`.
-  static func textOrClipboard(completion: @escaping (String, String) -> Void) {
+  package static func textOrClipboard(completion: @escaping (String, String) -> Void) {
     text { selected in
       if !selected.isEmpty {
         completion(selected, "selection")
@@ -68,10 +68,10 @@ enum Selection {
 }
 
 /// Where the text cursor of the focused app is, through Accessibility.
-enum Caret {
+package enum Caret {
   /// Calls `completion` on the main queue with the bottom left of the text cursor in screen coordinates, nil when the
   /// focused app does not expose it. Asks Accessibility on a background queue.
-  static func point(completion: @escaping (NSPoint?) -> Void) {
+  package static func point(completion: @escaping (NSPoint?) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
       let rect = accessibilityRect()
       DispatchQueue.main.async {

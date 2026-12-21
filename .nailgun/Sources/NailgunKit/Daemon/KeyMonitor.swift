@@ -4,14 +4,14 @@ import CoreGraphics
 import NailgunCore
 
 /// Watches key presses and clicks with a listen-only event tap, which never delays them.
-final class KeyMonitor {
+package final class KeyMonitor {
   /// A key press: its virtual key code, typed characters, and whether command, control, option or fn were held.
-  struct Key {
-    var keyCode: Int64
-    var characters: String
-    var hasModifiers: Bool
+  package struct Key {
+    package var keyCode: Int64
+    package var characters: String
+    package var hasModifiers: Bool
     /// Whether command was the only modifier held, e.g. for ⌘C.
-    var commandOnly = false
+    package var commandOnly = false
     /// The command, option, control and shift modifiers held.
     var modifiers: Set<Modifier> = []
   }
@@ -23,14 +23,14 @@ final class KeyMonitor {
 
   /// Calls `onKey` for every key typed outside secure input, `onClick` for clicks and secure input keys, and
   /// `onMouseDown` for clicks only.
-  init(onKey: @escaping (Key) -> Void, onClick: @escaping () -> Void, onMouseDown: @escaping () -> Void) {
+  package init(onKey: @escaping (Key) -> Void, onClick: @escaping () -> Void, onMouseDown: @escaping () -> Void) {
     self.onKey = onKey
     self.onClick = onClick
     self.onMouseDown = onMouseDown
   }
 
   /// Starts the tap on the main run loop, returning false when macOS refused it, e.g. without Accessibility access.
-  func start() -> Bool {
+  package func start() -> Bool {
     let mask =
       (1 << CGEventType.keyDown.rawValue) | (1 << CGEventType.leftMouseDown.rawValue)
       | (1 << CGEventType.rightMouseDown.rawValue)

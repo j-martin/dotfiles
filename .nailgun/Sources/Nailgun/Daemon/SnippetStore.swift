@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// The config and snippets of the daemon, reloaded when their files change.
 final class SnippetStore {

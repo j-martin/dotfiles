@@ -1,4 +1,5 @@
 import AppKit
+import NailgunKit
 
 /// The Finder context, the name and URL of its first selected file, and its directory.
 final class FinderModule: Module {

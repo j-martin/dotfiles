@@ -3,27 +3,43 @@ import NailgunCore
 import StaplerCore
 
 /// A row of the picker; `id` identifies it for the caller.
-struct PickerRow {
-  var text: String
-  var subText: String?
-  var id: Int
+package struct PickerRow {
+  package var text: String
+  package var subText: String?
+  package var id: Int
   /// Image shown before the texts, e.g. an app's icon.
-  var icon: NSImage? = nil
+  package var icon: NSImage? = nil
   /// Its place in a tree, drawn with lines before its texts, e.g. an agent under its space.
-  var tree: TreeGuide? = nil
+  package var tree: TreeGuide? = nil
   /// Whether it shows only as context of the rows below, e.g. the space of a matching agent: the first other row is
   /// highlighted.
-  var isContext = false
+  package var isContext = false
+
+  package init(
+    text: String,
+    subText: String? = nil,
+    id: Int,
+    icon: NSImage? = nil,
+    tree: TreeGuide? = nil,
+    isContext: Bool = false
+  ) {
+    self.text = text
+    self.subText = subText
+    self.id = id
+    self.icon = icon
+    self.tree = tree
+    self.isContext = isContext
+  }
 }
 
 /// What the overlay beside the picker shows for the highlighted row.
-enum PickerPreview {
+package enum PickerPreview {
   case image(NSImage)
   /// A text, e.g. a multiline clip, wrapped and cut to fit, under its `title` when set, e.g. `Markdown preview`.
   case text(String, title: String? = nil)
 
   /// Its text, nil for an image.
-  var text: String? {
+  package var text: String? {
     if case .text(let text, _) = self {
       return text
     }
@@ -32,7 +48,7 @@ enum PickerPreview {
 }
 
 /// A shortcut acting on the highlighted row, run once the picker is closed, e.g. ⇧⌘C copying a clip's path.
-struct PickerKeyAction {
+package struct PickerKeyAction {
   /// The key, as typed without modifiers, e.g. `c`.
   var key: String
   var modifiers: NSEvent.ModifierFlags
@@ -41,20 +57,42 @@ struct PickerKeyAction {
   var run: (PickerRow) -> Void
   /// Whether the picker stays open, e.g. to play the highlighted row's clip, else it closes first.
   var keepsOpen = false
+
+  package init(
+    key: String,
+    modifiers: NSEvent.ModifierFlags,
+    applies: @escaping (PickerRow) -> Bool,
+    run: @escaping (PickerRow) -> Void,
+    keepsOpen: Bool = false
+  ) {
+    self.key = key
+    self.modifiers = modifiers
+    self.applies = applies
+    self.run = run
+    self.keepsOpen = keepsOpen
+  }
 }
 
 /// The search of a typed query, run off the main thread so typing never waits for it, see `PickerRequest.search`.
-struct PickerSearch {
+package struct PickerSearch {
   /// Returns the matching rows on a background queue, reading only what it captured, e.g. a copy of the clipboard
   /// history.
   var rows: () -> [PickerRow]
   /// Called on the main thread with them, returning the rows shown, e.g. keeping what the rows' ids point to, or with
   /// icons from a cache only the main thread touches.
   var finish: ([PickerRow]) -> [PickerRow] = { $0 }
+
+  package init(
+    rows: @escaping () -> [PickerRow],
+    finish: @escaping ([PickerRow]) -> [PickerRow] = { $0 }
+  ) {
+    self.rows = rows
+    self.finish = finish
+  }
 }
 
 /// How a picker takes dictation (see `DictationModule`): the dictation key dictates into its query.
-enum PickerDictation {
+package enum PickerDictation {
   /// When the dictation key is pressed.
   case available
   /// As soon as the picker opens, music paused, e.g. to dictate a reminder: an opt-in.
@@ -64,15 +102,15 @@ enum PickerDictation {
 }
 
 /// What the picker shows, and what happens on a pick.
-struct PickerRequest {
+package struct PickerRequest {
   /// Makes it a multiselect: ⇥ marks or unmarks the highlighted row, ⇧⇥ marks every shown row or, when all are
   /// marked, unmarks them, ⌘R inverts the marks of the shown rows, and ⏎ calls it with the marked rows, in
   /// their order, else the highlighted one, instead of `onChoose`, which still gets a cancel.
-  var onChooseMany: (([PickerRow]) -> Void)? = nil
+  package var onChooseMany: (([PickerRow]) -> Void)? = nil
   /// The ids of the rows a multiselect starts with marked.
-  var marked: Set<Int> = []
+  package var marked: Set<Int> = []
   /// Identifies it, e.g. to `refresh` it only while it is still shown.
-  let id = UUID()
+  package let id = UUID()
   var placeholder: String
   /// Text the query starts with, editable, e.g. the clipboard to remind about.
   var query: String = ""
@@ -86,7 +124,7 @@ struct PickerRequest {
   /// Called with the highlighted row on command + C, once the picker is closed. Copying is disabled when nil.
   var onCopy: ((PickerRow) -> Void)? = nil
   /// Text shown above the rows, e.g. what a description is asked for.
-  var message: String? = nil
+  package var message: String? = nil
   /// Called with the highlighted row and the modifiers on Enter with command or option, once the picker is closed.
   /// Enter with them is a plain choose when nil.
   var onModifiedChoose: ((PickerRow, NSEvent.ModifierFlags) -> Void)? = nil
@@ -98,19 +136,19 @@ struct PickerRequest {
   /// Called with the highlighted row on command + shift + S, once the picker is closed.
   var onSave: ((PickerRow) -> Void)? = nil
   /// Returns a preview of a row, e.g. a copied picture, shown in an overlay beside the picker while highlighted.
-  var preview: ((PickerRow) -> PickerPreview?)? = nil
+  package var preview: ((PickerRow) -> PickerPreview?)? = nil
   /// Returns details of a row, e.g. the ways to paste a clip and where it was copied from, each shown in an overlay
   /// under its preview, in order.
   var details: ((PickerRow) -> [PickerPreview])? = nil
   /// Tabs shown above the rows, the `tab` one selected first, switched with the left and right arrow keys, a click, ⌃
   /// and their first letter (see `PickerTabs.jump`), or tab then a fuzzy search of their names.
-  var tabs: [String] = []
+  package var tabs: [String] = []
   /// The index of the tab of `tabs` selected first.
-  var tab = 0
+  package var tab = 0
   /// Called with the index of the tab switched to, before the rows are read again.
-  var onTab: ((Int) -> Void)? = nil
+  package var onTab: ((Int) -> Void)? = nil
   /// Shortcuts acting on the highlighted row, checked before the picker's own.
-  var keyActions: [PickerKeyAction] = []
+  package var keyActions: [PickerKeyAction] = []
   /// Returns the keyboard shortcuts of the highlighted row, nil when none, shown in an overlay under the picker, see
   /// `PickerShortcuts.text`.
   var shortcuts: ((PickerRow?) -> String?)? = nil
@@ -121,7 +159,57 @@ struct PickerRequest {
   /// shows the window it would switch to.
   var onHighlight: ((PickerRow) -> Void)? = nil
   /// Whether the dictation key dictates into the query, and whether it starts listening as the picker opens.
-  var dictation = PickerDictation.available
+  package var dictation = PickerDictation.available
+
+  package init(
+    onChooseMany: (([PickerRow]) -> Void)? = nil,
+    marked: Set<Int> = [],
+    placeholder: String,
+    query: String = "",
+    rows: @escaping (String) -> [PickerRow] = { _ in [] },
+    search: ((String) -> PickerSearch)? = nil,
+    onChoose: @escaping (PickerRow?, String) -> Void,
+    onCopy: ((PickerRow) -> Void)? = nil,
+    message: String? = nil,
+    onModifiedChoose: ((PickerRow, NSEvent.ModifierFlags) -> Void)? = nil,
+    rewriteQuery: ((String) -> String?)? = nil,
+    onDelete: ((PickerRow) -> Void)? = nil,
+    onSave: ((PickerRow) -> Void)? = nil,
+    preview: ((PickerRow) -> PickerPreview?)? = nil,
+    details: ((PickerRow) -> [PickerPreview])? = nil,
+    tabs: [String] = [],
+    tab: Int = 0,
+    onTab: ((Int) -> Void)? = nil,
+    keyActions: [PickerKeyAction] = [],
+    shortcuts: ((PickerRow?) -> String?)? = nil,
+    header: ((PickerRow) -> PickerPreview?)? = nil,
+    onHighlight: ((PickerRow) -> Void)? = nil,
+    dictation: PickerDictation = PickerDictation.available
+  ) {
+    self.onChooseMany = onChooseMany
+    self.marked = marked
+    self.placeholder = placeholder
+    self.query = query
+    self.rows = rows
+    self.search = search
+    self.onChoose = onChoose
+    self.onCopy = onCopy
+    self.message = message
+    self.onModifiedChoose = onModifiedChoose
+    self.rewriteQuery = rewriteQuery
+    self.onDelete = onDelete
+    self.onSave = onSave
+    self.preview = preview
+    self.details = details
+    self.tabs = tabs
+    self.tab = tab
+    self.onTab = onTab
+    self.keyActions = keyActions
+    self.shortcuts = shortcuts
+    self.header = header
+    self.onHighlight = onHighlight
+    self.dictation = dictation
+  }
 }
 
 /// Panel that takes the keyboard without activating the helper, so the app it was opened from stays frontmost and
@@ -198,8 +286,9 @@ private final class PickerPanel: NSPanel {
 }
 
 /// A searchable list in a floating panel.
-final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate {
-  static let shared = Picker()
+package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, NSWindowDelegate
+{
+  package static let shared = Picker()
 
   private let width: CGFloat = 720
   private let previewMaxSize = CGSize(width: 480, height: 480)
@@ -246,7 +335,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   private var request: PickerRequest?
   private var rows: [PickerRow] = []
   /// The ids of the rows marked in a multiselect, kept once closed, e.g. for a key action to read.
-  private(set) var marked: Set<Int> = []
+  package private(set) var marked: Set<Int> = []
   private var closing = false
   /// The number of searches started, telling a search's result whether a newer one replaces it.
   private var searches = 0
@@ -359,24 +448,24 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   /// Placeholder of the request shown, nil when the picker is closed.
-  var shownPlaceholder: String? {
+  package var shownPlaceholder: String? {
     return request?.placeholder
   }
 
   /// The query typed in the request shown (the one put aside while searching the tabs), nil when the picker is closed.
-  var shownQuery: String? {
+  package var shownQuery: String? {
     return request == nil ? nil : queryBeforeTabSearch ?? field.stringValue
   }
 
   /// Called once a picker is shown, with its request, e.g. to start listening, see `PickerDictation.listening`.
-  var onShown: ((PickerRequest) -> Void)?
+  package var onShown: ((PickerRequest) -> Void)?
   /// Called when the picker shown closes or is replaced, before its `onChoose`.
-  var onClosed: (() -> Void)?
+  package var onClosed: (() -> Void)?
   /// Called when the query is typed into, not set by `setDictated`.
-  var onTyped: (() -> Void)?
+  package var onTyped: (() -> Void)?
 
   /// The id of the request shown when it takes dictation, nil when closed or opted out.
-  var dictationTarget: UUID? {
+  package var dictationTarget: UUID? {
     guard let request, request.dictation != .off, queryBeforeTabSearch == nil else {
       return nil
     }
@@ -384,7 +473,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   /// Sets the query of the request `id` to `query`, dictated, its rows read again; nothing once it is closed.
-  func setDictated(_ query: String, id: UUID) {
+  package func setDictated(_ query: String, id: UUID) {
     guard request?.id == id, field.stringValue != query else {
       return
     }
@@ -395,7 +484,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   /// Shows `status` (e.g. that it is listening) above the message of the request `id`, nil hiding it.
-  func setDictationStatus(_ status: String?, id: UUID) {
+  package func setDictationStatus(_ status: String?, id: UUID) {
     guard let request, request.id == id else {
       return
     }
@@ -406,12 +495,12 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   }
 
   /// Closes the picker as if cancelled.
-  func cancel() {
+  package func cancel() {
     close(with: nil)
   }
 
   /// Shows `request`, replacing the request shown, which is cancelled.
-  func show(_ request: PickerRequest) {
+  package func show(_ request: PickerRequest) {
     if let previous = self.request {
       self.request = nil
       onClosed?()
@@ -442,7 +531,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
   /// Shows `message` above the rows of the picker of the request `id`, nil hiding it, and reads its rows again,
   /// keeping the highlighted one, e.g. once data loaded in the background. Does nothing once that picker is closed or
   /// replaced.
-  func refresh(id: UUID, message: String?) {
+  package func refresh(id: UUID, message: String?) {
     guard request?.id == id, !closing else {
       return
     }
@@ -714,7 +803,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     }
   }
 
-  func tableViewSelectionDidChange(_ notification: Notification) {
+  package func tableViewSelectionDidChange(_ notification: Notification) {
     updatePreview()
     if let row = highlighted, row.id != lastHighlighted {
       lastHighlighted = row.id
@@ -925,7 +1014,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     table.scrollRowToVisible(index)
   }
 
-  func controlTextDidChange(_ notification: Notification) {
+  package func controlTextDidChange(_ notification: Notification) {
     onTyped?()
     if let rewritten = request?.rewriteQuery?(field.stringValue) {
       field.stringValue = rewritten
@@ -935,7 +1024,7 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     update()
   }
 
-  func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+  package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
     switch selector {
     case #selector(NSResponder.moveUp(_:)): move(by: -1)
     case #selector(NSResponder.moveDown(_:)): move(by: 1)
@@ -970,15 +1059,15 @@ final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTabl
     return true
   }
 
-  func windowDidResignKey(_ notification: Notification) {
+  package func windowDidResignKey(_ notification: Notification) {
     close(with: nil)
   }
 
-  func numberOfRows(in tableView: NSTableView) -> Int {
+  package func numberOfRows(in tableView: NSTableView) -> Int {
     return rows.count
   }
 
-  func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+  package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
     let identifier = NSUserInterfaceItemIdentifier("cell")
     let cell = (tableView.makeView(withIdentifier: identifier, owner: nil) as? PickerCell) ?? PickerCell()
     cell.identifier = identifier
@@ -1004,7 +1093,7 @@ private final class PickerCell: NSTableCellView {
   private var textAfterIcon: NSLayoutConstraint!
   private var textAtEdge: NSLayoutConstraint!
 
-  init() {
+  package init() {
     super.init(frame: .zero)
     title.font = .systemFont(ofSize: 14)
     subtitle.font = .systemFont(ofSize: 11)
@@ -1047,13 +1136,13 @@ private final class PickerCell: NSTableCellView {
     ])
   }
 
-  required init?(coder: NSCoder) {
+  package required init?(coder: NSCoder) {
     fatalError("not used")
   }
 
   /// Shows `row`, its texts on a single line, after its icon when it has one, and its `shortcut`, e.g. `⌘1`; `mark`
   /// starts the text, e.g. `✓ ` for a marked row of a multiselect.
-  func show(_ row: PickerRow, shortcut: String?, mark: String = "") {
+  package func show(_ row: PickerRow, shortcut: String?, mark: String = "") {
     title.stringValue = mark + Picker.singleLine(row.text, limit: 300)
     subtitle.stringValue = Picker.singleLine(row.subText ?? "", limit: 300)
     self.shortcut.stringValue = shortcut ?? ""
@@ -1113,7 +1202,7 @@ private final class PickerTreeLines: NSView {
 
 extension Picker {
   /// Returns `text` with its whitespace runs collapsed, cut after `limit` characters.
-  static func singleLine(_ text: String, limit: Int) -> String {
+  package static func singleLine(_ text: String, limit: Int) -> String {
     return DaemonStatus.menuTitle(text, limit: limit)
   }
 }
@@ -1126,7 +1215,7 @@ private final class PickerOverlay {
   private let imageView = NSImageView()
   private let textField = NSTextField(wrappingLabelWithString: "")
 
-  init() {
+  package init() {
     panel.level = .modalPanel
     panel.hasShadow = true
     panel.isOpaque = false
@@ -1195,7 +1284,7 @@ private final class PickerOverlay {
   }
 
   /// Shows the overlay at `frame`, its content `padding` inside, above `parent`; hides it when nil.
-  func show(frame: CGRect?, padding: CGFloat, parent: NSPanel) {
+  package func show(frame: CGRect?, padding: CGFloat, parent: NSPanel) {
     guard let frame else {
       imageView.image = nil
       textField.stringValue = ""

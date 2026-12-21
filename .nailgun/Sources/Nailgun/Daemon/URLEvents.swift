@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// The app delegate receiving what is opened with Nailgun.app: links, once it is the default browser in System
 /// Settings, routed with `LinkRouter`, and files, once it is their default app (see `_macos_default_apps` in `~/.config/shell/functions/macos`): executables

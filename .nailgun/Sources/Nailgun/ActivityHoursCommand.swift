@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun utils activity-hours`: prints the unlocked time of each recent day from the activity events of the logs.
 enum ActivityHoursCommand {

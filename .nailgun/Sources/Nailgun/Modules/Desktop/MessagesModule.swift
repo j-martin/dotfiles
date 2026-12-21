@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Sends the selected text, or the clipboard, as an iMessage.
 final class MessagesModule: Module {

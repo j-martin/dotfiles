@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Pauses and resumes the media playing across apps: macOS Now Playing (through
 /// `media-control`), Music and the Brave tabs playing, found from the media sessions (`MediaSessions`), since the

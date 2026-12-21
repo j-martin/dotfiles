@@ -1,7 +1,7 @@
 import AppKit
 
 /// A question shown in a `Dialog`: its first line in bold, details under it, and buttons.
-struct DialogRequest {
+package struct DialogRequest {
   var title: String
   var message: String?
   var buttons: [String]
@@ -11,6 +11,22 @@ struct DialogRequest {
   var cancelButton: Int?
   /// Called with the index of the button pressed, nil when closed otherwise.
   var onChoose: (Int?) -> Void
+
+  package init(
+    title: String,
+    message: String? = nil,
+    buttons: [String],
+    defaultButton: Int,
+    cancelButton: Int? = nil,
+    onChoose: @escaping (Int?) -> Void
+  ) {
+    self.title = title
+    self.message = message
+    self.buttons = buttons
+    self.defaultButton = defaultButton
+    self.cancelButton = cancelButton
+    self.onChoose = onChoose
+  }
 }
 
 /// Panel that takes the keyboard without activating the helper, like the picker's.
@@ -28,8 +44,8 @@ private final class DialogPanel: NSPanel {
 }
 
 /// A question with buttons, for the confirmations that need more than a line, centered on the main screen.
-final class Dialog: NSObject, NSWindowDelegate {
-  static let shared = Dialog()
+package final class Dialog: NSObject, NSWindowDelegate {
+  package static let shared = Dialog()
 
   private let panel: DialogPanel
   private var request: DialogRequest?
@@ -54,7 +70,7 @@ final class Dialog: NSObject, NSWindowDelegate {
   }
 
   /// Shows `request`, replacing the request shown, which answers nil.
-  func show(_ request: DialogRequest) {
+  package func show(_ request: DialogRequest) {
     finish(nil)
     self.request = request
     panel.contentView = content(of: request)

@@ -12,6 +12,7 @@
 
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun snippets generate`.
 enum SnippetsGenerator {

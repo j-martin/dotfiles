@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied
 /// pull request URL, the Jira issue of a copied Jira URL or issue key and the Confluence page of a Confluence URL (see

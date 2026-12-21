@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// Appends structured events to the nailgun log.
 enum StructuredLog {

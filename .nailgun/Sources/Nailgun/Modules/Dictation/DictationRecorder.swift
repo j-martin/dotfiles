@@ -1,4 +1,5 @@
 import AVFoundation
+import NailgunKit
 
 /// Records the default input device as 16 kHz mono samples, what Parakeet transcribes and NeMo trains on.
 final class DictationRecorder {

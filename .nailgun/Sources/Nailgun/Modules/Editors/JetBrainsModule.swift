@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import NailgunCore
+import NailgunKit
 
 /// The context of the IntelliJ based IDEs, their class search, and the dismissal of the `File Cache Conflict` dialog.
 final class JetBrainsModule: Module {

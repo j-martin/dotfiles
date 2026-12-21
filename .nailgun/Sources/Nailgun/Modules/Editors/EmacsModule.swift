@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Emacs actions through the Emacs server socket, like `emacsclient`, and the Emacs buffer context.
 final class EmacsModule: Module {

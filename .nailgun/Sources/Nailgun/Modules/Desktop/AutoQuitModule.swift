@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Quits the apps left unused, warning first for the ones with `warnSeconds`.
 ///

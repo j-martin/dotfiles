@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// The `gcloud`-style command tree of `nailgun`: a few top-level commands, the rest in groups (`daemon`, `apps`,
 /// `snippets`, ...), each with its aliases shown inline, a one-line summary in its parent's listing and its full usage

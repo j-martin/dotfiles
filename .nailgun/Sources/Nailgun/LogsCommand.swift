@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun daemon logs`: prints the last entries of the SQLite log of nailgun as JSON lines, then follows it.
 enum LogsCommand {

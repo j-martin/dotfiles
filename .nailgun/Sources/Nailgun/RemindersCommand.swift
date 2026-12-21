@@ -1,6 +1,7 @@
 import EventKit
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun reminders ...`: reads and changes Reminders with EventKit, without Apple Events.
 enum RemindersCommand {

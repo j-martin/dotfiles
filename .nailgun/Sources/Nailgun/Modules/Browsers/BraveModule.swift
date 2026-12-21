@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import NailgunCore
+import NailgunKit
 
 /// Brave: Slack tab shortcuts, the sign in button, the active tab
 /// opened in other browsers or copied as a Markdown link, and tabs that only work elsewhere moved to Google Chrome or

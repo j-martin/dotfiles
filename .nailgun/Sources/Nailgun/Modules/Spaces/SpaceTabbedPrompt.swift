@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// A pick among tabs of `space … --prompts json` (e.g. `space cd`'s) in nailgun's picker: its tabs above the rows,

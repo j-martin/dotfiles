@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import NailgunCore
+import NailgunKit
 
 /// What the browser modules share: the default browser, opening URLs, the active tab and focusing a browser.
 enum BrowserSupport {

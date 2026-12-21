@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Message drafts in Obsidian, named after what the focused window shows, with a link to it when it has a URL, and the
 /// context of the active note.

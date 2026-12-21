@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// `nailgun snippets ...`: inspects, formats and generates snippet files.
 enum SnippetsCommand {

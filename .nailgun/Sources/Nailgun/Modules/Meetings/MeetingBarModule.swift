@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import SystemConfiguration
 
 /// MeetingBar: restarts it on wake to work around its Google Calendar refresh

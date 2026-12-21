@@ -5,7 +5,7 @@ import Foundation
 /// macOS checks the permissions of the app a process belongs to, which for a command run in a terminal is the
 /// terminal (e.g. Herdr), not Nailgun. The copy `open` launches belongs to Nailgun; it runs the command as its child,
 /// which belongs to it too, and sends back its status through a FIFO, the original printing its output.
-enum AppRelaunch {
+package enum AppRelaunch {
   /// Set in the copy `open` launches: the FIFO its command's status goes to.
   static let statusVariable = "NAILGUN_RELAUNCH_STATUS"
   /// Set in the command the copy runs, so it never relaunches again.
@@ -15,7 +15,7 @@ enum AppRelaunch {
 
   /// Runs `arguments` as the app and exits with their status when this process has no Reminders access, or, in the
   /// copy `open` launched, runs them as its child and sends back their status; returns when the command can run here.
-  static func forReminders(_ arguments: [String]) {
+  package static func forReminders(_ arguments: [String]) {
     let environment = ProcessInfo.processInfo.environment
     if let statusPath = environment[statusVariable] {
       exit(runAsChild(arguments, statusPath: statusPath))

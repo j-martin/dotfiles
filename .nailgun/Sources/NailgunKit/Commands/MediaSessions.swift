@@ -4,7 +4,7 @@ import StaplerCore
 
 /// Lists the media sessions of the Mac with the helper built into the app's resources (`App/MediaSessions`): its
 /// library, loaded into /usr/bin/perl, as MediaRemote only answers platform binaries.
-enum MediaSessions {
+package enum MediaSessions {
   enum Failure: Error, CustomStringConvertible {
     case missingHelper(String)
 
@@ -23,7 +23,7 @@ enum MediaSessions {
   }
 
   /// Returns the media sessions, playing or paused. Blocks for up to a few seconds: call off the main thread.
-  static func list() throws -> [MediaSession] {
+  package static func list() throws -> [MediaSession] {
     let script = resources?.appendingPathComponent("media-sessions.pl").path ?? "media-sessions.pl"
     let library = resources?.appendingPathComponent("media-sessions.dylib").path ?? "media-sessions.dylib"
     for path in [script, library] where !FileManager.default.fileExists(atPath: path) {
@@ -34,7 +34,7 @@ enum MediaSessions {
 }
 
 /// `nailgun apps media list [--json]`: prints the media sessions.
-enum MediaCommand {
+package enum MediaCommand {
   static let usage = """
     Usage: nailgun apps media list [--json]
       Print every app with a media session, playing (▶) or paused (⏸), with its title and artist
@@ -42,7 +42,7 @@ enum MediaCommand {
     """
 
   /// Runs the `media` subcommand in `arguments`, those after `media`.
-  static func run(_ arguments: [String]) {
+  package static func run(_ arguments: [String]) {
     guard arguments.first == "list", arguments.count <= 2, arguments.count == 1 || arguments[1] == "--json" else {
       fail(usage)
     }

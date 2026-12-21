@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import NailgunKit
 
 /// Toggles Siri: closes its dialog when shown, otherwise invokes it.
 final class SiriModule: Module {

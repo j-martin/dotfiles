@@ -3,8 +3,8 @@ import NailgunCore
 
 /// Runs the hotkeys of `~/.config/nailgun/hotkeys.yaml`: global ones, the ones of the frontmost app, and modes. Named
 /// actions are the native ones of `actions`.
-final class Automation {
-  typealias Action = ([ActionArgument]) -> Void
+package final class Automation {
+  package typealias Action = ([ActionArgument]) -> Void
 
   private let path: String
   private var config = HotkeyConfig()
@@ -22,22 +22,22 @@ final class Automation {
   private var releaseID: UInt32?
   private var releasedAt = Date.distantPast
 
-  init(path: String = HotkeyConfig.defaultPath) {
+  package init(path: String = HotkeyConfig.defaultPath) {
     self.path = Paths.expand(path)
   }
 
   /// Whether an action is registered as `name`.
-  func hasAction(_ name: String) -> Bool {
+  package func hasAction(_ name: String) -> Bool {
     return actions[name] != nil
   }
 
   /// Registers the native action `name`.
-  func register(_ name: String, _ action: @escaping Action) {
+  package func register(_ name: String, _ action: @escaping Action) {
     actions[name] = action
   }
 
   /// Loads the hotkeys, then reloads them when their file changes.
-  func start() {
+  package func start() {
     registerBuiltins()
     reload()
     watcher = FileWatcher(paths: [(path as NSString).deletingLastPathComponent]) { [weak self] changed in
@@ -56,7 +56,7 @@ final class Automation {
   }
 
   /// Runs the named action `name`, e.g. from the command line.
-  func run(action name: String, arguments: [ActionArgument] = []) {
+  package func run(action name: String, arguments: [ActionArgument] = []) {
     guard let action = actions[name] else {
       Output.log("Unknown action \(name)", level: "error")
       Alert.show("Unknown action \(name)")
@@ -66,12 +66,12 @@ final class Automation {
   }
 
   /// Number of global and app hotkeys loaded.
-  private(set) var hotkeyCount = 0
+  package private(set) var hotkeyCount = 0
   /// This machine's env when the hotkeys were loaded, e.g. `work`.
-  private(set) var env = MachineEnv.fallback
+  package private(set) var env = MachineEnv.fallback
 
   /// Reads the hotkeys again, as done when their file changes, and caches this machine's env for the shell.
-  func reload() {
+  package func reload() {
     do {
       env = machineEnv()
       config = try HotkeyConfig.read(path: path)
@@ -179,7 +179,7 @@ final class Automation {
   }
 
   /// Leaves the active mode, e.g. on a click anywhere, nothing without one.
-  func exitMode() {
+  package func exitMode() {
     guard let (_, alert) = mode else {
       return
     }
@@ -248,7 +248,7 @@ final class Automation {
 
   /// Releases the `passThrough` app when `key` is its release chord and its hotkey did not fire, e.g. when the app
   /// disabled the global hotkeys while frontmost, like remote desktop apps can.
-  func noticeKey(_ key: KeyMonitor.Key) {
+  package func noticeKey(_ key: KeyMonitor.Key) {
     let release = config.passThrough.release
     guard passingThrough != nil, KeyCodes.code(for: release.key).map(Int64.init) == key.keyCode,
       key.modifiers == release.modifiers
@@ -313,18 +313,18 @@ final class Automation {
   }
 
   /// Returns `chord` as shown to people, e.g. `Hyper-Shift-J`.
-  func label(_ chord: KeyChord) -> String {
+  package func label(_ chord: KeyChord) -> String {
     return config.label(chord)
   }
 
   /// Returns the hotkey running the action `name`, nil without one.
-  func chord(forAction name: String) -> KeyChord? {
+  package func chord(forAction name: String) -> KeyChord? {
     return config.chord(forAction: name)
   }
 
   /// Shows every hotkey in the picker, the global ones, the ones of the frontmost app and of the modes, and runs the
   /// one picked.
-  func showCheatsheet() {
+  package func showCheatsheet() {
     var sections: [(String, [HotkeyBinding])] = [("Global", config.global)]
     if let app = NSWorkspace.shared.frontmostApplication, let name = app.localizedName,
       let bindings = config.apps[name] ?? AppSwitcher.displayName(app).flatMap({ config.apps[$0] })

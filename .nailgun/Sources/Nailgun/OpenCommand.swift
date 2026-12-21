@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 import StaplerCore
 
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.

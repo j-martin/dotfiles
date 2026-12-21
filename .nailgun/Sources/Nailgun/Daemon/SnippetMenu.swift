@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// A menu listing the snippets of a duplicate trigger, shown at the text cursor, 1–9 picking one.
 final class SnippetMenu: NSObject {

@@ -5,7 +5,7 @@ extension Shell {
   /// Starts `program` with `arguments` without waiting for it, e.g. for a program that never exits, calling `onLine`
   /// on the main queue with every line it prints, and `onExit` with its exit status and stderr. Throws when it is not
   /// found or does not start.
-  static func stream(
+  package static func stream(
     _ program: String, _ arguments: [String], onLine: @escaping (String) -> Void,
     onExit: @escaping (Int32, String) -> Void
   ) throws -> Process {
@@ -50,14 +50,14 @@ extension Shell {
 }
 
 /// Command line options, `--name value` or `-name value`, and `--flag` for booleans, like Go's `flag` package.
-struct Options {
-  private(set) var values: [String: String] = [:]
-  private(set) var flags: Set<String> = []
+package struct Options {
+  package private(set) var values: [String: String] = [:]
+  package private(set) var flags: Set<String> = []
   /// Arguments that are not options, in order.
-  private(set) var positional: [String] = []
+  package private(set) var positional: [String] = []
 
   /// Parses `arguments`, `boolean` being the names of the options without a value.
-  init(_ arguments: [String], boolean: Set<String> = []) throws {
+  package init(_ arguments: [String], boolean: Set<String> = []) throws {
     var index = 0
     while index < arguments.count {
       let argument = arguments[index]
@@ -98,18 +98,18 @@ struct Options {
   }
 
   /// Returns the value of the option `name`, or `fallback`.
-  func value(_ name: String, default fallback: String = "") -> String {
+  package func value(_ name: String, default fallback: String = "") -> String {
     return values[name] ?? fallback
   }
 
   /// Returns whether the boolean option `name` is set.
-  func flag(_ name: String) -> Bool {
+  package func flag(_ name: String) -> Bool {
     return flags.contains(name)
   }
 }
 
 /// Logs to stderr with a timestamp, like Go's `log` package.
-func log(_ message: String) {
+package func log(_ message: String) {
   let formatter = DateFormatter()
   formatter.dateFormat = "yyyy/MM/dd HH:mm:ss"
   FileHandle.standardError.write(Data("\(formatter.string(from: Date())) \(message)\n".utf8))

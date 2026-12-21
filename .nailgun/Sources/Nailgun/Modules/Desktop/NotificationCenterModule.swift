@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Opens or closes the latest notification through Accessibility, as clicking it at a fixed point missed it or hit its
 /// text, which shows a menu.

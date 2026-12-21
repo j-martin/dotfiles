@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// Shows the Activity Monitor CPU history in a small window on the laptop screen.
 final class ActivityMonitorModule: Module {

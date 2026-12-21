@@ -1,4 +1,5 @@
 import NailgunCore
+import NailgunKit
 
 /// Safari.
 final class SafariModule: Module {

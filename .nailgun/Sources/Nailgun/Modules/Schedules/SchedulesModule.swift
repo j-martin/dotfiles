@@ -1,5 +1,6 @@
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// Runs `nailgun` subcommands periodically:
 ///

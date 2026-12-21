@@ -38,9 +38,15 @@ var targets: [Target] =
       url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["NemoTextProcessing"]))
   targets += [
     .target(name: "NailgunCore", dependencies: ["StaplerCore", "Yams"]),
+    // What the modules share (`Module`, `Automation`, `Picker`, ...), so that a change in a module compiles it alone.
+    .target(
+      name: "NailgunKit", dependencies: ["StaplerCore", "NailgunCore", "Yams"],
+      swiftSettings: [.swiftLanguageMode(.v5)]),
     .executableTarget(
       name: "Nailgun",
-      dependencies: ["StaplerCore", "NailgunCore", .product(name: "FluidAudio", package: "FluidAudio")],
+      dependencies: [
+        "StaplerCore", "NailgunCore", "NailgunKit", .product(name: "FluidAudio", package: "FluidAudio"),
+      ],
       swiftSettings: [.swiftLanguageMode(.v5)]
     ),
     .testTarget(name: "NailgunCoreTests", dependencies: ["NailgunCore", "Yams"]),

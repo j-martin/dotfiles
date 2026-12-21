@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 extension SecureInput {
   /// Returns the name of the app holding Secure Input, nil when it is off.

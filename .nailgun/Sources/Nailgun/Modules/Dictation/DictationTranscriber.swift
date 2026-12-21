@@ -1,6 +1,7 @@
 import FluidAudio
 import Foundation
 import NailgunCore
+import NailgunKit
 
 /// Transcribes 16 kHz mono samples with Parakeet TDT v3 on the Neural Engine: the fine-tuned model of `modelDir` when
 /// it is there, else the stock one, downloaded once to FluidAudio's cache. A transcript of a clip where Silero VAD

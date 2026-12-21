@@ -3,18 +3,18 @@ import StaplerCore
 
 /// Runs programs and reports their exit status and output without throwing, with a timeout, for the modules that read
 /// what a program printed even when it failed.
-enum ProcessRunner {
-  struct Result {
-    var status: Int32
-    var stdout: String
-    var stderr: String
+package enum ProcessRunner {
+  package struct Result {
+    package var status: Int32
+    package var stdout: String
+    package var stderr: String
     var timedOut = false
 
-    var succeeded: Bool { status == 0 && !timedOut }
+    package var succeeded: Bool { status == 0 && !timedOut }
   }
 
   /// Runs `program` and waits for it, terminating it after `timeout` seconds. Short timeouts only on the main thread.
-  static func run(_ program: String, _ arguments: [String], timeout: TimeInterval = 30) -> Result {
+  package static func run(_ program: String, _ arguments: [String], timeout: TimeInterval = 30) -> Result {
     guard let path = Shell.which(program) else {
       return Result(status: 127, stdout: "", stderr: "\(program) not found")
     }
@@ -57,7 +57,7 @@ enum ProcessRunner {
   }
 
   /// Runs `program` on a background queue and calls `completion` on the main queue with the result.
-  static func start(
+  package static func start(
     _ program: String, _ arguments: [String], timeout: TimeInterval = 30,
     completion: @escaping (Result) -> Void = { _ in }
   ) {

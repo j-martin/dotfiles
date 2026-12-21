@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// USB automation: an alert for each device connected, the office call scene (`home.automation`) of the Sony ZV-1
 /// webcam, and the missing Kinesis keyboard alert on an ultra wide screen.

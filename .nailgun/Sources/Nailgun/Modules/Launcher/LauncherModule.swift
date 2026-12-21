@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunKit
 
 /// The `launcher` action, replacing Alfred: a picker of the apps, browser web apps, System Settings panes and nailgun's
 /// own commands (those of its menu bar, listed without a query once run), ranked by match then frecency, with a calculator row when the query is arithmetic. Enter opens the app or copies the result,
