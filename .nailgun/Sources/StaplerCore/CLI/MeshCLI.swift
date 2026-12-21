@@ -27,12 +27,15 @@ public enum MeshCLI {
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
                                   machine in turn, its output shown and its questions asked here, again until no
                                   machine pushed after another synced (3 rounds at most) (alias sy)
+        allow-password [minutes]  Allow ssh password logins on this Mac for the minutes (10 by default), or until
+                                  Enter or ⌃C, e.g. for the iOS app to install its key, sudo asked here; then
+                                  back to keys only (alias ap)
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
         run                       Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only
         help                      Show this help
       """
-    let commands = ["st": "status", "s": "send", "sy": "sync", "daemon": "run"]
+    let commands = ["st": "status", "s": "send", "sy": "sync", "daemon": "run", "ap": "allow-password"]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -60,6 +63,12 @@ public enum MeshCLI {
         return 0
       case "sync":
         return try sync(rest)
+      case "allow-password":
+        guard let minutes = SSHPasswordAuth.minutes(rest) else {
+          return fail("Usage: \(program) allow-password [minutes]")
+        }
+        try SSHPasswordAuth.allow(minutes: minutes)
+        return 0
       case "serve":
         return try serve()
       case "run":
