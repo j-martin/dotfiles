@@ -88,7 +88,8 @@ copilot-cli = "latest"
 "pypi:speedtest-cli" = "latest"
 "pypi:httpie" = "latest"
 "pypi:ipython" = "latest"
-"pypi:magic-wormhole" = "latest"
+# autobahn publishes no CPython 3.15 wheel yet, and locked installs never build one.
+"pypi:magic-wormhole" = { version = "latest", python = "3.14" }
 "pypi:proselint" = "latest"
 "pypi:pygments" = "latest"
 "pypi:virtualenv" = "latest"

@@ -3,3 +3,10 @@ credential_command = 'gh auth token --hostname "$MISE_CREDENTIAL_HOST"'
 
 [settings]
 auto_update = true
+# Keep `~/.config/mise/mise.lock` (committed) up to date, without `locked = true`: installs and upgrades rewrite it,
+# and `nailgun daemon sync` warns when a pull brings versions this machine does not have.
+lockfile = true
+# Keep the entries of the tools another machine's `MISE_ENV` declares (e.g. `conf.d/tools.work.toml`).
+lockfile_auto_prune = false
+# Plus the current platform, e.g. the Linux box's.
+lockfile_platforms = ["macos-arm64"]

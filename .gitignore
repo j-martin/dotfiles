@@ -8,6 +8,7 @@
 !/.config/shell/**
 !/.config/mise/
 !/.config/mise/*
+!/.config/mise/locks/**
 !/.config/nailgun/
 !/.config/nailgun/**
 !/bin/
