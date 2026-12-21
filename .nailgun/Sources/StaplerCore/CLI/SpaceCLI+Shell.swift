@@ -367,20 +367,32 @@ extension SpaceCLI {
         selected: selection.tab, agents: scopeAgents, links: links(space.map { [$0] } ?? spaces),
         withSpace: space == nil, archived: archivedPickerTab(archived, context: context), context: context)
       switch picked {
-      case .item(SpaceCdSelection.spacesTab, let index, _) where index >= spacesTab.spaces.count:
+      case .item(SpaceCdSelection.spacesTab, let index, _, _) where index >= spacesTab.spaces.count:
         let row = spacesTab.repositories[index - spacesTab.spaces.count]
         selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
-      case .item(SpaceCdSelection.spacesTab, let index, let query):
+      case .item(SpaceCdSelection.spacesTab, let index, let query, _):
         let picked = spacesTab.spaces[index]
         selection = .picked(
           picked, offered: SpaceCd.offered(in: picked, withRoot: picked.path != inside?.path),
           directory: query.flatMap { SpaceCd.matchingChoice(for: $0, in: picked) })
-      case .item(SpaceCdSelection.repositoriesTab, let index, _) where index >= offered.count:
-        let row = elsewhere[index - offered.count]
-        selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
-      case .item(SpaceCdSelection.repositoriesTab, let index, _):
-        selection = SpaceCdSelection(space: space, directory: offered[index], tab: SpaceCdSelection.filesTab)
-      case .item(_, let index, _):
+      case .item(SpaceCdSelection.repositoriesTab, let index, _, let key):
+        let (target, choice) =
+          index >= offered.count
+          ? (elsewhere[index - offered.count].space, elsewhere[index - offered.count].choice)
+          : (space, offered[index])
+        guard let target else {
+          return 0
+        }
+        if key == SpaceCd.goThereKey.key {
+          let directory = SpaceCd.choices(in: target)[choice]
+          let goes = SpaceCd.files(from: directory, rootChoice: choice == 0, of: target, switching: switching)
+          if let first = SpaceCd.byModification(goes).first {
+            try go(to: first.go, in: target, context: context)
+            return 0
+          }
+        }
+        selection = SpaceCdSelection(space: target, directory: choice, tab: SpaceCdSelection.filesTab)
+      case .item(_, let index, _, _):
         if let space {
           try go(to: files[index], in: space, context: context)
         }
@@ -458,7 +470,7 @@ extension SpaceCLI {
           : SpaceCd.aged(choices[$0].label, SpaceStatus.lastActivity(ofRepository: choices[$0].path))
       } + elsewhere.map(\.label),
       searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
-      details: details)
+      details: details, keys: [SpaceCd.goThereKey])
   }
 
   /// The Archived tab of `space cd`: the archived spaces, newest first, with their details.
@@ -494,7 +506,7 @@ extension SpaceCLI {
   /// What a `cd` picker picked: an item of one of its first tabs (Spaces, Repositories, Files), an archived space, else
   /// `done` once a row of another tab was acted on.
   private enum Picked {
-    case item(tab: Int, Int, query: String?)
+    case item(tab: Int, Int, query: String?, key: String? = nil)
     /// An archived space, of the Archived tab.
     case archived(Int)
     case done
@@ -525,7 +537,7 @@ extension SpaceCLI {
     let picked = try prompter.pickOne(title, tabs: tabs, selected: selected)
     switch picked.tab {
     case 0..<first.count:
-      return .item(tab: picked.tab, picked.item, query: picked.query)
+      return .item(tab: picked.tab, picked.item, query: picked.query, key: picked.key)
     case tabs.count - 1:
       return .archived(picked.item)
     case first.count..<(first.count + agentTabs.count):

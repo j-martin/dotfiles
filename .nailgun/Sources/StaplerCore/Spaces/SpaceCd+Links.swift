@@ -25,6 +25,8 @@ extension SpaceCd {
 
   /// The key merging the PR highlighted (⌃E, ⌘E in nailgun's picker): ⌃M is ⏎ in a terminal.
   public static let mergeKey = PromptKey(key: "e", title: "merge")
+  /// On a repository of the Repositories tab: goes there at once, as ⏎ on the first row of its Files tab does.
+  public static let goThereKey = PromptKey(key: "g", title: "goes there at once")
 
   /// Returns the keys of a tab of links of `kind`: merging a PR, transitioning a ticket.
   public static func keys(of kind: Link.Kind) -> [PromptKey] {
