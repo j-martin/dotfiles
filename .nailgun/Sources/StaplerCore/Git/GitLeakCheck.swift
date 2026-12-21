@@ -131,14 +131,23 @@ public struct GitLeakCheck {
       return true
     }
     console.print("Checking diff for secrets with gitleaks...")
+    let report = FileManager.default.temporaryDirectory.appendingPathComponent("gitleaks-\(UUID().uuidString).json")
+    defer { try? FileManager.default.removeItem(at: report) }
     let captured = try Shell.capture(
-      "gitleaks", ["stdin", "--no-banner", "--redact", "--verbose"], input: Data(diff.utf8))
+      "gitleaks",
+      [
+        "stdin", "--no-banner", "--redact", "--verbose", "--report-format", "json", "--report-path", report.path,
+      ], input: Data(diff.utf8))
     let printed = String(decoding: captured.output + captured.errors, as: UTF8.self)
       .trimmingCharacters(in: .whitespacesAndNewlines)
     if !printed.isEmpty {
       console.print(printed)
     }
     guard captured.status == 0 else {
+      let findings = (try? Data(contentsOf: report)).map { locate(report: $0, in: diff) } ?? []
+      for finding in findings {
+        console.printError(finding)
+      }
       console.printError("Secrets found (gitleaks).")
       return false
     }
@@ -147,6 +156,38 @@ public struct GitLeakCheck {
   }
 
   // MARK: Pure parts
+
+  /// Returns where each finding of a gitleaks JSON `report` on `diff`, a `leakDiff`, is: its file, which gitleaks
+  /// cannot tell from its standard input, and its rule.
+  static func locate(report: Data, in diff: String) -> [String] {
+    struct Finding: Decodable {
+      let line: Int
+      let rule: String
+
+      enum CodingKeys: String, CodingKey {
+        case line = "StartLine"
+        case rule = "RuleID"
+      }
+    }
+    guard let findings = try? JSONDecoder().decode([Finding].self, from: report) else {
+      return []
+    }
+    return findings.map { finding in
+      let file = Self.file(ofLine: finding.line, in: diff) ?? "an unknown file"
+      return "In \(file), line \(finding.line) of the diff (\(finding.rule))"
+    }
+  }
+
+  /// Returns the file of the line `number`, from 1, of `diff`, a `leakDiff`: the one its `diff --git` header above names.
+  static func file(ofLine number: Int, in diff: String) -> String? {
+    let lines = diff.split(separator: "\n", omittingEmptySubsequences: false).prefix(number)
+    guard let header = lines.last(where: { $0.hasPrefix("diff --git ") }),
+      let range = header.range(of: " b/", options: .backwards)
+    else {
+      return nil
+    }
+    return String(header[range.upperBound...])
+  }
 
   /// Returns the instructions of the check, `host` the name of this machine.
   static func prompt(host: String) -> String {

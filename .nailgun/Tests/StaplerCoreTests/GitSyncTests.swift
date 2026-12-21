@@ -45,6 +45,18 @@ import Testing
     #expect(GitLeakCheck.leakDiff(diff: diff, messages: "") == "diff --git a/f b/f\n+++ b/f\n+new\n")
   }
 
+  @Test func locatesTheFindingsOfGitleaksInTheirFile() {
+    let diff =
+      "diff --git a/f b/f\n+++ b/f\n+one\ndiff --git a/Mobile/Key.swift b/Mobile/Key.swift\n+++ b/Mobile/Key.swift\n+key\n"
+    let report = Data(#"[{"StartLine": 6, "RuleID": "generic-api-key", "Secret": "REDACTED"}]"#.utf8)
+    #expect(
+      GitLeakCheck.locate(report: report, in: diff)
+        == ["In Mobile/Key.swift, line 6 of the diff (generic-api-key)"])
+    #expect(GitLeakCheck.file(ofLine: 3, in: diff) == "f")
+    #expect(GitLeakCheck.file(ofLine: 0, in: diff) == nil)
+    #expect(GitLeakCheck.locate(report: Data("not json".utf8), in: diff).isEmpty)
+  }
+
   @Test func cutsTheDiffBeforeAFileOrRepeatsItsHeader() {
     let diff = "diff --git a\n+1\n+2\ndiff --git b\n+3\n"
     #expect(GitLeakCheck.chunks(diff, maxBytes: 100) == [diff])
