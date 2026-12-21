@@ -3,14 +3,16 @@ gh = "latest"
 swift = "6.4.2"
 
 [tasks.build]
-description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, and ~/bin/stapler (built along), skipped when up to date"
+description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, then ~/bin/stapler in the background, skipped when up to date"
 alias = "install"
-sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
+sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "App/MediaSessions/*", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun"]
+# nailgun first, so the new daemon runs (closing its Rebuilding… alert) without waiting for stapler, built after it in
+# the background: it only adds its small executable to the StaplerCore nailgun already built.
 run = [
-  "swift build --configuration release",
-  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"',
+  "swift build --configuration release --product nailgun",
   "scripts/nailgun-app",
+  "scripts/stapler-background",
 ]
 
 [tasks.test]

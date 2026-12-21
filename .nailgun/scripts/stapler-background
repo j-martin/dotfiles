@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Builds `stapler` and links it in ~/bin in the background, after `mise run build` installed nailgun, so the new daemon
+# does not wait for it. Its output goes to the log below.
+set -o errexit -o nounset -o pipefail
+
+readonly LOG="${HOME}/.local/state/stapler/rebuild.log"
+
+_main() {
+  mkdir -p "$(dirname "${LOG}")" "${HOME}/bin"
+  nohup bash -c '
+    set -o errexit
+    swift build --configuration release --product stapler
+    ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"
+    echo "stapler built and linked: $HOME/bin/stapler"
+  ' > "${LOG}" 2>&1 < /dev/null &
+  echo "Building stapler in the background: ${LOG}"
+}
+
+_main "$@"
