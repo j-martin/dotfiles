@@ -266,6 +266,14 @@ import Yams
       buffer.append(contentsOf: chunk[0..<count])
     }
   }
+
+  @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {
+    var prefixer = LinePrefixer("[mini] ")
+    #expect(prefixer.prefixed(Data("one\ntw".utf8)) == Data("[mini] one\n[mini] tw".utf8))
+    #expect(prefixer.prefixed(Data("o\r\nthree\n".utf8)) == Data("o\r\n[mini] three\n".utf8))
+    #expect(prefixer.prefixed(Data("10%\r20%\r".utf8)) == Data("[mini] 10%\r[mini] 20%\r".utf8))
+    #expect(prefixer.prefixed(Data()) == Data())
+  }
 }
 
 /// Answers every confirmation and pick the same way.

@@ -299,9 +299,9 @@ public struct GitSync {
     }
   }
 
-  /// Clears the terminal and its scrollback, so the sync's output starts at the top.
+  /// Clears the terminal and its scrollback, so the sync's output starts at the top; not one shown among others.
   private func clear() {
-    guard console.isTerminal else {
+    guard console.isTerminal, console.output == nil else {
       return
     }
     if ProcessInfo.processInfo.environment["TMUX"] != nil {

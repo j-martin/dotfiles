@@ -123,7 +123,7 @@ public enum MeshCLI {
       var pushes: [Bool] = []
       if !others || round > 1 {
         heading("Syncing here (\(status.name))", round: round)
-        let here = MeshHomeSync.syncHere(options)
+        let here = MeshHomeSync.syncHere(options, name: status.name)
         guard here.status == 0 else {
           return fail("The sync here failed: not syncing the other machines")
         }
@@ -168,6 +168,7 @@ public enum MeshCLI {
     try UnixSocket.send(request.line(), to: socket, name: "mesh")
     var result: (pushed: Bool, failure: String?) = (false, "no answer")
     var buffer = Data()
+    var prefixer = LinePrefixer("[\(machine)] ")
     var chunk = [UInt8](repeating: 0, count: 65_536)
     while true {
       let count = read(socket, &chunk, chunk.count)
@@ -183,7 +184,7 @@ public enum MeshCLI {
         }
         switch message.kind {
         case .output:
-          FileHandle.standardOutput.write(Data((message.arguments?.first ?? "").utf8))
+          FileHandle.standardOutput.write(prefixer.prefixed(Data((message.arguments?.first ?? "").utf8)))
         case .prompt:
           var answer = PromptAnswer()
           if let line = message.arguments?.first, var question = PromptProtocol.request(in: line), let prompter {

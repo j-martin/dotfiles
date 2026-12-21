@@ -15,9 +15,15 @@ public enum MeshHomeSync {
   /// The most rounds before giving up on the machines converging.
   public static let maxRounds = 3
 
-  /// Syncs the dotfiles here with `options`, in the terminal, and returns its exit status and whether it pushed.
-  public static func syncHere(_ options: GitSync.Options) -> (status: Int32, pushed: Bool) {
-    return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
+  /// Syncs the dotfiles here with `options`, in the terminal, each line of its output behind `[name] `, its questions
+  /// asked there, and returns its exit status and whether it pushed.
+  public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
+    guard let output = try? PrefixedOutput(prefix: "[\(name)] ") else {
+      return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
+    }
+    defer { output.finish() }
+    let console = GitConsole(input: nil, output: output.descriptor, prompter: GitConsole.terminal.prompter)
+    return GitCLI.syncReporting(HomeSync.sync(options: options, console: console))
   }
 
   /// Returns whether the machines must sync again after a round where `pushes` tells, in their order, which pushed: a

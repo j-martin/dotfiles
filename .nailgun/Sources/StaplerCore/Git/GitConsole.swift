@@ -28,9 +28,9 @@ public struct GitConsole {
     return GitConsole(input: nil, output: nil, prompter: TerminalPrompter.isInteractive() ? TerminalPrompter() : nil)
   }
 
-  /// Whether it writes to a terminal.
+  /// Whether it writes to a terminal, e.g. a pseudo-terminal prefixing its lines (`PrefixedOutput`).
   public var isTerminal: Bool {
-    return output == nil && isatty(STDOUT_FILENO) == 1
+    return isatty(output ?? STDOUT_FILENO) == 1
   }
 
   /// Writes `text` and a newline, unbuffered so it stays in order with what the programs write.
