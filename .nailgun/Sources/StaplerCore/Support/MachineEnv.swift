@@ -70,6 +70,15 @@ public struct MachineEnv: Decodable, Equatable, Sendable {
     return try load(paths: paths).env(hostName: hostName())
   }
 
+  /// Returns this machine's env: `$MISE_ENV`, else `current()`, else `fallback`, e.g. for a daemon started without
+  /// the shell's environment.
+  public static func resolved() -> String {
+    if let env = ProcessInfo.processInfo.environment["MISE_ENV"], !env.isEmpty {
+      return env
+    }
+    return (try? current()) ?? fallback
+  }
+
   /// Writes `env` to `path`, creating its directory, when it differs from what the file holds.
   public static func write(_ env: String, to path: String = cachePath) throws {
     if (try? String(contentsOfFile: path, encoding: .utf8)) == env {

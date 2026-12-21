@@ -3,7 +3,8 @@ import Foundation
 /// The sync of the dotfiles (`nailgun daemon sync`, `h sync`, the mesh's pull): `git sync` of the bare repository with
 /// the home directory as work tree, then what the pull calls for: nailgun rebuilt in the background when its sources
 /// changed (`stapler` and its `stapler-mesh` service on Linux), else its config reloaded, and the Spacemacs lock
-/// checked against this machine when it changed.
+/// checked against this machine when it changed, as the global mise lockfile is: a warning for the tools it locks that
+/// this machine has not installed.
 public enum HomeSync {
   private static var home: String { Paths.expand("~") }
 
@@ -43,11 +44,35 @@ public enum HomeSync {
       console.print("The sync pulled a new Spacemacs lock:")
       _ = try? console.run("spacemacs-lock", ["check"], in: home, environment: [:])
     }
+    if actions.contains(.checkMiseLock), Shell.has("mise") {
+      warnAboutMissingMiseTools(console: console)
+    }
+  }
+
+  /// Warns about the tools of the global mise config whose locked version this machine has not installed, e.g. one
+  /// another machine upgraded, so they differ between machines until `mise install`. Its `MISE_ENV` is this
+  /// machine's, which a daemon started without the shell's environment lacks, so the env's own tools are checked too.
+  private static func warnAboutMissingMiseTools(console: GitConsole) {
+    guard
+      let captured = try? Shell.capture(
+        "mise", ["ls", "--global", "--missing"], in: home, environment: ["MISE_ENV": MachineEnv.resolved()]),
+      captured.status == 0
+    else {
+      console.printError("⚠️ The sync pulled a new mise lockfile, but `mise ls --global --missing` failed")
+      return
+    }
+    let missing = String(decoding: captured.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    if missing.isEmpty {
+      return
+    }
+    console.printError(
+      "⚠️ The sync pulled a mise lockfile with versions this machine does not have (`mise install` installs them):")
+    console.printError(missing)
   }
 
   /// What a pull calls for.
   enum Action: Equatable {
-    case rebuildNailgun, rebuildStapler, reloadConfig, checkSpacemacsLock
+    case rebuildNailgun, rebuildStapler, reloadConfig, checkSpacemacsLock, checkMiseLock
   }
 
   /// Returns what the pull of the paths `changed` calls for, on Linux when `linux`.
@@ -60,6 +85,9 @@ public enum HomeSync {
     }
     if changed.contains(".spacemacs.d/spacemacs.lock") {
       actions.append(.checkSpacemacsLock)
+    }
+    if changed.contains(".config/mise/mise.lock") {
+      actions.append(.checkMiseLock)
     }
     return actions
   }

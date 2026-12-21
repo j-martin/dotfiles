@@ -150,10 +150,7 @@ extension SpaceCLI {
 
   /// Returns this machine's env (`$MISE_ENV`, else `MachineEnv.current()`, else `personal`).
   private static func currentMachineEnv() -> String {
-    if let env = ProcessInfo.processInfo.environment["MISE_ENV"], !env.isEmpty {
-      return env
-    }
-    return (try? MachineEnv.current()) ?? MachineEnv.fallback
+    return MachineEnv.resolved()
   }
 
   /// Returns the request of `space create intake` and its details: without a request, it is asked first (unless

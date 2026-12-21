@@ -18,6 +18,7 @@ import Testing
     #expect(HomeSync.actions(changed: [".config/x"], linux: true) == [])
     #expect(
       HomeSync.actions(changed: [".spacemacs.d/spacemacs.lock"], linux: false) == [.reloadConfig, .checkSpacemacsLock])
+    #expect(HomeSync.actions(changed: [".config/mise/mise.lock"], linux: true) == [.checkMiseLock])
   }
 
   @Test func findsTheWordWipOnly() {
