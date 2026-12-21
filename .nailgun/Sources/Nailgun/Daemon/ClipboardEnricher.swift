@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunHerdr
 import NailgunKit
 
 /// Adds to the text clips what they refer to, in the background once recorded: the GitHub pull request of a copied

@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunHerdr
 import NailgunKit
 import StaplerCore
 

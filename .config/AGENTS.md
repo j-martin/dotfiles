@@ -125,7 +125,9 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Everything runs on the daemon's main thread: never block it.
   Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main.
   Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
-- A feature is a `Module` in `Sources/Nailgun/Modules/<Area>/`, listed in `Modules.all`, registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests.
+- A feature is a `Module` in its feature's target (`Sources/Nailgun<Feature>/<Area>/`: `NailgunApps`, `NailgunAudio`, `NailgunDictation`, `NailgunHerdr`, `NailgunReminders`, `NailgunSpaces`), listed in `Modules.all` (`Sources/Nailgun/ModuleList.swift`), registering named actions; pure logic goes in `Sources/NailgunCore/<Area>/` with Swift Testing tests.
+  What the modules share (`Module`, `Automation`, `Picker`, ...) is `NailgunKit`, and the `Nailgun` executable keeps the daemon and the CLI.
+  A release build compiles a changed target whole, so a change in a module compiles its feature alone: declarations another target uses are `package`, a new feature target goes in `Package.swift` with `nailgunTarget`.
   Reuse the shared pieces: `Automation`, `Alert`, `Picker`, `Window`/`Accessibility`, `AppSwitcher`, `Selection`, `AppContexts`, `AppEvents`, `Settings`, `Shell`, `AppleScript`.
 - Project/task spaces (`~/src/spaces`) live in `Sources/StaplerCore/` (Foundation and Yams only, no macOS frameworks), so `stapler` builds on Linux: `nailgun space …` and `stapler space …` run the same `SpaceCLI` command tree (`Sources/StaplerCore/CLI/SpaceCLI+Tree.swift`, built on `CommandTree`).
   `mise run stapler:linux` builds and tests it in the `swift` Docker image; `mise run stapler:install` links it in `~/bin`.
@@ -147,7 +149,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Herdr mods, which cannot open a socket, read the kit's live data (`terminals()`, `machines()`, `focused()`, `layout()`) and call its `hc()` only for what the kit lacks.
   Shell functions and agents (e.g. `hc run` sub-agents) keep using the `hc` CLI.
 - Every Herdr command (mod action, menu row, key) that acts on spaces (e.g. `jm-space`'s moves and removal) has its equivalent `space` command in `stapler`, usable from a terminal and from Linux: the mod runs that command, or does the same thing through the kit only for what must stay in Herdr (e.g. moving panes); add the `space` command first.
-- A command's prompts go through `Prompter`: nailgun's one shared `Picker` (`Sources/Nailgun/Daemon/Picker.swift`) when triggered from the UI, and `TerminalPrompter` when run in a terminal.
+- A command's prompts go through `Prompter`: nailgun's one shared `Picker` (`Sources/NailgunKit/Daemon/Picker.swift`) when triggered from the UI, and `TerminalPrompter` when run in a terminal.
   Never `fzf` or a terminal prompt from the UI, and never build a separate custom picker or text-prompt window: reuse `Picker` everywhere so features like `⇧⏎`/`⌥⏎` multi-line input, tabs, previews, and shortcuts work uniformly across every picker.
   The one exception is dictation's text box (`DictationEditor`), which shows the transcript live, then edits it in place.
 - All matching of a typed query (every picker, the terminal `Prompter` pickers, filters like `space tasks transition` or the logs window) goes through the one shared matcher, `FuzzyQuery`/`FuzzyMatcher` (`StaplerCore/Matching`, fzf's algorithm with typos tolerated, case and accents ignored): `FuzzyMatcher.rank` to order by match, `FuzzyMatcher.matches` to filter while keeping a picker's own order.

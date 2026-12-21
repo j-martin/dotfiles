@@ -1,4 +1,5 @@
 import Foundation
+import NailgunAudio
 import NailgunKit
 
 /// `nailgun apps scene <name...>`: turns on a Home Assistant scene, its name parts joined by `_`, e.g. `office_light on` is

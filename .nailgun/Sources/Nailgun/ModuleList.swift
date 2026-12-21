@@ -1,6 +1,12 @@
 import AppKit
+import NailgunApps
+import NailgunAudio
 import NailgunCore
+import NailgunDictation
+import NailgunHerdr
 import NailgunKit
+import NailgunReminders
+import NailgunSpaces
 import Yams
 
 /// The ported modules, started by the daemon. Add a module here once ported.

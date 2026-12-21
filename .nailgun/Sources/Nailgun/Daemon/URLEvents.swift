@@ -1,4 +1,5 @@
 import AppKit
+import NailgunApps
 import NailgunCore
 import NailgunKit
 

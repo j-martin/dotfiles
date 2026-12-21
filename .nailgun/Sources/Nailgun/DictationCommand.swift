@@ -1,4 +1,5 @@
 import Foundation
+import NailgunAudio
 import NailgunCore
 import NailgunKit
 import StaplerCore

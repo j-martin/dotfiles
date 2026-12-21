@@ -28,6 +28,13 @@ var targets: [Target] =
     .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
   ]
 
+/// A target of the nailgun app, over `StaplerCore` and `NailgunCore`, in the Swift 5 language mode.
+func nailgunTarget(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
+  return .target(
+    name: name, dependencies: ["StaplerCore", "NailgunCore", "Yams"] + dependencies,
+    swiftSettings: [.swiftLanguageMode(.v5)])
+}
+
 // nailgun needs AppKit and CoreGraphics: only `stapler` builds elsewhere, e.g. on a Linux box.
 #if os(macOS)
   products.append(.executable(name: "nailgun", targets: ["Nailgun"]))
@@ -38,14 +45,21 @@ var targets: [Target] =
       url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["NemoTextProcessing"]))
   targets += [
     .target(name: "NailgunCore", dependencies: ["StaplerCore", "Yams"]),
-    // What the modules share (`Module`, `Automation`, `Picker`, ...), so that a change in a module compiles it alone.
-    .target(
-      name: "NailgunKit", dependencies: ["StaplerCore", "NailgunCore", "Yams"],
-      swiftSettings: [.swiftLanguageMode(.v5)]),
+    // What the modules share (`Module`, `Automation`, `Picker`, ...), and the modules by feature over it: a release
+    // build compiles a changed target whole, so a change in a module compiles its feature alone.
+    nailgunTarget("NailgunKit"),
+    nailgunTarget("NailgunAudio", ["NailgunKit"]),
+    nailgunTarget(
+      "NailgunDictation", ["NailgunKit", "NailgunAudio", .product(name: "FluidAudio", package: "FluidAudio")]),
+    nailgunTarget("NailgunHerdr", ["NailgunKit"]),
+    nailgunTarget("NailgunReminders", ["NailgunKit"]),
+    nailgunTarget("NailgunSpaces", ["NailgunKit", "NailgunHerdr", "NailgunReminders"]),
+    nailgunTarget("NailgunApps", ["NailgunKit", "NailgunReminders"]),
     .executableTarget(
       name: "Nailgun",
       dependencies: [
-        "StaplerCore", "NailgunCore", "NailgunKit", .product(name: "FluidAudio", package: "FluidAudio"),
+        "StaplerCore", "NailgunCore", "NailgunKit", "NailgunAudio", "NailgunDictation", "NailgunHerdr",
+        "NailgunReminders", "NailgunSpaces", "NailgunApps", .product(name: "FluidAudio", package: "FluidAudio"),
       ],
       swiftSettings: [.swiftLanguageMode(.v5)]
     ),

@@ -1,6 +1,7 @@
 import Foundation
 import NailgunCore
 import NailgunKit
+import NailgunReminders
 
 /// Returns the usage of the command or group at `path`, the root's for `[]`.
 func usage(_ path: [String] = []) -> String {

@@ -23,6 +23,7 @@ import EventKit
 import Foundation
 import NailgunCore
 import NailgunKit
+import NailgunReminders
 import StaplerCore
 
 /// `nailgun sync github-reviews`.
