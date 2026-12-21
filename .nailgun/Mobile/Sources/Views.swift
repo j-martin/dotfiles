@@ -27,10 +27,13 @@ struct MeshView: View {
       }
       if !client.status.down.isEmpty {
         Section("Down") {
-          ForEach(client.status.down.sorted(by: { $0.key < $1.key }), id: \.key) { host, reason in
+          ForEach(client.status.down.sorted(by: { $0.key < $1.key }), id: \.key) { name, reason in
             VStack(alignment: .leading) {
-              Text(host)
+              Text(name)
               Text(reason).font(.caption).foregroundStyle(.secondary)
+              if let host = client.hosts.first(where: { $0.name == name }) {
+                SignInButton(host: host)
+              }
             }
           }
         }
@@ -159,7 +162,7 @@ struct SettingsView: View {
       } header: {
         Text("SSH Key")
       } footer: {
-        Text("Add it to ~/.ssh/authorized_keys on each host.")
+        Text("Sign in to a host from its settings to add it to ~/.ssh/authorized_keys there, or add it yourself.")
       }
       Section("Hosts") {
         ForEach($client.hosts) { $host in
@@ -197,6 +200,14 @@ struct HostView: View {
       .textInputAutocapitalization(.never)
       .autocorrectionDisabled()
       Section {
+        SignInButton(host: draft)
+          .disabled(!draft.isComplete)
+      } footer: {
+        Text(
+          "Signs in with your password, used this once and never kept, to add this device's key to ~/.ssh/authorized_keys there."
+        )
+      }
+      Section {
         if let key = client.knownHosts.key(for: draft.endpoint) {
           Text(key).font(.caption.monospaced()).textSelection(.enabled)
         }
@@ -213,6 +224,69 @@ struct HostView: View {
       if draft != host {
         host = draft
       }
+    }
+  }
+}
+
+/// Asks for a user and password of `host`, then signs in with them to install the device's key there.
+struct SignInButton: View {
+  @Environment(MeshClient.self) private var client
+  let host: MeshHost
+  @State private var asking = false
+  @State private var user = ""
+  @State private var password = ""
+  @State private var installing = false
+  @State private var result: String?
+
+  var body: some View {
+    Button {
+      user = host.user
+      password = ""
+      asking = true
+    } label: {
+      if installing {
+        ProgressView()
+      } else {
+        Text("Sign In to Install This Device's Key…")
+      }
+    }
+    .disabled(installing)
+    .alert("Sign In to \(host.name)", isPresented: $asking) {
+      TextField("User", text: $user)
+        .textInputAutocapitalization(.never)
+        .autocorrectionDisabled()
+        .textContentType(.username)
+      SecureField("Password", text: $password)
+        .textContentType(.password)
+      Button("Install the Key") { install() }
+        .disabled(user.isEmpty || password.isEmpty)
+      Button("Cancel", role: .cancel) { password = "" }
+    } message: {
+      Text("The password signs in to \(host.address) once to add this device's key, and is never kept.")
+    }
+    .alert(
+      "Device Key", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } }),
+      presenting: result
+    ) { _ in
+      Button("OK") { result = nil }
+    } message: { text in
+      Text(text)
+    }
+  }
+
+  private func install() {
+    let user = user.trimmingCharacters(in: .whitespaces)
+    let password = password
+    self.password = ""
+    installing = true
+    Task {
+      do {
+        try await client.installKey(on: host, user: user, password: password)
+        result = "This device's key is installed for \(user) on \(host.name)."
+      } catch {
+        result = "\(error)"
+      }
+      installing = false
     }
   }
 }

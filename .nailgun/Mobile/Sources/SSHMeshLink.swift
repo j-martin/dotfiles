@@ -20,7 +20,34 @@ final class SSHMeshTransport: Sendable {
     _ host: MeshHost, key: DeviceKey, router: MeshRouter, ended: @escaping @Sendable (String?) -> Void
   ) -> SSHMeshConnection {
     let connection = SSHMeshConnection(ended: ended)
-    let userAuth = KeyAuthentication(user: host.user, key: key.sshKey)
+    open(host, auth: KeyAuthentication(host: host, key: key.sshKey, connection: connection), connection: connection) {
+      MeshSessionHandler(host: host, router: router, connection: connection)
+    }
+    return connection
+  }
+
+  /// Runs `command` on `host`, signed in as `user` with `password`; throws why it failed, its standard error when it
+  /// exited with a failure.
+  func run(_ command: String, on host: MeshHost, user: String, password: String) async throws {
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+      let connection = SSHMeshConnection { reason in
+        if let reason {
+          continuation.resume(throwing: MeshFailure(description: reason))
+        } else {
+          continuation.resume()
+        }
+      }
+      let auth = PasswordAuthentication(host: host, user: user, password: password, connection: connection)
+      open(host, auth: auth, connection: connection) {
+        CommandHandler(command: command, host: host, connection: connection)
+      }
+    }
+  }
+
+  private func open(
+    _ host: MeshHost, auth: NIOSSHClientUserAuthenticationDelegate & Sendable, connection: SSHMeshConnection,
+    session: @escaping @Sendable () -> ChannelHandler
+  ) {
     let serverAuth = HostKeyCheck(endpoint: host.endpoint, knownHosts: knownHosts, connection: connection)
     let bootstrap = ClientBootstrap(group: group)
       .connectTimeout(.seconds(10))
@@ -28,7 +55,7 @@ final class SSHMeshTransport: Sendable {
       .channelInitializer { channel in
         channel.eventLoop.makeCompletedFuture {
           let ssh = NIOSSHHandler(
-            role: .client(.init(userAuthDelegate: userAuth, serverAuthDelegate: serverAuth)),
+            role: .client(.init(userAuthDelegate: auth, serverAuthDelegate: serverAuth)),
             allocator: channel.allocator, inboundChildChannelInitializer: nil)
           try channel.pipeline.syncOperations.addHandlers(ssh, ConnectionErrors(connection: connection))
         }
@@ -41,15 +68,15 @@ final class SSHMeshTransport: Sendable {
         connection.opened(channel)
         channel.closeFuture.whenComplete { _ in connection.end(nil) }
         channel.eventLoop.execute {
-          Self.openSession(on: channel, host: host, router: router, connection: connection)
+          Self.openSession(on: channel, host: host, connection: connection, handler: session)
         }
       }
     }
-    return connection
   }
 
   private static func openSession(
-    on channel: Channel, host: MeshHost, router: MeshRouter, connection: SSHMeshConnection
+    on channel: Channel, host: MeshHost, connection: SSHMeshConnection,
+    handler: @escaping @Sendable () -> ChannelHandler
   ) {
     do {
       let ssh = try channel.pipeline.syncOperations.handler(type: NIOSSHHandler.self)
@@ -59,8 +86,7 @@ final class SSHMeshTransport: Sendable {
           return child.eventLoop.makeFailedFuture(MeshFailure(description: "Unexpected SSH channel \(type)"))
         }
         return child.eventLoop.makeCompletedFuture {
-          try child.pipeline.syncOperations.addHandler(
-            MeshSessionHandler(host: host, router: router, connection: connection))
+          try child.pipeline.syncOperations.addHandler(handler())
         }
       }
       promise.futureResult.whenFailure { error in
@@ -132,13 +158,15 @@ final class SSHMeshConnection: @unchecked Sendable {
 
 /// Signs in with the device's key, once.
 private final class KeyAuthentication: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
-  private let user: String
+  private let host: MeshHost
   private let key: NIOSSHPrivateKey
+  private let connection: SSHMeshConnection
   private var offered = false
 
-  init(user: String, key: NIOSSHPrivateKey) {
-    self.user = user
+  init(host: MeshHost, key: NIOSSHPrivateKey, connection: SSHMeshConnection) {
+    self.host = host
     self.key = key
+    self.connection = connection
   }
 
   func nextAuthenticationType(
@@ -146,13 +174,50 @@ private final class KeyAuthentication: NIOSSHClientUserAuthenticationDelegate, @
     nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
   ) {
     guard !offered, availableMethods.contains(.publicKey) else {
+      connection.fail(
+        "\(host.name) refused this device's key for \(host.user): sign in to install it, from the host's settings")
       nextChallengePromise.succeed(nil)
       return
     }
     offered = true
     nextChallengePromise.succeed(
       NIOSSHUserAuthenticationOffer(
-        username: user, serviceName: "", offer: .privateKey(.init(privateKey: key))))
+        username: host.user, serviceName: "", offer: .privateKey(.init(privateKey: key))))
+  }
+}
+
+/// Signs in with a password, once.
+private final class PasswordAuthentication: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
+  private let host: MeshHost
+  private let user: String
+  private let password: String
+  private let connection: SSHMeshConnection
+  private var offered = false
+
+  init(host: MeshHost, user: String, password: String, connection: SSHMeshConnection) {
+    self.host = host
+    self.user = user
+    self.password = password
+    self.connection = connection
+  }
+
+  func nextAuthenticationType(
+    availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+    nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
+  ) {
+    guard availableMethods.contains(.password) else {
+      connection.fail("\(host.name) does not take passwords over SSH (PasswordAuthentication in its sshd_config)")
+      nextChallengePromise.succeed(nil)
+      return
+    }
+    guard !offered else {
+      connection.fail("\(host.name) refused the password of \(user)")
+      nextChallengePromise.succeed(nil)
+      return
+    }
+    offered = true
+    nextChallengePromise.succeed(
+      NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: password))))
   }
 }
 
@@ -310,5 +375,76 @@ private final class MeshSessionHandler: ChannelDuplexHandler, @unchecked Sendabl
         router.receive(Data(line), on: link)
       }
     }
+  }
+}
+
+/// Runs a command in an SSH session, failing the connection when it does not exit with 0.
+private final class CommandHandler: ChannelInboundHandler, @unchecked Sendable {
+  typealias InboundIn = SSHChannelData
+
+  private static let errorLimit = 2000
+
+  private let command: String
+  private let host: MeshHost
+  private let connection: SSHMeshConnection
+  private var errors = ""
+  private var exitStatus: Int?
+
+  init(command: String, host: MeshHost, connection: SSHMeshConnection) {
+    self.command = command
+    self.host = host
+    self.connection = connection
+  }
+
+  func handlerAdded(context: ChannelHandlerContext) {
+    let option = context.channel.setOption(ChannelOptions.allowRemoteHalfClosure, value: true)
+    let bound = NIOLoopBound(context, eventLoop: context.eventLoop)
+    option.whenFailure { error in bound.value.fireErrorCaught(error) }
+  }
+
+  func channelActive(context: ChannelHandlerContext) {
+    let exec = SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true)
+    let bound = NIOLoopBound(context, eventLoop: context.eventLoop)
+    context.triggerUserOutboundEvent(exec).whenFailure { error in
+      self.connection.fail("Could not run a command on \(self.host.name): \(error)")
+      bound.value.close(promise: nil)
+    }
+    context.fireChannelActive()
+  }
+
+  func channelRead(context: ChannelHandlerContext, data: NIOAny) {
+    let data = unwrapInboundIn(data)
+    guard case .byteBuffer(let buffer) = data.data, data.type == .stdErr else {
+      return
+    }
+    errors = String((errors + String(decoding: buffer.readableBytesView, as: UTF8.self)).suffix(Self.errorLimit))
+  }
+
+  func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
+    switch event {
+    case let status as SSHChannelRequestEvent.ExitStatus:
+      exitStatus = status.exitStatus
+    case is ChannelFailureEvent:
+      connection.fail("\(host.name) refused to run a command")
+      context.close(promise: nil)
+    case ChannelEvent.inputClosed:
+      context.close(promise: nil)
+    default:
+      context.fireUserInboundEventTriggered(event)
+    }
+  }
+
+  func channelInactive(context: ChannelHandlerContext) {
+    let errors = errors.trimmingCharacters(in: .whitespacesAndNewlines)
+    switch exitStatus {
+    case 0:
+      break
+    case .some(let status):
+      connection.fail("The command exited with \(status) on \(host.name)" + (errors.isEmpty ? "" : ": \(errors)"))
+    case nil:
+      connection.fail("The command ended on \(host.name) without an exit status")
+    }
+    context.channel.parent?.close(promise: nil)
+    context.fireChannelInactive()
   }
 }

@@ -144,6 +144,36 @@ final class MeshClient {
     }
   }
 
+  /// Signs in to `host` as `user` with `password`, used this once and never kept, to add the device's key to its
+  /// `~/.ssh/authorized_keys`, then links it with that key as `user`.
+  func installKey(on host: MeshHost, user: String, password: String) async throws {
+    guard let key = authorizedKey else {
+      throw MeshFailure(description: keyFailure ?? "This device has no SSH key")
+    }
+    try await transport.run(Self.addKeyCommand(key), on: host, user: user, password: password)
+    write("Installed this device's key for \(user) on \(host.name)", level: "info")
+    if let index = hosts.firstIndex(where: { $0.id == host.id }), hosts[index].user != user {
+      hosts[index].user = user
+    }
+    connections[host.id]?.close()
+    relink()
+  }
+
+  /// The shell command adding `key`, an `authorized_keys` line, unless its key is there already.
+  static func addKeyCommand(_ key: String) -> String {
+    let file = "~/.ssh/authorized_keys"
+    let keyOnly = key.split(separator: " ").prefix(2).joined(separator: " ")
+    return [
+      "umask 077", "mkdir -p ~/.ssh", "touch \(file)",
+      "{ grep -qF \(quoted(keyOnly)) \(file) || { [ -z \"$(tail -c 1 \(file))\" ] || echo >> \(file);"
+        + " printf '%s\\n' \(quoted(key)) >> \(file); }; }",
+    ].joined(separator: " && ")
+  }
+
+  private static func quoted(_ text: String) -> String {
+    return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+  }
+
   /// Forgets the host key of `host`, to trust the one it presents next.
   func forgetHostKey(of host: MeshHost) {
     knownHosts.forget(host.endpoint)
