@@ -31,6 +31,7 @@ postinstall = "mise bootstrap packages apply"
 "brew:util-linux" = "latest"
 "brew:watch" = "latest"
 "brew:wget" = "latest"
+"brew:xcodegen" = "latest"
 
 "brew-cask:1password" = "latest"
 "brew-cask:brave-browser" = "latest"
