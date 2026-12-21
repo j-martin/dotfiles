@@ -194,8 +194,8 @@ public enum GitHubMentions {
     let author = mention.comment.author.isEmpty ? "someone" : "@" + mention.comment.author
     return NewReminder(
       title: "💬 \(author) mentioned you on \(pullRequest.repository.nameWithOwner)#\(pullRequest.number): "
-        + pullRequest.title,
-      notes: "\(marker) <\(mention.comment.url)>\n\n\(excerpt)\n\n\(pullRequest.url)\n\n\(GitHubReviews.tag)"
+        + pullRequest.title + " " + GitHubReviews.tag,
+      notes: "\(marker) <\(mention.comment.url)>\n\n\(excerpt)\n\n\(pullRequest.url)"
     )
   }
 

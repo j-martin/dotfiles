@@ -41,9 +41,10 @@ import Testing
   @Test func planCreatesReopensCompletesAndRenames() {
     let issues = ["AB-1", "AB-2", "AB-3", "AB-6", "AB-7"].map { issue($0, "In Progress") }
     let reminders = [
-      reminder("open", "🎫 AB-2 [In Progress]: Fix", "jira-reminders <https://x.atlassian.net/browse/AB-2>\n\n#jira"),
       reminder(
-        "auto-done", "🎫 AB-3 [In Progress]: Fix",
+        "open", "🎫 AB-2 [In Progress]: Fix #jira", "jira-reminders <https://x.atlassian.net/browse/AB-2>\n\n#jira"),
+      reminder(
+        "auto-done", "🎫 AB-3 [In Progress]: Fix #jira",
         "jira-reminders <https://x.atlassian.net/browse/AB-3>\n\n" + autoCompleted, completed: true),
       reminder("moved", "🎫 AB-6 [To Do]: Fix", "jira-reminders <https://x.atlassian.net/browse/AB-6>"),
       reminder(
@@ -57,7 +58,7 @@ import Testing
     #expect(
       plan.create == [
         .init(
-          title: "🎫 AB-1 [In Progress]: Fix", notes: "jira-reminders <https://x.atlassian.net/browse/AB-1>\n\n#jira",
+          title: "🎫 AB-1 [In Progress]: Fix #jira", notes: "jira-reminders <https://x.atlassian.net/browse/AB-1>",
           url: "https://x.atlassian.net/browse/AB-1")
       ])
     #expect(
@@ -69,7 +70,7 @@ import Testing
       ])
     #expect(
       plan.rename == [
-        .init(id: "moved", title: "🎫 AB-6 [In Progress]: Fix", url: "https://x.atlassian.net/browse/AB-6")
+        .init(id: "moved", title: "🎫 AB-6 [In Progress]: Fix #jira", url: "https://x.atlassian.net/browse/AB-6")
       ])
   }
 

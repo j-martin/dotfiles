@@ -72,7 +72,7 @@ public enum JiraReminders {
   public static let statusInProgress = "In Progress"
   /// Suffix of a reminder title requesting to move its issue to In Progress.
   public static let inProgressSuffix = " p"
-  /// Reminders turns hashtags in the notes into tags.
+  /// Ends the title of its reminders: Reminders turns hashtags in titles into tags, not those in notes.
   public static let tag = "#jira"
   /// Reminders list used when no list is given and there is no default list, see `nailgun reminders`.
   public static let fallbackList = "Work"
@@ -131,7 +131,7 @@ public enum JiraReminders {
       matching.insert(url)
       let title = reminderTitle(issue)
       guard let existing = byURL[url], let first = existing.first else {
-        plan.create.append(.init(title: title, notes: "\(marker) <\(url)>\n\n\(tag)", url: url))
+        plan.create.append(.init(title: title, notes: "\(marker) <\(url)>", url: url))
         continue
       }
       var target = first
@@ -222,7 +222,7 @@ public enum JiraReminders {
 
   /// Returns the reminder title of the issue, including its status.
   public static func reminderTitle(_ issue: JiraIssue) -> String {
-    return "🎫 \(issue.key) [\(issue.status)]: \(issue.summary)"
+    return "🎫 \(issue.key) [\(issue.status)]: \(issue.summary) \(tag)"
   }
 
   /// Returns the transition leading to the `target` status, or nil when there is none. For Done, falls back to any

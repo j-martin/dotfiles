@@ -39,7 +39,7 @@ public struct PullRequest: Equatable, Sendable, Codable {
 public enum GitHubReviews {
   /// Starts the note of every reminder of the sync, followed by the pull request URL.
   public static let marker = "github-review-reminders"
-  /// Reminders turns hashtags in the notes into tags.
+  /// Ends the title of its reminders: Reminders turns hashtags in titles into tags, not those in notes.
   public static let tag = "#github"
   /// Pull requests searched at most.
   public static let searchLimit = 200
@@ -192,8 +192,8 @@ public enum GitHubReviews {
   /// Returns the reminder of `pullRequest`.
   static func newReminder(_ pullRequest: PullRequest) -> NewReminder {
     return NewReminder(
-      title: "👀 Review \(pullRequest.repository.nameWithOwner)#\(pullRequest.number): \(pullRequest.title)",
-      notes: "\(marker) <\(pullRequest.url)>\n\nby \(pullRequest.author.login)\n\n\(tag)"
+      title: "👀 Review \(pullRequest.repository.nameWithOwner)#\(pullRequest.number): \(pullRequest.title) \(tag)",
+      notes: "\(marker) <\(pullRequest.url)>\n\nby \(pullRequest.author.login)"
     )
   }
 }

@@ -61,15 +61,15 @@ private func todo(_ key: String) -> SlackTodoReminder {
   @Test func reminderTitleIsCutAtOneHundredCharactersWithTheTextInItsNotes() {
     let text = String(repeating: "a", count: 120)
     let result = SlackTodosSync.reminder(for: SlackTodo(key: "C1-2.3", text: text))
-    #expect(result.title == "💬 " + String(repeating: "a", count: 100) + "…")
-    #expect(result.notes.contains("\n\n" + text + "\n"))
+    #expect(result.title == "💬 " + String(repeating: "a", count: 100) + "… #slack")
+    #expect(result.notes.hasSuffix("\n\n" + text))
   }
 
   @Test func reminderNotesKeepAnUnparsableDueDate() {
     let todo = SlackTodo(
       key: "C1-2.3", text: "hi", author: "jm", location: "general", due: "Someday", url: "https://x.slack.com/a")
     let result = SlackTodosSync.reminder(for: todo)
-    #expect(result.notes == "slack-todos <C1-2.3>\n\nhttps://x.slack.com/a\njm in general\nDue Someday\n\n#slack")
+    #expect(result.notes == "slack-todos <C1-2.3>\n\nhttps://x.slack.com/a\njm in general\nDue Someday")
     #expect(result.due == nil)
   }
 }

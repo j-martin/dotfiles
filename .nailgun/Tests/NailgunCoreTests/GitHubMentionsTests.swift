@@ -72,9 +72,9 @@ private func mentions(_ comments: [PullRequestComment], isOpen: Bool = true) -> 
     #expect(
       changes.create == [
         NewReminder(
-          title: "💬 @b mentioned you on o/r#1: Fix",
+          title: "💬 @b mentioned you on o/r#1: Fix #github",
           notes:
-            "github-mention-reminders <https://github.com/o/r/pull/1#issuecomment-1>\n\n@me look\n\nhttps://github.com/o/r/pull/1\n\n#github"
+            "github-mention-reminders <https://github.com/o/r/pull/1#issuecomment-1>\n\n@me look\n\nhttps://github.com/o/r/pull/1"
         )
       ])
   }

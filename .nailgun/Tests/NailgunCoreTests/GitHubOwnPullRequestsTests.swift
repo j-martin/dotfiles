@@ -73,7 +73,7 @@ private func reminder(_ id: String, _ number: Int, _ action: String, completed: 
     #expect(
       changes.create == [
         NewReminder(
-          title: "🚀 Merge o/r#1: Fix", notes: "github-pr-reminders <https://github.com/o/r/pull/1> merge\n\n#github")
+          title: "🚀 Merge o/r#1: Fix #github", notes: "github-pr-reminders <https://github.com/o/r/pull/1> merge")
       ])
   }
 
@@ -97,7 +97,7 @@ private func reminder(_ id: String, _ number: Int, _ action: String, completed: 
     let changes = GitHubOwnPullRequests.plan(
       pullRequests: [own(1, decision: "APPROVED")], reminders: [reminder("address", 1, "address")])
     #expect(changes.complete == [ReminderUpdate(id: "address")])
-    #expect(changes.create?.map(\.title) == ["🚀 Merge o/r#1: Fix"])
+    #expect(changes.create?.map(\.title) == ["🚀 Merge o/r#1: Fix #github"])
   }
 
   @Test func searchQueryExcludesTheIgnoredRepositories() {

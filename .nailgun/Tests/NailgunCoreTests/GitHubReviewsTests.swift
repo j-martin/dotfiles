@@ -39,8 +39,8 @@ import Testing
     #expect(
       changes.create == [
         NewReminder(
-          title: "👀 Review o/r#1: Fix",
-          notes: "github-review-reminders <https://github.com/o/r/pull/1>\n\nby a\n\n#github")
+          title: "👀 Review o/r#1: Fix #github", notes: "github-review-reminders <https://github.com/o/r/pull/1>\n\nby a"
+        )
       ])
     #expect(changes.reopen == [ReminderUpdate(id: "done")])
     #expect(changes.complete == [ReminderUpdate(id: "stale")])

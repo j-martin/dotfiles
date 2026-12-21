@@ -31,7 +31,7 @@ public struct SlackTodosPlan: Equatable, Sendable {
 public enum SlackTodosSync {
   /// Starts the notes of the reminders of the to-dos.
   public static let marker = "slack-todos"
-  /// Reminders turns hashtags in the notes into tags.
+  /// Ends the title of its reminders: Reminders turns hashtags in titles into tags, not those in notes.
   public static let tag = "#slack"
 
   /// Returns `body` with its `<marker> <` replaced by `<marker>-done <`, so the reminder is no longer synced.
@@ -59,7 +59,7 @@ public enum SlackTodosSync {
   {
     let text = SlackText.replace(#"\s+"#, in: todo.text, with: " ")
     let isCut = text.count > 100
-    let title = "💬 " + (isCut ? String(text.prefix(100)) + "…" : text)
+    let title = "💬 " + (isCut ? String(text.prefix(100)) + "…" : text) + " " + tag
     var lines = ["\(marker) <\(todo.key)>", ""]
     if let url = todo.url {
       lines.append(url)
@@ -74,7 +74,6 @@ public enum SlackTodosSync {
     if isCut {
       lines += ["", text]
     }
-    lines += ["", tag]
     return SlackTodoReminder(
       key: todo.key, title: title, notes: lines.joined(separator: "\n"), due: due?.timeIntervalSince1970)
   }

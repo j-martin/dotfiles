@@ -156,7 +156,7 @@ public enum GitHubOwnPullRequests {
       case .address: "✏️ Address the review on \(name)"
       }
     return NewReminder(
-      title: title, notes: "\(marker) <\(pullRequest.url)> \(action.rawValue)\n\n\(GitHubReviews.tag)")
+      title: title + " " + GitHubReviews.tag, notes: "\(marker) <\(pullRequest.url)> \(action.rawValue)")
   }
 
   // MARK: GraphQL answer
