@@ -9,7 +9,7 @@ public enum GitCLI {
 
       Commands:
         sync [options]   Commit the paths of .git-sync-autocommit, pull, then check the unpushed changes for secrets
-                         and machine specific content (gitleaks, then the LLM checks picked) and push once confirmed,
+                         and machine specific content (gitleaks, then the `$AGENT`'s LLM check) and push once confirmed,
                          running the hooks of .git-sync-hooks/<pre-sync|post-pull>/ (alias sy); `git sync` runs it
           --no-pull               Skip the pull and its hooks, e.g. to push a rewritten history: a branch that
                                   diverged from its upstream is force-pushed (--force-with-lease) once confirmed

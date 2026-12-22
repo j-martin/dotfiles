@@ -3,7 +3,7 @@ import Foundation
 /// `git sync`: runs the `pre-sync` hooks, commits the paths of `.git-sync-autocommit` (see `GitAutocommit`), stops on
 /// other uncommitted changes (submodules ignored), pulls, runs the `post-pull` hooks, stops on unpushed commits titled
 /// `wip`, shows the unpushed changes, checks them and their commit messages for secrets and machine specific content
-/// with gitleaks, then the LLM checks picked (see `GitLeakCheck`), each finding bypassed only once confirmed, then
+/// with gitleaks, then the `$AGENT`'s LLM check (see `GitLeakCheck`), each finding bypassed only once confirmed, then
 /// pushes once confirmed.
 ///
 /// Hooks are the executables of `.git-sync-hooks/<stage>/` at the top of the work tree, run there in name order, e.g.
@@ -175,31 +175,18 @@ public struct GitSync {
     return try GitLeakCheck.gitleaks(leakDiff(base: resolvedBase()), console: console)
   }
 
-  /// Runs gitleaks first, fast and deterministic, then the LLM checks picked: the local model, the `$AGENT`, both (the
-  /// `$AGENT` double checks the local model, with the same prompt) or none. Findings are bypassed only once confirmed.
+  /// Runs gitleaks first, fast and deterministic, then the LLM check of the `$AGENT` (`copilot` by default), asking
+  /// nothing. Findings are bypassed only once confirmed.
   public func checkLeaks(base: String) throws {
     let agent = ProcessInfo.processInfo.environment["AGENT"].flatMap { $0.isEmpty ? nil : $0 } ?? "copilot"
-    let local = GitLeakCheck.Reviewer.ollama(try GitLeakCheck.ollamaModel())
-    let remote = GitLeakCheck.Reviewer.agent(agent)
+    let reviewer = GitLeakCheck.Reviewer.agent(agent)
     let diff = try leakDiff(base: base)
     if try !GitLeakCheck.gitleaks(diff, console: console) {
       try bypass("gitleaks", reason: "Secrets found by gitleaks (redacted above), not pushing.")
     }
-    let choices = ["\(local.name) + \(remote.name)", remote.name, local.name, "Skip"]
-    let choice: Int
-    do {
-      choice = try console.pickOne("LLM leak checks to run:", items: choices)
-    } catch is PromptCancelled {
-      throw GitFailure("No LLM leak check picked.")
-    }
-    if choice == 3 {
-      console.print("Skipped the LLM leak checks.")
-    }
-    for (reviewer, picked) in [(local, choice == 0 || choice == 2), (remote, choice == 0 || choice == 1)] where picked {
-      let check = GitLeakCheck(reviewer: reviewer, fromPart: options.fromPart, console: console)
-      if let reason = try check.check(diff) {
-        try bypass(reviewer.name, reason: reason)
-      }
+    let check = GitLeakCheck(reviewer: reviewer, fromPart: options.fromPart, console: console)
+    if let reason = try check.check(diff) {
+      try bypass(reviewer.name, reason: reason)
     }
     console.print()
   }
