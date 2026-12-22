@@ -1,5 +1,6 @@
 import MeshCore
 import SwiftUI
+import UIKit
 
 /// Every machine of the mesh, how each is reached, and those not reachable now.
 struct MeshView: View {
@@ -128,6 +129,7 @@ struct SendView: View {
       }
     }
     .navigationTitle("Send")
+    .dismissesKeyboard()
     .task { load() }
     .refreshable { load() }
   }
@@ -262,6 +264,7 @@ struct SettingsView: View {
       }
     }
     .navigationTitle("Settings")
+    .dismissesKeyboard()
     .onAppear { name = client.name }
   }
 }
@@ -330,6 +333,7 @@ struct HostView: View {
       }
     }
     .navigationTitle(isNew ? "New Host" : host.name)
+    .dismissesKeyboard()
     .toolbar(.hidden, for: .tabBar)
     .toolbar {
       ToolbarItem(placement: .confirmationAction) {
@@ -420,5 +424,21 @@ struct SignInButton: View {
       }
       installing = false
     }
+  }
+}
+
+extension View {
+  /// Lets the keyboard go, which Return does not in a multi-line field (the arguments, one a line): a Done button above
+  /// it, and dragging the form down, so the tabs under it are reachable again.
+  func dismissesKeyboard() -> some View {
+    scrollDismissesKeyboard(.interactively)
+      .toolbar {
+        ToolbarItemGroup(placement: .keyboard) {
+          Spacer()
+          Button("Done") {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+          }
+        }
+      }
   }
 }
