@@ -3,7 +3,7 @@
 // this edits the tab's split tree in herdr-core's undocumented "herdr-app" doc (doc.get/doc.set over `hc connect`),
 // refusing any shape it doesn't know (see balance.js).
 
-import { exec } from "herdr";
+import { exec, terminals } from "herdr";
 import { balance, differs, findTab, leaves, localId } from "./balance.js";
 
 const DOC = "herdr-app";
@@ -35,8 +35,34 @@ async function rpc(method, params) {
   return reply.result;
 }
 
+/** The label giving a pane its number of lines, kept by the balance (`jm-pane`'s shorter and taller). */
+export const LINES_LABEL = "jm.lines";
+
 /**
- * Gives every pane of the tab the same size. With `panes`, the number of panes the app shows in it, and `sleep`, first
+ * Each pane's rows and given lines, from its terminal as Herdr has it now; `machine`'s doc names its terminals bare.
+ * @param {string | null} machine
+ * @returns {import("./balance.js").Heights}
+ */
+function heights(machine) {
+  const byAddress = new Map(terminals().map((t) => [t.address, t]));
+  /** @param {import("./balance.js").SplitNode} block */
+  const terminal = (block) => {
+    const id = /** @type {any} */ (block.content)?.terminal;
+    return id ? (byAddress.get(machine ? `${machine}/${id}` : id) ?? byAddress.get(id)) : undefined;
+  };
+  /** @param {unknown} value */
+  const positive = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : undefined;
+  };
+  return {
+    rows: (block) => positive(terminal(block)?.rows),
+    lines: (block) => positive(terminal(block)?.labels?.[LINES_LABEL]),
+  };
+}
+
+/**
+ * Gives every pane of the tab the same size, a pane given lines (`LINES_LABEL`) keeping them. With `panes`, the number of panes the app shows in it, and `sleep`, first
  * waits, up to `POLLS` reads of the doc `POLL_MS` apart, for the doc to hold that many, since the app writes a new
  * split there a moment after showing it; then, once balanced, checks it `WATCHES` times, balancing it again when the app
  * changed it.
@@ -57,7 +83,7 @@ export async function balanceTab(tabId, machine, options = {}) {
   /** @param {Awaited<ReturnType<typeof read>>} doc */
   const write = async (doc) => {
     for (let attempt = 1; ; attempt++) {
-      const root = balance(doc.tab.root);
+      const root = balance(doc.tab.root, heights(machine));
       if (!differs(root, doc.tab.root)) return;
       doc.tab.root = root;
       try {

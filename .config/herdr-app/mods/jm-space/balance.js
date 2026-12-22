@@ -13,6 +13,13 @@
 
 const KNOWN = new Set(["row", "column", "block"]);
 const EPSILON = 1e-6;
+/** The fewest rows a pane without lines of its own keeps next to panes with theirs. */
+export const MIN_ROWS = 3;
+
+/**
+ * A pane's height, by its block: the rows it shows now, and the lines it was given (`jm.lines`), if any.
+ * @typedef {{ rows: (block: SplitNode) => number | undefined, lines: (block: SplitNode) => number | undefined }} Heights
+ */
 
 export class UnknownShape extends Error {}
 
@@ -45,13 +52,71 @@ export function leaves(node) {
 }
 
 /**
+ * The rows a node shows now: a pane's own, a column's summed, a row's tallest; undefined when one is unknown.
+ * @param {SplitNode} node
+ * @param {Heights} heights
+ * @returns {number | undefined}
+ */
+export function rowsOf(node, heights) {
+  if (node.type === "block") return heights.rows(node);
+  const kids = (node.children ?? []).map((kid) => rowsOf(kid, heights));
+  if (kids.some((rows) => rows === undefined)) return undefined;
+  const known = /** @type {number[]} */ (kids);
+  return node.type === "column" ? known.reduce((a, b) => a + b, 0) : Math.max(...known);
+}
+
+/**
+ * The lines a node was given: a pane's own, a row's tallest pane's, a column's summed when each child has some;
+ * undefined when it has none, so it takes what is left.
+ * @param {SplitNode} node
+ * @param {Heights} heights
+ * @returns {number | undefined}
+ */
+export function linesOf(node, heights) {
+  if (node.type === "block") return heights.lines(node);
+  const kids = (node.children ?? []).map((kid) => linesOf(kid, heights));
+  if (node.type === "row") {
+    const given = /** @type {number[]} */ (kids.filter((lines) => lines !== undefined));
+    return given.length ? Math.max(...given) : undefined;
+  }
+  return kids.every((lines) => lines !== undefined)
+    ? /** @type {number[]} */ (kids).reduce((a, b) => a + b, 0)
+    : undefined;
+}
+
+/**
+ * The height shares of a column's children: the ones given lines get those lines out of the column's rows, the others
+ * share what is left by their leaf panes along the column, `MIN_ROWS` a pane at least; null when no child has lines or
+ * a pane's rows are unknown, for the even split.
+ * @param {SplitNode[]} kids
+ * @param {number[]} spans the leaf panes of each child along the column
+ * @param {Heights} heights
+ * @returns {number[] | null}
+ */
+function columnShares(kids, spans, heights) {
+  const lines = kids.map((kid) => linesOf(kid, heights));
+  if (lines.every((l) => l === undefined)) return null;
+  const total = kids.reduce((sum, kid) => sum + (rowsOf(kid, heights) ?? NaN), 0);
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const freeSpan = spans.reduce((sum, span, i) => sum + (lines[i] === undefined ? span : 0), 0);
+  const given = lines.reduce((/** @type {number} */ sum, l) => sum + (l ?? 0), 0);
+  const left = Math.max(total - given, freeSpan * MIN_ROWS);
+  const shares = kids.map((_, i) => lines[i] ?? (freeSpan ? (left * spans[i]) / freeSpan : 0));
+  const sum = shares.reduce((a, b) => a + b, 0);
+  return shares.map((share) => share / sum);
+}
+
+/**
  * A copy of root where every row gives each child a width share equal to its
  * leaf panes along the row, and every column likewise for heights, so all
- * panes end up the same size along both axes (vim's <C-w>=).
+ * panes end up the same size along both axes (vim's <C-w>=); with `heights`, a pane
+ * given a number of lines (`jm.lines`) keeps them, the other panes of its column
+ * sharing the rest.
  * @param {SplitNode} root
+ * @param {Heights} [heights]
  * @returns {SplitNode}
  */
-export function balance(root) {
+export function balance(root, heights) {
   span(root);
   /** @type {SplitNode} */
   const tree = JSON.parse(JSON.stringify(root));
@@ -63,12 +128,13 @@ export function balance(root) {
     const axis = /** @type {keyof Span} */ (node.type);
     const spans = kids.map((k) => span(k)[axis]);
     const total = spans.reduce((a, b) => a + b, 0);
+    const shares = (node.type === "column" && heights && columnShares(kids, spans, heights)) || null;
     kids.forEach((kid, i) => {
       const size = kid.size ?? { weight: 1 };
       if (typeof size !== "object" || Object.keys(size).join() !== "weight") {
         throw new UnknownShape(`pane ${kid.id} has size ${JSON.stringify(size)}`);
       }
-      kid.size = { weight: spans[i] / total };
+      kid.size = { weight: shares ? shares[i] : spans[i] / total };
     });
   };
   walk(tree);

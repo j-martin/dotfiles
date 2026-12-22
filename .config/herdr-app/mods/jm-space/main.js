@@ -35,7 +35,8 @@
 // asks to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
-// shown tab the same size (rebalance.js). With props { auto: true } (an invisible floating block of jm-main) it
+// shown tab the same size (rebalance.js), a pane given lines (jm-pane's cmd-alt-- and cmd-alt-+, its `jm.lines` label)
+// keeping them. With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
 
 import { View, div } from "gpui-kit";

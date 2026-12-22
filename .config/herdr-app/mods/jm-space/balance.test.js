@@ -86,3 +86,32 @@ test("leaves: counts the panes of a split tree", () => {
   assert.equal(leaves(block), 1);
   assert.equal(leaves({ type: "row", children: [block, { type: "column", children: [block, block] }] }), 3);
 });
+
+/** Heights from `rows` and `lines`, by pane id. */
+const heightsOf = (rows, lines = {}) => ({ rows: (b) => rows[b.id], lines: (b) => lines[b.id] });
+
+test("a pane given lines keeps them, the others of its column sharing the rest", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b"), pane("c")] };
+  const out = balance(root, heightsOf({ a: 20, b: 20, c: 20 }, { a: 10 }));
+  assert.deepEqual(weights(out), [10 / 60, 25 / 60, 25 / 60]);
+});
+
+test("without lines, or with a pane's rows unknown, the column splits evenly", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b")] };
+  assert.deepEqual(weights(balance(root, heightsOf({ a: 20, b: 20 }))), [0.5, 0.5]);
+  assert.deepEqual(weights(balance(root, heightsOf({ a: 20 }, { a: 10 }))), [0.5, 0.5]);
+});
+
+test("a row in a column is as tall as its tallest pane given lines", () => {
+  const row = { type: "row", id: "r", children: [pane("a"), pane("b")] };
+  const root = { type: "column", id: "c", children: [row, pane("c")] };
+  const out = balance(root, heightsOf({ a: 30, b: 30, c: 30 }, { a: 12, b: 6 }));
+  assert.deepEqual(weights(out), [12 / 60, 48 / 60]);
+  assert.deepEqual(weights(out.children[0]), [0.5, 0.5]);
+});
+
+test("the panes without lines keep a few rows each when the lines ask for too many", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b")] };
+  const out = balance(root, heightsOf({ a: 10, b: 10 }, { a: 40 }));
+  assert.deepEqual(weights(out), [40 / 43, 3 / 43]);
+});
