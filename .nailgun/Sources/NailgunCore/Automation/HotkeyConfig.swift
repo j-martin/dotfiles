@@ -201,12 +201,31 @@ public struct HotkeyConfig: Equatable, Sendable {
   /// Returns the chord of the first global binding running the action `name` without arguments, e.g. to show it next
   /// to the menu item running the same action; nil when no hotkey runs it.
   public func chord(forAction name: String) -> KeyChord? {
-    return global.first { binding in
-      if case .named(name, let arguments) = binding.action {
-        return arguments.isEmpty
+    return global.first { Self.runs($0, name) }?.chord
+  }
+
+  /// Returns the keys running the action `name` without arguments, as shown to people: a global binding's chord, e.g.
+  /// `Hyper-J`, else a mode binding's, after the mode's trigger, e.g. `Hyper-Space, then D`; nil when no hotkey runs it.
+  public func shortcut(forAction name: String) -> String? {
+    if let chord = chord(forAction: name) {
+      return label(chord)
+    }
+    for mode in modes {
+      if let binding = mode.bindings.first(where: { Self.runs($0, name) }) {
+        let rest = binding.chord.modifiers.subtracting(hyper).sorted().map(\.name)
+        let key = KeyChord(modifiers: [], key: binding.chord.key).label
+        return "\(label(mode.trigger)), then " + (rest + [key]).joined(separator: "-")
       }
-      return false
-    }?.chord
+    }
+    return nil
+  }
+
+  /// Whether `binding` runs the action `name` without arguments.
+  private static func runs(_ binding: HotkeyBinding, _ name: String) -> Bool {
+    if case .named(name, let arguments) = binding.action {
+      return arguments.isEmpty
+    }
+    return false
   }
 
   /// Whether `chord` holds every hyper modifier, e.g. hyper + shift + J, a chord passed through to a `passThrough` app.

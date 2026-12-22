@@ -322,6 +322,12 @@ package final class Automation {
     return config.chord(forAction: name)
   }
 
+  /// Returns the keys running the action `name`, e.g. `Hyper-Space, then D`, nil without any (see
+  /// `HotkeyConfig.shortcut`).
+  package func shortcut(forAction name: String) -> String? {
+    return config.shortcut(forAction: name)
+  }
+
   /// Shows every hotkey in the picker, the global ones, the ones of the frontmost app and of the modes, and runs the
   /// one picked.
   package func showCheatsheet() {

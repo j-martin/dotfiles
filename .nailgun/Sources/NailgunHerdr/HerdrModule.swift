@@ -152,7 +152,10 @@ package final class HerdrModule: Module {
       context.automation.run(action: "media.resumeFocusPause")
     }
     focusPause = AgentFocusPause()
-    Alert.show(focusPausesMedia ? "Focusing an agent pauses the media" : "Focusing an agent no longer pauses the media")
+    let shortcut = context.automation.shortcut(forAction: "herdr.toggleAgentFocusPause")
+    Alert.show(
+      (focusPausesMedia ? "Focusing an agent pauses the media" : "Focusing an agent no longer pauses the media")
+        + (shortcut.map { "\n\($0) turns it " + (focusPausesMedia ? "off" : "on") } ?? ""))
   }
 
   private func log(_ message: String, level: String = "info") {

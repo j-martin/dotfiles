@@ -310,6 +310,9 @@ modes:
       - key: w
         action: home.pick
         description: Home automation - Pick a scene
+      - key: d
+        action: herdr.toggleAgentFocusPause
+        description: Turn off or on the media pause as an agent is focused in Herdr
       - key: f
         action: media.favorite
         description: Favorite the current song

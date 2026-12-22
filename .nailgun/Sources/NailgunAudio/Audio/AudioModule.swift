@@ -199,6 +199,9 @@ package final class AudioModule: Module {
         return
       }
       self.focusPauseWaits -= 1
+      if paused && self.focusPause == nil {
+        self.showFocusPaused()
+      }
       if paused && (here || self.focusPause == nil) {
         self.focusPause = self.media.changes
       }
@@ -210,6 +213,12 @@ package final class AudioModule: Module {
       answered(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 }, false)
     }
     media.pauseAll { paused, _ in answered(!paused.isEmpty, true) }
+  }
+
+  /// Tells that focusing an agent paused the media, with the keys turning that off.
+  private func showFocusPaused() {
+    let shortcut = context.automation.shortcut(forAction: "herdr.toggleAgentFocusPause")
+    Alert.show("⏸ Paused for the agent" + (shortcut.map { "\n\($0) stops pausing for agents" } ?? ""), seconds: 2.5)
   }
 
   /// Resumes what `pauseForFocus` paused, unless something paused or resumed since, e.g. by hand; once its pause is
