@@ -18,6 +18,9 @@ import Testing
       if arguments == ["machine", "ls", "--json"] {
         return try JSONEncoder().encode(["machines": listing])
       }
+      if arguments.prefix(2) == ["machine", "rm"] {
+        listing.removeAll { $0.name == arguments[2] }
+      }
       return Data()
     }
   }
@@ -95,5 +98,47 @@ import Testing
     #expect(!FileManager.default.fileExists(atPath: legacy))
     #expect(try machines.forgotten() == expected)
     #expect(expected[1].addArguments == ["machine", "add", "--name", "wsl", "--via", "wsl.exe -d Ubuntu -e sh -c"])
+  }
+
+  @Test func removesAMachineOutOfTheMeshAMinuteThenAddsItBackOnceInIt() throws {
+    let box = HerdrMachine(name: "box", target: "jm@box", state: "connected", host: "box-1")
+    let hc = FakeHc([box, HerdrMachine(name: "vps", target: "vps", state: "connected")])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    var logs: [String] = []
+    let sync = HerdrMeshSync(machines: machines) { logs.append($0) }
+    let start = Date()
+    let linked = MeshStatus(name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"]], down: [:])
+    try sync.check(linked, now: start)
+    let alone = MeshStatus(name: "mac", links: [], machines: ["mac": []], down: ["box-1.local": "refused"])
+    try sync.check(alone, now: start + 10)
+    #expect(!hc.calls.contains(["machine", "rm", "box"]))
+    try sync.check(alone, now: start + 10 + HerdrMeshSync.unreachableSeconds)
+    #expect(hc.calls.last == ["machine", "rm", "box"])
+    #expect(!hc.calls.contains(["machine", "rm", "vps"]))
+    #expect(
+      try machines.states { HerdrMeshSync.isMesh($0, status: alone) }
+        == ["box": "removed from Herdr while unreachable"])
+    try sync.check(linked, now: start + 100)
+    #expect(hc.calls.last == ["machine", "add", "--name", "box", "jm@box", "--install"])
+    #expect(try machines.forgotten().isEmpty)
+    #expect(logs.count == 2)
+  }
+
+  @Test func leavesAMachineRemovedByHandOut() throws {
+    let hc = FakeHc([HerdrMachine(name: "box", target: "jm@box", state: "connected")])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    _ = try machines.toggle(.added(hc.listing[0]))
+    let linked = MeshStatus(name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"]], down: [:])
+    try HerdrMeshSync(machines: machines) { _ in }.check(linked)
+    #expect(!hc.calls.contains { $0.prefix(2) == ["machine", "add"] })
+  }
+
+  @Test func theStatusTellsTheHerdrStateOfTheMachines() {
+    var status = MeshStatus(name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"]], down: [:])
+    status.herdr = ["box": "in Herdr", "pi": "removed from Herdr while unreachable"]
+    #expect(
+      status.text() == "mac: links to box\nbox: links to mac, in Herdr\npi: removed from Herdr while unreachable")
   }
 }

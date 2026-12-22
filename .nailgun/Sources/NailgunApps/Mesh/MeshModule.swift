@@ -7,6 +7,9 @@ import StaplerCore
 package final class MeshModule: Module {
   package static let name = "mesh"
   private let context: ModuleContext
+  private let herdrQueue = DispatchQueue(label: "mesh.herdr")
+  private let herdrSync = HerdrMeshSync { Output.log($0, level: "info", logger: "mesh") }
+  private var herdrTimer: Timer?
 
   package init(context: ModuleContext) {
     self.context = context
@@ -25,6 +28,11 @@ package final class MeshModule: Module {
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
+    if Shell.has("hc") {
+      herdrTimer = Timer.scheduledTimer(withTimeInterval: HerdrMeshSync.checkSeconds, repeats: true) { [weak self] _ in
+        self?.syncHerdr()
+      }
+    }
     context.automation.register("mesh.reconnect") { [weak self] _ in
       self?.context.mesh.restart(force: true)
       Alert.show("Mesh - Reconnecting")
@@ -44,6 +52,20 @@ package final class MeshModule: Module {
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
       Alert.show("Mesh - " + (output.isEmpty ? "No other machine" : output), seconds: 8)
+    }
+  }
+
+  /// Keeps the Herdr machines of the mesh to those it reaches, in the background (`HerdrMeshSync`).
+  private func syncHerdr() {
+    guard let status = context.mesh.status() else {
+      return
+    }
+    herdrQueue.async { [herdrSync] in
+      do {
+        try herdrSync.check(status)
+      } catch {
+        Output.log("Could not check the Herdr machines: \(error)", level: "error", logger: "mesh")
+      }
     }
   }
 

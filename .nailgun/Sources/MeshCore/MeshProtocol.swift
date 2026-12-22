@@ -78,6 +78,9 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   /// How this machine reaches the others through their tunnels open on it, by machine, as an ssh target, e.g.
   /// `jm@localhost:2222`, added by whoever shows the status (`reach(from:here:)`).
   public var reach: [String: String]?
+  /// The Herdr state of the machines of the mesh Herdr has, or had until they were out of the mesh, by machine, e.g.
+  /// `in Herdr`, added by whoever shows the status.
+  public var herdr: [String: String]?
 
   public init(name: String, links: [String], machines: [String: [String]], down: [String: String]) {
     self.name = name
@@ -105,12 +108,17 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     for host in down.keys.sorted() {
       lines.append("\(host): down, \(down[host] ?? "")")
     }
+    for (machine, state) in (herdr ?? [:]).sorted(by: { $0.key < $1.key })
+    where machine != name && machines[machine] == nil {
+      lines.append("\(machine): \(state)")
+    }
     lines += (tunnels ?? []).filter { $0.host != nil && ($0.mesh != true || $0.failure != nil) }.map(\.line)
     return lines.joined(separator: "\n")
   }
 
   private func line(_ machine: String, links: [String]) -> String {
-    return "\(machine): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
+    let line = "\(machine): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
+    return herdr?[machine].map { "\(line), \($0)" } ?? line
   }
 
   /// Returns how this machine, `here`, reaches the others through their tunnels open on it, as the machines answered

@@ -96,6 +96,10 @@ public enum MeshCLI {
     var status = try status(socketPath: socketPath)
     status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
     status.reach = reach(here: status.name, socketPath: socketPath)
+    if Shell.has("hc") {
+      let known = status
+      status.herdr = try? HerdrMachines().states { HerdrMeshSync.isMesh($0, status: known) }
+    }
     return status
   }
 
@@ -464,8 +468,31 @@ public enum MeshCLI {
       }
     }
     try node.start()
+    syncHerdr(status: node.status)
     dispatchMain()
   }
+
+  /// Keeps the Herdr machines of the mesh to those it reaches (`HerdrMeshSync`), checking `status` every
+  /// `HerdrMeshSync.checkSeconds`, where Herdr is.
+  private static func syncHerdr(status: @escaping () -> MeshStatus) {
+    guard Shell.has("hc") else {
+      return
+    }
+    let sync = HerdrMeshSync { FileHandle.standardError.write(Data("[info] \($0)\n".utf8)) }
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mesh.herdr"))
+    timer.schedule(deadline: .now() + HerdrMeshSync.checkSeconds, repeating: HerdrMeshSync.checkSeconds)
+    timer.setEventHandler {
+      do {
+        try sync.check(status())
+      } catch {
+        FileHandle.standardError.write(Data("[error] Could not check the Herdr machines: \(error)\n".utf8))
+      }
+    }
+    timer.resume()
+    herdrTimer = timer
+  }
+
+  nonisolated(unsafe) private static var herdrTimer: DispatchSourceTimer?
 
   private static func fail(_ message: String) -> Int32 {
     FileHandle.standardError.write(Data("\(message)\n".utf8))

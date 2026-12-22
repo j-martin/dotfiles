@@ -14,11 +14,15 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
   public var state: String?
   /// Whether Herdr marks it short-lived (`--temp`), never offered.
   public var temporary: Bool?
+  /// Its host name, as it tells Herdr, e.g. `box`.
+  public var host: String?
+  /// Whether `HerdrMeshSync` removed it for being out of the mesh, to add it back once in it again.
+  public var automatic: Bool?
 
   /// Returns a machine.
   public init(
     name: String, target: String, via: Bool? = nil, session: String? = nil, state: String? = nil,
-    temporary: Bool? = nil
+    temporary: Bool? = nil, host: String? = nil, automatic: Bool? = nil
   ) {
     self.name = name
     self.target = target
@@ -26,6 +30,8 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
     self.session = session
     self.state = state
     self.temporary = temporary
+    self.host = host
+    self.automatic = automatic
   }
 
   /// The arguments of `hc machine add` adding it back.
@@ -37,9 +43,9 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
     return arguments + (via == true ? ["--via", target] : [target])
   }
 
-  /// Returns it as kept once removed: how to reach it, not its state.
-  var forgotten: HerdrMachine {
-    return HerdrMachine(name: name, target: target, via: via, session: session)
+  /// Returns it as kept once removed, by `HerdrMeshSync` when `automatic`: how to reach it, not its state.
+  func forgotten(automatic: Bool) -> HerdrMachine {
+    return HerdrMachine(name: name, target: target, via: via, session: session, automatic: automatic ? true : nil)
   }
 }
 
@@ -163,8 +169,7 @@ public struct HerdrMachines {
       try remove(machine)
       return "Removed the machine \(machine.name): its terminals keep running there. Pick it again to add it back."
     case .forgotten(let machine):
-      _ = try hc(machine.addArguments + ["--install"])
-      try setForgotten(try forgotten().filter { $0.name != machine.name })
+      try addBack(machine)
       return "Added the machine \(machine.name) back."
     case .mesh(let name, let target):
       _ = try hc(HerdrMachine(name: name, target: target).addArguments + ["--install"])
@@ -172,9 +177,30 @@ public struct HerdrMachines {
     }
   }
 
-  private func remove(_ machine: HerdrMachine) throws {
-    try setForgotten(try forgotten().filter { $0.name != machine.name } + [machine.forgotten])
+  /// Removes `machine` from Herdr, kept to add it back, by itself once in the mesh again when `automatic`.
+  func remove(_ machine: HerdrMachine, automatic: Bool = false) throws {
+    try setForgotten(
+      try forgotten().filter { $0.name != machine.name } + [machine.forgotten(automatic: automatic)])
     _ = try hc(["machine", "rm", machine.name])
+  }
+
+  /// Adds `machine`, one removed, back to Herdr.
+  func addBack(_ machine: HerdrMachine) throws {
+    _ = try hc(machine.addArguments + ["--install"])
+    try setForgotten(try forgotten().filter { $0.name != machine.name })
+  }
+
+  /// Returns the Herdr state of each machine of the mesh Herdr has, or `HerdrMeshSync` removed, by name, e.g. `in
+  /// Herdr` or `removed from Herdr while unreachable`; `isMesh` tells whether a Herdr machine is of the mesh.
+  public func states(isMesh: (HerdrMachine) -> Bool) throws -> [String: String] {
+    var states: [String: String] = [:]
+    for machine in try forgotten() where machine.automatic == true {
+      states[machine.name] = "removed from Herdr while unreachable"
+    }
+    for machine in try added() where isMesh(machine) {
+      states[machine.name] = machine.state.map { $0 == "connected" ? "in Herdr" : "in Herdr, \($0)" } ?? "in Herdr"
+    }
+    return states
   }
 
   /// Returns the rows as aligned lines for a picker: name, state and target.
