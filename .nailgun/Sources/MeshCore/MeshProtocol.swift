@@ -93,8 +93,16 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   }
 
   /// Returns it as lines for a terminal or an alert.
-  public func text() -> String {
-    var lines = ["\(name): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))]
+  /// Returns it as lines for a terminal or an alert, this machine's ending with how the hosts its tunnels open on reach
+  /// it as `user`, e.g. `mac: links to box -> ssh jm@localhost -p 2222`; the tunnels that failed, or lead back from
+  /// here, on lines of their own.
+  public func text(user: String = NSUserName()) -> String {
+    let open = (tunnels ?? []).filter { $0.host != nil && $0.port != nil && $0.failure == nil }
+    var first = "\(name): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
+    if !open.isEmpty {
+      first += " -> " + open.map { $0.access(user: user, named: open.count > 1) }.joined(separator: ", ")
+    }
+    var lines = [first]
     for machine in machines.keys.sorted() where machine != name {
       let peers = machines[machine] ?? []
       lines.append("\(machine): " + (peers.isEmpty ? "no link" : "links to " + peers.joined(separator: ", ")))
@@ -102,9 +110,7 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     for host in down.keys.sorted() {
       lines.append("\(host): down, \(down[host] ?? "")")
     }
-    if let tunnels {
-      lines += tunnels.isEmpty ? ["sshr: no tunnel open"] : tunnels.map(\.line)
-    }
+    lines += (tunnels ?? []).filter { !open.contains($0) }.map(\.line)
     return lines.joined(separator: "\n")
   }
 }
@@ -228,6 +234,13 @@ public struct SSHTunnel: Codable, Equatable, Sendable {
     self.port = port
     self.mesh = mesh
     self.failure = failure
+  }
+
+  /// How its host reaches this machine through it as `user`, e.g. `ssh jm@localhost -p 2222`, saying on which host when
+  /// `named`.
+  public func access(user: String, named: Bool) -> String {
+    let command = "ssh \(user)@localhost -p \(port.map(String.init) ?? "?")"
+    return named ? "\(command) on \(host ?? "this machine")" : command
   }
 
   /// One line, e.g. `sshr to jmbp: open on port 2223 there`.

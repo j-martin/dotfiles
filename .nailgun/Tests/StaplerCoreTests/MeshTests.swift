@@ -33,9 +33,18 @@ import Yams
     var status = MeshStatus(name: "mac", links: [], machines: [:], down: [:])
     #expect(status.text() == "mac: no link")
     status.tunnels = []
-    #expect(status.text() == "mac: no link\nsshr: no tunnel open")
-    status.tunnels = [SSHTunnel(host: "box", port: 2223)]
-    #expect(status.text() == "mac: no link\nsshr to box: open on port 2223 there")
+    #expect(status.text() == "mac: no link")
+    status.tunnels = [SSHTunnel(host: "box.local", port: 2222, mesh: true)]
+    #expect(status.text(user: "jm") == "mac: no link -> ssh jm@localhost -p 2222")
+    status.tunnels = [SSHTunnel(host: "box", port: 2222), SSHTunnel(host: "pi", port: 2223)]
+    #expect(
+      status.text(user: "jm")
+        == "mac: no link -> ssh jm@localhost -p 2222 on box, ssh jm@localhost -p 2223 on pi")
+    status.tunnels = [SSHTunnel(host: "pi", port: 2223, failure: "taken"), SSHTunnel(host: nil, port: 2224)]
+    #expect(
+      status.text(user: "jm")
+        == "mac: no link\nsshr to pi: port 2223 not open there, taken\nsshr back here: open on port 2224, `sshr` goes back"
+    )
   }
 
   @Test func aLinkForwardsTheReversePortOfItsHost() {
