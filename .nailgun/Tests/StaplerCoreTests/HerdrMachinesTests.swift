@@ -156,7 +156,7 @@ import Testing
     #expect(try machines.forgotten().isEmpty)
   }
 
-  @Test func addsTheMachinesOfTheMeshWhoseTunnelOpensHereUnlessRemovedByHand() throws {
+  @Test func addsTheMachinesOfTheMeshWhoseTunnelOpensHereEvenRemovedByHand() throws {
     let hc = FakeHc([])
     let machines = HerdrMachines(
       storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
@@ -170,13 +170,17 @@ import Testing
         ["machine", "add", "--name", "box", "jm@localhost:2222", "--install"],
         ["machine", "add", "--name", "pi", "pi@localhost:2223", "--install"],
       ])
-    let pi = HerdrMachine(name: "pi", target: "pi@localhost:2223", state: "connected")
+    let pi = HerdrMachine(name: "pi", target: "ssh://pi@localhost:2223", state: "connected")
     hc.listing = [pi]
     _ = try machines.toggle(.added(pi))
     hc.calls = []
-    hc.listing = [HerdrMachine(name: "box", target: "jm@localhost:2222", state: "connected")]
+    hc.listing = [HerdrMachine(name: "box", target: "ssh://jm@localhost:2222", state: "connected")]
     try sync.check(status, reach: ["box": "jm@localhost:2222", "pi": "pi@localhost:2223"])
-    #expect(!hc.calls.contains { $0.prefix(2) == ["machine", "add"] })
+    #expect(
+      hc.calls.filter { $0.prefix(2) == ["machine", "add"] } == [
+        ["machine", "add", "--name", "pi", "pi@localhost:2223", "--install"]
+      ])
+    #expect(try machines.forgotten().isEmpty)
   }
 
   @Test func removesAMachineOutOfTheMeshSeenBeforeARestart() throws {

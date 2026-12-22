@@ -40,7 +40,7 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
     if let session {
       arguments += ["--session", session]
     }
-    return arguments + (via == true ? ["--via", target] : [target])
+    return arguments + (via == true ? ["--via", target] : [HerdrMachines.plain(target)])
   }
 
   /// Returns it as kept once removed, by `HerdrMeshSync` when `automatic`: how to reach it, not its state.
@@ -158,7 +158,7 @@ public struct HerdrMachines {
     var rows = added.map(Row.added)
     rows += forgotten.filter { machine in !added.contains { $0.name == machine.name } }.map(Row.forgotten)
     for (name, target) in reach.sorted(by: { $0.key < $1.key })
-    where !rows.contains(where: { $0.name == name || $0.target == target }) {
+    where !rows.contains(where: { $0.name == name || plain($0.target) == plain(target) }) {
       rows.append(.mesh(name: name, target: target))
     }
     return rows
@@ -200,7 +200,7 @@ public struct HerdrMachines {
       try addBack(machine)
       return "Added the machine \(machine.name) back."
     case .mesh(let name, let target):
-      _ = try hc(HerdrMachine(name: name, target: target).addArguments + ["--install"])
+      try addMesh(name: name, target: target)
       return "Added the machine \(name), reached at \(target)."
     }
   }
@@ -210,6 +210,17 @@ public struct HerdrMachines {
     try setForgotten(
       try forgotten().filter { $0.name != machine.name } + [machine.forgotten(automatic: automatic)])
     _ = try hc(["machine", "rm", machine.name])
+  }
+
+  /// Adds the machine of the mesh `name`, reached at `target`, to Herdr, no longer kept as removed.
+  func addMesh(name: String, target: String) throws {
+    _ = try hc(HerdrMachine(name: name, target: target).addArguments + ["--install"])
+    try setForgotten(try forgotten().filter { $0.name != name })
+  }
+
+  /// Returns `target` without the `ssh://` Herdr lists it with, e.g. `jm@localhost:2222`.
+  static func plain(_ target: String) -> String {
+    return target.hasPrefix("ssh://") ? String(target.dropFirst("ssh://".count)) : target
   }
 
   /// Adds `machine`, one removed, back to Herdr.
