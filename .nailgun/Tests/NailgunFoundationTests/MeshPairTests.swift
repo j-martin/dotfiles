@@ -26,6 +26,12 @@ import Testing
       knownHosts: SSHKnownHosts(path: ssh + "/known_hosts"))
   }
 
+  @Test func joinCommandNamesThisMachineAndTheCode() {
+    #expect(
+      MeshPair.joinCommand(program: "nailgun daemon mesh", code: "K7QM-2XHD-9PWA", host: "mac.local")
+        == "nailgun daemon mesh pair mac.local K7QM-2XHD-9PWA")
+  }
+
   @Test func findsTheOtherHostsOfThePairedMachine() {
     let hosts = [
       MeshSettings.Host(name: "box.local", destination: "box.local"),

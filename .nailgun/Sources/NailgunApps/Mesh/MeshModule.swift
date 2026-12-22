@@ -53,9 +53,11 @@ package final class MeshModule: Module {
   private static func pair() {
     let code = MeshPairing.newCode()
     let pairing = MeshPair()
+    let join = MeshPair.joinCommand(program: "nailgun daemon mesh", code: code)
+    Pasteboard.write(join, record: false)
     var lines = [
       "Mesh - Pairing code: \(code)",
-      "On the other machine: nailgun daemon mesh pair \(MachineEnv.hostName()) \(code), or Pair in the iOS app",
+      "On the other machine: \(join) (copied), or Pair in the iOS app",
       "Listening for \(MeshPairing.listenSeconds / 60) min",
     ]
     if !MeshPair.sshServerAnswers() {

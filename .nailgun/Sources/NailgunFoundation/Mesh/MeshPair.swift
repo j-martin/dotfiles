@@ -36,6 +36,12 @@ public struct MeshPair: Sendable {
     self.knownHosts = knownHosts
   }
 
+  /// Returns the command joining this machine's pairing with `code` from another, `program` being its `daemon mesh`
+  /// command, e.g. `nailgun daemon mesh pair mac.local K7QM-2XHD-9PWA`.
+  public static func joinCommand(program: String, code: String, host: String = MachineEnv.hostName()) -> String {
+    return "\(program) pair \(host) \(code)"
+  }
+
   // MARK: Listening
 
   /// Listens on `port` for `seconds` for one side joining with `code`, adds its key, and returns its request; nil when

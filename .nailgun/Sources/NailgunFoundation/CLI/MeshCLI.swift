@@ -10,7 +10,8 @@ import Foundation
 /// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
-  public static func run(_ arguments: [String], program: String) -> Int32 {
+  /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun).
+  public static func run(_ arguments: [String], program: String, copy: ((String) -> Void)? = nil) -> Int32 {
     let usage = """
       Usage: \(program) <command> [options]
 
@@ -80,7 +81,7 @@ public enum MeshCLI {
       case "sync":
         return try sync(rest)
       case "pair":
-        return try pair(rest, program: program)
+        return try pair(rest, program: program, copy: copy)
       case "serve":
         return try serve()
       case "run":
@@ -179,13 +180,17 @@ public enum MeshCLI {
 
   /// Listens for a machine pairing without `arguments`, else joins the one `<destination> <code> [ssh options...]`
   /// names.
-  private static func pair(_ arguments: [String], program: String) throws -> Int32 {
+  private static func pair(_ arguments: [String], program: String, copy: ((String) -> Void)?) throws -> Int32 {
     let pairing = MeshPair()
     guard let destination = arguments.first else {
       let code = MeshPairing.newCode()
+      let join = MeshPair.joinCommand(program: program, code: code)
       SpaceCLI.printError("Pairing code: \(code)")
-      SpaceCLI.printError(
-        "On the other machine: \(program) pair \(MachineEnv.hostName()) \(code), or Pair in the iOS app.")
+      SpaceCLI.printError("On the other machine: \(join), or Pair in the iOS app.")
+      if let copy {
+        copy(join)
+        SpaceCLI.printError("Copied that command to the clipboard.")
+      }
       SpaceCLI.printError(
         "Listening on port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min, ⌃C to stop.")
       if !MeshPair.sshServerAnswers() {
