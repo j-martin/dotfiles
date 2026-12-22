@@ -31,7 +31,9 @@ public enum HomeSync {
         console.print("The sync pulled nailgun changes: rebuilding it once the mesh sync is done")
       } else {
         try setRebuildPending(false)
-        try startRebuild(print: console.print)
+        if let rebuild = try startRebuild() {
+          console.print("The sync pulled nailgun changes: rebuilding it in the background (\(rebuild.log))")
+        }
       }
     } else if !defersRebuild {
       try rebuildPending(print: console.print)
@@ -53,13 +55,45 @@ public enum HomeSync {
   public static func rebuildPending(print: (String) -> Void, storePath: String = NailgunStore.defaultPath) throws
     -> Bool
   {
-    let store = try NailgunStore(path: storePath)
-    guard store.read(rebuildDocument, as: Bool.self) == true else {
+    guard let rebuild = try startPendingRebuild(storePath: storePath) else {
       return false
     }
-    try store.write(rebuildDocument, false)
-    try startRebuild(print: print)
+    print("Rebuilding nailgun in the background (\(rebuild.log))")
     return true
+  }
+
+  /// A rebuild running in the background, writing to its log.
+  public struct Rebuild {
+    public let process: Process
+    public let log: String
+
+    /// Calls `output` with what the rebuild writes to its log until it exits, and returns its exit status. It does
+    /// not return when the rebuild ends the process following it, e.g. by restarting the daemon running it.
+    public func follow(_ output: (String) -> Void) -> Int32 {
+      let file = FileHandle(forReadingAtPath: log)
+      defer { try? file?.close() }
+      var running = true
+      while running {
+        running = process.isRunning
+        if let data = try? file?.readToEnd(), !data.isEmpty {
+          output(String(decoding: data, as: UTF8.self))
+        }
+        if running {
+          Thread.sleep(forTimeInterval: 0.5)
+        }
+      }
+      return process.terminationStatus
+    }
+  }
+
+  /// Starts the rebuild a mesh sync left pending, nil when none is.
+  public static func startPendingRebuild(storePath: String = NailgunStore.defaultPath) throws -> Rebuild? {
+    let store = try NailgunStore(path: storePath)
+    guard store.read(rebuildDocument, as: Bool.self) == true else {
+      return nil
+    }
+    try store.write(rebuildDocument, false)
+    return try startRebuild()
   }
 
   /// The nailgun store document telling whether a rebuild waits for a mesh sync to end.
@@ -69,23 +103,24 @@ public enum HomeSync {
     try NailgunStore(path: storePath).write(rebuildDocument, pending)
   }
 
-  /// Rebuilds nailgun in the background, restarting its daemon (`stapler` and its `stapler-mesh` service on Linux).
-  private static func startRebuild(print: (String) -> Void) throws {
+  /// Rebuilds nailgun in the background, restarting its daemon (`stapler` and its `stapler-mesh` service on Linux);
+  /// nil when it is not installed.
+  private static func startRebuild() throws -> Rebuild? {
     if isLinux {
       guard Shell.has("stapler") else {
-        return
+        return nil
       }
       let log = Paths.expand("~/.local/state/stapler/rebuild.log")
-      print("Rebuilding stapler in the background (\(log))")
       let script =
         "cd \"$HOME/.nailgun\" && mise run stapler:install && "
         + "if systemctl --user --quiet is-active stapler-mesh; then systemctl --user restart stapler-mesh; fi"
-      try detach("sh", ["-c", script], log: log)
-    } else if Shell.has("nailgun") {
-      let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
-      print("Rebuilding nailgun in the background (\(log))")
-      try detach("nailgun", ["daemon", "reload"], log: log)
+      return Rebuild(process: try detach("sh", ["-c", script], log: log), log: log)
     }
+    guard Shell.has("nailgun") else {
+      return nil
+    }
+    let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
+    return Rebuild(process: try detach("nailgun", ["daemon", "reload"], log: log), log: log)
   }
 
   /// Installs the tools and the bootstrap packages of the global mise config missing here, e.g. a version another
@@ -130,7 +165,7 @@ public enum HomeSync {
 
   /// Starts `program` in the background, its output in `log`, ignoring the hangup of the terminal it was started from,
   /// so it outlives this process, e.g. a rebuild restarting the daemon that pulled.
-  private static func detach(_ program: String, _ arguments: [String], log: String) throws {
+  private static func detach(_ program: String, _ arguments: [String], log: String) throws -> Process {
     guard let nohup = Shell.which("nohup"), let path = Shell.which(program) else {
       throw GitFailure("\(program) not found to run in the background")
     }
@@ -151,5 +186,6 @@ public enum HomeSync {
     process.standardOutput = output
     process.standardError = output
     try process.run()
+    return process
   }
 }

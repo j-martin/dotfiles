@@ -114,14 +114,16 @@ public enum MeshCLI {
     let options = try GitCLI.syncOptions(gitArguments)
     let status = try status(socketPath: socketPath)
     let reached = status.machines.keys.filter { $0 != status.name }.sorted()
-    let syncing = try machinesSyncing(socketPath: socketPath)
-    let machines = reached.filter(syncing.contains)
-    for machine in reached where !syncing.contains(machine) {
+    let events = try machineEvents(socketPath: socketPath)
+    let machines = reached.filter { events[$0]?.contains(MeshHomeSync.event) == true }
+    for machine in reached where !machines.contains(machine) {
       print(
         "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once), skipped."
       )
     }
-    defer { startPendingRebuilds(machines, socketPath: socketPath) }
+    defer {
+      rebuild(machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, socketPath: socketPath)
+    }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
       GitCLI.banner("\(host): not reached, not synced: \(reason)")
@@ -159,24 +161,59 @@ public enum MeshCLI {
     return fail("Machines still pushing after \(MeshHomeSync.maxRounds) rounds: sync again once they settle")
   }
 
-  /// Starts the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes.
-  private static func startPendingRebuilds(_ machines: [String], socketPath: String) {
+  /// Runs the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes: their logs
+  /// shown, then each machine waited for until its restarted daemon is back in the mesh.
+  private static func rebuild(_ machines: [String], socketPath: String) {
     for machine in machines {
-      let request = MeshMessage(
-        kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.rebuildEvent, to: machine)
-      let response = try? UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 30) { data in
-        data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
+      let reply: [String]?
+      do {
+        reply = try session(machine, event: MeshHomeSync.rebuildEvent, arguments: [], socketPath: socketPath)
+      } catch {
+        print("[\(machine)] Could not ask it to rebuild: \(error)")
+        continue
       }
-      let replies = (response ?? Data()).split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) }
-      if let reply = replies.first(where: { $0.kind == .reply }), let answer = reply.arguments?.first, !answer.isEmpty {
-        print("[\(machine)] \(answer == "rebuilding" ? "Rebuilding nailgun in the background" : answer)")
+      switch reply?.first {
+      case "none":
+        continue
+      case .some(let failure):
+        GitCLI.banner("\(machine): \(failure)")
+      case nil:
+        waitForRejoin(machine, socketPath: socketPath)
       }
     }
+    let name = MeshSettings.defaultName()
     do {
-      try HomeSync.rebuildPending(print: { print("[\(MeshSettings.defaultName())] \($0)") })
+      guard let rebuild = try HomeSync.startPendingRebuild() else {
+        return
+      }
+      heading("Rebuilding here (\(name))", round: 1)
+      var prefixer = LinePrefixer("[\(name)] ")
+      FileHandle.standardOutput.write(
+        prefixer.prefixed(Data("Rebuilding nailgun (\(rebuild.log)), then restarting it\n".utf8)))
+      let status = rebuild.follow { FileHandle.standardOutput.write(prefixer.prefixed(Data($0.utf8))) }
+      if status != 0 {
+        GitCLI.banner("\(name): the rebuild failed with \(status): see \(rebuild.log)")
+      }
     } catch {
-      FileHandle.standardError.write(Data("Could not start the rebuild here: \(error)\n".utf8))
+      GitCLI.banner("\(name): could not start the rebuild: \(error)")
     }
+  }
+
+  /// How long a machine rebuilding gets to come back in the mesh.
+  static let rejoinSeconds = 600
+
+  /// Waits for `machine`, gone from the mesh as its daemon restarts after its rebuild, to be back, saying so.
+  private static func waitForRejoin(_ machine: String, socketPath: String) {
+    print("[\(machine)] Restarting nailgun: waiting for it to be back in the mesh…")
+    let start = Date()
+    while Date().timeIntervalSince(start) < Double(rejoinSeconds) {
+      Thread.sleep(forTimeInterval: 2)
+      if (try? status(socketPath: socketPath))?.machines[machine] != nil {
+        print("[\(machine)] Back in the mesh after \(Int(Date().timeIntervalSince(start))) s.")
+        return
+      }
+    }
+    GitCLI.banner("\(machine): not back in the mesh after \(rejoinSeconds / 60) minutes: see its rebuild log")
   }
 
   private static func heading(_ title: String, round: Int) {
@@ -188,13 +225,28 @@ public enum MeshCLI {
   static func syncThere(
     _ machine: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
   ) throws -> (pushed: Bool, failure: String?) {
+    guard
+      let reply = try session(
+        machine, event: MeshHomeSync.event, arguments: arguments, socketPath: socketPath, prompter: prompter)
+    else {
+      return (false, "no answer: it left the mesh")
+    }
+    let failure = reply.count > 2 ? reply[2] : ""
+    return (reply.count > 1 && reply[1] == "pushed", reply.first == "ok" ? nil : failure)
+  }
+
+  /// Sends `event` to `machine` through this machine's node, showing its output and asking its questions here, and
+  /// returns its reply, nil when it gave none, e.g. gone from the mesh.
+  static func session(
+    _ machine: String, event: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
+  ) throws -> [String]? {
     let prompter = prompter ?? (TerminalPrompter.isInteractive() ? TerminalPrompter() : nil)
     let socket = try UnixSocket.connected(path: socketPath)
     defer { close(socket) }
     let request = MeshMessage(
-      kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.event, arguments: arguments, to: machine)
+      kind: .request, from: MeshSettings.defaultName(), event: event, arguments: arguments, to: machine)
     try UnixSocket.send(request.line(), to: socket, name: "mesh")
-    var result: (pushed: Bool, failure: String?) = (false, "no answer")
+    var result: [String]?
     var buffer = Data()
     var prefixer = LinePrefixer("[\(machine)] ")
     var chunk = [UInt8](repeating: 0, count: 65_536)
@@ -224,9 +276,7 @@ public enum MeshCLI {
             replyTo: message.id, to: machine)
           try UnixSocket.send(reply.line(), to: socket, name: "mesh")
         case .reply:
-          let arguments = message.arguments ?? []
-          let failure = arguments.count > 2 ? arguments[2] : ""
-          result = (arguments.count > 1 && arguments[1] == "pushed", arguments.first == "ok" ? nil : failure)
+          result = message.arguments ?? []
         case .done:
           return result
         default:
@@ -236,13 +286,13 @@ public enum MeshCLI {
     }
   }
 
-  /// Returns the machines that sync their dotfiles, as they tell when asked which events they handle.
-  private static func machinesSyncing(socketPath: String) throws -> Set<String> {
+  /// Returns the events each other machine handles, as it tells when asked.
+  private static func machineEvents(socketPath: String) throws -> [String: Set<String>] {
     let request = MeshMessage(kind: .request, from: MeshSettings.defaultName(), event: MeshRouter.eventsEvent)
     let response = try UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 30) { data in
       data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
     }
-    return MeshHomeSync.syncing(
+    return MeshHomeSync.events(
       response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) })
   }
 

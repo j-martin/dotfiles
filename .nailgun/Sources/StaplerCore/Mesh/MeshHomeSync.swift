@@ -27,26 +27,35 @@ public enum MeshHomeSync {
   /// How a machine that syncs its dotfiles describes `rebuildEvent`, which the apps do not offer.
   public static let rebuildInfo = MeshEventInfo(
     event: rebuildEvent, summary: "Rebuilds nailgun when a mesh sync pulled changes to it",
-    reply: "rebuilding, or nothing when no rebuild was pending", offered: false)
+    reply: "none when no rebuild was pending, else why it failed; no reply once the daemon restarts", offered: false)
 
-  /// Answers `rebuildEvent`: replies whether a rebuild starts, then starts it in the background.
+  /// Answers `rebuildEvent`: starts the rebuild a sync left pending, its log shown on the machine that asked until the
+  /// daemon restarts, ending the session without a reply; replies `none` when no rebuild was pending, else why it
+  /// failed.
   public static func handleRebuild(_ session: MeshSession) {
     DispatchQueue.global(qos: .utility).async {
       do {
-        let started = try HomeSync.rebuildPending(print: { _ in })
-        session.reply([started ? "rebuilding" : ""])
+        guard let rebuild = try HomeSync.startPendingRebuild() else {
+          session.reply(["none"])
+          return
+        }
+        session.print(
+          "Rebuilding nailgun (\(rebuild.log)), then restarting it: this machine leaves the mesh meanwhile\n")
+        let status = rebuild.follow { session.print($0) }
+        session.reply([status == 0 ? "none" : "the rebuild failed with \(status): see \(rebuild.log)"])
       } catch {
-        session.reply(["failed: \(error)"])
+        session.reply(["\(error)"])
       }
     }
   }
 
-  /// Returns the machines that sync their dotfiles, among those answering `MeshRouter.eventsEvent` with `replies`.
-  static func syncing(_ replies: [MeshMessage]) -> Set<String> {
-    return Set(
-      replies.filter { reply in
-        reply.kind == .reply && (reply.arguments ?? []).contains { MeshEventInfo.parse($0)?.event == event }
-      }.map(\.from))
+  /// Returns the events each machine handles, as its reply to `MeshRouter.eventsEvent` among `replies` tells.
+  static func events(_ replies: [MeshMessage]) -> [String: Set<String>] {
+    var events: [String: Set<String>] = [:]
+    for reply in replies where reply.kind == .reply {
+      events[reply.from, default: []].formUnion((reply.arguments ?? []).compactMap { MeshEventInfo.parse($0)?.event })
+    }
+    return events
   }
   /// The most rounds before giving up on the machines converging.
   public static let maxRounds = 3
@@ -55,7 +64,6 @@ public enum MeshHomeSync {
   /// asked there, and returns its exit status and whether it pushed.
   public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
     var options = options
-    options.clearsScreen = false
     options.defersRebuild = true
     guard let output = try? PrefixedOutput(prefix: "[\(name)] ") else {
       return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
@@ -83,7 +91,6 @@ public enum MeshHomeSync {
     var options: GitSync.Options
     do {
       options = try GitCLI.syncOptions(session.arguments)
-      options.clearsScreen = false
       options.defersRebuild = true
     } catch {
       return ["failed", "", "\(error)"]

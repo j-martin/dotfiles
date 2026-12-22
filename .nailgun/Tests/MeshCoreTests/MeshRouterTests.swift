@@ -5,7 +5,8 @@ import Testing
 @Suite struct MeshRouterTests {
   /// Links `a` and `b` in memory, as an ssh link from `a` to the host `b` would, and waits for their hellos. The lines
   /// wait until both ends are attached, as a transport attaches a link before reading it.
-  private func link(_ a: MeshRouter, _ b: MeshRouter) {
+  @discardableResult
+  private func link(_ a: MeshRouter, _ b: MeshRouter) -> LinkBox {
     let box = LinkBox()
     let toB = MeshLink(host: b.name, write: { line in box.deliver { b.receive(line, on: box.toA!) } }, close: {})
     let toA = MeshLink(host: nil, write: { line in box.deliver { a.receive(line, on: box.toB!) } }, close: {})
@@ -15,6 +16,7 @@ import Testing
     a.queue.sync { a.attach(toB) }
     box.open()
     settle(a, b)
+    return box
   }
 
   /// Waits for the messages in flight between `routers`, each hop going through a queue.
@@ -135,6 +137,19 @@ import Testing
     let a = MeshRouter(name: "a") { _, _ in }
     let replies = await withCheckedContinuation { continuation in
       a.request("ping", timeout: 60) { continuation.resume(returning: $0) }
+    }
+    #expect(replies.isEmpty)
+  }
+
+  @Test func aRequestEndsOnceItsMachineLeavesTheMesh() async {
+    let a = MeshRouter(name: "a") { _, _ in }
+    let b = MeshRouter(name: "b") { _, _ in }
+    b.onEvent = { _, _, _, _ in }
+    let box = link(a, b)
+    let replies = await withCheckedContinuation { continuation in
+      a.request("rebuild", to: "b", timeout: 3600) { continuation.resume(returning: $0) }
+      settle(a, b)
+      a.queue.sync { a.detach(box.toB!) }
     }
     #expect(replies.isEmpty)
   }

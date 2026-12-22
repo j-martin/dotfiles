@@ -267,14 +267,18 @@ import Yams
     }
   }
 
-  @Test func syncsOnlyTheMachinesTellingTheySyncTheirDotfiles() {
+  @Test func readsTheEventsEachMachineHandles() {
     let replies = [
       MeshMessage(kind: .reply, from: "mini", arguments: [MeshHomeSync.info.argument()]),
       MeshMessage(kind: .reply, from: "ipad", arguments: []),
       MeshMessage(kind: .reply, from: "old", arguments: [MeshEventInfo(event: "clipboard", summary: "").argument()]),
       MeshMessage(kind: .done, from: "here"),
     ]
-    #expect(MeshHomeSync.syncing(replies) == ["mini"])
+    let events = MeshHomeSync.events(replies)
+    #expect(events["mini"] == [MeshHomeSync.event])
+    #expect(events["ipad"] == [])
+    #expect(events["old"] == ["clipboard"])
+    #expect(events["here"] == nil)
     #expect(MeshHomeSync.info.offered == false)
   }
 

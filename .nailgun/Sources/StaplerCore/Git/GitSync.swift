@@ -23,8 +23,6 @@ public struct GitSync {
     public var leakCheck: String?
     /// The part of the diff the LLM leak check starts at, counted from 1.
     public var fromPart = 1
-    /// Clears the terminal first; off where the sync shows among others, e.g. `mesh sync`.
-    public var clearsScreen = true
     /// Leaves the rebuild a pull calls for pending (`HomeSync.rebuildPending`), e.g. while a mesh sync needs the node
     /// the restarted daemon would close.
     public var defersRebuild = false
@@ -67,7 +65,6 @@ public struct GitSync {
       try leakCheckOnly(reviewer, base: base)
       return false
     }
-    clear()
     try prepare()
     if options.pull {
       try pull()
@@ -301,19 +298,6 @@ public struct GitSync {
       guard status == 0 else {
         throw GitFailure("The \(stage) hook .git-sync-hooks/\(stage)/\(name) failed, see above.")
       }
-    }
-  }
-
-  /// Clears the terminal and its scrollback, so the sync's output starts at the top; not one shown among others.
-  private func clear() {
-    guard options.clearsScreen, console.isTerminal else {
-      return
-    }
-    if ProcessInfo.processInfo.environment["TMUX"] != nil {
-      _ = try? Shell.capture("tmux", ["clear-history"])
-      _ = try? Shell.capture("tmux", ["send-keys", "C-l"])
-    } else {
-      console.print("\u{1b}[H\u{1b}[2J\u{1b}[3J")
     }
   }
 

@@ -86,6 +86,8 @@ public final class MeshRouter: @unchecked Sendable {
   private struct Pending {
     var replies: [Reply] = []
     let expected: Int
+    /// The machines it was sent to: once none of those yet to reply is reachable, it ends.
+    let targets: Set<String>
     /// Called with each reply as it comes.
     let each: (Reply) -> Void
     let done: ([Reply]) -> Void
@@ -215,7 +217,8 @@ public final class MeshRouter: @unchecked Sendable {
     command: MeshLink? = nil, each: @escaping (Reply) -> Void, done: @escaping ([Reply]) -> Void
   ) {
     let message = MeshMessage(kind: .event, from: name, event: event, arguments: arguments, to: machine)
-    pending[message.id] = Pending(expected: expected, each: each, done: done, command: command)
+    let targets = machine.map { Set([$0]) } ?? Set(graph.reachable(from: name).keys).subtracting([name])
+    pending[message.id] = Pending(expected: expected, targets: targets, each: each, done: done, command: command)
     originate(message)
     queue.asyncAfter(deadline: .now() + timeout) {
       self.finish(message.id)
@@ -270,7 +273,20 @@ public final class MeshRouter: @unchecked Sendable {
   private func changed() {
     graph.update(name, links: linkedMachines())
     originate(MeshMessage(kind: .peers, from: name, peers: linkedMachines()))
+    finishUnreachable()
     onChange?()
+  }
+
+  /// Ends the requests whose machines yet to reply are all gone from the mesh, e.g. one whose daemon restarted to
+  /// rebuild, rather than at their timeout.
+  private func finishUnreachable() {
+    let reachable = Set(graph.reachable(from: name).keys)
+    let gone = pending.filter { _, request in
+      request.targets.subtracting(request.replies.map(\.from)).isDisjoint(with: reachable)
+    }
+    for id in gone.keys {
+      finish(id)
+    }
   }
 
   private func received(_ message: MeshMessage, on link: MeshLink) {
@@ -323,6 +339,7 @@ public final class MeshRouter: @unchecked Sendable {
     switch message.kind {
     case .peers:
       graph.update(message.from, links: message.peers ?? [])
+      finishUnreachable()
       onChange?()
     case .event where message.from != name && (message.to == nil || message.to == name):
       deliver(message)
