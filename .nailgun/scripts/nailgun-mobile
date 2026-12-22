@@ -171,7 +171,7 @@ __device() {
   local app="${DERIVED_DATA}/Build/Products/Debug-iphoneos/Nailgun.app"
   local device="${1:-}"
   if [[ -z "${NAILGUN_TEAM_ID:-}" ]]; then
-    echo "NAILGUN_TEAM_ID is not set: export your Apple developer team id in your private profile." >&2
+    echo "NAILGUN_TEAM_ID is not set: save it in 1Password with mise run mobile:credentials, or export it." >&2
     return 1
   fi
   if [[ -z "${device}" ]]; then
@@ -197,7 +197,7 @@ __require_upload_settings() {
     fi
   done
   if [[ "${#missing[@]}" -gt 0 ]]; then
-    echo "Not set: ${missing[*]}. Export them in your private profile: the team id, then the App Store Connect API key (Users and Access › Integrations › Team Keys, Admin) and the path of its .p8 file." >&2
+    echo "Not set: ${missing[*]}. Save them in 1Password with mise run mobile:credentials, which mobile:testflight reads, or export them." >&2
     return 1
   fi
   if [[ ! -f "${NAILGUN_ASC_KEY_PATH}" ]]; then
