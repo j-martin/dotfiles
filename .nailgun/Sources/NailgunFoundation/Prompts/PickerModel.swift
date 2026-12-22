@@ -11,7 +11,7 @@ public enum PickerKey: Equatable, Sendable {
 
 /// The state of a picker: the query, the matching rows, the highlighted one and the marked ones, shared by the
 /// terminal picker and testable without a terminal.
-public struct PickerModel {
+public struct PickerModel: Sendable {
   public let items: [String]
   /// Optional extra searchable text per item, matched alongside `items[index]` without changing the displayed row.
   public let searchTerms: [String]?
@@ -30,6 +30,13 @@ public struct PickerModel {
   public private(set) var marked: [Int] = []
   /// The rows shown at once, for paging.
   public var pageSize = 10
+  /// Whether a change of the query leaves `rows` as they are, `stale`, for the caller to rank them in the background
+  /// (`ranking(for:)`, then `apply(_:for:)`), so typing in many items never waits.
+  public var deferred = false
+  /// Whether `rows` are those of an earlier query, see `deferred`.
+  public private(set) var stale = false
+  /// The texts searched: each item's, with its search terms.
+  private let index: FuzzyIndex
 
   /// What a key did.
   public enum Outcome: Equatable {
@@ -50,6 +57,13 @@ public struct PickerModel {
     self.searchOnlyFrom = searchOnlyFrom
     self.multiple = multiple
     self.tolerance = tolerance
+    index = FuzzyIndex(
+      items.indices.map { index in
+        if let extra = searchTerms, extra.indices.contains(index), !extra[index].isEmpty {
+          return items[index] + " " + extra[index]
+        }
+        return items[index]
+      })
     marked = multiple ? preselected.sorted() : []
     filter()
     if !multiple, let first = preselected.min(), let row = rows.firstIndex(where: { $0.index == first }) {
@@ -63,7 +77,7 @@ public struct PickerModel {
       return
     }
     self.query = query
-    filter()
+    changed()
   }
 
   /// The highlighted item, by index in `items`.
@@ -71,21 +85,50 @@ public struct PickerModel {
     return rows.indices.contains(cursor) ? rows[cursor].index : nil
   }
 
-  private mutating func filter() {
+  /// Returns the rows of `query`, best first: what the rows become once it is the query. Pure, so it may run in the
+  /// background while the query is typed, see `deferred`.
+  public func ranking(for query: String) -> [(index: Int, match: FuzzyMatch)] {
     let preselectedFirst = Set(marked)
     let effective = SpaceCd.normalizeQuery(query)
-    let ranked = FuzzyMatcher.rank(
-      Array(items.indices).filter { SpaceCd.lists($0, searchOnlyFrom: searchOnlyFrom, query: query) },
-      query: FuzzyQuery(effective, typos: tolerance),
-      text: { index in
-        if let extra = searchTerms, extra.indices.contains(index), !extra[index].isEmpty {
-          return items[index] + " " + extra[index]
-        }
-        return items[index]
-      },
-      tiebreak: effective.isEmpty ? { preselectedFirst.contains($0) && !preselectedFirst.contains($1) } : nil)
-    rows = ranked.map { ($0.item, $0.match) }
+    let candidates = Array(items.indices).filter {
+      SpaceCd.lists($0, searchOnlyFrom: searchOnlyFrom, query: query)
+    }
+    return FuzzyMatcher.rank(
+      index, candidates: candidates, query: FuzzyQuery(effective, typos: tolerance),
+      tiebreak: effective.isEmpty ? { preselectedFirst.contains($0) && !preselectedFirst.contains($1) } : nil
+    ).map { ($0.item, $0.match) }
+  }
+
+  /// Shows `rows`, ranked for `query` (`ranking(for:)`), unless the query changed since.
+  public mutating func apply(_ rows: [(index: Int, match: FuzzyMatch)], for query: String) {
+    guard query == self.query else {
+      return
+    }
+    self.rows = rows
     cursor = 0
+    stale = false
+  }
+
+  /// Ranks the rows of the query now when they are stale, e.g. before picking one.
+  public mutating func refresh() {
+    if stale {
+      filter()
+    }
+  }
+
+  /// Ranks the rows of the new query, now or, `deferred`, by the caller.
+  private mutating func changed() {
+    if deferred {
+      stale = true
+    } else {
+      filter()
+    }
+  }
+
+  private mutating func filter() {
+    rows = ranking(for: query)
+    cursor = 0
+    stale = false
   }
 
   /// Applies `key`.
@@ -93,15 +136,15 @@ public struct PickerModel {
     switch key {
     case .character(let character):
       query.append(character)
-      filter()
+      changed()
     case .backspace, .control("h"):
       if !query.isEmpty {
         query.removeLast()
-        filter()
+        changed()
       }
     case .control("u"):
       query = ""
-      filter()
+      changed()
     case .control("w"):
       while query.last == " " {
         query.removeLast()
@@ -109,7 +152,7 @@ public struct PickerModel {
       while let last = query.last, last != " " {
         query.removeLast()
       }
-      filter()
+      changed()
     case .up, .control("p"), .control("k"): move(by: -1)
     case .down, .control("n"), .control("j"): move(by: 1)
     case .pageUp: move(by: -pageSize)
@@ -124,6 +167,7 @@ public struct PickerModel {
     case .control("r") where multiple && !keys.contains("r"):
       marked = Self.inverted(shown: rows.map(\.index), marked: marked)
     case .enter:
+      refresh()
       if multiple && !marked.isEmpty {
         return .done(marked)
       }

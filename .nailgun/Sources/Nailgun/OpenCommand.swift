@@ -71,7 +71,7 @@ enum OpenCommand {
       all = listing("rg --files --hidden --no-ignore --glob '!.git' | head -n \(OpenFinder.allLimit)")
     }
     group.wait()
-    let listed = tracked + all
+    let listed = OpenFinder.Listed(tracked + all)
     let tabs = [
       PickerTab(title: piped == nil ? "Tracked" : "Listed", items: tracked, details: preview(tracked)),
       PickerTab(title: OpenFinder.allTitle(count: all.count), items: all, details: preview(all)),

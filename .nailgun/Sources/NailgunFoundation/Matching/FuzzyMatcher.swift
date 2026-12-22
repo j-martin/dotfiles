@@ -143,7 +143,12 @@ public struct FuzzyQuery: Sendable {
 
   /// Returns how `text` matches, nil when it does not.
   public func match(_ text: String) -> FuzzyMatch? {
-    let scalars = Array(text.unicodeScalars)
+    return match(scalars: Array(text.unicodeScalars))
+  }
+
+  /// Returns how a text, its unicode scalars `scalars`, matches, nil when it does not: `match` without converting it,
+  /// for a text searched again and again (`FuzzyIndex`).
+  public func match(scalars: [Unicode.Scalar]) -> FuzzyMatch? {
     var total = 0
     var typos = 0
     var positions: [Int] = []
@@ -220,7 +225,7 @@ public struct FuzzyQuery: Sendable {
     var best: (Int, [Int])?
     for term in set where term.kind == .fuzzy && !term.inverse {
       let allowed = tolerance.allowed(term.text.count)
-      guard allowed > 0 else {
+      guard allowed > 0, Typos.mayMatch(term.text, in: text, limit: allowed, normalize: term.normalize) else {
         continue
       }
       for word in Typos.words(in: text) {
@@ -242,6 +247,37 @@ public struct FuzzyQuery: Sendable {
 
 /// Edit distances for the typo pass.
 enum Typos {
+  /// Whether `term` may be within `limit` edits of a word of `text`: each edit loses at most one of the term's
+  /// characters, so at least all but `limit` of them must be in `text`. A quick check before the costly distances.
+  static func mayMatch(_ term: [Unicode.Scalar], in text: [Unicode.Scalar], limit: Int, normalize: Bool) -> Bool {
+    // ASCII characters counted in a table, the others, rare in paths and names, in a dictionary.
+    var ascii = [Int](repeating: 0, count: 128)
+    var others: [Unicode.Scalar: Int] = [:]
+    for char in text {
+      let lower = FzfAlgorithm.lower(char)
+      let folded = normalize ? FzfAlgorithm.normalize(lower) : lower
+      if folded.value < 128 {
+        ascii[Int(folded.value)] += 1
+      } else {
+        others[folded, default: 0] += 1
+      }
+    }
+    var missing = 0
+    for char in term {
+      if char.value < 128, ascii[Int(char.value)] > 0 {
+        ascii[Int(char.value)] -= 1
+      } else if char.value >= 128, let count = others[char], count > 0 {
+        others[char] = count - 1
+      } else {
+        missing += 1
+        if missing > limit {
+          return false
+        }
+      }
+    }
+    return true
+  }
+
   /// Returns the scalar offsets of each word of `text`: runs of letters and digits.
   static func words(in text: [Unicode.Scalar]) -> [[Int]] {
     var words: [[Int]] = []
@@ -310,6 +346,28 @@ public enum FuzzyMatcher {
         matched.append((index, item, match, string.unicodeScalars.count))
       }
     }
+    return sorted(matched, tiebreak: tiebreak)
+  }
+
+  /// Returns the items of `index` among `candidates` (indexes into it) matching `query`, ranked as `rank` ranks them,
+  /// matched on every core.
+  public static func rank(
+    _ index: FuzzyIndex, candidates: [Int], query: FuzzyQuery, tiebreak: ((Int, Int) -> Bool)? = nil
+  ) -> [(item: Int, match: FuzzyMatch)] {
+    let found = index.matches(query, among: candidates)
+    return sorted(
+      found.enumerated().map {
+        (index: $0.offset, item: $0.element.item, match: $0.element.match, length: $0.element.length)
+      },
+      tiebreak: tiebreak)
+  }
+
+  /// Returns `matched` best first: fzf matches by score, then typo matches by typos and score; ties go to `tiebreak`,
+  /// then the shorter text, then their order.
+  private static func sorted<Item>(
+    _ matched: [(index: Int, item: Item, match: FuzzyMatch, length: Int)], tiebreak: ((Item, Item) -> Bool)?
+  ) -> [(item: Item, match: FuzzyMatch)] {
+    var matched = matched
     matched.sort { left, right in
       if left.match.ranks(before: right.match) {
         return true
@@ -437,5 +495,65 @@ private final class QueryCache: @unchecked Sendable {
     let query = FuzzyQuery(text)
     last = (text, query)
     return query
+  }
+}
+
+/// Texts searched again and again, e.g. a picker's items as its query is typed: each converted once to the unicode
+/// scalars the matching reads, and matched on every core.
+public struct FuzzyIndex: Sendable {
+  private let texts: [[Unicode.Scalar]]
+
+  /// The number of texts.
+  public var count: Int { texts.count }
+
+  /// Returns the index of `texts`.
+  public init(_ texts: [String]) {
+    self.texts = texts.map { Array($0.unicodeScalars) }
+  }
+
+  /// Returns the texts among `candidates` (indexes of `texts`, in their order) matching `query`, with how and their
+  /// length; every candidate when the query is empty.
+  public func matches(_ query: FuzzyQuery, among candidates: [Int]) -> [(item: Int, match: FuzzyMatch, length: Int)] {
+    guard !query.isEmpty else {
+      return candidates.map { ($0, FuzzyMatch(score: 0, typos: 0, positions: []), 0) }
+    }
+    let chunks = max(1, min(ProcessInfo.processInfo.activeProcessorCount * 4, candidates.count / 500))
+    let size = (candidates.count + chunks - 1) / max(chunks, 1)
+    let results = ChunkResults(count: chunks)
+    let texts = self.texts
+    DispatchQueue.concurrentPerform(iterations: chunks) { chunk in
+      var found: [(item: Int, match: FuzzyMatch, length: Int)] = []
+      let start = chunk * size
+      for position in start..<min(start + size, candidates.count) {
+        let item = candidates[position]
+        if let match = query.match(scalars: texts[item]) {
+          found.append((item, match, texts[item].count))
+        }
+      }
+      results.set(chunk, found)
+    }
+    return results.joined()
+  }
+}
+
+/// The matches of each chunk of `FuzzyIndex.matches`, written from the threads matching them.
+private final class ChunkResults: @unchecked Sendable {
+  private let lock = NSLock()
+  private var chunks: [[(item: Int, match: FuzzyMatch, length: Int)]]
+
+  init(count: Int) {
+    chunks = Array(repeating: [], count: count)
+  }
+
+  func set(_ chunk: Int, _ found: [(item: Int, match: FuzzyMatch, length: Int)]) {
+    lock.lock()
+    chunks[chunk] = found
+    lock.unlock()
+  }
+
+  func joined() -> [(item: Int, match: FuzzyMatch, length: Int)] {
+    lock.lock()
+    defer { lock.unlock() }
+    return chunks.flatMap { $0 }
   }
 }

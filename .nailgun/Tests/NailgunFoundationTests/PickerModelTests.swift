@@ -206,3 +206,38 @@ import Testing
     #expect(picked.tab == 1 && picked.item == 0)
   }
 }
+
+@Suite struct DeferredPickerModelTests {
+  private let items = ["api", "infra", "web", "worker"]
+
+  @Test func aDeferredModelKeepsItsRowsUntilTheRankingOfItsQueryIsApplied() {
+    var model = PickerModel(items: items, multiple: false, preselected: [])
+    model.deferred = true
+    _ = model.handle(.character("w"))
+    #expect(model.stale)
+    #expect(model.rows.count == 4)
+    let rows = model.ranking(for: "w")
+    model.apply(rows, for: "w")
+    #expect(!model.stale)
+    #expect(model.rows.map(\.index) == [2, 3])
+  }
+
+  @Test func aRankingOfAnEarlierQueryIsNotShown() {
+    var model = PickerModel(items: items, multiple: false, preselected: [])
+    model.deferred = true
+    _ = model.handle(.character("w"))
+    let earlier = model.ranking(for: "w")
+    _ = model.handle(.character("e"))
+    model.apply(earlier, for: "w")
+    #expect(model.stale)
+    #expect(model.rows.count == 4)
+  }
+
+  @Test func enterPicksAmongTheRowsOfTheQueryTyped() {
+    var model = PickerModel(items: items, multiple: false, preselected: [])
+    model.deferred = true
+    _ = model.handle(.character("i"))
+    _ = model.handle(.character("n"))
+    #expect(model.handle(.enter) == .done([1]))
+  }
+}

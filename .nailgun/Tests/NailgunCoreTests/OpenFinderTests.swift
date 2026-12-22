@@ -12,7 +12,7 @@ struct OpenFinderTests {
   }
 
   @Test func offersToCreateAPathNotThere() {
-    let listed = ["src/a.swift", "README.md"]
+    let listed = OpenFinder.Listed(["src/a.swift", "README.md"])
     #expect(OpenFinder.newPath(" notes/todo.md ", listed: listed) == "notes/todo.md")
     #expect(OpenFinder.newPath("b.swift", listed: listed) == "b.swift")
     #expect(OpenFinder.newPath("a.swift", listed: listed) == nil)

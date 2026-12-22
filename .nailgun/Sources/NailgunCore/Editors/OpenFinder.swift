@@ -17,15 +17,33 @@ public enum OpenFinder {
 
   /// Returns the path `query` names when it looks like one, a single word with a `/` or a `.`, of a file not there:
   /// neither `listed` nor at the end of a path listed, which the picker finds; nil otherwise, to pick among the files.
-  public static func newPath(_ query: String, listed: [String]) -> String? {
+  public static func newPath(_ query: String, listed: Listed) -> String? {
     let path = query.trimmingCharacters(in: .whitespaces)
     guard !path.isEmpty, !path.contains(where: \.isWhitespace), path.contains("/") || path.contains("."),
       !path.hasSuffix("/")
     else {
       return nil
     }
-    let named = listed.contains { $0 == path || $0.hasSuffix("/" + path) }
-    return named ? nil : path
+    return listed.names(path) ? nil : path
+  }
+
+  /// The files listed, by file name, so `newPath`, asked on every key typed, looks among those of its name only.
+  public struct Listed: Sendable {
+    private let byName: [Substring: [String]]
+
+    /// Returns the files `paths` by file name.
+    public init(_ paths: [String]) {
+      byName = Dictionary(grouping: paths) { Listed.name($0) }
+    }
+
+    /// Whether `path` is a file listed, or the end of one's path.
+    func names(_ path: String) -> Bool {
+      return (byName[Listed.name(path)] ?? []).contains { $0 == path || $0.hasSuffix("/" + path) }
+    }
+
+    private static func name(_ path: String) -> Substring {
+      return path.split(separator: "/", omittingEmptySubsequences: false).last ?? Substring(path)
+    }
   }
 
   /// Returns the lines of a file listing `output`, sorted, the empty ones left out, at most `limit` of them.

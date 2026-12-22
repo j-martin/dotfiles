@@ -48,6 +48,9 @@ public enum TerminalPicker {
   /// The key outcome of picking the query as a new item, ⌃O.
   private static let newItemKey = "\u{0}new"
 
+  /// The items from which a tab ranks its rows in the background as the query is typed (`PickerModel.deferred`).
+  static let deferredItems = 5000
+
   private static func loop(
     title: String, tabs: [PickerTab], selected: Int = 0, multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
     query: String = "", tolerance: TypoTolerance, allowPipedInput: Bool, newItem: ((String) -> String?)? = nil
@@ -81,8 +84,10 @@ public enum TerminalPicker {
       if !query.isEmpty {
         model.setQuery(query)
       }
+      model.deferred = tab.items.count >= deferredItems
       return model
     }
+    let searches = Searches()
     let titles = tabs.count > 1 ? tabs.map(\.title) : []
     var tab = tabs.indices.contains(selected) ? selected : 0
     var top = 0
@@ -106,10 +111,19 @@ public enum TerminalPicker {
         render(
           model, title: title, top: top, columns: columns, keys: keys + tabs[tab].keys, detail: detail,
           previewHeight: previewHeight, tabs: titles, tab: tab, newItem: newItem?(model.query)))
-      while !readable(descriptor) {
+      if models[tab].stale {
+        searches.start(tab: tab, model: models[tab])
+      }
+      while !readable(descriptor, wait: models[tab].stale ? 10 : 100) {
         if let details, details.version != drawn {
           break
         }
+        if searches.hasResult {
+          break
+        }
+      }
+      if let found = searches.take() {
+        models[found.tab].apply(found.rows, for: found.query)
       }
       guard readable(descriptor, wait: 0) else {
         continue
@@ -126,6 +140,9 @@ public enum TerminalPicker {
           models[tab].setQuery(query)
           top = 0
           continue
+        }
+        if key == .enter || key == .control("o") {
+          models[tab].refresh()
         }
         if newItem?(models[tab].query) != nil,
           key == .control("o") || (key == .enter && models[tab].rows.isEmpty)
@@ -177,7 +194,9 @@ public enum TerminalPicker {
     let creates = newItem.map { "  \u{1B}[33m\(model.rows.isEmpty ? "⏎" : "⌃O") creates \($0)\u{1B}[0m" } ?? ""
     lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m" + creates)
     let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
-    lines.append("\u{1B}[2m  \(model.rows.count)/\(model.searchOnlyFrom ?? model.items.count)\(markedCount)\u{1B}[0m")
+    let searching = model.stale ? " …" : ""
+    lines.append(
+      "\u{1B}[2m  \(model.rows.count)/\(model.searchOnlyFrom ?? model.items.count)\(markedCount)\(searching)\u{1B}[0m")
     let header = lines.count
     let end = min(top + model.pageSize, model.rows.count)
     for row in top..<max(end, top) {
@@ -249,5 +268,65 @@ public enum TerminalPicker {
         Darwin.write(descriptor, pointer.baseAddress, pointer.count)
       #endif
     }
+  }
+}
+
+/// The background ranking of a terminal picker's rows as its query is typed: one search at a time on its own queue,
+/// a search for a query already replaced by another skipped, and the latest result kept for the loop to show.
+private final class Searches: @unchecked Sendable {
+  struct Found {
+    var tab: Int
+    var query: String
+    var rows: [(index: Int, match: FuzzyMatch)]
+  }
+
+  private let queue = DispatchQueue(label: "nailgun.picker.search", qos: .userInteractive)
+  private let lock = NSLock()
+  /// The last search asked for, by tab and query, so the loop asks once per query.
+  private var asked: (tab: Int, query: String)?
+  private var found: Found?
+
+  /// Whether a result waits to be shown.
+  var hasResult: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return found != nil
+  }
+
+  /// Ranks the rows of `model`'s query in the background, unless already asked for.
+  func start(tab: Int, model: PickerModel) {
+    let query = model.query
+    lock.lock()
+    if let asked, asked.tab == tab, asked.query == query {
+      lock.unlock()
+      return
+    }
+    asked = (tab, query)
+    lock.unlock()
+    queue.async { [self] in
+      guard isLatest(tab: tab, query: query) else {
+        return
+      }
+      let rows = model.ranking(for: query)
+      lock.lock()
+      found = Found(tab: tab, query: query, rows: rows)
+      lock.unlock()
+    }
+  }
+
+  /// Returns the latest result and forgets it.
+  func take() -> Found? {
+    lock.lock()
+    defer {
+      found = nil
+      lock.unlock()
+    }
+    return found
+  }
+
+  private func isLatest(tab: Int, query: String) -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return asked.map { $0.tab == tab && $0.query == query } ?? false
   }
 }
