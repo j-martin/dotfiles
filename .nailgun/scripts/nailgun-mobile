@@ -27,7 +27,7 @@ __assets() {
   local icon_set="${ASSETS}/AppIcon.appiconset"
   mkdir -p "${icon_set}"
   echo '{"info":{"author":"xcode","version":1}}' > "${ASSETS}/Contents.json"
-  echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' \
+  echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"},{"filename":"icon.png","idiom":"universal","platform":"watchos","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' \
     > "${icon_set}/Contents.json"
   if [[ ! -f "${icon_set}/icon.png" ]] || [[ "${ICON_SCRIPT}" -nt "${icon_set}/icon.png" ]]; then
     xcrun swift "${ICON_SCRIPT}" --ios "${icon_set}/icon.png"

@@ -33,4 +33,12 @@ struct MediaMeshTests {
     #expect(MediaMesh.paused(by: "mac", reply: []) == nil)
     #expect(MediaMesh.paused(by: "mac", reply: ["x", "music"]) == nil)
   }
+
+  @Test func aToggleTellsWhatItPausedElseResumes() {
+    #expect(MediaMesh.pausedSummary(0) == nil)
+    #expect(MediaMesh.pausedSummary(1) == "Paused on 1 machine")
+    #expect(MediaMesh.pausedSummary(3) == "Paused on 3 machines")
+    #expect(MediaMesh.resumedSummary("mac") == "Resumed on mac")
+    #expect(MediaMesh.resumedSummary(nil) == "Nothing to pause or resume")
+  }
 }

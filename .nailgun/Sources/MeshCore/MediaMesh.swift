@@ -29,6 +29,20 @@ public enum MediaMesh {
     }
   }
 
+  /// Returns what pausing everywhere tells once `count` machines paused something, nil when none did: then a toggle,
+  /// e.g. the watch's play/pause, resumes instead.
+  public static func pausedSummary(_ count: Int) -> String? {
+    guard count > 0 else {
+      return nil
+    }
+    return "Paused on \(count) machine" + (count == 1 ? "" : "s")
+  }
+
+  /// Returns what resuming tells once it resumed on `machine`, nil when nothing was paused.
+  public static func resumedSummary(_ machine: String?) -> String {
+    return machine.map { "Resumed on \($0)" } ?? "Nothing to pause or resume"
+  }
+
   /// Returns the reply of `resumableEvent` for a pause at `pausedAt`, of Music only or not.
   public static func reply(pausedAt: Date, musicOnly: Bool) -> [String] {
     return [String(Int(pausedAt.timeIntervalSince1970)), musicOnly ? music : other]

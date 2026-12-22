@@ -7,6 +7,7 @@ options:
   bundleIdPrefix: ca.jmartin
   deploymentTarget:
     iOS: "26.0"
+    watchOS: "26.0"
   createIntermediateGroups: true
 packages:
   # The nailgun package, for MeshCore: the mesh protocol and its routing.
@@ -29,8 +30,11 @@ targets:
     platform: iOS
     sources:
       - Sources
+      - Shared
       - .build/Assets.xcassets
     dependencies:
+      # Embedded in the app: installed on the paired Apple Watch with it.
+      - target: NailgunWatch
       - package: Nailgun
         product: MeshCore
       - package: SwiftNIO
@@ -67,4 +71,31 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_STRICT_CONCURRENCY: complete
+  # The Apple Watch app: one play/pause button, which the iPhone app carries out on the mesh (`WatchRelay`), as the
+  # watch cannot open the SSH links itself.
+  NailgunWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - Shared
+      - .build/Assets.xcassets
+    info:
+      path: .build/Watch-Info.plist
+      properties:
+        CFBundleDisplayName: Nailgun
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: ca.jmartin.nailgun.mobile
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ca.jmartin.nailgun.mobile.watchkitapp
+        PRODUCT_NAME: Nailgun
+        MARKETING_VERSION: "0.1"
+        # `mobile:testflight` sets it as it sets the app's: both must match.
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SWIFT_STRICT_CONCURRENCY: complete

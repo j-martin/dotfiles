@@ -30,11 +30,11 @@ run = '"$HOME/bin/nailgun" snippets check'
 
 [tasks.fmt]
 description = "Format the Swift sources"
-run = "swift format --in-place --recursive Package.swift Sources Tests Mobile/Sources"
+run = "swift format --in-place --recursive Package.swift Sources Tests Mobile/Sources Mobile/Shared Mobile/Watch"
 
 [tasks.lint]
 description = "Lint the Swift sources"
-run = "swift format lint --strict --recursive Package.swift Sources Tests Mobile/Sources"
+run = "swift format lint --strict --recursive Package.swift Sources Tests Mobile/Sources Mobile/Shared Mobile/Watch"
 
 [tasks.signing]
 description = "Create the self-signed `nailgun` code signing identity once, asking for the login password"

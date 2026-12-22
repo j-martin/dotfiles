@@ -1,0 +1,53 @@
+import Foundation
+import Observation
+import WatchConnectivity
+
+/// The watch's link to the iPhone app, which acts on the mesh for it (`WatchRelay`).
+@MainActor
+@Observable
+final class PhoneLink: NSObject, WCSessionDelegate {
+  /// What the last request did, nil before the first one.
+  private(set) var result: String?
+  private(set) var waiting = false
+
+  override init() {
+    super.init()
+    if WCSession.isSupported() {
+      WCSession.default.delegate = self
+      WCSession.default.activate()
+    }
+  }
+
+  /// Asks the iPhone to pause every machine's media, else to resume it.
+  func playPause() {
+    let session = WCSession.default
+    guard session.activationState == .activated else {
+      result = "Not connected to the iPhone yet"
+      return
+    }
+    guard session.isReachable else {
+      result = "The iPhone is not reachable"
+      return
+    }
+    waiting = true
+    session.sendMessage(
+      [WatchMessage.actionKey: WatchMessage.playPause],
+      replyHandler: { reply in
+        let text = reply[WatchMessage.resultKey] as? String ?? "Done"
+        Task { @MainActor in self.finish(text) }
+      },
+      errorHandler: { error in
+        let text = error.localizedDescription
+        Task { @MainActor in self.finish(text) }
+      })
+  }
+
+  private func finish(_ text: String) {
+    waiting = false
+    result = text
+  }
+
+  nonisolated func session(
+    _ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: (any Error)?
+  ) {}
+}

@@ -141,6 +141,35 @@ final class MeshClient {
     }
   }
 
+  /// Pauses every machine, else, when nothing played, resumes on the one that paused last, e.g. for the watch's
+  /// play/pause; returns what it did.
+  func togglePlayback() async -> String {
+    let paused = await withCheckedContinuation { continuation in
+      pauseEverywhere { continuation.resume(returning: $0) }
+    }
+    if let summary = MediaMesh.pausedSummary(paused) {
+      write("Watch: \(summary)", level: "info")
+      return summary
+    }
+    let machine = await withCheckedContinuation { continuation in
+      resumeOne { continuation.resume(returning: $0) }
+    }
+    let summary = MediaMesh.resumedSummary(machine)
+    write("Watch: \(summary)", level: "info")
+    return summary
+  }
+
+  /// Waits up to `seconds` for every host set to link, as the app just started them; returns whether a machine is
+  /// reachable by then.
+  func waitUntilLinked(within seconds: Double) async -> Bool {
+    let deadline = Date().addingTimeInterval(seconds)
+    let wanted = Set(hosts.filter(\.isComplete).map(\.name))
+    while !wanted.isSubset(of: reachedMachines), Date() < deadline {
+      try? await Task.sleep(for: .milliseconds(250))
+    }
+    return !reachedMachines.isEmpty
+  }
+
   /// The line to add to `~/.ssh/authorized_keys` on each host.
   var authorizedKey: String? {
     return key?.authorizedKey(comment: "nailgun@\(name)")

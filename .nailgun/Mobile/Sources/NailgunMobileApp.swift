@@ -2,8 +2,17 @@ import SwiftUI
 
 @main
 struct NailgunMobileApp: App {
-  @State private var client = MeshClient()
+  @State private var client: MeshClient
   @Environment(\.scenePhase) private var scenePhase
+  /// Answers the watch app, even with the app in the background, woken by its message.
+  private let watch: WatchRelay
+
+  init() {
+    let client = MeshClient()
+    _client = State(initialValue: client)
+    watch = WatchRelay(client: client)
+    watch.activate()
+  }
 
   var body: some Scene {
     WindowGroup {
