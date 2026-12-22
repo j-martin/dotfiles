@@ -47,12 +47,15 @@ package final class MeshModule: Module {
   }
 
   private func showStatus() {
-    guard var status = context.mesh.status() else {
+    guard context.mesh.status() != nil else {
       Alert.show("Mesh - No `mesh` setting in nailgun.yaml", seconds: 4)
       return
     }
     DispatchQueue.global(qos: .userInitiated).async {
-      status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
+      guard let status = try? MeshCLI.fullStatus() else {
+        DispatchQueue.main.async { Alert.show("Mesh - No answer from the mesh node", seconds: 4) }
+        return
+      }
       DispatchQueue.main.async { Alert.show("Mesh\n" + status.text(), seconds: 8) }
     }
   }

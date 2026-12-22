@@ -124,7 +124,9 @@ public final class MeshNode: @unchecked Sendable {
       guard let port = host.reversePort, linked.contains(host.name) else {
         return nil
       }
-      return SSHTunnel(host: host.name, port: port, mesh: true, failure: forwardFailures[host.name])
+      return SSHTunnel(
+        host: host.name, port: port, mesh: true, failure: forwardFailures[host.name],
+        machine: router.machine(linkedTo: host.name), user: NSUserName())
     }
   }
 

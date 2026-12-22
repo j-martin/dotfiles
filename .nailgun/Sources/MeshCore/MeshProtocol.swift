@@ -75,6 +75,9 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   public var down: [String: String]
   /// The reverse tunnels open here (`sshr`), added by whoever shows the status: the node does not know them.
   public var tunnels: [SSHTunnel]?
+  /// How this machine reaches the others through their tunnels open on it, by machine, e.g. `ssh jm@localhost -p
+  /// 2222`, added by whoever shows the status (`reach(from:here:)`).
+  public var reach: [String: String]?
 
   public init(name: String, links: [String], machines: [String: [String]], down: [String: String]) {
     self.name = name
@@ -93,25 +96,41 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   }
 
   /// Returns it as lines for a terminal or an alert.
-  /// Returns it as lines for a terminal or an alert, this machine's ending with how the hosts its tunnels open on reach
-  /// it as `user`, e.g. `mac: links to box -> ssh jm@localhost -p 2222`; the tunnels that failed, or lead back from
-  /// here, on lines of their own.
-  public func text(user: String = NSUserName()) -> String {
-    let open = (tunnels ?? []).filter { $0.host != nil && $0.port != nil && $0.failure == nil }
-    var first = "\(name): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
-    if !open.isEmpty {
-      first += " -> " + open.map { $0.access(user: user, named: open.count > 1) }.joined(separator: ", ")
-    }
-    var lines = [first]
+  /// Returns it as lines for a terminal or an alert, each machine this one reaches through a tunnel ending with how,
+  /// e.g. `mac: links to box -> ssh jm@localhost -p 2222`. The mesh links' tunnels open from here are left out, as
+  /// they serve the other machines, unless they failed.
+  public func text() -> String {
+    var lines = [line(name, links: links)]
     for machine in machines.keys.sorted() where machine != name {
-      let peers = machines[machine] ?? []
-      lines.append("\(machine): " + (peers.isEmpty ? "no link" : "links to " + peers.joined(separator: ", ")))
+      lines.append(line(machine, links: machines[machine] ?? []))
     }
     for host in down.keys.sorted() {
       lines.append("\(host): down, \(down[host] ?? "")")
     }
-    lines += (tunnels ?? []).filter { !open.contains($0) }.map(\.line)
+    lines += (tunnels ?? []).filter { $0.mesh != true || $0.failure != nil }.map(\.line)
     return lines.joined(separator: "\n")
+  }
+
+  private func line(_ machine: String, links: [String]) -> String {
+    let line = "\(machine): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
+    return reach?[machine].map { "\(line) -> \($0)" } ?? line
+  }
+
+  /// Returns how this machine, `here`, reaches the others through their tunnels open on it, as the machines answered
+  /// `MeshRouter.accessEvent` with `replies`: by machine, e.g. `ssh jm@localhost -p 2222`.
+  public static func reach(from replies: [MeshMessage], here: String) -> [String: String] {
+    var reach: [String: String] = [:]
+    for reply in replies where reply.kind == .reply {
+      let tunnels = (reply.arguments ?? []).compactMap {
+        try? JSONDecoder().decode(SSHTunnel.self, from: Data($0.utf8))
+      }
+      if let tunnel = tunnels.first(where: { $0.machine == here && $0.port != nil && $0.failure == nil }),
+        let port = tunnel.port
+      {
+        reach[reply.from] = "ssh " + (tunnel.user.map { "\($0)@" } ?? "") + "localhost -p \(port)"
+      }
+    }
+    return reach
   }
 }
 
@@ -228,19 +247,20 @@ public struct SSHTunnel: Codable, Equatable, Sendable {
   public var mesh: Bool?
   /// Why it could not open, e.g. the port taken there.
   public var failure: String?
+  /// The mesh name of the machine it opens on, when a mesh link carries it.
+  public var machine: String?
+  /// The user that machine signs in here as through it.
+  public var user: String?
 
-  public init(host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil) {
+  public init(
+    host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil, machine: String? = nil, user: String? = nil
+  ) {
     self.host = host
     self.port = port
     self.mesh = mesh
     self.failure = failure
-  }
-
-  /// How its host reaches this machine through it as `user`, e.g. `ssh jm@localhost -p 2222`, saying on which host when
-  /// `named`.
-  public func access(user: String, named: Bool) -> String {
-    let command = "ssh \(user)@localhost -p \(port.map(String.init) ?? "?")"
-    return named ? "\(command) on \(host ?? "this machine")" : command
+    self.machine = machine
+    self.user = user
   }
 
   /// One line, e.g. `sshr to jmbp: open on port 2223 there`.

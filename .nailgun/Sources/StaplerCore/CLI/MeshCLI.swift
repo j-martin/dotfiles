@@ -84,12 +84,36 @@ public enum MeshCLI {
     }
   }
 
-  /// Returns the status of this machine's node with the sshr tunnels open here.
-  private static func fullStatus() throws -> MeshStatus {
-    var status = try status()
+  /// Returns the status of this machine's node with the sshr tunnels open here and how it reaches the other
+  /// machines through theirs.
+  public static func fullStatus(socketPath: String = MeshSettings.socketPath) throws -> MeshStatus {
+    var status = try status(socketPath: socketPath)
     status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
+    status.reach = reach(here: status.name, socketPath: socketPath)
     return status
   }
+
+  /// Asks every machine for its tunnels open (`MeshRouter.accessEvent`) and returns how `here` reaches them, giving up
+  /// on the machines still silent after `accessSeconds`, e.g. a node from before it.
+  private static func reach(here: String, socketPath: String) -> [String: String]? {
+    let request = MeshMessage(
+      kind: .request, from: "\(MeshSettings.defaultName())-access", event: MeshRouter.accessEvent)
+    guard
+      let response = try? UnixSocket.exchange(
+        path: socketPath, payload: request.line(), timeout: accessSeconds, partial: true,
+        isComplete: { data in
+          data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
+        })
+    else {
+      return nil
+    }
+    let replies = response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) }
+    let reach = MeshStatus.reach(from: replies, here: here)
+    return reach.isEmpty ? nil : reach
+  }
+
+  /// How long `fullStatus` waits for the machines to tell their tunnels.
+  static let accessSeconds = 2
 
   /// How often `status --watch` asks the node.
   static let watchInterval = 0.5

@@ -30,21 +30,31 @@ import Yams
   }
 
   @Test func theStatusShowsTheTunnelsOnceKnown() {
-    var status = MeshStatus(name: "mac", links: [], machines: [:], down: [:])
-    #expect(status.text() == "mac: no link")
-    status.tunnels = []
-    #expect(status.text() == "mac: no link")
-    status.tunnels = [SSHTunnel(host: "box.local", port: 2222, mesh: true)]
-    #expect(status.text(user: "jm") == "mac: no link -> ssh jm@localhost -p 2222")
-    status.tunnels = [SSHTunnel(host: "box", port: 2222), SSHTunnel(host: "pi", port: 2223)]
-    #expect(
-      status.text(user: "jm")
-        == "mac: no link -> ssh jm@localhost -p 2222 on box, ssh jm@localhost -p 2223 on pi")
+    var status = MeshStatus(name: "mac", links: ["box"], machines: ["box": ["mac"]], down: [:])
+    #expect(status.text() == "mac: links to box\nbox: links to mac")
+    status.tunnels = [SSHTunnel(host: "box.local", port: 2222, mesh: true, machine: "box", user: "jm")]
+    #expect(status.text() == "mac: links to box\nbox: links to mac")
     status.tunnels = [SSHTunnel(host: "pi", port: 2223, failure: "taken"), SSHTunnel(host: nil, port: 2224)]
     #expect(
-      status.text(user: "jm")
-        == "mac: no link\nsshr to pi: port 2223 not open there, taken\nsshr back here: open on port 2224, `sshr` goes back"
-    )
+      status.text()
+        == "mac: links to box\nbox: links to mac\nsshr to pi: port 2223 not open there, taken\n"
+        + "sshr back here: open on port 2224, `sshr` goes back")
+  }
+
+  @Test func theStatusShowsHowToReachEachMachineThroughItsTunnelOpenHere() throws {
+    func reply(_ from: String, _ tunnels: [SSHTunnel]) throws -> MeshMessage {
+      let arguments = try tunnels.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
+      return MeshMessage(kind: .reply, from: from, arguments: arguments)
+    }
+    let replies = [
+      try reply("box", [SSHTunnel(host: "mac.local", port: 2222, mesh: true, machine: "mac", user: "jm")]),
+      try reply("pi", [SSHTunnel(host: "other", port: 2223, mesh: true, machine: "other", user: "pi")]),
+      try reply("old", [SSHTunnel(host: "mac", port: 2224, mesh: true, failure: "taken", machine: "mac")]),
+    ]
+    var status = MeshStatus(name: "mac", links: ["box"], machines: ["box": ["mac"]], down: [:])
+    status.reach = MeshStatus.reach(from: replies, here: "mac")
+    #expect(status.reach == ["box": "ssh jm@localhost -p 2222"])
+    #expect(status.text() == "mac: links to box\nbox: links to mac -> ssh jm@localhost -p 2222")
   }
 
   @Test func aLinkForwardsTheReversePortOfItsHost() {

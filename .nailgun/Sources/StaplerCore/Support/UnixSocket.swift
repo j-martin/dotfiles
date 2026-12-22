@@ -20,7 +20,8 @@ public enum UnixSocket {
   /// Connects to the socket at `path`, writes `payload`, and returns what it answers until `isComplete` says the
   /// answer is whole or the socket is closed, waiting `timeout` seconds at most for each read or write.
   public static func exchange(
-    path: String, payload: Data, timeout: Int = 5, isComplete: (Data) -> Bool = { _ in false }
+    path: String, payload: Data, timeout: Int = 5, partial: Bool = false,
+    isComplete: (Data) -> Bool = { _ in false }
   ) throws -> Data {
     let socket = try open(path: path, timeout: timeout)
     defer { close(socket) }
@@ -30,7 +31,7 @@ public enum UnixSocket {
     while !isComplete(response) {
       let count = read(socket, &chunk, chunk.count)
       guard count > 0 else {
-        if count < 0 {
+        if count < 0, !(partial && (errno == EAGAIN || errno == EWOULDBLOCK)) {
           throw Failure(description: "Could not read from \(path): \(String(cString: strerror(errno)))")
         }
         break

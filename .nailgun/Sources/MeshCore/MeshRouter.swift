@@ -60,6 +60,9 @@ public final class MeshRouter: @unchecked Sendable {
 
   /// The event every node answers with the events it handles, one `MeshEventInfo` argument each.
   public static let eventsEvent = "mesh.events"
+  /// The event every node answers with its tunnels open, one `SSHTunnel` JSON argument each, for the machines they
+  /// open on to tell how they reach it (`MeshStatus.reach`).
+  public static let accessEvent = "mesh.access"
 
   /// This machine's name in the mesh.
   public let name: String
@@ -193,6 +196,11 @@ public final class MeshRouter: @unchecked Sendable {
   /// The machines linked and the hosts the links were opened to. On the queue.
   public var linkedNames: Set<String> {
     return Set(links.flatMap { [$0.machine, $0.host].compactMap { $0 } })
+  }
+
+  /// The mesh name of the machine the link opened to `host` reached, nil without one. On the queue.
+  public func machine(linkedTo host: String) -> String? {
+    return links.first { $0.host == host }?.machine
   }
 
   /// The hosts the links were opened to. On the queue.
@@ -376,6 +384,11 @@ public final class MeshRouter: @unchecked Sendable {
       router: self, event: event, arguments: message.arguments ?? [], from: message.from, id: message.id)
     if event == Self.eventsEvent {
       session.reply(described.keys.sorted().compactMap { described[$0]?.argument() })
+      return
+    }
+    if event == Self.accessEvent {
+      let tunnels = (currentStatus().tunnels ?? []).filter { $0.failure == nil }
+      session.reply(tunnels.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) })
       return
     }
     onEvent?(event, session.arguments, message.from, session)
