@@ -1,30 +1,61 @@
 import Foundation
 import NailgunFoundation
 
-// `nailgun-core space <command>` (or `s`) is `nailgun space <command>`; `nailgun-core <command>` is a shortcut, but
-// `nailgun-core machine` and `nailgun-core ssh` are `nailgun utils machine` and `nailgun utils ssh`, `nailgun-core git` is
-// `nailgun git`, and `nailgun-core daemon sync` and `nailgun-core daemon mesh` are `nailgun daemon sync` and `nailgun daemon mesh`.
-var arguments = Array(CommandLine.arguments.dropFirst())
-if arguments.first == "machine" {
-  exit(MachineCLI.run(Array(arguments.dropFirst()), program: "nailgun-core machine"))
+// `nailgun-core` is laid out as `nailgun` is, with what runs without the app: `space`, `git`, `daemon sync`,
+// `daemon mesh`, `utils machine` and `utils ssh` are the same commands, with the same aliases.
+let usage = """
+  Usage: nailgun-core <command> [options]
+
+  nailgun's commands that run without the app, e.g. on a Linux box, laid out as `nailgun` is (alias ngc).
+
+  Commands:
+    space (s) <command>      Project/task spaces in ~/src/spaces, see `space help`
+    git (g) <command>        Git workflows, e.g. `git sync`, see `git help`
+    daemon (d) sync (sy)     Sync the dotfiles, then rebuild nailgun-core when its sources changed
+    daemon (d) mesh (me)     The machines sharing events over ssh, see `daemon mesh help`
+    utils (u) machine        This machine's env (work, personal, ...), see `utils machine help`
+    utils (u) ssh            Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`
+    help                     Show this help
+  """
+
+/// Returns `argument` with its alias resolved among `aliases`.
+func resolved(_ argument: String?, _ aliases: [String: String]) -> String? {
+  return argument.map { aliases[$0] ?? $0 }
 }
-if Array(arguments.prefix(2)) == ["daemon", "mesh"] {
-  exit(MeshCLI.run(Array(arguments.dropFirst(2)), program: "nailgun-core daemon mesh"))
+
+func fail(_ message: String) -> Never {
+  FileHandle.standardError.write(Data("\(message)\n".utf8))
+  exit(1)
 }
-// What the nodes from before `daemon mesh` run over ssh (`nailgun-core mesh serve`), until each machine is rebuilt.
-if arguments.first == "mesh" {
-  exit(MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun-core daemon mesh"))
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+let rest = Array(arguments.dropFirst())
+switch resolved(arguments.first, ["s": "space", "g": "git", "d": "daemon", "u": "utils"]) {
+case "space":
+  exit(SpaceCLI.run(rest, program: "nailgun-core space"))
+case "git":
+  exit(GitCLI.run(rest, program: "nailgun-core git"))
+case "daemon":
+  switch resolved(rest.first, ["sy": "sync", "me": "mesh"]) {
+  case "sync":
+    exit(GitCLI.homeSync(Array(rest.dropFirst()), program: "nailgun-core daemon sync"))
+  case "mesh":
+    exit(MeshCLI.run(Array(rest.dropFirst()), program: "nailgun-core daemon mesh"))
+  default:
+    fail("Usage: nailgun-core daemon <sync|mesh> [options]")
+  }
+case "utils":
+  switch rest.first {
+  case "machine":
+    exit(MachineCLI.run(Array(rest.dropFirst()), program: "nailgun-core utils machine"))
+  case "ssh":
+    exit(SSHCLI.run(Array(rest.dropFirst()), program: "nailgun-core utils ssh"))
+  default:
+    fail("Usage: nailgun-core utils <machine|ssh> [options]")
+  }
+case nil, "help", "--help", "-h":
+  print(usage)
+  exit(arguments.isEmpty ? 1 : 0)
+default:
+  fail("No command \(arguments[0])\n\n\(usage)")
 }
-if Array(arguments.prefix(2)) == ["daemon", "sync"] {
-  exit(GitCLI.homeSync(Array(arguments.dropFirst(2)), program: "nailgun-core daemon sync"))
-}
-if arguments.first == "git" {
-  exit(GitCLI.run(Array(arguments.dropFirst()), program: "nailgun-core git"))
-}
-if arguments.first == "ssh" {
-  exit(SSHCLI.run(Array(arguments.dropFirst()), program: "nailgun-core ssh"))
-}
-if arguments.first == "space" || arguments.first == "s" {
-  arguments.removeFirst()
-}
-exit(SpaceCLI.run(arguments, program: "nailgun-core space"))

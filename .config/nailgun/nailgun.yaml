@@ -57,7 +57,7 @@ dictation:
   key: 99
   deleteWords: true
 
-# The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (`nailgun-core ssh key
+# The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (`nailgun-core utils ssh key
 # <destination>` once per host), and pass events on to every machine however they are linked: pausing (the play/pause
 # key, `audio.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, and dictating holds
 # the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this

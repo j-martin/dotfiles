@@ -5,7 +5,7 @@ export const REMOTE_PROGRAMS = new Set(["ssh", "mosh", "mosh-client", "autossh",
 
 /**
  * Whether a pane works on another machine: its tab's space is on a remote Herdr `machine`, or its terminal runs a
- * remote shell (`ssh`, `mosh`, ...), e.g. `sshr` or `nailgun-core ssh back`.
+ * remote shell (`ssh`, `mosh`, ...), e.g. `sshr` or `nailgun-core utils ssh back`.
  * @param {{ name?: string, key?: string } | null | undefined} program the terminal's program
  * @param {string | null | undefined} machine the remote Herdr machine of its space, null for this Mac
  * @returns {boolean}
