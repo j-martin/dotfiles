@@ -20,6 +20,27 @@ public enum MeshHomeSync {
     arguments: [.init(name: "options", summary: "The options of git sync", optional: true)],
     reply: "ok or failed, pushed or not, then why it failed", offered: false)
 
+  /// The event starting the rebuild a machine's sync left pending, sent once the whole `mesh sync` is done, as the
+  /// rebuild restarts the node the sync talks through.
+  public static let rebuildEvent = "home.rebuild"
+
+  /// How a machine that syncs its dotfiles describes `rebuildEvent`, which the apps do not offer.
+  public static let rebuildInfo = MeshEventInfo(
+    event: rebuildEvent, summary: "Rebuilds nailgun when a mesh sync pulled changes to it",
+    reply: "rebuilding, or nothing when no rebuild was pending", offered: false)
+
+  /// Answers `rebuildEvent`: replies whether a rebuild starts, then starts it in the background.
+  public static func handleRebuild(_ session: MeshSession) {
+    DispatchQueue.global(qos: .utility).async {
+      do {
+        let started = try HomeSync.rebuildPending(print: { _ in })
+        session.reply([started ? "rebuilding" : ""])
+      } catch {
+        session.reply(["failed: \(error)"])
+      }
+    }
+  }
+
   /// Returns the machines that sync their dotfiles, among those answering `MeshRouter.eventsEvent` with `replies`.
   static func syncing(_ replies: [MeshMessage]) -> Set<String> {
     return Set(
@@ -35,6 +56,7 @@ public enum MeshHomeSync {
   public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
     var options = options
     options.clearsScreen = false
+    options.defersRebuild = true
     guard let output = try? PrefixedOutput(prefix: "[\(name)] ") else {
       return GitCLI.syncReporting(HomeSync.sync(options: options, console: .terminal))
     }
@@ -62,6 +84,7 @@ public enum MeshHomeSync {
     do {
       options = try GitCLI.syncOptions(session.arguments)
       options.clearsScreen = false
+      options.defersRebuild = true
     } catch {
       return ["failed", "", "\(error)"]
     }

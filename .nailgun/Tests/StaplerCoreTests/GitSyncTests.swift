@@ -11,6 +11,18 @@ import Testing
     #expect(GitAutocommit.name(":(top)dir/*.md") == "dir/*.md")
   }
 
+  @Test func startsNoRebuildWhenNoMeshSyncLeftOnePending() throws {
+    let store = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).sqlite").path
+    defer { try? FileManager.default.removeItem(atPath: store) }
+    var printed: [String] = []
+    #expect(try !HomeSync.rebuildPending(print: { printed.append($0) }, storePath: store))
+    try HomeSync.setRebuildPending(false, storePath: store)
+    #expect(try !HomeSync.rebuildPending(print: { printed.append($0) }, storePath: store))
+    try HomeSync.setRebuildPending(true, storePath: store)
+    #expect(try NailgunStore(path: store).read(HomeSync.rebuildDocument, as: Bool.self) == true)
+    #expect(printed.isEmpty)
+  }
+
   @Test func installsTheMiseToolsThenRebuildsOnANailgunChangeElseReloads() {
     #expect(
       HomeSync.actions(changed: [".nailgun/Sources/A.swift"], linux: false) == [.installMiseTools, .rebuildNailgun])

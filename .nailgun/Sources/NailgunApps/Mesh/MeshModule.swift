@@ -17,6 +17,10 @@ package final class MeshModule: Module {
       Output.log("Syncing the dotfiles for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handle(session)
     }
+    context.mesh.handleSession(MeshHomeSync.rebuildInfo) { session in
+      Output.log("Rebuilding nailgun if a sync left it pending, for \(session.from)", level: "info", logger: "mesh")
+      MeshHomeSync.handleRebuild(session)
+    }
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }

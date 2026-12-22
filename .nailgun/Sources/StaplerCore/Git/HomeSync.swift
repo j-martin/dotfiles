@@ -12,29 +12,29 @@ public enum HomeSync {
     var sync = GitSync(options: options, console: console, directory: home, environment: GitSync.homeEnvironment)
     let pulled = sync
     sync.afterPull = { before, after in
-      try afterPull(changed: pulled.changedPaths(from: before, to: after), console: console)
+      try afterPull(
+        changed: pulled.changedPaths(from: before, to: after), defersRebuild: options.defersRebuild, console: console)
     }
     return sync
   }
 
-  /// Does what the pull of the paths `changed` calls for.
-  static func afterPull(changed: [String], console: GitConsole) throws {
+  /// Does what the pull of the paths `changed` calls for, the rebuild left pending when `defersRebuild`; a rebuild
+  /// pending from an earlier sync starts with this one's.
+  static func afterPull(changed: [String], defersRebuild: Bool, console: GitConsole) throws {
     let actions = Self.actions(changed: changed, linux: isLinux)
     if actions.contains(.installMiseTools), Shell.has("mise") {
       installMiseTools(console: console)
     }
-    if actions.contains(.rebuildNailgun), Shell.has("nailgun") {
-      let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
-      console.print("The sync pulled nailgun changes: rebuilding it in the background (\(log))")
-      try detach("nailgun", ["daemon", "reload"], log: log)
-    }
-    if actions.contains(.rebuildStapler), Shell.has("stapler") {
-      let log = Paths.expand("~/.local/state/stapler/rebuild.log")
-      console.print("The sync pulled nailgun changes: rebuilding stapler in the background (\(log))")
-      let script =
-        "cd \"$HOME/.nailgun\" && mise run stapler:install && "
-        + "if systemctl --user --quiet is-active stapler-mesh; then systemctl --user restart stapler-mesh; fi"
-      try detach("sh", ["-c", script], log: log)
+    if actions.contains(.rebuildNailgun) || actions.contains(.rebuildStapler) {
+      if defersRebuild {
+        try setRebuildPending(true)
+        console.print("The sync pulled nailgun changes: rebuilding it once the mesh sync is done")
+      } else {
+        try setRebuildPending(false)
+        try startRebuild(print: console.print)
+      }
+    } else if !defersRebuild {
+      try rebuildPending(print: console.print)
     }
     if actions.contains(.reloadConfig), Shell.has("nailgun") {
       console.print("Reloading the nailgun config")
@@ -45,6 +45,46 @@ public enum HomeSync {
     {
       console.print("The sync pulled a new Spacemacs lock:")
       _ = try? console.run("spacemacs-lock", ["check"], in: home, environment: [:])
+    }
+  }
+
+  /// Starts the rebuild a mesh sync left pending, if any, in the background; returns whether it started one.
+  @discardableResult
+  public static func rebuildPending(print: (String) -> Void, storePath: String = NailgunStore.defaultPath) throws
+    -> Bool
+  {
+    let store = try NailgunStore(path: storePath)
+    guard store.read(rebuildDocument, as: Bool.self) == true else {
+      return false
+    }
+    try store.write(rebuildDocument, false)
+    try startRebuild(print: print)
+    return true
+  }
+
+  /// The nailgun store document telling whether a rebuild waits for a mesh sync to end.
+  static let rebuildDocument = "home-rebuild-pending"
+
+  static func setRebuildPending(_ pending: Bool, storePath: String = NailgunStore.defaultPath) throws {
+    try NailgunStore(path: storePath).write(rebuildDocument, pending)
+  }
+
+  /// Rebuilds nailgun in the background, restarting its daemon (`stapler` and its `stapler-mesh` service on Linux).
+  private static func startRebuild(print: (String) -> Void) throws {
+    if isLinux {
+      guard Shell.has("stapler") else {
+        return
+      }
+      let log = Paths.expand("~/.local/state/stapler/rebuild.log")
+      print("Rebuilding stapler in the background (\(log))")
+      let script =
+        "cd \"$HOME/.nailgun\" && mise run stapler:install && "
+        + "if systemctl --user --quiet is-active stapler-mesh; then systemctl --user restart stapler-mesh; fi"
+      try detach("sh", ["-c", script], log: log)
+    } else if Shell.has("nailgun") {
+      let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
+      print("Rebuilding nailgun in the background (\(log))")
+      try detach("nailgun", ["daemon", "reload"], log: log)
     }
   }
 

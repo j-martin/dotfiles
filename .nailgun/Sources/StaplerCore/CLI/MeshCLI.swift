@@ -121,6 +121,7 @@ public enum MeshCLI {
         "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once), skipped."
       )
     }
+    defer { startPendingRebuilds(machines, socketPath: socketPath) }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
       GitCLI.banner("\(host): not reached, not synced: \(reason)")
@@ -156,6 +157,26 @@ public enum MeshCLI {
       }
     }
     return fail("Machines still pushing after \(MeshHomeSync.maxRounds) rounds: sync again once they settle")
+  }
+
+  /// Starts the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes.
+  private static func startPendingRebuilds(_ machines: [String], socketPath: String) {
+    for machine in machines {
+      let request = MeshMessage(
+        kind: .request, from: MeshSettings.defaultName(), event: MeshHomeSync.rebuildEvent, to: machine)
+      let response = try? UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 30) { data in
+        data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
+      }
+      let replies = (response ?? Data()).split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) }
+      if let reply = replies.first(where: { $0.kind == .reply }), let answer = reply.arguments?.first, !answer.isEmpty {
+        print("[\(machine)] \(answer == "rebuilding" ? "Rebuilding nailgun in the background" : answer)")
+      }
+    }
+    do {
+      try HomeSync.rebuildPending(print: { print("[\(MeshSettings.defaultName())] \($0)") })
+    } catch {
+      FileHandle.standardError.write(Data("Could not start the rebuild here: \(error)\n".utf8))
+    }
   }
 
   private static func heading(_ title: String, round: Int) {
@@ -256,9 +277,12 @@ public enum MeshCLI {
       FileHandle.standardError.write(Data("[\(level)] \(message)\n".utf8))
     }
     node.describe(MeshHomeSync.info)
+    node.describe(MeshHomeSync.rebuildInfo)
     node.onEvent = { event, _, _, session in
       if event == MeshHomeSync.event {
         MeshHomeSync.handle(session)
+      } else if event == MeshHomeSync.rebuildEvent {
+        MeshHomeSync.handleRebuild(session)
       }
     }
     try node.start()

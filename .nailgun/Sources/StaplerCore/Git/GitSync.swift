@@ -25,6 +25,9 @@ public struct GitSync {
     public var fromPart = 1
     /// Clears the terminal first; off where the sync shows among others, e.g. `mesh sync`.
     public var clearsScreen = true
+    /// Leaves the rebuild a pull calls for pending (`HomeSync.rebuildPending`), e.g. while a mesh sync needs the node
+    /// the restarted daemon would close.
+    public var defersRebuild = false
 
     public init() {}
   }
