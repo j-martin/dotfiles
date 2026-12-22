@@ -298,6 +298,11 @@ import Yams
     }
   }
 
+  @Test func cutsEachLineOfTheWatchedStatusToTheTerminal() {
+    #expect(MeshCLI.watchFrame("a: links to b\n\nUpdated", width: 8) == ["a: link…", "", "Updated"])
+    #expect(MeshCLI.watchFrame("a: links to b", width: nil) == ["a: links to b"])
+  }
+
   @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {
     var prefixer = LinePrefixer("[mini] ")
     #expect(prefixer.prefixed(Data("one\ntw".utf8)) == Data("[mini] one\n[mini] tw".utf8))

@@ -20,8 +20,9 @@ public enum MeshCLI {
       `stapler ssh key <destination>` once per host, to make and copy this machine's key for it.
 
       Commands:
-        status [--json]           Print the machines of the mesh and their links, the hosts down, and the sshr
-                                  tunnels open here with their port (alias st)
+        status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
+                                  tunnels open here with their port; with --watch, again every 500 ms, in place
+                                  (a JSON line each change with --json), until ⌃C (alias st)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -45,8 +46,10 @@ public enum MeshCLI {
     do {
       switch command {
       case "status":
-        var status = try status()
-        status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
+        if rest.contains("--watch") {
+          watchStatus(json: rest.contains("--json"))
+        }
+        let status = try fullStatus()
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -79,6 +82,69 @@ public enum MeshCLI {
     } catch {
       return fail("\(error)")
     }
+  }
+
+  /// Returns the status of this machine's node with the sshr tunnels open here.
+  private static func fullStatus() throws -> MeshStatus {
+    var status = try status()
+    status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
+    return status
+  }
+
+  /// How often `status --watch` asks the node.
+  static let watchInterval = 0.5
+
+  /// Prints the status every `watchInterval` until killed: in place, over the previous one, the node's failure
+  /// shown as it is; as a compact JSON line each time it changes when `json`.
+  private static func watchStatus(json: Bool) -> Never {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    var previous: String?
+    var shownLines = 0
+    while true {
+      let status = Result { try fullStatus() }
+      if json {
+        let line =
+          (try? status.get()).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+          ?? "{\"error\":\"no status from the mesh node\"}"
+        if line != previous {
+          print(line)
+          fflush(stdout)
+          previous = line
+        }
+      } else {
+        let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        let body: String
+        switch status {
+        case .success(let status): body = status.text()
+        case .failure(let error): body = "\(error)"
+        }
+        let lines = watchFrame(body + "\n\nUpdated \(time), every 500 ms: ⌃C to stop", width: terminalWidth())
+        let erase = shownLines > 0 ? "\u{1b}[\(shownLines)A\r\u{1b}[J" : ""
+        FileHandle.standardOutput.write(Data((erase + lines.joined(separator: "\n") + "\n").utf8))
+        shownLines = lines.count
+      }
+      Thread.sleep(forTimeInterval: watchInterval)
+    }
+  }
+
+  /// Returns the lines of `text` cut to `width` columns when known, so each takes one line of the terminal and the
+  /// next frame moves up over exactly them.
+  static func watchFrame(_ text: String, width: Int?) -> [String] {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    guard let width, width > 1 else {
+      return lines
+    }
+    return lines.map { $0.count > width ? String($0.prefix(width - 1)) + "…" : $0 }
+  }
+
+  /// Returns the width of the terminal stdout is, nil when it is none.
+  private static func terminalWidth() -> Int? {
+    var size = winsize()
+    guard isatty(STDOUT_FILENO) == 1, ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &size) == 0, size.ws_col > 0 else {
+      return nil
+    }
+    return Int(size.ws_col)
   }
 
   /// Returns the status of this machine's node.
