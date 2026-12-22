@@ -22,9 +22,9 @@
 import EventKit
 import Foundation
 import NailgunCore
+import NailgunFoundation
 import NailgunKit
 import NailgunReminders
-import StaplerCore
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {

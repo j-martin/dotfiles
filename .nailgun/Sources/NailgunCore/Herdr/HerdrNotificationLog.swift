@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// The Herdr notifications logged, in the `herdr_notifications` table of the `NailgunStore`, the JSON lines log they
 /// were kept in before imported once.

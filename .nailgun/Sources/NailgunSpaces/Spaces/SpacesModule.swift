@@ -1,9 +1,9 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 import NailgunHerdr
 import NailgunKit
 import NailgunReminders
-import StaplerCore
 
 /// What a `space` command run from the UI ended with.
 private struct SpaceCommandResult {

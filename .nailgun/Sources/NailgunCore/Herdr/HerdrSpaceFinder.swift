@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// Where a path is among the spaces of `~/src/spaces`, for Herdr.
 public struct HerdrSpaceMatch: Equatable, Sendable {

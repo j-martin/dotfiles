@@ -4,7 +4,7 @@ import NIOCore
 import NIOPosix
 import NIOSSH
 
-/// Links the device to a host of the mesh over SSH: an SSH session running `stapler daemon mesh serve` there, its
+/// Links the device to a host of the mesh over SSH: an SSH session running `nailgun-core daemon mesh serve` there, its
 /// standard input and output carrying the mesh's JSON lines, as a Mac's `ssh` link does.
 final class SSHMeshTransport: Sendable {
   private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
@@ -228,7 +228,7 @@ private final class ConnectionErrors: ChannelInboundHandler, @unchecked Sendable
   }
 }
 
-/// The SSH session running `stapler daemon mesh serve`: a mesh link reading its output line by line.
+/// The SSH session running `nailgun-core daemon mesh serve`: a mesh link reading its output line by line.
 private final class MeshSessionHandler: ChannelDuplexHandler, @unchecked Sendable {
   typealias InboundIn = SSHChannelData
   typealias OutboundIn = SSHChannelData

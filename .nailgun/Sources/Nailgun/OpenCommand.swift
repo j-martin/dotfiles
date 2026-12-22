@@ -1,8 +1,8 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 import NailgunHerdr
 import NailgunKit
-import StaplerCore
 
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
 enum OpenCommand {

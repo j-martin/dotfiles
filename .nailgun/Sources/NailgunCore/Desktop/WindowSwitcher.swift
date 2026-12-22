@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// Settings of the ⌘Tab window switcher, under `windowSwitcher` in `nailgun.yaml`; each is on when missing.
 public struct WindowSwitcherSettings: Decodable, Equatable, Sendable {

@@ -1,8 +1,8 @@
 import EventKit
 import Foundation
 import NailgunCore
+import NailgunFoundation
 import NailgunKit
-import StaplerCore
 
 /// `nailgun todo ...`: the dotfiles todos and questions, reminders of the `Dotfiles` list (see `DotfilesTodo`), what
 /// the agents' todo runs read and complete, and what `hto` and the Reminders hotkey add to.

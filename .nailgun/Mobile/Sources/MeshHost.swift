@@ -2,8 +2,8 @@ import Foundation
 
 /// A machine of the mesh the app links to over SSH, as the hosts of nailgun's `mesh` setting.
 struct MeshHost: Codable, Equatable, Hashable, Identifiable, Sendable {
-  /// What `stapler daemon mesh serve` is run as there by default, as a Mac's or a Linux box's link does.
-  static let defaultCommand = "~/bin/stapler daemon mesh serve"
+  /// What `nailgun-core daemon mesh serve` is run as there by default, as a Mac's or a Linux box's link does.
+  static let defaultCommand = "~/bin/nailgun-core daemon mesh serve"
 
   var id = UUID()
   /// Its name in the mesh: the `name` of its own setting, else its short host name.

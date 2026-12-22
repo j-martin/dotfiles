@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ssh: the keys-only sshd of this Mac and `sshr` (`stapler ssh`). New machines pair without passwords: `nailgun daemon mesh pair`.
+# ssh: the keys-only sshd of this Mac and `sshr` (`nailgun-core ssh`). New machines pair without passwords: `nailgun daemon mesh pair`.
 
 # What the former `_ssh_allow_password` left to allow passwords, removed by `_ssh_keys_only`.
 __SSH_PASSWORD_CONF='/var/run/sshd-allow-password-temporarily.conf'
@@ -32,14 +32,14 @@ _ssh_status() {
   fi
 }
 
-# Opens a reverse tunnel to the host in the background (`stapler ssh reverse`), so that from there `sshr` opens a shell
-# back on this machine; without a host, on the host, it goes back instead (`stapler ssh back`). The other arguments
-# (`--port <n>`, the port on the host, 2222 by default, then ssh options) go to `stapler ssh reverse`.
+# Opens a reverse tunnel to the host in the background (`nailgun-core ssh reverse`), so that from there `sshr` opens a shell
+# back on this machine; without a host, on the host, it goes back instead (`nailgun-core ssh back`). The other arguments
+# (`--port <n>`, the port on the host, 2222 by default, then ssh options) go to `nailgun-core ssh reverse`.
 # Usage: _ssh_reverse [host] [--port <n>] [ssh options...]
 _ssh_reverse() {
   if [[ -z "$1" ]]; then
-    stapler ssh back
+    nailgun-core ssh back
   else
-    stapler ssh reverse "$@"
+    nailgun-core ssh reverse "$@"
   fi
 }

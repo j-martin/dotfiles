@@ -23,12 +23,12 @@ function place(s) {
   return panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `nailgun-core space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec nailgun-core space "$@"';
 
 // The space of ~/src/spaces holding a folder (its root, or a repository in it, as a space opened in its only repository is),
-// through nailgun (macOS) else stapler, null when none or several do: its path and tasks.
+// through nailgun (macOS) else nailgun-core, null when none or several do: its path and tasks.
 async function spaceAt(folder, on) {
   try {
     const r = await exec("sh", ["-c", SPACE_SCRIPT, "space", "which", "--json", "--no-home-root", folder], { on });

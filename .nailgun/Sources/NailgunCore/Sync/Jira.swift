@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// A transition of an issue requested from its reminders.
 public struct JiraTransitionRequest: Equatable, Sendable {

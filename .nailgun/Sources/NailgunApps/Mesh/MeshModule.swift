@@ -1,7 +1,7 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 import NailgunKit
-import StaplerCore
 
 /// The mesh's actions: its status in an alert, reconnecting, and adding the machines to Herdr or removing them.
 package final class MeshModule: Module {

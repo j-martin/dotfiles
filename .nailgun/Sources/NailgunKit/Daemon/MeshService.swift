@@ -1,6 +1,6 @@
 import AppKit
 import NailgunCore
-import StaplerCore
+import NailgunFoundation
 
 /// This Mac's node of the mesh (see `MeshNode`), run while the `mesh` setting exists and started again when it changes:
 /// modules send events to the other machines with it and `handle` theirs, on the main thread.

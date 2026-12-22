@@ -1,1 +1,1 @@
-@_exported import StaplerCore
+@_exported import NailgunFoundation

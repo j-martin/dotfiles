@@ -1,6 +1,6 @@
 import Foundation
 import NailgunCore
-import StaplerCore
+import NailgunFoundation
 
 /// Lists the media sessions of the Mac with the helper built into the app's resources (`App/MediaSessions`): its
 /// library, loaded into /usr/bin/perl, as MediaRemote only answers platform binaries.

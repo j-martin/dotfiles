@@ -39,7 +39,7 @@ run = [
   "if command -v herdr-app > /dev/null; then {{vars.herdr_mods}} | xargs -0 -r -n 1 -P 4 sh -c 'herdr-app check \"$0\" > /dev/null 2>&1 || herdr-app check \"$0\"'; fi",
   "mise --cd .nailgun run lint",
   "mise --cd .config/meetings run lint",
-  'if [ -x "$HOME/bin/stapler" ]; then GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/stapler" git leaks; else echo "Leak check skipped: no ~/bin/stapler yet (mise run stapler:install in ~/.nailgun)"; fi',
+  'if [ -x "$HOME/bin/nailgun-core" ]; then GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/nailgun-core" git leaks; else echo "Leak check skipped: no ~/bin/nailgun-core yet (mise run nailgun-core:install in ~/.nailgun)"; fi',
 ]
 
 [tasks.check]
@@ -87,11 +87,11 @@ run = [
   "mise run check",
 ]
 
-[tasks."stapler:install"]
-description = "Install `stapler`, the space commands without the app, e.g. on a Linux box"
-alias = "stapler"
+[tasks."nailgun-core:install"]
+description = "Install `nailgun-core`, the space commands without the app, e.g. on a Linux box"
+alias = "nailgun-core"
 dir = "{{env.HOME}}/.nailgun"
-run = ["mise trust --quiet .", "mise install", "mise run stapler:install"]
+run = ["mise trust --quiet .", "mise install", "mise run nailgun-core:install"]
 
 [tasks."meetings:install"]
 description = "Install `meetings`, the Granola sync and redaction of the meeting notes"

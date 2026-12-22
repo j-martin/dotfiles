@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `git sync`: `stapler git sync` (`stapler git help`, also `nailgun git sync`), so `git sync` and `h sync` keep working.
+# `git sync`: `nailgun-core git sync` (`nailgun-core git help`, also `nailgun git sync`), so `git sync` and `h sync` keep working.
 # GIT_DIR/GIT_WORK_TREE are inherited from `git --git-dir --work-tree sync`, so this also works for the dotfiles
 # repository via `_git_or_home`/`home`.
 
@@ -8,11 +8,11 @@ set -o nounset
 set -o pipefail
 
 _main() {
-  if ! command -v stapler > /dev/null 2>&1; then
-    echo "git sync needs stapler: run \`mise run stapler:install\` in ~/.nailgun." >&2
+  if ! command -v nailgun-core > /dev/null 2>&1; then
+    echo "git sync needs nailgun-core: run \`mise run nailgun-core:install\` in ~/.nailgun." >&2
     exit 1
   fi
-  exec stapler git sync "$@"
+  exec nailgun-core git sync "$@"
 }
 
 _main "$@"

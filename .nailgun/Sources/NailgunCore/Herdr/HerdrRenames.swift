@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// Tells which spaces of `~/src/spaces` had their Herdr space renamed, by comparing the names of the local Herdr spaces
 /// with the ones seen at the previous check, so only a rename made in Herdr is written to `space.yaml`.

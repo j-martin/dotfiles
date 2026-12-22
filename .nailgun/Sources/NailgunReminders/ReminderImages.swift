@@ -1,7 +1,7 @@
 import Foundation
 import NailgunCore
+import NailgunFoundation
 import NailgunKit
-import StaplerCore
 
 /// The images attached to reminders, which EventKit neither exposes nor attaches: the `Nailgun Reminders` shortcut
 /// does it, made from `~/.config/nailgun/shortcuts/nailgun-reminders.plist`. Its input is `{add, find}` JSON: it adds

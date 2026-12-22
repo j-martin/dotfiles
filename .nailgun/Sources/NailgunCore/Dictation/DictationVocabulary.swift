@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// The dictation vocabulary of `snippets.vocabulary` in nailgun.yaml: the `words` the model is biased toward when
 /// decoding (and whose recall `nailgun dictation fine-tune` reports), and the replacements of its `source` snippets.

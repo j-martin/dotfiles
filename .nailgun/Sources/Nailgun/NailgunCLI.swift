@@ -35,14 +35,14 @@ enum NailgunCLI {
               Sync the dotfiles (`git sync` of ~/.files.git with ~ as work tree, see `git help`), then install the
               tools of the global mise config (`mise install` in ~), rebuild nailgun in the background when the pull
               changed its sources, else reload its config, and check the Spacemacs lock when it changed. `h sync` runs
-              it; also `stapler daemon sync`.
+              it; also `nailgun-core daemon sync`.
               """,
             passThrough: true),
           Node(
             name: "mesh", aliases: ["me"],
             summary: "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles",
             detail:
-              "<command>\n\nThe machines sharing events over ssh, see `daemon mesh help`; also `stapler daemon mesh`.",
+              "<command>\n\nThe machines sharing events over ssh, see `daemon mesh help`; also `nailgun-core daemon mesh`.",
             passThrough: true),
           Node(
             name: "rebuild", aliases: ["rb", "reload", "rl"], summary: "Rebuild, install and restart Nailgun.app",

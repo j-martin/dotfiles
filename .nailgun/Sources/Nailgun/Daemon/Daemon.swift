@@ -1,7 +1,7 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 import NailgunKit
-import StaplerCore
 
 /// `nailgun daemon`: expands snippets as they are typed, records the clipboard, and runs the commands
 /// written on stdin, one JSON object per line, e.g. `{"command":"pick"}`. Stdin is only read when the daemon runs in

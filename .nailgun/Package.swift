@@ -2,7 +2,7 @@
 import PackageDescription
 
 var products: [Product] = [
-  .executable(name: "stapler", targets: ["Stapler"]),
+  .executable(name: "nailgun-core", targets: ["NailgunCoreCLI"]),
   // The mesh protocol and its routing, Foundation only, for the iOS app (`Mobile`) too.
   .library(name: "MeshCore", targets: ["MeshCore"]),
 ]
@@ -22,20 +22,20 @@ var dependencies: [Package.Dependency] = [
 var targets: [Target] =
   sqliteTargets + [
     .target(name: "MeshCore"),
-    .target(name: "StaplerCore", dependencies: ["MeshCore", "Yams"] + sqlite),
-    .executableTarget(name: "Stapler", dependencies: ["StaplerCore"]),
+    .target(name: "NailgunFoundation", dependencies: ["MeshCore", "Yams"] + sqlite),
+    .executableTarget(name: "NailgunCoreCLI", dependencies: ["NailgunFoundation"]),
     .testTarget(name: "MeshCoreTests", dependencies: ["MeshCore"]),
-    .testTarget(name: "StaplerCoreTests", dependencies: ["StaplerCore", "Yams"]),
+    .testTarget(name: "NailgunFoundationTests", dependencies: ["NailgunFoundation", "Yams"]),
   ]
 
-/// A target of the nailgun app, over `StaplerCore` and `NailgunCore`, in the Swift 5 language mode.
+/// A target of the nailgun app, over `NailgunFoundation` and `NailgunCore`, in the Swift 5 language mode.
 func nailgunTarget(_ name: String, _ dependencies: [Target.Dependency] = []) -> Target {
   return .target(
-    name: name, dependencies: ["StaplerCore", "NailgunCore", "Yams"] + dependencies,
+    name: name, dependencies: ["NailgunFoundation", "NailgunCore", "Yams"] + dependencies,
     swiftSettings: [.swiftLanguageMode(.v5)])
 }
 
-// nailgun needs AppKit and CoreGraphics: only `stapler` builds elsewhere, e.g. on a Linux box.
+// nailgun needs AppKit and CoreGraphics: only `nailgun-core` builds elsewhere, e.g. on a Linux box.
 #if os(macOS)
   products.append(.executable(name: "nailgun", targets: ["Nailgun"]))
   // Parakeet speech recognition for dictation, with NeMo text normalization for `dictation.numbers`, without its
@@ -44,7 +44,7 @@ func nailgunTarget(_ name: String, _ dependencies: [Target.Dependency] = []) -> 
     .package(
       url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.7", traits: ["NemoTextProcessing"]))
   targets += [
-    .target(name: "NailgunCore", dependencies: ["StaplerCore", "Yams"]),
+    .target(name: "NailgunCore", dependencies: ["NailgunFoundation", "Yams"]),
     // What the modules share (`Module`, `Automation`, `Picker`, ...), and the modules by feature over it: a release
     // build compiles a changed target whole, so a change in a module compiles its feature alone.
     nailgunTarget("NailgunKit"),
@@ -58,7 +58,7 @@ func nailgunTarget(_ name: String, _ dependencies: [Target.Dependency] = []) -> 
     .executableTarget(
       name: "Nailgun",
       dependencies: [
-        "StaplerCore", "NailgunCore", "NailgunKit", "NailgunAudio", "NailgunDictation", "NailgunHerdr",
+        "NailgunFoundation", "NailgunCore", "NailgunKit", "NailgunAudio", "NailgunDictation", "NailgunHerdr",
         "NailgunReminders", "NailgunSpaces", "NailgunApps", .product(name: "FluidAudio", package: "FluidAudio"),
       ],
       swiftSettings: [.swiftLanguageMode(.v5)]

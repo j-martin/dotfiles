@@ -150,12 +150,12 @@ const REMOTE_COLOR = "#d19a66";
 /** The alpha of `REMOTE_COLOR` tinting the header of a pane working on another machine. */
 const REMOTE_ALPHA = "33";
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `nailgun-core space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec nailgun-core space "$@"';
 
 /**
- * Runs `space <args>` through nailgun (macOS), else stapler, returning its output, null when it fails.
+ * Runs `space <args>` through nailgun (macOS), else nailgun-core, returning its output, null when it fails.
  * @param {string[]} args
  * @returns {Promise<string | null>}
  */

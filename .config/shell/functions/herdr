@@ -475,6 +475,6 @@ _herdr_machine_toggle() {
   if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then
     nailgun daemon mesh herdr "$@"
   else
-    stapler daemon mesh herdr "$@"
+    nailgun-core daemon mesh herdr "$@"
   fi
 }

@@ -1,4 +1,4 @@
-# Nailgun for iOS and iPadOS: an app joining the mesh of nailgun and stapler over SSH. Its Xcode project is generated
+# Nailgun for iOS and iPadOS: an app joining the mesh of nailgun and nailgun-core over SSH. Its Xcode project is generated
 # from this spec (`mise run mobile:generate` in ~/.nailgun), never edited in the Xcode UI. Signing for a device, and
 # for TestFlight (`mise run mobile:testflight`), takes the team of NAILGUN_TEAM_ID; simulator builds need none. Its
 # icon is drawn by `scripts/nailgun-icon.swift --ios` into the generated asset catalog.

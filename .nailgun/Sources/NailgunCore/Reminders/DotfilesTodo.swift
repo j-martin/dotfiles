@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// The dotfiles todos: reminders of the `Dotfiles` list, each titled with its type, e.g. `nailgun, space/herdr: pause
 /// the music on F3`, and the questions for the user, reminders of the `Dotfiles - Questions` list (formerly titled

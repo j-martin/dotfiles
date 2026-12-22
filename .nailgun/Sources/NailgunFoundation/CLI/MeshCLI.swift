@@ -1,0 +1,537 @@
+import Foundation
+
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
+/// `daemon mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
+/// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
+public enum MeshCLI {
+  /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
+  public static func run(_ arguments: [String], program: String) -> Int32 {
+    let usage = """
+      Usage: \(program) <command> [options]
+
+      The hosts are the `mesh` setting of the private nailgun.yaml: `name` (this machine's, its short host name by
+      default) and `hosts`, each `name` (that machine's), `destination` (its ssh destination, `name` by default),
+      `options` (more ssh options), `command` (`\(MeshSettings.Host.defaultCommand)` by default) and `reversePort`
+      (the port the link opens there for the way back here); and `sshPort`, where the reverse ports lead: the node's
+      own ssh server, on 127.0.0.1:\(MeshSSHD.defaultPort) by default (keys of ~/.ssh/authorized_keys only, no
+      Remote Login needed), the system's with 22. Pair with each host once, no password needed: `pair` there, then
+      `pair <destination> <code>` here.
+
+      Commands:
+        status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
+                                  tunnels open here with their port; with --watch, again every 500 ms on a cleared
+                                  screen (a JSON line each change with --json), until ⌃C (alias st)
+        herdr [names...]          Add machines to Herdr or remove them (their terminals keep running there), picked
+                                  among those added, those removed here and the machines of the mesh whose tunnel
+                                  opens here (`hc machine add <user>@localhost:<port> --name <machine>`), ⌃D
+                                  deleting the highlighted one, no longer kept (the node adds the machines of the
+                                  mesh whose tunnel opens here by itself, even one removed); the unreachable ones
+                                  removed first (alias hd)
+        send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
+        sync [--others] [git sync options]
+                                  Sync the dotfiles here (`daemon sync`, unless --others), then on each other
+                                  machine in turn, its output shown and its questions asked here, again until no
+                                  machine pushed after another synced (3 rounds at most) (alias sy)
+        pair [<destination> <code> [ssh options...]]
+                                  Pair with another machine, or the iOS app, without passwords: alone, listen on
+                                  port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min and show a one-time code; with a
+                                  destination and that code, on the other machine, give it the key reaching it,
+                                  trust its ssh host keys and let its user come back (alias p)
+        serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
+        run                       Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
+                                  answers `sync` only
+        help                      Show this help
+      """
+    let commands = ["hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair"]
+    let command = arguments.first.map { commands[$0] ?? $0 }
+    if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
+      print(usage)
+      return command == nil ? 1 : 0
+    }
+    let rest = Array(arguments.dropFirst())
+    do {
+      switch command {
+      case "status":
+        if rest.contains("--watch") {
+          watchStatus(json: rest.contains("--json"))
+        }
+        let status = try fullStatus()
+        if rest.contains("--json") {
+          let encoder = JSONEncoder()
+          encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+          print(String(decoding: try encoder.encode(status), as: UTF8.self))
+        } else {
+          print(status.text())
+        }
+        return 0
+      case "herdr":
+        return try herdr(rest)
+      case "send":
+        guard let event = rest.first else {
+          return fail("Usage: \(program) send <event> [args...]")
+        }
+        try send(event, arguments: Array(rest.dropFirst()))
+        return 0
+      case "sync":
+        return try sync(rest)
+      case "pair":
+        return try pair(rest, program: program)
+      case "serve":
+        return try serve()
+      case "run":
+        return try runNode()
+      default:
+        return fail("No command \(arguments[0])\n\n\(usage)")
+      }
+    } catch {
+      return fail("\(error)")
+    }
+  }
+
+  /// Returns the status of this machine's node with the sshr tunnels open here and how it reaches the other
+  /// machines through theirs.
+  public static func fullStatus(socketPath: String = MeshSettings.socketPath) throws -> MeshStatus {
+    var status = try status(socketPath: socketPath)
+    status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
+    status.reach = reach(here: status.name, socketPath: socketPath)
+    if Shell.has("hc") {
+      let known = status
+      let machines = HerdrMachines()
+      let seen = (try? machines.meshNames()) ?? []
+      status.herdr = try? machines.states { HerdrMeshSync.isMesh($0, status: known, seen: seen) }
+    }
+    return status
+  }
+
+  /// Asks every machine for its tunnels open (`MeshRouter.accessEvent`) and returns how `here` reaches them, giving up
+  /// on the machines still silent after `accessSeconds`, e.g. a node from before it.
+  private static func reach(here: String, socketPath: String) -> [String: String]? {
+    let request = MeshMessage(
+      kind: .request, from: "\(MeshSettings.defaultName())-access", event: MeshRouter.accessEvent)
+    guard
+      let response = try? UnixSocket.exchange(
+        path: socketPath, payload: request.line(), timeout: accessSeconds, partial: true,
+        isComplete: { data in
+          data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
+        })
+    else {
+      return nil
+    }
+    let replies = response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) }
+    let reach = MeshStatus.reach(from: replies, here: here)
+    return reach.isEmpty ? nil : reach
+  }
+
+  /// Adds the Herdr machines `names` or removes them, else those picked with `prompter`, see `HerdrMachines`.
+  private static func herdr(_ names: [String], prompter: Prompter = TerminalPrompter()) throws -> Int32 {
+    let machines = HerdrMachines()
+    let removed = try machines.removeUnreachable()
+    for name in removed {
+      SpaceCLI.printError("Removed the machine \(name), unreachable: pick it to add it back.")
+    }
+    let reach = (try? fullStatus())?.reach ?? [:]
+    var picked: [HerdrMachines.Row] = []
+    if names.isEmpty {
+      var marked: Set<String> = []
+      while true {
+        let rows = try machines.rows(reach: reach)
+        guard !rows.isEmpty else {
+          return fail("No Herdr machine to add or remove")
+        }
+        let outcome = try prompter.pick(
+          "Herdr machines to add or remove", items: HerdrMachines.lines(rows), multiple: true,
+          preselected: Set(rows.indices.filter { marked.contains(rows[$0].name) }), keys: [herdrDeleteKey])
+        switch outcome {
+        case .picked(let indices):
+          picked = indices.map { rows[$0] }
+        case .key(_, let highlighted, let marks):
+          marked = Set(marks.map { rows[$0].name })
+          SpaceCLI.printError(try machines.delete(rows[highlighted]))
+          continue
+        }
+        break
+      }
+    } else {
+      let rows = try machines.rows(reach: reach)
+      for name in names where !removed.contains(name) {
+        guard let row = rows.first(where: { $0.name == name }) else {
+          return fail("No machine \(name), added, removed or in the mesh")
+        }
+        picked.append(row)
+      }
+    }
+    var status: Int32 = 0
+    for row in picked {
+      do {
+        SpaceCLI.printError(try machines.toggle(row))
+      } catch {
+        SpaceCLI.printError("Could not add or remove the machine \(row.name): \(error)")
+        status = 1
+      }
+    }
+    return status
+  }
+
+  /// Listens for a machine pairing without `arguments`, else joins the one `<destination> <code> [ssh options...]`
+  /// names.
+  private static func pair(_ arguments: [String], program: String) throws -> Int32 {
+    let pairing = MeshPair()
+    guard let destination = arguments.first else {
+      let code = MeshPairing.newCode()
+      SpaceCLI.printError("Pairing code: \(code)")
+      SpaceCLI.printError(
+        "On the other machine: \(program) pair \(MachineEnv.hostName()) \(code), or Pair in the iOS app.")
+      SpaceCLI.printError(
+        "Listening on port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min, ⌃C to stop.")
+      if !MeshPair.sshServerAnswers() {
+        SpaceCLI.printError("⚠️ No ssh server answers on port 22 here: turn Remote Login on for the link to work.")
+      }
+      guard let request = try pairing.listen(code: code, report: { SpaceCLI.printError($0) }) else {
+        return fail("No machine paired")
+      }
+      let user = request.user.map { " (\($0))" } ?? ""
+      SpaceCLI.printError("Paired with \(request.name)\(user): its key may sign in here.")
+      return 0
+    }
+    guard arguments.count >= 2 else {
+      return fail("Usage: \(program) pair [<destination> <code> [ssh options...]]")
+    }
+    let options = Array(arguments.dropFirst(2))
+    let reply = try pairing.join(destination: destination, code: arguments[1], options: options)
+    SpaceCLI.printError(
+      "Paired with \(reply.name) as \(reply.user): trusted its \(reply.hostKeys.count) host keys, let its"
+        + " \(reply.keys.count) keys come back here.")
+    let key = SSHHostKey(host: destination, options: options)
+    try key.ensure(prompter: TerminalPrompter())
+    SpaceCLI.printError("ssh \(destination) signs in with \(key.path).")
+    return 0
+  }
+
+  /// The key deleting the highlighted Herdr machine in `herdr`'s picker.
+  public static let herdrDeleteKey = PromptKey(key: "d", title: "deletes it")
+
+  /// How long `fullStatus` waits for the machines to tell their tunnels.
+  static let accessSeconds = 2
+
+  /// How often `status --watch` asks the node.
+  static let watchInterval = 0.5
+
+  /// Prints the status every `watchInterval` until killed: alone on the screen, cleared first, the node's failure
+  /// shown as it is; as a compact JSON line each time it changes when `json`.
+  private static func watchStatus(json: Bool) -> Never {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    var previous: String?
+    while true {
+      let status = Result { try fullStatus() }
+      if json {
+        let line =
+          (try? status.get()).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
+          ?? "{\"error\":\"no status from the mesh node\"}"
+        if line != previous {
+          FileHandle.standardOutput.write(Data((line + "\n").utf8))
+          previous = line
+        }
+      } else {
+        let time = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        let body: String
+        switch status {
+        case .success(let status): body = status.text()
+        case .failure(let error): body = "\(error)"
+        }
+        let lines = watchFrame(body + "\n\nUpdated \(time), every 500 ms: ⌃C to stop", width: terminalWidth())
+        FileHandle.standardOutput.write(Data(("\u{1b}[H\u{1b}[2J" + lines.joined(separator: "\n") + "\n").utf8))
+      }
+      Thread.sleep(forTimeInterval: watchInterval)
+    }
+  }
+
+  /// Returns the lines of `text` cut to `width` columns when known, so each takes one line of the terminal.
+  static func watchFrame(_ text: String, width: Int?) -> [String] {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    guard let width, width > 1 else {
+      return lines
+    }
+    return lines.map { $0.count > width ? String($0.prefix(width - 1)) + "…" : $0 }
+  }
+
+  /// Returns the width of the terminal stdout is, nil when it is none.
+  private static func terminalWidth() -> Int? {
+    var size = winsize()
+    guard isatty(STDOUT_FILENO) == 1, ioctl(STDOUT_FILENO, UInt(TIOCGWINSZ), &size) == 0, size.ws_col > 0 else {
+      return nil
+    }
+    return Int(size.ws_col)
+  }
+
+  /// Returns the status of this machine's node.
+  public static func status(socketPath: String = MeshSettings.socketPath) throws -> MeshStatus {
+    let request = MeshMessage(kind: .status, from: "\(MeshSettings.defaultName())-status")
+    let answer = try UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 5) { data in
+      data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .status }
+    }
+    for line in answer.split(separator: UInt8(ascii: "\n")) {
+      if let message = MeshMessage.parse(Data(line)), message.kind == .status,
+        let json = message.arguments?.first,
+        let status = try? JSONDecoder().decode(MeshStatus.self, from: Data(json.utf8))
+      {
+        return status
+      }
+    }
+    throw MeshFailure(description: "No status from the mesh node at \(socketPath)")
+  }
+
+  /// Sends `event` to every machine through this machine's node, which does it too.
+  public static func send(_ event: String, arguments: [String], socketPath: String = MeshSettings.socketPath) throws {
+    let message = MeshMessage(
+      kind: .event, from: MeshSettings.defaultName(), event: event, arguments: arguments)
+    _ = try UnixSocket.exchange(path: socketPath, payload: message.line(), timeout: 5)
+  }
+
+  /// Syncs the dotfiles here (unless `--others`), then on each other machine in turn, its output shown and its
+  /// questions asked here, the other `arguments` the options of `git sync`, again while a machine pushed after the
+  /// first one of a round (`MeshHomeSync.maxRounds` at most). Fails when a sync fails or a machine does not answer.
+  public static func sync(_ arguments: [String], socketPath: String = MeshSettings.socketPath) throws -> Int32 {
+    let others = arguments.contains("--others")
+    let gitArguments = arguments.filter { $0 != "--others" }
+    let options = try GitCLI.syncOptions(gitArguments)
+    let status = try status(socketPath: socketPath)
+    let reached = status.machines.keys.filter { $0 != status.name }.sorted()
+    let events = try machineEvents(socketPath: socketPath)
+    let machines = reached.filter { events[$0]?.contains(MeshHomeSync.event) == true }
+    for machine in reached where !machines.contains(machine) {
+      print(
+        "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once), skipped."
+      )
+    }
+    defer {
+      rebuild(machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, socketPath: socketPath)
+    }
+    var failed: [String] = []
+    for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
+      GitCLI.banner("\(host): not reached, not synced: \(reason)")
+      failed.append(host)
+    }
+    for round in 1...MeshHomeSync.maxRounds {
+      var pushes: [Bool] = []
+      if !others || round > 1 {
+        heading("Syncing here (\(status.name))", round: round)
+        let here = MeshHomeSync.syncHere(options, name: status.name)
+        guard here.status == 0 else {
+          return fail("The sync here failed: not syncing the other machines")
+        }
+        pushes.append(here.pushed)
+      }
+      for machine in machines {
+        heading("Syncing \(machine)", round: round)
+        let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
+        if let failure = result.failure {
+          GitCLI.banner("\(machine): \(failure)")
+          failed.append(machine)
+        }
+        pushes.append(result.pushed)
+      }
+      guard MeshHomeSync.needsAnotherRound(pushes) else {
+        if failed.isEmpty {
+          print("Every machine is in sync.")
+        }
+        return failed.isEmpty ? 0 : fail("Not synced: \(Array(Set(failed)).sorted().joined(separator: ", "))")
+      }
+      if round < MeshHomeSync.maxRounds {
+        print("A machine pushed after others synced: syncing every machine again, so they all get its commits.")
+      }
+    }
+    return fail("Machines still pushing after \(MeshHomeSync.maxRounds) rounds: sync again once they settle")
+  }
+
+  /// Runs the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes: their logs
+  /// shown, then each machine waited for until its restarted daemon is back in the mesh.
+  private static func rebuild(_ machines: [String], socketPath: String) {
+    for machine in machines {
+      let reply: [String]?
+      do {
+        reply = try session(machine, event: MeshHomeSync.rebuildEvent, arguments: [], socketPath: socketPath)
+      } catch {
+        print("[\(machine)] Could not ask it to rebuild: \(error)")
+        continue
+      }
+      switch reply?.first {
+      case "none":
+        continue
+      case .some(let failure):
+        GitCLI.banner("\(machine): \(failure)")
+      case nil:
+        waitForRejoin(machine, socketPath: socketPath)
+      }
+    }
+    let name = MeshSettings.defaultName()
+    do {
+      guard let rebuild = try HomeSync.startPendingRebuild() else {
+        return
+      }
+      heading("Rebuilding here (\(name))", round: 1)
+      var prefixer = LinePrefixer("[\(name)] ")
+      FileHandle.standardOutput.write(
+        prefixer.prefixed(Data("Rebuilding nailgun (\(rebuild.log)), then restarting it\n".utf8)))
+      let status = rebuild.follow { FileHandle.standardOutput.write(prefixer.prefixed(Data($0.utf8))) }
+      if status != 0 {
+        GitCLI.banner("\(name): the rebuild failed with \(status): see \(rebuild.log)")
+      }
+    } catch {
+      GitCLI.banner("\(name): could not start the rebuild: \(error)")
+    }
+  }
+
+  /// How long a machine rebuilding gets to come back in the mesh.
+  static let rejoinSeconds = 600
+
+  /// Waits for `machine`, gone from the mesh as its daemon restarts after its rebuild, to be back, saying so.
+  private static func waitForRejoin(_ machine: String, socketPath: String) {
+    print("[\(machine)] Restarting nailgun: waiting for it to be back in the mesh…")
+    let start = Date()
+    while Date().timeIntervalSince(start) < Double(rejoinSeconds) {
+      Thread.sleep(forTimeInterval: 2)
+      if (try? status(socketPath: socketPath))?.machines[machine] != nil {
+        print("[\(machine)] Back in the mesh after \(Int(Date().timeIntervalSince(start))) s.")
+        return
+      }
+    }
+    GitCLI.banner("\(machine): not back in the mesh after \(rejoinSeconds / 60) minutes: see its rebuild log")
+  }
+
+  private static func heading(_ title: String, round: Int) {
+    print("\n\u{1b}[1m── \(title)\(round > 1 ? " (round \(round))" : "") ──\u{1b}[0m")
+  }
+
+  /// Syncs the dotfiles on `machine` through this machine's node, showing its output and asking its questions here, and
+  /// returns whether it pushed and why it failed, nil when it did not.
+  static func syncThere(
+    _ machine: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
+  ) throws -> (pushed: Bool, failure: String?) {
+    guard
+      let reply = try session(
+        machine, event: MeshHomeSync.event, arguments: arguments, socketPath: socketPath, prompter: prompter)
+    else {
+      return (false, "no answer: it left the mesh")
+    }
+    let failure = reply.count > 2 ? reply[2] : ""
+    return (reply.count > 1 && reply[1] == "pushed", reply.first == "ok" ? nil : failure)
+  }
+
+  /// Sends `event` to `machine` through this machine's node, showing its output and asking its questions here, and
+  /// returns its reply, nil when it gave none, e.g. gone from the mesh.
+  static func session(
+    _ machine: String, event: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
+  ) throws -> [String]? {
+    let prompter = prompter ?? (TerminalPrompter.isInteractive() ? TerminalPrompter() : nil)
+    let socket = try UnixSocket.connected(path: socketPath)
+    defer { close(socket) }
+    let request = MeshMessage(
+      kind: .request, from: MeshSettings.defaultName(), event: event, arguments: arguments, to: machine)
+    try UnixSocket.send(request.line(), to: socket, name: "mesh")
+    var result: [String]?
+    var buffer = Data()
+    var prefixer = LinePrefixer("[\(machine)] ")
+    var chunk = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let count = read(socket, &chunk, chunk.count)
+      guard count > 0 else {
+        return result
+      }
+      buffer.append(contentsOf: chunk[0..<count])
+      while let newline = buffer.firstIndex(of: UInt8(ascii: "\n")) {
+        let line = buffer[buffer.startIndex..<newline]
+        buffer.removeSubrange(buffer.startIndex...newline)
+        guard let message = MeshMessage.parse(Data(line)) else {
+          continue
+        }
+        switch message.kind {
+        case .output:
+          FileHandle.standardOutput.write(prefixer.prefixed(Data((message.arguments?.first ?? "").utf8)))
+        case .prompt:
+          var answer = PromptAnswer()
+          if let line = message.arguments?.first, var question = PromptProtocol.request(in: line), let prompter {
+            question.title = "[\(machine)] \(question.title)"
+            answer = PromptProtocol.answer(question, with: prompter)
+          }
+          let reply = MeshMessage(
+            kind: .answer, from: MeshSettings.defaultName(), arguments: [PromptProtocol.line(answer)],
+            replyTo: message.id, to: machine)
+          try UnixSocket.send(reply.line(), to: socket, name: "mesh")
+        case .reply:
+          result = message.arguments ?? []
+        case .done:
+          return result
+        default:
+          break
+        }
+      }
+    }
+  }
+
+  /// Returns the events each other machine handles, as it tells when asked.
+  private static func machineEvents(socketPath: String) throws -> [String: Set<String>] {
+    let request = MeshMessage(kind: .request, from: MeshSettings.defaultName(), event: MeshRouter.eventsEvent)
+    let response = try UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 30) { data in
+      data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
+    }
+    return MeshHomeSync.events(
+      response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) })
+  }
+
+  /// Copies stdin to this machine's node and what it answers to stdout until either closes.
+  private static func serve() throws -> Int32 {
+    let socket = try UnixSocket.connected(path: MeshSettings.socketPath)
+    Thread {
+      var chunk = [UInt8](repeating: 0, count: 65_536)
+      while true {
+        let count = read(STDIN_FILENO, &chunk, chunk.count)
+        guard count > 0, (try? UnixSocket.send(Data(chunk[0..<count]), to: socket, name: "mesh")) != nil else {
+          break
+        }
+      }
+      shutdown(socket, Int32(SHUT_WR))
+    }.start()
+    var chunk = [UInt8](repeating: 0, count: 65_536)
+    while true {
+      let count = read(socket, &chunk, chunk.count)
+      guard count > 0 else {
+        break
+      }
+      FileHandle.standardOutput.write(Data(chunk[0..<count]))
+    }
+    return 0
+  }
+
+  /// Runs this machine's node, relaying the other machines' events without doing them, until killed.
+  private static func runNode() throws -> Int32 {
+    let settings = try MeshSettings.load() ?? MeshSettings()
+    let node = MeshNode(settings: settings) { message, level in
+      FileHandle.standardError.write(Data("[\(level)] \(message)\n".utf8))
+    }
+    node.describe(MeshHomeSync.info)
+    node.describe(MeshHomeSync.rebuildInfo)
+    node.onEvent = { event, _, _, session in
+      if event == MeshHomeSync.event {
+        MeshHomeSync.handle(session)
+      } else if event == MeshHomeSync.rebuildEvent {
+        MeshHomeSync.handleRebuild(session)
+      }
+    }
+    if Shell.has("hc") {
+      node.herdr = HerdrMeshSync { FileHandle.standardError.write(Data("[info] \($0)\n".utf8)) }
+    }
+    try node.start()
+    dispatchMain()
+  }
+
+  private static func fail(_ message: String) -> Int32 {
+    FileHandle.standardError.write(Data("\(message)\n".utf8))
+    return 1
+  }
+}

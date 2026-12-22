@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// Runs programs and reports their exit status and output without throwing, with a timeout, for the modules that read
 /// what a program printed even when it failed.

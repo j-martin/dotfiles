@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// What is known about an agent, shown beside the agent picker (hyper+shift+i), one field a line, since its row has no
 /// room for all of it.

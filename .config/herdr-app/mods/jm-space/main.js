@@ -24,7 +24,7 @@
 // one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of, else,
 // in a Herdr space that is no space's, as the other moves do, unlabeled.
 // "Arrange every terminal to its space (space arrange)…" opens a new tab of the shown space, named "arrange", running
-// `space arrange` (nailgun on macOS, else stapler) in an interactive zsh: it moves every terminal to its space (its
+// `space arrange` (nailgun on macOS, else nailgun-core) in an interactive zsh: it moves every terminal to its space (its
 // label, else its folder), closes the emptied Herdr spaces and leaves the spaces without one, told once (`--ask-missing`
 // asks), then goes back to
 // the pane it was asked from (`--return-to`); the shell stays.
@@ -117,12 +117,12 @@ const until = async (cx, check, what) => {
  */
 const quote = (word) => `'${word.replaceAll("'", "'\\''")}'`;
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `nailgun-core space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec nailgun-core space "$@"';
 
 /**
- * Runs `space <args>` on a machine, through nailgun (macOS), else stapler. Returns its output.
+ * Runs `space <args>` on a machine, through nailgun (macOS), else nailgun-core. Returns its output.
  * @param {string[]} args
  * @param {string | null} [machine]
  * @returns {Promise<string>}
@@ -700,7 +700,7 @@ export default class SpaceMenu extends View {
         argv: [
           "/bin/zsh",
           "-ic",
-          `if command -v nailgun > /dev/null 2>&1; then nailgun space herdr arrange${back}; else stapler space herdr arrange${back}; fi; exec zsh -i`,
+          `if command -v nailgun > /dev/null 2>&1; then nailgun space herdr arrange${back}; else nailgun-core space herdr arrange${back}; fi; exec zsh -i`,
         ],
       });
       this.close();

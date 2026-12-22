@@ -1,5 +1,5 @@
 import Foundation
-import StaplerCore
+import NailgunFoundation
 
 /// How often and how recently each launcher result was picked, ranked like zoxide: the pick count weighted by the age
 /// of the last pick.

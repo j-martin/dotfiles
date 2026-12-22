@@ -1,6 +1,6 @@
 import Foundation
+import NailgunFoundation
 import NailgunKit
-import StaplerCore
 
 /// Runs programs in the background with a timeout, for the schedules.
 enum ScheduleProcess {

@@ -9,13 +9,13 @@ swift = "6.4.2"
 NAILGUN_RELEASE_BUILD = "--configuration release --build-system native -Xswiftc -no-whole-module-optimization"
 
 [tasks.build]
-description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, and ~/bin/stapler (built along), skipped when up to date"
+description = "Build and sign ~/Applications/Nailgun.app, ~/bin/nailgun linking to it, and ~/bin/nailgun-core (built along), skipped when up to date"
 alias = "install"
 sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "App/MediaSessions/*", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun"]
 run = [
   "swift build $NAILGUN_RELEASE_BUILD",
-  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"',
+  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/nailgun-core" "$HOME/bin/nailgun-core"',
   "scripts/nailgun-app",
 ]
 
@@ -50,21 +50,21 @@ description = "Install Nailgun.app and its LaunchAgent, then open the privacy se
 depends = ["build"]
 run = "scripts/nailgun-setup"
 
-[tasks."stapler:install"]
-description = "Build `stapler`, the space commands without the app (e.g. on a Linux box), and link it in ~/bin"
-sources = ["Package.swift", "Package.resolved", "Sources/StaplerCore/**/*.swift", "Sources/Stapler/**/*.swift"]
-outputs = ["{{env.HOME}}/bin/stapler"]
+[tasks."nailgun-core:install"]
+description = "Build `nailgun-core`, the space commands without the app (e.g. on a Linux box), and link it in ~/bin"
+sources = ["Package.swift", "Package.resolved", "Sources/NailgunFoundation/**/*.swift", "Sources/NailgunCoreCLI/**/*.swift"]
+outputs = ["{{env.HOME}}/bin/nailgun-core"]
 run = [
-  "swift build $NAILGUN_RELEASE_BUILD --product stapler",
-  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/stapler" "$HOME/bin/stapler"',
+  "swift build $NAILGUN_RELEASE_BUILD --product nailgun-core",
+  'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/nailgun-core" "$HOME/bin/nailgun-core"',
 ]
 
-[tasks."stapler:linux"]
-description = "Build `stapler` and run its tests on Linux, in the Swift Docker image"
+[tasks."nailgun-core:linux"]
+description = "Build `nailgun-core` and run its tests on Linux, in the Swift Docker image"
 run = '''
 docker run --rm --volume "$PWD:/src" --workdir /src "swift:$(mise current swift)" \
   bash -c "apt-get update -qq && apt-get install -y -qq libsqlite3-dev >/dev/null \
-    && swift build --scratch-path .build/linux --product stapler && swift test --scratch-path .build/linux"
+    && swift build --scratch-path .build/linux --product nailgun-core && swift test --scratch-path .build/linux"
 '''
 
 [tasks."mobile:generate"]

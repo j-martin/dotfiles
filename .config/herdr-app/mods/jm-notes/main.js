@@ -9,9 +9,9 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { closeOverlay, exec, notify, panes, props, spaces, terminals, theme } from "herdr";
 import { NOTE_BLUE, noteCommand, noteList, updatedLine } from "./notes.js";
 
-// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `stapler space`.
+// Herdr runs programs without ~/bin on PATH: a shell adds it, then runs `nailgun space` (macOS), else `nailgun-core space`.
 const SPACE_SCRIPT =
-  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec stapler space "$@"';
+  'PATH="$HOME/bin:$PATH"; if command -v nailgun > /dev/null 2>&1; then exec nailgun space "$@"; fi; exec nailgun-core space "$@"';
 
 const NAMES = { pane: "Pane", tab: "Tab", space: "Space" };
 
