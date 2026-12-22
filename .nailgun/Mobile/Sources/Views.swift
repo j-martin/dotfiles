@@ -2,12 +2,15 @@ import MeshCore
 import SwiftUI
 import UIKit
 
-/// Every machine of the mesh, how each is reached, and those not reachable now.
+/// The mesh as a node graph, then every machine of it, how each is reached, and those not reachable now.
 struct MeshView: View {
   @Environment(MeshClient.self) private var client
 
   var body: some View {
     List {
+      Section {
+        MeshDiagramView(diagram: MeshDiagram(status: client.status, unreachable: client.unreachableMachines))
+      }
       Section("Machines") {
         if client.machines.isEmpty {
           Text("No machine reachable yet").foregroundStyle(.secondary)
