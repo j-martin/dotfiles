@@ -20,6 +20,7 @@ public enum NailgunMenu {
         .action("Resume on the Machine That Paused Last", name: "media.resume"),
         .action("Favorite Current Song", name: "media.favorite"),
         .action("Show the Media Sessions", name: "media.sessions"),
+        .item("media.agentFocusPause"),
         .action("Home Automation…", name: "home.pick"),
       ]),
     .submenu(

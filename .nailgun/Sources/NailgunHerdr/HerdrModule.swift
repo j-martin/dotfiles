@@ -65,6 +65,8 @@ package final class HerdrModule: Module {
   private var focusCount = 0
   private var lastPane: String?
   private var focusPause = AgentFocusPause()
+  /// Whether focusing an agent pauses the media (`AgentFocusPauseSwitch`), read with the settings.
+  private var focusPausesMedia = true
   private var pollTimer: Timer?
   private var pollInFlight = false
   private var peeked: HerdrTarget?
@@ -88,6 +90,7 @@ package final class HerdrModule: Module {
       }
     }
     context.automation.register("herdr.focusNext") { [weak self] _ in self?.focusNext() }
+    context.automation.register("herdr.toggleAgentFocusPause") { [weak self] _ in self?.toggleAgentFocusPause() }
     context.automation.register("herdr.focusSource") { [weak self] _ in self?.focusSource() }
     context.automation.register("herdr.sendFileReference") { [weak self] _ in self?.sendFileReference() }
     context.automation.register("herdr.sendToLastAgent") { [weak self] _ in
@@ -134,6 +137,22 @@ package final class HerdrModule: Module {
 
   private func loadSettings() {
     settings = context.settings.value("herdr", as: HerdrSettings.self) ?? .defaults
+    focusPausesMedia = AgentFocusPauseSwitch().isEnabled(setting: settings.agentFocusPausesMedia)
+  }
+
+  /// Turns the pause of the media on focusing an agent off, resuming what it paused, or back on, kept across restarts.
+  private func toggleAgentFocusPause() {
+    focusPausesMedia.toggle()
+    do {
+      try AgentFocusPauseSwitch().set(enabled: focusPausesMedia)
+    } catch {
+      log("Could not keep whether focusing an agent pauses the media: \(error)", level: "error")
+    }
+    if !focusPausesMedia, focusPause.observe(herdrInFront: false, agentFocused: false) == .resume {
+      context.automation.run(action: "media.resumeFocusPause")
+    }
+    focusPause = AgentFocusPause()
+    Alert.show(focusPausesMedia ? "Focusing an agent pauses the media" : "Focusing an agent no longer pauses the media")
   }
 
   private func log(_ message: String, level: String = "info") {
@@ -197,10 +216,10 @@ package final class HerdrModule: Module {
   }
 
   /// Pauses the media as the focus lands on an agent, then resumes it once the focus leaves the agents (`AgentFocusPause`),
-  /// unless the `agentFocusPausesMedia` of the `herdr` setting is false: `agent` tells whether the focused pane is an
-  /// agent's, nil once Herdr is no longer in front.
+  /// unless turned off (`AgentFocusPauseSwitch`): `agent` tells whether the focused pane is an agent's, nil once Herdr is
+  /// no longer in front.
   private func agentFocused(_ agent: Bool?) {
-    guard settings.agentFocusPausesMedia else {
+    guard focusPausesMedia else {
       return
     }
     switch focusPause.observe(herdrInFront: agent != nil, agentFocused: agent ?? false) {

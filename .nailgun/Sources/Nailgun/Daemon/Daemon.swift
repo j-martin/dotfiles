@@ -1695,11 +1695,18 @@ final class Daemon {
     let selections = ActionItem("Copy Selections") { [weak self] in self?.selectionCopier.toggle() }
     selections.state = selectionCopier.enabled ? .on : .off
     selections.toolTip = "Selecting text copies it, like iTerm; `clipboard.autoCopySelection` in nailgun.yaml"
+    let focusPause = ActionItem("Pause the Media When an Agent Is Focused") { [weak self] in
+      self?.automation.run(action: "herdr.toggleAgentFocusPause")
+    }
+    let herdr = settings?.value("herdr", as: HerdrSettings.self) ?? .defaults
+    focusPause.state = AgentFocusPauseSwitch().isEnabled(setting: herdr.agentFocusPausesMedia) ? .on : .off
+    focusPause.toolTip = "Focusing an agent pane in Herdr pauses every machine's media, leaving it resumes it"
     let machine = NSMenuItem(title: "Machine Env: \(automation.env)", action: nil, keyEquivalent: "")
     machine.isEnabled = false
     machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
     let items: [String: NSMenuItem] = [
       "snippets.pauseExpansion": expansion,
+      "media.agentFocusPause": focusPause,
       "todo.installReminderImages": ActionItem("Add the Nailgun Reminders Shortcut") { Self.installReminderImages() },
       "clipboard.pauseRecording": recording,
       "clipboard.copySelections": selections,
