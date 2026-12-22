@@ -120,7 +120,7 @@ public enum HomeSync {
       return nil
     }
     let log = Paths.expand("~/Library/Logs/nailgun/reload.log")
-    return Rebuild(process: try detach("nailgun", ["daemon", "reload"], log: log), log: log)
+    return Rebuild(process: try detach("nailgun", ["daemon", "rebuild"], log: log), log: log)
   }
 
   /// Installs the tools and the bootstrap packages of the global mise config missing here, e.g. a version another

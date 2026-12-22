@@ -45,7 +45,7 @@ enum NailgunCLI {
               "<command>\n\nThe machines sharing events over ssh, see `daemon mesh help`; also `stapler daemon mesh`.",
             passThrough: true),
           Node(
-            name: "reload", aliases: ["rl"], summary: "Rebuild, install and restart Nailgun.app",
+            name: "rebuild", aliases: ["rb", "reload", "rl"], summary: "Rebuild, install and restart Nailgun.app",
             detail: """
 
               Rebuild, sign and install Nailgun.app from its sources (~/.nailgun or NAILGUN_SOURCE), then restart it,

@@ -43,7 +43,7 @@ func runDaemonCommand(_ arguments: [String]) {
     exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
   case "mesh":
     exit(MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun daemon mesh"))
-  case "reload":
+  case "rebuild":
     let source =
       ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
       ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".nailgun").path

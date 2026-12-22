@@ -20,7 +20,7 @@ final class Daemon {
   private var secureInputWatch = SecureInput.Watch()
   /// How often Secure Input is checked, to tell who holds it and keeps snippets and hotkeys from working.
   private static let secureInputInterval: TimeInterval = 15
-  /// Shown while `nailgun daemon reload` rebuilds the app, until it restarts this daemon or fails.
+  /// Shown while `nailgun daemon rebuild` rebuilds the app, until it restarts this daemon or fails.
   private var rebuildAlert: Alert?
   private var buffer = TypingBuffer()
   private var monitor: KeyMonitor?
@@ -1894,13 +1894,13 @@ final class Daemon {
         }))
   }
 
-  /// Runs `nailgun daemon reload` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
-  /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun daemon reload`.
+  /// Runs `nailgun daemon rebuild` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
+  /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun daemon rebuild`.
   private static func rebuild() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
-    ProcessRunner.start(binary, ["daemon", "reload"], timeout: 600) { result in
+    ProcessRunner.start(binary, ["daemon", "rebuild"], timeout: 600) { result in
       if !result.succeeded {
         Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
       }
