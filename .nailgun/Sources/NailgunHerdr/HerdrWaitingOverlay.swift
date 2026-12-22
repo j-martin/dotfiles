@@ -5,7 +5,8 @@ import NailgunKit
 /// Shows the Herdr agents that need the user: a small toast in the top right corner while the user works, once per
 /// agent, and a screen-wide overlay once nothing was typed or clicked for `threshold` seconds. Neither takes the focus
 /// nor the clicks. The toast closes as soon as the mouse moves (after `HerdrWaiting.Display.grace`), the overlay on any
-/// input, and both once no agent waits. Checks every few seconds; `hc ls` runs on a background queue.
+/// input, and both once no agent waits. Neither shows while the user picks or dictates (`PromptMarker.isBusy`), a
+/// shown one closing then. Checks every few seconds; `hc ls` runs on a background queue.
 final class HerdrWaitingOverlay {
   /// Seconds between checks.
   private static let interval: TimeInterval = 5
@@ -74,7 +75,8 @@ final class HerdrWaitingOverlay {
 
   private func update(_ waiting: [String]) {
     shownAgents.formIntersection(waiting)
-    if waiting.isEmpty {
+    let busy = PromptMarker.isBusy
+    if waiting.isEmpty || busy {
       close()
       return
     }
@@ -83,7 +85,8 @@ final class HerdrWaitingOverlay {
     }
     let idle = Self.idleSeconds()
     let next = HerdrWaiting.display(
-      waiting: waiting, shown: shownAgents, idleSeconds: min(idle.session, idle.hardware), threshold: threshold)
+      waiting: waiting, shown: shownAgents, idleSeconds: min(idle.session, idle.hardware), threshold: threshold,
+      busy: busy)
     guard let next, next != display else {
       return
     }

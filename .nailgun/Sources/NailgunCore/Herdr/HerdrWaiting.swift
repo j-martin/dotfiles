@@ -36,11 +36,11 @@ public enum HerdrWaiting {
 
   /// Returns how the `waiting` agents show: the screen-wide overlay once nothing was typed or clicked for
   /// `idleSeconds`, at least `threshold`; else a toast when an agent waits that was not in a toast or overlay already
-  /// (`shown`); else nothing.
-  public static func display(waiting: [String], shown: Set<String>, idleSeconds: Double, threshold: Double)
-    -> Display?
-  {
-    guard !waiting.isEmpty else {
+  /// (`shown`); else nothing. Nothing either while the user is `busy` picking or dictating, idle as it looks.
+  public static func display(
+    waiting: [String], shown: Set<String>, idleSeconds: Double, threshold: Double, busy: Bool = false
+  ) -> Display? {
+    guard !waiting.isEmpty, !busy else {
       return nil
     }
     if idleSeconds >= threshold {

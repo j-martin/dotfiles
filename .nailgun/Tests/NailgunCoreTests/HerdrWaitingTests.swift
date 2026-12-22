@@ -43,4 +43,9 @@ import Testing
   @Test func theScreenClosesOnTheFirstInput() {
     #expect(HerdrWaiting.Display.screen.closes(shownFor: 0))
   }
+
+  @Test func nothingShowsWhileTheUserPicksOrDictatesIdleAsItLooks() {
+    #expect(HerdrWaiting.display(waiting: ["a"], shown: [], idleSeconds: 600, threshold: 30, busy: true) == nil)
+    #expect(HerdrWaiting.display(waiting: ["a"], shown: [], idleSeconds: 5, threshold: 30, busy: true) == nil)
+  }
 }
