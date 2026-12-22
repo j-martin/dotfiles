@@ -21,8 +21,8 @@ public enum MeshCLI {
 
       Commands:
         status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
-                                  tunnels open here with their port; with --watch, again every 500 ms, in place
-                                  (a JSON line each change with --json), until ⌃C (alias st)
+                                  tunnels open here with their port; with --watch, again every 500 ms on a cleared
+                                  screen (a JSON line each change with --json), until ⌃C (alias st)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -118,13 +118,12 @@ public enum MeshCLI {
   /// How often `status --watch` asks the node.
   static let watchInterval = 0.5
 
-  /// Prints the status every `watchInterval` until killed: in place, over the previous one, the node's failure
+  /// Prints the status every `watchInterval` until killed: alone on the screen, cleared first, the node's failure
   /// shown as it is; as a compact JSON line each time it changes when `json`.
   private static func watchStatus(json: Bool) -> Never {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     var previous: String?
-    var shownLines = 0
     while true {
       let status = Result { try fullStatus() }
       if json {
@@ -144,16 +143,13 @@ public enum MeshCLI {
         case .failure(let error): body = "\(error)"
         }
         let lines = watchFrame(body + "\n\nUpdated \(time), every 500 ms: ⌃C to stop", width: terminalWidth())
-        let erase = shownLines > 0 ? "\u{1b}[\(shownLines)A\r\u{1b}[J" : ""
-        FileHandle.standardOutput.write(Data((erase + lines.joined(separator: "\n") + "\n").utf8))
-        shownLines = lines.count
+        FileHandle.standardOutput.write(Data(("\u{1b}[H\u{1b}[2J" + lines.joined(separator: "\n") + "\n").utf8))
       }
       Thread.sleep(forTimeInterval: watchInterval)
     }
   }
 
-  /// Returns the lines of `text` cut to `width` columns when known, so each takes one line of the terminal and the
-  /// next frame moves up over exactly them.
+  /// Returns the lines of `text` cut to `width` columns when known, so each takes one line of the terminal.
   static func watchFrame(_ text: String, width: Int?) -> [String] {
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     guard let width, width > 1 else {
