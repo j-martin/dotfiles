@@ -141,4 +141,25 @@ import Testing
     #expect(
       status.text() == "mac: links to box\nbox: links to mac, in Herdr\npi: removed from Herdr while unreachable")
   }
+
+  @Test func deletesAMachineForGood() throws {
+    let box = HerdrMachine(name: "box", target: "jm@box", state: "connected")
+    let hc = FakeHc([box])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    _ = try machines.toggle(.added(box))
+    _ = try machines.delete(.forgotten(HerdrMachine(name: "box", target: "jm@box")))
+    #expect(
+      try machines.rows(reach: ["work": "jm@localhost:2222"]) == [.mesh(name: "work", target: "jm@localhost:2222")])
+    hc.listing = [HerdrMachine(name: "pi", target: "pi@pi", state: "connected")]
+    _ = try machines.delete(.added(hc.listing[0]))
+    #expect(hc.calls.last == ["machine", "rm", "pi"])
+    _ = try machines.delete(.mesh(name: "work", target: "jm@localhost:2222"))
+    #expect(try machines.rows(reach: ["work": "jm@localhost:2222"]).isEmpty)
+    #expect(
+      try machines.rows(reach: ["work": "jm@localhost:2222"], deleted: true)
+        == [.mesh(name: "work", target: "jm@localhost:2222")])
+    _ = try machines.toggle(.mesh(name: "work", target: "jm@localhost:2222"))
+    #expect(try machines.hidden() == ["box", "pi"])
+  }
 }

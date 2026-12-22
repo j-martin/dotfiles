@@ -25,8 +25,9 @@ public enum MeshCLI {
                                   screen (a JSON line each change with --json), until ⌃C (alias st)
         herdr [names...]          Add machines to Herdr or remove them (their terminals keep running there), picked
                                   among those added, those removed here and the machines of the mesh whose tunnel
-                                  opens here (`hc machine add <user>@localhost:<port> --name <machine>`); the
-                                  unreachable ones removed first (alias hd)
+                                  opens here (`hc machine add <user>@localhost:<port> --name <machine>`), ⌃D
+                                  deleting the highlighted one for good; the unreachable ones removed first
+                                  (alias hd)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -129,16 +130,30 @@ public enum MeshCLI {
     for name in removed {
       SpaceCLI.printError("Removed the machine \(name), unreachable: pick it to add it back.")
     }
-    let rows = try machines.rows(reach: (try? fullStatus())?.reach ?? [:])
+    let reach = (try? fullStatus())?.reach ?? [:]
     var picked: [HerdrMachines.Row] = []
     if names.isEmpty {
-      guard !rows.isEmpty else {
-        return fail("No Herdr machine to add or remove")
+      var marked: Set<String> = []
+      while true {
+        let rows = try machines.rows(reach: reach)
+        guard !rows.isEmpty else {
+          return fail("No Herdr machine to add or remove")
+        }
+        let outcome = try prompter.pick(
+          "Herdr machines to add or remove", items: HerdrMachines.lines(rows), multiple: true,
+          preselected: Set(rows.indices.filter { marked.contains(rows[$0].name) }), keys: [herdrDeleteKey])
+        switch outcome {
+        case .picked(let indices):
+          picked = indices.map { rows[$0] }
+        case .key(_, let highlighted, let marks):
+          marked = Set(marks.map { rows[$0].name })
+          SpaceCLI.printError(try machines.delete(rows[highlighted]))
+          continue
+        }
+        break
       }
-      let indices = try prompter.pick(
-        "Herdr machines to add or remove", items: HerdrMachines.lines(rows), multiple: true, preselected: [])
-      picked = indices.map { rows[$0] }
     } else {
+      let rows = try machines.rows(reach: reach, deleted: true)
       for name in names where !removed.contains(name) {
         guard let row = rows.first(where: { $0.name == name }) else {
           return fail("No machine \(name), added, removed or in the mesh")
@@ -157,6 +172,9 @@ public enum MeshCLI {
     }
     return status
   }
+
+  /// The key deleting the highlighted Herdr machine in `herdr`'s picker.
+  public static let herdrDeleteKey = PromptKey(key: "d", title: "deletes it for good")
 
   /// How long `fullStatus` waits for the machines to tell their tunnels.
   static let accessSeconds = 2

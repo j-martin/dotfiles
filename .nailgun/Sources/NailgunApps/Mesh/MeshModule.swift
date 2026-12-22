@@ -70,8 +70,8 @@ package final class MeshModule: Module {
   }
 
   /// Picks Herdr machines to add or remove (`daemon mesh herdr`) in the picker, the unreachable ones removed first,
-  /// then shows what was done.
-  private static func pickHerdrMachines() {
+  /// ⌘D deleting the highlighted one then picking again, `notes` shown above, then shows what was done.
+  private static func pickHerdrMachines(notes earlier: [String] = []) {
     let machines = HerdrMachines()
     DispatchQueue.global(qos: .userInitiated).async {
       let found = Result { () -> (removed: [String], rows: [HerdrMachines.Row]) in
@@ -83,7 +83,8 @@ package final class MeshModule: Module {
         case .failure(let error):
           Alert.show("Herdr machines - \(error)", seconds: 6)
         case .success(let found):
-          let notes = found.removed.map { "Removed the machine \($0), unreachable: pick it to add it back." }
+          let notes =
+            earlier + found.removed.map { "Removed the machine \($0), unreachable: pick it to add it back." }
           guard !found.rows.isEmpty else {
             Alert.show((["Herdr machines - None to add or remove"] + notes).joined(separator: "\n"), seconds: 6)
             return
@@ -94,12 +95,31 @@ package final class MeshModule: Module {
             placeholder: "Herdr machines to add or remove",
             rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
             onChoose: { row, _ in toggle(row.map { [found.rows[$0.id]] } ?? [], machines: machines) },
-            message: (notes + ["⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones"])
-              .joined(separator: "\n"))
+            message: (notes + [
+              "⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones, ⌘D deletes for good"
+            ]).joined(separator: "\n"))
           picker.onChooseMany = { picked in toggle(picked.map { found.rows[$0.id] }, machines: machines) }
+          picker.keyActions = [
+            PickerKeyAction(
+              key: MeshCLI.herdrDeleteKey.key, modifiers: .command, applies: { _ in true },
+              run: { row in delete(found.rows[row.id], machines: machines) })
+          ]
           Picker.shared.show(picker)
         }
       }
+    }
+  }
+
+  /// Deletes the machine of `row` in the background, then picks again.
+  private static func delete(_ row: HerdrMachines.Row, machines: HerdrMachines) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let note: String
+      do {
+        note = try machines.delete(row)
+      } catch {
+        note = "Could not delete the machine \(row.name): \(error)"
+      }
+      DispatchQueue.main.async { pickHerdrMachines(notes: [note]) }
     }
   }
 
