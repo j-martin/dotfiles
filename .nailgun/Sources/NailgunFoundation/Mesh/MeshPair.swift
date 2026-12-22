@@ -162,9 +162,21 @@ public struct MeshPair: Sendable {
     }
   }
 
+  /// What joining did: the reply, and the other hosts of the mesh setting that are the same machine, which got the
+  /// key too.
+  public struct Joined {
+    public var reply: MeshPairing.Reply
+    public var hosts: [MeshSettings.Host]
+  }
+
   /// Joins the machine listening at `destination` with `code`: sends the key this machine reaches it with, made when
-  /// missing, trusts its host keys, authorizes its user's keys for the way back, and returns its reply.
-  public func join(destination: String, code: String, options: [String] = []) throws -> MeshPairing.Reply {
+  /// missing, trusts its host keys, authorizes its user's keys for the way back, and gives the key to the hosts of
+  /// `hosts` that are that machine under another destination (e.g. `box.local` for `box.home.example`), so the mesh
+  /// links to it with the key paired.
+  public func join(
+    destination: String, code: String, options: [String] = [],
+    hosts: [MeshSettings.Host] = ((try? MeshSettings.load()) ?? nil)?.hosts ?? []
+  ) throws -> Joined {
     guard let code = MeshPairing.normalized(code) else {
       throw Failure(description: "Not a pairing code: \(code), e.g. K7QM-2XHD-9PWA")
     }
@@ -184,7 +196,43 @@ public struct MeshPair: Sendable {
     }
     let reply = try exchange(endpoint: endpoint, code: code, publicKey: publicKey, destination: destination)
     try key.markCopied()
-    return reply
+    let same = Self.sameMachine(reply.name, in: hosts, except: destination)
+    for host in same {
+      let other = SSHHostKey(host: host.destination, options: host.options)
+      try Self.copyKey(from: key.path, to: other.path)
+      try other.markCopied()
+      if !reply.hostKeys.isEmpty,
+        let endpoint = Endpoint.parse(
+          String(decoding: try Shell.run("ssh", ["-G"] + host.options + [host.destination]), as: UTF8.self))
+      {
+        try knownHosts.trust(pattern: endpoint.pattern, keys: reply.hostKeys)
+      }
+    }
+    return Joined(reply: reply, hosts: same)
+  }
+
+  /// Returns the hosts of `hosts` that are the machine named `name` in the mesh, other than `destination`: named so,
+  /// or so before their domain, by their name or destination.
+  static func sameMachine(_ name: String, in hosts: [MeshSettings.Host], except destination: String)
+    -> [MeshSettings.Host]
+  {
+    let short = { (text: String) in String(text.split(separator: ".").first ?? "") }
+    return hosts.filter { host in
+      host.destination != destination
+        && [host.name, short(host.name), short(host.destination)].contains(name)
+    }
+  }
+
+  /// Copies the key at `source`, and its `.pub`, to `destination`, replacing the key there.
+  static func copyKey(from source: String, to destination: String) throws {
+    let files = FileManager.default
+    for suffix in ["", ".pub"] {
+      if files.fileExists(atPath: destination + suffix) {
+        try files.removeItem(atPath: destination + suffix)
+      }
+      try files.copyItem(atPath: source + suffix, toPath: destination + suffix)
+    }
+    try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination)
   }
 
   /// Sends `publicKey` to the machine listening at `endpoint` with `code` (normalized), trusts its host keys,

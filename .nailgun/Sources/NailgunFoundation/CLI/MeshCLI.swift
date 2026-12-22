@@ -202,13 +202,18 @@ public enum MeshCLI {
       return fail("Usage: \(program) pair [<destination> <code> [ssh options...]]")
     }
     let options = Array(arguments.dropFirst(2))
-    let reply = try pairing.join(destination: destination, code: arguments[1], options: options)
+    let joined = try pairing.join(destination: destination, code: arguments[1], options: options)
+    let reply = joined.reply
     SpaceCLI.printError(
       "Paired with \(reply.name) as \(reply.user): trusted its \(reply.hostKeys.count) host keys, let its"
         + " \(reply.keys.count) keys come back here.")
-    let key = SSHHostKey(host: destination, options: options)
-    try key.ensure(prompter: TerminalPrompter())
-    SpaceCLI.printError("ssh \(destination) signs in with \(key.path).")
+    let keys =
+      [SSHHostKey(host: destination, options: options)]
+      + joined.hosts.map { SSHHostKey(host: $0.destination, options: $0.options) }
+    for key in keys {
+      try key.ensure(prompter: TerminalPrompter())
+      SpaceCLI.printError("ssh \(key.host) signs in with \(key.path).")
+    }
     return 0
   }
 

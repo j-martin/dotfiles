@@ -26,6 +26,31 @@ import Testing
       knownHosts: SSHKnownHosts(path: ssh + "/known_hosts"))
   }
 
+  @Test func findsTheOtherHostsOfThePairedMachine() {
+    let hosts = [
+      MeshSettings.Host(name: "box.local", destination: "box.local"),
+      MeshSettings.Host(name: "box", destination: "box.home.example"),
+      MeshSettings.Host(name: "studio", destination: "box-tunnel"),
+      MeshSettings.Host(name: "pi", destination: "pi"),
+    ]
+    #expect(
+      MeshPair.sameMachine("box", in: hosts, except: "box.home.example").map(\.destination) == ["box.local"])
+    #expect(MeshPair.sameMachine("pi", in: hosts, except: "pi.lan").map(\.destination) == ["pi"])
+    #expect(MeshPair.sameMachine("remote", in: hosts, except: "remote").isEmpty)
+  }
+
+  @Test func copiesThePairedKeyOverTheOtherOne() throws {
+    let ssh = try directory("ssh")
+    try "new private\n".write(toFile: ssh + "/host-a", atomically: true, encoding: .utf8)
+    try "new public\n".write(toFile: ssh + "/host-a.pub", atomically: true, encoding: .utf8)
+    try "old private\n".write(toFile: ssh + "/host-b", atomically: true, encoding: .utf8)
+    try MeshPair.copyKey(from: ssh + "/host-a", to: ssh + "/host-b")
+    #expect(try String(contentsOfFile: ssh + "/host-b", encoding: .utf8) == "new private\n")
+    #expect(try String(contentsOfFile: ssh + "/host-b.pub", encoding: .utf8) == "new public\n")
+    let mode = try FileManager.default.attributesOfItem(atPath: ssh + "/host-b")[.posixPermissions] as? Int
+    #expect(mode == 0o600)
+  }
+
   @Test func pairsTwoMachinesWithTheCodeOnly() throws {
     let hostKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHost000000000000000000000000000000000000000"
     let boxKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBox0000000000000000000000000000000000000000 jm@box"
