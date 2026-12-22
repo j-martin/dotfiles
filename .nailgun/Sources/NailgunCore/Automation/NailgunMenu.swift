@@ -74,6 +74,7 @@ public enum NailgunMenu {
       .action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect"),
       .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
       .action("Add or Remove Machines in Herdr…", name: "mesh.herdr"),
+      .action("Pair a Machine or the iOS App…", name: "mesh.pair"),
     ])
 
   /// Returns the entries of the Daemon submenu after its own items: the Mesh submenu once `meshHosts`, a machine with no

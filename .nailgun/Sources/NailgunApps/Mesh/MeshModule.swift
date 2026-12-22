@@ -25,6 +25,7 @@ package final class MeshModule: Module {
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
+    context.automation.register("mesh.pair") { _ in Self.pair() }
     context.automation.register("mesh.reconnect") { [weak self] _ in
       self?.context.mesh.restart(force: true)
       Alert.show("Mesh - Reconnecting")
@@ -44,6 +45,36 @@ package final class MeshModule: Module {
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
       Alert.show("Mesh - " + (output.isEmpty ? "No other machine" : output), seconds: 8)
+    }
+  }
+
+  /// Listens for a machine or the iOS app pairing (`daemon mesh pair`) in the background, its code shown meanwhile,
+  /// then shows how it went.
+  private static func pair() {
+    let code = MeshPairing.newCode()
+    let pairing = MeshPair()
+    var lines = [
+      "Mesh - Pairing code: \(code)",
+      "On the other machine: nailgun daemon mesh pair \(MachineEnv.hostName()) \(code), or Pair in the iOS app",
+      "Listening for \(MeshPairing.listenSeconds / 60) min",
+    ]
+    if !MeshPair.sshServerAnswers() {
+      lines.append("⚠️ No ssh server answers on port 22: turn Remote Login on for the link to work")
+    }
+    let alert = Alert.show(lines.joined(separator: "\n"), seconds: TimeInterval(MeshPairing.listenSeconds))
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = Result { try pairing.listen(code: code) { Output.log($0, level: "warning", logger: "mesh") } }
+      DispatchQueue.main.async {
+        alert.close()
+        switch result {
+        case .success(let request?):
+          Alert.show("Mesh - Paired with \(request.name): its key may sign in here", seconds: 6)
+        case .success(nil):
+          Alert.show("Mesh - No machine paired", seconds: 4)
+        case .failure(let error):
+          Alert.show("Mesh - Could not pair: \(error)", seconds: 6)
+        }
+      }
     }
   }
 

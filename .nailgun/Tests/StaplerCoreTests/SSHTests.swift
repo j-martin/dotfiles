@@ -64,19 +64,4 @@ import Testing
     status.tunnels = [SSHTunnel(host: "box", port: 2223, mesh: true, failure: "taken")]
     #expect(try SSHReverse.parse(["box"], meshHosts: hosts).carried(by: status, meshHosts: hosts) == nil)
   }
-
-  @Test func allowsPasswordLoginsForTheMinutesGivenThenGoesBackToKeysOnly() {
-    #expect(SSHPasswordAuth.minutes([]) == 10)
-    #expect(SSHPasswordAuth.minutes(["5"]) == 5)
-    #expect(SSHPasswordAuth.minutes(["0"]) == nil)
-    #expect(SSHPasswordAuth.minutes(["x"]) == nil)
-    #expect(SSHPasswordAuth.minutes(["5", "6"]) == nil)
-    #expect(SSHPasswordAuth.override.contains("PasswordAuthentication yes\n"))
-    #expect(
-      SSHPasswordAuth.keysOnlyCommands(home: "/Users/me") == [
-        ["rm", "-f", "/var/run/sshd-allow-password-temporarily.conf"],
-        ["install", "-m", "0644", "/Users/me/.config/ssh/sshd_config", "/etc/ssh/sshd_config.d/000-keys-only.conf"],
-        ["sshd", "-t"],
-      ])
-  }
 }

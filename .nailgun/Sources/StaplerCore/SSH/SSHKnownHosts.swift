@@ -24,13 +24,20 @@ public struct SSHKnownHosts: Sendable {
   /// returns whether it changed anything.
   @discardableResult
   public func trust(target: String, key: String) throws -> Bool {
-    let pattern = Self.pattern(target)
+    return try trust(pattern: Self.pattern(target), keys: [key])
+  }
+
+  /// Makes `keys` the ones trusted for the hosts `pattern` names (e.g. `box.local` or `[localhost]:2222`), replacing
+  /// the keys it had, and returns whether it changed anything.
+  @discardableResult
+  public func trust(pattern: String, keys: [String]) throws -> Bool {
     let found =
       (try? Shell.capture("ssh-keygen", ["-F", pattern, "-f", path])).map {
         String(decoding: $0.output, as: UTF8.self)
       } ?? ""
-    let body = key.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init) ?? key
-    if found.split(separator: "\n").contains(where: { !$0.hasPrefix("#") && $0.contains(body) }) {
+    let lines = found.split(separator: "\n").filter { !$0.hasPrefix("#") }
+    let bodies = keys.map { $0.split(whereSeparator: \.isWhitespace).dropFirst().first.map(String.init) ?? $0 }
+    if lines.count == keys.count, bodies.allSatisfy({ body in lines.contains { $0.contains(body) } }) {
       return false
     }
     if FileManager.default.fileExists(atPath: path) {
@@ -44,7 +51,7 @@ public struct SSHKnownHosts: Sendable {
     let handle = try FileHandle(forWritingTo: URL(fileURLWithPath: createdFile()))
     defer { try? handle.close() }
     try handle.seekToEnd()
-    try handle.write(contentsOf: Data("\(pattern) \(key)\n".utf8))
+    try handle.write(contentsOf: Data(keys.map { "\(pattern) \($0)\n" }.joined().utf8))
     return true
   }
 

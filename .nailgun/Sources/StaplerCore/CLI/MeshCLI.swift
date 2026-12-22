@@ -19,8 +19,8 @@ public enum MeshCLI {
       `options` (more ssh options), `command` (`\(MeshSettings.Host.defaultCommand)` by default) and `reversePort`
       (the port the link opens there for the way back here); and `sshPort`, where the reverse ports lead: the node's
       own ssh server, on 127.0.0.1:\(MeshSSHD.defaultPort) by default (keys of ~/.ssh/authorized_keys only, no
-      Remote Login needed), the system's with 22. Run `stapler ssh key <destination>` once per host, to make and copy
-      this machine's key for it.
+      Remote Login needed), the system's with 22. Pair with each host once, no password needed: `pair` there, then
+      `pair <destination> <code>` here.
 
       Commands:
         status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
@@ -29,22 +29,25 @@ public enum MeshCLI {
         herdr [names...]          Add machines to Herdr or remove them (their terminals keep running there), picked
                                   among those added, those removed here and the machines of the mesh whose tunnel
                                   opens here (`hc machine add <user>@localhost:<port> --name <machine>`), ⌃D
-                                  deleting the highlighted one, no longer kept (the node adds a machine of the
-                                  mesh by itself, unless removed); the unreachable ones removed first (alias hd)
+                                  deleting the highlighted one, no longer kept (the node adds the machines of the
+                                  mesh whose tunnel opens here by itself, even one removed); the unreachable ones
+                                  removed first (alias hd)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
                                   machine in turn, its output shown and its questions asked here, again until no
                                   machine pushed after another synced (3 rounds at most) (alias sy)
-        allow-password [minutes]  Allow ssh password logins on this Mac for the minutes (10 by default), or until
-                                  Enter or ⌃C, e.g. for the iOS app to install its key, sudo asked here; then
-                                  back to keys only (alias ap)
+        pair [<destination> <code> [ssh options...]]
+                                  Pair with another machine, or the iOS app, without passwords: alone, listen on
+                                  port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min and show a one-time code; with a
+                                  destination and that code, on the other machine, give it the key reaching it,
+                                  trust its ssh host keys and let its user come back (alias p)
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
         run                       Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only
         help                      Show this help
       """
-    let commands = ["hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "ap": "allow-password"]
+    let commands = ["hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair"]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -76,12 +79,8 @@ public enum MeshCLI {
         return 0
       case "sync":
         return try sync(rest)
-      case "allow-password":
-        guard let minutes = SSHPasswordAuth.minutes(rest) else {
-          return fail("Usage: \(program) allow-password [minutes]")
-        }
-        try SSHPasswordAuth.allow(minutes: minutes)
-        return 0
+      case "pair":
+        return try pair(rest, program: program)
       case "serve":
         return try serve()
       case "run":
@@ -178,6 +177,41 @@ public enum MeshCLI {
     return status
   }
 
+  /// Listens for a machine pairing without `arguments`, else joins the one `<destination> <code> [ssh options...]`
+  /// names.
+  private static func pair(_ arguments: [String], program: String) throws -> Int32 {
+    let pairing = MeshPair()
+    guard let destination = arguments.first else {
+      let code = MeshPairing.newCode()
+      SpaceCLI.printError("Pairing code: \(code)")
+      SpaceCLI.printError(
+        "On the other machine: \(program) pair \(MachineEnv.hostName()) \(code), or Pair in the iOS app.")
+      SpaceCLI.printError(
+        "Listening on port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min, ⌃C to stop.")
+      if !MeshPair.sshServerAnswers() {
+        SpaceCLI.printError("⚠️ No ssh server answers on port 22 here: turn Remote Login on for the link to work.")
+      }
+      guard let request = try pairing.listen(code: code, report: { SpaceCLI.printError($0) }) else {
+        return fail("No machine paired")
+      }
+      let user = request.user.map { " (\($0))" } ?? ""
+      SpaceCLI.printError("Paired with \(request.name)\(user): its key may sign in here.")
+      return 0
+    }
+    guard arguments.count >= 2 else {
+      return fail("Usage: \(program) pair [<destination> <code> [ssh options...]]")
+    }
+    let options = Array(arguments.dropFirst(2))
+    let reply = try pairing.join(destination: destination, code: arguments[1], options: options)
+    SpaceCLI.printError(
+      "Paired with \(reply.name) as \(reply.user): trusted its \(reply.hostKeys.count) host keys, let its"
+        + " \(reply.keys.count) keys come back here.")
+    let key = SSHHostKey(host: destination, options: options)
+    try key.ensure(prompter: TerminalPrompter())
+    SpaceCLI.printError("ssh \(destination) signs in with \(key.path).")
+    return 0
+  }
+
   /// The key deleting the highlighted Herdr machine in `herdr`'s picker.
   public static let herdrDeleteKey = PromptKey(key: "d", title: "deletes it")
 
@@ -200,8 +234,7 @@ public enum MeshCLI {
           (try? status.get()).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
           ?? "{\"error\":\"no status from the mesh node\"}"
         if line != previous {
-          print(line)
-          fflush(stdout)
+          FileHandle.standardOutput.write(Data((line + "\n").utf8))
           previous = line
         }
       } else {

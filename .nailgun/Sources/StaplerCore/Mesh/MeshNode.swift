@@ -222,7 +222,7 @@ public final class MeshNode: @unchecked Sendable {
   private func connect(_ host: MeshSettings.Host) {
     let key = SSHHostKey(host: host.destination, options: host.options)
     guard key.isReady else {
-      router.setDown(host.name, "no key: run `stapler ssh key \(host.destination)`")
+      router.setDown(host.name, "not paired: \(SSHHostKey.pairHint(host.destination))")
       return
     }
     let process = Process()

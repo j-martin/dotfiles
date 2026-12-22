@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# ssh: the keys-only sshd of this Mac, a temporary password override, and `sshr` (`stapler ssh`).
+# ssh: the keys-only sshd of this Mac and `sshr` (`stapler ssh`). New machines pair without passwords: `nailgun daemon mesh pair`.
 
-# Lives in /var/run, which macOS wipes at boot, so password auth never survives a reboot.
-# Must match the `Include` in ~/.config/ssh/sshd_config.
+# What the former `_ssh_allow_password` left to allow passwords, removed by `_ssh_keys_only`.
 __SSH_PASSWORD_CONF='/var/run/sshd-allow-password-temporarily.conf'
 __SSH_KEYS_ONLY_CONF='/etc/ssh/sshd_config.d/000-keys-only.conf'
 
@@ -12,32 +11,7 @@ _ssh_keys_only() {
   sudo rm -f "${__SSH_PASSWORD_CONF}"
   sudo install -m 0644 "$HOME/.config/ssh/sshd_config" "${__SSH_KEYS_ONLY_CONF}"
   sudo sshd -t || return 1
-  _info "Password auth disabled, ssh-key only. Run '_ssh_allow_password [minutes]' to allow it temporarily."
-}
-
-# Temporarily allows ssh password auth for the given minutes (default 10) or until Enter/Ctrl-C, then goes back to
-# keys only with `_ssh_keys_only`.
-_ssh_allow_password() {
-  local minutes="${1:-10}"
-  (
-    sudo --validate || exit 1
-    # Refreshes the sudo timestamp so the revert does not prompt after the timeout; stopped by the EXIT trap.
-    while sudo --non-interactive --validate 2> /dev/null; do
-      sleep 60
-    done &
-    local keepalive=$!
-    _ssh_keys_only || exit 1
-    trap '_ssh_keys_only; kill "${keepalive}" 2> /dev/null' EXIT
-    trap 'exit 130' INT TERM HUP
-    printf '%s\n' \
-      'PasswordAuthentication yes' \
-      'KbdInteractiveAuthentication yes' \
-      'AuthenticationMethods any' \
-      | sudo tee "${__SSH_PASSWORD_CONF}" > /dev/null
-    sudo sshd -t || exit 1
-    _warn "Password auth enabled for ${minutes} min. Press Enter or Ctrl-C to revert."
-    read -r -t "$((minutes * 60))" || true
-  )
+  _info "Password auth disabled, ssh-key only. Pair new machines with 'nailgun daemon mesh pair'."
 }
 
 # Asks the running sshd which auth methods it offers and reports whether passwords are accepted.
