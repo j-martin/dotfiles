@@ -40,7 +40,7 @@ public enum Shell {
   }
 
   /// What a program printed and how it ended, see `capture`.
-  public struct Captured {
+  public struct Captured: Sendable {
     public var status: Int32
     public var output: Data
     public var errors: Data

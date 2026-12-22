@@ -75,11 +75,12 @@ public final class PrefixedOutput: @unchecked Sendable {
     descriptor = secondary
     reader = main
     let done = done
+    let source = main
     Thread.detachNewThread {
       var prefixer = LinePrefixer(prefix)
       var chunk = [UInt8](repeating: 0, count: 65_536)
       while true {
-        let count = read(main, &chunk, chunk.count)
+        let count = read(source, &chunk, chunk.count)
         guard count > 0 else {
           break
         }
