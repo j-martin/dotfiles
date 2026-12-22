@@ -74,6 +74,7 @@ public enum UnixSocket {
     guard socket >= 0 else {
       throw Failure(description: "Could not create a socket: \(String(cString: strerror(errno)))")
     }
+    closeOnExec(socket)
     #if canImport(Darwin)
       var one: Int32 = 1
       setsockopt(socket, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -134,6 +135,7 @@ public enum UnixSocket {
     guard socket >= 0 else {
       throw Failure(description: "Could not create a socket: \(String(cString: strerror(errno)))")
     }
+    closeOnExec(socket)
     let result = try withAddress(path) { address, length in
       #if canImport(Glibc)
         Glibc.bind(socket, address, length)
@@ -149,6 +151,12 @@ public enum UnixSocket {
     return socket
   }
 
+  /// Keeps `descriptor` from the programs started after it, e.g. a sync's `mise install` holding the mesh's socket
+  /// after the daemon that listened there is gone, so the next one cannot listen.
+  public static func closeOnExec(_ descriptor: Int32) {
+    _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC)
+  }
+
   /// Returns the next connection to the listening `socket`, nil once it is closed.
   public static func accept(_ socket: Int32) -> Int32? {
     while true {
@@ -158,6 +166,7 @@ public enum UnixSocket {
         let connection = Darwin.accept(socket, nil, nil)
       #endif
       if connection >= 0 {
+        closeOnExec(connection)
         #if canImport(Darwin)
           var one: Int32 = 1
           setsockopt(connection, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))

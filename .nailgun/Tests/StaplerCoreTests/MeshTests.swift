@@ -278,6 +278,22 @@ import Yams
     #expect(MeshHomeSync.info.offered == false)
   }
 
+  @Test func keepsTheMeshSocketFromTheProgramsItsSyncsStart() throws {
+    let path = "/tmp/ngct-\(getpid())"
+    let listener = try UnixSocket.listening(path: path)
+    defer {
+      close(listener)
+      unlink(path)
+    }
+    let client = try UnixSocket.connected(path: path)
+    defer { close(client) }
+    let connection = try #require(UnixSocket.accept(listener))
+    defer { close(connection) }
+    for descriptor in [listener, client, connection] {
+      #expect(fcntl(descriptor, F_GETFD) & FD_CLOEXEC != 0)
+    }
+  }
+
   @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {
     var prefixer = LinePrefixer("[mini] ")
     #expect(prefixer.prefixed(Data("one\ntw".utf8)) == Data("[mini] one\n[mini] tw".utf8))

@@ -93,6 +93,9 @@ public enum MeshHomeSync {
     guard pipe(&descriptors) == 0, input >= 0 else {
       return ["failed", "", "Could not open a pipe: \(String(cString: strerror(errno)))"]
     }
+    for descriptor in descriptors + [input] {
+      UnixSocket.closeOnExec(descriptor)
+    }
     let output = MeshOutput(reading: descriptors[0], writing: descriptors[1], session: session)
     let answer = AnswerBox()
     let prompter = JSONPrompter(
