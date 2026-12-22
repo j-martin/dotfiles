@@ -17,8 +17,14 @@ const EPSILON = 1e-6;
 export const MIN_ROWS = 3;
 
 /**
- * A pane's height, by its block: the rows it shows now, and the lines it was given (`jm.lines`), if any.
- * @typedef {{ rows: (block: SplitNode) => number | undefined, lines: (block: SplitNode) => number | undefined }} Heights
+ * A pane's height, by its block: the rows it shows now, and the lines it was given (`jm.lines`), if any; `chrome`, the
+ * rows each pane takes beyond its terminal's (its header, padding, border and gap, and the part of a row its
+ * terminal cannot use), 0 when unknown.
+ * @typedef {{
+ *   rows: (block: SplitNode) => number | undefined,
+ *   lines: (block: SplitNode) => number | undefined,
+ *   chrome?: number,
+ * }} Heights
  */
 
 export class UnknownShape extends Error {}
@@ -94,9 +100,9 @@ export function linesOf(node, heights) {
 }
 
 /**
- * The height shares of a column's children: the ones given lines get those lines out of the column's rows, the others
- * share what is left by their leaf panes along the column, `MIN_ROWS` a pane at least; null when no child has lines or
- * a pane's rows are unknown, for the even split.
+ * The height shares of a column's children: the ones given lines get those lines, and the chrome of their panes, out of
+ * the column's rows and chrome, the others share what is left by their leaf panes along the column, `MIN_ROWS` a pane
+ * at least; null when no child has lines or a pane's rows are unknown, for the even split.
  * @param {SplitNode[]} kids
  * @param {number[]} spans the leaf panes of each child along the column
  * @param {Heights} heights
@@ -105,12 +111,14 @@ export function linesOf(node, heights) {
 function columnShares(kids, spans, heights) {
   const lines = kids.map((kid) => linesOf(kid, heights));
   if (lines.every((l) => l === undefined)) return null;
-  const total = kids.reduce((sum, kid) => sum + (rowsOf(kid, heights) ?? NaN), 0);
+  const chrome = Math.max(0, heights.chrome ?? 0);
+  const total = kids.reduce((sum, kid, i) => sum + (rowsOf(kid, heights) ?? NaN) + spans[i] * chrome, 0);
   if (!Number.isFinite(total) || total <= 0) return null;
+  const boxes = lines.map((l, i) => (l === undefined ? undefined : l + spans[i] * chrome));
   const freeSpan = spans.reduce((sum, span, i) => sum + (lines[i] === undefined ? span : 0), 0);
-  const given = lines.reduce((/** @type {number} */ sum, l) => sum + (l ?? 0), 0);
-  const left = Math.max(total - given, freeSpan * MIN_ROWS);
-  const shares = kids.map((_, i) => lines[i] ?? (freeSpan ? (left * spans[i]) / freeSpan : 0));
+  const given = boxes.reduce((/** @type {number} */ sum, b) => sum + (b ?? 0), 0);
+  const left = Math.max(total - given, freeSpan * (MIN_ROWS + chrome));
+  const shares = kids.map((_, i) => boxes[i] ?? (freeSpan ? (left * spans[i]) / freeSpan : 0));
   const sum = shares.reduce((a, b) => a + b, 0);
   return shares.map((share) => share / sum);
 }
@@ -234,4 +242,53 @@ export const changedLines = (before, panes, terminals, label) => {
     .filter(([tab, sig]) => (perTab.get(tab)?.length ?? 0) > 1 && before.has(tab) && before.get(tab) !== sig)
     .map(([tab]) => tab);
   return { lines, changed };
+};
+
+/**
+ * The chrome of a pane, in rows (see `Heights`), fitted from the panes of a column, each its share of the column's
+ * height (its weight over its siblings') and the rows its terminal shows: rows = share × the column's rows − chrome.
+ * Null when the shares are too close to tell, or the fit makes no sense.
+ * @param {{ share: number, rows: number }[]} samples
+ * @returns {number | null}
+ */
+export const fitChrome = (samples) => {
+  if (samples.length < 2) return null;
+  const n = samples.length;
+  const meanShare = samples.reduce((sum, s) => sum + s.share, 0) / n;
+  const meanRows = samples.reduce((sum, s) => sum + s.rows, 0) / n;
+  const spread = samples.reduce((sum, s) => sum + (s.share - meanShare) ** 2, 0);
+  if (Math.max(...samples.map((s) => s.share)) - Math.min(...samples.map((s) => s.share)) < 0.05) return null;
+  const height = samples.reduce((sum, s) => sum + (s.share - meanShare) * (s.rows - meanRows), 0) / spread;
+  const chrome = meanShare * height - meanRows;
+  return height > 0 && chrome >= 0 && chrome < height / 2 ? chrome : null;
+};
+
+/**
+ * The samples `fitChrome` takes from a tree: for each column, its panes' shares of it and their rows, the first
+ * column with panes of distinct enough shares.
+ * @param {SplitNode} root
+ * @param {(block: SplitNode) => number | undefined} rows
+ * @returns {number | null}
+ */
+export const chromeOf = (root, rows) => {
+  /** @param {SplitNode} node @returns {number | null} */
+  const walk = (node) => {
+    if (node.type === "block") return null;
+    const kids = node.children ?? [];
+    if (node.type === "column") {
+      const weight = (/** @type {SplitNode} */ k) => /** @type {any} */ (k.size)?.weight ?? 1;
+      const total = kids.reduce((sum, k) => sum + weight(k), 0);
+      const samples = kids
+        .filter((k) => k.type === "block" && rows(k) !== undefined)
+        .map((k) => ({ share: weight(k) / total, rows: /** @type {number} */ (rows(k)) }));
+      const fitted = samples.length === kids.length ? fitChrome(samples) : null;
+      if (fitted !== null) return fitted;
+    }
+    for (const kid of kids) {
+      const found = walk(kid);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  return walk(root);
 };

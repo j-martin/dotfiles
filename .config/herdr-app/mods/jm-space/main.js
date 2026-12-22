@@ -319,14 +319,18 @@ const ageName = (hours) => (hours === 0 ? "Any idle shell" : `Idle for ${hours}h
  * Balances the focused tab, telling when it fails.
  * @returns {Promise<void>}
  */
-const balanceFocused = async () => {
+/**
+ * Balances the focused tab.
+ * @param {(ms: number) => Promise<void>} sleep
+ */
+const balanceFocused = async (sleep) => {
   const f = focused();
   if (!f?.tab) {
     return;
   }
   const machine = spaces().find((s) => s.id === f.space)?.machine ?? null;
   try {
-    await balanceTab(f.tab, machine);
+    await balanceTab(f.tab, machine, { sleep });
   } catch (e) {
     notify({
       title: TITLE,
@@ -352,8 +356,8 @@ export default class SpaceMenu extends View {
       if (checking()) {
         return;
       }
-      cx.spawn(async () => {
-        await balanceFocused();
+      cx.spawn(async (/** @type {any} */ task) => {
+        await balanceFocused((/** @type {number} */ ms) => task.sleep(ms));
         this.close();
       });
       return;
@@ -738,8 +742,8 @@ export default class SpaceMenu extends View {
     }
     if (row.kind === "balance") {
       this.moving = true;
-      cx.spawn(async () => {
-        await balanceFocused();
+      cx.spawn(async (/** @type {any} */ task) => {
+        await balanceFocused((/** @type {number} */ ms) => task.sleep(ms));
         this.close();
       });
       return;

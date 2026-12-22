@@ -6,6 +6,8 @@ import {
   blocks,
   changedLines,
   changedTabs,
+  chromeOf,
+  fitChrome,
   differs,
   findTab,
   leaves,
@@ -185,4 +187,42 @@ test("changedLines: a tab whose pane's lines changed, while it has several panes
   const { lines } = changedLines(null, panes, at("5", "5"), "jm.lines");
   assert.deepEqual(changedLines(lines, panes, at("5", "5"), "jm.lines").changed, []);
   assert.deepEqual(changedLines(lines, panes, at("7", "9"), "jm.lines").changed, ["a"]);
+});
+
+test("fitChrome: the rows a pane takes beyond its terminal's, from panes of unequal heights", () => {
+  // A column of 71 rows, each pane losing 5 to its header and padding, the rows its terminal shows floored.
+  const samples = [0.4553571428571429, 0.08928571428571429, 0.4553571428571429, 0.3].map((share) => ({
+    share,
+    rows: Math.floor(share * 71 - 5),
+  }));
+  const chrome = fitChrome(samples);
+  assert.ok(chrome !== null && chrome >= 4.5 && chrome < 6.5, `chrome ${chrome}`);
+  assert.equal(
+    fitChrome([
+      { share: 0.5, rows: 30 },
+      { share: 0.5, rows: 30 },
+    ]),
+    null,
+    "equal heights tell nothing",
+  );
+});
+
+test("a pane given lines gets them and its chrome, the others share the rest", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b"), pane("c")] };
+  const heights = { ...heightsOf({ a: 27, b: 1, c: 27 }, { b: 5 }), chrome: 5 };
+  const out = weights(balance(root, heights)).map((w) => w * 70);
+  assert.ok(Math.abs(out[1] - 10) < 1e-9, `the lined pane's box is its 5 lines and 5 of chrome: ${out[1]}`);
+  assert.ok(Math.abs(out[0] - 30) < 1e-9 && Math.abs(out[2] - 30) < 1e-9);
+});
+
+test("chromeOf: fitted from the first column whose panes have unequal heights", () => {
+  const sized = (id, weight) => ({ ...pane(id), size: { weight } });
+  const root = {
+    type: "row",
+    id: "r",
+    children: [{ type: "column", id: "c", children: [sized("a", 0.45), sized("b", 0.1), sized("c", 0.45)] }],
+  };
+  const rows = { a: Math.floor(0.45 * 71 - 5), b: Math.floor(0.1 * 71 - 5), c: Math.floor(0.45 * 71 - 5) };
+  const chrome = chromeOf(root, (b) => rows[b.id]);
+  assert.ok(chrome !== null && chrome >= 4.5 && chrome < 6.5, `chrome ${chrome}`);
 });
