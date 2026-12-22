@@ -36,4 +36,12 @@ import Testing
     try Data([0x89, 0x50, 0x00, 0x01]).write(to: URL(fileURLWithPath: path))
     #expect(SpaceCd.filePreview(path) == "Binary file, 4 bytes")
   }
+
+  @Test(.enabled(if: Shell.which("bat") != nil)) func aColoredFileIsHighlightedAfterItsSyntaxKeepingItsText() throws {
+    let path = try directory() + "/main.swift"
+    try "let answer = 42\nprint(answer)".write(toFile: path, atomically: true, encoding: .utf8)
+    let preview = SpaceCd.filePreview(path, colored: true)
+    #expect(preview.contains("\u{1B}["))
+    #expect(ANSI.strip(preview) == "let answer = 42\nprint(answer)")
+  }
 }

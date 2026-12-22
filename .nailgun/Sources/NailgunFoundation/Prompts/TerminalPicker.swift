@@ -212,7 +212,7 @@ public enum TerminalPicker {
       lines += Array(repeating: "", count: max(header + model.pageSize - lines.count, 0))
       lines.append("\u{1B}[2m" + String(repeating: "─", count: max(columns, 1)) + "\u{1B}[0m")
       let text = model.highlighted.map(detail) ?? ""
-      lines += text.components(separatedBy: "\n").prefix(previewHeight - 1).map { clip($0, columns) }
+      lines += text.components(separatedBy: "\n").prefix(previewHeight - 1).map { ANSI.clip($0, columns) }
     }
     let own = extra.map { "⌃\($0.key.uppercased()) \($0.title) · " }.joined()
     let switching = tabs.isEmpty ? "" : "←/→ or ⇥ tabs · "

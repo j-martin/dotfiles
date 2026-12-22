@@ -12,7 +12,7 @@ extension SpaceCd {
     let box = FileDetailsBox()
     let details = PickerDetails(files.map { _ in PickerDetails.Entry(updating: true) }) { index in
       DispatchQueue.global(qos: .userInitiated).async {
-        box.details?.set(index, text: preview(of: files[index]))
+        box.details?.set(index, text: preview(of: files[index], colored: true))
       }
     }
     box.details = details
@@ -24,13 +24,14 @@ extension SpaceCd {
     weak var details: PickerDetails?
   }
 
-  /// Returns the preview of `go`: the entries of a directory, the content of a file; nothing for the other rows.
-  public static func preview(of go: Go) -> String {
+  /// Returns the preview of `go`: the entries of a directory, the content of a file, `colored` by its syntax; nothing
+  /// for the other rows.
+  public static func preview(of go: Go, colored: Bool = false) -> String {
     switch go {
     case .cd(let path), .show(let path):
       return directoryPreview(path)
     case .open(let path):
-      return filePreview(path)
+      return filePreview(path, colored: colored)
     case .focus, .resume:
       return ""
     }
@@ -53,8 +54,8 @@ extension SpaceCd {
   }
 
   /// Returns the first `previewLines` lines of the file at `path`, read up to `previewBytes`; its size alone when it
-  /// is binary (it holds a NUL byte, or is not UTF-8).
-  public static func filePreview(_ path: String) -> String {
+  /// is binary (it holds a NUL byte, or is not UTF-8). `colored`, its syntax is highlighted by `bat`, when it runs.
+  public static func filePreview(_ path: String, colored: Bool = false) -> String {
     guard let handle = FileHandle(forReadingAtPath: path) else {
       return "Could not read \(Paths.abbreviate(path))"
     }
@@ -68,9 +69,24 @@ extension SpaceCd {
       return "Binary file, \(size) bytes"
     }
     let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-    let shown = lines.prefix(previewLines).joined(separator: "\n")
     let cut = lines.count > previewLines || data.count < size
+    let shown =
+      (colored ? highlighted(path, lines: previewLines) : nil) ?? lines.prefix(previewLines).joined(separator: "\n")
     return cut ? shown + "\n…" : shown
+  }
+
+  /// Returns the first `lines` lines of the file at `path` colored by `bat` after its syntax, nil when `bat` is missing
+  /// or fails.
+  static func highlighted(_ path: String, lines: Int) -> String? {
+    let arguments = [
+      "--color=always", "--style=plain", "--paging=never", "--wrap=never", "--line-range=:\(lines)", "--", path,
+    ]
+    guard let captured = try? Shell.capture("bat", arguments, timeout: 5), captured.status == 0, !captured.timedOut,
+      let text = String(data: captured.output, encoding: .utf8), !text.isEmpty
+    else {
+      return nil
+    }
+    return text.hasSuffix("\n") ? String(text.dropLast()) : text
   }
 
   /// Returns `data` as UTF-8 when only its last character was cut by the read, else nil.

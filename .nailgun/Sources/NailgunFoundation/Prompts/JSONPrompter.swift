@@ -78,11 +78,11 @@ public struct PromptDetail: Codable, Equatable, Sendable {
   public var updated: Date?
   public var updating: Bool
 
-  /// Returns the details of `item` of `tab`.
+  /// Returns the details of `item` of `tab`, their colors dropped: nailgun's picker shows plain text.
   public init(tab: Int, item: Int, entry: PickerDetails.Entry) {
     self.tab = tab
     self.item = item
-    self.text = entry.text
+    self.text = ANSI.strip(entry.text)
     self.updated = entry.updated
     self.updating = entry.updating
   }
