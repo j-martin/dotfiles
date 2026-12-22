@@ -11,7 +11,7 @@ set -o errexit -o nounset -o pipefail
 readonly MOBILE="Mobile"
 readonly PROJECT="${MOBILE}/NailgunMobile.xcodeproj"
 readonly SCHEME="NailgunMobile"
-readonly BUNDLE_ID="ca.jmartin.nailgun"
+readonly BUNDLE_ID="ca.jmartin.nailgun.mobile"
 readonly DERIVED_DATA="${MOBILE}/.build/mobile"
 readonly PACKAGES="${MOBILE}/.build/SourcePackages"
 readonly RESOLVED="Package.resolved"
