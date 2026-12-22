@@ -10,7 +10,7 @@ It lives in this directory since it is the working directory of `dot-agent`.
 - Never write any secrets or sensitive information in files that may be committed.
 - Avoid references to machine-specific local directory and file paths as much as possible.
 - Use `mise` tasks (`mise.toml`, `mise run <task>`) for project tasks, never `Taskfile.yml`/`task` or Makefiles.
-  The tasks of `~/mise.toml` are prefixed `dot-` (e.g. `dot-lint`): mise lists them in every directory under `~`, next to a project's own.
+  The tasks of `~/mise.toml` are prefixed `dot:` (e.g. `dot:lint`): mise lists them in every directory under `~`, next to a project's own.
   Convert existing `Taskfile.yml` files to `mise.toml` when touching them.
 - Iterate on the `AGENTS.md` file to add new rules and instructions, and update the snippets library accordingly based on the instructions you are given during regular prompting.
 - Only add a customization to `~/.config/shell/setup/setup` (high-level steps only, the logic in shared `~/.config/shell/functions`) if it cannot be committed as a text file or symlink in the home dir, or if it lives outside the home dir.
@@ -19,7 +19,7 @@ It lives in this directory since it is the working directory of `dot-agent`.
   Add Homebrew formulae (`"brew:<name>"`) and casks (`"brew-cask:<name>"`) to `[bootstrap.packages]` in `~/.config/mise/conf.d/bootstrap.toml` (or the `.personal`/`.work` variant), then install them with `mise bootstrap packages apply`.
   `~/bin/brew` shims Homebrew so a `brew install` (from a script or a habit) goes through mise too; the `mb*` aliases (`mbu`, `mbo`, `mbm`, `mbc`, `mbd`) manage the packages.
 - When refactoring or renaming code, always use `home grep` to check for previous usages.
-- Always run `mise run dot-lint` (and fix) and `mise run dot-fmt` after you are done.
+- Always run `mise run dot:lint` (and fix) and `mise run dot:fmt` after you are done.
   Never `mise fmt`: it is a mise built-in that only formats `mise.toml`.
 - If I ask you to add something, first check whether something like it already exists.
   Ask me if it does.
@@ -66,7 +66,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - Only use plain `git` inside directories that are their own repository (e.g. vendored submodules, `~/src/...`).
     When unsure, check with `git rev-parse --is-inside-work-tree` first.
 - `git sync` is `nailgun-core git sync` (`nailgun git sync`, `GitSync` in `NailgunFoundation/Git`), `~/bin/git-sync` only running it; new git workflows go in that `git` group too.
-  `git leaks` (`nailgun-core git leaks`) runs its gitleaks check alone, asking nothing, on the changes not pushed yet (committed or not) and their messages: the dotfiles' `mise run dot-lint` runs it.
+  `git leaks` (`nailgun-core git leaks`) runs its gitleaks check alone, asking nothing, on the changes not pushed yet (committed or not) and their messages: the dotfiles' `mise run dot:lint` runs it.
   It runs the hooks of `.git-sync-hooks/<stage>/` at the top of the work tree, if a repository has some: `pre-sync` ones first, `post-pull` ones after the pull (`GIT_SYNC_BEFORE`/`GIT_SYNC_AFTER`).
 - The dotfiles sync with `nailgun daemon sync` (`nailgun-core daemon sync`, `h sync`, `hsync`; `HomeSync` in `NailgunFoundation/Git`): `git sync` of the dotfiles, then `mise install` in `~` (the global tools and bootstrap packages, before a rebuild may need them), then what the pull calls for, nailgun rebuilt in the background when `.nailgun` changed (`nailgun-core` and its `nailgun-core-mesh` service on Linux), else its config reloaded, and `spacemacs-lock check` when the Spacemacs lock changed.
   Put what must follow a pull of the dotfiles in `HomeSync`, not in hooks or a shell wrapper.
@@ -113,7 +113,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - If I ask for an alias and it is not a simple one-liner, then it should be a function.
 - Avoid `.sh`.
 - Always use `#!/usr/bin/env bash`.
-- Shell files (zsh included) must be valid bash: in `~`, `mise run dot-fmt` (`shfmt`) must be run and `mise run dot-lint` (`shellcheck`) must pass.
+- Shell files (zsh included) must be valid bash: in `~`, `mise run dot:fmt` (`shfmt`) must be run and `mise run dot:lint` (`shellcheck`) must pass.
   Vendor code as git submodules: they are excluded from `fmt` and `lint`.
 - Avoid inlining data in shell scripts unless it needs to be compact (a single file) or having other files would be impractical.
 - Do not inline Python in shell functions: put executable scripts in `~/.config/shell/utils/` (on `PATH`, never sourced at shell startup) with a proper shebang (`#!/usr/bin/env -S python3 -I -B`) instead of boilerplate shell wrappers.
@@ -129,7 +129,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   `~/bin/nailgun` links to its binary for the CLI subcommands.
   Never use the Xcode UI.
 - In `~/.nailgun`: `mise run build` (build, sign and install the app, link `~/bin/nailgun-core` built along, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
-  On a new machine: `mise run dot-nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
+  On a new machine: `mise run dot:nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
 - Everything runs on the daemon's main thread: never block it.
   Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main.
   Prefer native APIs (EventKit, CoreAudio, IOKit, Accessibility) over Apple Events, and Apple Events (in-process `NSAppleScript`) over `osascript`/JXA.
@@ -208,7 +208,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - `meetings sync` runs the Granola Sync plugin through the Obsidian CLI (`obsidian eval`), waiting for it, then `meetings redact`.
   The plugin keeps the Granola API key and only shows its errors as Obsidian notices.
 - The shell wrappers `_meetings_sync` (`meetings-sync`) and `_meetings_redact` (`meetings-redact`) rebuild `~/bin/meetings` when its sources changed.
-  In `~/.config/meetings`: `mise run build`, `mise run test`, `mise run fmt`, `mise run lint`; on a new machine, `mise run dot-meetings:install` from `~`.
+  In `~/.config/meetings`: `mise run build`, `mise run test`, `mise run fmt`, `mise run lint`; on a new machine, `mise run dot:meetings:install` from `~`.
 
 # Emacs Config
 
@@ -216,4 +216,4 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Never modify files in `~/.emacs.d/` or `~/.spacemacs.d/configuration.el`.
 - There is `~/.config/private/configuration.org` for config I do not want to be public.
 - Do not modify the config in `~/.emacs.d` beyond removing `.elc` files.
-- `~/.spacemacs.d/spacemacs.lock` records the Spacemacs commit of `~/.emacs.d` and its packages: `spacemacs-lock write` (`mise run dot-emacs:lock`) records this machine, `spacemacs-lock check` (`mise run dot-emacs:check`) tells what differs, and the dotfiles' `git sync` runs the check when it pulls a new lock.
+- `~/.spacemacs.d/spacemacs.lock` records the Spacemacs commit of `~/.emacs.d` and its packages: `spacemacs-lock write` (`mise run dot:emacs:lock`) records this machine, `spacemacs-lock check` (`mise run dot:emacs:check`) tells what differs, and the dotfiles' `git sync` runs the check when it pulls a new lock.

@@ -45,7 +45,7 @@ Stages 6-10 port the rest, one module at a time, each Lua module deleted once it
 
 ## Stage 7: Standalone app
 **Goal**: `Nailgun.app` bundle (`LSUIElement`, usage descriptions) built and signed by `mise run build` with a self-signed code signing certificate, a LaunchAgent keeping `nailgun daemon` running, a local socket replacing the stdin commands (`nailgun send <command>`), and its own JSON Lines log read by the log viewer.
-`mise run dot-nailgun:install` (in `~/mise.toml`, run by `~/.config/shell/setup/setup`) also installs the app and the LaunchAgent.
+`mise run dot:nailgun:install` (in `~/mise.toml`, run by `~/.config/shell/setup/setup`) also installs the app and the LaunchAgent.
 **Success Criteria**: permissions granted once survive rebuilds; the daemon runs without Hammerspoon; Hammerspoon hotkeys reach it through `nailgun send`.
 **Tests**: command socket round trip, log writer.
 **Status**: Complete (`Nailgun.app` signed with the `nailgun` identity, `daemon --standalone` from the `dev.nailgun` LaunchAgent, `nailgun send`/`action`, the URL handler, and the `signing`, `agent` and `setup` mise tasks)

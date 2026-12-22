@@ -129,7 +129,7 @@ _macos_apps() {
   _path_prepend "$HOME/.local/share/mise/shims" "$HOME/.local/bin"
 
   _info 'Installing nailgun.'
-  mise --cd "$HOME" run dot-nailgun:install
+  mise --cd "$HOME" run dot:nailgun:install
 
   _info 'Registering zsh as a login shell.'
   which zsh \

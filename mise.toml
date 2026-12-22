@@ -10,10 +10,10 @@ herdr_mods = "git --git-dir=\"$HOME/.files.git\" --work-tree=\"$HOME\" ls-files 
 prettier = "mise x npm:prettier@3.10.2 -- prettier"
 shfmt_flags = "--language-dialect bash --indent 2 --binary-next-line --case-indent --space-redirects"
 
-# The dotfiles' tasks are prefixed `dot-`: mise lists them in every directory under `~`, next to a project's own.
-[tasks.dot-fmt]
+# The dotfiles' tasks are prefixed `dot:`: mise lists them in every directory under `~`, next to a project's own.
+[tasks."dot:fmt"]
 description = "Format shell files, Herdr mods, nailgun, meetings and snippets"
-alias = "dot-f"
+alias = "dot:f"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --write",
   "{{vars.herdr_files}} | xargs -0 -r {{vars.prettier}} --log-level warn --write",
@@ -22,7 +22,7 @@ run = [
   '"$HOME/bin/nailgun" snippets fmt',
 ]
 
-[tasks."dot-fmt:check"]
+[tasks."dot:fmt:check"]
 description = "Fail if shell files, Herdr mods, nailgun, meetings or snippets are not formatted"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shfmt {{vars.shfmt_flags}} --diff",
@@ -32,7 +32,7 @@ run = [
   '"$HOME/bin/nailgun" snippets fmt --check',
 ]
 
-[tasks.dot-lint]
+[tasks."dot:lint"]
 description = "Lint shell files, Herdr mods (`herdr-app check`, where the app is installed), nailgun and meetings, then check the changes not pushed yet for secrets (gitleaks, as `git sync` does)"
 run = [
   "{{vars.shell_files}} | xargs -0 -r shellcheck --shell=bash",
@@ -42,22 +42,22 @@ run = [
   'if [ -x "$HOME/bin/nailgun-core" ]; then GIT_DIR="$HOME/.files.git" GIT_WORK_TREE="$HOME" "$HOME/bin/nailgun-core" git leaks; else echo "Leak check skipped: no ~/bin/nailgun-core yet (mise run nailgun-core:install in ~/.nailgun)"; fi',
 ]
 
-[tasks.dot-check]
+[tasks."dot:check"]
 description = "Check formatting, lint, nailgun, meetings and Herdr mod tests"
 run = [
-  "mise run dot-fmt:check",
-  "mise run dot-lint",
+  "mise run dot:fmt:check",
+  "mise run dot:lint",
   "mise --cd .nailgun run test",
   "mise --cd .config/meetings run test",
   "node --test .config/herdr-app/mods/*/*.test.js",
 ]
 
-[tasks."dot-packages:check"]
+[tasks."dot:packages:check"]
 description = "Check for declared brew/brew-cask packages deleted manually: reinstall, ignore, or remove from config"
 raw = true
 run = '''bash -c 'source "$HOME/.config/shell/functions/logging"; source "$HOME/.config/shell/functions/base"; source "$HOME/.config/shell/functions/mise"; _mise_bootstrap_check' '''
 
-[tasks."dot-packages:prune"]
+[tasks."dot:packages:prune"]
 description = "List the brew formulae and casks no config declares, then uninstall them after confirming each prune"
 raw = true
 run = [
@@ -67,17 +67,17 @@ run = [
   "mise bootstrap packages prune --manager brew-cask",
 ]
 
-[tasks."dot-emacs:lock"]
+[tasks."dot:emacs:lock"]
 description = "Record the Spacemacs commit and its packages in `~/.spacemacs.d/spacemacs.lock`"
 run = "spacemacs-lock write"
 
-[tasks."dot-emacs:check"]
+[tasks."dot:emacs:check"]
 description = "Tell how this machine's Spacemacs and its packages differ from `~/.spacemacs.d/spacemacs.lock`"
 run = "spacemacs-lock check"
 
-[tasks."dot-nailgun:install"]
+[tasks."dot:nailgun:install"]
 description = "Install nailgun: its Swift toolchain, signing identity, app and LaunchAgent"
-alias = "dot-nailgun"
+alias = "dot:nailgun"
 dir = "{{env.HOME}}/.nailgun"
 run = [
   "mise trust --quiet .",
@@ -87,14 +87,14 @@ run = [
   "mise run check",
 ]
 
-[tasks."dot-nailgun-core:install"]
+[tasks."dot:nailgun-core:install"]
 description = "Install `nailgun-core`, the space commands without the app, e.g. on a Linux box"
-alias = "dot-nailgun-core"
+alias = "dot:nailgun-core"
 dir = "{{env.HOME}}/.nailgun"
 run = ["mise trust --quiet .", "mise install", "mise run nailgun-core:install"]
 
-[tasks."dot-meetings:install"]
+[tasks."dot:meetings:install"]
 description = "Install `meetings`, the Granola sync and redaction of the meeting notes"
-alias = "dot-meetings"
+alias = "dot:meetings"
 dir = "{{env.HOME}}/.config/meetings"
 run = ["mise trust --quiet .", "mise run build"]
