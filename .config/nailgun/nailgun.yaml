@@ -74,6 +74,12 @@ dictation:
 # any input; 0 turns both off. Read when the daemon starts.
 herdrWaitingAlertSeconds: 30
 
+# Herdr: focusing an agent pane, from another pane or app, pauses the media on every machine once, and leaving Herdr for
+# another app resumes it, unless paused or resumed by hand since; `agentFocusPausesMedia: false` turns it off.
+# `agentPatterns` (the agents' apps) and `pollSeconds` (the focus checks while Herdr is in front) have defaults.
+herdr:
+  agentFocusPausesMedia: true
+
 # Editor of `nailgun open`, so of Finder, Herdr's cmd-click and every file Nailgun opens: the editor
 # of the file's whole name, else of its extension (lowercase, no dot), else `default`. `editors` adds to or replaces
 # the built-in emacs, goland, intellij and sublime. In `command`, a missing column drops `:{column}`; a missing line drops

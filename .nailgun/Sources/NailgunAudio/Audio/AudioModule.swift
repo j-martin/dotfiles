@@ -30,6 +30,8 @@ package final class AudioModule: Module {
   private var inputChangedWork: DispatchWorkItem?
   private var outputChangedWork: DispatchWorkItem?
   private var timers: [Timer] = []
+  /// The media's `changes` once `media.pauseForFocus` paused, nil without one to resume.
+  private var focusPause: Int?
 
   package required init(context: ModuleContext) {
     self.context = context
@@ -176,6 +178,39 @@ package final class AudioModule: Module {
       }
     }
     automation.register("media.resume") { [weak self] _ in self?.resumeOne() }
+    // Focusing an agent in Herdr pauses everywhere, leaving Herdr resumes unless paused or resumed by hand since.
+    automation.register("media.pauseForFocus") { [weak self] _ in
+      guard let self else {
+        return
+      }
+      self.focusPause = nil
+      let group = DispatchGroup()
+      var paused = 0
+      group.enter()
+      self.context.mesh.request(MediaMesh.pauseEvent, timeout: 5) { replies in
+        paused += replies.filter { (Int($0.arguments.first ?? "") ?? 0) > 0 }.count
+        group.leave()
+      }
+      group.enter()
+      self.media.pauseAll { here, _ in
+        paused += here.isEmpty ? 0 : 1
+        group.leave()
+      }
+      group.notify(queue: .main) { [weak self] in
+        if paused > 0 {
+          self?.focusPause = self?.media.changes
+        }
+      }
+    }
+    automation.register("media.resumeFocusPause") { [weak self] _ in
+      guard let self, let paused = self.focusPause else {
+        return
+      }
+      self.focusPause = nil
+      if paused == self.media.changes {
+        self.resumeOne()
+      }
+    }
     handleMeshEvents()
   }
 

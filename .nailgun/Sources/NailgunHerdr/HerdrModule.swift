@@ -64,6 +64,7 @@ package final class HerdrModule: Module {
   private var previewFocusCount = 0
   private var focusCount = 0
   private var lastPane: String?
+  private var focusPause = AgentFocusPause()
   private var pollTimer: Timer?
   private var pollInFlight = false
   private var peeked: HerdrTarget?
@@ -147,6 +148,9 @@ package final class HerdrModule: Module {
 
   private func setFrontmost(_ frontmost: Bool) {
     self.frontmost = frontmost
+    if !frontmost {
+      agentFocused(nil)
+    }
     poll(frontmost)
     clickTap.setActive(frontmost)
   }
@@ -183,11 +187,26 @@ package final class HerdrModule: Module {
           return
         }
         self.lastPane = pane
+        self.agentFocused(isAgent)
         if isAgent, let terminal = focused?.terminal, !terminal.isEmpty {
           self.focusCount += 1
           self.focusedAt[terminal] = self.focusCount
         }
       }
+    }
+  }
+
+  /// Pauses the media as the focus lands on an agent, then resumes it once Herdr loses the front (`AgentFocusPause`),
+  /// unless the `agentFocusPausesMedia` of the `herdr` setting is false: `agent` tells whether the focused pane is an
+  /// agent's, nil once Herdr is no longer in front.
+  private func agentFocused(_ agent: Bool?) {
+    guard settings.agentFocusPausesMedia else {
+      return
+    }
+    switch focusPause.observe(herdrInFront: agent != nil, agentFocused: agent ?? false) {
+    case .pause: context.automation.run(action: "media.pauseForFocus")
+    case .resume: context.automation.run(action: "media.resumeFocusPause")
+    case nil: break
     }
   }
 

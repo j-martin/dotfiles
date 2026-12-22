@@ -137,6 +137,8 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   public var pollSeconds: Double
   /// Agent `sendFileReference` can start in the repository and space of what it prompts about.
   public var newAgent: NewAgent
+  /// Whether focusing an agent pauses the media, resumed once Herdr loses the front (`AgentFocusPause`).
+  public var agentFocusPausesMedia = true
 
   public static let defaults = HerdrSettings(
     agentPatterns: ["claude", "copilot", "opencode"], pollSeconds: 1,
@@ -149,7 +151,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   }
 
   enum CodingKeys: String, CodingKey {
-    case agentPatterns, pollSeconds, newAgent
+    case agentPatterns, pollSeconds, newAgent, agentFocusPausesMedia
   }
 
   public init(from decoder: Decoder) throws {
@@ -158,5 +160,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
     agentPatterns = try container.decodeIfPresent([String].self, forKey: .agentPatterns) ?? defaults.agentPatterns
     pollSeconds = try container.decodeIfPresent(Double.self, forKey: .pollSeconds) ?? defaults.pollSeconds
     newAgent = try container.decodeIfPresent(NewAgent.self, forKey: .newAgent) ?? defaults.newAgent
+    agentFocusPausesMedia =
+      try container.decodeIfPresent(Bool.self, forKey: .agentFocusPausesMedia) ?? defaults.agentFocusPausesMedia
   }
 }

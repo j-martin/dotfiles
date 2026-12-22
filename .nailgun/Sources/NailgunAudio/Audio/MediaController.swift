@@ -31,6 +31,8 @@ final class MediaController {
   private var lastPaused: [MediaSource] = []
   /// When the last pause paused something, nil once it was resumed, to tell the mesh what to resume (`resumable`).
   private var lastPausedAt: Date?
+  /// Counts the pauses and resumes, so a pause can tell none happened since, e.g. by hand (`changes`).
+  private(set) var changes = 0
   /// The Now Playing session the last pause paused, to tell what it was in the resume picker.
   private var lastNowPlaying: NowPlaying?
   private var lastPauseID = ""
@@ -284,6 +286,7 @@ final class MediaController {
         return
       }
       finished = true
+      self.changes += 1
       if !paused.isEmpty {
         self.lastPaused = paused
         self.lastPausedAt = Date()
@@ -505,6 +508,7 @@ final class MediaController {
 
   private func resume(_ source: MediaSource?, current: NowPlaying?) {
     lastPausedAt = nil
+    changes += 1
     let source = MediaPlayback.sourceToResume(source, current: current)
     switch source {
     case .music: PlayerApp.music.play()
