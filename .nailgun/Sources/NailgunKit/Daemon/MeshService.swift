@@ -15,6 +15,10 @@ package final class MeshService {
   private var handlers: [String: Handler] = [:]
   private var described: [MeshEventInfo] = []
   private var sessionHandlers: [String: (MeshSession) -> Void] = [:]
+  /// The machines joining and leaving the mesh, told with an alert, checked every `presenceSeconds`.
+  private var presence = MeshPresence()
+  private var presenceTimer: Timer?
+  private static let presenceSeconds: TimeInterval = 5
 
   package init(settings: Settings) {
     self.settings = settings
@@ -90,6 +94,8 @@ package final class MeshService {
     }
     node?.stop()
     node = nil
+    presenceTimer?.invalidate()
+    presence = MeshPresence()
     current = wanted
     guard let wanted else {
       return
@@ -124,8 +130,37 @@ package final class MeshService {
     do {
       try node.start()
       self.node = node
+      presenceTimer = Timer.scheduledTimer(withTimeInterval: Self.presenceSeconds, repeats: true) { [weak self] _ in
+        self?.checkPresence()
+      }
     } catch {
       Output.log("Could not start the mesh node: \(error)", level: "error", logger: "mesh")
+    }
+  }
+
+  /// Shows an alert for each machine that joined the mesh or left it since the last check, `status` read off the main
+  /// thread.
+  private func checkPresence() {
+    guard let node else {
+      return
+    }
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let status = node.status()
+      let reachable = Set(status.machines.keys).subtracting([status.name])
+      DispatchQueue.main.async {
+        guard let self, self.node === node else {
+          return
+        }
+        for change in self.presence.update(reachable, at: Date()) {
+          let message: String
+          switch change {
+          case .joined(let machine): message = "\(machine) joined the mesh"
+          case .left(let machine): message = "\(machine) left the mesh"
+          }
+          Output.log(message, level: "info", logger: "mesh")
+          Alert.show("📡 " + message)
+        }
+      }
     }
   }
 }
