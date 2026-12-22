@@ -18,6 +18,7 @@
 - If you have questions, use the prompt interface to ask them.
   If that's not an option, keep the unanswered ones in `QUESTIONS-<session-id>.md`, each a `- [ ] <question>` item.
   Review it periodically: I check each one once I have answered it below.
+- when showing a path or command. Always add an extra space before insersitng the period `.`, if it's the end of her sentence, so the trailing `.` doesn't get get accidentally copied.
 
 # Development Guidelines
 
