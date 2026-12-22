@@ -199,4 +199,19 @@ import Testing
     #expect(hc.calls.last == ["machine", "rm", "remote"])
     #expect(try machines.meshNames() == ["remote"])
   }
+
+  @Test func keepsAMachineTheMeshNamesAfterItsHost() throws {
+    let box = HerdrMachine(name: "box", target: "jm@box", state: "connected", host: "box-1")
+    let hc = FakeHc([box])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    try machines.addMeshNames(["box"])
+    let sync = HerdrMeshSync(machines: machines) { _ in }
+    let renamed = MeshStatus(
+      name: "mac", links: ["box-1"], machines: ["mac": ["box-1"], "box-1": ["mac"]], down: [:])
+    let start = Date()
+    try sync.check(renamed, now: start)
+    try sync.check(renamed, now: start + HerdrMeshSync.unreachableSeconds)
+    #expect(!hc.calls.contains(["machine", "rm", "box"]))
+  }
 }

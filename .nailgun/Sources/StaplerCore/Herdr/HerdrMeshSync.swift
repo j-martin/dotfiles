@@ -7,12 +7,17 @@ public final class HerdrMeshSync: @unchecked Sendable {
   /// How long a machine stays out of the mesh before it leaves Herdr, so a link starting again does not remove it.
   public static let unreachableSeconds: TimeInterval = 20
   private let machines: HerdrMachines
+  private let knownHosts: SSHKnownHosts
   private let log: (String) -> Void
   private var unreachableSince: [String: Date] = [:]
 
   /// Returns the sync of `machines`, telling what it does with `log`.
-  public init(machines: HerdrMachines = HerdrMachines(), log: @escaping (String) -> Void) {
+  public init(
+    machines: HerdrMachines = HerdrMachines(), knownHosts: SSHKnownHosts = SSHKnownHosts(),
+    log: @escaping (String) -> Void
+  ) {
     self.machines = machines
+    self.knownHosts = knownHosts
     self.log = log
   }
 
@@ -22,21 +27,38 @@ public final class HerdrMeshSync: @unchecked Sendable {
     if status.machines[machine.name] != nil || seen.contains(machine.name) {
       return true
     }
-    guard let host = machine.host?.split(separator: ".").first.map(String.init) else {
+    guard let host = machine.host.map(short) else {
       return false
     }
-    return status.down.keys.contains { ($0.split(separator: ".").first.map(String.init) ?? $0) == host }
+    return status.machines[host] != nil || status.down.keys.contains { short($0) == host }
+  }
+
+  /// Returns whether the Herdr `machine` is in the mesh of `status`: by name, or by its host, the mesh naming the
+  /// machine after it, e.g. once its setting no longer names it.
+  public static func isReachable(_ machine: HerdrMachine, status: MeshStatus) -> Bool {
+    return status.machines[machine.name] != nil || machine.host.map { status.machines[short($0)] != nil } == true
+  }
+
+  /// Returns the host `name` before its first `.`, e.g. `box` for `box.local`.
+  static func short(_ name: String) -> String {
+    return name.split(separator: ".").first.map(String.init) ?? name
   }
 
   /// Removes the Herdr machines out of the mesh of `status` long enough, adds back those it removed once in it, and
-  /// adds the machines of `reach` (machine to ssh target, see `MeshStatus.reach`) Herdr lacks.
-  public func check(_ status: MeshStatus, reach: [String: String] = [:], now: Date = Date()) throws {
+  /// adds the machines of `reach` (machine to ssh target, see `MeshStatus.reach`) Herdr lacks, the `hostKeys` of their
+  /// targets trusted first.
+  public func check(
+    _ status: MeshStatus, reach: [String: String] = [:], hostKeys: [String: String] = [:], now: Date = Date()
+  ) throws {
+    for (target, key) in hostKeys.sorted(by: { $0.key < $1.key }) where try knownHosts.trust(target: target, key: key) {
+      log("Trusted the host key of the mesh ssh server at \(target)")
+    }
     try machines.addMeshNames(status.machines.keys.filter { $0 != status.name })
     let seen = try machines.meshNames()
     let reachable = Set(status.machines.keys)
     let added = try machines.added().filter { Self.isMesh($0, status: status, seen: seen) }
     for machine in added {
-      if reachable.contains(machine.name) {
+      if Self.isReachable(machine, status: status) {
         unreachableSince[machine.name] = nil
         continue
       }
@@ -50,7 +72,7 @@ public final class HerdrMeshSync: @unchecked Sendable {
     }
     let forgotten = try machines.forgotten()
     for machine in forgotten
-    where machine.automatic == true && reachable.contains(machine.name) && reach[machine.name] == nil {
+    where machine.automatic == true && Self.isReachable(machine, status: status) && reach[machine.name] == nil {
       do {
         try machines.addBack(machine)
         log("Added the machine \(machine.name) back to Herdr: in the mesh again")

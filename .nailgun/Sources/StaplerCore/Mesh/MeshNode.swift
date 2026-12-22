@@ -43,6 +43,10 @@ public final class MeshNode: @unchecked Sendable {
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
+  /// The node's own ssh server, the reverse ports of its links lead to, nil when they lead to the system's.
+  private let sshd: MeshSSHD?
+  /// The port of the ssh server the reverse ports lead to.
+  private var sshPort: Int { sshd?.port ?? 22 }
   /// Where `herdr` runs `hc`, off the router's queue.
   private let herdrQueue = DispatchQueue(label: "mesh.herdr")
 
@@ -55,6 +59,7 @@ public final class MeshNode: @unchecked Sendable {
     self.socketPath = socketPath
     self.retrySeconds = retrySeconds
     self.log = log
+    sshd = settings.runsSSHD ? MeshSSHD(port: settings.sshPort, log: log) : nil
     router = MeshRouter(name: settings.name, log: log)
     router.decorateStatus = { [weak self] status in
       status.tunnels = self?.meshTunnels()
@@ -78,6 +83,7 @@ public final class MeshNode: @unchecked Sendable {
         self?.queue.async { [weak self] in self?.adopt(connection) }
       }
     }.start()
+    sshd?.start()
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now(), repeating: .seconds(retrySeconds))
     timer.setEventHandler { [weak self] in
@@ -91,6 +97,7 @@ public final class MeshNode: @unchecked Sendable {
 
   /// Closes the links and the socket.
   public func stop() {
+    sshd?.stop()
     queue.sync {
       stopped = true
       timer?.cancel()
@@ -139,9 +146,10 @@ public final class MeshNode: @unchecked Sendable {
     router.request(MeshRouter.accessEvent, timeout: Self.accessSeconds) { [weak self] replies in
       let messages = replies.map { MeshMessage(kind: .reply, from: $0.from, arguments: $0.arguments) }
       let reach = MeshStatus.reach(from: messages, here: status.name)
+      let hostKeys = MeshStatus.hostKeys(from: messages, here: status.name)
       self?.herdrQueue.async { [weak self] in
         do {
-          try herdr.check(status, reach: reach)
+          try herdr.check(status, reach: reach, hostKeys: hostKeys)
         } catch {
           self?.log("Could not check the Herdr machines: \(error)", "error")
         }
@@ -158,7 +166,7 @@ public final class MeshNode: @unchecked Sendable {
       }
       return SSHTunnel(
         host: host.name, port: port, mesh: true, failure: forwardFailures[host.name],
-        machine: router.machine(linkedTo: host.name), user: NSUserName())
+        machine: router.machine(linkedTo: host.name), user: NSUserName(), hostKey: sshd?.publicKey)
     }
   }
 
@@ -184,8 +192,10 @@ public final class MeshNode: @unchecked Sendable {
     let key = SSHHostKey(host: host.destination, options: host.options)
     let controlPath = MeshSettings.Host.controlPath(name: host.name, socketPath: socketPath)
     guard !reforwarding.contains(host.name),
-      let cancel = host.forwardArguments("cancel", connectOptions: key.connectOptions, controlPath: controlPath),
-      let forward = host.forwardArguments("forward", connectOptions: key.connectOptions, controlPath: controlPath)
+      let cancel = host.forwardArguments(
+        "cancel", connectOptions: key.connectOptions, controlPath: controlPath, sshPort: sshPort),
+      let forward = host.forwardArguments(
+        "forward", connectOptions: key.connectOptions, controlPath: controlPath, sshPort: sshPort)
     else {
       return
     }
@@ -219,16 +229,22 @@ public final class MeshNode: @unchecked Sendable {
     process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
     let user = ProcessInfo.processInfo.environment["USER"] ?? ProcessInfo.processInfo.userName
     let controlPath = MeshSettings.Host.controlPath(name: host.name, socketPath: socketPath)
-    if FileManager.default.fileExists(atPath: controlPath),
-      let cancel = host.forwardArguments("cancel", connectOptions: key.connectOptions, controlPath: controlPath)
-    {
+    if FileManager.default.fileExists(atPath: controlPath) {
       // The link of a node gone, e.g. before the daemon restarted, kept by the connections through its reverse port,
       // e.g. a session from there: it gives up the port, for this link to ask for it, its connections kept until
-      // they end, then it exits.
-      _ = try? Shell.capture(Shell.which("ssh") ?? "/usr/bin/ssh", cancel, timeout: 5)
+      // they end, then it exits. ssh cancels only the very forward it has, which led to the system's server (22)
+      // before the node had its own.
+      for port in Set([sshPort, 22]).sorted() {
+        if let cancel = host.forwardArguments(
+          "cancel", connectOptions: key.connectOptions, controlPath: controlPath, sshPort: port)
+        {
+          _ = try? Shell.capture(Shell.which("ssh") ?? "/usr/bin/ssh", cancel, timeout: 5)
+        }
+      }
       unlink(controlPath)
     }
-    process.arguments = host.linkArguments(connectOptions: key.connectOptions, user: user, controlPath: controlPath)
+    process.arguments = host.linkArguments(
+      connectOptions: key.connectOptions, user: user, controlPath: controlPath, sshPort: sshPort)
     forwardFailures[host.name] = nil
     let input = Pipe()
     let output = Pipe()

@@ -21,9 +21,12 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     public static let defaultCommand = "~/bin/stapler daemon mesh serve"
 
     /// Returns the arguments of the ssh linking to it, after `connectOptions` (its key's): with a `reversePort`, the
-    /// link also forwards that port there to ssh here, and saves it there for `sshr` (`SSHReverse.back`) as `user`;
-    /// it is then the master of `controlPath`, through which `forwardArguments` asks for the port again.
-    public func linkArguments(connectOptions: [String], user: String, controlPath: String? = nil) -> [String] {
+    /// link also forwards that port there to the ssh server here on `sshPort`, and saves it there for `sshr`
+    /// (`SSHReverse.back`) as `user`; it is then the master of `controlPath`, through which `forwardArguments` asks
+    /// for the port again.
+    public func linkArguments(connectOptions: [String], user: String, controlPath: String? = nil, sshPort: Int = 22)
+      -> [String]
+    {
       var arguments =
         connectOptions + [
           "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
@@ -35,7 +38,7 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
       if let controlPath {
         arguments += ["-o", "ControlMaster=yes", "-o", "ControlPath=\(controlPath)"]
       }
-      arguments += ["-R", "\(reversePort):127.0.0.1:22", destination]
+      arguments += ["-R", "\(reversePort):127.0.0.1:\(sshPort)", destination]
       let save = "mkdir -p ~/.cache && echo \(Shell.quote("\(reversePort) \(user)")) > ~/.cache/sshr-back"
       return arguments + ["\(save); exec \(command)"]
     }
@@ -45,13 +48,15 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     /// yet) without ending the link, or `cancel` alone for the link of a node gone to give it up; nil without a
     /// `reversePort`. A forward the master has, failed or not, is only asked for again once cancelled: until then the
     /// master says it is there.
-    public func forwardArguments(_ command: String, connectOptions: [String], controlPath: String) -> [String]? {
+    public func forwardArguments(_ command: String, connectOptions: [String], controlPath: String, sshPort: Int = 22)
+      -> [String]?
+    {
       guard let reversePort else {
         return nil
       }
       return connectOptions + [
         "-o", "BatchMode=yes", "-o", "ControlPath=\(controlPath)", "-O", command, "-R",
-        "\(reversePort):127.0.0.1:22", destination,
+        "\(reversePort):127.0.0.1:\(sshPort)", destination,
       ]
     }
 
@@ -96,21 +101,31 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
   /// This machine's name, its short host name in lowercase by default.
   public var name: String
   public var hosts: [Host]
+  /// The port of the ssh server the reverse ports of the links lead to: the node's own (`MeshSSHD`) on
+  /// `MeshSSHD.defaultPort` by default, the system's (Remote Login) with 22.
+  public var sshPort: Int
 
-  public init(name: String? = nil, hosts: [Host] = []) {
+  public init(name: String? = nil, hosts: [Host] = [], sshPort: Int? = nil) {
     self.name = name ?? Self.defaultName()
     self.hosts = hosts
+    self.sshPort = sshPort ?? MeshSSHD.defaultPort
+  }
+
+  /// Whether the node runs its own ssh server: some link opens a reverse port, and `sshPort` is not the system's.
+  public var runsSSHD: Bool {
+    return sshPort != 22 && hosts.contains { $0.reversePort != nil }
   }
 
   public init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     self.init(
       name: try container.decodeIfPresent(String.self, forKey: .name),
-      hosts: try container.decodeIfPresent([Host].self, forKey: .hosts) ?? [])
+      hosts: try container.decodeIfPresent([Host].self, forKey: .hosts) ?? [],
+      sshPort: try container.decodeIfPresent(Int.self, forKey: .sshPort))
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, hosts
+    case name, hosts, sshPort
   }
 
   /// The setting's key in `nailgun.yaml`.

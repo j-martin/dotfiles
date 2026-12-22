@@ -45,7 +45,8 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
 
   /// Returns it as kept once removed, by `HerdrMeshSync` when `automatic`: how to reach it, not its state.
   func forgotten(automatic: Bool) -> HerdrMachine {
-    return HerdrMachine(name: name, target: target, via: via, session: session, automatic: automatic ? true : nil)
+    return HerdrMachine(
+      name: name, target: target, via: via, session: session, host: host, automatic: automatic ? true : nil)
   }
 }
 

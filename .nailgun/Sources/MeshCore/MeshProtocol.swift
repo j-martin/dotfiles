@@ -137,6 +137,22 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     }
     return reach
   }
+  /// Returns the host keys of the ssh servers the tunnels of `reach(from:here:)` lead to, by their ssh target.
+  public static func hostKeys(from replies: [MeshMessage], here: String) -> [String: String] {
+    var keys: [String: String] = [:]
+    for reply in replies where reply.kind == .reply {
+      for argument in reply.arguments ?? [] {
+        guard let tunnel = try? JSONDecoder().decode(SSHTunnel.self, from: Data(argument.utf8)),
+          tunnel.machine == here, tunnel.failure == nil, let port = tunnel.port, let key = tunnel.hostKey
+        else {
+          continue
+        }
+        keys[(tunnel.user.map { "\($0)@" } ?? "") + "localhost:\(port)"] = key
+      }
+    }
+    return keys
+  }
+
 }
 
 /// The links of each machine, as their `hello` and `peers` told, to know which machines are reachable.
@@ -256,9 +272,12 @@ public struct SSHTunnel: Codable, Equatable, Sendable {
   public var machine: String?
   /// The user that machine signs in here as through it.
   public var user: String?
+  /// The public host key of the ssh server it leads to, e.g. `ssh-ed25519 AAAA…`, for that machine to trust it.
+  public var hostKey: String?
 
   public init(
-    host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil, machine: String? = nil, user: String? = nil
+    host: String?, port: Int?, mesh: Bool? = nil, failure: String? = nil, machine: String? = nil, user: String? = nil,
+    hostKey: String? = nil
   ) {
     self.host = host
     self.port = port
@@ -266,6 +285,7 @@ public struct SSHTunnel: Codable, Equatable, Sendable {
     self.failure = failure
     self.machine = machine
     self.user = user
+    self.hostKey = hostKey
   }
 
   /// One line, e.g. `sshr to jmbp: open on port 2223 there`.

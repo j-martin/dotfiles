@@ -16,8 +16,11 @@ public enum MeshCLI {
 
       The hosts are the `mesh` setting of the private nailgun.yaml: `name` (this machine's, its short host name by
       default) and `hosts`, each `name` (that machine's), `destination` (its ssh destination, `name` by default),
-      `options` (more ssh options) and `command` (`\(MeshSettings.Host.defaultCommand)` by default). Run
-      `stapler ssh key <destination>` once per host, to make and copy this machine's key for it.
+      `options` (more ssh options), `command` (`\(MeshSettings.Host.defaultCommand)` by default) and `reversePort`
+      (the port the link opens there for the way back here); and `sshPort`, where the reverse ports lead: the node's
+      own ssh server, on 127.0.0.1:\(MeshSSHD.defaultPort) by default (keys of ~/.ssh/authorized_keys only, no
+      Remote Login needed), the system's with 22. Run `stapler ssh key <destination>` once per host, to make and copy
+      this machine's key for it.
 
       Commands:
         status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
