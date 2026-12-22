@@ -107,7 +107,8 @@ __herdr_log_run() {
   command rm -rf "${lock}"
 }
 
-# Starts logging this Herdr terminal's output in the background, once per terminal: a nested shell inherits
+# Starts logging this Herdr terminal's output in the background, by hand (`herdr-log-start`), never at startup: the
+# output of every pane and agent piled up there. Once per terminal: a nested shell inherits
 # `__HERDR_LOG_TERMINAL`, and `__herdr_log_run` skips a terminal whose logger runs.
 _herdr_log() {
   if [[ -z "${HC_TERMINAL_ID:-}" || "${__HERDR_LOG_TERMINAL:-}" == "${HC_TERMINAL_ID}" ]]; then
@@ -138,10 +139,6 @@ _herdr_log_open() {
   fi
   less -i +G "${file}"
 }
-
-if [[ $- == *i* ]]; then
-  _herdr_log
-fi
 
 # Clears the screen and the scrollback; Herdr's `cmd-k` sends `^L`.
 __herdr_clear_screen_and_scrollback() {

@@ -1,3 +1,4 @@
-# Megabytes of scrollback herdr-core keeps per terminal (about 40k lines at 64); the full output is also logged to
-# `~/.local/share/herdr/logs` (see `_herdr_log` in `~/.config/shell/functions/herdr`).
+# Megabytes of scrollback herdr-core keeps per terminal (about 40k lines at 64); `herdr-log-start` also logs a
+# terminal's full output to `~/.local/share/herdr/logs`, by hand only (see `_herdr_log` in
+# `~/.config/shell/functions/herdr`).
 history_mb = 64
