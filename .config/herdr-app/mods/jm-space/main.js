@@ -37,7 +37,8 @@
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
 // shown tab the same size (rebalance.js), a pane given lines (jm-pane-lines, cmd-alt-l, its `jm.lines` label)
 // keeping them. With props { auto: true } (an invisible floating block of jm-main) it
-// stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
+// stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split, and
+// every tab whose panes' `jm.lines` changed (e.g. `nailgun daemon mesh status --watch` sizing its own pane).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -57,8 +58,8 @@ import {
   terminals,
   theme,
 } from "herdr";
-import { changedTabs } from "./balance.js";
-import { balanceTab } from "./rebalance.js";
+import { changedLines, changedTabs } from "./balance.js";
+import { balanceTab, LINES_LABEL } from "./rebalance.js";
 import {
   IDLE_HOURS,
   adoptable,
@@ -341,6 +342,8 @@ export default class SpaceMenu extends View {
     this.auto = Boolean(props()?.auto);
     /** @type {Map<string, number> | null} the panes of each tab at the last render, in auto mode */
     this.counts = null;
+    /** @type {Map<string, string> | null} the lines asked of each tab's panes at the last render, in auto mode */
+    this.lines = null;
     if (this.auto) {
       return;
     }
@@ -889,8 +892,12 @@ export default class SpaceMenu extends View {
    * @param {any} cx
    */
   watch(cx) {
-    const { counts, changed } = changedTabs(this.counts, panes());
+    const shown = panes();
+    const { counts, changed: resized } = changedTabs(this.counts, shown);
+    const { lines, changed: asked } = changedLines(this.lines, shown, terminals(), LINES_LABEL);
     this.counts = counts;
+    this.lines = lines;
+    const changed = [...new Set([...resized, ...asked])];
     if (checking() || !changed.length) {
       return;
     }

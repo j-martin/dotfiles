@@ -207,3 +207,31 @@ export const changedTabs = (before, panes) => {
   const changed = [...counts].filter(([tab, n]) => n > 1 && before.has(tab) && before.get(tab) !== n).map(([t]) => t);
   return { counts, changed };
 };
+
+/**
+ * The lines asked of each tab's panes (their terminals' `label`, e.g. `jm.lines`), and the tabs where they changed
+ * since `before` (a program or jm-pane-lines setting its pane's lines) that have several panes to balance. Nothing
+ * changed on the first call, when `before` is null.
+ * @param {Map<string, string> | null} before
+ * @param {{ tab: string, terminal: string | null }[]} panes `panes()`
+ * @param {{ address: string, labels?: Record<string, string> }[]} terminals `terminals()`
+ * @param {string} label
+ * @returns {{ lines: Map<string, string>, changed: string[] }}
+ */
+export const changedLines = (before, panes, terminals, label) => {
+  const byAddress = new Map(terminals.map((t) => [t.address, t.labels?.[label] ?? ""]));
+  /** @type {Map<string, string[]>} */
+  const perTab = new Map();
+  for (const p of panes) {
+    const asked = p.terminal ? (byAddress.get(p.terminal) ?? "") : "";
+    perTab.set(p.tab, [...(perTab.get(p.tab) ?? []), `${p.terminal}=${asked}`]);
+  }
+  const lines = new Map([...perTab].map(([tab, each]) => [tab, each.sort().join(",")]));
+  if (!before) {
+    return { lines, changed: [] };
+  }
+  const changed = [...lines]
+    .filter(([tab, sig]) => (perTab.get(tab)?.length ?? 0) > 1 && before.has(tab) && before.get(tab) !== sig)
+    .map(([tab]) => tab);
+  return { lines, changed };
+};

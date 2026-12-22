@@ -254,12 +254,41 @@ public enum MeshCLI {
   /// How often `status --watch` asks the node.
   static let watchInterval = 0.5
 
+  /// The most lines `status --watch` asks of its Herdr pane.
+  static let watchMaxLines = 20
+
+  /// The Herdr label a pane's lines are kept in, which every balance of its tab keeps (the `jm-space` mod).
+  static let linesLabel = "jm.lines"
+
+  /// Returns the lines `status --watch` asks of its pane to show `frame` whole: its lines and the cursor's below them,
+  /// at most `watchMaxLines`.
+  static func watchLines(_ frame: [String]) -> Int {
+    return min(frame.count + 1, watchMaxLines)
+  }
+
   /// Prints the status every `watchInterval` until killed: alone on the screen, cleared first, the node's failure
-  /// shown as it is; as a compact JSON line each time it changes when `json`.
+  /// shown as it is; as a compact JSON line each time it changes when `json`. In a Herdr terminal, its pane is sized
+  /// to what it shows (`linesLabel`), the label dropped once it is stopped.
   private static func watchStatus(json: Bool) -> Never {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
     var previous: String?
+    let pane = json ? nil : ProcessInfo.processInfo.environment["HC_TERMINAL_ID"].flatMap { $0.isEmpty ? nil : $0 }
+    var sized: Int?
+    var sizing: String?
+    var stops: [DispatchSourceSignal] = []
+    if let pane {
+      for stop in [SIGINT, SIGTERM, SIGHUP] {
+        signal(stop, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: stop, queue: .global())
+        source.setEventHandler {
+          try? HcSocket.label(pane, [linesLabel: ""])
+          exit(128 + stop)
+        }
+        source.resume()
+        stops.append(source)
+      }
+    }
     while true {
       let status = Result { try fullStatus() }
       if json {
@@ -277,8 +306,18 @@ public enum MeshCLI {
         case .success(let status): body = status.text()
         case .failure(let error): body = "\(error)"
         }
-        let lines = watchFrame(body + "\n\nUpdated \(time), every 500 ms: ⌃C to stop", width: terminalWidth())
+        let footer = "Updated \(time), every 500 ms: ⌃C to stop" + (sizing.map { " (\($0))" } ?? "")
+        let lines = watchFrame(body + "\n\n" + footer, width: terminalWidth())
         FileHandle.standardOutput.write(Data(("\u{1b}[H\u{1b}[2J" + lines.joined(separator: "\n") + "\n").utf8))
+        if let pane, watchLines(lines) != sized {
+          sized = watchLines(lines)
+          do {
+            try HcSocket.label(pane, [linesLabel: String(watchLines(lines))])
+            sizing = nil
+          } catch {
+            sizing = "could not size its pane: \(error)"
+          }
+        }
       }
       Thread.sleep(forTimeInterval: watchInterval)
     }

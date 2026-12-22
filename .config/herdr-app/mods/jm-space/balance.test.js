@@ -1,7 +1,17 @@
 // node --test mods/jm-space/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balance, blocks, changedTabs, differs, findTab, leaves, localId, UnknownShape } from "./balance.js";
+import {
+  balance,
+  blocks,
+  changedLines,
+  changedTabs,
+  differs,
+  findTab,
+  leaves,
+  localId,
+  UnknownShape,
+} from "./balance.js";
 
 const pane = (id, weight) => ({
   type: "block",
@@ -148,4 +158,31 @@ test("a pane given lines in a column of three keeps them, from the rows the pane
     weights.map((w) => Math.round(w * 10) / 10),
     [23.5, 10, 23.5],
   );
+});
+
+test("changedLines: nothing on the first call", () => {
+  const panes = [
+    { tab: "a", terminal: "t1" },
+    { tab: "a", terminal: "t2" },
+  ];
+  assert.deepEqual(changedLines(null, panes, [{ address: "t1", labels: { "jm.lines": "5" } }], "jm.lines").changed, []);
+});
+
+test("changedLines: a tab whose pane's lines changed, while it has several panes", () => {
+  const panes = [
+    { tab: "a", terminal: "t1" },
+    { tab: "a", terminal: "t2" },
+    { tab: "b", terminal: "t3" },
+    { tab: "c", terminal: "t4" },
+    { tab: "c", terminal: null },
+  ];
+  const at = (t1, t3) => [
+    { address: "t1", labels: { "jm.lines": t1 } },
+    { address: "t2", labels: {} },
+    { address: "t3", labels: { "jm.lines": t3 } },
+    { address: "t4" },
+  ];
+  const { lines } = changedLines(null, panes, at("5", "5"), "jm.lines");
+  assert.deepEqual(changedLines(lines, panes, at("5", "5"), "jm.lines").changed, []);
+  assert.deepEqual(changedLines(lines, panes, at("7", "9"), "jm.lines").changed, ["a"]);
 });

@@ -340,6 +340,11 @@ import Yams
     #expect(MeshCLI.watchFrame("a: links to b", width: nil) == ["a: links to b"])
   }
 
+  @Test func watchAsksItsPaneForItsLinesAndTheCursorsUpToTwenty() {
+    #expect(MeshCLI.watchLines(["a", "", "Updated"]) == 4)
+    #expect(MeshCLI.watchLines(Array(repeating: "a", count: 30)) == 20)
+  }
+
   @Test func prefixesEveryLineOfAMachinesOutputAcrossItsChunks() {
     var prefixer = LinePrefixer("[mini] ")
     #expect(prefixer.prefixed(Data("one\ntw".utf8)) == Data("[mini] one\n[mini] tw".utf8))
