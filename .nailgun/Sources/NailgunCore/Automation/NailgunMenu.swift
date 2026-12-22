@@ -16,11 +16,16 @@ public enum NailgunMenu {
     .submenu(
       "Apps",
       [
-        .action("Pause Every Player Everywhere", name: "media.pauseAll"),
-        .action("Resume on the Machine That Paused Last", name: "media.resume"),
-        .action("Favorite Current Song", name: "media.favorite"),
-        .action("Show the Media Sessions", name: "media.sessions"),
-        .item("media.agentFocusPause"),
+        .submenu(
+          "Media",
+          [
+            .action("Pause Every Player Everywhere", name: "media.pauseAll"),
+            .action("Resume on the Machine That Paused Last", name: "media.resume"),
+            .action("Favorite Current Song", name: "media.favorite"),
+            .action("Show the Media Sessions", name: "media.sessions"),
+            .separator,
+            .item("media.agentFocusPause"),
+          ]),
         .action("Home Automation…", name: "home.pick"),
       ]),
     .submenu(
