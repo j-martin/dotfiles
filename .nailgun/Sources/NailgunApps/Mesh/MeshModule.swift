@@ -74,7 +74,7 @@ package final class MeshModule: Module {
             rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
             onChoose: { row, _ in toggle(row.map { [found.rows[$0.id]] } ?? [], machines: machines) },
             message: (notes + [
-              "⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones, ⌘D deletes for good"
+              "⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones, ⌘D deletes it"
             ]).joined(separator: "\n"))
           picker.onChooseMany = { picked in toggle(picked.map { found.rows[$0.id] }, machines: machines) }
           picker.keyActions = [

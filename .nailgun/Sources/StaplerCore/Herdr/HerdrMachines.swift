@@ -89,8 +89,6 @@ public struct HerdrMachines {
 
   /// The document of the removed machines in `NailgunStore`.
   static let document = "herdr-forgotten-machines"
-  /// The document of the names of the machines deleted, the mesh ones no longer offered.
-  static let hiddenDocument = "herdr-hidden-machines"
   /// The JSON Lines file the shell's `_herdr_machine_toggle` kept them in, imported once.
   public static let legacyPath = Paths.expand("~/.local/share/herdr/forgotten-machines.jsonl")
 
@@ -139,14 +137,12 @@ public struct HerdrMachines {
   }
 
   /// Returns the rows to offer: the machines `added`, then those `forgotten` not added again, then the machines of the
-  /// mesh `reach` names (machine to ssh target) that neither holds by name or target, nor `hidden` names.
-  public static func rows(
-    added: [HerdrMachine], forgotten: [HerdrMachine], reach: [String: String], hidden: Set<String> = []
-  ) -> [Row] {
+  /// mesh `reach` names (machine to ssh target) that neither holds by name or target.
+  public static func rows(added: [HerdrMachine], forgotten: [HerdrMachine], reach: [String: String]) -> [Row] {
     var rows = added.map(Row.added)
     rows += forgotten.filter { machine in !added.contains { $0.name == machine.name } }.map(Row.forgotten)
     for (name, target) in reach.sorted(by: { $0.key < $1.key })
-    where !hidden.contains(name) && !rows.contains(where: { $0.name == name || $0.target == target }) {
+    where !rows.contains(where: { $0.name == name || $0.target == target }) {
       rows.append(.mesh(name: name, target: target))
     }
     return rows
@@ -161,27 +157,16 @@ public struct HerdrMachines {
     return unreachable.map(\.name)
   }
 
-  /// Returns the rows to offer, see `rows(added:forgotten:reach:hidden:)`, the machines of the mesh deleted too when
-  /// `deleted`.
-  public func rows(reach: [String: String], deleted: Bool = false) throws -> [Row] {
-    return Self.rows(
-      added: try added(), forgotten: try forgotten(), reach: reach, hidden: deleted ? [] : try hidden())
+  /// Returns the rows to offer, see `rows(added:forgotten:reach:)`.
+  public func rows(reach: [String: String]) throws -> [Row] {
+    return Self.rows(added: try added(), forgotten: try forgotten(), reach: reach)
   }
 
-  /// Returns the names of the machines deleted.
-  public func hidden() throws -> Set<String> {
-    return Set(try NailgunStore(path: storePath).read(Self.hiddenDocument, as: [String].self) ?? [])
-  }
-
-  private func setHidden(_ names: Set<String>) throws {
-    try NailgunStore(path: storePath).write(Self.hiddenDocument, names.sorted())
-  }
-
-  /// Deletes the machine of `row`: removed from Herdr when added (its terminals keep running there), no longer kept to
-  /// add it back nor offered from the mesh, until added by name; returns what was done.
+  /// Deletes the machine of `row`: removed from Herdr when added (its terminals keep running there) and no longer kept
+  /// to add it back, a machine of the mesh then added again by `HerdrMeshSync` while its tunnel opens here; returns
+  /// what was done.
   public func delete(_ row: Row) throws -> String {
     try setForgotten(try forgotten().filter { $0.name != row.name })
-    try setHidden(try hidden().union([row.name]))
     if case .added(let machine) = row {
       _ = try hc(["machine", "rm", machine.name])
       return "Deleted the machine \(machine.name): its terminals keep running there."
@@ -200,7 +185,6 @@ public struct HerdrMachines {
       return "Added the machine \(machine.name) back."
     case .mesh(let name, let target):
       _ = try hc(HerdrMachine(name: name, target: target).addArguments + ["--install"])
-      try setHidden(try hidden().subtracting([name]))
       return "Added the machine \(name), reached at \(target)."
     }
   }

@@ -1,9 +1,9 @@
 import Foundation
 
-/// Keeps the Herdr machines of the mesh to those it reaches: one Herdr has is removed once out of the mesh for
-/// `unreachableSeconds`, then added back once in it again. A machine Herdr never had, or that was removed by hand, is
-/// left alone. `MeshNode` checks it as the links change and with each try to link, from one queue.
-public final class HerdrMeshSync {
+/// Keeps the Herdr machines of the mesh to those it reaches: a machine of the mesh whose tunnel opens here is added,
+/// one Herdr has is removed once out of the mesh for `unreachableSeconds`, then added back once in it again. A machine
+/// removed by hand is left alone. `MeshNode` checks it as the links change and with each try to link, from one queue.
+public final class HerdrMeshSync: @unchecked Sendable {
   /// How long a machine stays out of the mesh before it leaves Herdr, so a link starting again does not remove it.
   public static let unreachableSeconds: TimeInterval = 60
   private let machines: HerdrMachines
@@ -30,8 +30,9 @@ public final class HerdrMeshSync {
     return status.down.keys.contains { ($0.split(separator: ".").first.map(String.init) ?? $0) == host }
   }
 
-  /// Removes the Herdr machines out of the mesh of `status` long enough, and adds back those it removed once in it.
-  public func check(_ status: MeshStatus, now: Date = Date()) throws {
+  /// Removes the Herdr machines out of the mesh of `status` long enough, adds back those it removed once in it, and
+  /// adds the machines of `reach` (machine to ssh target, see `MeshStatus.reach`) neither added nor removed.
+  public func check(_ status: MeshStatus, reach: [String: String] = [:], now: Date = Date()) throws {
     seen.formUnion(status.machines.keys)
     let reachable = Set(status.machines.keys)
     let added = try machines.added().filter { Self.isMesh($0, status: status, seen: seen) }
@@ -48,12 +49,25 @@ public final class HerdrMeshSync {
         log("Removed the machine \(machine.name) from Herdr: out of the mesh")
       }
     }
-    for machine in try machines.forgotten() where machine.automatic == true && reachable.contains(machine.name) {
+    let forgotten = try machines.forgotten()
+    for machine in forgotten where machine.automatic == true && reachable.contains(machine.name) {
       do {
         try machines.addBack(machine)
         log("Added the machine \(machine.name) back to Herdr: in the mesh again")
       } catch {
         log("Could not add the machine \(machine.name) back to Herdr: \(error)")
+      }
+    }
+    let all = reach.isEmpty ? [] : try machines.added()
+    for (name, target) in reach.sorted(by: { $0.key < $1.key })
+    where reachable.contains(name) && !all.contains(where: { $0.name == name || $0.target == target })
+      && !forgotten.contains(where: { $0.name == name })
+    {
+      do {
+        _ = try machines.toggle(.mesh(name: name, target: target))
+        log("Added the machine \(name) to Herdr, reached at \(target)")
+      } catch {
+        log("Could not add the machine \(name) to Herdr: \(error)")
       }
     }
   }

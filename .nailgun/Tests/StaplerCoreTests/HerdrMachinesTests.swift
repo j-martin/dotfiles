@@ -142,24 +142,40 @@ import Testing
       status.text() == "mac: links to box\nbox: links to mac, in Herdr\npi: removed from Herdr while unreachable")
   }
 
-  @Test func deletesAMachineForGood() throws {
+  @Test func deletesAMachineNoLongerKeepingIt() throws {
     let box = HerdrMachine(name: "box", target: "jm@box", state: "connected")
     let hc = FakeHc([box])
     let machines = HerdrMachines(
       storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
     _ = try machines.toggle(.added(box))
     _ = try machines.delete(.forgotten(HerdrMachine(name: "box", target: "jm@box")))
-    #expect(
-      try machines.rows(reach: ["remote": "jm@localhost:2222"]) == [.mesh(name: "remote", target: "jm@localhost:2222")])
+    #expect(try machines.forgotten().isEmpty)
     hc.listing = [HerdrMachine(name: "pi", target: "pi@pi", state: "connected")]
     _ = try machines.delete(.added(hc.listing[0]))
     #expect(hc.calls.last == ["machine", "rm", "pi"])
-    _ = try machines.delete(.mesh(name: "remote", target: "jm@localhost:2222"))
-    #expect(try machines.rows(reach: ["remote": "jm@localhost:2222"]).isEmpty)
+    #expect(try machines.forgotten().isEmpty)
+  }
+
+  @Test func addsTheMachinesOfTheMeshWhoseTunnelOpensHereUnlessRemovedByHand() throws {
+    let hc = FakeHc([])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    let sync = HerdrMeshSync(machines: machines) { _ in }
+    let status = MeshStatus(
+      name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"], "pi": ["box"]], down: [:])
+    try sync.check(
+      status, reach: ["box": "jm@localhost:2222", "pi": "pi@localhost:2223", "gone": "jm@localhost:2224"])
     #expect(
-      try machines.rows(reach: ["remote": "jm@localhost:2222"], deleted: true)
-        == [.mesh(name: "remote", target: "jm@localhost:2222")])
-    _ = try machines.toggle(.mesh(name: "remote", target: "jm@localhost:2222"))
-    #expect(try machines.hidden() == ["box", "pi"])
+      hc.calls.filter { $0.prefix(2) == ["machine", "add"] } == [
+        ["machine", "add", "--name", "box", "jm@localhost:2222", "--install"],
+        ["machine", "add", "--name", "pi", "pi@localhost:2223", "--install"],
+      ])
+    let pi = HerdrMachine(name: "pi", target: "pi@localhost:2223", state: "connected")
+    hc.listing = [pi]
+    _ = try machines.toggle(.added(pi))
+    hc.calls = []
+    hc.listing = [HerdrMachine(name: "box", target: "jm@localhost:2222", state: "connected")]
+    try sync.check(status, reach: ["box": "jm@localhost:2222", "pi": "pi@localhost:2223"])
+    #expect(!hc.calls.contains { $0.prefix(2) == ["machine", "add"] })
   }
 }

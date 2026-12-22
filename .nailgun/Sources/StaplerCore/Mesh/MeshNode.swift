@@ -126,17 +126,25 @@ public final class MeshNode: @unchecked Sendable {
     router.describe(info)
   }
 
-  /// Checks the Herdr machines against the mesh as it now is, in the background. On the queue.
+  /// How long the Herdr check waits for the machines to tell their tunnels open.
+  static let accessSeconds = 2.0
+
+  /// Checks the Herdr machines against the mesh as it now is and the tunnels the machines open here, in the
+  /// background. On the queue.
   private func checkHerdr() {
     guard let herdr, !stopped else {
       return
     }
     let status = router.currentStatus()
-    herdrQueue.async { [log] in
-      do {
-        try herdr.check(status)
-      } catch {
-        log("Could not check the Herdr machines: \(error)", "error")
+    router.request(MeshRouter.accessEvent, timeout: Self.accessSeconds) { [weak self] replies in
+      let messages = replies.map { MeshMessage(kind: .reply, from: $0.from, arguments: $0.arguments) }
+      let reach = MeshStatus.reach(from: messages, here: status.name)
+      self?.herdrQueue.async { [weak self] in
+        do {
+          try herdr.check(status, reach: reach)
+        } catch {
+          self?.log("Could not check the Herdr machines: \(error)", "error")
+        }
       }
     }
   }

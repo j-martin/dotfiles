@@ -26,8 +26,8 @@ public enum MeshCLI {
         herdr [names...]          Add machines to Herdr or remove them (their terminals keep running there), picked
                                   among those added, those removed here and the machines of the mesh whose tunnel
                                   opens here (`hc machine add <user>@localhost:<port> --name <machine>`), ⌃D
-                                  deleting the highlighted one for good; the unreachable ones removed first
-                                  (alias hd)
+                                  deleting the highlighted one, no longer kept (the node adds a machine of the
+                                  mesh by itself, unless removed); the unreachable ones removed first (alias hd)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -153,7 +153,7 @@ public enum MeshCLI {
         break
       }
     } else {
-      let rows = try machines.rows(reach: reach, deleted: true)
+      let rows = try machines.rows(reach: reach)
       for name in names where !removed.contains(name) {
         guard let row = rows.first(where: { $0.name == name }) else {
           return fail("No machine \(name), added, removed or in the mesh")
@@ -174,7 +174,7 @@ public enum MeshCLI {
   }
 
   /// The key deleting the highlighted Herdr machine in `herdr`'s picker.
-  public static let herdrDeleteKey = PromptKey(key: "d", title: "deletes it for good")
+  public static let herdrDeleteKey = PromptKey(key: "d", title: "deletes it")
 
   /// How long `fullStatus` waits for the machines to tell their tunnels.
   static let accessSeconds = 2
