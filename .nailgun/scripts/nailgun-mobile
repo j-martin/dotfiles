@@ -2,7 +2,7 @@
 # Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it
 # for the simulator, signed ad hoc, `run [--ipad]` installs and launches it on an iPhone 15 Pro Max simulator, or an
 # iPad one (the one booted, else one it makes and boots, downloading the iOS runtime first when none is installed),
-# `device` signs it with the team of `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad, `testflight`
+# `device [name]` signs it with the team of `NAILGUN_TEAM_ID` and installs it on a paired iPhone or iPad, `testflight`
 # archives it signed for distribution by that team and uploads it to App Store Connect for TestFlight, authenticated by
 # the App Store Connect API key of `NAILGUN_ASC_KEY_PATH`, `NAILGUN_ASC_KEY_ID` and `NAILGUN_ASC_ISSUER_ID`, which
 # `check` checks against Apple's API first (`nailgun-mobile-check`), with the App ID and the app record.
@@ -168,6 +168,22 @@ __run_simulator() {
   xcrun simctl launch "${udid}" "${BUNDLE_ID}"
 }
 
+# Prints the identifier of the physical iPhone or iPad to install on, paired with this Mac (by cable once, then over
+# the same network too): the one whose name or identifier is `$1`, else the first one connected, else the first one
+# paired. `devicectl` also lists the simulators, which are skipped.
+__physical_device() {
+  local wanted="${1:-}"
+  local list
+  list="$(mktemp)"
+  xcrun devicectl list devices --quiet --json-output "${list}" > /dev/null
+  jq --raw-output --arg wanted "${wanted}" '
+    [.result.devices[] | select(.hardwareProperties.reality == "physical"
+      and .connectionProperties.pairingState == "paired")]
+    | if $wanted != "" then [.[] | select(.identifier == $wanted or .deviceProperties.name == $wanted)] else . end
+    | (map(select(.connectionProperties.tunnelState == "connected")) + .) | first | .identifier // empty' "${list}"
+  rm -f "${list}"
+}
+
 __device() {
   local app="${DERIVED_DATA}/Build/Products/Debug-iphoneos/Nailgun.app"
   local device="${1:-}"
@@ -175,11 +191,9 @@ __device() {
     echo "NAILGUN_TEAM_ID is not set: save it in 1Password with mise run mobile:credentials, or export it." >&2
     return 1
   fi
+  device="$(__physical_device "${device}")"
   if [[ -z "${device}" ]]; then
-    device="$(xcrun devicectl list devices --hide-default-columns --columns Identifier --hide-headers 2> /dev/null | head -n 1 | tr -d '[:space:]')"
-  fi
-  if [[ -z "${device}" ]]; then
-    echo "No iPhone or iPad connected: connect one, or name it." >&2
+    echo "No iPhone or iPad paired with this Mac${1:+ named $1}: connect it by cable once, trust this Mac and turn on Developer Mode (Settings › Privacy & Security); then the same Wi-Fi does, the device unlocked." >&2
     return 1
   fi
   __generate
