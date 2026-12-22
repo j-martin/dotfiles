@@ -18,9 +18,10 @@ enum OpenCommand {
       file through the space directory. Paths keep their symlinks, a relative one being taken from $PWD.
       --find (-f) opens the file the query names, else picks one in the terminal, the query typed: the Tracked tab
       lists the files git sees (tracked, or untracked and not ignored), else those not ignored outside a repository,
-      the All tab every file, ignored ones too, ←/→ switching; the alias `e`. Files piped to it replace the Tracked
-      tab, e.g. `git ls-files | e`. A query naming a path not there, a word with a `/` or a `.` no file listed ends
-      with, shows `⌃O creates <path>` next to it (`⏎` once nothing matches), making that file, its directories too.
+      the All tab every file, ignored ones too, shown first when the Tracked tab has none, ←/→ switching; the alias
+      `e`. Files piped to it replace the Tracked tab, e.g. `git ls-files | e`. A query naming a path not there, a word
+      with a `/` or a `.` no file listed ends with, shows `⌃O creates <path>` next to it (`⏎` once nothing matches),
+      making that file, its directories too.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -77,7 +78,8 @@ enum OpenCommand {
     ]
     do {
       let picked = try TerminalPicker.run(
-        title: "Open a file", tabs: tabs, query: query, allowPipedInput: piped != nil,
+        title: "Open a file", tabs: tabs, selected: tracked.isEmpty ? 1 : 0, query: query,
+        allowPipedInput: piped != nil,
         newItem: { OpenFinder.newPath($0, listed: listed) }
       )
       if picked.isNew, let path = picked.query.flatMap({ OpenFinder.newPath($0, listed: listed) }) {
