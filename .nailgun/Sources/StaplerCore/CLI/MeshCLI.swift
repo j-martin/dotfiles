@@ -23,6 +23,10 @@ public enum MeshCLI {
         status [--json] [--watch] Print the machines of the mesh and their links, the hosts down, and the sshr
                                   tunnels open here with their port; with --watch, again every 500 ms on a cleared
                                   screen (a JSON line each change with --json), until ⌃C (alias st)
+        herdr [names...]          Add machines to Herdr or remove them (their terminals keep running there), picked
+                                  among those added, those removed here and the machines of the mesh whose tunnel
+                                  opens here (`hc machine add <user>@localhost:<port> --name <machine>`); the
+                                  unreachable ones removed first (alias hd)
         send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
@@ -36,7 +40,7 @@ public enum MeshCLI {
                                   answers `sync` only
         help                      Show this help
       """
-    let commands = ["st": "status", "s": "send", "sy": "sync", "daemon": "run", "ap": "allow-password"]
+    let commands = ["hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "ap": "allow-password"]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -58,6 +62,8 @@ public enum MeshCLI {
           print(status.text())
         }
         return 0
+      case "herdr":
+        return try herdr(rest)
       case "send":
         guard let event = rest.first else {
           return fail("Usage: \(program) send <event> [args...]")
@@ -110,6 +116,42 @@ public enum MeshCLI {
     let replies = response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) }
     let reach = MeshStatus.reach(from: replies, here: here)
     return reach.isEmpty ? nil : reach
+  }
+
+  /// Adds the Herdr machines `names` or removes them, else those picked with `prompter`, see `HerdrMachines`.
+  private static func herdr(_ names: [String], prompter: Prompter = TerminalPrompter()) throws -> Int32 {
+    let machines = HerdrMachines()
+    let removed = try machines.removeUnreachable()
+    for name in removed {
+      SpaceCLI.printError("Removed the machine \(name), unreachable: pick it to add it back.")
+    }
+    let rows = try machines.rows(reach: (try? fullStatus())?.reach ?? [:])
+    var picked: [HerdrMachines.Row] = []
+    if names.isEmpty {
+      guard !rows.isEmpty else {
+        return fail("No Herdr machine to add or remove")
+      }
+      let indices = try prompter.pick(
+        "Herdr machines to add or remove", items: HerdrMachines.lines(rows), multiple: true, preselected: [])
+      picked = indices.map { rows[$0] }
+    } else {
+      for name in names where !removed.contains(name) {
+        guard let row = rows.first(where: { $0.name == name }) else {
+          return fail("No machine \(name), added, removed or in the mesh")
+        }
+        picked.append(row)
+      }
+    }
+    var status: Int32 = 0
+    for row in picked {
+      do {
+        SpaceCLI.printError(try machines.toggle(row))
+      } catch {
+        SpaceCLI.printError("Could not add or remove the machine \(row.name): \(error)")
+        status = 1
+      }
+    }
+    return status
   }
 
   /// How long `fullStatus` waits for the machines to tell their tunnels.

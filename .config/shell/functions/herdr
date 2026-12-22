@@ -469,108 +469,12 @@ _herdr_reap_stale() {
   done <<< "${agents}"
 }
 
-# The machines `_herdr_machine_toggle` removed, as JSON Lines, so it can add them back. Local: they name hosts.
-__HERDR_FORGOTTEN_MACHINES="$HOME/.local/share/herdr/forgotten-machines.jsonl"
-
-# Prints each machine, added or forgotten by `_herdr_machine_toggle`, as name, state and target, tab separated.
-__herdr_machine_rows() {
-  hc machine ls --json | jq --raw-output '.machines[] | select(.temporary | not) | [.name, .state, .target] | @tsv'
-  if [[ -s "${__HERDR_FORGOTTEN_MACHINES}" ]]; then
-    jq --raw-output '[.name, "forgotten", .target] | @tsv' "${__HERDR_FORGOTTEN_MACHINES}"
-  fi
-}
-
-# Removes the Herdr machines that are unreachable, as `_herdr_machine_toggle` does, so they can be added back, printing
-# their names.
-__herdr_machine_forget_unreachable() {
-  local name
-  while IFS= read -r name; do
-    if [[ -n "${name}" ]]; then
-      _warn "The machine ${name} is unreachable."
-      if __herdr_machine_toggle_one "${name}" >&2; then
-        printf '%s\n' "${name}"
-      fi
-    fi
-  done < <(hc machine ls --json | jq --raw-output \
-    '.machines[] | select((.temporary | not) and .state == "unreachable") | .name')
-}
-
-# Hides Herdr machines by removing them (their terminals keep running there), saving how to reach them, or adds
-# machines it removed back, e.g. `hdm work home`. Without names, picks some (tab to mark) among the added and the removed.
-# It first removes the unreachable machines the same way.
+# Adds Herdr machines or removes them (their terminals keep running there), e.g. `hdm work home`: without names, picks
+# some among the added, the removed and the machines of the mesh whose tunnel opens here (`daemon mesh herdr`).
 _herdr_machine_toggle() {
-  local names=() forgotten name
-  forgotten="$(__herdr_machine_forget_unreachable)"
-  # An unreachable machine given by name was just removed, as asked.
-  for name in "$@"; do
-    if ! command grep --quiet --line-regexp --fixed-strings -- "${name}" <<< "${forgotten}"; then
-      names+=("${name}")
-    fi
-  done
-  if [[ $# -gt 0 ]] && [[ ${#names[@]} -eq 0 ]]; then
-    return 0
-  fi
-  if [[ ${#names[@]} -eq 0 ]]; then
-    local picked
-    picked="$({
-      printf 'NAME\tSTATE\tTARGET\n'
-      __herdr_machine_rows
-    } | column -t -s $'\t' | _fzf_pick '' --multi)" || return 1
-    local line
-    while IFS= read -r line; do
-      if [[ -n "${line}" ]]; then
-        names+=("${line}")
-      fi
-    done <<< "${picked}"
-  fi
-  if [[ ${#names[@]} -eq 0 ]]; then
-    return 1
-  fi
-  local failed=0
-  for name in "${names[@]}"; do
-    if ! __herdr_machine_toggle_one "${name}"; then
-      failed=1
-    fi
-  done
-  return "${failed}"
-}
-
-# Removes the Herdr machine, saving how to reach it, or adds it back when `_herdr_machine_toggle` removed it.
-__herdr_machine_toggle_one() {
-  local name="$1"
-  local machine
-  machine="$(hc machine ls --json | jq --compact-output --arg name "${name}" \
-    '.machines[] | select(.name == $name) | {name, target, via, session}')"
-  if [[ -n "${machine}" ]]; then
-    mkdir -p "$(dirname "${__HERDR_FORGOTTEN_MACHINES}")"
-    printf '%s\n' "${machine}" >> "${__HERDR_FORGOTTEN_MACHINES}"
-    hc machine rm "${name}"
-    _info "Removed the machine ${name}: its terminals keep running there. Run again to add it back."
-    return 0
-  fi
-  machine="$(jq --compact-output --arg name "${name}" 'select(.name == $name)' "${__HERDR_FORGOTTEN_MACHINES}" 2> /dev/null | tail -1)"
-  if [[ -z "${machine}" ]]; then
-    _error "No machine ${name}, added or forgotten"
-    return 1
-  fi
-  local target session args=(--name "${name}")
-  target="$(jq --raw-output '.target' <<< "${machine}")"
-  session="$(jq --raw-output '.session // empty' <<< "${machine}")"
-  if [[ -n "${session}" ]]; then
-    args+=(--session "${session}")
-  fi
-  if [[ "$(jq --raw-output '.via' <<< "${machine}")" == 'true' ]]; then
-    args+=(--via "${target}")
+  if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then
+    nailgun daemon mesh herdr "$@"
   else
-    args+=("${target}")
+    stapler daemon mesh herdr "$@"
   fi
-  hc machine add "${args[@]}" || return 1
-  local rest
-  rest="$(jq --compact-output --arg name "${name}" 'select(.name != $name)' "${__HERDR_FORGOTTEN_MACHINES}")"
-  if [[ -n "${rest}" ]]; then
-    printf '%s\n' "${rest}" > "${__HERDR_FORGOTTEN_MACHINES}"
-  else
-    rm -f "${__HERDR_FORGOTTEN_MACHINES}"
-  fi
-  _info "Added the machine ${name} back."
 }

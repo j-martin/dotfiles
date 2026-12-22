@@ -75,8 +75,8 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   public var down: [String: String]
   /// The reverse tunnels open here (`sshr`), added by whoever shows the status: the node does not know them.
   public var tunnels: [SSHTunnel]?
-  /// How this machine reaches the others through their tunnels open on it, by machine, e.g. `ssh jm@localhost -p
-  /// 2222`, added by whoever shows the status (`reach(from:here:)`).
+  /// How this machine reaches the others through their tunnels open on it, by machine, as an ssh target, e.g.
+  /// `jm@localhost:2222`, added by whoever shows the status (`reach(from:here:)`).
   public var reach: [String: String]?
 
   public init(name: String, links: [String], machines: [String: [String]], down: [String: String]) {
@@ -95,9 +95,8 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     }
   }
 
-  /// Returns it as lines for a terminal or an alert, each machine this one reaches through a tunnel ending with how,
-  /// e.g. `mac: links to box -> ssh jm@localhost -p 2222`. The mesh links' tunnels open from here are left out, as
-  /// they serve the other machines, unless they failed, and so is the tunnel back here.
+  /// Returns it as lines for a terminal or an alert. The mesh links' tunnels open from here are left out, as they
+  /// serve the other machines, unless they failed, and so is the tunnel back here.
   public func text() -> String {
     var lines = [line(name, links: links)]
     for machine in machines.keys.sorted() where machine != name {
@@ -111,12 +110,11 @@ public struct MeshStatus: Codable, Equatable, Sendable {
   }
 
   private func line(_ machine: String, links: [String]) -> String {
-    let line = "\(machine): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
-    return reach?[machine].map { "\(line) -> \($0)" } ?? line
+    return "\(machine): " + (links.isEmpty ? "no link" : "links to " + links.joined(separator: ", "))
   }
 
   /// Returns how this machine, `here`, reaches the others through their tunnels open on it, as the machines answered
-  /// `MeshRouter.accessEvent` with `replies`: by machine, e.g. `ssh jm@localhost -p 2222`.
+  /// `MeshRouter.accessEvent` with `replies`: by machine, as an ssh target, e.g. `jm@localhost:2222`.
   public static func reach(from replies: [MeshMessage], here: String) -> [String: String] {
     var reach: [String: String] = [:]
     for reply in replies where reply.kind == .reply {
@@ -126,7 +124,7 @@ public struct MeshStatus: Codable, Equatable, Sendable {
       if let tunnel = tunnels.first(where: { $0.machine == here && $0.port != nil && $0.failure == nil }),
         let port = tunnel.port
       {
-        reach[reply.from] = "ssh " + (tunnel.user.map { "\($0)@" } ?? "") + "localhost -p \(port)"
+        reach[reply.from] = (tunnel.user.map { "\($0)@" } ?? "") + "localhost:\(port)"
       }
     }
     return reach

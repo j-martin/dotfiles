@@ -3,7 +3,7 @@ import NailgunCore
 import NailgunKit
 import StaplerCore
 
-/// The mesh's actions: its status in an alert, and reconnecting.
+/// The mesh's actions: its status in an alert, reconnecting, and adding the machines to Herdr or removing them.
 package final class MeshModule: Module {
   package static let name = "mesh"
   private let context: ModuleContext
@@ -24,6 +24,7 @@ package final class MeshModule: Module {
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
+    context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
     context.automation.register("mesh.reconnect") { [weak self] _ in
       self?.context.mesh.restart(force: true)
       Alert.show("Mesh - Reconnecting")
@@ -43,6 +44,58 @@ package final class MeshModule: Module {
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
       Alert.show("Mesh - " + (output.isEmpty ? "No other machine" : output), seconds: 8)
+    }
+  }
+
+  /// Picks Herdr machines to add or remove (`daemon mesh herdr`) in the picker, the unreachable ones removed first,
+  /// then shows what was done.
+  private static func pickHerdrMachines() {
+    let machines = HerdrMachines()
+    DispatchQueue.global(qos: .userInitiated).async {
+      let found = Result { () -> (removed: [String], rows: [HerdrMachines.Row]) in
+        let removed = try machines.removeUnreachable()
+        return (removed, try machines.rows(reach: (try? MeshCLI.fullStatus())?.reach ?? [:]))
+      }
+      DispatchQueue.main.async {
+        switch found {
+        case .failure(let error):
+          Alert.show("Herdr machines - \(error)", seconds: 6)
+        case .success(let found):
+          let notes = found.removed.map { "Removed the machine \($0), unreachable: pick it to add it back." }
+          guard !found.rows.isEmpty else {
+            Alert.show((["Herdr machines - None to add or remove"] + notes).joined(separator: "\n"), seconds: 6)
+            return
+          }
+          let lines = HerdrMachines.lines(found.rows)
+          let rows = lines.indices.map { PickerRow(text: lines[$0], id: $0) }
+          var picker = PickerRequest(
+            placeholder: "Herdr machines to add or remove",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+            onChoose: { row, _ in toggle(row.map { [found.rows[$0.id]] } ?? [], machines: machines) },
+            message: (notes + ["⇥ marks or unmarks, ⇧⇥ marks all or none, ⌘R inverts, ⏎ picks the marked ones"])
+              .joined(separator: "\n"))
+          picker.onChooseMany = { picked in toggle(picked.map { found.rows[$0.id] }, machines: machines) }
+          Picker.shared.show(picker)
+        }
+      }
+    }
+  }
+
+  /// Adds the machines of `rows` to Herdr or removes them in the background, then shows what was done.
+  private static func toggle(_ rows: [HerdrMachines.Row], machines: HerdrMachines) {
+    guard !rows.isEmpty else {
+      return
+    }
+    DispatchQueue.global(qos: .userInitiated).async {
+      var lines: [String] = []
+      for row in rows {
+        do {
+          lines.append(try machines.toggle(row))
+        } catch {
+          lines.append("Could not add or remove the machine \(row.name): \(error)")
+        }
+      }
+      DispatchQueue.main.async { Alert.show("Herdr machines\n" + lines.joined(separator: "\n"), seconds: 8) }
     }
   }
 

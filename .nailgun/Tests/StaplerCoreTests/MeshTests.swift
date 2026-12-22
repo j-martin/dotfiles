@@ -40,7 +40,7 @@ import Yams
         == "mac: links to box\nbox: links to mac\nsshr to pi: port 2223 not open there, taken")
   }
 
-  @Test func theStatusShowsHowToReachEachMachineThroughItsTunnelOpenHere() throws {
+  @Test func theStatusKnowsHowToReachEachMachineThroughItsTunnelOpenHere() throws {
     func reply(_ from: String, _ tunnels: [SSHTunnel]) throws -> MeshMessage {
       let arguments = try tunnels.map { String(decoding: try JSONEncoder().encode($0), as: UTF8.self) }
       return MeshMessage(kind: .reply, from: from, arguments: arguments)
@@ -52,8 +52,8 @@ import Yams
     ]
     var status = MeshStatus(name: "mac", links: ["box"], machines: ["box": ["mac"]], down: [:])
     status.reach = MeshStatus.reach(from: replies, here: "mac")
-    #expect(status.reach == ["box": "ssh jm@localhost -p 2222"])
-    #expect(status.text() == "mac: links to box\nbox: links to mac -> ssh jm@localhost -p 2222")
+    #expect(status.reach == ["box": "jm@localhost:2222"])
+    #expect(status.text() == "mac: links to box\nbox: links to mac")
   }
 
   @Test func aLinkForwardsTheReversePortOfItsHost() {
