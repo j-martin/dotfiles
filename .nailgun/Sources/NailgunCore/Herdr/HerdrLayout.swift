@@ -137,7 +137,7 @@ public struct HerdrSettings: Decodable, Equatable, Sendable {
   public var pollSeconds: Double
   /// Agent `sendFileReference` can start in the repository and space of what it prompts about.
   public var newAgent: NewAgent
-  /// Whether focusing an agent pauses the media, resumed once Herdr loses the front (`AgentFocusPause`).
+  /// Whether focusing an agent pauses the media, resumed once the focus leaves the agents (`AgentFocusPause`).
   public var agentFocusPausesMedia = true
 
   public static let defaults = HerdrSettings(

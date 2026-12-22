@@ -196,7 +196,7 @@ package final class HerdrModule: Module {
     }
   }
 
-  /// Pauses the media as the focus lands on an agent, then resumes it once Herdr loses the front (`AgentFocusPause`),
+  /// Pauses the media as the focus lands on an agent, then resumes it once the focus leaves the agents (`AgentFocusPause`),
   /// unless the `agentFocusPausesMedia` of the `herdr` setting is false: `agent` tells whether the focused pane is an
   /// agent's, nil once Herdr is no longer in front.
   private func agentFocused(_ agent: Bool?) {

@@ -9,9 +9,10 @@ struct AgentFocusPauseTests {
     #expect(pause.observe(herdrInFront: true, agentFocused: true) == nil)
   }
 
-  @Test func aShellPaneKeepsPlayingAndAnAgentAgainPauses() {
+  @Test func aShellPaneResumesAndAnAgentAgainPauses() {
     var pause = AgentFocusPause()
     _ = pause.observe(herdrInFront: true, agentFocused: true)
+    #expect(pause.observe(herdrInFront: true, agentFocused: false) == .resume)
     #expect(pause.observe(herdrInFront: true, agentFocused: false) == nil)
     #expect(pause.observe(herdrInFront: true, agentFocused: true) == .pause)
   }

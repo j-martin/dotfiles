@@ -32,6 +32,9 @@ package final class AudioModule: Module {
   private var timers: [Timer] = []
   /// The media's `changes` once `media.pauseForFocus` paused, nil without one to resume.
   private var focusPause: Int?
+  /// The answers `media.pauseForFocus` still waits for, here and from the mesh, and whether to resume once they came.
+  private var focusPauseWaits = 0
+  private var resumeAfterFocusPause = false
 
   package required init(context: ModuleContext) {
     self.context = context
@@ -178,40 +181,54 @@ package final class AudioModule: Module {
       }
     }
     automation.register("media.resume") { [weak self] _ in self?.resumeOne() }
-    // Focusing an agent in Herdr pauses everywhere, leaving Herdr resumes unless paused or resumed by hand since.
-    automation.register("media.pauseForFocus") { [weak self] _ in
+    // Focusing an agent in Herdr pauses everywhere, the focus leaving the agents resumes (`AgentFocusPause`).
+    automation.register("media.pauseForFocus") { [weak self] _ in self?.pauseForFocus() }
+    automation.register("media.resumeFocusPause") { [weak self] _ in self?.resumeFocusPause() }
+    handleMeshEvents()
+  }
+
+  /// Pauses every machine as the focus lands on an agent in Herdr (`AgentFocusPause`), remembering it once one paused
+  /// something, here or in the mesh, whichever answers first, so leaving resumes without waiting for a slow machine.
+  private func pauseForFocus() {
+    focusPause = nil
+    resumeAfterFocusPause = false
+    focusPauseWaits = 2
+    // The pause here counts in `changes`: once done, it is the count to compare, whatever the mesh answered first.
+    let answered = { [weak self] (paused: Bool, here: Bool) in
       guard let self else {
         return
       }
-      self.focusPause = nil
-      let group = DispatchGroup()
-      var paused = 0
-      group.enter()
-      self.context.mesh.request(MediaMesh.pauseEvent, timeout: 5) { replies in
-        paused += replies.filter { (Int($0.arguments.first ?? "") ?? 0) > 0 }.count
-        group.leave()
+      self.focusPauseWaits -= 1
+      if paused && (here || self.focusPause == nil) {
+        self.focusPause = self.media.changes
       }
-      group.enter()
-      self.media.pauseAll { here, _ in
-        paused += here.isEmpty ? 0 : 1
-        group.leave()
-      }
-      group.notify(queue: .main) { [weak self] in
-        if paused > 0 {
-          self?.focusPause = self?.media.changes
-        }
+      if self.focusPauseWaits == 0 && self.resumeAfterFocusPause {
+        self.resumeFocusPause()
       }
     }
-    automation.register("media.resumeFocusPause") { [weak self] _ in
-      guard let self, let paused = self.focusPause else {
-        return
-      }
-      self.focusPause = nil
-      if paused == self.media.changes {
-        self.resumeOne()
-      }
+    context.mesh.request(MediaMesh.pauseEvent, timeout: 3) { replies in
+      answered(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 }, false)
     }
-    handleMeshEvents()
+    media.pauseAll { paused, _ in answered(!paused.isEmpty, true) }
+  }
+
+  /// Resumes what `pauseForFocus` paused, unless something paused or resumed since, e.g. by hand; once its pause is
+  /// done when it is still going.
+  private func resumeFocusPause() {
+    if focusPauseWaits > 0 {
+      resumeAfterFocusPause = true
+      return
+    }
+    resumeAfterFocusPause = false
+    guard let paused = focusPause else {
+      return
+    }
+    focusPause = nil
+    if paused == media.changes {
+      resumeOne()
+    } else {
+      context.log("Not resuming after the agent focus: paused or resumed since", level: "debug", logger: "media")
+    }
   }
 
   /// Resumes what was paused on one machine of the mesh only, this one included: the one that paused last, Music
