@@ -7,6 +7,9 @@ import NIOSSH
 /// Links the device to a host of the mesh over SSH: an SSH session running `nailgun-core daemon mesh serve` there, its
 /// standard input and output carrying the mesh's JSON lines, as a Mac's `ssh` link does.
 final class SSHMeshTransport: Sendable {
+  /// How long a host has to accept the connection before it is given up, until the next relink.
+  static let connectSeconds: Int64 = 1
+
   private let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
   private let knownHosts: KnownHosts
 
@@ -50,7 +53,7 @@ final class SSHMeshTransport: Sendable {
   ) {
     let serverAuth = HostKeyCheck(endpoint: host.endpoint, knownHosts: knownHosts, connection: connection)
     let bootstrap = ClientBootstrap(group: group)
-      .connectTimeout(.seconds(10))
+      .connectTimeout(.seconds(Self.connectSeconds))
       .channelOption(ChannelOptions.socket(SocketOptionLevel(IPPROTO_TCP), TCP_NODELAY), value: 1)
       .channelInitializer { channel in
         channel.eventLoop.makeCompletedFuture {
@@ -63,7 +66,8 @@ final class SSHMeshTransport: Sendable {
     bootstrap.connect(host: host.address, port: host.port).whenComplete { result in
       switch result {
       case .failure(let error):
-        connection.end("Could not reach \(host.address):\(host.port): \(error)")
+        connection.end(
+          "Could not reach \(host.address):\(host.port) within \(Self.connectSeconds) s: \(error)")
       case .success(let channel):
         connection.opened(channel)
         channel.closeFuture.whenComplete { _ in connection.end(nil) }

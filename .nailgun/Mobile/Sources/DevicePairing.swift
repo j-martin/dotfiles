@@ -13,8 +13,11 @@ enum DevicePairing {
   static func exchange(_ request: MeshPairing.Request, address: String, code: String) async throws
     -> MeshPairing.Reply
   {
+    let tcp = NWProtocolTCP.Options()
+    tcp.connectionTimeout = Int(SSHMeshTransport.connectSeconds)
     let connection = NWConnection(
-      host: NWEndpoint.Host(address), port: NWEndpoint.Port(integerLiteral: UInt16(MeshPairing.port)), using: .tcp)
+      host: NWEndpoint.Host(address), port: NWEndpoint.Port(integerLiteral: UInt16(MeshPairing.port)),
+      using: NWParameters(tls: nil, tcp: tcp))
     let line = try await LineExchange(connection: connection, address: address)
       .run(sending: MeshPairing.line(request), timeout: timeoutSeconds)
     guard let reply = try? JSONDecoder().decode(MeshPairing.Reply.self, from: line) else {
