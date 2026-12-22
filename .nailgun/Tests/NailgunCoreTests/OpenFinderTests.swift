@@ -11,6 +11,17 @@ struct OpenFinderTests {
     #expect(OpenFinder.directPath("", exists: { _ in true }) == nil)
   }
 
+  @Test func offersToCreateAPathNotThere() {
+    let listed = ["src/a.swift", "README.md"]
+    #expect(OpenFinder.newPath(" notes/todo.md ", listed: listed) == "notes/todo.md")
+    #expect(OpenFinder.newPath("b.swift", listed: listed) == "b.swift")
+    #expect(OpenFinder.newPath("a.swift", listed: listed) == nil)
+    #expect(OpenFinder.newPath("src/a.swift", listed: listed) == nil)
+    #expect(OpenFinder.newPath("swift", listed: listed) == nil)
+    #expect(OpenFinder.newPath("open file.md", listed: listed) == nil)
+    #expect(OpenFinder.newPath("notes/", listed: listed) == nil)
+  }
+
   @Test func listsTheFilesSortedAndCut() {
     #expect(OpenFinder.files("b\n\na\nc\n", limit: 2) == ["a", "b"])
     #expect(OpenFinder.allTitle(count: 3) == "All")

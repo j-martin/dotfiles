@@ -15,6 +15,19 @@ public enum OpenFinder {
     return !path.isEmpty && exists(path) ? path : nil
   }
 
+  /// Returns the path `query` names when it looks like one, a single word with a `/` or a `.`, of a file not there:
+  /// neither `listed` nor at the end of a path listed, which the picker finds; nil otherwise, to pick among the files.
+  public static func newPath(_ query: String, listed: [String]) -> String? {
+    let path = query.trimmingCharacters(in: .whitespaces)
+    guard !path.isEmpty, !path.contains(where: \.isWhitespace), path.contains("/") || path.contains("."),
+      !path.hasSuffix("/")
+    else {
+      return nil
+    }
+    let named = listed.contains { $0 == path || $0.hasSuffix("/" + path) }
+    return named ? nil : path
+  }
+
   /// Returns the lines of a file listing `output`, sorted, the empty ones left out, at most `limit` of them.
   public static func files(_ output: String, limit: Int = .max) -> [String] {
     return Array(output.split(separator: "\n").map(String.init).filter { !$0.isEmpty }.sorted().prefix(limit))
