@@ -80,6 +80,11 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   - Examples of prefixes: `nailgun`, `emacs`, `sh`, `agent`, `bin`, `setup`.
 - When creating or modifying untracked files and editing `~/.gitignore`, consider adding a rule for the whole directory if there is no private data in that directory.
 - Always check for secrets, private or machine-specific content before adding or committing a file change.
+  `git sync`'s leak check (`GitLeakCheck.prompt` in `~/.nailgun/Sources/StaplerCore/Git/GitLeakCheck.swift`) reports, in the added lines and the commit messages, what never goes in:
+  - secrets: API keys, tokens, passwords, private keys, credentials, auth headers, connection strings with credentials;
+  - paths: absolute paths starting with `/Users/` or `/home/`;
+  - machine identifiers: the host name of a machine, even one that is also a common word used as an example, or other identifiers of a private machine (serial numbers, private IP addresses, MAC addresses).
+  Use placeholders, `~/...` and generic names instead (`box`, `mac`, `pi`, `remote`), in tests, examples, docs and commit messages alike.
 
 # Never
 

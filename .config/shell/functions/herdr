@@ -469,7 +469,7 @@ _herdr_reap_stale() {
   done <<< "${agents}"
 }
 
-# Adds Herdr machines or removes them (their terminals keep running there), e.g. `hdm work home`: without names, picks
+# Adds Herdr machines or removes them (their terminals keep running there), e.g. `hdm box pi`: without names, picks
 # some among the added, the removed and the machines of the mesh whose tunnel opens here (`daemon mesh herdr`).
 _herdr_machine_toggle() {
   if [[ "$(uname)" == 'Darwin' ]] && command -v nailgun > /dev/null 2>&1; then

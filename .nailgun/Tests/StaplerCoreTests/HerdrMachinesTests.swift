@@ -34,14 +34,14 @@ import Testing
     let forgotten = [HerdrMachine(name: "box", target: "jm@box"), HerdrMachine(name: "pi", target: "pi@pi")]
     let rows = HerdrMachines.rows(
       added: added, forgotten: forgotten,
-      reach: ["work": "jm@localhost:2222", "pi": "pi@localhost:2223", "other": "jm@box"])
+      reach: ["remote": "jm@localhost:2222", "pi": "pi@localhost:2223", "other": "jm@box"])
     #expect(
       rows == [
-        .added(added[0]), .forgotten(forgotten[1]), .mesh(name: "work", target: "jm@localhost:2222"),
+        .added(added[0]), .forgotten(forgotten[1]), .mesh(name: "remote", target: "jm@localhost:2222"),
       ])
     #expect(
       HerdrMachines.lines(rows) == [
-        "box   connected  jm@box", "pi    removed    pi@pi", "work  not added  jm@localhost:2222",
+        "box     connected  jm@box", "pi      removed    pi@pi", "remote  not added  jm@localhost:2222",
       ])
   }
 
@@ -67,8 +67,8 @@ import Testing
     let hc = FakeHc([])
     let machines = HerdrMachines(
       storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
-    _ = try machines.toggle(.mesh(name: "work", target: "jm@localhost:2222"))
-    #expect(hc.calls.last == ["machine", "add", "--name", "work", "jm@localhost:2222", "--install"])
+    _ = try machines.toggle(.mesh(name: "remote", target: "jm@localhost:2222"))
+    #expect(hc.calls.last == ["machine", "add", "--name", "remote", "jm@localhost:2222", "--install"])
   }
 
   @Test func removesTheUnreachableMachines() throws {
@@ -150,16 +150,16 @@ import Testing
     _ = try machines.toggle(.added(box))
     _ = try machines.delete(.forgotten(HerdrMachine(name: "box", target: "jm@box")))
     #expect(
-      try machines.rows(reach: ["work": "jm@localhost:2222"]) == [.mesh(name: "work", target: "jm@localhost:2222")])
+      try machines.rows(reach: ["remote": "jm@localhost:2222"]) == [.mesh(name: "remote", target: "jm@localhost:2222")])
     hc.listing = [HerdrMachine(name: "pi", target: "pi@pi", state: "connected")]
     _ = try machines.delete(.added(hc.listing[0]))
     #expect(hc.calls.last == ["machine", "rm", "pi"])
-    _ = try machines.delete(.mesh(name: "work", target: "jm@localhost:2222"))
-    #expect(try machines.rows(reach: ["work": "jm@localhost:2222"]).isEmpty)
+    _ = try machines.delete(.mesh(name: "remote", target: "jm@localhost:2222"))
+    #expect(try machines.rows(reach: ["remote": "jm@localhost:2222"]).isEmpty)
     #expect(
-      try machines.rows(reach: ["work": "jm@localhost:2222"], deleted: true)
-        == [.mesh(name: "work", target: "jm@localhost:2222")])
-    _ = try machines.toggle(.mesh(name: "work", target: "jm@localhost:2222"))
+      try machines.rows(reach: ["remote": "jm@localhost:2222"], deleted: true)
+        == [.mesh(name: "remote", target: "jm@localhost:2222")])
+    _ = try machines.toggle(.mesh(name: "remote", target: "jm@localhost:2222"))
     #expect(try machines.hidden() == ["box", "pi"])
   }
 }

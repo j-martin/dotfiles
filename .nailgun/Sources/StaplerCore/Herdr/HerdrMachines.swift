@@ -2,7 +2,7 @@ import Foundation
 
 /// A machine of Herdr (`hc machine ls --json`), or one `HerdrMachines` removed and keeps to add it back.
 public struct HerdrMachine: Codable, Equatable, Sendable {
-  /// What Herdr calls it, e.g. `work`.
+  /// What Herdr calls it, e.g. `box`.
   public var name: String
   /// How ssh reaches it, e.g. `jm@localhost:2222`, or the command reaching it when `via`.
   public var target: String
