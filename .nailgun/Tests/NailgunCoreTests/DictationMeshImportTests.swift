@@ -25,9 +25,13 @@ struct DictationMeshImportTests {
     #expect(DictationMeshImport.remoteCommand.contains("exit 3"))
   }
 
-  @Test func asksNamingTheHosts() throws {
-    let hosts = [try host("{name: mini}"), try host("{name: box}")]
+  @Test func copiesFromTheHostsThenTheMachinesLinkingHere() throws {
+    let hosts = [try host("{name: mini, destination: jm@mini.local}")]
+    let reach = ["mini": "jm@localhost:2223", "mac": "jm@localhost:2222", "box": "nonsense"]
+    let sources = DictationMeshImport.sources(hosts: hosts, reach: reach)
+    #expect(sources.map(\.name) == ["mini", "mac"])
+    #expect(sources[1].sshArguments.suffix(4) == ["-p", "2222", "jm@localhost", DictationMeshImport.remoteCommand])
     #expect(
-      DictationMeshImport.question(hosts) == "Copy the dictation databases of mini, box over ssh and merge them here")
+      DictationMeshImport.question(sources) == "Copy the dictation databases of mini, mac over ssh and merge them here")
   }
 }

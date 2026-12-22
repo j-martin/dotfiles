@@ -109,8 +109,9 @@ enum DictationCommand {
     Merges the dictations of other databases, e.g. another machine's `dictations.sqlite`, into this one, so
     `nailgun dictation fine-tune` trains on them too: the dictations it lacks are added, the ones it has take what was
     said and the clip from the other database when they have none, and a correction made here is never replaced.
-    Without a path, in a mesh, copies the database of each host of the `mesh` setting over ssh with this machine's
-    key for it (`daemon mesh pair`), once confirmed (`--yes`, `-y`: without asking), a host without one skipped.
+    Without a path, in a mesh, copies the database of each machine of the mesh over ssh, once confirmed (`--yes`,
+    `-y`: without asking), a machine without one skipped: the hosts of the `mesh` setting, with this machine's key for
+    each (`daemon mesh pair`), and the machines linking here, through the tunnels they open (`mesh status`'s reach).
     """
 
   /// `nailgun dictation import <path>...`: merges other dictation databases into this machine's.
@@ -154,12 +155,15 @@ enum DictationCommand {
     } catch {
       fail("\(error)")
     }
-    guard !hosts.isEmpty else {
-      fail("No host in the mesh setting to copy the dictations of\n\n" + importUsage)
+    let reach = (try? MeshCLI.fullStatus())?.reach ?? [:]
+    let sources = DictationMeshImport.sources(hosts: hosts, reach: reach)
+    guard !sources.isEmpty else {
+      fail(
+        "No machine of the mesh to copy the dictations of: no host in the setting, none linking here\n\n" + importUsage)
     }
     if !confirmed {
       do {
-        guard try TerminalPrompter().confirm(DictationMeshImport.question(hosts), default: false) else {
+        guard try TerminalPrompter().confirm(DictationMeshImport.question(sources), default: false) else {
           return
         }
       } catch {
@@ -174,13 +178,13 @@ enum DictationCommand {
     }
     defer { try? FileManager.default.removeItem(at: directory) }
     var copies: [String] = []
-    for host in hosts {
-      let copy = directory.appendingPathComponent("\(host.name).sqlite").path
-      print("Copying the dictations of \(host.name)…")
-      switch copyDatabase(of: host, to: copy) {
+    for source in sources {
+      let copy = directory.appendingPathComponent("\(source.name).sqlite").path
+      print("Copying the dictations of \(source.name)…")
+      switch copyDatabase(source.sshArguments, to: copy) {
       case .copied: copies.append(copy)
-      case .missing: print("\(host.name) has no dictation database, skipped")
-      case .failed(let reason): print("Could not copy the dictations of \(host.name): \(reason)")
+      case .missing: print("\(source.name) has no dictation database, skipped")
+      case .failed(let reason): print("Could not copy the dictations of \(source.name): \(reason)")
       }
     }
     guard !copies.isEmpty else {
@@ -195,8 +199,8 @@ enum DictationCommand {
     case failed(String)
   }
 
-  /// Copies the dictation database of `host` to `path` over ssh (`DictationMeshImport`).
-  private static func copyDatabase(of host: MeshSettings.Host, to path: String) -> Copy {
+  /// Copies a dictation database to `path`, running ssh with `arguments` (`DictationMeshImport`).
+  private static func copyDatabase(_ arguments: [String], to path: String) -> Copy {
     guard FileManager.default.createFile(atPath: path, contents: nil), let output = FileHandle(forWritingAtPath: path)
     else {
       return .failed("could not write \(path)")
@@ -205,7 +209,7 @@ enum DictationCommand {
     let errors = Pipe()
     let process = Process()
     process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
-    process.arguments = DictationMeshImport.sshArguments(host)
+    process.arguments = arguments
     process.standardInput = FileHandle.nullDevice
     process.standardOutput = output
     process.standardError = errors
