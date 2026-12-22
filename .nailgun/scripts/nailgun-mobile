@@ -2,7 +2,9 @@
 # Builds Nailgun for iOS and iPadOS (`Mobile/`): `generate` makes its Xcode project with XcodeGen, `build` builds it
 # for the simulator, signed ad hoc, `run [--ipad]` installs and launches it on an iPhone 15 Pro Max simulator, or an
 # iPad one (the one booted, else one it makes and boots, downloading the iOS runtime first when none is installed),
-# `device` signs it with the team of `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad.
+# `device` signs it with the team of `NAILGUN_TEAM_ID` and installs it on a connected iPhone or iPad, `testflight`
+# archives it signed for distribution by that team and uploads it to App Store Connect for TestFlight, authenticated by
+# the App Store Connect API key of `NAILGUN_ASC_KEY_PATH`, `NAILGUN_ASC_KEY_ID` and `NAILGUN_ASC_ISSUER_ID`.
 set -o errexit -o nounset -o pipefail
 
 readonly MOBILE="Mobile"
@@ -13,8 +15,26 @@ readonly DERIVED_DATA="${MOBILE}/.build/mobile"
 readonly PACKAGES="${MOBILE}/.build/SourcePackages"
 readonly RESOLVED="Package.resolved"
 readonly IPHONE_MODEL="com.apple.CoreSimulator.SimDeviceType.iPhone-15-Pro-Max"
+readonly ASSETS="${MOBILE}/.build/Assets.xcassets"
+readonly ICON_SCRIPT="scripts/nailgun-icon.swift"
+readonly ARCHIVE="${MOBILE}/.build/Nailgun.xcarchive"
+readonly EXPORT="${MOBILE}/.build/export"
+readonly EXPORT_OPTIONS="${MOBILE}/.build/ExportOptions.plist"
+
+# Writes the asset catalog holding the app icon, drawn again when its script changed.
+__assets() {
+  local icon_set="${ASSETS}/AppIcon.appiconset"
+  mkdir -p "${icon_set}"
+  echo '{"info":{"author":"xcode","version":1}}' > "${ASSETS}/Contents.json"
+  echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' \
+    > "${icon_set}/Contents.json"
+  if [[ ! -f "${icon_set}/icon.png" ]] || [[ "${ICON_SCRIPT}" -nt "${icon_set}/icon.png" ]]; then
+    xcrun swift "${ICON_SCRIPT}" --ios "${icon_set}/icon.png"
+  fi
+}
 
 __generate() {
+  __assets
   xcodegen generate --quiet --spec "${MOBILE}/project.yml"
 }
 
@@ -167,6 +187,50 @@ __device() {
   xcrun devicectl device process launch --device "${device}" "${BUNDLE_ID}"
 }
 
+# Fails, naming them, when the settings an upload to App Store Connect needs are missing.
+__require_upload_settings() {
+  local missing=()
+  local name
+  for name in NAILGUN_TEAM_ID NAILGUN_ASC_KEY_ID NAILGUN_ASC_ISSUER_ID NAILGUN_ASC_KEY_PATH; do
+    if [[ -z "${!name:-}" ]]; then
+      missing+=("${name}")
+    fi
+  done
+  if [[ "${#missing[@]}" -gt 0 ]]; then
+    echo "Not set: ${missing[*]}. Export them in your private profile: the team id, then the App Store Connect API key (Users and Access › Integrations › Team Keys, Admin) and the path of its .p8 file." >&2
+    return 1
+  fi
+  if [[ ! -f "${NAILGUN_ASC_KEY_PATH}" ]]; then
+    echo "No App Store Connect API key at NAILGUN_ASC_KEY_PATH (${NAILGUN_ASC_KEY_PATH})." >&2
+    return 1
+  fi
+}
+
+# Archives the app for distribution, its build number the UTC date and time, then uploads it to App Store Connect,
+# where TestFlight offers it to the internal testers once processed.
+__testflight() {
+  __require_upload_settings
+  local authentication=(-allowProvisioningUpdates -authenticationKeyPath "${NAILGUN_ASC_KEY_PATH}"
+    -authenticationKeyID "${NAILGUN_ASC_KEY_ID}" -authenticationKeyIssuerID "${NAILGUN_ASC_ISSUER_ID}")
+  local build
+  build="$(date -u +%Y%m%d%H%M)"
+  __generate
+  rm -rf "${ARCHIVE}" "${EXPORT}" "${EXPORT_OPTIONS}"
+  echo "Archiving Nailgun build ${build}…" >&2
+  __xcodebuild -destination "generic/platform=iOS" -configuration Release -archivePath "${ARCHIVE}" \
+    "${authentication[@]}" CURRENT_PROJECT_VERSION="${build}" archive
+  plutil -create xml1 "${EXPORT_OPTIONS}"
+  plutil -insert method -string app-store-connect "${EXPORT_OPTIONS}"
+  plutil -insert destination -string upload "${EXPORT_OPTIONS}"
+  plutil -insert teamID -string "${NAILGUN_TEAM_ID}" "${EXPORT_OPTIONS}"
+  plutil -insert signingStyle -string automatic "${EXPORT_OPTIONS}"
+  plutil -insert manageAppVersionAndBuildNumber -bool false "${EXPORT_OPTIONS}"
+  echo "Uploading build ${build} to App Store Connect…" >&2
+  xcodebuild -exportArchive -archivePath "${ARCHIVE}" -exportOptionsPlist "${EXPORT_OPTIONS}" \
+    -exportPath "${EXPORT}" -quiet "${authentication[@]}"
+  echo "Uploaded build ${build}: TestFlight offers it on your devices once App Store Connect processed it (a few minutes)." >&2
+}
+
 _main() {
   local command="${1:-build}"
   shift || true
@@ -175,8 +239,9 @@ _main() {
     build) __build_simulator ;;
     run) __run_simulator "$@" ;;
     device) __device "$@" ;;
+    testflight) __testflight ;;
     *)
-      echo "Unknown command: ${command} (generate, build, run or device)" >&2
+      echo "Unknown command: ${command} (generate, build, run, device or testflight)" >&2
       return 1
       ;;
   esac

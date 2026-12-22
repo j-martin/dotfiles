@@ -1,6 +1,7 @@
 # Nailgun for iOS and iPadOS: an app joining the mesh of nailgun and stapler over SSH. Its Xcode project is generated
-# from this spec (`mise run mobile:generate` in ~/.nailgun), never edited in the Xcode UI. Signing for a device takes
-# the team of NAILGUN_TEAM_ID; simulator builds need none.
+# from this spec (`mise run mobile:generate` in ~/.nailgun), never edited in the Xcode UI. Signing for a device, and
+# for TestFlight (`mise run mobile:testflight`), takes the team of NAILGUN_TEAM_ID; simulator builds need none. Its
+# icon is drawn by `scripts/nailgun-icon.swift --ios` into the generated asset catalog.
 name: NailgunMobile
 options:
   bundleIdPrefix: dev.nailgun
@@ -26,7 +27,9 @@ targets:
   NailgunMobile:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - Sources
+      - .build/Assets.xcassets
     dependencies:
       - package: Nailgun
         product: MeshCore
@@ -38,8 +41,10 @@ targets:
       path: .build/Info.plist
       properties:
         CFBundleDisplayName: Nailgun
-        CFBundleShortVersionString: "0.1"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only the standard encryption of SSH, exempt from export documentation: no question on each upload.
+        ITSAppUsesNonExemptEncryption: false
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
@@ -57,5 +62,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.nailgun.mobile
         PRODUCT_NAME: Nailgun
+        MARKETING_VERSION: "0.1"
+        # `mobile:testflight` sets it to the upload's UTC date and time, as each upload needs a higher one.
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete
