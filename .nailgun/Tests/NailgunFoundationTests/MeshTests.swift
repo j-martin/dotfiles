@@ -22,6 +22,25 @@ import Yams
     #expect(settings.hosts[1].options == ["-p", "2200"])
   }
 
+  @Test func readsTheAlternativeAddressesOfAHost() throws {
+    let yaml = """
+      hosts:
+        - name: box
+          destination: [box.local, box.tail, 192.0.2.7]
+      """
+    let host = try YAMLDecoder().decode(MeshSettings.self, from: yaml).hosts[0]
+    #expect(host.destination == "box.local")
+    #expect(host.alternatives == ["box.tail", "192.0.2.7"])
+    #expect(host.addresses == ["box.local", "box.tail", "192.0.2.7"])
+  }
+
+  @Test func aLinkGoesToTheAddressTried() {
+    let host = MeshSettings.Host(name: "box", destination: "box.local", alternatives: ["box.tail"])
+    #expect(
+      host.linkArguments(connectOptions: [], user: "jm", address: "box.tail").suffix(2) == ["box.tail", host.command])
+    #expect(host.linkArguments(connectOptions: [], user: "jm").suffix(2) == ["box.local", host.command])
+  }
+
   @Test func aSyncCountsTheHostsDownThatNoMachineReachableStandsFor() {
     let status = MeshStatus(
       name: "mac", links: ["box"], machines: ["mac": ["box"], "box": ["mac"]],

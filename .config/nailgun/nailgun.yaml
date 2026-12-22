@@ -57,12 +57,12 @@ dictation:
   key: 99
   deleteWords: true
 
-# The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (`nailgun-core utils ssh key
-# <destination>` once per host), and pass events on to every machine however they are linked: pausing (the play/pause
+# The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (paired once per host,
+# `nailgun daemon mesh pair`), and pass events on to every machine however they are linked: pausing (the play/pause
 # key, `audio.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, and dictating holds
 # the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
-# host goes in ~/.ssh/config), `options`, `command` (`~/bin/nailgun-core daemon mesh serve`) and `reversePort`: the mesh link
+# host goes in ~/.ssh/config; a list of its host names or addresses is tried in turn while the link fails), `options`, `command` (`~/bin/nailgun-core daemon mesh serve`) and `reversePort`: the mesh link
 # to the host then forwards that port there to ssh here, so `sshr` there goes back here, and `sshr <host>` uses it too
 # (2222 by default; each machine tunneling to the same host needs its own).
 # `nailgun daemon mesh status` (Daemon › Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core

@@ -178,7 +178,7 @@ public struct MeshPair: Sendable {
   /// Joins the machine listening at `destination` with `code`: sends the key this machine reaches it with, made when
   /// missing, trusts its host keys, authorizes its user's keys for the way back, and gives the key to the hosts of
   /// `hosts` that are that machine under another destination (e.g. `box.local` for `box.home.example`), so the mesh
-  /// links to it with the key paired.
+  /// links to it with the key paired, trusting its host keys at each of their addresses.
   public func join(
     destination: String, code: String, options: [String] = [],
     hosts: [MeshSettings.Host] = ((try? MeshSettings.load()) ?? nil)?.hosts ?? []
@@ -202,30 +202,32 @@ public struct MeshPair: Sendable {
     }
     let reply = try exchange(endpoint: endpoint, code: code, publicKey: publicKey, destination: destination)
     try key.markCopied()
-    let same = Self.sameMachine(reply.name, in: hosts, except: destination)
+    let same = Self.sameMachine(reply.name, in: hosts, destination: destination)
     for host in same {
-      let other = SSHHostKey(host: host.destination, options: host.options)
-      try Self.copyKey(from: key.path, to: other.path)
-      try other.markCopied()
-      if !reply.hostKeys.isEmpty,
-        let endpoint = Endpoint.parse(
-          String(decoding: try Shell.run("ssh", ["-G"] + host.options + [host.destination]), as: UTF8.self))
-      {
-        try knownHosts.trust(pattern: endpoint.pattern, keys: reply.hostKeys)
+      if host.destination != destination {
+        let other = SSHHostKey(host: host.destination, options: host.options)
+        try Self.copyKey(from: key.path, to: other.path)
+        try other.markCopied()
+      }
+      for address in host.addresses where address != destination && !reply.hostKeys.isEmpty {
+        if let endpoint = Endpoint.parse(
+          String(decoding: try Shell.run("ssh", ["-G"] + host.options + [address]), as: UTF8.self))
+        {
+          try knownHosts.trust(pattern: endpoint.pattern, keys: reply.hostKeys)
+        }
       }
     }
-    return Joined(reply: reply, hosts: same)
+    return Joined(reply: reply, hosts: same.filter { $0.destination != destination })
   }
 
-  /// Returns the hosts of `hosts` that are the machine named `name` in the mesh, other than `destination`: named so,
-  /// or so before their domain, by their name or destination.
-  static func sameMachine(_ name: String, in hosts: [MeshSettings.Host], except destination: String)
+  /// Returns the hosts of `hosts` that are the machine named `name` in the mesh, paired at `destination`: one of
+  /// their addresses, or named so, or so before their domain, by their name or destination.
+  static func sameMachine(_ name: String, in hosts: [MeshSettings.Host], destination: String)
     -> [MeshSettings.Host]
   {
     let short = { (text: String) in String(text.split(separator: ".").first ?? "") }
     return hosts.filter { host in
-      host.destination != destination
-        && [host.name, short(host.name), short(host.destination)].contains(name)
+      host.addresses.contains(destination) || [host.name, short(host.name), short(host.destination)].contains(name)
     }
   }
 

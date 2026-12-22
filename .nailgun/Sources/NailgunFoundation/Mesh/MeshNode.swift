@@ -40,6 +40,11 @@ public final class MeshNode: @unchecked Sendable {
   private var forwardFailures: [String: String] = [:]
   /// The hosts whose reverse port is being asked for again.
   private var reforwarding: Set<String> = []
+  /// The index in its `addresses` of the address each host is linked to, by host, the next one tried once a link
+  /// closes before it linked.
+  private var addressIndex: [String: Int] = [:]
+  /// The hosts linked since their link was opened.
+  private var linkedSinceConnect: Set<String> = []
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
@@ -65,6 +70,9 @@ public final class MeshNode: @unchecked Sendable {
       status.tunnels = self?.meshTunnels()
     }
     router.onChange = { [weak self] in
+      if let self {
+        self.linkedSinceConnect.formUnion(self.router.linkedNames)
+      }
       self?.checkHerdr()
       self?.onChange?()
     }
@@ -243,8 +251,12 @@ public final class MeshNode: @unchecked Sendable {
       }
       unlink(controlPath)
     }
+    let addresses = host.addresses
+    let index = (addressIndex[host.name] ?? 0) % addresses.count
+    let address = addresses[index]
+    linkedSinceConnect.remove(host.name)
     process.arguments = host.linkArguments(
-      connectOptions: key.connectOptions, user: user, controlPath: controlPath, sshPort: sshPort)
+      connectOptions: key.connectOptions, user: user, controlPath: controlPath, sshPort: sshPort, address: address)
     forwardFailures[host.name] = nil
     let input = Pipe()
     let output = Pipe()
@@ -295,8 +307,14 @@ public final class MeshNode: @unchecked Sendable {
           return
         }
         let reason = message.isEmpty ? "ssh exited with \(process.terminationStatus)" : message
-        self.router.setDown(name, String(reason.suffix(300)))
-        self.log("Mesh link to \(name) closed: \(reason)", "info")
+        let at = addresses.count > 1 ? " (at \(address))" : ""
+        self.router.setDown(name, String(reason.suffix(300)) + at)
+        self.log("Mesh link to \(name) closed\(at): \(reason)", "info")
+        if addresses.count > 1, !self.linkedSinceConnect.contains(name) {
+          let next = (index + 1) % addresses.count
+          self.addressIndex[name] = next
+          self.log("Mesh link to \(name): trying \(addresses[next]) next", "info")
+        }
       }
     }.start()
     open(link, reading: output.fileHandleForReading)

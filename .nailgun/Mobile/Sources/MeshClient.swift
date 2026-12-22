@@ -81,6 +81,11 @@ final class MeshClient {
   private let transport: SSHMeshTransport
   private var router: MeshRouter
   private var connections: [UUID: SSHMeshConnection] = [:]
+  /// The index in its `addresses` of the address each host is linked to, the next one tried once a link ends before
+  /// it linked.
+  private var addressIndex: [UUID: Int] = [:]
+  /// The hosts linked since their link was opened.
+  private var linkedSinceConnect: Set<UUID> = []
   private var timer: Timer?
   private let sink = LogSink()
 
@@ -241,11 +246,16 @@ final class MeshClient {
       connection.close()
     }
     for host in hosts where host.isComplete && connections[host.id] == nil {
-      write("Linking \(host.name) at \(host.address)", level: "debug")
+      let addresses = host.addresses
+      let index = (addressIndex[host.id] ?? 0) % addresses.count
+      var target = host
+      target.address = addresses[index]
+      write("Linking \(host.name) at \(target.address)", level: "debug")
+      linkedSinceConnect.remove(host.id)
       let router = router
-      connections[host.id] = transport.connect(host, key: key, router: router) { reason in
+      connections[host.id] = transport.connect(target, key: key, router: router) { reason in
         router.queue.async { router.setDown(host.name, reason) }
-        Task { @MainActor in self.ended(host, reason: reason, router: router) }
+        Task { @MainActor in self.ended(host, reason: reason, router: router, index: index) }
       }
     }
   }
@@ -267,7 +277,9 @@ final class MeshClient {
       paired.name = reply.name
     }
     if !reply.hostKeys.isEmpty {
-      knownHosts.pair(reply.hostKeys, for: paired.endpoint)
+      for address in paired.addresses {
+        knownHosts.pair(reply.hostKeys, for: paired.endpoint(of: address))
+      }
     }
     save(paired)
     write("Paired with \(paired.name) as \(paired.user)", level: "info")
@@ -282,12 +294,20 @@ final class MeshClient {
     write("Forgot the host key of \(host.endpoint)", level: "info")
   }
 
-  private func ended(_ host: MeshHost, reason: String?, router: MeshRouter) {
+  private func ended(_ host: MeshHost, reason: String?, router: MeshRouter, index: Int) {
     guard router === self.router else {
       return
     }
     connections[host.id] = nil
-    write("Link to \(host.name) ended" + (reason.map { ": \($0)" } ?? ""), level: reason == nil ? "info" : "error")
+    let addresses = host.addresses
+    let at = addresses.count > 1 ? " (at \(addresses[index % addresses.count]))" : ""
+    write(
+      "Link to \(host.name) ended\(at)" + (reason.map { ": \($0)" } ?? ""), level: reason == nil ? "info" : "error")
+    if addresses.count > 1, !linkedSinceConnect.contains(host.id) {
+      let next = (index + 1) % addresses.count
+      addressIndex[host.id] = next
+      write("Trying \(host.name) at \(addresses[next]) next", level: "info")
+    }
     refresh()
   }
 
@@ -322,6 +342,8 @@ final class MeshClient {
         if router === self.router {
           self.status = status
           let reached = Set(status.machines.keys).subtracting([self.name])
+          let linked = Set(status.links)
+          self.linkedSinceConnect.formUnion(self.hosts.filter { linked.contains($0.name) }.map(\.id))
           if !reached.isSubset(of: self.knownMachines) {
             self.knownMachines.formUnion(reached)
           }

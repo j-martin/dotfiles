@@ -49,7 +49,7 @@ public struct SSHReverse {
       port = options.removeFirst()
     }
     guard let port else {
-      let mesh = meshHosts.first { $0.name == host || $0.destination == host }
+      let mesh = meshHosts.first { $0.name == host || $0.addresses.contains(host) }
       return SSHReverse(host: host, port: mesh?.reversePort ?? defaultPort, options: options)
     }
     guard let number = Int(port), (1...65535).contains(number) else {
@@ -60,7 +60,7 @@ public struct SSHReverse {
 
   /// Returns the tunnel of the mesh link to its host, in `status`, when it already opens its port there.
   public func carried(by status: MeshStatus, meshHosts: [MeshSettings.Host]) -> SSHTunnel? {
-    let names = Set(meshHosts.filter { $0.name == host || $0.destination == host }.map(\.name) + [host])
+    let names = Set(meshHosts.filter { $0.name == host || $0.addresses.contains(host) }.map(\.name) + [host])
     return status.tunnels?.first {
       $0.mesh == true && $0.failure == nil && $0.port == port && $0.host.map(names.contains) == true
     }

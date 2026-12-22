@@ -8,8 +8,12 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
   public struct Host: Decodable, Equatable, Sendable {
     /// Its name in the mesh, the `name` its own setting gives it (else its short host name).
     public var name: String
-    /// The ssh destination, e.g. an alias of `~/.ssh/config` holding a jump host; `name` by default.
+    /// The ssh destination, e.g. an alias of `~/.ssh/config` holding a jump host; `name` by default. Its key is named
+    /// after it, whichever address the link uses.
     public var destination: String
+    /// Other host names or IP addresses of the same machine, tried in turn after `destination` while the link fails,
+    /// e.g. its Tailscale name away from home; `destination` given as a list in the setting.
+    public var alternatives: [String]
     /// More ssh options, e.g. `["-p", "2200"]`.
     public var options: [String]
     /// What ssh runs there, bridging the connection to the mesh node there.
@@ -24,9 +28,11 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     /// link also forwards that port there to the ssh server here on `sshPort`, and saves it there for `sshr`
     /// (`SSHReverse.back`) as `user`; it is then the master of `controlPath`, through which `forwardArguments` asks
     /// for the port again.
-    public func linkArguments(connectOptions: [String], user: String, controlPath: String? = nil, sshPort: Int = 22)
-      -> [String]
-    {
+    /// `address` is the one of `addresses` to link to, `destination` by default.
+    public func linkArguments(
+      connectOptions: [String], user: String, controlPath: String? = nil, sshPort: Int = 22, address: String? = nil
+    ) -> [String] {
+      let destination = address ?? destination
       var arguments =
         connectOptions + [
           "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15",
@@ -72,12 +78,18 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
         .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
+    /// Its destination, then its alternatives, in the order the links try them.
+    public var addresses: [String] {
+      return [destination] + alternatives
+    }
+
     public init(
-      name: String, destination: String? = nil, options: [String] = [], command: String? = nil,
-      reversePort: Int? = nil
+      name: String, destination: String? = nil, alternatives: [String] = [], options: [String] = [],
+      command: String? = nil, reversePort: Int? = nil
     ) {
       self.name = name
       self.destination = destination ?? name
+      self.alternatives = alternatives.filter { $0 != (destination ?? name) }
       self.options = options
       self.command = command ?? Self.defaultCommand
       self.reversePort = reversePort
@@ -85,9 +97,12 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
+      let single = try? container.decodeIfPresent(String.self, forKey: .destination)
+      let destinations =
+        try single.map { [$0] } ?? container.decodeIfPresent([String].self, forKey: .destination) ?? []
       self.init(
         name: try container.decode(String.self, forKey: .name),
-        destination: try container.decodeIfPresent(String.self, forKey: .destination),
+        destination: destinations.first, alternatives: Array(destinations.dropFirst()),
         options: try container.decodeIfPresent([String].self, forKey: .options) ?? [],
         command: try container.decodeIfPresent(String.self, forKey: .command),
         reversePort: try container.decodeIfPresent(Int.self, forKey: .reversePort))

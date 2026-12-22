@@ -289,6 +289,14 @@ struct HostView: View {
         }
         LabeledContent("User") { TextField("User", text: $draft.user) }
         DisclosureGroup("Advanced") {
+          LabeledContent("Other Addresses") {
+            TextField(
+              "One a line, tried in turn",
+              text: Binding(
+                get: { draft.alternatives.joined(separator: "\n") },
+                set: { draft.alternatives = $0.components(separatedBy: "\n") }),
+              axis: .vertical)
+          }
           LabeledContent("Command") { TextField(MeshHost.defaultCommand, text: $draft.command, axis: .vertical) }
         }
       }

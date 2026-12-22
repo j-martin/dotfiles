@@ -40,9 +40,13 @@ import Testing
       MeshSettings.Host(name: "pi", destination: "pi"),
     ]
     #expect(
-      MeshPair.sameMachine("box", in: hosts, except: "box.home.example").map(\.destination) == ["box.local"])
-    #expect(MeshPair.sameMachine("pi", in: hosts, except: "pi.lan").map(\.destination) == ["pi"])
-    #expect(MeshPair.sameMachine("remote", in: hosts, except: "remote").isEmpty)
+      MeshPair.sameMachine("box", in: hosts, destination: "box.home.example").map(\.destination) == [
+        "box.local", "box.home.example",
+      ])
+    #expect(MeshPair.sameMachine("pi", in: hosts, destination: "pi.lan").map(\.destination) == ["pi"])
+    #expect(MeshPair.sameMachine("remote", in: hosts, destination: "remote").isEmpty)
+    let tailnet = [MeshSettings.Host(name: "studio", destination: "studio.local", alternatives: ["studio.tail"])]
+    #expect(MeshPair.sameMachine("mini", in: tailnet, destination: "studio.tail").map(\.name) == ["studio"])
   }
 
   @Test func copiesThePairedKeyOverTheOtherOne() throws {
