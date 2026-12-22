@@ -21,7 +21,6 @@ import { h_flex } from "gpui-base";
 import {
   agents,
   exec,
-  hc,
   openOverlay,
   focused,
   machines,
@@ -117,36 +116,6 @@ function split(pane, direction) {
   }
   run("pane.zoom", { pane });
   notify({ title: "Pane unzoomed, not split", body: `Press again to split it ${direction}.`, level: "warning" });
-}
-
-// keys.json binds "jm-pane.shorter" / "jm-pane.taller" / "jm-pane.even": the focused pane's header gives it a number of
-// lines, `LINES_STEP` fewer or more than it has, kept in its terminal's `jm.lines` label, which every balance of its tab
-// keeps (jm-space's rebalance.js), the other panes of its column sharing the rest; "even" drops it.
-const LINES = { shorter: -1, taller: 1, even: 0 };
-const LINES_LABEL = "jm.lines";
-const LINES_STEP = 5;
-const LINES_MIN = 3;
-
-/**
- * Gives the pane's terminal `by` steps of lines more or fewer than it has (its lines, else the rows it shows), or drops
- * its lines when `by` is 0, then balances its tab.
- * @param {string} pane
- * @param {-1 | 0 | 1} by
- */
-async function setLines(pane, by) {
-  const address = panes().find((p) => p.pane === pane)?.terminal;
-  const t = address ? terminals().find((x) => x.address === address) : null;
-  if (!t) {
-    return;
-  }
-  const current = Number(t.labels?.[LINES_LABEL]) || Number(t.rows) || 0;
-  const lines = by === 0 ? "" : String(Math.max(LINES_MIN, current + by * LINES_STEP));
-  const r = await hc(["label", address, `${LINES_LABEL}=${lines}`]);
-  if (r.code !== 0) {
-    notify({ title: "Pane lines", body: r.stderr.trim() || `hc label exited with ${r.code}`, level: "error" });
-    return;
-  }
-  run("mod.open", { name: "jm-space-balance" });
 }
 
 // keys.json binds "jm-pane.back" / "jm-pane.forward" (⌘[ / ⌘]); the focused pane's header goes through the panes
@@ -293,8 +262,6 @@ export default class Pane extends View {
         if (pane && c === String(this.number(pane))) run("pane.focus", { pane });
         if (pane && SPLITS[c] && this.me()?.focused) split(pane, SPLITS[c]);
         if (pane && STEPS[c] && this.me()?.focused) stepFrom(pane, STEPS[c]);
-        if (pane && Object.hasOwn(LINES, c) && this.me()?.focused)
-          await setLines(pane, /** @type {-1 | 0 | 1} */ (LINES[c]));
         if (pane && c === "note" && this.me()?.focused) {
           openOverlay({ mod: "jm-note", kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
         }

@@ -35,7 +35,7 @@
 // asks to close it, close it and all the rest, keep it, or stop; then focus goes back where it was. A shell alone in a tab with one agent is left alone.
 // "Note on this tab, pane or space…" opens jm-note on the shown tab's note (its Pane and Space switch to theirs).
 // "Balance the panes of this tab" (also props { balance: true }, what jm-space-balance opens on cmd-alt-=) gives every pane of the
-// shown tab the same size (rebalance.js), a pane given lines (jm-pane's cmd-alt-- and cmd-alt-+, its `jm.lines` label)
+// shown tab the same size (rebalance.js), a pane given lines (jm-pane-lines, cmd-alt-l, its `jm.lines` label)
 // keeping them. With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split.
 
@@ -89,7 +89,7 @@ const WAIT_MS = 5000;
  * @typedef {{ kind: "tab", tab: any } | { kind: "new-tab", space: any } | { kind: "new-space", folder?: string, name?: string }} Target
  * @typedef {{ path: string, name: string }} Home the space holding a folder
  * @typedef {{ kind: "close" | "all" | "keep" | "stop" }} Answer
- * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | { kind: "adopt", terminal: string, name: string, where: string } | Answer | Target} Row
+ * @typedef {{ kind: "pane-tab" } | { kind: "split-agents" } | { kind: "rm" } | { kind: "what", what: "tab" | "pane" } | { kind: "sort" } | { kind: "balance" } | { kind: "lines" } | { kind: "note" } | { kind: "notes" } | { kind: "shells" } | { kind: "age", hours: number } | { kind: "space", space: any, folder?: string } | { kind: "adopt", terminal: string, name: string, where: string } | Answer | Target} Row
  */
 
 /**
@@ -517,6 +517,8 @@ export default class SpaceMenu extends View {
         return ["Close the idle shells…", "each zsh or bash pane at its prompt, one at a time"];
       case "balance":
         return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
+      case "lines":
+        return ["Set the lines of this pane…", "kept as its tab balances (⌥⌘L)"];
       case "note":
         return ["Note on this tab, pane or space…", "shown in blue (⌘⇧N)"];
       case "notes":
@@ -575,6 +577,7 @@ export default class SpaceMenu extends View {
         { kind: "sort" },
         ...(shells ? [{ kind: "shells" }] : []),
         ...(this.tabTerminals.length > 1 ? [{ kind: "balance" }] : []),
+        ...(this.pane && this.tabTerminals.length > 1 ? [{ kind: "lines" }] : []),
         ...(this.tabTerminals.length ? [{ kind: "note" }] : []),
         { kind: "notes" },
         ...(this.removable() ? [{ kind: "rm" }] : []),
@@ -715,6 +718,19 @@ export default class SpaceMenu extends View {
     if (row.kind === "notes") {
       this.close();
       openOverlay({ mod: "jm-notes", kind: "popup", at: "top", offset: 40, width: 760, height: 0.7 });
+      return;
+    }
+    if (row.kind === "lines") {
+      this.close();
+      openOverlay({
+        mod: "jm-pane-lines",
+        props: { terminal: this.pane.terminal },
+        kind: "popup",
+        at: "top",
+        offset: 40,
+        width: 420,
+        height: 230,
+      });
       return;
     }
     if (row.kind === "balance") {
@@ -918,6 +934,7 @@ export default class SpaceMenu extends View {
         case "sort":
         case "shells":
         case "balance":
+        case "lines":
         case "note":
         case "notes":
         case "rm":

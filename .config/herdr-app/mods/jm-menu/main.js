@@ -120,6 +120,7 @@ function items(p, home) {
               ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
               ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
               ["Zoom", "pane.zoom", { pane: tg.pane }],
+              ...(term ? [["Set lines…", "pane-lines", { terminal: term.address }]] : []),
             ]
           : []),
         ...(term?.selection ? [["Open file", "jm-open-file", { terminal: term.address }]] : []),
@@ -265,6 +266,16 @@ export default class Menu extends View {
       openOverlay({ mod: "jm-notes", kind: "popup", at: "top", offset: 40, width: 760, height: 0.7 });
     } else if (it[1] === "note") {
       openOverlay({ mod: "jm-note", props: it[2], kind: "popup", at: "top", offset: 40, width: 640, height: 0.7 });
+    } else if (it[1] === "pane-lines") {
+      openOverlay({
+        mod: "jm-pane-lines",
+        props: it[2],
+        kind: "popup",
+        at: "top",
+        offset: 40,
+        width: 420,
+        height: 230,
+      });
     } else if (it[1] === "jm-space-create") run("mod.open", { name: "jm-space-create" });
     else if (it[1] === "space-command") run("tab.new", it[2]);
     else if (it[1] === "space-delete") confirmDelete(it[2]);
