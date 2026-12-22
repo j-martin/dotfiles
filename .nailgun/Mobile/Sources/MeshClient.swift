@@ -194,7 +194,7 @@ final class MeshClient {
     let check =
       program.contains("=") || program.isEmpty
       ? "true" : "test -x \(program) || { echo \"\(program) is missing\" >&2; exit 1; }"
-    try await transport.run(check, on: host, signIn: .key(key))
+    try await transport.run(check, on: host, key: key)
   }
 
   /// Links the hosts now, then every 10 seconds.
@@ -250,35 +250,30 @@ final class MeshClient {
     }
   }
 
-  /// Signs in to `host` as `user` with `password`, used this once and never kept, to add the device's key to its
-  /// `~/.ssh/authorized_keys`, then links it with that key as `user`.
-  func installKey(on host: MeshHost, user: String, password: String) async throws {
+  /// Pairs with `host`, listening with `daemon mesh pair` and showing `code`: its machine authorizes the device's key,
+  /// and gives its user, signed in as from then on, and its host keys, the only ones trusted. Saves and links it.
+  func pair(_ host: MeshHost, code: String) async throws -> MeshHost {
     guard let key = authorizedKey else {
       throw MeshFailure(description: keyFailure ?? "This device has no SSH key")
     }
-    try await transport.run(
-      Self.addKeyCommand(key), on: host, signIn: .password(user: user, password: password))
-    write("Installed this device's key for \(user) on \(host.name)", level: "info")
-    if let index = hosts.firstIndex(where: { $0.id == host.id }), hosts[index].user != user {
-      hosts[index].user = user
+    guard let code = MeshPairing.normalized(code) else {
+      throw MeshFailure(description: "Not a pairing code: \(code), it looks like K7QM-2XHD-9PWA")
     }
-    connections[host.id]?.close()
+    let request = MeshPairing.Request(name: name, user: nil, key: key, code: code)
+    let reply = try await DevicePairing.exchange(request, address: host.address, code: code)
+    var paired = host
+    paired.user = reply.user
+    if paired.name.trimmingCharacters(in: .whitespaces).isEmpty {
+      paired.name = reply.name
+    }
+    if !reply.hostKeys.isEmpty {
+      knownHosts.pair(reply.hostKeys, for: paired.endpoint)
+    }
+    save(paired)
+    write("Paired with \(paired.name) as \(paired.user)", level: "info")
+    connections[paired.id]?.close()
     relink()
-  }
-
-  /// The shell command adding `key`, an `authorized_keys` line, unless its key is there already.
-  static func addKeyCommand(_ key: String) -> String {
-    let file = "~/.ssh/authorized_keys"
-    let keyOnly = key.split(separator: " ").prefix(2).joined(separator: " ")
-    return [
-      "umask 077", "mkdir -p ~/.ssh", "touch \(file)",
-      "{ grep -qF \(quoted(keyOnly)) \(file) || { [ -z \"$(tail -c 1 \(file))\" ] || echo >> \(file);"
-        + " printf '%s\\n' \(quoted(key)) >> \(file); }; }",
-    ].joined(separator: " && ")
-  }
-
-  private static func quoted(_ text: String) -> String {
-    return "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    return paired
   }
 
   /// Forgets the host key of `host`, to trust the one it presents next.

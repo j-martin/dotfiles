@@ -27,7 +27,7 @@ struct MeshView: View {
               Text(client.status.down[machine] ?? "Not linked to a machine reachable")
                 .font(.caption).foregroundStyle(.secondary)
               if let host = client.hosts.first(where: { $0.name == machine }) {
-                SignInButton(host: host)
+                PairButton(host: host)
               }
             }
           }
@@ -314,11 +314,12 @@ struct HostView: View {
         Text("Signs in with this device's key, as these settings say, and checks the command is there.")
       }
       Section {
-        SignInButton(host: draft)
-          .disabled(!draft.isComplete)
+        PairButton(host: draft) { draft = $0 }
+          .disabled(draft.address.trimmingCharacters(in: .whitespaces).isEmpty)
       } footer: {
         Text(
-          "Signs in with your password, used this once and never kept, to add this device's key to ~/.ssh/authorized_keys there."
+          "Run `nailgun daemon mesh pair` on the machine (or its menu's Pair a Machine or the iOS App…), then type the"
+            + " code it shows: it adds this device's key and gives its user and host keys. No password."
         )
       }
       Section {
@@ -364,44 +365,41 @@ struct HostView: View {
   }
 }
 
-/// Asks for a user and password of `host`, then signs in with them to install the device's key there.
-struct SignInButton: View {
+/// Asks for the code `host` shows while it pairs (`daemon mesh pair`), then pairs with it.
+struct PairButton: View {
   @Environment(MeshClient.self) private var client
   let host: MeshHost
+  /// Called with the host paired, its user and name filled.
+  var paired: (MeshHost) -> Void = { _ in }
   @State private var asking = false
-  @State private var user = ""
-  @State private var password = ""
-  @State private var installing = false
+  @State private var code = ""
+  @State private var pairing = false
   @State private var result: String?
 
   var body: some View {
     Button {
-      user = host.user
-      password = ""
+      code = ""
       asking = true
     } label: {
-      if installing {
+      if pairing {
         ProgressView()
       } else {
-        Text("Sign In to Install This Device's Key…")
+        Text("Pair With a Code…")
       }
     }
-    .disabled(installing)
-    .alert("Sign In to \(host.name)", isPresented: $asking) {
-      TextField("User", text: $user)
-        .textInputAutocapitalization(.never)
+    .disabled(pairing)
+    .alert("Pair With \(host.name.isEmpty ? host.address : host.name)", isPresented: $asking) {
+      TextField("Code", text: $code)
+        .textInputAutocapitalization(.characters)
         .autocorrectionDisabled()
-        .textContentType(.username)
-      SecureField("Password", text: $password)
-        .textContentType(.password)
-      Button("Install the Key") { install() }
-        .disabled(user.isEmpty || password.isEmpty)
-      Button("Cancel", role: .cancel) { password = "" }
+      Button("Pair") { pair() }
+        .disabled(MeshPairing.normalized(code) == nil)
+      Button("Cancel", role: .cancel) {}
     } message: {
-      Text("The password signs in to \(host.address) once to add this device's key, and is never kept.")
+      Text("The code `daemon mesh pair` shows on \(host.address).")
     }
     .alert(
-      "Device Key", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } }),
+      "Pairing", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } }),
       presenting: result
     ) { _ in
       Button("OK") { result = nil }
@@ -410,19 +408,18 @@ struct SignInButton: View {
     }
   }
 
-  private func install() {
-    let user = user.trimmingCharacters(in: .whitespaces)
-    let password = password
-    self.password = ""
-    installing = true
+  private func pair() {
+    let code = code
+    pairing = true
     Task {
       do {
-        try await client.installKey(on: host, user: user, password: password)
-        result = "This device's key is installed for \(user) on \(host.name)."
+        let host = try await client.pair(host, code: code)
+        paired(host)
+        result = "Paired with \(host.name): this device signs in as \(host.user) with its key."
       } catch {
         result = "\(error)"
       }
-      installing = false
+      pairing = false
     }
   }
 }

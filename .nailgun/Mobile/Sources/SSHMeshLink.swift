@@ -26,16 +26,9 @@ final class SSHMeshTransport: Sendable {
     return connection
   }
 
-  /// How `run` signs in.
-  enum SignIn: Sendable {
-    /// As the host's user, with the device's key.
-    case key(DeviceKey)
-    case password(user: String, password: String)
-  }
-
-  /// Runs `command` on `host`, signed in as `signIn` says; throws why it failed, its standard error when it exited
-  /// with a failure.
-  func run(_ command: String, on host: MeshHost, signIn: SignIn) async throws {
+  /// Runs `command` on `host`, signed in with the device's `key`; throws why it failed, its standard error when it
+  /// exited with a failure.
+  func run(_ command: String, on host: MeshHost, key: DeviceKey) async throws {
     try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       let connection = SSHMeshConnection { reason in
         if let reason {
@@ -44,13 +37,7 @@ final class SSHMeshTransport: Sendable {
           continuation.resume()
         }
       }
-      let auth: NIOSSHClientUserAuthenticationDelegate & Sendable
-      switch signIn {
-      case .key(let key):
-        auth = KeyAuthentication(host: host, key: key.sshKey, connection: connection)
-      case .password(let user, let password):
-        auth = PasswordAuthentication(host: host, user: user, password: password, connection: connection)
-      }
+      let auth = KeyAuthentication(host: host, key: key.sshKey, connection: connection)
       open(host, auth: auth, connection: connection) {
         CommandHandler(command: command, host: host, connection: connection)
       }
@@ -199,41 +186,6 @@ private final class KeyAuthentication: NIOSSHClientUserAuthenticationDelegate, @
   }
 }
 
-/// Signs in with a password, once.
-private final class PasswordAuthentication: NIOSSHClientUserAuthenticationDelegate, @unchecked Sendable {
-  private let host: MeshHost
-  private let user: String
-  private let password: String
-  private let connection: SSHMeshConnection
-  private var offered = false
-
-  init(host: MeshHost, user: String, password: String, connection: SSHMeshConnection) {
-    self.host = host
-    self.user = user
-    self.password = password
-    self.connection = connection
-  }
-
-  func nextAuthenticationType(
-    availableMethods: NIOSSHAvailableUserAuthenticationMethods,
-    nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
-  ) {
-    guard availableMethods.contains(.password) else {
-      connection.fail("\(host.name) does not take passwords over SSH (PasswordAuthentication in its sshd_config)")
-      nextChallengePromise.succeed(nil)
-      return
-    }
-    guard !offered else {
-      connection.fail("\(host.name) refused the password of \(user)")
-      nextChallengePromise.succeed(nil)
-      return
-    }
-    offered = true
-    nextChallengePromise.succeed(
-      NIOSSHUserAuthenticationOffer(username: user, serviceName: "", offer: .password(.init(password: password))))
-  }
-}
-
 /// Trusts a host's key the first time, then only that key.
 private final class HostKeyCheck: NIOSSHClientServerAuthenticationDelegate, @unchecked Sendable {
   private let endpoint: String
@@ -253,8 +205,8 @@ private final class HostKeyCheck: NIOSSHClientServerAuthenticationDelegate, @unc
       validationCompletePromise.succeed(())
     case .changed(let known):
       let reason =
-        "The host key of \(endpoint) changed: it was \(known), it is \(key). Forget it in the host's settings once"
-        + " you know why."
+        "The host key of \(endpoint) changed: it was \(known), it is \(key). Pair with it again, or forget it in the"
+        + " host's settings, once you know why."
       connection.fail(reason)
       validationCompletePromise.fail(MeshFailure(description: reason))
     }
