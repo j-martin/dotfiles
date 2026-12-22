@@ -28,7 +28,7 @@ Snippet fields, see `Snippet` in `~/.nailgun/Sources/NailgunCore/Snippets/Snippe
 Snippets are block mappings, never `{...}` flow mappings, with 2-space indents and their keys in the order `trigger`, `aliases`, `description`, `spoken`, `prefix`, `suffix`, `skipVocabulary`, `prompts`, `text`.
 Multiline texts are `|-` literal blocks.
 Quote values starting with a special character, e.g. `trigger: ':)'`.
-Run `nailgun snippets fmt` (also run by `mise run fmt` in `~`) after editing: it rewrites every snippet file in that style, commented-out snippets included, keeps the comments, and checks the snippets read back the same.
+Run `nailgun snippets fmt` (also run by `mise run dot-fmt` in `~`) after editing: it rewrites every snippet file in that style, commented-out snippets included, keeps the comments, and checks the snippets read back the same.
 `nailgun snippets fmt --check` lists the files to format.
 
 ## Prompted snippets
