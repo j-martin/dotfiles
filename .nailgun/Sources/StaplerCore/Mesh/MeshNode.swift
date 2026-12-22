@@ -10,7 +10,8 @@ import MeshCore
 /// This machine's node of the mesh: it listens at `MeshSettings.socketPath`, where `mesh serve` brings the ssh
 /// connections of the other machines' nodes, `mesh status` asks it how the mesh is and `mesh send` sends an event, and
 /// it connects to each host of the setting over ssh, with this machine's key for it, again every `retrySeconds` while
-/// down. Its `MeshRouter` routes the messages of every link; the node carries them, its state on the router's queue.
+/// down, and keeps the Herdr machines of the mesh to those it reaches (`herdr`) as the links change and with each
+/// try. Its `MeshRouter` routes the messages of every link; the node carries them, its state on the router's queue.
 public final class MeshNode: @unchecked Sendable {
   public typealias EventHandler = MeshRouter.EventHandler
   public typealias Reply = MeshRouter.Reply
@@ -25,11 +26,10 @@ public final class MeshNode: @unchecked Sendable {
     get { router.onEvent }
     set { router.onEvent = newValue }
   }
-  /// Called when the links change.
-  public var onChange: (() -> Void)? {
-    get { router.onChange }
-    set { router.onChange = newValue }
-  }
+  /// Called when the links change, on the node's queue.
+  public var onChange: (() -> Void)?
+  /// Keeps the Herdr machines of the mesh to those it reaches, nil where Herdr is not.
+  public var herdr: HerdrMeshSync?
 
   private let router: MeshRouter
   private let socketPath: String
@@ -43,10 +43,12 @@ public final class MeshNode: @unchecked Sendable {
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
+  /// Where `herdr` runs `hc`, off the router's queue.
+  private let herdrQueue = DispatchQueue(label: "mesh.herdr")
 
   /// - Parameter log: Logs a message at a level, e.g. `info`.
   public init(
-    settings: MeshSettings, socketPath: String = MeshSettings.socketPath, retrySeconds: Int = 30,
+    settings: MeshSettings, socketPath: String = MeshSettings.socketPath, retrySeconds: Int = 10,
     log: @escaping (String, String) -> Void
   ) {
     self.settings = settings
@@ -56,6 +58,10 @@ public final class MeshNode: @unchecked Sendable {
     router = MeshRouter(name: settings.name, log: log)
     router.decorateStatus = { [weak self] status in
       status.tunnels = self?.meshTunnels()
+    }
+    router.onChange = { [weak self] in
+      self?.checkHerdr()
+      self?.onChange?()
     }
   }
 
@@ -74,7 +80,10 @@ public final class MeshNode: @unchecked Sendable {
     }.start()
     let timer = DispatchSource.makeTimerSource(queue: queue)
     timer.schedule(deadline: .now(), repeating: .seconds(retrySeconds))
-    timer.setEventHandler { [weak self] in self?.connectHosts() }
+    timer.setEventHandler { [weak self] in
+      self?.connectHosts()
+      self?.checkHerdr()
+    }
     timer.resume()
     self.timer = timer
     log("Mesh node \(name) listening at \(socketPath), \(settings.hosts.count) hosts", "info")
@@ -115,6 +124,21 @@ public final class MeshNode: @unchecked Sendable {
   /// Tells the other machines this one handles `info`'s event, when they ask (`MeshRouter.eventsEvent`).
   public func describe(_ info: MeshEventInfo) {
     router.describe(info)
+  }
+
+  /// Checks the Herdr machines against the mesh as it now is, in the background. On the queue.
+  private func checkHerdr() {
+    guard let herdr, !stopped else {
+      return
+    }
+    let status = router.currentStatus()
+    herdrQueue.async { [log] in
+      do {
+        try herdr.check(status)
+      } catch {
+        log("Could not check the Herdr machines: \(error)", "error")
+      }
+    }
   }
 
   /// The reverse tunnels the links to the hosts with a `reversePort` carry. On the queue.

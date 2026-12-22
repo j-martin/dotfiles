@@ -97,6 +97,9 @@ package final class MeshService {
     for info in described {
       node.describe(info)
     }
+    if Shell.has("hc") {
+      node.herdr = HerdrMeshSync { Output.log($0, level: "info", logger: "mesh") }
+    }
     do {
       try node.start()
       self.node = node

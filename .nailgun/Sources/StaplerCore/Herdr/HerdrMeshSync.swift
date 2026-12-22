@@ -2,13 +2,10 @@ import Foundation
 
 /// Keeps the Herdr machines of the mesh to those it reaches: one Herdr has is removed once out of the mesh for
 /// `unreachableSeconds`, then added back once in it again. A machine Herdr never had, or that was removed by hand, is
-/// left alone. Call it from one queue.
+/// left alone. `MeshNode` checks it as the links change and with each try to link, from one queue.
 public final class HerdrMeshSync {
   /// How long a machine stays out of the mesh before it leaves Herdr, so a link starting again does not remove it.
   public static let unreachableSeconds: TimeInterval = 60
-  /// How often the daemon checks, besides when the links change.
-  public static let checkSeconds: TimeInterval = 30
-
   private let machines: HerdrMachines
   private let log: (String) -> Void
   /// The machines seen in the mesh, to know a Herdr machine of it once it is out of it.

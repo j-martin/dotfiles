@@ -3,7 +3,7 @@ import MeshCore
 import Observation
 import UIKit
 
-/// The device's node of the mesh: links to every host it knows over SSH, relinks them every 30 seconds and when the
+/// The device's node of the mesh: links to every host it knows over SSH, relinks them every 10 seconds and when the
 /// app comes back, sends events and requests, and answers the events of the other machines.
 @MainActor
 @Observable
@@ -34,7 +34,7 @@ final class MeshClient {
 
   /// How long a request waits for its replies.
   static let requestSeconds = 30.0
-  private static let relinkSeconds = 30.0
+  private static let relinkSeconds = 10.0
   private static let keptLines = 200
   private static let hostsKey = "hosts"
   private static let nameKey = "deviceName"
@@ -197,7 +197,7 @@ final class MeshClient {
     try await transport.run(check, on: host, signIn: .key(key))
   }
 
-  /// Links the hosts now, then every 30 seconds.
+  /// Links the hosts now, then every 10 seconds.
   func start() {
     relink()
     timer?.invalidate()
