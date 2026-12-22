@@ -9,7 +9,7 @@ private func setSymbolicHotKeyEnabled(_ hotKey: Int32, _ isEnabled: Bool) -> CGE
 /// The ⌘Tab switcher, see `WindowSwitcherSettings`: ⌘Tab and ⌘⇧Tab go through the running apps like macOS, most
 /// recently used first, and the selected app's windows, hidden and minimized ones included, show as a column crossing
 /// the row at the selected app, like the XrossMediaBar, each with when it was last switched to; ↓ and ↑ pick a window, ← and → an app, ⌘1 to ⌘9 jump to one, typing filters the
-/// apps and windows, the pointer moving over an app or a window selects it, a click goes to it, ⌘Q quits the selected app, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
+/// apps and windows, the pointer moving over an app or a window selects it, a click goes to it, ⌘Q quits the selected app, ⌘Space opens the launcher instead, Esc cancels, and releasing ⌘ goes to the selection. The selection is focused while picking,
 /// without counting in the order of the next ⌘Tab: only the app it ends on does. The macOS switcher is turned off
 /// while it is on.
 package final class WindowSwitcherModule: Module {
@@ -19,6 +19,7 @@ package final class WindowSwitcherModule: Module {
   private static let systemHotKeys: [Int32] = [1, 2]
   private static let tabKey: Int64 = 48
   private static let qKey: Int64 = 12
+  private static let spaceKey: Int64 = 49
   /// The key codes of 1 to 9, for ⌘1 to ⌘9.
   private static let numberKeys: [Int64] = [18, 19, 20, 21, 23, 22, 26, 28, 25]
 
@@ -192,6 +193,7 @@ package final class WindowSwitcherModule: Module {
     case 125: update { $0.nextWindow() }
     case 51: update { $0.deleteBackward() }
     case Self.qKey where flags.contains(.maskCommand): quitSelected()
+    case Self.spaceKey where flags.contains(.maskCommand): openLauncher()
     case let code where Self.numberKeys.contains(code):
       let index = Self.numberKeys.firstIndex(of: code) ?? 0
       update { $0.selectApp(at: index) }
@@ -363,6 +365,15 @@ package final class WindowSwitcherModule: Module {
       }
     }
     commit()
+  }
+
+  /// Closes the switcher as Esc does, then opens the launcher, as ⌘Space does outside it.
+  private func openLauncher() {
+    trace("launcher")
+    cancel()
+    DispatchQueue.main.async { [weak self] in
+      self?.context.automation.run(action: LauncherModule.name)
+    }
   }
 
   /// Closes the switcher without switching, focusing back the window, or app, that was in front.
