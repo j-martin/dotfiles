@@ -149,6 +149,17 @@ import Testing
     #expect(screen.contains("● "))
   }
 
+  @Test func rendersWhatTheQueryCreatesNextToIt() {
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
+    type("zzzz/new.md", into: &model)
+    let none = TerminalPicker.render(model, title: "Open", top: 0, columns: 120, newItem: "zzzz/new.md")
+    #expect(none.contains("⏎ creates zzzz/new.md"))
+    var matching = PickerModel(items: repositories, multiple: false, preselected: [])
+    type("inf", into: &matching)
+    let some = TerminalPicker.render(matching, title: "Open", top: 0, columns: 120, newItem: "inf")
+    #expect(some.contains("⌃O creates inf"))
+  }
+
   @Test func rendersTheDetailsOfTheHighlightedItemUnderTheList() {
     var model = PickerModel(items: repositories, multiple: false, preselected: [])
     model.pageSize = 4

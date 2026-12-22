@@ -23,28 +23,34 @@ public enum TerminalPicker {
 
   /// Returns the tab and the index in it of the item picked among `tabs`, the `selected` one shown first, switched with
   /// ←/→ and ⇥/⇧⇥, the query kept from one to the other, `query` typed first; throws `PromptCancelled` on esc or
-  /// without a terminal.
+  /// without a terminal. `newItem` names what the query would make, e.g. `the file notes/a.md`, nil when it makes
+  /// nothing: shown next to the query, ⌃O picks the query as new (`TabPick.isNew`), and ⏎ too when nothing matches.
   public static func run(
     title: String, tabs: [PickerTab], selected: Int = 0, query initial: String = "",
-    tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false
+    tolerance: TypoTolerance = .standard, allowPipedInput: Bool = false, newItem: ((String) -> String?)? = nil
   ) throws -> TabPick {
     let (tab, outcome, query) = try loop(
       title: title, tabs: tabs, selected: selected, multiple: false, preselected: [], keys: [], query: initial,
-      tolerance: tolerance, allowPipedInput: allowPipedInput)
+      tolerance: tolerance, allowPipedInput: allowPipedInput, newItem: newItem)
     switch outcome {
     case .picked(let picked):
       guard let first = picked.first else {
         throw PromptCancelled("Cancelled: \(title)")
       }
       return TabPick(tab: tab, item: first, query: query)
+    case .key(Self.newItemKey, _, _):
+      return TabPick(tab: tab, item: -1, query: query, isNew: true)
     case .key(let key, let highlighted, _):
       return TabPick(tab: tab, item: highlighted, key: key, query: query)
     }
   }
 
+  /// The key outcome of picking the query as a new item, ⌃O.
+  private static let newItemKey = "\u{0}new"
+
   private static func loop(
     title: String, tabs: [PickerTab], selected: Int = 0, multiple: Bool, preselected: Set<Int>, keys: [PromptKey],
-    query: String = "", tolerance: TypoTolerance, allowPipedInput: Bool
+    query: String = "", tolerance: TypoTolerance, allowPipedInput: Bool, newItem: ((String) -> String?)? = nil
   ) throws -> (tab: Int, outcome: PickOutcome, query: String) {
     guard TerminalPrompter.isInteractive(allowPipedInput: allowPipedInput) else {
       throw PromptCancelled("No terminal for: \(title)")
@@ -99,7 +105,7 @@ public enum TerminalPicker {
         descriptor,
         render(
           model, title: title, top: top, columns: columns, keys: keys + tabs[tab].keys, detail: detail,
-          previewHeight: previewHeight, tabs: titles, tab: tab))
+          previewHeight: previewHeight, tabs: titles, tab: tab, newItem: newItem?(model.query)))
       while !readable(descriptor) {
         if let details, details.version != drawn {
           break
@@ -120,6 +126,11 @@ public enum TerminalPicker {
           models[tab].setQuery(query)
           top = 0
           continue
+        }
+        if newItem?(models[tab].query) != nil,
+          key == .control("o") || (key == .enter && models[tab].rows.isEmpty)
+        {
+          return (tab, .key(newItemKey, highlighted: -1, marked: []), models[tab].query)
         }
         switch models[tab].handle(key) {
         case .none: continue
@@ -152,7 +163,8 @@ public enum TerminalPicker {
   /// and the keys.
   static func render(
     _ model: PickerModel, title: String, top: Int, columns: Int, keys extra: [PromptKey] = [],
-    detail: (Int) -> String = { _ in "" }, previewHeight: Int = 0, tabs: [String] = [], tab: Int = 0
+    detail: (Int) -> String = { _ in "" }, previewHeight: Int = 0, tabs: [String] = [], tab: Int = 0,
+    newItem: String? = nil
   ) -> String {
     var lines: [String] = []
     lines.append("\u{1B}[1m" + clip(title, columns) + "\u{1B}[0m")
@@ -162,7 +174,8 @@ public enum TerminalPicker {
       }
       lines.append(bar.joined(separator: " "))
     }
-    lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m")
+    let creates = newItem.map { "  \u{1B}[33m\(model.rows.isEmpty ? "⏎" : "⌃O") creates \($0)\u{1B}[0m" } ?? ""
+    lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m" + creates)
     let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
     lines.append("\u{1B}[2m  \(model.rows.count)/\(model.searchOnlyFrom ?? model.items.count)\(markedCount)\u{1B}[0m")
     let header = lines.count

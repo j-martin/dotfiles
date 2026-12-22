@@ -20,7 +20,7 @@ enum OpenCommand {
       lists the files git sees (tracked, or untracked and not ignored), else those not ignored outside a repository,
       the All tab every file, ignored ones too, ←/→ switching; the alias `e`. Files piped to it replace the Tracked
       tab, e.g. `git ls-files | e`. A query naming a path not there, a word with a `/` or a `.` no file listed ends
-      with, asks first whether to create that file, its directories too.
+      with, shows `⌃O creates <path>` next to it (`⏎` once nothing matches), making that file, its directories too.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -70,29 +70,27 @@ enum OpenCommand {
       all = listing("rg --files --hidden --no-ignore --glob '!.git' | head -n \(OpenFinder.allLimit)")
     }
     group.wait()
-    if let path = OpenFinder.newPath(query, listed: tracked + all), (try? confirmCreate(path)) == true {
-      create(path)
-      open(path, line: nil, column: nil, editor: editor, config: config)
-      return
-    }
+    let listed = tracked + all
     let tabs = [
       PickerTab(title: piped == nil ? "Tracked" : "Listed", items: tracked, details: preview(tracked)),
       PickerTab(title: OpenFinder.allTitle(count: all.count), items: all, details: preview(all)),
     ]
     do {
       let picked = try TerminalPicker.run(
-        title: "Open a file", tabs: tabs, query: query, allowPipedInput: piped != nil)
+        title: "Open a file", tabs: tabs, query: query, allowPipedInput: piped != nil,
+        newItem: { OpenFinder.newPath($0, listed: listed) }
+      )
+      if picked.isNew, let path = picked.query.flatMap({ OpenFinder.newPath($0, listed: listed) }) {
+        create(path)
+        open(path, line: nil, column: nil, editor: editor, config: config)
+        return
+      }
       open(tabs[picked.tab].items[picked.item], line: nil, column: nil, editor: editor, config: config)
     } catch let cancelled as PromptCancelled {
       fail("\(cancelled)")
     } catch {
       fail("\(error)")
     }
-  }
-
-  /// Asks whether to create the file `path`, not there; throws without a terminal to ask.
-  private static func confirmCreate(_ path: String) throws -> Bool {
-    return try TerminalPrompter().confirm("Create \(path), not there", default: false)
   }
 
   /// Creates the empty file `path`, its directories too.

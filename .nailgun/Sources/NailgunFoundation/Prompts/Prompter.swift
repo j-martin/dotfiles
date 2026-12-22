@@ -71,12 +71,15 @@ public struct TabPick: Equatable, Sendable {
   public var item: Int
   public var key: String?
   public var query: String?
+  /// Whether the query was picked as a new item, see `TerminalPicker.run`'s `newItem`; `item` is then -1.
+  public var isNew: Bool
 
-  public init(tab: Int, item: Int, key: String? = nil, query: String? = nil) {
+  public init(tab: Int, item: Int, key: String? = nil, query: String? = nil, isNew: Bool = false) {
     self.tab = tab
     self.item = item
     self.key = key
     self.query = query
+    self.isNew = isNew
   }
 }
 
