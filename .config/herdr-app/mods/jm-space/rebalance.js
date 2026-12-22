@@ -3,8 +3,8 @@
 // this edits the tab's split tree in herdr-core's undocumented "herdr-app" doc (doc.get/doc.set over `hc connect`),
 // refusing any shape it doesn't know (see balance.js).
 
-import { exec, terminals } from "herdr";
-import { balance, differs, findTab, leaves, localId } from "./balance.js";
+import { exec, hc, terminals } from "herdr";
+import { balance, blocks, differs, findTab, leaves, localId } from "./balance.js";
 
 const DOC = "herdr-app";
 /** How often, and how many times, the doc is read again while it doesn't hold the tab's new panes yet. */
@@ -35,29 +35,61 @@ async function rpc(method, params) {
   return reply.result;
 }
 
-/** The label giving a pane its number of lines, kept by the balance (`jm-pane`'s shorter and taller). */
+/** The label giving a pane its number of lines, kept by the balance (jm-pane-lines). */
 export const LINES_LABEL = "jm.lines";
 
 /**
- * Each pane's rows and given lines, from its terminal as Herdr has it now; `machine`'s doc names its terminals bare.
+ * The address of a block's terminal; `machine`'s doc names its terminals bare.
+ * @param {import("./balance.js").SplitNode} block
  * @param {string | null} machine
+ * @returns {string | undefined}
+ */
+function addressOf(block, machine) {
+  const id = /** @type {any} */ (block.content)?.terminal;
+  return id ? (machine ? `${machine}/${id}` : id) : undefined;
+}
+
+/**
+ * Reads the rows each terminal of `root` shows into `rows`, those not read yet: `terminals()` has no size, as
+ * `hc ls` has none, so `hc get` tells.
+ * @param {import("./balance.js").SplitNode} root
+ * @param {string | null} machine
+ * @param {Map<string, number>} rows
+ */
+async function readRows(root, machine, rows) {
+  const missing = blocks(root)
+    .map((block) => addressOf(block, machine))
+    .filter((address) => address && !rows.has(address));
+  await Promise.all(
+    missing.map(async (address) => {
+      const r = await hc(["get", address, "--json"]);
+      const n = r.code === 0 ? Number(JSON.parse(r.stdout).rows) : NaN;
+      if (Number.isFinite(n) && n > 0) rows.set(address, n);
+    }),
+  );
+}
+
+/**
+ * Each pane's rows, as read before balancing (`readRows`), and given lines, from its terminal's label.
+ * @param {string | null} machine
+ * @param {Map<string, number>} rows
  * @returns {import("./balance.js").Heights}
  */
-function heights(machine) {
+function heights(machine, rows) {
   const byAddress = new Map(terminals().map((t) => [t.address, t]));
-  /** @param {import("./balance.js").SplitNode} block */
-  const terminal = (block) => {
-    const id = /** @type {any} */ (block.content)?.terminal;
-    return id ? (byAddress.get(machine ? `${machine}/${id}` : id) ?? byAddress.get(id)) : undefined;
-  };
   /** @param {unknown} value */
   const positive = (value) => {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : undefined;
   };
   return {
-    rows: (block) => positive(terminal(block)?.rows),
-    lines: (block) => positive(terminal(block)?.labels?.[LINES_LABEL]),
+    rows: (block) => rows.get(addressOf(block, machine) ?? ""),
+    lines: (block) => {
+      const address = addressOf(block, machine);
+      const id = /** @type {any} */ (block.content)?.terminal;
+      const t = (address && byAddress.get(address)) ?? byAddress.get(id);
+      return positive(t?.labels?.[LINES_LABEL]);
+    },
   };
 }
 
@@ -80,10 +112,13 @@ export async function balanceTab(tabId, machine, options = {}) {
     if (!tab.root) throw new Error(`tab ${id} has no root`);
     return { value, version, tab };
   };
+  /** The rows each pane showed before the first balance: what its column shares, whatever the balance makes them. */
+  const rows = new Map();
   /** @param {Awaited<ReturnType<typeof read>>} doc */
   const write = async (doc) => {
+    await readRows(doc.tab.root, machine, rows);
     for (let attempt = 1; ; attempt++) {
-      const root = balance(doc.tab.root, heights(machine));
+      const root = balance(doc.tab.root, heights(machine, rows));
       if (!differs(root, doc.tab.root)) return;
       doc.tab.root = root;
       try {

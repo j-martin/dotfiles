@@ -52,6 +52,15 @@ export function leaves(node) {
 }
 
 /**
+ * The panes of a split tree, in order.
+ * @param {SplitNode} node
+ * @returns {SplitNode[]}
+ */
+export function blocks(node) {
+  return node.type === "block" ? [node] : (node.children ?? []).flatMap(blocks);
+}
+
+/**
  * The rows a node shows now: a pane's own, a column's summed, a row's tallest; undefined when one is unknown.
  * @param {SplitNode} node
  * @param {Heights} heights

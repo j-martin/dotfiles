@@ -1,7 +1,7 @@
 // node --test mods/jm-space/balance.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { balance, changedTabs, differs, findTab, leaves, localId, UnknownShape } from "./balance.js";
+import { balance, blocks, changedTabs, differs, findTab, leaves, localId, UnknownShape } from "./balance.js";
 
 const pane = (id, weight) => ({
   type: "block",
@@ -114,4 +114,38 @@ test("the panes without lines keep a few rows each when the lines ask for too ma
   const root = { type: "column", id: "c", children: [pane("a"), pane("b")] };
   const out = balance(root, heightsOf({ a: 10, b: 10 }, { a: 40 }));
   assert.deepEqual(weights(out), [40 / 43, 3 / 43]);
+});
+
+test("blocks lists the panes of a tree in order", () => {
+  const root = {
+    type: "row",
+    children: [
+      { type: "block", id: "a" },
+      {
+        type: "column",
+        children: [
+          { type: "block", id: "b" },
+          { type: "block", id: "c" },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(
+    blocks(root).map((b) => b.id),
+    ["a", "b", "c"],
+  );
+});
+
+test("a pane given lines in a column of three keeps them, from the rows the panes show", () => {
+  const block = (id) => ({ type: "block", id, size: { weight: 1 / 3 } });
+  const root = {
+    type: "row",
+    children: [{ type: "column", size: { weight: 1 }, children: [block("a"), block("b"), block("c")] }],
+  };
+  const heights = { rows: () => 19, lines: (b) => (b.id === "b" ? 10 : undefined) };
+  const weights = balance(root, heights).children[0].children.map((kid) => kid.size.weight * 57);
+  assert.deepEqual(
+    weights.map((w) => Math.round(w * 10) / 10),
+    [23.5, 10, 23.5],
+  );
 });

@@ -32,17 +32,34 @@ export default class PaneLines extends View {
     this.terminal = p.terminal ?? focused()?.terminal ?? null;
     const t = terminals().find((x) => x.address === this.terminal);
     this.name = t ? t.name || t.title || t.address : "";
-    this.height = Number(t?.rows) || 0;
+    this.height = 0;
+    this.output = 0;
     this.set = t?.labels?.[LINES_LABEL] ?? "";
-    this.output = this.terminal ? outputLines(screen(this.terminal, this.height)) : 0;
-    const offered = String(suggestedLines(this.output, this.height));
     this.error = "";
-    this.input = InputState.new({ value: offered });
-    this.input.set_selected_range({ start: 0, end: offered.length });
+    this.input = InputState.new({ value: this.set });
     this.input.on("submit", (_e, cx) => this.submit(cx));
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.handle = cx.focus_handle();
+    cx.spawn(async (cx) => {
+      await this.measure();
+      cx.notify();
+    });
+  }
+
+  /** Reads the rows the pane shows, which `terminals()` lacks, and its output's lines, then offers them. */
+  async measure() {
+    if (!this.terminal) {
+      return;
+    }
+    const r = await hc(["get", this.terminal, "--json"]);
+    this.height = r.code === 0 ? Number(JSON.parse(r.stdout).rows) || 0 : 0;
+    this.output = outputLines(screen(this.terminal, this.height));
+    if (this.input.value() === this.set) {
+      const offered = String(suggestedLines(this.output, this.height));
+      this.input.set_value(offered);
+      this.input.set_selected_range({ start: 0, end: offered.length });
+    }
   }
 
   close() {
@@ -58,15 +75,18 @@ export default class PaneLines extends View {
       return;
     }
     const terminal = this.terminal;
-    this.close();
     if (!terminal) {
+      this.close();
       return;
     }
+    // Closing a mod cancels its pending calls: it closes once the label is set and the balance asked for.
     const r = await hc(["label", terminal, `${LINES_LABEL}=${lines}`]);
     if (r.code !== 0) {
       notify({ title: "Pane lines", body: r.stderr.trim() || `hc label exited with ${r.code}`, level: "error" });
+      this.close();
       return;
     }
+    this.close();
     run("pane.focus", { terminal });
     run("mod.open", { name: "jm-space-balance" });
   }
@@ -92,8 +112,19 @@ export default class PaneLines extends View {
       .p(18)
       .bg(t.popover)
       .text_color(t.foreground)
-      .child(div().text_size(15).font_semibold().child(`Lines of ${this.name || "the pane"}`))
-      .child(div().pt(6).text_size(11.5).text_color(t.dim).child(hint + "; empty balances it evenly."))
+      .child(
+        div()
+          .text_size(15)
+          .font_semibold()
+          .child(`Lines of ${this.name || "the pane"}`),
+      )
+      .child(
+        div()
+          .pt(6)
+          .text_size(11.5)
+          .text_color(t.dim)
+          .child(hint + "; empty balances it evenly."),
+      )
       .child(
         Input.new(this.input)
           .mt(14)
