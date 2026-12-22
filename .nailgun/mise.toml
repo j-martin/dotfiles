@@ -88,6 +88,10 @@ run = "scripts/nailgun-mobile run --ipad"
 description = "Archive Nailgun for iOS and iPadOS and upload it to App Store Connect for TestFlight"
 run = "scripts/nailgun-mobile-credentials-run scripts/nailgun-mobile testflight"
 
+[tasks."mobile:check"]
+description = "Check the App Store Connect key, App ID and app record that mobile:testflight needs"
+run = "scripts/nailgun-mobile-credentials-run scripts/nailgun-mobile check"
+
 [tasks."mobile:credentials"]
 description = "Save the App Store Connect credentials signing and uploading Nailgun for iOS and iPadOS in 1Password"
 run = "scripts/nailgun-mobile-credentials-save"

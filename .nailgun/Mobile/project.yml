@@ -4,7 +4,7 @@
 # icon is drawn by `scripts/nailgun-icon.swift --ios` into the generated asset catalog.
 name: NailgunMobile
 options:
-  bundleIdPrefix: dev.nailgun
+  bundleIdPrefix: ca.jmartin
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
@@ -60,7 +60,7 @@ targets:
         NSLocalNetworkUsageDescription: Nailgun connects over SSH to the Macs and servers of your mesh.
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.nailgun.mobile
+        PRODUCT_BUNDLE_IDENTIFIER: ca.jmartin.nailgun
         PRODUCT_NAME: Nailgun
         MARKETING_VERSION: "0.1"
         # `mobile:testflight` sets it to the upload's UTC date and time, as each upload needs a higher one.
