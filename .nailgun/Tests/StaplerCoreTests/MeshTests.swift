@@ -37,8 +37,7 @@ import Yams
     status.tunnels = [SSHTunnel(host: "pi", port: 2223, failure: "taken"), SSHTunnel(host: nil, port: 2224)]
     #expect(
       status.text()
-        == "mac: links to box\nbox: links to mac\nsshr to pi: port 2223 not open there, taken\n"
-        + "sshr back here: open on port 2224, `sshr` goes back")
+        == "mac: links to box\nbox: links to mac\nsshr to pi: port 2223 not open there, taken")
   }
 
   @Test func theStatusShowsHowToReachEachMachineThroughItsTunnelOpenHere() throws {

@@ -95,10 +95,9 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     }
   }
 
-  /// Returns it as lines for a terminal or an alert.
   /// Returns it as lines for a terminal or an alert, each machine this one reaches through a tunnel ending with how,
   /// e.g. `mac: links to box -> ssh jm@localhost -p 2222`. The mesh links' tunnels open from here are left out, as
-  /// they serve the other machines, unless they failed.
+  /// they serve the other machines, unless they failed, and so is the tunnel back here.
   public func text() -> String {
     var lines = [line(name, links: links)]
     for machine in machines.keys.sorted() where machine != name {
@@ -107,7 +106,7 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     for host in down.keys.sorted() {
       lines.append("\(host): down, \(down[host] ?? "")")
     }
-    lines += (tunnels ?? []).filter { $0.mesh != true || $0.failure != nil }.map(\.line)
+    lines += (tunnels ?? []).filter { $0.host != nil && ($0.mesh != true || $0.failure != nil) }.map(\.line)
     return lines.joined(separator: "\n")
   }
 
