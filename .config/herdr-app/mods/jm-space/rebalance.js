@@ -3,7 +3,7 @@
 // this edits the tab's split tree in herdr-core's undocumented "herdr-app" doc (doc.get/doc.set over `hc connect`),
 // refusing any shape it doesn't know (see balance.js).
 
-import { exec, hc, terminals } from "herdr";
+import { exec, hc, setShared, shared, terminals } from "herdr";
 import { balance, blocks, chromeOf, differs, findTab, leaves, localId } from "./balance.js";
 
 const DOC = "herdr-app";
@@ -16,8 +16,20 @@ const POLLS = 40;
  */
 const WATCH_MS = 30;
 const WATCHES = 10;
-/** How long the app takes to give the panes their new rows once the doc changed, before they are measured. */
-const SETTLE_MS = 250;
+/** How often, and how many times at most, the rows are read once the doc changed, until the app settled them. */
+const SETTLE_MS = 30;
+const SETTLES = 20;
+const STEADY = 2;
+/** The most rows a pane given lines asks beyond them, either way. */
+const MAX_EXTRA = 3;
+/** The shared value keeping what the balances learned, `{ chrome, extra }`, for every copy of the mod and the next start. */
+const LEARNED = "jm-space.lines-fit";
+/** Where the first version kept it, wrongly: cleared. */
+const FORMER = "jm-space.balance";
+/** The shared value telling which tab a balance is working on, `{ tab, at }`, so another leaves it alone meanwhile. */
+const BALANCING = "jm-space.balancing";
+/** How long a balance of a tab keeps the others off it, in case it never says it is done. */
+const BALANCING_MS = 3000;
 /** How many times a pane given lines asks again for the rows it still lacks or has too many. */
 const FIXES = 3;
 
@@ -27,6 +39,18 @@ const FIXES = 3;
  * @type {number | null}
  */
 let chrome = null;
+/** The rows added to what a pane given lines asks, as measured: the chrome fitted is off by up to a row. */
+let extra = 0;
+
+/** Reads what the balances learned (`LEARNED`), when this copy knows nothing yet. */
+function recall() {
+  if (shared(FORMER) !== null && shared(FORMER) !== undefined) setShared(FORMER, null);
+  const learned = /** @type {any} */ (shared(LEARNED));
+  if (chrome === null && Number.isFinite(learned?.chrome)) {
+    chrome = learned.chrome;
+    extra = Number.isFinite(learned.extra) ? Math.max(-MAX_EXTRA, Math.min(MAX_EXTRA, learned.extra)) : 0;
+  }
+}
 
 /**
  * One JSON-RPC call to herdr-core. `exec` has no stdin, so sh pipes the request in.
@@ -128,8 +152,6 @@ export async function balanceTab(tabId, machine, options = {}) {
   };
   /** The rows each pane showed before the first balance: what its column shares, whatever the balance makes them. */
   const rows = new Map();
-  /** The rows added to what each pane given lines asks, as measured: the chrome fitted is off by up to a row. */
-  let extra = 0;
   /** Each pane's heights, those given lines asking `extra` more. */
   const sized = () => {
     const given = heights(machine, rows);
@@ -165,17 +187,21 @@ export async function balanceTab(tabId, machine, options = {}) {
       .map(([lines, shown]) => /** @type {number} */ (lines) - /** @type {number} */ (shown));
     return offs.length ? offs.reduce((a, b) => a + b, 0) / offs.length : 0;
   };
-  /** @param {Awaited<ReturnType<typeof read>>} doc */
+  /**
+   * Balances the tab of `doc` again, and tells whether that changed its sizes.
+   * @param {Awaited<ReturnType<typeof read>>} doc
+   * @returns {Promise<boolean>}
+   */
   const write = async (doc) => {
     await readRows(doc.tab.root, machine, rows);
     if (chrome === null) await measure(doc.tab.root);
     for (let attempt = 1; ; attempt++) {
       const root = balance(doc.tab.root, sized());
-      if (!differs(root, doc.tab.root)) return;
+      if (!differs(root, doc.tab.root)) return false;
       doc.tab.root = root;
       try {
         await rpc("doc.set", { name: DOC, value: doc.value, version: doc.version, ...on });
-        return;
+        return true;
       } catch (e) {
         // The app wrote in between: read the new version and retry once.
         if (attempt >= 2) throw e;
@@ -183,31 +209,81 @@ export async function balanceTab(tabId, machine, options = {}) {
       }
     }
   };
-  const { panes, sleep } = options;
-  let doc = await read();
-  for (let polls = 0; panes && sleep && leaves(doc.tab.root) !== panes && polls < POLLS; polls++) {
-    await sleep(POLL_MS);
-    doc = await read();
-  }
-  await write(doc);
-  const lined = blocks(doc.tab.root).some((block) => heights(machine, rows).lines(block) !== undefined);
-  if (lined && sleep) {
-    // The lines fit only once the chrome is known: measured on the heights this balance gave, then balanced again,
-    // then asked for the rows a pane given lines still lacks or has too many (the terminal floors its rows).
-    await sleep(SETTLE_MS);
-    doc = await read();
-    await measure(doc.tab.root);
-    for (let fixes = 0; fixes < FIXES; fixes++) {
-      await write(doc);
+  /**
+   * The rows the terminals of `root` show now, by address, as JSON to compare.
+   * @param {import("./balance.js").SplitNode} root
+   */
+  const shown = async (root) => {
+    const now = new Map();
+    await readRows(root, machine, now);
+    return JSON.stringify([...now].sort());
+  };
+  /**
+   * Waits for the app to give the panes of `root` their new rows: until they differ from `before`, then `STEADY` reads
+   * in a row, `SETTLE_MS` apart, agree; at most `SETTLES` reads.
+   * @param {import("./balance.js").SplitNode} root
+   * @param {string} before what `shown` gave before the sizes changed
+   * @param {(ms: number) => Promise<void>} sleep
+   */
+  const settle = async (root, before, sleep) => {
+    let last = before;
+    let same = 0;
+    for (let polls = 0; polls < SETTLES; polls++) {
       await sleep(SETTLE_MS);
-      doc = await read();
-      const off = await linesOff(doc.tab.root);
-      if (Math.round(off) === 0) break;
-      extra += Math.round(off);
+      const seen = await shown(root);
+      if (seen === before && last === before) continue;
+      same = seen === last ? same + 1 : 1;
+      if (same >= STEADY) return;
+      last = seen;
     }
-  }
-  for (let watches = 0; sleep && watches < WATCHES; watches++) {
-    await sleep(WATCH_MS);
-    await write(await read());
+  };
+  /**
+   * Balances `doc`'s tab, then waits for the app to show it when it changed.
+   * @param {Awaited<ReturnType<typeof read>>} doc
+   * @param {((ms: number) => Promise<void>) | undefined} sleep
+   */
+  const apply = async (doc, sleep) => {
+    const before = sleep ? await shown(doc.tab.root) : "";
+    if ((await write(doc)) && sleep) await settle(doc.tab.root, before, sleep);
+  };
+  const { panes, sleep } = options;
+  const busy = /** @type {any} */ (shared(BALANCING));
+  if (busy?.tab === id && Date.now() - busy.at < BALANCING_MS) return;
+  setShared(BALANCING, { tab: id, at: Date.now() });
+  try {
+    recall();
+    let doc = await read();
+    for (let polls = 0; panes && sleep && leaves(doc.tab.root) !== panes && polls < POLLS; polls++) {
+      await sleep(POLL_MS);
+      doc = await read();
+    }
+    const lined = blocks(doc.tab.root).some((block) => heights(machine, rows).lines(block) !== undefined);
+    await apply(doc, lined ? sleep : undefined);
+    if (lined && sleep) {
+      // With what earlier balances learned, the lines fit at once. Else the chrome is learned from the heights this
+      // balance gave (once), then a pane given lines asks for the rows it still lacks or has too many (the terminal
+      // floors its rows); what fits is kept for the next balances.
+      for (let fixes = 0; fixes <= FIXES; fixes++) {
+        doc = await read();
+        const off = Math.round(await linesOff(doc.tab.root));
+        if (off === 0) {
+          setShared(LEARNED, { chrome, extra });
+          break;
+        }
+        if (fixes === FIXES) break;
+        if (chrome === null) {
+          await measure(doc.tab.root);
+        } else {
+          extra = Math.max(-MAX_EXTRA, Math.min(MAX_EXTRA, extra + off));
+        }
+        await apply(doc, sleep);
+      }
+    }
+    for (let watches = 0; sleep && watches < WATCHES; watches++) {
+      await sleep(WATCH_MS);
+      await write(await read());
+    }
+  } finally {
+    setShared(BALANCING, null);
   }
 }
