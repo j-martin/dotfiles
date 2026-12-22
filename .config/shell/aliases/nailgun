@@ -3,3 +3,4 @@
 alias ngl='nailgun daemon logs --follow | jq'
 alias ndms='nailgun daemon mesh sync'
 alias activity-hours='nailgun utils activity-hours'
+alias nme='nailgun daemon mesh'
