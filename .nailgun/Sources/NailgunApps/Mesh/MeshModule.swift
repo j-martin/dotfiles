@@ -26,9 +26,21 @@ package final class MeshModule: Module {
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
     context.automation.register("mesh.pair") { _ in Self.pair() }
+    context.automation.register("mesh.start") { [weak self] _ in self?.switchNode(stopped: false) }
+    context.automation.register("mesh.stop") { [weak self] _ in self?.switchNode(stopped: true) }
     context.automation.register("mesh.reconnect") { [weak self] _ in
       self?.context.mesh.restart(force: true)
       Alert.show("Mesh - Reconnecting")
+    }
+  }
+
+  /// Stops the node here until started again, or starts it, kept so after a restart (`daemon mesh stop`, `start`).
+  private func switchNode(stopped: Bool) {
+    do {
+      try context.mesh.set(stopped: stopped)
+      Alert.show(stopped ? "Mesh - Stopped here, until started again" : "Mesh - Started here")
+    } catch {
+      Alert.show("Mesh - Could not \(stopped ? "stop" : "start") the node: \(error)", seconds: 6)
     }
   }
 

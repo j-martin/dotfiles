@@ -43,9 +43,10 @@ func runDaemonCommand(_ arguments: [String]) {
     exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
   case "mesh":
     exit(
-      MeshCLI.run(Array(arguments.dropFirst()), program: "nailgun daemon mesh") {
-        Pasteboard.write($0, record: false)
-      })
+      MeshCLI.run(
+        Array(arguments.dropFirst()), program: "nailgun daemon mesh",
+        copy: { Pasteboard.write($0, record: false) },
+        switched: { Daemon.postAction($0 ? "mesh.stop" : "mesh.start") }))
   case "rebuild":
     let source =
       ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]

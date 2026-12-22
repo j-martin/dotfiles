@@ -10,8 +10,12 @@ import Foundation
 /// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
-  /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun).
-  public static func run(_ arguments: [String], program: String, copy: ((String) -> Void)? = nil) -> Int32 {
+  /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun);
+  /// `switched` tells the process running the node (nailgun's daemon) that `start` or `stop` (`true`) changed it.
+  public static func run(
+    _ arguments: [String], program: String, copy: ((String) -> Void)? = nil,
+    switched: ((_ stopped: Bool) -> Void)? = nil
+  ) -> Int32 {
     let usage = """
       Usage: \(program) <command> [options]
 
@@ -43,12 +47,18 @@ public enum MeshCLI {
                                   port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min and show a one-time code; with a
                                   destination and that code, on the other machine, give it the key reaching it,
                                   trust its ssh host keys and let its user come back (alias p)
+        start                     Start this machine's node, and keep it running from now on, as it does by default
+        stop                      Stop this machine's node, its links and tunnels, until `start`: a restart of the
+                                  daemon or the machine keeps it stopped
         serve                     Bridge stdin and stdout to this machine's node: what ssh runs for another node
         run                       Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it
                                   answers `sync` only
         help                      Show this help
       """
-    let commands = ["hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair"]
+    let commands = [
+      "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "on": "start",
+      "off": "stop",
+    ]
     let command = arguments.first.map { commands[$0] ?? $0 }
     if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
       print(usage)
@@ -82,6 +92,15 @@ public enum MeshCLI {
         return try sync(rest)
       case "pair":
         return try pair(rest, program: program, copy: copy)
+      case "start", "stop":
+        let stopped = command == "stop"
+        try MeshNodeSwitch().set(stopped: stopped)
+        switched?(stopped)
+        SpaceCLI.printError(
+          stopped
+            ? "Stopped the mesh node here, until `\(program) start`."
+            : "Started the mesh node here: it runs from now on.")
+        return 0
       case "serve":
         return try serve()
       case "run":
@@ -97,6 +116,9 @@ public enum MeshCLI {
   /// Returns the status of this machine's node with the sshr tunnels open here and how it reaches the other
   /// machines through theirs.
   public static func fullStatus(socketPath: String = MeshSettings.socketPath) throws -> MeshStatus {
+    if MeshNodeSwitch().isStopped {
+      throw MeshFailure(description: "The mesh node is stopped here: `daemon mesh start` starts it")
+    }
     var status = try status(socketPath: socketPath)
     status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
     status.reach = reach(here: status.name, socketPath: socketPath)
@@ -519,11 +541,44 @@ public enum MeshCLI {
   }
 
   /// Runs this machine's node, relaying the other machines' events without doing them, until killed.
+  /// How often `run` checks whether the node was started or stopped (`MeshNodeSwitch`).
+  static let switchSeconds = 5
+
   private static func runNode() throws -> Int32 {
     let settings = try MeshSettings.load() ?? MeshSettings()
-    let node = MeshNode(settings: settings) { message, level in
+    let log = { (message: String, level: String) in
       FileHandle.standardError.write(Data("[\(level)] \(message)\n".utf8))
     }
+    var node: MeshNode?
+    let apply = {
+      let stopped = MeshNodeSwitch().isStopped
+      if stopped, let running = node {
+        running.stop()
+        node = nil
+        log("Stopped the mesh node: `daemon mesh start` starts it again", "info")
+      } else if !stopped, node == nil {
+        let started = makeNode(settings: settings, log: log)
+        do {
+          try started.start()
+          node = started
+        } catch {
+          log("Could not start the mesh node: \(error)", "error")
+        }
+      }
+    }
+    apply()
+    if node == nil {
+      log("The mesh node is stopped here: `daemon mesh start` starts it", "info")
+    }
+    let timer = DispatchSource.makeTimerSource(queue: .main)
+    timer.schedule(deadline: .now() + .seconds(switchSeconds), repeating: .seconds(switchSeconds))
+    timer.setEventHandler { apply() }
+    timer.resume()
+    dispatchMain()
+  }
+
+  private static func makeNode(settings: MeshSettings, log: @escaping (String, String) -> Void) -> MeshNode {
+    let node = MeshNode(settings: settings, log: log)
     node.describe(MeshHomeSync.info)
     node.describe(MeshHomeSync.rebuildInfo)
     node.onEvent = { event, _, _, session in
@@ -534,10 +589,9 @@ public enum MeshCLI {
       }
     }
     if Shell.has("hc") {
-      node.herdr = HerdrMeshSync { FileHandle.standardError.write(Data("[info] \($0)\n".utf8)) }
+      node.herdr = HerdrMeshSync { log($0, "info") }
     }
-    try node.start()
-    dispatchMain()
+    return node
   }
 
   private static func fail(_ message: String) -> Int32 {

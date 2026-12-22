@@ -2,8 +2,9 @@ import AppKit
 import NailgunCore
 import NailgunFoundation
 
-/// This Mac's node of the mesh (see `MeshNode`), run while the `mesh` setting exists and started again when it changes:
-/// modules send events to the other machines with it and `handle` theirs, on the main thread.
+/// This Mac's node of the mesh (see `MeshNode`), run while the `mesh` setting exists, unless stopped (`MeshNodeSwitch`),
+/// and started again when it changes: modules send events to the other machines with it and `handle` theirs, on the
+/// main thread.
 package final class MeshService {
   /// Answers an event from another machine, with its arguments and the machine; `reply` answers it, once.
   package typealias Handler = (_ arguments: [String], _ from: String, _ reply: @escaping ([String]) -> Void) -> Void
@@ -65,7 +66,18 @@ package final class MeshService {
     return node?.status()
   }
 
-  /// Stops the node and starts it again with the setting, as it now is.
+  /// Whether the node was stopped (`daemon mesh stop`).
+  package var isStopped: Bool {
+    return MeshNodeSwitch().isStopped
+  }
+
+  /// Stops the node, or starts it again, and keeps it so after a restart (`MeshNodeSwitch`).
+  package func set(stopped: Bool) throws {
+    try MeshNodeSwitch().set(stopped: stopped)
+    restart(force: true)
+  }
+
+  /// Stops the node and starts it again with the setting, as it now is, unless it was stopped.
   package func restart(force: Bool = false) {
     let wanted = settings.value(MeshSettings.settingKey, as: MeshSettings.self)
     guard force || wanted != current else {
@@ -75,6 +87,10 @@ package final class MeshService {
     node = nil
     current = wanted
     guard let wanted else {
+      return
+    }
+    if isStopped {
+      Output.log("The mesh node is stopped here: `daemon mesh start` starts it", level: "info", logger: "mesh")
       return
     }
     let node = MeshNode(settings: wanted) { message, level in
