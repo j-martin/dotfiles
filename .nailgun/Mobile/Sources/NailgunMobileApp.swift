@@ -30,6 +30,9 @@ struct ContentView: View {
       Tab("Mesh", systemImage: "point.3.connected.trianglepath.dotted") {
         NavigationStack { MeshView() }
       }
+      Tab("Media", systemImage: "playpause") {
+        NavigationStack { MediaView() }
+      }
       Tab("Send", systemImage: "paperplane") {
         NavigationStack { SendView() }
       }

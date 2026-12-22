@@ -311,23 +311,23 @@ modes:
         action: home.pick
         description: Home automation - Pick a scene
       - key: f
-        action: audio.favorite
+        action: media.favorite
         description: Favorite the current song
       - key: h
-        action: audio.current
+        action: media.current
         description: Current song
       - key: i
         action: audio.changeVolume
         args: [-5]
         description: Decrease the volume by 5%
       - key: j
-        action: audio.next
+        action: media.next
         description: Next song
       - key: k
-        action: audio.previous
+        action: media.previous
         description: Previous song
       - key: l
-        action: audio.playMusic
+        action: media.playMusic
         description: Pause all media, then play Music
       - key: m
         action: audio.pickInputDevice
@@ -351,11 +351,11 @@ modes:
         action: secureInput
         description: Show the app holding Secure Input
       - key: space
-        action: audio.playpause
+        action: media.playpause
         description: Pause all media or resume, picking the player when the pause paused several
       - key: space
         shift: true
-        action: audio.pauseAll
+        action: media.pauseAll
         description: Pause all media
       - key: t
         action: obsidian.newDraft

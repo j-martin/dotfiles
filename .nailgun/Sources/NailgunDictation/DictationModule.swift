@@ -462,7 +462,7 @@ package final class DictationModule: Module {
       }
       if self.pauseHeldForPicker {
         self.pauseHeldForPicker = false
-        self.context.automation.run(action: "audio.releaseHoldPause")
+        self.context.automation.run(action: "media.releaseHoldPause")
       }
     }
     Picker.shared.onTyped = { [weak self] in
@@ -608,7 +608,7 @@ package final class DictationModule: Module {
     do {
       try recorder.start()
       markBusy(true)
-      context.automation.run(action: "audio.holdPause")
+      context.automation.run(action: "media.holdPause")
       stabilizer = DictationStabilizer()
       take = DictationTake()
       segmentText = ""
@@ -762,7 +762,7 @@ package final class DictationModule: Module {
     previewTimer = nil
     let samples = recorder.stop()
     if !pauseHeldForPicker {
-      context.automation.run(action: "audio.releaseHoldPause")
+      context.automation.run(action: "media.releaseHoldPause")
     }
     return samples
   }

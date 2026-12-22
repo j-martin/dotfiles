@@ -121,7 +121,7 @@ import Testing
   @Test func everyMachineDescribesTheEventsItHandles() async {
     let a = MeshRouter(name: "a") { _, _ in }
     let b = MeshRouter(name: "b") { _, _ in }
-    let pause = MeshEventInfo(event: "audio.pause", summary: "Pauses", reply: "players paused")
+    let pause = MeshEventInfo(event: "media.pause", summary: "Pauses", reply: "players paused")
     b.describe(pause)
     b.describe(MeshEventInfo(event: "clipboard.set", summary: "Copies", arguments: [.init(name: "text", summary: "")]))
     link(a, b)
@@ -129,8 +129,8 @@ import Testing
       a.request(MeshRouter.eventsEvent, timeout: 5) { continuation.resume(returning: $0) }
     }
     #expect(replies.map(\.from) == ["b"])
-    #expect(replies.first?.arguments.compactMap(MeshEventInfo.parse).map(\.event) == ["audio.pause", "clipboard.set"])
-    #expect(replies.first?.arguments.first.flatMap(MeshEventInfo.parse) == pause)
+    #expect(replies.first?.arguments.compactMap(MeshEventInfo.parse).map(\.event) == ["clipboard.set", "media.pause"])
+    #expect(replies.first?.arguments.last.flatMap(MeshEventInfo.parse) == pause)
   }
 
   @Test func aRequestToNoMachineEndsAtOnce() async {

@@ -38,7 +38,7 @@ public enum MeshCLI {
                                   deleting the highlighted one, no longer kept (the node adds the machines of the
                                   mesh whose tunnel opens here by itself, even one removed); the unreachable ones
                                   removed first (alias hd)
-        send <event> [args...]    Send an event to every machine, this one included, e.g. audio.pause (alias s)
+        send <event> [args...]    Send an event to every machine, this one included, e.g. media.pause (alias s)
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
                                   machine in turn, its output shown and its questions asked here, again until no

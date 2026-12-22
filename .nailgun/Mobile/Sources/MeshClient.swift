@@ -34,6 +34,8 @@ final class MeshClient {
 
   /// How long a request waits for its replies.
   static let requestSeconds = 30.0
+  /// How long pausing and resuming wait for the machines, whose pause can take seconds (Brave's tabs).
+  private static let mediaSeconds = 5.0
   private static let relinkSeconds = 10.0
   private static let keptLines = 200
   private static let hostsKey = "hosts"
@@ -77,6 +79,8 @@ final class MeshClient {
   }
 
   let knownHosts = KnownHosts()
+  /// The audio of the other apps of the device, paused and resumed with the machines (`MediaMesh`).
+  let media = DeviceMedia()
   private let key: DeviceKey?
   private let transport: SSHMeshTransport
   private var router: MeshRouter
@@ -104,7 +108,37 @@ final class MeshClient {
       keyFailure = "\(error)"
     }
     sink.client = self
+    media.log = { [weak self] text, level in self?.write(text, level: level) }
     wire(router)
+  }
+
+  /// Pauses every player of every machine, the device's too, then calls `done` with how many machines paused one.
+  func pauseEverywhere(done: @escaping @MainActor (Int) -> Void) {
+    let here = media.pause() ? 1 : 0
+    request(MediaMesh.pauseEvent, arguments: [], to: nil, timeout: Self.mediaSeconds) { replies in
+      done(here + replies.filter { (Int($0.arguments.first ?? "") ?? 0) > 0 }.count)
+    }
+  }
+
+  /// Resumes what was paused on one machine only, the device included: the one that paused last, Music losing to any
+  /// other player (`MediaMesh.choose`). Calls `done` with the machine resumed, nil when none paused anything.
+  func resumeOne(done: @escaping @MainActor (String?) -> Void) {
+    request(MediaMesh.resumableEvent, arguments: [], to: nil, timeout: Self.mediaSeconds) { replies in
+      var paused = replies.compactMap { MediaMesh.paused(by: $0.from, reply: $0.arguments) }
+      if let pausedAt = self.media.pausedAt {
+        paused.append(MediaMesh.Paused(machine: self.name, pausedAt: pausedAt, musicOnly: false))
+      }
+      guard let machine = MediaMesh.choose(paused) else {
+        done(nil)
+        return
+      }
+      if machine == self.name {
+        self.media.resume()
+      } else {
+        self.send(MediaMesh.resumeEvent, arguments: [], to: machine)
+      }
+      done(machine)
+    }
   }
 
   /// The line to add to `~/.ssh/authorized_keys` on each host.
@@ -229,9 +263,10 @@ final class MeshClient {
 
   /// Sends `event` to every other machine, or `machine`, then calls `done` with their replies.
   func request(
-    _ event: String, arguments: [String], to machine: String?, done: @escaping @MainActor ([MeshRouter.Reply]) -> Void
+    _ event: String, arguments: [String], to machine: String?, timeout: Double = requestSeconds,
+    done: @escaping @MainActor ([MeshRouter.Reply]) -> Void
   ) {
-    router.request(event, arguments: arguments, to: machine, timeout: Self.requestSeconds) { replies in
+    router.request(event, arguments: arguments, to: machine, timeout: timeout) { replies in
       Task { @MainActor in done(replies) }
     }
   }
@@ -325,9 +360,14 @@ final class MeshClient {
   }
 
   private func wire(_ router: MeshRouter) {
+    for info in Self.mediaEvents {
+      router.describe(info)
+    }
     router.onEvent = { event, arguments, from, session in
-      session.reply([])
-      Task { @MainActor in self.receive(event, arguments: arguments, from: from) }
+      Task { @MainActor in
+        session.reply(self.answer(event))
+        self.receive(event, arguments: arguments, from: from)
+      }
     }
     router.onChange = {
       Task { @MainActor in self.refresh() }
@@ -353,6 +393,39 @@ final class MeshClient {
         }
       }
     }
+  }
+
+  /// The media events the device handles, as the Macs do.
+  private static let mediaEvents = [
+    MeshEventInfo(
+      event: MediaMesh.pauseEvent, summary: "Pauses the audio of the other apps, while Nailgun is open.",
+      reply: "How many players it paused"),
+    MeshEventInfo(event: MediaMesh.holdPauseEvent, summary: "Keeps the other apps paused, e.g. while a Mac dictates."),
+    MeshEventInfo(
+      event: MediaMesh.releaseHoldPauseEvent, summary: "Lets the other apps play again after media.holdPause."),
+    MeshEventInfo(
+      event: MediaMesh.resumableEvent, summary: "Tells when its last pause paused something, to resume one machine.",
+      reply: "When it paused, and whether it paused Music only", offered: false),
+    MeshEventInfo(event: MediaMesh.resumeEvent, summary: "Lets the apps its last pause paused play again."),
+  ]
+
+  /// Handles `event` when it is a media one, returning the reply.
+  private func answer(_ event: String) -> [String] {
+    switch event {
+    case MediaMesh.pauseEvent:
+      return [media.pause() ? "1" : "0"]
+    case MediaMesh.holdPauseEvent:
+      media.holdPause()
+    case MediaMesh.releaseHoldPauseEvent:
+      media.releaseHoldPause()
+    case MediaMesh.resumableEvent:
+      return media.pausedAt.map { MediaMesh.reply(pausedAt: $0, musicOnly: false) } ?? []
+    case MediaMesh.resumeEvent:
+      media.resume()
+    default:
+      break
+    }
+    return []
   }
 
   private func receive(_ event: String, arguments: [String], from: String) {

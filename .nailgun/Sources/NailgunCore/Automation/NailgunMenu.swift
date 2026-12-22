@@ -16,8 +16,10 @@ public enum NailgunMenu {
     .submenu(
       "Apps",
       [
-        .action("Favorite Current Song", name: "audio.favorite"),
-        .action("Show the Media Sessions", name: "audio.mediaSessions"),
+        .action("Pause Every Player Everywhere", name: "media.pauseAll"),
+        .action("Resume on the Machine That Paused Last", name: "media.resume"),
+        .action("Favorite Current Song", name: "media.favorite"),
+        .action("Show the Media Sessions", name: "media.sessions"),
         .action("Home Automation…", name: "home.pick"),
       ]),
     .submenu(

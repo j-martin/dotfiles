@@ -123,7 +123,7 @@ import Yams
   }
 
   @Test func encodesAMessageAsOneLine() {
-    let message = MeshMessage(kind: .event, from: "mini", id: "1", event: "audio.pause")
+    let message = MeshMessage(kind: .event, from: "mini", id: "1", event: "media.pause")
     let line = message.line()
     #expect(line.last == UInt8(ascii: "\n"))
     #expect(MeshMessage.parse(line.dropLast()) == message)
@@ -155,7 +155,7 @@ import Yams
     defer { node.stop() }
     let socket = try UnixSocket.connected(path: path)
     defer { close(socket) }
-    let event = MeshMessage(kind: .event, from: "b", id: "e1", event: "audio.pause", arguments: ["x"])
+    let event = MeshMessage(kind: .event, from: "b", id: "e1", event: "media.pause", arguments: ["x"])
     try UnixSocket.send(
       MeshMessage(kind: .hello, from: "b", peers: ["a"]).line() + event.line(), to: socket, name: "test")
     var buffer = Data()
@@ -172,7 +172,7 @@ import Yams
     }
     #expect(reply?.replyTo == "e1")
     #expect(reply?.to == "b")
-    #expect(reply?.arguments == ["audio.pause", "b", "x"])
+    #expect(reply?.arguments == ["media.pause", "b", "x"])
     #expect(try MeshCLI.status(socketPath: path).links == ["b"])
   }
 

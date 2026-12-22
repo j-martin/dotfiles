@@ -42,9 +42,14 @@ package final class MeshService {
     node?.describe(info)
   }
 
-  /// Sends `event` to the other machines, nothing without a node.
-  package func send(_ event: String, arguments: [String] = []) {
-    node?.send(event, arguments: arguments)
+  /// Sends `event` to the other machines, or only `machine`, nothing without a node.
+  package func send(_ event: String, arguments: [String] = [], to machine: String? = nil) {
+    node?.send(event, arguments: arguments, to: machine)
+  }
+
+  /// This machine's name in the mesh, nil without a node.
+  package var name: String? {
+    return node?.name
   }
 
   /// Sends `event` to the other machines, then calls `completion` on the main thread with their replies, once all

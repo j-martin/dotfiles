@@ -120,42 +120,7 @@ package final class AudioModule: Module {
     let automation = context.automation
     automation.register("audio.pickOutputDevice") { [weak self] _ in self?.pickDevice(input: false) }
     automation.register("audio.pickInputDevice") { [weak self] _ in self?.pickDevice(input: true) }
-    automation.register("audio.current") { _ in Self.displayCurrentTrack() }
-    automation.register("audio.mediaSessions") { [weak self] _ in self?.showMediaSessions() }
-    automation.register("audio.next") { _ in
-      PlayerApp.music.send("next track") { Self.displayCurrentTrack() }
-    }
-    automation.register("audio.previous") { _ in
-      PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
-    }
-    automation.register("audio.favorite") { [weak self] _ in self?.favoriteCurrentSong() }
-    automation.register("audio.playpause") { [weak self] _ in self?.media.toggle() }
-    // Pauses what plays until `audio.releaseHoldPause`, e.g. while dictating, on the other machines of the mesh too.
-    automation.register("audio.holdPause") { [weak self] _ in
-      self?.media.holdPause()
-      self?.context.mesh.send("audio.holdPause")
-    }
-    automation.register("audio.releaseHoldPause") { [weak self] _ in
-      self?.media.releaseHoldPause()
-      self?.context.mesh.send("audio.releaseHoldPause")
-    }
-    // Pauses every other player, on the other machines of the mesh too, then plays Music.
-    automation.register("audio.playMusic") { [weak self] _ in
-      self?.context.mesh.send("audio.pause")
-      self?.media.pauseAll { _, _ in
-        PlayerApp.music.play()
-        Alert.show("🎵 Music")
-      }
-    }
-    automation.register("audio.pauseAll") { [weak self] _ in
-      self?.context.mesh.send("audio.pause")
-      self?.media.pauseAll { paused, _ in
-        if paused.isEmpty {
-          Alert.show("Nothing playing")
-        }
-      }
-    }
-    handleMeshEvents()
+    registerMedia()
     automation.register("audio.changeVolume") { [weak self] arguments in
       guard let increment = arguments.first?.number else {
         return
@@ -167,6 +132,76 @@ package final class AudioModule: Module {
         return
       }
       self?.setVolume(argument.number.map { .percent($0) } ?? .defaultForDevice)
+    }
+  }
+
+  // MARK: Media
+
+  /// Registers the playback actions, `media.*`, the volume and devices staying `audio.*`.
+  private func registerMedia() {
+    let automation = context.automation
+    automation.register("media.current") { _ in Self.displayCurrentTrack() }
+    automation.register("media.sessions") { [weak self] _ in self?.showMediaSessions() }
+    automation.register("media.next") { _ in
+      PlayerApp.music.send("next track") { Self.displayCurrentTrack() }
+    }
+    automation.register("media.previous") { _ in
+      PlayerApp.music.send("previous track") { Self.displayCurrentTrack() }
+    }
+    automation.register("media.favorite") { [weak self] _ in self?.favoriteCurrentSong() }
+    automation.register("media.playpause") { [weak self] _ in self?.media.toggle() }
+    // Pauses what plays until `media.releaseHoldPause`, e.g. while dictating, on the other machines of the mesh too.
+    automation.register("media.holdPause") { [weak self] _ in
+      self?.media.holdPause()
+      self?.context.mesh.send(MediaMesh.holdPauseEvent)
+    }
+    automation.register("media.releaseHoldPause") { [weak self] _ in
+      self?.media.releaseHoldPause()
+      self?.context.mesh.send(MediaMesh.releaseHoldPauseEvent)
+    }
+    // Pauses every other player, on the other machines of the mesh too, then plays Music.
+    automation.register("media.playMusic") { [weak self] _ in
+      self?.context.mesh.send(MediaMesh.pauseEvent)
+      self?.media.pauseAll { _, _ in
+        PlayerApp.music.play()
+        Alert.show("🎵 Music")
+      }
+    }
+    automation.register("media.pauseAll") { [weak self] _ in
+      self?.context.mesh.send(MediaMesh.pauseEvent)
+      self?.media.pauseAll { paused, _ in
+        if paused.isEmpty {
+          Alert.show("Nothing playing")
+        }
+      }
+    }
+    automation.register("media.resume") { [weak self] _ in self?.resumeOne() }
+    handleMeshEvents()
+  }
+
+  /// Resumes what was paused on one machine of the mesh only, this one included: the one that paused last, Music
+  /// losing to any other player (`MediaMesh.choose`).
+  private func resumeOne() {
+    context.mesh.request(MediaMesh.resumableEvent) { [weak self] replies in
+      guard let self else {
+        return
+      }
+      let here = self.context.mesh.name ?? "here"
+      var paused = replies.compactMap { MediaMesh.paused(by: $0.from, reply: $0.arguments) }
+      if let resumable = self.media.resumable {
+        paused.append(MediaMesh.Paused(machine: here, pausedAt: resumable.pausedAt, musicOnly: resumable.musicOnly))
+      }
+      guard let machine = MediaMesh.choose(paused) else {
+        Alert.show("Nothing paused to resume")
+        return
+      }
+      if machine == here {
+        self.media.resumeLast()
+      } else {
+        self.context.log("Resuming on \(machine)", logger: "media")
+        self.context.mesh.send(MediaMesh.resumeEvent, to: machine)
+        Alert.show("Resuming on \(machine)")
+      }
     }
   }
 
@@ -303,29 +338,42 @@ package final class AudioModule: Module {
   }
 
   /// Pauses here when another machine of the mesh pauses, replying how many players paused, so its play/pause key
-  /// does not resume there, and holds the pause while another machine dictates.
+  /// does not resume there, holds the pause while another machine dictates, and resumes when the machine resuming
+  /// picks this one (`MediaMesh`).
   private func handleMeshEvents() {
     media.pauseElsewhere = { [weak self] done in
       guard let self else {
         return
       }
-      self.context.mesh.request("audio.pause") { replies in
+      self.context.mesh.request(MediaMesh.pauseEvent) { replies in
         done(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 })
       }
     }
     let pause = MeshEventInfo(
-      event: "audio.pause", summary: "Pauses every player playing: Music, the Brave tabs, the Now Playing session.",
+      event: MediaMesh.pauseEvent,
+      summary: "Pauses every player playing: Music, the Brave tabs, the Now Playing session.",
       reply: "How many players it paused")
     context.mesh.handle(pause) { [weak self] _, from, reply in
       self?.context.log("Pausing for \(from)", logger: "media")
       self?.media.pauseAll { paused, _ in reply([String(paused.count)]) }
     }
     let hold = MeshEventInfo(
-      event: "audio.holdPause", summary: "Keeps the players paused, e.g. while another machine dictates.")
+      event: MediaMesh.holdPauseEvent, summary: "Keeps the players paused, e.g. while another machine dictates.")
     context.mesh.handle(hold) { [weak self] _, _, _ in self?.media.holdPause() }
     let release = MeshEventInfo(
-      event: "audio.releaseHoldPause", summary: "Lets the players play again after audio.holdPause.")
+      event: MediaMesh.releaseHoldPauseEvent, summary: "Lets the players play again after media.holdPause.")
     context.mesh.handle(release) { [weak self] _, _, _ in self?.media.releaseHoldPause() }
+    let resumable = MeshEventInfo(
+      event: MediaMesh.resumableEvent, summary: "Tells when its last pause paused something, to resume one machine.",
+      reply: "When it paused, and whether it paused Music only", offered: false)
+    context.mesh.handle(resumable) { [weak self] _, _, reply in
+      reply(self?.media.resumable.map { MediaMesh.reply(pausedAt: $0.pausedAt, musicOnly: $0.musicOnly) } ?? [])
+    }
+    let resume = MeshEventInfo(event: MediaMesh.resumeEvent, summary: "Resumes what its last pause paused.")
+    context.mesh.handle(resume) { [weak self] _, from, _ in
+      self?.context.log("Resuming for \(from)", logger: "media")
+      self?.media.resumeLast()
+    }
   }
 
   private func pauseAllIfOutputSilenced() {

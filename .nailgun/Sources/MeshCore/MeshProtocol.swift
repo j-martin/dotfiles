@@ -27,7 +27,7 @@ public struct MeshMessage: Codable, Equatable, Sendable {
   public var from: String
   /// With `hello` and `peers`: the machines `from` has a link to.
   public var peers: [String]?
-  /// With `event`: its name, e.g. `audio.pause`.
+  /// With `event`: its name, e.g. `media.pause`.
   public var event: String?
   /// With `event` and `reply`.
   public var arguments: [String]?

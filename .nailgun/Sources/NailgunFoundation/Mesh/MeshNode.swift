@@ -118,9 +118,9 @@ public final class MeshNode: @unchecked Sendable {
     }
   }
 
-  /// Sends `event` to every other machine.
-  public func send(_ event: String, arguments: [String] = []) {
-    router.send(event, arguments: arguments)
+  /// Sends `event` to every other machine, or only `machine`.
+  public func send(_ event: String, arguments: [String] = [], to machine: String? = nil) {
+    router.send(event, arguments: arguments, to: machine)
   }
 
   /// Sends `event` to every other machine, then calls `completion` on the node's queue with their replies, once every
