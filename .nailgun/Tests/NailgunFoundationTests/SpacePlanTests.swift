@@ -139,6 +139,24 @@ import Testing
     #expect(SpacePlan.make(layout: layout, facts: facts, store: store).moves.isEmpty)
   }
 
+  @Test func aCatchallLabelKeepsTheHomeDirectoryItselfInCatchall() throws {
+    let fixture = try fixture()
+    let store = fixture.store
+    let catchall = store.root + "/catchall"
+    let dotfiles = store.root + "/dotfiles"
+    try FileManager.default.createDirectory(atPath: dotfiles, withIntermediateDirectories: true)
+    try "root: \"~\"\n".write(toFile: dotfiles + "/space.yaml", atomically: true, encoding: .utf8)
+    let layout = HerdrWindow(spaces: [
+      HerdrWindow.HerdrSpace(id: "s1", name: "catchall", directory: "/elsewhere", tabs: [tab("a", "t1", "t2")])
+    ])
+    let facts = HerdrTerminalFacts(
+      cwds: ["t1": Paths.expand("~"), "t2": Paths.expand("~/.config")],
+      labels: ["t1": catchall, "t2": catchall], homeEntries: [".config"])
+    let moves = SpacePlan.make(layout: layout, facts: facts, store: store).moves
+    #expect(moves.map(\.terminals) == [["t2"]])
+    #expect(moves.first?.to.path == dotfiles)
+  }
+
   @Test func sendsAHomeDirectoryTheHomeRepositoryDoesNotTrackToCatchall() throws {
     let fixture = try fixture()
     let store = fixture.store

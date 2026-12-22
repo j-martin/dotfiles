@@ -69,9 +69,13 @@ public struct Space: Equatable, Sendable {
     return Paths.resolve(root, base: path)
   }
 
-  /// The directory its terminals start in: for a review space, the worktree of the PR it reviews (its first PR), else
-  /// the directory of its only repository for a dated space with one repository, else its root.
+  /// The directory its terminals start in: the home directory for `catchall`, whose terminals are anywhere; for a
+  /// review space, the worktree of the PR it reviews (its first PR), else the directory of its only repository for a
+  /// dated space with one repository, else its root.
   public var start: String {
+    if directory == SpaceName.catchall {
+      return Paths.expand("~")
+    }
     guard kind == .review, let url = config.prs.first?.url, let reference = SpaceReview.reference(url),
       let repository = config.repositories.first(where: {
         ($0.repository as NSString).lastPathComponent.lowercased() == reference.repository.lowercased()

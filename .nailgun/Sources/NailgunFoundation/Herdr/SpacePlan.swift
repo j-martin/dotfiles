@@ -182,7 +182,8 @@ public struct HerdrTerminalFacts: Equatable, Sendable {
 /// `space plan`: the moves that put every terminal of this machine's Herdr spaces in its space. A terminal's
 /// `jm.space` label wins, except `catchall`'s, which only says no space held it; another one goes where its directory is
 /// (`space which`, a `root: ~` space not counting), else to the `root: ~` space (dotfiles) when its directory is the home
-/// directory or under an entry the home directory's own repository tracks, else to `catchall`, and is left alone when several
+/// directory or under an entry the home directory's own repository tracks (a catchall terminal in the home directory itself,
+/// where its tabs start, staying in catchall), else to `catchall`, and is left alone when several
 /// spaces hold it (ambiguous). A labeled terminal whose live directory another space holds, or none, is a stray: its label
 /// still wins, `space arrange` asking what to do with it.
 public struct SpacePlan: Encodable, Equatable, Sendable {
@@ -330,6 +331,11 @@ public struct SpacePlan: Encodable, Equatable, Sendable {
                 holder: holder.map { Target(path: $0, name: name(of: $0), herdrSpace: herdrOf[$0]) },
                 startDirectory: facts.cwds[terminal], labelArchived: true))
             continue
+          } else if let cwd = facts.strayDirectory(of: terminal),
+            facts.labels[terminal] == catchall, SpaceStore.normalize(cwd) == home
+          {
+            // Where a catchall tab starts (`Space.start`): the home directory itself stays its, not the dotfiles'.
+            target = catchall
           } else if let cwd = facts.strayDirectory(of: terminal) {
             let matches = store.which(cwd, homeRoot: false, among: spaces).map(\.space.path)
             if matches.count > 1 {
