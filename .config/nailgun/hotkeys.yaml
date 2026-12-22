@@ -352,7 +352,7 @@ modes:
         description: Show the app holding Secure Input
       - key: space
         action: media.playpause
-        description: Pause all media or resume, picking the player when the pause paused several
+        description: Pause all media everywhere, or resume on the machine that paused last
       - key: space
         shift: true
         action: media.pauseAll

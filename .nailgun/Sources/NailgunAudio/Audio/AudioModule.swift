@@ -182,26 +182,37 @@ package final class AudioModule: Module {
   /// Resumes what was paused on one machine of the mesh only, this one included: the one that paused last, Music
   /// losing to any other player (`MediaMesh.choose`).
   private func resumeOne() {
+    resumeOnMachineThatPausedLast { [weak self] machine in
+      guard let machine else {
+        Alert.show("Nothing paused to resume")
+        return
+      }
+      if machine == self?.context.mesh.name {
+        self?.media.resumeLast()
+      }
+    }
+  }
+
+  /// Asks the machines of the mesh what they paused last and resumes on the one `MediaMesh.choose` picks when it is
+  /// another machine, then calls `done` with the machine picked, this one's name for this one, nil when none paused
+  /// anything.
+  private func resumeOnMachineThatPausedLast(done: @escaping (String?) -> Void) {
     context.mesh.request(MediaMesh.resumableEvent) { [weak self] replies in
       guard let self else {
         return
       }
-      let here = self.context.mesh.name ?? "here"
+      let here = self.context.mesh.name ?? ""
       var paused = replies.compactMap { MediaMesh.paused(by: $0.from, reply: $0.arguments) }
       if let resumable = self.media.resumable {
         paused.append(MediaMesh.Paused(machine: here, pausedAt: resumable.pausedAt, musicOnly: resumable.musicOnly))
       }
-      guard let machine = MediaMesh.choose(paused) else {
-        Alert.show("Nothing paused to resume")
-        return
-      }
-      if machine == here {
-        self.media.resumeLast()
-      } else {
+      let machine = MediaMesh.choose(paused)
+      if let machine, machine != here {
         self.context.log("Resuming on \(machine)", logger: "media")
         self.context.mesh.send(MediaMesh.resumeEvent, to: machine)
         Alert.show("Resuming on \(machine)")
       }
+      done(machine)
     }
   }
 
@@ -347,6 +358,11 @@ package final class AudioModule: Module {
       }
       self.context.mesh.request(MediaMesh.pauseEvent) { replies in
         done(replies.contains { (Int($0.arguments.first ?? "") ?? 0) > 0 })
+      }
+    }
+    media.resumeElsewhere = { [weak self] done in
+      self?.resumeOnMachineThatPausedLast { machine in
+        done(machine != nil && machine != self?.context.mesh.name)
       }
     }
     let pause = MeshEventInfo(

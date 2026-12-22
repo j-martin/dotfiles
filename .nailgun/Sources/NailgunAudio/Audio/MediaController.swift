@@ -40,6 +40,9 @@ final class MediaController {
   /// Asks the other machines of the mesh to pause, calling back on the main thread with whether one paused something,
   /// so the play/pause key pauses there rather than resuming here; nil without a mesh.
   var pauseElsewhere: ((@escaping (Bool) -> Void) -> Void)?
+  /// Resumes on the machine of the mesh that paused last when it is another one, calling back on the main thread with
+  /// whether it did, so the play/pause key resumes here only otherwise; nil without a mesh.
+  var resumeElsewhere: ((@escaping (Bool) -> Void) -> Void)?
   private var mediaKeyTap: CFMachPort?
   private var nowPlayingStream: Process?
   private var playersState = PlayersState(music: false)
@@ -168,12 +171,13 @@ final class MediaController {
     }
   }
 
-  /// Shows an alert, then pauses everything playing, or resumes what the last pause paused when nothing was playing:
-  /// the player picked when it paused several, see `pickResume`. Resumes Music at once when it was the only one
-  /// paused and nothing plays, as pausing first takes seconds.
+  /// Shows an alert, then pauses everything playing, or, when nothing was playing, resumes on the machine of the mesh
+  /// that paused last (`resumeElsewhere`), else here what the last pause paused: the player picked when it paused
+  /// several, see `pickResume`. When Music was the only one paused and nothing plays, resumes without pausing first,
+  /// which takes seconds.
   private func toggleHere() {
     if MediaPlayback.resumesMusicAtOnce(lastPaused: lastPaused, state: playersState) {
-      resume(.music, current: nil)
+      resumeElsewhereOr { [weak self] in self?.resume(.music, current: nil) }
       return
     }
     showStatus("Pausing...")
@@ -181,12 +185,30 @@ final class MediaController {
       guard let self, paused.isEmpty else {
         return
       }
-      let options = MediaPlayback.resumeOptions(self.lastPaused)
-      if options.count > 1 {
-        self.pickResume(options, current: current)
-      } else {
-        self.resume(MediaPlayback.resumeChoice(self.lastPaused), current: current)
+      self.resumeElsewhereOr { [weak self] in self?.resumeHere(current: current) }
+    }
+  }
+
+  /// Resumes on another machine of the mesh when it paused last, else runs `here`.
+  private func resumeElsewhereOr(_ here: @escaping () -> Void) {
+    guard let resumeElsewhere else {
+      here()
+      return
+    }
+    resumeElsewhere { resumed in
+      if !resumed {
+        here()
       }
+    }
+  }
+
+  /// Resumes what the last pause paused here, asking which player when it paused several.
+  private func resumeHere(current: NowPlaying?) {
+    let options = MediaPlayback.resumeOptions(lastPaused)
+    if options.count > 1 {
+      pickResume(options, current: current)
+    } else {
+      resume(MediaPlayback.resumeChoice(lastPaused), current: current)
     }
   }
 

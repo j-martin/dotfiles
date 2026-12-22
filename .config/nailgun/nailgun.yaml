@@ -59,9 +59,8 @@ dictation:
 
 # The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (paired once per host,
 # `nailgun daemon mesh pair`), and pass events on to every machine however they are linked: pausing (the play/pause
-# key, `media.pauseAll`) pauses everywhere, the key resuming here only when nothing paused anywhere, `media.resume`
-# resumes on the one machine that paused last (Music losing to any other player), and dictating holds the pause on
-# every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
+# key, `media.pauseAll`) pauses everywhere, the key resuming, when nothing played anywhere, on the one machine that
+# paused last (Music losing to any other player; `media.resume`), and dictating holds the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
 # host goes in ~/.ssh/config; a list of its host names or addresses is tried in turn while the link fails), `options`, `command` (`~/bin/nailgun-core daemon mesh serve`) and `reversePort`: the mesh link
 # to the host then forwards that port there to ssh here, so `sshr` there goes back here, and `sshr <host>` uses it too
