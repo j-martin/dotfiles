@@ -71,6 +71,17 @@ package final class LauncherModule: Module {
       NSWorkspace.shared.open(Self.spotlightURL)
       return
     }
+    let opening = LauncherOpening()
+    NotificationCenter.default.post(name: LauncherOpening.notification, object: opening)
+    guard let closeFirst = opening.closeFirst else {
+      present()
+      return
+    }
+    closeFirst { [weak self] in self?.present() }
+  }
+
+  /// Shows the launcher's picker.
+  private func present() {
     let frecency = self.frecency
     let commands = Self.commands(context.commands())
     var shown: [LauncherApp] = []
@@ -279,4 +290,12 @@ package final class LauncherModule: Module {
     var directory: ObjCBool = false
     return FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
   }
+}
+
+/// Posted as the launcher opens, for a module showing its own UI, e.g. the ⌘Tab switcher, which keeps its keys and
+/// would take the focus back once closed, to close it first: the launcher's hotkey reaches the daemon, not its tap.
+package final class LauncherOpening {
+  package static let notification = Notification.Name("nailgun.launcher.opening")
+  /// Set by the module to close: called with the showing of the launcher, to run once closed.
+  package var closeFirst: ((@escaping () -> Void) -> Void)?
 }

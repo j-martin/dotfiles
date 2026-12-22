@@ -62,6 +62,15 @@ package final class WindowSwitcherModule: Module {
   package func start() {
     panel.onClick = { [weak self] click in self?.clicked(click) }
     panel.onHover = { [weak self] click in self?.hovered(click) }
+    NotificationCenter.default.addObserver(forName: LauncherOpening.notification, object: nil, queue: .main) {
+      [weak self] notification in
+      guard let self, self.state != nil, let opening = notification.object as? LauncherOpening else {
+        return
+      }
+      MainActor.assumeIsolated {
+        opening.closeFirst = { [weak self] show in self?.cancel(then: show) }
+      }
+    }
     if let front = NSWorkspace.shared.frontmostApplication {
       recency.activated(front.processIdentifier)
       focusWatcher.activated(front.processIdentifier)
@@ -367,17 +376,15 @@ package final class WindowSwitcherModule: Module {
     commit()
   }
 
-  /// Closes the switcher as Esc does, then opens the launcher, as ⌘Space does outside it.
+  /// Opens the launcher, as ⌘Space does outside the switcher, which closes it first (`LauncherOpening`).
   private func openLauncher() {
     trace("launcher")
-    cancel()
-    DispatchQueue.main.async { [weak self] in
-      self?.context.automation.run(action: LauncherModule.name)
-    }
+    context.automation.run(action: LauncherModule.name)
   }
 
-  /// Closes the switcher without switching, focusing back the window, or app, that was in front.
-  private func cancel() {
+  /// Closes the switcher without switching, focusing back the window, or app, that was in front, then runs `then` on
+  /// the main thread.
+  private func cancel(then: (@MainActor () -> Void)? = nil) {
     trace("cancel")
     let front = original
     let frontApp = originalApp
@@ -386,6 +393,9 @@ package final class WindowSwitcherModule: Module {
         front.focus()
       } else if let frontApp {
         NSRunningApplication(processIdentifier: frontApp)?.activate()
+      }
+      if let then {
+        DispatchQueue.main.async { then() }
       }
     }
   }
