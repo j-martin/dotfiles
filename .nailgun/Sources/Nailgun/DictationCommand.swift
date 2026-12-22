@@ -104,10 +104,13 @@ enum DictationCommand {
 
   static let importUsage = """
     Usage: nailgun dictation import <database.sqlite>...
+           nailgun dictation import [--yes]
 
     Merges the dictations of other databases, e.g. another machine's `dictations.sqlite`, into this one, so
     `nailgun dictation fine-tune` trains on them too: the dictations it lacks are added, the ones it has take what was
     said and the clip from the other database when they have none, and a correction made here is never replaced.
+    Without a path, in a mesh, copies the database of each host of the `mesh` setting over ssh with this machine's
+    key for it (`daemon mesh pair`), once confirmed (`--yes`, `-y`: without asking), a host without one skipped.
     """
 
   /// `nailgun dictation import <path>...`: merges other dictation databases into this machine's.
@@ -116,7 +119,11 @@ enum DictationCommand {
       print(importUsage)
       return
     }
-    guard !arguments.isEmpty, arguments.allSatisfy({ !$0.hasPrefix("-") }) else {
+    if arguments.allSatisfy({ ["--yes", "-y"].contains($0) }) {
+      importFromMesh(confirmed: !arguments.isEmpty)
+      return
+    }
+    guard arguments.allSatisfy({ !$0.hasPrefix("-") }) else {
       fail(importUsage)
     }
     let paths = dictationPaths()
@@ -135,6 +142,84 @@ enum DictationCommand {
       print("\(try database.correctedCount()) dictations to train on in \(paths.databasePath)")
     } catch {
       fail("dictation import failed: \(error)")
+    }
+  }
+
+  /// `nailgun dictation import [--yes]`: copies the dictation database of each host of the mesh, once `confirmed` or
+  /// asked, then merges them here.
+  private static func importFromMesh(confirmed: Bool) {
+    let hosts: [MeshSettings.Host]
+    do {
+      hosts = try MeshSettings.load()?.hosts ?? []
+    } catch {
+      fail("\(error)")
+    }
+    guard !hosts.isEmpty else {
+      fail("No host in the mesh setting to copy the dictations of\n\n" + importUsage)
+    }
+    if !confirmed {
+      do {
+        guard try TerminalPrompter().confirm(DictationMeshImport.question(hosts), default: false) else {
+          return
+        }
+      } catch {
+        fail("\(error), `--yes` copies them without asking")
+      }
+    }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent("dictations-\(UUID().uuidString)")
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    } catch {
+      fail("Could not make \(directory.path): \(error)")
+    }
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var copies: [String] = []
+    for host in hosts {
+      let copy = directory.appendingPathComponent("\(host.name).sqlite").path
+      print("Copying the dictations of \(host.name)…")
+      switch copyDatabase(of: host, to: copy) {
+      case .copied: copies.append(copy)
+      case .missing: print("\(host.name) has no dictation database, skipped")
+      case .failed(let reason): print("Could not copy the dictations of \(host.name): \(reason)")
+      }
+    }
+    guard !copies.isEmpty else {
+      fail("No dictation database copied")
+    }
+    importDatabases(copies)
+  }
+
+  private enum Copy {
+    case copied
+    case missing
+    case failed(String)
+  }
+
+  /// Copies the dictation database of `host` to `path` over ssh (`DictationMeshImport`).
+  private static func copyDatabase(of host: MeshSettings.Host, to path: String) -> Copy {
+    guard FileManager.default.createFile(atPath: path, contents: nil), let output = FileHandle(forWritingAtPath: path)
+    else {
+      return .failed("could not write \(path)")
+    }
+    defer { try? output.close() }
+    let errors = Pipe()
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: Shell.which("ssh") ?? "/usr/bin/ssh")
+    process.arguments = DictationMeshImport.sshArguments(host)
+    process.standardInput = FileHandle.nullDevice
+    process.standardOutput = output
+    process.standardError = errors
+    do {
+      try process.run()
+    } catch {
+      return .failed("\(error)")
+    }
+    let message = String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    process.waitUntilExit()
+    switch process.terminationStatus {
+    case 0: return .copied
+    case DictationMeshImport.noDatabaseStatus: return .missing
+    default: return .failed(message.trimmingCharacters(in: .whitespacesAndNewlines))
     }
   }
 

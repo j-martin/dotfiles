@@ -163,7 +163,8 @@ enum NailgunCLI {
             "fine-tune", "Fine-tune Parakeet TDT v3 on your dictations and install it", "[options]",
             aliases: ["train"]),
           leaf(
-            "import", "Merge other dictation databases, e.g. another machine's, into this one", "<database.sqlite>...",
+            "import", "Merge other dictation databases, e.g. another machine's or the mesh's, into this one",
+            "<database.sqlite>... | [--yes]",
             aliases: ["im"]),
           leaf("input", "Show the input device dictation records from", "[--json]", aliases: ["in"]),
           leaf(

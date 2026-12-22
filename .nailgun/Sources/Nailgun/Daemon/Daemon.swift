@@ -1876,14 +1876,17 @@ final class Daemon {
         placeholder: "Path of the dictation database to merge, e.g. another machine's dictations.sqlite",
         rows: { query in
           let path = query.trimmingCharacters(in: .whitespaces)
-          return path.isEmpty ? [] : [PickerRow(text: path, subText: "Import its dictations", id: 0)]
+          return path.isEmpty
+            ? [PickerRow(text: "The Machines of the Mesh", subText: "Copy their dictations over ssh", id: 1)]
+            : [PickerRow(text: path, subText: "Import its dictations", id: 0)]
         },
         onChoose: { row, query in
           let path = query.trimmingCharacters(in: .whitespaces)
-          guard row != nil, !path.isEmpty, let binary = Bundle.main.executablePath else {
+          guard let row, let binary = Bundle.main.executablePath else {
             return
           }
-          ProcessRunner.start(binary, ["dictation", "import", path], timeout: 300) { result in
+          let arguments = row.id == 1 ? ["dictation", "import", "--yes"] : ["dictation", "import", path]
+          ProcessRunner.start(binary, arguments, timeout: 900) { result in
             if result.succeeded {
               Alert.show("Dictation - " + result.stdout.trimmingCharacters(in: .whitespacesAndNewlines), seconds: 5)
             } else {
