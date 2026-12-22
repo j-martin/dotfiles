@@ -89,6 +89,8 @@ public struct HerdrMachines {
 
   /// The document of the removed machines in `NailgunStore`.
   static let document = "herdr-forgotten-machines"
+  /// The document of the names of the machines seen in the mesh, to know a Herdr machine of it once out of it.
+  static let meshDocument = "herdr-mesh-machines"
   /// The JSON Lines file the shell's `_herdr_machine_toggle` kept them in, imported once.
   public static let legacyPath = Paths.expand("~/.local/share/herdr/forgotten-machines.jsonl")
 
@@ -130,6 +132,20 @@ public struct HerdrMachines {
     try store.write(Self.document, machines)
     try? FileManager.default.moveItem(atPath: legacyPath, toPath: legacyPath + ".migrated")
     return machines
+  }
+
+  /// Returns the names of the machines seen in the mesh.
+  public func meshNames() throws -> Set<String> {
+    return Set(try NailgunStore(path: storePath).read(Self.meshDocument, as: [String].self) ?? [])
+  }
+
+  /// Records `names` as machines seen in the mesh.
+  func addMeshNames(_ names: some Sequence<String>) throws {
+    let known = try meshNames()
+    let all = known.union(names)
+    if all != known {
+      try NailgunStore(path: storePath).write(Self.meshDocument, all.sorted())
+    }
   }
 
   private func setForgotten(_ machines: [HerdrMachine]) throws {

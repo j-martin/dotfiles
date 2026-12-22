@@ -5,11 +5,9 @@ import Foundation
 /// removed by hand is left alone. `MeshNode` checks it as the links change and with each try to link, from one queue.
 public final class HerdrMeshSync: @unchecked Sendable {
   /// How long a machine stays out of the mesh before it leaves Herdr, so a link starting again does not remove it.
-  public static let unreachableSeconds: TimeInterval = 60
+  public static let unreachableSeconds: TimeInterval = 20
   private let machines: HerdrMachines
   private let log: (String) -> Void
-  /// The machines seen in the mesh, to know a Herdr machine of it once it is out of it.
-  private var seen: Set<String> = []
   private var unreachableSince: [String: Date] = [:]
 
   /// Returns the sync of `machines`, telling what it does with `log`.
@@ -33,7 +31,8 @@ public final class HerdrMeshSync: @unchecked Sendable {
   /// Removes the Herdr machines out of the mesh of `status` long enough, adds back those it removed once in it, and
   /// adds the machines of `reach` (machine to ssh target, see `MeshStatus.reach`) neither added nor removed.
   public func check(_ status: MeshStatus, reach: [String: String] = [:], now: Date = Date()) throws {
-    seen.formUnion(status.machines.keys)
+    try machines.addMeshNames(status.machines.keys.filter { $0 != status.name })
+    let seen = try machines.meshNames()
     let reachable = Set(status.machines.keys)
     let added = try machines.added().filter { Self.isMesh($0, status: status, seen: seen) }
     for machine in added {

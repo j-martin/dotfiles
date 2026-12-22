@@ -178,4 +178,21 @@ import Testing
     try sync.check(status, reach: ["box": "jm@localhost:2222", "pi": "pi@localhost:2223"])
     #expect(!hc.calls.contains { $0.prefix(2) == ["machine", "add"] })
   }
+
+  @Test func removesAMachineOutOfTheMeshSeenBeforeARestart() throws {
+    let remote = HerdrMachine(name: "remote", target: "jm@localhost:2222", state: "connected", host: "other")
+    let hc = FakeHc([remote])
+    let machines = HerdrMachines(
+      storePath: temporaryPath("store.sqlite"), legacyPath: temporaryPath("none"), hc: hc.run)
+    let linked = MeshStatus(
+      name: "mac", links: ["remote"], machines: ["mac": ["remote"], "remote": ["mac"]], down: [:])
+    try HerdrMeshSync(machines: machines) { _ in }.check(linked)
+    let alone = MeshStatus(name: "mac", links: [], machines: ["mac": []], down: [:])
+    let restarted = HerdrMeshSync(machines: machines) { _ in }
+    let start = Date()
+    try restarted.check(alone, now: start)
+    try restarted.check(alone, now: start + HerdrMeshSync.unreachableSeconds)
+    #expect(hc.calls.last == ["machine", "rm", "remote"])
+    #expect(try machines.meshNames() == ["remote"])
+  }
 }

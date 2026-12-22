@@ -99,7 +99,9 @@ public enum MeshCLI {
     status.reach = reach(here: status.name, socketPath: socketPath)
     if Shell.has("hc") {
       let known = status
-      status.herdr = try? HerdrMachines().states { HerdrMeshSync.isMesh($0, status: known) }
+      let machines = HerdrMachines()
+      let seen = (try? machines.meshNames()) ?? []
+      status.herdr = try? machines.states { HerdrMeshSync.isMesh($0, status: known, seen: seen) }
     }
     return status
   }
