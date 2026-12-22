@@ -29,6 +29,7 @@ The features and tasks I want Claude, Copilot or OpenCode to do are reminders of
 I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), hyper+shift+t (straight to the Dotfiles list, then its type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
 
 - A todo is titled `<type>: <task>`, its type one of `~/.config/nailgun/todo-types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
+  A new type, typed in `nailgun todo add` or the Reminders hotkey, is added to that file and committed alone in the dotfiles (`todo, add the <type> type`).
   `nailgun todo list` prints the open todos, each `<id>\t<title>` (`--json` for the type, text and notes apart), `--questions` my open questions instead.
 - A todo's attached images (e.g. a screenshot of what to change) are not in its notes: `nailgun todo list --json` exports them and lists their files in `images` (`nailgun todo images <id>` for one), read them.
   Reminders' framework neither exposes nor attaches images: the `Nailgun Reminders` shortcut exports them and makes a reminder from an image clip (⌘R); its source is `~/.config/nailgun/shortcuts/nailgun-reminders.plist`, added with `nailgun todo images --install` (run by the nailgun setup).

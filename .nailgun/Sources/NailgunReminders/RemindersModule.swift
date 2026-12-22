@@ -272,6 +272,15 @@ package final class RemindersModule: Module {
           }
           if let type, !type.isEmpty {
             TodoCommand.rememberType(type)
+            if case .new = choices.indices.contains(row.id) ? choices[row.id] : .none {
+              DispatchQueue.global().async {
+                do {
+                  try TodoCommand.addType(type)
+                } catch {
+                  DispatchQueue.main.async { Alert.show("Could not add the todo type \(type): \(error)") }
+                }
+              }
+            }
           }
           self?.submit(text: text, noNote: noNote, draft: draft, list: list, type: type)
         }))

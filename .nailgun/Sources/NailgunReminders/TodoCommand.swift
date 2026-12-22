@@ -151,13 +151,41 @@ package enum TodoCommand {
     guard !created.isEmpty else {
       fail("No type given, the task was not added: \(task)")
     }
-    let existing = (try? String(contentsOfFile: typesPath, encoding: .utf8)) ?? ""
-    let updated = DotfilesTodo.appendingType(created, to: existing)
-    if updated != existing {
-      try updated.write(toFile: typesPath, atomically: true, encoding: .utf8)
-    }
+    try addType(created)
     rememberType(created)
     return created
+  }
+
+  /// Adds `type` to `todo-types.yaml` when it is new, and commits that file alone in the dotfiles, so a new type is
+  /// never left uncommitted. Returns whether it added it; a failed commit is reported on stderr, the type kept.
+  @discardableResult
+  static func addType(_ type: String) throws -> Bool {
+    let existing = (try? String(contentsOfFile: typesPath, encoding: .utf8)) ?? ""
+    let updated = DotfilesTodo.appendingType(type, to: existing)
+    guard updated != existing else {
+      return false
+    }
+    try updated.write(toFile: typesPath, atomically: true, encoding: .utf8)
+    do {
+      try commitTypes(message: "todo, add the `\(type)` type")
+    } catch {
+      FileHandle.standardError.write(Data("Could not commit \(typesPath): \(error)\n".utf8))
+    }
+    return true
+  }
+
+  /// Commits `todo-types.yaml` alone in the dotfiles, whatever else is staged.
+  private static func commitTypes(message: String) throws {
+    let home = Paths.expand("~")
+    let path = String(typesPath.dropFirst(home.count + 1))
+    for arguments in [["add", "--", path], ["commit", "--quiet", "--message", message, "--only", "--", path]] {
+      let captured = try Shell.capture("git", arguments, in: home, environment: GitSync.homeEnvironment)
+      guard captured.status == 0 else {
+        let output = String(decoding: captured.errors + captured.output, as: UTF8.self)
+          .trimmingCharacters(in: .whitespacesAndNewlines)
+        throw Shell.Failure(command: "git " + arguments.joined(separator: " "), status: captured.status, output: output)
+      }
+    }
   }
 
   /// Returns the types offered, the last one picked first, then the most common.
