@@ -49,6 +49,9 @@ final class MeshClient {
   /// The events the machines reachable said they handle, by name.
   private(set) var events: [EventOption] = []
   private(set) var loadingEvents = false
+  /// The machines reachable when the events were last asked, nil before the first time: once they change, e.g. a link
+  /// up after the Send tab asked, the events are asked again.
+  private var eventsMachines: Set<String>?
   /// Every machine the device reached once, kept to tell which are not reachable now.
   private(set) var knownMachines: Set<String> {
     didSet { UserDefaults.standard.set(knownMachines.sorted(), forKey: Self.machinesKey) }
@@ -146,6 +149,7 @@ final class MeshClient {
       return
     }
     loadingEvents = true
+    eventsMachines = reachedMachines
     router.request(MeshRouter.eventsEvent, timeout: Self.eventsSeconds) { replies in
       Task { @MainActor in
         var infos: [String: MeshEventInfo] = [:]
@@ -160,8 +164,16 @@ final class MeshClient {
           infos[event].map { EventOption(info: $0, machines: (machines[event] ?? []).sorted()) }
         }
         self.loadingEvents = false
+        if self.eventsMachines != self.reachedMachines {
+          self.loadEvents()
+        }
       }
     }
+  }
+
+  /// The other machines reachable now.
+  private var reachedMachines: Set<String> {
+    return Set(status.machines.keys).subtracting([name])
   }
 
   /// Saves `host`, a new one or a change of one, then links it.
@@ -317,6 +329,9 @@ final class MeshClient {
           let reached = Set(status.machines.keys).subtracting([self.name])
           if !reached.isSubset(of: self.knownMachines) {
             self.knownMachines.formUnion(reached)
+          }
+          if let asked = self.eventsMachines, asked != reached {
+            self.loadEvents()
           }
         }
       }
