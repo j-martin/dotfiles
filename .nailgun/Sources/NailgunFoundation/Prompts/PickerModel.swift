@@ -5,6 +5,9 @@ public enum PickerKey: Equatable, Sendable {
   case character(Character)
   case up, down, left, right, pageUp, pageDown, home, end
   case enter, escape, tab, shiftTab, backspace
+  /// ⌃⏎, which terminals that tell it from ⏎ send as `ESC [27;5;13~` (xterm's modifyOtherKeys, Herdr's) or
+  /// `ESC [13;5u` (the kitty protocol).
+  case controlEnter
   /// ⌃ and a letter, e.g. `control("n")`.
   case control(Character)
 }
@@ -225,6 +228,7 @@ public struct PickerModel: Sendable {
       (Array("[C".utf8), .right), (Array("[D".utf8), .left), (Array("OC".utf8), .right), (Array("OD".utf8), .left),
       (Array("[5~".utf8), .pageUp), (Array("[6~".utf8), .pageDown), (Array("[H".utf8), .home),
       (Array("[F".utf8), .end), (Array("[1~".utf8), .home), (Array("[4~".utf8), .end), (Array("[Z".utf8), .shiftTab),
+      (Array("[27;5;13~".utf8), .controlEnter), (Array("[13;5u".utf8), .controlEnter),
     ]
     while index < bytes.count {
       let byte = bytes[index]

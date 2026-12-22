@@ -157,7 +157,15 @@ import Testing
     var matching = PickerModel(items: repositories, multiple: false, preselected: [])
     type("inf", into: &matching)
     let some = TerminalPicker.render(matching, title: "Open", top: 0, columns: 120, newItem: "inf")
-    #expect(some.contains("⌃O creates inf"))
+    #expect(some.contains("⌃⏎ creates inf"))
+    let footer = TerminalPicker.render(matching, title: "Open", top: 0, columns: 200, creates: true)
+    #expect(footer.contains("⌃⏎ or ⌃O creates the query"))
+  }
+
+  @Test func readsControlEnterAsTerminalsTellItFromEnter() {
+    #expect(PickerModel.keys(Array("\u{1B}[27;5;13~".utf8)) == [.controlEnter])
+    #expect(PickerModel.keys(Array("\u{1B}[13;5u".utf8)) == [.controlEnter])
+    #expect(PickerModel.keys([0x0D]) == [.enter])
   }
 
   @Test func rendersTheDetailsOfTheHighlightedItemUnderTheList() {

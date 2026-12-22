@@ -11,6 +11,13 @@ struct OpenFinderTests {
     #expect(OpenFinder.directPath("", exists: { _ in true }) == nil)
   }
 
+  @Test func createsWhatTheQueryNamesWhenAskedWhateverItLooksLike() {
+    #expect(OpenFinder.typedPath(" Dockerfile ") == "Dockerfile")
+    #expect(OpenFinder.typedPath("notes/TODO") == "notes/TODO")
+    #expect(OpenFinder.typedPath("notes/") == nil)
+    #expect(OpenFinder.typedPath("  ") == nil)
+  }
+
   @Test func offersToCreateAPathNotThere() {
     let listed = OpenFinder.Listed(["src/a.swift", "README.md"])
     #expect(OpenFinder.newPath(" notes/todo.md ", listed: listed) == "notes/todo.md")

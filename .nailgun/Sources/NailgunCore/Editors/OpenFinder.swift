@@ -15,6 +15,13 @@ public enum OpenFinder {
     return !path.isEmpty && exists(path) ? path : nil
   }
 
+  /// Returns the path `query` names, typed to make it whatever it looks like (⌃⏎): trimmed; nil when empty or a
+  /// directory's (ending with `/`).
+  public static func typedPath(_ query: String) -> String? {
+    let path = query.trimmingCharacters(in: .whitespaces)
+    return path.isEmpty || path.hasSuffix("/") ? nil : path
+  }
+
   /// Returns the path `query` names when it looks like one, a single word with a `/` or a `.`, of a file not there:
   /// neither `listed` nor at the end of a path listed, which the picker finds; nil otherwise, to pick among the files.
   public static func newPath(_ query: String, listed: Listed) -> String? {

@@ -19,9 +19,10 @@ enum OpenCommand {
       --find (-f) opens the file the query names, else picks one in the terminal, the query typed: the Tracked tab
       lists the files git sees (tracked, or untracked and not ignored), else those not ignored outside a repository,
       the All tab every file, ignored ones too, shown first when the Tracked tab has none, ←/→ switching; the alias
-      `e`. Files piped to it replace the Tracked tab, e.g. `git ls-files | e`. A query naming a path not there, a word
-      with a `/` or a `.` no file listed ends with, shows `⌃O creates <path>` next to it (`⏎` once nothing matches),
-      making that file, its directories too.
+      `e`. Files piped to it replace the Tracked tab, e.g. `git ls-files | e`. ⌃⏎ (⌃O where the terminal sends ⌃⏎ as
+      ⏎) makes the file the query names, its directories too, or opens it when it is there; a query that looks like a
+      new path, a word with a `/` or a `.` no file listed ends with, shows `⌃⏎ creates <path>` next to it, `⏎` once
+      nothing matches.
     """
 
   /// Seconds the editor command is watched for an early failure, e.g. emacsclient without a server, before it is left
@@ -82,8 +83,10 @@ enum OpenCommand {
         allowPipedInput: piped != nil,
         newItem: { OpenFinder.newPath($0, listed: listed) }
       )
-      if picked.isNew, let path = picked.query.flatMap({ OpenFinder.newPath($0, listed: listed) }) {
-        create(path)
+      if picked.isNew, let path = picked.query.flatMap(OpenFinder.typedPath) {
+        if !FileManager.default.fileExists(atPath: Paths.resolve(path, base: Paths.currentDirectory())) {
+          create(path)
+        }
         open(path, line: nil, column: nil, editor: editor, config: config)
         return
       }

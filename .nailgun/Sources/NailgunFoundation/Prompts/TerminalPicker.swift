@@ -110,7 +110,8 @@ public enum TerminalPicker {
         descriptor,
         render(
           model, title: title, top: top, columns: columns, keys: keys + tabs[tab].keys, detail: detail,
-          previewHeight: previewHeight, tabs: titles, tab: tab, newItem: newItem?(model.query)))
+          previewHeight: previewHeight, tabs: titles, tab: tab, newItem: newItem?(model.query),
+          creates: newItem != nil))
       if models[tab].stale {
         searches.start(tab: tab, model: models[tab])
       }
@@ -141,12 +142,12 @@ public enum TerminalPicker {
           top = 0
           continue
         }
-        if key == .enter || key == .control("o") {
+        if key == .enter || key == .control("o") || key == .controlEnter {
           models[tab].refresh()
         }
-        if newItem?(models[tab].query) != nil,
-          key == .control("o") || (key == .enter && models[tab].rows.isEmpty)
-        {
+        let typed = !models[tab].query.trimmingCharacters(in: .whitespaces).isEmpty
+        let forced = newItem != nil && typed && (key == .controlEnter || key == .control("o"))
+        if forced || (key == .enter && models[tab].rows.isEmpty && newItem?(models[tab].query) != nil) {
           return (tab, .key(newItemKey, highlighted: -1, marked: []), models[tab].query)
         }
         switch models[tab].handle(key) {
@@ -181,7 +182,7 @@ public enum TerminalPicker {
   static func render(
     _ model: PickerModel, title: String, top: Int, columns: Int, keys extra: [PromptKey] = [],
     detail: (Int) -> String = { _ in "" }, previewHeight: Int = 0, tabs: [String] = [], tab: Int = 0,
-    newItem: String? = nil
+    newItem: String? = nil, creates: Bool = false
   ) -> String {
     var lines: [String] = []
     lines.append("\u{1B}[1m" + clip(title, columns) + "\u{1B}[0m")
@@ -191,8 +192,8 @@ public enum TerminalPicker {
       }
       lines.append(bar.joined(separator: " "))
     }
-    let creates = newItem.map { "  \u{1B}[33m\(model.rows.isEmpty ? "⏎" : "⌃O") creates \($0)\u{1B}[0m" } ?? ""
-    lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m" + creates)
+    let offer = newItem.map { "  \u{1B}[33m\(model.rows.isEmpty ? "⏎" : "⌃⏎") creates \($0)\u{1B}[0m" } ?? ""
+    lines.append("\u{1B}[36m>\u{1B}[0m " + model.query + "\u{1B}[7m \u{1B}[0m" + offer)
     let markedCount = model.multiple ? "  (\(model.marked.count) marked)" : ""
     let searching = model.stale ? " …" : ""
     lines.append(
@@ -215,8 +216,9 @@ public enum TerminalPicker {
     }
     let own = extra.map { "⌃\($0.key.uppercased()) \($0.title) · " }.joined()
     let switching = tabs.isEmpty ? "" : "←/→ or ⇥ tabs · "
+    let creating = creates ? "⌃⏎ or ⌃O creates the query · " : ""
     let keys =
-      own + switching
+      own + switching + creating
       + (model.multiple ? "⇥ toggle · ⇧⇥ or ⌃A all or none · ⌃R invert · ⏎ done · esc cancel" : "⏎ pick · esc cancel")
     var screen = "\u{1B}[H\u{1B}[2J" + lines.joined(separator: "\r\n")
     screen += "\u{1B}[999;1H\u{1B}[2m" + clip(keys, columns) + "\u{1B}[0m"
