@@ -448,10 +448,13 @@ public enum MeshCLI {
         "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once), skipped."
       )
     }
+    let builds = MeshBuilds { FileHandle.standardOutput.write(Data($0.utf8)) }
+    let binaries = Set(MeshBinaries.infos.map(\.event))
+    let installing = machines.filter { events[$0]?.isSuperset(of: binaries) == true }
     defer {
       rebuild(
         machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, events: events,
-        socketPath: socketPath)
+        builds: builds, socketPath: socketPath)
     }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
@@ -468,6 +471,7 @@ public enum MeshCLI {
         }
         pushes.append(here.pushed)
       }
+      prebuild(installing, builds: builds, socketPath: socketPath)
       for machine in machines {
         heading("Syncing \(machine)", round: round)
         let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
@@ -493,13 +497,15 @@ public enum MeshCLI {
   /// Runs the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes: a machine
   /// handling `MeshBinaries`' `events` installs a build made here instead, else rebuilds; their logs shown, then each
   /// machine waited for until its restarted daemon is back in the mesh.
-  private static func rebuild(_ machines: [String], events: [String: Set<String>], socketPath: String) {
+  private static func rebuild(
+    _ machines: [String], events: [String: Set<String>], builds: MeshBuilds, socketPath: String
+  ) {
     let here = MeshBinaries.here(pending: false)
     let docker = Shell.has("docker")
     let binaries = Set(MeshBinaries.infos.map(\.event))
     for machine in machines {
       if events[machine]?.isSuperset(of: binaries) == true,
-        installBuild(on: machine, here: here, docker: docker, socketPath: socketPath)
+        installBuild(on: machine, here: here, docker: docker, builds: builds, socketPath: socketPath)
       {
         continue
       }
@@ -537,11 +543,29 @@ public enum MeshCLI {
     }
   }
 
+  /// Starts building nailgun in the background for each of `machines` whose sync is likely to need a build from here
+  /// (`MeshBinaries.prebuild`), so it is ready, or nearly, once the syncs are done.
+  private static func prebuild(_ machines: [String], builds: MeshBuilds, socketPath: String) {
+    let here = MeshBinaries.here(pending: false)
+    let docker = Shell.has("docker")
+    for machine in machines {
+      guard
+        let reply = try? session(machine, event: MeshBinaries.pendingEvent, arguments: [], socketPath: socketPath),
+        let platform = MeshBinaries.Platform(reply: reply),
+        let target = MeshBinaries.prebuild(for: platform, here: here, docker: docker)
+      else {
+        continue
+      }
+      print("[\(machine)] Building nailgun for it in the background while the machines sync.")
+      builds.start(target)
+    }
+  }
+
   /// Installs on `machine` a build of nailgun made here when a rebuild is pending there (`MeshBinaries`); returns
   /// whether that was all it needed, false when it must rebuild itself instead, saying why.
-  private static func installBuild(on machine: String, here: MeshBinaries.Platform, docker: Bool, socketPath: String)
-    -> Bool
-  {
+  private static func installBuild(
+    on machine: String, here: MeshBinaries.Platform, docker: Bool, builds: MeshBuilds, socketPath: String
+  ) -> Bool {
     let prefix = "[\(machine)] "
     do {
       guard let reply = try session(machine, event: MeshBinaries.pendingEvent, arguments: [], socketPath: socketPath),
@@ -559,7 +583,7 @@ public enum MeshCLI {
       case .install:
         break
       }
-      let path = try MeshBinaries.build(for: platform) { FileHandle.standardOutput.write(Data($0.utf8)) }
+      let path = try builds.file(for: platform)
       let data = try Data(contentsOf: URL(fileURLWithPath: path))
       let uploads = MeshBinaries.uploads(of: data, name: platform.buildName)
       print(prefix + "Sending it the build (\(data.count / 1_000_000) MB in \(uploads.count) parts)…")

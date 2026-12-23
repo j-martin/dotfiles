@@ -44,6 +44,51 @@ import Testing
     #expect(MeshBinaries.plan(for: linux, here: here, docker: true) == .install)
   }
 
+  @Test func aMachineOnAnotherNailgunGetsItsBuildStartedBeforeItsSync() {
+    var mac = here
+    mac.commit = "old000"
+    var expected = mac
+    expected.pending = true
+    expected.commit = here.commit
+    #expect(MeshBinaries.prebuild(for: mac, here: here, docker: false) == expected)
+    var pending = here
+    pending.pending = true
+    #expect(MeshBinaries.prebuild(for: pending, here: here, docker: false) == pending)
+  }
+
+  @Test func noBuildIsStartedForAMachineOnThisNailgunOrOneItWouldNotFit() {
+    #expect(MeshBinaries.prebuild(for: here, here: here, docker: true) == nil)
+    let intel = MeshBinaries.Platform(pending: false, os: "macos", arch: "x86_64", commit: "old000")
+    #expect(MeshBinaries.prebuild(for: intel, here: here, docker: true) == nil)
+    let linux = MeshBinaries.Platform(pending: false, os: "linux", arch: "aarch64", commit: "old000")
+    #expect(MeshBinaries.prebuild(for: linux, here: here, docker: false) == nil)
+    #expect(MeshBinaries.prebuild(for: linux, here: here, docker: true)?.commit == here.commit)
+  }
+
+  @Test func aBuildStartedAheadIsMadeOnceAndWaitedFor() throws {
+    let made = Counter()
+    let builds = MeshBuilds(
+      print: { _ in },
+      make: { platform in
+        Thread.sleep(forTimeInterval: 0.1)
+        made.add()
+        return "/builds/" + platform.buildName
+      })
+    var mac = here
+    mac.pending = true
+    builds.start(mac)
+    builds.start(mac)
+    #expect(try builds.file(for: mac) == "/builds/abc123-macos-arm64.tar.gz")
+    #expect(try builds.file(for: mac) == "/builds/abc123-macos-arm64.tar.gz")
+    #expect(made.count == 1)
+  }
+
+  @Test func aFailedBuildFailsEachMachineWaitingForIt() {
+    let builds = MeshBuilds(print: { _ in }, make: { _ in throw MeshFailure(description: "no Swift") })
+    builds.start(here)
+    #expect(throws: MeshFailure.self) { try builds.file(for: here) }
+  }
+
   @Test func comparesGlibcVersionsNumerically() {
     #expect(MeshBinaries.glibc("2.39", isAtLeast: "2.39"))
     #expect(MeshBinaries.glibc("2.41", isAtLeast: "2.39"))
@@ -126,5 +171,22 @@ import Testing
     #expect(
       try FileManager.default.contentsOfDirectory(atPath: directory).sorted()
         == ["new000000000-linux-x86_64.gz", "new000000000-linux-x86_64.gz.glibc"])
+  }
+}
+
+private final class Counter: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = 0
+
+  var count: Int {
+    lock.lock()
+    defer { lock.unlock() }
+    return value
+  }
+
+  func add() {
+    lock.lock()
+    value += 1
+    lock.unlock()
   }
 }

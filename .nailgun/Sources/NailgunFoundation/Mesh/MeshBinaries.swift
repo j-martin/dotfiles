@@ -157,6 +157,19 @@ public enum MeshBinaries {
     }
   }
 
+  /// Returns the platform to build for ahead of the sync of a machine whose reply to `pendingEvent` is `platform`, this
+  /// one being `here`: its own at this machine's commit, when a rebuild is pending there or its nailgun is another
+  /// one (its sync is likely to pull this one), and a build from here would do; nil otherwise.
+  public static func prebuild(for platform: Platform, here: Platform, docker: Bool) -> Platform? {
+    guard platform.pending || platform.commit != here.commit else {
+      return nil
+    }
+    var target = platform
+    target.pending = true
+    target.commit = here.commit
+    return plan(for: target, here: here, docker: docker) == .install ? target : nil
+  }
+
   /// Returns whether glibc `version` is at least `minimum`, both like `2.39`.
   public static func glibc(_ version: String, isAtLeast minimum: String) -> Bool {
     let parts = { (text: String) in text.split(separator: ".").map { Int($0) ?? 0 } }
@@ -178,28 +191,49 @@ public enum MeshBinaries {
   /// Builds nailgun for `platform` here unless built already, calling `print` with what it does; returns its file.
   /// A Linux build that needs a newer glibc than `platform` has fails.
   public static func build(for platform: Platform, print: (String) -> Void) throws -> String {
+    let path = try buildFile(for: platform, print: print)
+    try checkGlibc(of: path, for: platform)
+    return path
+  }
+
+  /// Builds nailgun for `platform` here unless built already, calling `print` with what it does; returns its file,
+  /// only there once whole: a build cut short leaves no file a later sync would take for one.
+  static func buildFile(for platform: Platform, print: (String) -> Void) throws -> String {
     let path = (buildDirectory as NSString).appendingPathComponent(platform.buildName)
-    let glibcPath = path + ".glibc"
-    if !FileManager.default.fileExists(atPath: path) {
-      pruneBuilds(keeping: String(platform.commit.prefix(12)))
-      print("Building nailgun for \(platform.os) on \(platform.arch) (\(platform.buildName))…\n")
-      let arguments =
-        platform.os == "macos" ? ["macos", path] : ["linux", platform.arch, path]
-      let captured = try Shell.capture(
-        Paths.expand("~/.nailgun/scripts/nailgun-package"), arguments, in: Paths.expand("~/.nailgun"),
-        timeout: 3600)
-      guard captured.status == 0, FileManager.default.fileExists(atPath: path) else {
-        let output = String(decoding: captured.errors + captured.output, as: UTF8.self)
-        let tail = output.split(separator: "\n").suffix(15).joined(separator: "\n")
-        throw MeshFailure(description: "The build for \(platform.os) on \(platform.arch) failed:\n\(tail)")
-      }
+    guard !FileManager.default.fileExists(atPath: path) else {
+      return path
     }
-    if let have = platform.glibc, let need = try? String(contentsOfFile: glibcPath, encoding: .utf8),
+    pruneBuilds(keeping: String(platform.commit.prefix(12)))
+    print("Building nailgun for \(platform.os) on \(platform.arch) (\(platform.buildName))…\n")
+    let partial = path + ".partial"
+    let manager = FileManager.default
+    try? manager.removeItem(atPath: partial)
+    try? manager.removeItem(atPath: partial + ".glibc")
+    let arguments = platform.os == "macos" ? ["macos", partial] : ["linux", platform.arch, partial]
+    let captured = try Shell.capture(
+      Paths.expand("~/.nailgun/scripts/nailgun-package"), arguments, in: Paths.expand("~/.nailgun"),
+      timeout: 3600)
+    guard captured.status == 0, manager.fileExists(atPath: partial) else {
+      let output = String(decoding: captured.errors + captured.output, as: UTF8.self)
+      let tail = output.split(separator: "\n").suffix(15).joined(separator: "\n")
+      throw MeshFailure(description: "The build for \(platform.os) on \(platform.arch) failed:\n\(tail)")
+    }
+    if manager.fileExists(atPath: partial + ".glibc") {
+      try? manager.removeItem(atPath: path + ".glibc")
+      try manager.moveItem(atPath: partial + ".glibc", toPath: path + ".glibc")
+    }
+    try manager.moveItem(atPath: partial, toPath: path)
+    print("Built nailgun for \(platform.os) on \(platform.arch).\n")
+    return path
+  }
+
+  /// Fails when the Linux build at `path` needs a newer glibc than `platform` has.
+  static func checkGlibc(of path: String, for platform: Platform) throws {
+    if let have = platform.glibc, let need = try? String(contentsOfFile: path + ".glibc", encoding: .utf8),
       !glibc(have, isAtLeast: need.trimmingCharacters(in: .whitespacesAndNewlines))
     {
       throw MeshFailure(description: "the Linux build needs glibc \(need) or newer, it has \(have)")
     }
-    return path
   }
 
   /// Deletes the builds of another commit than `commit`, its first 12 characters.
