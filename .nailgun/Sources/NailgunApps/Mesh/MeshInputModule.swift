@@ -65,6 +65,10 @@ package final class MeshInputModule: Module {
   private var takeover = MeshInputTakeover()
   private var activity: IOPMAssertionID = 0
   private var lastActivity = Date.distantPast
+  /// Where this Mac's settings and placements are kept.
+  private let store = MeshInputStore()
+  /// The Mac the keyboard and mouse were last shared with, whose clipboard `mesh clipboard` pastes.
+  private var partner: String?
 
   package init(context: ModuleContext) {
     self.context = context
@@ -83,6 +87,26 @@ package final class MeshInputModule: Module {
     }
     context.automation.register("mesh.input.on") { [weak self] _ in self?.turn(on: true) }
     context.automation.register("mesh.input.off") { [weak self] _ in self?.turn(on: false) }
+    context.automation.register("mesh.input.place") { [weak self] arguments in
+      let values = arguments.map { argument -> String in
+        switch argument {
+        case .string(let text): return text
+        case .number(let number): return String(Int(number))
+        case .bool(let flag): return String(flag)
+        }
+      }
+      self?.place(values)
+    }
+    context.automation.register("mesh.clipboard.pull") { [weak self] _ in self?.pullClipboard() }
+    let clipboard = MeshEventInfo(
+      event: MeshClipboard.event, summary: "Tells this Mac's kind and the text of its clipboard, to paste it there",
+      reply: "Its kind (work, personal, ...) and its clipboard's text", offered: false)
+    context.mesh.handle(clipboard) { _, from, reply in
+      Output.log("Giving the clipboard to \(from)", level: "info", logger: "meshInput")
+      reply(
+        MeshClipboard.Clip(env: MachineEnv.resolved(), text: NSPasteboard.general.string(forType: .string) ?? "")
+          .reply)
+    }
     context.settings.onChange { [weak self] in self?.readSettings() }
     NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -101,11 +125,12 @@ package final class MeshInputModule: Module {
   // MARK: Settings
 
   private var isOn: Bool {
-    return !settings.neighbors.isEmpty && !MeshInputSwitch().isOff
+    return !settings.neighbors.isEmpty && !store.isOff
   }
 
   private func readSettings() {
-    settings = context.settings.value(MeshInputSettings.settingKey, as: MeshInputSettings.self) ?? MeshInputSettings()
+    settings = (context.settings.value(MeshInputSettings.settingKey, as: MeshInputSettings.self) ?? MeshInputSettings())
+      .placing(store.neighbors)
     if !isOn {
       stop()
     }
@@ -123,7 +148,7 @@ package final class MeshInputModule: Module {
   /// Turns the sharing on or off here (`mesh input on`, `off`), kept across restarts.
   private func turn(on: Bool) {
     do {
-      try MeshInputSwitch().set(off: !on)
+      try store.set(off: !on)
     } catch {
       Alert.show("Mesh - Could not turn the keyboard and mouse sharing \(on ? "on" : "off"): \(error)", seconds: 6)
       return
@@ -135,8 +160,8 @@ package final class MeshInputModule: Module {
     }
     Alert.show(
       settings.neighbors.isEmpty
-        ? "Mesh - No neighbor to share the keyboard and mouse with: name them in the \(MeshInputSettings.settingKey) "
-          + "setting"
+        ? "Mesh - No Mac beside this one to share the keyboard and mouse with: place one with Mesh › Place a Mac "
+          + "Beside This One…"
         : "Mesh - Sharing the keyboard and mouse: " + settings.text().replacingOccurrences(of: "\n", with: ", "),
       seconds: 4)
   }
@@ -306,6 +331,7 @@ package final class MeshInputModule: Module {
     keysDown = []
     lastHeard = Date()
     mode = .lending(to: machine, side: side)
+    partner = machine
     send(.enter(position: enterPosition, flags: CGEventSource.flagsState(.hidSystemState).rawValue), to: machine)
     hideCursor(near: point)
     startHeartbeat()
@@ -427,10 +453,11 @@ package final class MeshInputModule: Module {
   /// it while this app is in front.
   private func hideCursor(near point: CGPoint) {
     Self.hideInBackground()
+    // Hidden before it moves, so it is never drawn where it waits.
+    CGDisplayHideCursor(CGMainDisplayID())
     let display = geometry.nearest(to: point)
     parked = CGPoint(x: display.midX, y: display.midY)
     park()
-    CGDisplayHideCursor(CGMainDisplayID())
   }
 
   /// Puts the pointer back where it is parked, detached from the mouse: a warp suppresses no events (the suppression
@@ -479,6 +506,8 @@ package final class MeshInputModule: Module {
 
   private func received(_ event: MeshInputEvent, from machine: String) {
     switch (mode, event) {
+    case (_, .place(let side)):
+      placed(by: machine, at: side)
     case (_, .enter(let position, let flags)):
       startBorrowing(from: machine, position: position, flags: flags)
     case (.lending(let to, _), .back(let position)) where to == machine:
@@ -516,6 +545,7 @@ package final class MeshInputModule: Module {
     remainderY = 0
     lastHeard = Date()
     mode = .borrowing(from: machine, side: side)
+    partner = machine
     pointer = geometry.point(on: side, at: position, inset: 1)
     postMouse(.mouseMoved, button: .left, delta: .zero)
     startHeartbeat()
@@ -582,7 +612,7 @@ package final class MeshInputModule: Module {
       }
     case .leave:
       stopBorrowing(sending: nil)
-    case .enter, .back, .takeover, .refused, .alive:
+    case .enter, .back, .takeover, .refused, .alive, .place:
       break
     }
   }
@@ -710,6 +740,148 @@ package final class MeshInputModule: Module {
     }
     lastActivity = Date()
     _ = IOPMAssertionDeclareUserActivity("nailgun mesh input" as CFString, kIOPMUserActiveLocal, &activity)
+  }
+
+  // MARK: Placement
+
+  /// Places a Mac beside this one: `arguments` its name and side (`MeshInputSettings.Side`, or `none`), else both
+  /// picked among the Macs of the mesh that share their keyboard and mouse.
+  private func place(_ arguments: [String]) {
+    if arguments.count == 2 {
+      let side = MeshInputSettings.Side(rawValue: arguments[1])
+      guard side != nil || arguments[1] == "none" else {
+        Alert.show("Mesh - No edge \(arguments[1]): left, right, top, bottom or none", seconds: 4)
+        return
+      }
+      place(arguments[0], at: side)
+      return
+    }
+    context.mesh.request(MeshRouter.eventsEvent, timeout: 2) { [weak self] replies in
+      let macs = replies.filter { reply in
+        reply.arguments.contains { MeshEventInfo.parse($0)?.event == MeshInputEvent.event }
+      }.map(\.from).sorted()
+      self?.pickMac(among: macs)
+    }
+  }
+
+  private func pickMac(among macs: [String]) {
+    guard !macs.isEmpty else {
+      Alert.show(
+        "Mesh - No other Mac of the mesh shares its keyboard and mouse: is it linked, on this nailgun?", seconds: 5)
+      return
+    }
+    let rows = macs.indices.map { index -> PickerRow in
+      let side = settings.side(of: macs[index]).map { " · on the \($0.rawValue)" } ?? ""
+      return PickerRow(text: macs[index] + side, id: index)
+    }
+    let request = PickerRequest(
+      placeholder: "The Mac to place beside this one",
+      rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+      onChoose: { [weak self] row, _ in
+        if let row {
+          self?.pickSide(of: macs[row.id])
+        }
+      })
+    Picker.shared.show(request)
+  }
+
+  private func pickSide(of machine: String) {
+    let choices: [(String, MeshInputSettings.Side?)] = [
+      ("On the left", .left), ("On the right", .right), ("Above", .top), ("Below", .bottom),
+      ("Not beside this Mac", nil),
+    ]
+    let rows = choices.indices.map { PickerRow(text: choices[$0].0, id: $0) }
+    let request = PickerRequest(
+      placeholder: "Where \(machine) sits, from this Mac",
+      rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+      onChoose: { [weak self] row, _ in
+        if let row {
+          self?.place(machine, at: choices[row.id].1)
+        }
+      })
+    Picker.shared.show(request)
+  }
+
+  /// Places `machine` beyond the `side` edge here, nil taking it away, and tells it to place this Mac across.
+  private func place(_ machine: String, at side: MeshInputSettings.Side?) {
+    do {
+      try store.place(machine, at: side)
+    } catch {
+      Alert.show("Mesh - Could not place \(machine): \(error)", seconds: 6)
+      return
+    }
+    send(.place(side: side?.opposite), to: machine)
+    readSettings()
+    Alert.show(
+      side.map { "Mesh - \(machine) is on the \($0.rawValue) of this Mac, which is on its \($0.opposite.rawValue)" }
+        ?? "Mesh - \(machine) is no longer beside this Mac", seconds: 4)
+  }
+
+  /// Places `machine` as it placed this Mac, beyond the `side` edge here.
+  private func placed(by machine: String, at side: MeshInputSettings.Side?) {
+    do {
+      try store.place(machine, at: side)
+    } catch {
+      Alert.show("Mesh - Could not place \(machine): \(error)", seconds: 6)
+      return
+    }
+    readSettings()
+    Alert.show(
+      side.map { "Mesh - \(machine) placed itself on the \($0.rawValue) of this Mac" }
+        ?? "Mesh - \(machine) is no longer beside this Mac", seconds: 4)
+  }
+
+  // MARK: Clipboard
+
+  /// Pastes here the clipboard of the Mac the keyboard and mouse were last shared with (else the only Mac beside this
+  /// one), asking first when the two are not the same kind (work, personal), so nothing crosses by itself.
+  private func pullClipboard() {
+    let neighbors = Set(settings.neighbors.values)
+    guard let machine = partner ?? (neighbors.count == 1 ? neighbors.first : nil) else {
+      Alert.show("Mesh - No Mac to take the clipboard from: share the keyboard and mouse with one first", seconds: 4)
+      return
+    }
+    context.mesh.request(MeshClipboard.event, to: machine, timeout: MeshClipboard.timeout) { replies in
+      guard let reply = replies.first(where: { $0.from == machine }),
+        let clip = MeshClipboard.Clip(reply: reply.arguments)
+      else {
+        Alert.show("Mesh - \(machine) did not give its clipboard", seconds: 4)
+        return
+      }
+      guard !clip.text.isEmpty else {
+        Alert.show("Mesh - The clipboard of \(machine) holds no text", seconds: 4)
+        return
+      }
+      let here = MachineEnv.resolved()
+      guard clip.asks(here: here) else {
+        Self.paste(clip, from: machine)
+        return
+      }
+      Self.confirm(clip, from: machine, here: here)
+    }
+  }
+
+  /// Asks before pasting `clip` from a Mac of another kind, its first line shown.
+  private static func confirm(_ clip: MeshClipboard.Clip, from machine: String, here: String) {
+    let rows = [PickerRow(text: "Paste it here", id: 0), PickerRow(text: "Cancel", id: 1)]
+    let request = PickerRequest(
+      placeholder: "Paste the clipboard of \(machine), a \(clip.env) Mac, on this \(here) one?",
+      rows: { _ in rows },
+      onChoose: { row, _ in
+        if row?.id == 0 {
+          paste(clip, from: machine)
+        }
+      },
+      message: clip.preview())
+    Picker.shared.show(request)
+  }
+
+  private static func paste(_ clip: MeshClipboard.Clip, from machine: String) {
+    guard Pasteboard.write(clip.text, record: true) else {
+      Alert.show("Mesh - Could not put the clipboard of \(machine) here", seconds: 4)
+      return
+    }
+    KeyPoster.paste()
   }
 
   // MARK: Heartbeat

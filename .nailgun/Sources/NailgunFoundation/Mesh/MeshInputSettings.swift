@@ -109,13 +109,16 @@ public struct MeshInputSettings: Decodable, Equatable, Sendable {
   }
 }
 
-/// Whether this Mac shares its keyboard and mouse with the Macs of `MeshInputSettings`: on by default, off from
-/// `mesh input off` until `mesh input on`, kept in the `mesh-input` document of `NailgunStore`.
-public struct MeshInputSwitch {
+/// The keyboard and mouse sharing as set here rather than in the settings, in the `mesh-input` document of
+/// `NailgunStore`: whether it is off (`mesh input off` until `on`, on by default), and where each Mac placed with
+/// `mesh input place` sits, the other Mac told so it places this one across.
+public struct MeshInputStore {
   static let document = "mesh-input"
 
   struct State: Codable, Equatable {
     var off: Bool
+    /// The machine beyond each edge, by the edge's name.
+    var neighbors: [String: String]?
   }
 
   private let storePath: String
@@ -126,11 +129,55 @@ public struct MeshInputSwitch {
 
   /// Whether the sharing was turned off here; false when never set or unreadable.
   public var isOff: Bool {
-    return (try? NailgunStore(path: storePath))?.read(Self.document, as: State.self)?.off ?? false
+    return state.off
+  }
+
+  /// The machines placed beside this Mac, by edge.
+  public var neighbors: [MeshInputSettings.Side: String] {
+    var neighbors: [MeshInputSettings.Side: String] = [:]
+    for (name, machine) in state.neighbors ?? [:] {
+      if let side = MeshInputSettings.Side(rawValue: name) {
+        neighbors[side] = machine
+      }
+    }
+    return neighbors
   }
 
   /// Records that the sharing is off, or on again.
   public func set(off: Bool) throws {
-    try NailgunStore(path: storePath).setDocument(Self.document, JSONEncoder().encode(State(off: off)))
+    var state = state
+    state.off = off
+    try write(state)
+  }
+
+  /// Places `machine` beyond the `side` edge, the machine there before, if any, no longer beside this Mac; nil
+  /// `side` takes it away.
+  public func place(_ machine: String, at side: MeshInputSettings.Side?) throws {
+    var state = state
+    var neighbors = (state.neighbors ?? [:]).filter { $0.value != machine }
+    if let side {
+      neighbors[side.rawValue] = machine
+    }
+    state.neighbors = neighbors
+    try write(state)
+  }
+
+  private var state: State {
+    return (try? NailgunStore(path: storePath))?.read(Self.document, as: State.self) ?? State(off: false)
+  }
+
+  private func write(_ state: State) throws {
+    try NailgunStore(path: storePath).setDocument(Self.document, JSONEncoder().encode(state))
+  }
+}
+
+extension MeshInputSettings {
+  /// Returns the settings with the machines `placed` with `mesh input place` (`MeshInputStore`), which win over the
+  /// setting: each takes its edge, and leaves the edge the setting gave it.
+  public func placing(_ placed: [Side: String]) -> MeshInputSettings {
+    var settings = self
+    let machines = Set(placed.values)
+    settings.neighbors = neighbors.filter { !machines.contains($0.value) }.merging(placed) { $1 }
+    return settings
   }
 }

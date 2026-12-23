@@ -198,6 +198,10 @@ global:
     shift: true
     action: selection.paste
     description: Paste - Type
+  - key: g
+    shift: true
+    action: mesh.clipboard.pull
+    description: Mesh - Paste the clipboard of the Mac the keyboard and mouse were last shared with
   - key: c
     shift: true
     action: clipboard.toMarkdown

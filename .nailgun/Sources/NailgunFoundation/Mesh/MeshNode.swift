@@ -123,12 +123,14 @@ public final class MeshNode: @unchecked Sendable {
     router.send(event, arguments: arguments, to: machine)
   }
 
-  /// Sends `event` to every other machine, then calls `completion` on the node's queue with their replies, once every
-  /// machine reachable replied or after `timeout` seconds; at once with none when no machine is reachable.
+  /// Sends `event` to every other machine, or only `machine`, then calls `completion` on the node's queue with their
+  /// replies, once every machine reachable replied or after `timeout` seconds; at once with none when no machine is
+  /// reachable.
   public func request(
-    _ event: String, arguments: [String] = [], timeout: Double, completion: @escaping @Sendable ([Reply]) -> Void
+    _ event: String, arguments: [String] = [], to machine: String? = nil, timeout: Double,
+    completion: @escaping @Sendable ([Reply]) -> Void
   ) {
-    router.request(event, arguments: arguments, timeout: timeout, completion: completion)
+    router.request(event, arguments: arguments, to: machine, timeout: timeout, completion: completion)
   }
 
   /// Returns how the mesh is.

@@ -85,8 +85,10 @@ public enum NailgunMenu {
       .action("Pair a Machine or the iOS App…", name: "mesh.pair"),
       .action("Start the Mesh Here", name: "mesh.start"), .action("Stop the Mesh Here", name: "mesh.stop"),
       .separator,
+      .action("Place a Mac Beside This One…", name: "mesh.input.place"),
       .action("Share the Keyboard and Mouse", name: "mesh.input.on"),
       .action("Stop Sharing the Keyboard and Mouse", name: "mesh.input.off"),
+      .action("Paste the Other Mac's Clipboard", name: "mesh.clipboard.pull"),
     ])
 
   /// Returns the entries after the Daemon submenu: the Mesh submenu once `meshHosts`, a machine with no host to link to

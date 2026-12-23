@@ -62,16 +62,17 @@ package final class MeshService {
     return node?.name
   }
 
-  /// Sends `event` to the other machines, then calls `completion` on the main thread with their replies, once all
-  /// replied or after `timeout` seconds; at once with none without a node or a machine reachable.
+  /// Sends `event` to the other machines, or only `machine`, then calls `completion` on the main thread with their
+  /// replies, once all replied or after `timeout` seconds; at once with none without a node or a machine reachable.
   package func request(
-    _ event: String, arguments: [String] = [], timeout: Double = 1.5, completion: @escaping ([MeshNode.Reply]) -> Void
+    _ event: String, arguments: [String] = [], to machine: String? = nil, timeout: Double = 1.5,
+    completion: @escaping ([MeshNode.Reply]) -> Void
   ) {
     guard let node else {
       completion([])
       return
     }
-    node.request(event, arguments: arguments, timeout: timeout) { replies in
+    node.request(event, arguments: arguments, to: machine, timeout: timeout) { replies in
       DispatchQueue.main.async { completion(replies) }
     }
   }

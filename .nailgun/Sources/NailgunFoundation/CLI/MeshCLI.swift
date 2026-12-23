@@ -9,39 +9,51 @@ import Foundation
 /// `mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
 /// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
-  /// Prints whether the keyboard and mouse are shared and with which machines, or, with `on` or `off`, turns the sharing
-  /// so, telling the daemon with `switched`; nil `switched` has no daemon to share them.
-  private static func shareInput(_ arguments: [String], program: String, switched: ((Bool) -> Void)?) throws -> Int32 {
-    guard let switched else {
+  /// Prints whether the keyboard and mouse are shared and with which machines; with `on` or `off`, turns the sharing
+  /// so; with `place`, places a Mac beside this one (picked in nailgun without a machine and a side). `daemon` runs the
+  /// daemon's action doing it; nil has no daemon to share them.
+  private static func shareInput(
+    _ arguments: [String], program: String, daemon: ((String, [String]) -> Void)?
+  ) throws -> Int32 {
+    guard let daemon else {
       return fail("Only nailgun's Mac app shares the keyboard and mouse: `nailgun mesh input`.")
     }
+    let store = MeshInputStore()
     switch arguments.first {
     case nil:
-      let settings = try MeshInputSettings.load() ?? MeshInputSettings()
-      print((MeshInputSwitch().isOff ? "Off, until `\(program) input on`" : "On") + "\n" + settings.text())
+      let settings = (try MeshInputSettings.load() ?? MeshInputSettings()).placing(store.neighbors)
+      print((store.isOff ? "Off, until `\(program) input on`" : "On") + "\n" + settings.text())
       return 0
     case "on", "off":
       let on = arguments.first == "on"
-      try MeshInputSwitch().set(off: !on)
-      switched(on)
+      try store.set(off: !on)
+      daemon(on ? "mesh.input.on" : "mesh.input.off", [])
       SpaceCLI.printError(
         on
           ? "Sharing the keyboard and mouse with the machines beside this one."
           : "Stopped sharing the keyboard and mouse.")
       return 0
+    case "place":
+      let rest = Array(arguments.dropFirst())
+      let sides = MeshInputSettings.Side.allCases.map(\.rawValue) + ["none"]
+      guard rest.isEmpty || (rest.count == 2 && sides.contains(rest[1])) else {
+        return fail("Usage: \(program) input place [<machine> <\(sides.joined(separator: "|"))>]")
+      }
+      daemon("mesh.input.place", rest)
+      return 0
     default:
-      return fail("Usage: \(program) input [on|off]")
+      return fail("Usage: \(program) input [on|off|place [<machine> <side>]]")
     }
   }
 
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
   /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun);
   /// `switched` tells the process running the node (nailgun's daemon) that `start` or `stop` (`true`) changed it;
-  /// `input` tells it that `input on` or `input off` (`false`) changed the keyboard and mouse sharing, nil where no
-  /// daemon shares them (`nailgun-core`).
+  /// `daemon` runs an action of nailgun's daemon with its arguments (the keyboard, mouse and clipboard sharing), nil
+  /// where no daemon shares them (`nailgun-core`).
   public static func run(
     _ arguments: [String], program: String, copy: ((String) -> Void)? = nil,
-    switched: ((_ stopped: Bool) -> Void)? = nil, input: ((_ on: Bool) -> Void)? = nil
+    switched: ((_ stopped: Bool) -> Void)? = nil, daemon: ((_ action: String, _ arguments: [String]) -> Void)? = nil
   ) -> Int32 {
     let usage = """
       Usage: \(program) <command> [options]
@@ -81,12 +93,16 @@ public enum MeshCLI {
                                   Put a new machine in the mesh over ssh alone: install nailgun-core there, built
                                   here for its OS and architecture (Linux in Docker), pair with it, then print the
                                   host to add to the mesh setting (alias bs)
-        input [on|off]            Share the keyboard and mouse with the Macs beside this one, the `\(MeshInputSettings.settingKey)`
-                                  setting naming the machine beyond each edge of the displays (`neighbors`, e.g.
-                                  right: studio, each Mac naming the other): pushing the pointer against that edge
-                                  lends it the keyboard and mouse, until the pointer comes back, it is used there, or
-                                  ⌃⌥⇧⎋; on by default, `off` until `on`, kept across restarts; alone, print how it
-                                  is (the full nailgun only) (alias in)
+        input [on|off|place [<machine> <side>]]
+                                  Share the keyboard and mouse with the Macs beside this one: pushing the pointer
+                                  against the edge a Mac sits beyond lends it the keyboard and mouse, until the
+                                  pointer comes back, it is used there, or ⌃⌥⇧⎋; `place` puts a Mac beyond an edge
+                                  (left, right, top, bottom, or none to take it away), picked in nailgun without
+                                  arguments, and tells it to put this one across, winning over the
+                                  `\(MeshInputSettings.settingKey)` setting's `neighbors`; on by default, `off` until `on`, kept
+                                  across restarts; alone, print how it is (the full nailgun only) (alias in)
+        clipboard                 Paste here the clipboard of the Mac the keyboard and mouse were last shared with,
+                                  asking first between a work and a personal Mac (the full nailgun only) (alias cb)
         start                     Start this machine's node, and keep it running from now on, as it does by default
         stop                      Stop this machine's node, its links and tunnels, until `start`: a restart of the
                                   daemon or the machine keeps it stopped
@@ -97,7 +113,7 @@ public enum MeshCLI {
       """
     let commands = [
       "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "bs": "bootstrap",
-      "in": "input",
+      "in": "input", "cb": "clipboard",
       "on": "start",
       "off": "stop",
     ]
@@ -137,7 +153,13 @@ public enum MeshCLI {
       case "bootstrap":
         return try bootstrap(rest, program: program)
       case "input":
-        return try shareInput(rest, program: program, switched: input)
+        return try shareInput(rest, program: program, daemon: daemon)
+      case "clipboard":
+        guard let daemon else {
+          return fail("Only nailgun's Mac app shares the clipboard: `nailgun mesh clipboard`.")
+        }
+        daemon("mesh.clipboard.pull", [])
+        return 0
       case "start", "stop":
         let stopped = command == "stop"
         try MeshNodeSwitch().set(stopped: stopped)

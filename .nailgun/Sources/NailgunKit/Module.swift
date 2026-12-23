@@ -64,7 +64,7 @@ package final class Settings {
     # The machines of the mesh, see nailgun.yaml, e.g. hosts: [{name: studio}, {name: box, destination: jm@box}].
     # mesh:
     #   hosts: []
-    # The Macs of the mesh beyond each edge of this Mac's displays, sharing its keyboard and mouse, see nailgun.yaml.
+    # The Macs of the mesh beyond each edge of this Mac's displays, when not placed with Mesh › Place a Mac…, see nailgun.yaml.
     # meshInput:
     #   neighbors: {right: studio}
     # Slack domain, with or without .slack.com, to team ID.

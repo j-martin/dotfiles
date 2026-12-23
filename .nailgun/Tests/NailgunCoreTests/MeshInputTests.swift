@@ -80,7 +80,7 @@ struct MeshInputEventTests {
       .scroll(dy: -12, dx: 3, continuous: true, phase: 2, momentum: 0),
       .key(code: 0, down: true, autorepeat: false, flags: 0x2_0000), .flags(code: 56, flags: 0x2_0002),
       .media(data1: 0x10_0A00), .held(keys: [0, 12], flags: 0), .held(keys: [], flags: 0x8_0000), .leave,
-      .back(position: 0.75), .takeover, .refused, .alive,
+      .back(position: 0.75), .takeover, .refused, .alive, .place(side: .left), .place(side: nil),
     ]
     for event in events {
       #expect(MeshInputEvent(arguments: event.arguments) == event)
@@ -92,6 +92,7 @@ struct MeshInputEventTests {
     #expect(MeshInputEvent(arguments: ["jump"]) == nil)
     #expect(MeshInputEvent(arguments: ["move", "1"]) == nil)
     #expect(MeshInputEvent(arguments: ["held", "0", "x"]) == nil)
+    #expect(MeshInputEvent(arguments: ["place", "east"]) == nil)
   }
 }
 
@@ -145,15 +146,52 @@ struct MeshInputSettingsTests {
     }
   }
 
+  @Test func placedMacsWinOverTheSetting() {
+    let settings = MeshInputSettings(neighbors: [.right: "studio", .left: "box"])
+    let placed = settings.placing([.top: "studio", .left: "pi"])
+    #expect(placed.neighbors == [.top: "studio", .left: "pi"])
+  }
+
+  @Test func aMacPlacedAgainLeavesItsFormerEdge() throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = MeshInputStore(storePath: directory.appendingPathComponent("store.sqlite").path)
+    try store.place("studio", at: .right)
+    try store.place("box", at: .left)
+    try store.place("studio", at: .left)
+    #expect(store.neighbors == [.left: "studio"])
+    try store.set(off: true)
+    #expect(store.neighbors == [.left: "studio"])
+    try store.place("studio", at: nil)
+    #expect(store.neighbors.isEmpty)
+    #expect(store.isOff)
+  }
+
   @Test func theSwitchIsOnUntilTurnedOff() throws {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: directory) }
-    let input = MeshInputSwitch(storePath: directory.appendingPathComponent("store.sqlite").path)
+    let input = MeshInputStore(storePath: directory.appendingPathComponent("store.sqlite").path)
     #expect(!input.isOff)
     try input.set(off: true)
     #expect(input.isOff)
     try input.set(off: false)
     #expect(!input.isOff)
+  }
+}
+
+struct MeshClipboardTests {
+  @Test func asksOnlyBetweenKinds() {
+    let clip = MeshClipboard.Clip(env: "work", text: "hello")
+    #expect(clip.asks(here: "personal"))
+    #expect(!clip.asks(here: "work"))
+    #expect(MeshClipboard.Clip(reply: clip.reply) == clip)
+    #expect(MeshClipboard.Clip(reply: ["work"]) == nil)
+  }
+
+  @Test func previewsTheFirstLine() {
+    #expect(MeshClipboard.Clip(env: "work", text: "first\nsecond\nthird").preview() == "first (+2 lines)")
+    #expect(MeshClipboard.Clip(env: "work", text: "abcdef").preview(limit: 3) == "abc…")
   }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import NailgunFoundation
 
 /// An event of the keyboard and mouse sharing between two Macs of the mesh, sent as the mesh event `input`, its kind
 /// the first argument. The Mac lending its keyboard and mouse sends what they do as macOS has them (key codes, flags,
@@ -31,6 +32,9 @@ public enum MeshInputEvent: Equatable, Sendable {
   case refused
   /// The Mac they are lent to is still there, every `heartbeatSeconds`.
   case alive
+  /// The Mac sending it was placed beside the one getting it (`mesh input place`), beyond its `side` edge, or taken
+  /// away with nil.
+  case place(side: MeshInputSettings.Side?)
 
   /// The mesh event carrying them.
   public static let event = "input"
@@ -57,6 +61,7 @@ public enum MeshInputEvent: Equatable, Sendable {
     case .takeover: return ["takeover"]
     case .refused: return ["refused"]
     case .alive: return ["alive"]
+    case .place(let side): return ["place", side?.rawValue ?? "none"]
     }
   }
 
@@ -106,6 +111,14 @@ public enum MeshInputEvent: Equatable, Sendable {
     case "takeover": self = .takeover
     case "refused": self = .refused
     case "alive": self = .alive
+    case "place":
+      guard let name = values.first else { return nil }
+      if name == "none" {
+        self = .place(side: nil)
+      } else {
+        guard let side = MeshInputSettings.Side(rawValue: name) else { return nil }
+        self = .place(side: side)
+      }
     default: return nil
     }
   }

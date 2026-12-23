@@ -68,12 +68,14 @@ dictation:
 # `nailgun mesh status` (Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core
 # mesh run` runs the node (systemd: `nailgun-core-mesh`). `nailgun mesh sync` syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
 # each rebuilds nailgun or nailgun-core when its sources changed.
-# The Macs of the mesh share their keyboard and mouse: `meshInput` in the private file names the machine beyond each
-# edge of this Mac's displays (`neighbors`, e.g. {right: studio}, the other Mac naming this one on the opposite edge),
-# with `modifier` (shift, control, option or command, held to cross), `blockCorners` (true: the corners never cross)
-# and `speed` (how far the pointer moves here for a move there). Pushing the pointer against that edge lends that Mac
-# the keyboard and mouse until the pointer comes back, that Mac's own are used, or ⌃⌥⇧⎋; `nailgun mesh input off`
-# (Mesh › Stop Sharing the Keyboard and Mouse) stops it until `on`.
+# The Macs of the mesh share their keyboard and mouse: Mesh › Place a Mac Beside This One… (`nailgun mesh input place`)
+# picks a Mac of the mesh and the edge of this Mac's displays it sits beyond, and tells it to place this one across.
+# Pushing the pointer against that edge lends it the keyboard and mouse until the pointer comes back, that Mac's own are
+# used, or ⌃⌥⇧⎋; `nailgun mesh input off` (Mesh › Stop Sharing the Keyboard and Mouse) stops it until `on`. `meshInput`
+# in the private file may also name them (`neighbors`, e.g. {right: studio}, the placements winning), with `modifier`
+# (shift, control, option or command, held to cross), `blockCorners` (true: the corners never cross) and `speed` (how
+# far the pointer moves here for a move there). Hyper-Shift-G (`nailgun mesh clipboard`) pastes the clipboard of the
+# Mac they were last shared with, only then, asking first between a work and a personal Mac (`machineEnv`).
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
