@@ -1,6 +1,6 @@
 import Foundation
 
-/// `daemon mesh bootstrap`: puts a new machine in the mesh over ssh alone, no dotfiles there.
+/// `mesh bootstrap`: puts a new machine in the mesh over ssh alone, no dotfiles there.
 extension MeshCLI {
   /// Installs `nailgun-core` on the machine at `destination` (its ssh destination, `options` more ssh options), built
   /// here for it (`MeshBinaries`), then pairs with it as `pair` does, and prints the host to add to the mesh setting.
@@ -67,7 +67,7 @@ extension MeshCLI {
       throw MeshFailure(description: "ssh not found")
     }
     process.executableURL = URL(fileURLWithPath: ssh)
-    process.arguments = options + [destination, "~/bin/nailgun-core daemon mesh pair"]
+    process.arguments = options + [destination, "~/bin/nailgun-core mesh pair"]
     let errors = Pipe()
     process.standardError = errors
     process.standardOutput = FileHandle.nullDevice

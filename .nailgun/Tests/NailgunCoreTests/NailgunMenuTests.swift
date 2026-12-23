@@ -13,9 +13,9 @@ struct NailgunMenuTests {
     #expect(titles.count == NailgunMenu.layout.count)
   }
 
-  @Test func showsTheMeshInTheDaemonMenuOnlyWithHosts() {
-    #expect(NailgunMenu.daemonEntries(meshHosts: true) == [.separator, NailgunMenu.mesh])
-    #expect(NailgunMenu.daemonEntries(meshHosts: false).isEmpty)
+  @Test func showsTheMeshMenuOnlyWithHosts() {
+    #expect(NailgunMenu.meshEntries(meshHosts: true) == [NailgunMenu.mesh])
+    #expect(NailgunMenu.meshEntries(meshHosts: false).isEmpty)
     #expect(!NailgunMenu.layout.contains(NailgunMenu.mesh))
   }
 

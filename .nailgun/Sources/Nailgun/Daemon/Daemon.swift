@@ -1648,8 +1648,8 @@ final class Daemon {
     Alert.show("Nailgun - Reloaded the config, \(store.library.snippets.count) snippets")
   }
 
-  /// The commands of the menu, below its status and recent clipboard: the CLI's groups, Spaces, Open and Daemon. The
-  /// launcher lists them too.
+  /// The commands of the menu, below its status and recent clipboard: the CLI's groups, Spaces, Open, Daemon and Mesh.
+  /// The launcher lists them too.
   private func commandItems() -> [NSMenuItem] {
     return groupItems() + [.separator(), spacesItem(), openItem(), .separator()] + [
       submenu(
@@ -1661,8 +1661,8 @@ final class Daemon {
           ActionItem("Reload Config", key: "r") { [weak self] in self?.reloadConfig() },
           ActionItem("Rebuild and Restart") { Self.rebuild() },
           ActionItem("Quit Nailgun", key: "q") { Self.quit() },
-        ] + menuItems(NailgunMenu.daemonEntries(meshHosts: meshHasHosts()), items: [:]))
-    ]
+        ])
+    ] + menuItems(NailgunMenu.meshEntries(meshHosts: meshHasHosts()), items: [:])
   }
 
   /// Whether the `mesh` setting lists a host to link to.

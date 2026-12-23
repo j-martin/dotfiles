@@ -75,7 +75,7 @@ package final class MeshService {
     return node?.status()
   }
 
-  /// Whether the node was stopped (`daemon mesh stop`).
+  /// Whether the node was stopped (`mesh stop`).
   package var isStopped: Bool {
     return MeshNodeSwitch().isStopped
   }
@@ -101,7 +101,7 @@ package final class MeshService {
       return
     }
     if isStopped {
-      Output.log("The mesh node is stopped here: `daemon mesh start` starts it", level: "info", logger: "mesh")
+      Output.log("The mesh node is stopped here: `mesh start` starts it", level: "info", logger: "mesh")
       return
     }
     let node = MeshNode(settings: wanted) { message, level in

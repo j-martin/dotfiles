@@ -1,4 +1,4 @@
-# This machine's node of the nailgun mesh, where nailgun's daemon does not run (Linux): `nailgun-core daemon mesh run`.
+# This machine's node of the nailgun mesh, where nailgun's daemon does not run (Linux): `nailgun-core mesh run`.
 # Enable it with `systemctl --user enable --now nailgun-core-mesh`, after `mise run nailgun-core:install`.
 [Unit]
 Description=nailgun-core mesh node

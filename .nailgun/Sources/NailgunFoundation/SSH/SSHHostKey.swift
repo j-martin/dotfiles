@@ -34,7 +34,7 @@ public struct SSHHostKey {
     return ["-i", path, "-o", "IdentitiesOnly=yes"] + options
   }
 
-  /// Makes sure the host takes the key, keys only: it was paired (`daemon mesh pair`) and the host accepts it.
+  /// Makes sure the host takes the key, keys only: it was paired (`mesh pair`) and the host accepts it.
   public func ensure(prompter: Prompter) throws {
     guard isReady else {
       throw Failure(description: Self.pairHint(host))
@@ -55,7 +55,7 @@ public struct SSHHostKey {
 
   /// Returns how to pair with `host`, to make the key and have the host take it.
   public static func pairHint(_ host: String) -> String {
-    return "Pair with \(host): run `daemon mesh pair` there, then `daemon mesh pair \(host) <code>` here"
+    return "Pair with \(host): run `mesh pair` there, then `mesh pair \(host) <code>` here"
   }
 
   /// Records that the host took the key.

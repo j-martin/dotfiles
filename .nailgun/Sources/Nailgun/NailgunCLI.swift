@@ -39,12 +39,6 @@ enum NailgunCLI {
               """,
             passThrough: true),
           Node(
-            name: "mesh", aliases: ["me"],
-            summary: "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles",
-            detail:
-              "<command>\n\nThe machines sharing events over ssh, see `daemon mesh help`; also `nailgun-core daemon mesh`.",
-            passThrough: true),
-          Node(
             name: "rebuild", aliases: ["rb", "reload", "rl"], summary: "Rebuild, install and restart Nailgun.app",
             detail: """
 
@@ -68,6 +62,11 @@ enum NailgunCLI {
               """,
             passThrough: true),
         ], runnable: true),
+      Node(
+        name: "mesh", aliases: ["me"],
+        summary: "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles",
+        detail: "<command>\n\nThe machines sharing events over ssh, see `mesh help`; also `nailgun-core mesh`.",
+        passThrough: true),
       Node(
         name: "apps", aliases: ["ap"],
         summary: "Script apps: browsers, Finder, the display, media, Messages, Home Assistant",

@@ -2,7 +2,7 @@ import Foundation
 import MeshCore
 import Network
 
-/// Pairs the device with a machine listening with `daemon mesh pair`: sends it the device's key, signed with the code
+/// Pairs the device with a machine listening with `mesh pair`: sends it the device's key, signed with the code
 /// the machine shows, and gets back its user and host keys, signed with the same code. No password.
 enum DevicePairing {
   /// How long a pairing may take, connecting included.
@@ -58,7 +58,7 @@ private final class LineExchange: @unchecked Sendable {
           finish(
             .failure(
               MeshFailure(
-                description: "Could not reach \(address):\(MeshPairing.port), is it pairing (`daemon mesh pair`)?"
+                description: "Could not reach \(address):\(MeshPairing.port), is it pairing (`mesh pair`)?"
                   + " \(error)")))
         default:
           break

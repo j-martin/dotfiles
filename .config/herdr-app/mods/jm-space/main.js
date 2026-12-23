@@ -38,7 +38,7 @@
 // shown tab the same size (rebalance.js), a pane given lines (jm-pane-lines, cmd-alt-l, its `jm.lines` label)
 // keeping them. With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split, and
-// every tab whose panes' `jm.lines` changed (e.g. `nailgun daemon mesh status --watch` sizing its own pane).
+// every tab whose panes' `jm.lines` changed (e.g. `nailgun mesh status --watch` sizing its own pane).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";

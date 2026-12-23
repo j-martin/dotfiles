@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Follows the nailgun log, see ~/.nailgun.
 alias ngl='nailgun daemon logs --follow | jq'
-alias ndms='nailgun daemon mesh sync'
+alias ndms='nailgun mesh sync'
 alias activity-hours='nailgun utils activity-hours'
-alias nme='nailgun daemon mesh'
+alias nme='nailgun mesh'

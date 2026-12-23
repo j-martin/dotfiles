@@ -1,5 +1,5 @@
 # Installed as /etc/ssh/sshd_config.d/000-keys-only.conf by `_ssh_keys_only` (`~/.config/shell/functions/ssh`).
-# Keys only: new machines and devices pair without passwords (`nailgun daemon mesh pair`).
+# Keys only: new machines and devices pair without passwords (`nailgun mesh pair`).
 PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no

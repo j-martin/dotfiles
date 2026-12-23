@@ -6,7 +6,7 @@ import Foundation
   import Darwin
 #endif
 
-/// `daemon mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
+/// `mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
 /// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
@@ -127,7 +127,7 @@ public enum MeshCLI {
   /// machines through theirs.
   public static func fullStatus(socketPath: String = MeshSettings.socketPath) throws -> MeshStatus {
     if MeshNodeSwitch().isStopped {
-      throw MeshFailure(description: "The mesh node is stopped here: `daemon mesh start` starts it")
+      throw MeshFailure(description: "The mesh node is stopped here: `mesh start` starts it")
     }
     var status = try status(socketPath: socketPath)
     status.tunnels = (status.tunnels ?? []) + SSHReverse.openTunnels()
@@ -665,7 +665,7 @@ public enum MeshCLI {
       if stopped, let running = node {
         running.stop()
         node = nil
-        log("Stopped the mesh node: `daemon mesh start` starts it again", "info")
+        log("Stopped the mesh node: `mesh start` starts it again", "info")
       } else if !stopped, node == nil {
         let started = makeNode(settings: settings, log: log)
         do {
@@ -678,7 +678,7 @@ public enum MeshCLI {
     }
     apply()
     if node == nil {
-      log("The mesh node is stopped here: `daemon mesh start` starts it", "info")
+      log("The mesh node is stopped here: `mesh start` starts it", "info")
     }
     let timer = DispatchSource.makeTimerSource(queue: .main)
     timer.schedule(deadline: .now() + .seconds(switchSeconds), repeating: .seconds(switchSeconds))

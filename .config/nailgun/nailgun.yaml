@@ -58,15 +58,15 @@ dictation:
   deleteWords: true
 
 # The mesh: the daemons of my machines link over ssh, each with this machine's key for the host (paired once per host,
-# `nailgun daemon mesh pair`), and pass events on to every machine however they are linked: pausing (the play/pause
+# `nailgun mesh pair`), and pass events on to every machine however they are linked: pausing (the play/pause
 # key, `media.pauseAll`) pauses everywhere, the key resuming, when nothing played anywhere, on the one machine that
 # paused last (Music losing to any other player; `media.resume`), and dictating holds the pause on every machine. Its hosts are private: `mesh` in ~/.config/private/nailgun.yaml, with `name` (this
 # machine's, its short host name by default) and `hosts`, each `name`, `destination` (ssh's, `name` by default; a jump
 # host goes in ~/.ssh/config; a list of its host names or addresses is tried in turn while the link fails), `options`, `command` (`~/bin/nailgun-core daemon mesh serve`) and `reversePort`: the mesh link
 # to the host then forwards that port there to ssh here, so `sshr` there goes back here, and `sshr <host>` uses it too
 # (2222 by default; each machine tunneling to the same host needs its own).
-# `nailgun daemon mesh status` (Daemon › Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core
-# daemon mesh run` runs the node (systemd: `nailgun-core-mesh`). `nailgun daemon mesh sync` syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
+# `nailgun mesh status` (Daemon › Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core
+# mesh run` runs the node (systemd: `nailgun-core-mesh`). `nailgun mesh sync` syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
 # each rebuilds nailgun or nailgun-core when its sources changed.
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,

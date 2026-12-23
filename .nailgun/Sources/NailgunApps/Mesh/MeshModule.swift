@@ -46,7 +46,7 @@ package final class MeshModule: Module {
     }
   }
 
-  /// Stops the node here until started again, or starts it, kept so after a restart (`daemon mesh stop`, `start`).
+  /// Stops the node here until started again, or starts it, kept so after a restart (`mesh stop`, `start`).
   private func switchNode(stopped: Bool) {
     do {
       try context.mesh.set(stopped: stopped)
@@ -56,7 +56,7 @@ package final class MeshModule: Module {
     }
   }
 
-  /// Pulls the dotfiles on the other machines (`daemon mesh sync --others --pull-only`) in the background, then shows
+  /// Pulls the dotfiles on the other machines (`mesh sync --others --pull-only`) in the background, then shows
   /// how it went.
   private static func syncOthers() {
     guard let binary = Bundle.main.executablePath else {
@@ -64,7 +64,7 @@ package final class MeshModule: Module {
     }
     Alert.show("Mesh - Pulling the dotfiles on the other machines…")
     ProcessRunner.start(
-      binary, ["daemon", "mesh", "sync", "--others", "--pull-only"], timeout: MeshNode.commandRequestSeconds + 30
+      binary, ["mesh", "sync", "--others", "--pull-only"], timeout: MeshNode.commandRequestSeconds + 30
     ) { result in
       let output = (result.stdout + result.stderr).trimmingCharacters(in: .whitespacesAndNewlines)
       Output.log("mesh sync --others: \(output)", level: result.succeeded ? "info" : "error", logger: "mesh")
@@ -72,12 +72,12 @@ package final class MeshModule: Module {
     }
   }
 
-  /// Listens for a machine or the iOS app pairing (`daemon mesh pair`) in the background, its code shown meanwhile,
+  /// Listens for a machine or the iOS app pairing (`mesh pair`) in the background, its code shown meanwhile,
   /// then shows how it went.
   private static func pair() {
     let code = MeshPairing.newCode()
     let pairing = MeshPair()
-    let join = MeshPair.joinCommand(program: "nailgun daemon mesh", code: code)
+    let join = MeshPair.joinCommand(program: "nailgun mesh", code: code)
     Pasteboard.write(join, record: false)
     var lines = [
       "Mesh - Pairing code: \(code)",
@@ -104,7 +104,7 @@ package final class MeshModule: Module {
     }
   }
 
-  /// Picks Herdr machines to add or remove (`daemon mesh herdr`) in the picker, the unreachable ones removed first,
+  /// Picks Herdr machines to add or remove (`mesh herdr`) in the picker, the unreachable ones removed first,
   /// ⌘D deleting the highlighted one then picking again, `notes` shown above, then shows what was done.
   private static func pickHerdrMachines(notes earlier: [String] = []) {
     let machines = HerdrMachines()

@@ -6,7 +6,7 @@ import Foundation
   import Darwin
 #endif
 
-/// `daemon mesh pair`: pairs this machine with another without passwords (see `MeshPairing`). Listening, it shows a
+/// `mesh pair`: pairs this machine with another without passwords (see `MeshPairing`). Listening, it shows a
 /// code and adds the key of the side joining with it to `~/.ssh/authorized_keys`; joining, it sends the key this
 /// machine reaches the host with (`SSHHostKey`), trusts the host's ssh host keys and authorizes its user's keys for
 /// the way back.
@@ -36,8 +36,8 @@ public struct MeshPair: Sendable {
     self.knownHosts = knownHosts
   }
 
-  /// Returns the command joining this machine's pairing with `code` from another, `program` being its `daemon mesh`
-  /// command, e.g. `nailgun daemon mesh pair mac.local K7QM-2XHD-9PWA`.
+  /// Returns the command joining this machine's pairing with `code` from another, `program` being its `mesh`
+  /// command, e.g. `nailgun mesh pair mac.local K7QM-2XHD-9PWA`.
   public static func joinCommand(program: String, code: String, host: String = MachineEnv.hostName()) -> String {
     return "\(program) pair \(host) \(code)"
   }

@@ -9,8 +9,9 @@ func usage(_ path: [String] = []) -> String {
 }
 
 let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space`, `git`, `daemon mesh`, `utils machine` and `utils ssh` show their own trees' help.
-if arguments.first != "space", arguments.first != "git", Array(arguments.prefix(2)) != ["daemon", "mesh"],
+// `space`, `git`, `mesh`, `utils machine` and `utils ssh` show their own trees' help; `daemon mesh` is `mesh`'s former
+// place, kept for the links and units still running it.
+if !["space", "git", "mesh"].contains(arguments.first ?? ""), Array(arguments.prefix(2)) != ["daemon", "mesh"],
   !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
   let path = NailgunCLI.tree.helpPath(arguments)
 {
@@ -21,6 +22,14 @@ if arguments.first != "space", arguments.first != "git", Array(arguments.prefix(
   exit(0)
 }
 let configPath = SnippetsConfig.defaultPath
+
+/// Runs the `mesh` subcommand in `arguments`, those after `mesh`.
+func runMeshCommand(_ arguments: [String]) -> Never {
+  exit(
+    MeshCLI.run(
+      arguments, program: "nailgun mesh", copy: { Pasteboard.write($0, record: false) },
+      switched: { Daemon.postAction($0 ? "mesh.stop" : "mesh.start") }))
+}
 
 /// Runs the `daemon` subcommand in `arguments`, those after `daemon`.
 func runDaemonCommand(_ arguments: [String]) {
@@ -41,12 +50,8 @@ func runDaemonCommand(_ arguments: [String]) {
     Daemon.post(command)
   case "sync":
     exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
-  case "mesh":
-    exit(
-      MeshCLI.run(
-        Array(arguments.dropFirst()), program: "nailgun daemon mesh",
-        copy: { Pasteboard.write($0, record: false) },
-        switched: { Daemon.postAction($0 ? "mesh.stop" : "mesh.start") }))
+  case "mesh", "me":
+    runMeshCommand(Array(arguments.dropFirst()))
   case "rebuild":
     let source =
       ProcessInfo.processInfo.environment["NAILGUN_SOURCE"]
@@ -112,6 +117,8 @@ case "utils":
   runUtilsCommand(Array(arguments.dropFirst()))
 case "daemon":
   runDaemonCommand(Array(arguments.dropFirst()))
+case "mesh":
+  runMeshCommand(Array(arguments.dropFirst()))
 case "apps":
   runAppsCommand(Array(arguments.dropFirst()))
 case "clipboard":

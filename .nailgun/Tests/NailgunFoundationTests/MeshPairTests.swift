@@ -28,8 +28,8 @@ import Testing
 
   @Test func joinCommandNamesThisMachineAndTheCode() {
     #expect(
-      MeshPair.joinCommand(program: "nailgun daemon mesh", code: "K7QM-2XHD-9PWA", host: "mac.local")
-        == "nailgun daemon mesh pair mac.local K7QM-2XHD-9PWA")
+      MeshPair.joinCommand(program: "nailgun mesh", code: "K7QM-2XHD-9PWA", host: "mac.local")
+        == "nailgun mesh pair mac.local K7QM-2XHD-9PWA")
   }
 
   @Test func findsTheOtherHostsOfThePairedMachine() {

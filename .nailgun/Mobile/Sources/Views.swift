@@ -329,7 +329,7 @@ struct HostView: View {
           .disabled(draft.address.trimmingCharacters(in: .whitespaces).isEmpty)
       } footer: {
         Text(
-          "Run `nailgun daemon mesh pair` on the machine (or its menu's Pair a Machine or the iOS App…), then type the"
+          "Run `nailgun mesh pair` on the machine (or its menu's Pair a Machine or the iOS App…), then type the"
             + " code it shows: it adds this device's key and gives its user and host keys. No password."
         )
       }
@@ -376,7 +376,7 @@ struct HostView: View {
   }
 }
 
-/// Asks for the code `host` shows while it pairs (`daemon mesh pair`), then pairs with it.
+/// Asks for the code `host` shows while it pairs (`mesh pair`), then pairs with it.
 struct PairButton: View {
   @Environment(MeshClient.self) private var client
   let host: MeshHost
@@ -407,7 +407,7 @@ struct PairButton: View {
         .disabled(MeshPairing.normalized(code) == nil)
       Button("Cancel", role: .cancel) {}
     } message: {
-      Text("The code `daemon mesh pair` shows on \(host.address).")
+      Text("The code `mesh pair` shows on \(host.address).")
     }
     .alert(
       "Pairing", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } }),

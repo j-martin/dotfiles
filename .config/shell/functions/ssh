@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ssh: the keys-only sshd of this Mac and `sshr` (`nailgun-core utils ssh`). New machines pair without passwords: `nailgun daemon mesh pair`.
+# ssh: the keys-only sshd of this Mac and `sshr` (`nailgun-core utils ssh`). New machines pair without passwords: `nailgun mesh pair`.
 
 # What the former `_ssh_allow_password` left to allow passwords, removed by `_ssh_keys_only`.
 __SSH_PASSWORD_CONF='/var/run/sshd-allow-password-temporarily.conf'
@@ -11,7 +11,7 @@ _ssh_keys_only() {
   sudo rm -f "${__SSH_PASSWORD_CONF}"
   sudo install -m 0644 "$HOME/.config/ssh/sshd_config" "${__SSH_KEYS_ONLY_CONF}"
   sudo sshd -t || return 1
-  _info "Password auth disabled, ssh-key only. Pair new machines with 'nailgun daemon mesh pair'."
+  _info "Password auth disabled, ssh-key only. Pair new machines with 'nailgun mesh pair'."
 }
 
 # Asks the running sshd which auth methods it offers and reports whether passwords are accepted.

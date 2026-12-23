@@ -324,7 +324,7 @@ final class MeshClient {
     }
   }
 
-  /// Pairs with `host`, listening with `daemon mesh pair` and showing `code`: its machine authorizes the device's key,
+  /// Pairs with `host`, listening with `mesh pair` and showing `code`: its machine authorizes the device's key,
   /// and gives its user, signed in as from then on, and its host keys, the only ones trusted. Saves and links it.
   func pair(_ host: MeshHost, code: String) async throws -> MeshHost {
     guard let key = authorizedKey else {

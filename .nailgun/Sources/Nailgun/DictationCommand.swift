@@ -111,7 +111,7 @@ enum DictationCommand {
     said and the clip from the other database when they have none, and a correction made here is never replaced.
     Without a path, in a mesh, copies the database of each machine of the mesh over ssh, once confirmed (`--yes`,
     `-y`: without asking), a machine without one skipped: the hosts of the `mesh` setting, with this machine's key for
-    each (`daemon mesh pair`), and the machines linking here, through the tunnels they open (`mesh status`'s reach).
+    each (`mesh pair`), and the machines linking here, through the tunnels they open (`mesh status`'s reach).
     """
 
   /// `nailgun dictation import <path>...`: merges other dictation databases into this machine's.

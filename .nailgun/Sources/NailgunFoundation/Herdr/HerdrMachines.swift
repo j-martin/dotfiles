@@ -50,7 +50,7 @@ public struct HerdrMachine: Codable, Equatable, Sendable {
   }
 }
 
-/// The Herdr machines to add or remove (`daemon mesh herdr`): those added, those removed here, kept to add them back
+/// The Herdr machines to add or remove (`mesh herdr`): those added, those removed here, kept to add them back
 /// (their terminals keep running there), and the machines of the mesh reached through their tunnels open here.
 public struct HerdrMachines {
   /// A machine offered, as it is now.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whether this machine's mesh node runs: on by default, off from `daemon mesh stop` until `daemon mesh start`, kept in
+/// Whether this machine's mesh node runs: on by default, off from `mesh stop` until `mesh start`, kept in
 /// the `mesh-node` document of `NailgunStore`, so a restart of the daemon or of the machine keeps it.
 public struct MeshNodeSwitch {
   /// The document of the switch in `NailgunStore`.
