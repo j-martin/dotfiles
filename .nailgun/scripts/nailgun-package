@@ -10,6 +10,11 @@ set -o errexit -o nounset -o pipefail
 __macos() {
   local out="$1" staging bin
   local -a build
+  # The flags of `mise run build` (mise.toml's env), also when run without mise (`mesh sync`): other flags would build
+  # it all again in another tree rather than reuse the build installed here.
+  if [[ -z "${NAILGUN_RELEASE_BUILD:-}" ]]; then
+    eval "$(mise env --shell bash)"
+  fi
   read -r -a build <<< "${NAILGUN_RELEASE_BUILD:---configuration release}"
   swift build "${build[@]}"
   bin="$(swift build "${build[@]}" --show-bin-path)"
