@@ -2,8 +2,8 @@ import AppKit
 import NailgunCore
 import NailgunFoundation
 
-/// This Mac's node of the mesh (see `MeshNode`), run while the `mesh` setting exists, unless stopped (`MeshNodeSwitch`),
-/// and started again when it changes: modules send events to the other machines with it and `handle` theirs, on the
+/// This Mac's node of the mesh (see `MeshNode`), run unless stopped (`MeshNodeSwitch`), with the `mesh` setting, else
+/// with no hosts so the other machines still link to it, and started again when it changes: modules send events to the other machines with it and `handle` theirs, on the
 /// main thread.
 package final class MeshService {
   /// Answers an event from another machine, with its arguments and the machine; `reply` answers it, once.
@@ -95,7 +95,7 @@ package final class MeshService {
 
   /// Stops the node and starts it again with the setting, as it now is, unless it was stopped.
   package func restart(force: Bool = false) {
-    let wanted = settings.value(MeshSettings.settingKey, as: MeshSettings.self)
+    let wanted = settings.value(MeshSettings.settingKey, as: MeshSettings.self) ?? MeshSettings()
     guard force || wanted != current else {
       return
     }
@@ -104,9 +104,6 @@ package final class MeshService {
     presenceTimer?.invalidate()
     presence = MeshPresence()
     current = wanted
-    guard let wanted else {
-      return
-    }
     if isStopped {
       Output.log("The mesh node is stopped here: `mesh start` starts it", level: "info", logger: "mesh")
       return

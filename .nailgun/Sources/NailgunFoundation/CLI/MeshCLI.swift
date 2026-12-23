@@ -686,6 +686,11 @@ public enum MeshCLI {
 
   /// Copies stdin to this machine's node and what it answers to stdout until either closes.
   private static func serve() throws -> Int32 {
+    guard FileManager.default.fileExists(atPath: MeshSettings.socketPath) else {
+      throw MeshFailure(
+        description: "No mesh node runs there: its nailgun daemon (or `mesh run`) is not "
+          + "running, or its node was stopped (`mesh start` starts it)")
+    }
     let socket = try UnixSocket.connected(path: MeshSettings.socketPath)
     Thread {
       var chunk = [UInt8](repeating: 0, count: 65_536)
