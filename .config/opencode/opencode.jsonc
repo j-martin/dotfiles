@@ -3,6 +3,7 @@
   // The user instructions are `AGENTS.md` next to this file (`~/AGENTS.md`), as for Claude and Copilot; the private,
   // work-specific ones are linked from `~/.config/private/agents/`.
   "instructions": ["{env:HOME}/.config/private/agents/*.md"],
+  "experimental": { "disable_paste_summary": true },
   "mcp": {
     "solidcraft": {
       "command": [
