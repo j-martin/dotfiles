@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Builds nailgun to install on another machine without building it there (`mesh sync`, `mesh bootstrap`):
+# `macos <out.tar.gz>` packs Nailgun.app (see `nailgun-app assemble`) and `nailgun-core`, built for this Mac's
+# architecture; `linux <arch> <out.gz>` builds `nailgun-core` for Linux on `arch` (`x86_64` or `aarch64`) in the Swift
+# Docker image, the Swift runtime linked in, needing glibc (its version written next to it, `<out>.gz.glibc`), libsqlite3
+# and libcurl there. Run from ~/.nailgun.
+set -o errexit -o nounset -o pipefail
+
+# Builds and packs the macOS app and `nailgun-core` into the archive `$1`.
+__macos() {
+  local out="$1" staging bin
+  local -a build
+  read -r -a build <<< "${NAILGUN_RELEASE_BUILD:---configuration release}"
+  swift build "${build[@]}"
+  bin="$(swift build "${build[@]}" --show-bin-path)"
+  staging="$(mktemp -d)"
+  scripts/nailgun-app assemble "${staging}"
+  install -m 0755 "${bin}/nailgun-core" "${staging}/nailgun-core"
+  codesign --force --sign - "${staging}/nailgun-core"
+  mkdir -p "$(dirname "${out}")"
+  tar -czf "${out}" -C "${staging}" Nailgun.app nailgun-core
+  rm -rf "${staging}"
+}
+
+# Builds `nailgun-core` for Linux on the architecture `$1` and writes it gzipped to `$2`.
+__linux() {
+  local arch="$1" out="$2" platform scratch resolved status=0
+  case "${arch}" in
+    x86_64 | amd64) platform="linux/amd64" ;;
+    aarch64 | arm64) platform="linux/arm64" ;;
+    *)
+      echo "No Linux build for the architecture ${arch}" >&2
+      return 2
+      ;;
+  esac
+  scratch=".build/linux-noble-${platform#linux/}"
+  # Resolving on Linux drops the pins of the macOS-only packages from `Package.resolved`: it is kept as it was.
+  resolved="$(mktemp)"
+  cp Package.resolved "${resolved}"
+  # Built on Ubuntu 24.04, an older glibc than the default image's: a machine needs that one or newer.
+  docker run --rm --platform "${platform}" --volume "${PWD}:/src" --workdir /src "swift:$(mise current swift)-noble" \
+    bash -c "apt-get update -qq && apt-get install -y -qq libsqlite3-dev > /dev/null \
+      && swift build --configuration release --static-swift-stdlib --scratch-path ${scratch} --product nailgun-core \
+      && ldd --version | head -1 | awk '{ print \$NF }' > ${scratch}/glibc" || status=$?
+  mv "${resolved}" Package.resolved
+  if [[ "${status}" -ne 0 ]]; then
+    return "${status}"
+  fi
+  mkdir -p "$(dirname "${out}")"
+  gzip --stdout "${scratch}/release/nailgun-core" > "${out}"
+  # The glibc it was built against, the oldest it runs with.
+  cp "${scratch}/glibc" "${out}.glibc"
+}
+
+_main() {
+  case "${1:-}" in
+    macos) __macos "$2" ;;
+    linux) __linux "$2" "$3" ;;
+    *)
+      echo "Usage: nailgun-package macos <out.tar.gz> | linux <arch> <out.gz>" >&2
+      return 2
+      ;;
+  esac
+}
+
+_main "$@"

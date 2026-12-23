@@ -42,12 +42,18 @@ public enum MeshCLI {
         sync [--others] [git sync options]
                                   Sync the dotfiles here (`daemon sync`, unless --others), then on each other
                                   machine in turn, its output shown and its questions asked here, again until no
-                                  machine pushed after another synced (3 rounds at most) (alias sy)
+                                  machine pushed after another synced (3 rounds at most); a machine that pulled
+                                  nailgun changes then installs a build made here (its Mac app signed again with its
+                                  own identity) rather than building it, else rebuilds (alias sy)
         pair [<destination> <code> [ssh options...]]
                                   Pair with another machine, or the iOS app, without passwords: alone, listen on
                                   port \(MeshPairing.port) for \(MeshPairing.listenSeconds / 60) min and show a one-time code; with a
                                   destination and that code, on the other machine, give it the key reaching it,
                                   trust its ssh host keys and let its user come back (alias p)
+        bootstrap <destination> [ssh options...]
+                                  Put a new machine in the mesh over ssh alone: install nailgun-core there, built
+                                  here for its OS and architecture (Linux in Docker), pair with it, then print the
+                                  host to add to the mesh setting (alias bs)
         start                     Start this machine's node, and keep it running from now on, as it does by default
         stop                      Stop this machine's node, its links and tunnels, until `start`: a restart of the
                                   daemon or the machine keeps it stopped
@@ -57,7 +63,8 @@ public enum MeshCLI {
         help                      Show this help
       """
     let commands = [
-      "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "on": "start",
+      "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "bs": "bootstrap",
+      "on": "start",
       "off": "stop",
     ]
     let command = arguments.first.map { commands[$0] ?? $0 }
@@ -93,6 +100,8 @@ public enum MeshCLI {
         return try sync(rest)
       case "pair":
         return try pair(rest, program: program, copy: copy)
+      case "bootstrap":
+        return try bootstrap(rest, program: program)
       case "start", "stop":
         let stopped = command == "stop"
         try MeshNodeSwitch().set(stopped: stopped)
@@ -382,7 +391,9 @@ public enum MeshCLI {
       )
     }
     defer {
-      rebuild(machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, socketPath: socketPath)
+      rebuild(
+        machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, events: events,
+        socketPath: socketPath)
     }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
@@ -421,10 +432,19 @@ public enum MeshCLI {
     return fail("Machines still pushing after \(MeshHomeSync.maxRounds) rounds: sync again once they settle")
   }
 
-  /// Runs the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes: their logs
-  /// shown, then each machine waited for until its restarted daemon is back in the mesh.
-  private static func rebuild(_ machines: [String], socketPath: String) {
+  /// Runs the rebuilds the syncs left pending on `machines`, then here, now that no sync needs their nodes: a machine
+  /// handling `MeshBinaries`' `events` installs a build made here instead, else rebuilds; their logs shown, then each
+  /// machine waited for until its restarted daemon is back in the mesh.
+  private static func rebuild(_ machines: [String], events: [String: Set<String>], socketPath: String) {
+    let here = MeshBinaries.here(pending: false)
+    let docker = Shell.has("docker")
+    let binaries = Set(MeshBinaries.infos.map(\.event))
     for machine in machines {
+      if events[machine]?.isSuperset(of: binaries) == true,
+        installBuild(on: machine, here: here, docker: docker, socketPath: socketPath)
+      {
+        continue
+      }
       let reply: [String]?
       do {
         reply = try session(machine, event: MeshHomeSync.rebuildEvent, arguments: [], socketPath: socketPath)
@@ -456,6 +476,56 @@ public enum MeshCLI {
       }
     } catch {
       GitCLI.banner("\(name): could not start the rebuild: \(error)")
+    }
+  }
+
+  /// Installs on `machine` a build of nailgun made here when a rebuild is pending there (`MeshBinaries`); returns
+  /// whether that was all it needed, false when it must rebuild itself instead, saying why.
+  private static func installBuild(on machine: String, here: MeshBinaries.Platform, docker: Bool, socketPath: String)
+    -> Bool
+  {
+    let prefix = "[\(machine)] "
+    do {
+      guard let reply = try session(machine, event: MeshBinaries.pendingEvent, arguments: [], socketPath: socketPath),
+        let platform = MeshBinaries.Platform(reply: reply)
+      else {
+        print(prefix + "Could not tell what it runs: it rebuilds nailgun itself")
+        return false
+      }
+      switch MeshBinaries.plan(for: platform, here: here, docker: docker) {
+      case .none:
+        return true
+      case .rebuild(let reason):
+        print(prefix + "It rebuilds nailgun itself: \(reason)")
+        return false
+      case .install:
+        break
+      }
+      let path = try MeshBinaries.build(for: platform) { FileHandle.standardOutput.write(Data($0.utf8)) }
+      let data = try Data(contentsOf: URL(fileURLWithPath: path))
+      let uploads = MeshBinaries.uploads(of: data, name: platform.buildName)
+      print(prefix + "Sending it the build (\(data.count / 1_000_000) MB in \(uploads.count) parts)…")
+      for arguments in uploads {
+        let reply = try session(machine, event: MeshBinaries.uploadEvent, arguments: arguments, socketPath: socketPath)
+        guard reply?.first == "ok" else {
+          throw MeshFailure(description: reply?.first ?? "no reply to the upload")
+        }
+      }
+      let installed = try session(
+        machine, event: MeshBinaries.installEvent, arguments: [platform.buildName], socketPath: socketPath)
+      switch installed?.first {
+      case "none":
+        return true
+      case .some(let failure):
+        print(prefix + "\(failure): it rebuilds nailgun itself")
+        return false
+      case nil:
+        waitForRejoin(machine, socketPath: socketPath)
+        return true
+      }
+    } catch {
+      print(prefix + "Could not install a build from here (\(error)): it rebuilds nailgun itself")
+      return false
     }
   }
 
@@ -621,11 +691,15 @@ public enum MeshCLI {
     let node = MeshNode(settings: settings, log: log)
     node.describe(MeshHomeSync.info)
     node.describe(MeshHomeSync.rebuildInfo)
+    MeshBinaries.infos.forEach(node.describe)
     node.onEvent = { event, _, _, session in
-      if event == MeshHomeSync.event {
-        MeshHomeSync.handle(session)
-      } else if event == MeshHomeSync.rebuildEvent {
-        MeshHomeSync.handleRebuild(session)
+      switch event {
+      case MeshHomeSync.event: MeshHomeSync.handle(session)
+      case MeshHomeSync.rebuildEvent: MeshHomeSync.handleRebuild(session)
+      case MeshBinaries.pendingEvent: MeshBinaries.handlePending(session)
+      case MeshBinaries.uploadEvent: MeshBinaries.handleUpload(session)
+      case MeshBinaries.installEvent: MeshBinaries.handleInstall(session)
+      default: break
       }
     }
     if Shell.has("hc") {
@@ -634,7 +708,7 @@ public enum MeshCLI {
     return node
   }
 
-  private static func fail(_ message: String) -> Int32 {
+  static func fail(_ message: String) -> Int32 {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
     return 1
   }

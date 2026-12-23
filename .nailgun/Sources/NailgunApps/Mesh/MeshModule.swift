@@ -21,6 +21,18 @@ package final class MeshModule: Module {
       Output.log("Rebuilding nailgun if a sync left it pending, for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handleRebuild(session)
     }
+    let handlers: [String: (MeshSession) -> Void] = [
+      MeshBinaries.pendingEvent: MeshBinaries.handlePending, MeshBinaries.uploadEvent: MeshBinaries.handleUpload,
+      MeshBinaries.installEvent: { session in
+        Output.log("Installing the build of nailgun from \(session.from)", level: "info", logger: "mesh")
+        MeshBinaries.handleInstall(session)
+      },
+    ]
+    for info in MeshBinaries.infos {
+      if let handler = handlers[info.event] {
+        context.mesh.handleSession(info, handler)
+      }
+    }
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }

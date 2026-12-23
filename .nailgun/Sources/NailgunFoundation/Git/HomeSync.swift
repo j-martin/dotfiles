@@ -96,6 +96,11 @@ public enum HomeSync {
     return try startRebuild()
   }
 
+  /// Whether a mesh sync left a rebuild pending, without starting it.
+  public static func isRebuildPending(storePath: String = NailgunStore.defaultPath) -> Bool {
+    return (try? NailgunStore(path: storePath))?.read(rebuildDocument, as: Bool.self) == true
+  }
+
   /// The nailgun store document telling whether a rebuild waits for a mesh sync to end.
   static let rebuildDocument = "home-rebuild-pending"
 
@@ -165,7 +170,7 @@ public enum HomeSync {
 
   /// Starts `program` in the background, its output in `log`, ignoring the hangup of the terminal it was started from,
   /// so it outlives this process, e.g. a rebuild restarting the daemon that pulled.
-  private static func detach(_ program: String, _ arguments: [String], log: String) throws -> Process {
+  static func detach(_ program: String, _ arguments: [String], log: String) throws -> Process {
     guard let nohup = Shell.which("nohup"), let path = Shell.which(program) else {
       throw GitFailure("\(program) not found to run in the background")
     }

@@ -2,6 +2,9 @@
 # Assembles Nailgun.app around the release binary and the icon drawn by `nailgun-icon.swift` in .build, signs it
 # with the `nailgun` identity (see `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, swaps it in for
 # ~/Applications/Nailgun.app, points ~/bin/nailgun at its binary, and restarts the LaunchAgent, checking it runs.
+# `assemble <directory>` only assembles it there, signed ad hoc, e.g. to ship to another Mac (`mesh sync`);
+# `install <app>` installs such an app built elsewhere, signed again with this Mac's identity, so the permissions
+# granted to nailgun here hold.
 set -o errexit -o nounset -o pipefail
 
 readonly APP="${HOME}/Applications/Nailgun.app"
@@ -123,29 +126,41 @@ __build_media_sessions() {
   install -m 0644 App/MediaSessions/media-sessions.pl "${resources}/media-sessions.pl"
 }
 
-_main() {
-  local binary
+# Assembles the app around the release binary into `$1`, a path ending in `Nailgun.app`, unsigned.
+__assemble() {
+  local staging="$1" binary
   local -a build
   read -r -a build <<< "${NAILGUN_RELEASE_BUILD:---configuration release}"
   binary="$(swift build "${build[@]}" --show-bin-path)/nailgun"
-  rm -rf "${STAGING}"
-  mkdir -p "${STAGING}/Contents/MacOS"
-  install -m 0644 App/Info.plist "${STAGING}/Contents/Info.plist"
-  install -m 0755 "${binary}" "${STAGING}/Contents/MacOS/nailgun"
+  rm -rf "${staging}"
+  mkdir -p "${staging}/Contents/MacOS"
+  install -m 0644 App/Info.plist "${staging}/Contents/Info.plist"
+  install -m 0755 "${binary}" "${staging}/Contents/MacOS/nailgun"
   if [[ ! -f "${ICON}" ]] || [[ scripts/nailgun-icon.swift -nt "${ICON}" ]]; then
     xcrun swift scripts/nailgun-icon.swift "${ICON}"
   fi
-  mkdir -p "${STAGING}/Contents/Resources"
-  install -m 0644 "${ICON}" "${STAGING}/Contents/Resources/AppIcon.icns"
-  __build_media_sessions "${STAGING}/Contents/Resources"
+  mkdir -p "${staging}/Contents/Resources"
+  install -m 0644 "${ICON}" "${staging}/Contents/Resources/AppIcon.icns"
+  __build_media_sessions "${staging}/Contents/Resources"
+}
+
+# Signs the app `$1` with `$2`, `-` signing ad hoc.
+__sign() {
+  local app="$1" identity="$2"
+  codesign --force --sign "${identity}" "${app}/Contents/Resources/media-sessions.dylib"
+  codesign --force --sign "${identity}" --identifier dev.nailgun "${app}"
+}
+
+# Signs the app `$1` with this Mac's identity, else ad hoc, swaps it in for the installed one, links ~/bin/nailgun to
+# it and restarts the daemon.
+__install() {
+  local staging="$1"
   if grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
-    codesign --force --sign "${IDENTITY}" "${STAGING}/Contents/Resources/media-sessions.dylib"
-    codesign --force --sign "${IDENTITY}" --identifier dev.nailgun "${STAGING}"
+    __sign "${staging}" "${IDENTITY}"
   else
     echo "No ${IDENTITY} code signing identity, signing ad hoc: permissions reset on every build." >&2
     echo "Run \`mise run signing\` once to create it." >&2
-    codesign --force --sign - "${STAGING}/Contents/Resources/media-sessions.dylib"
-    codesign --force --sign - --identifier dev.nailgun "${STAGING}"
+    __sign "${staging}" -
   fi
   # Renamed, not overwritten: macOS kills a daemon whose executable changes under it (OS_REASON_CODESIGNING), and
   # KeepAlive would relaunch a half installed app. The running daemon keeps its old binary until the kickstart.
@@ -154,7 +169,7 @@ _main() {
   if [[ -d "${APP}" ]]; then
     mv "${APP}" "${APP}.old"
   fi
-  mv "${STAGING}" "${APP}"
+  mv "${staging}" "${APP}"
   rm -rf "${APP}.old"
   mkdir -p "${HOME}/bin"
   ln -sf "${APP}/Contents/MacOS/nailgun" "${HOME}/bin/nailgun"
@@ -162,6 +177,30 @@ _main() {
   if launchctl print "${SERVICE}" > /dev/null 2>&1; then
     __restart
   fi
+}
+
+_main() {
+  case "${1:-}" in
+    assemble)
+      __assemble "$2/Nailgun.app"
+      __sign "$2/Nailgun.app" -
+      ;;
+    install)
+      # Staged next to the installed app, on its volume, so the swap is a rename.
+      rm -rf "${APP}.new"
+      mkdir -p "$(dirname "${APP}")"
+      cp -R "$2" "${APP}.new"
+      __install "${APP}.new"
+      ;;
+    "")
+      __assemble "${STAGING}"
+      __install "${STAGING}"
+      ;;
+    *)
+      echo "Usage: nailgun-app [assemble <directory> | install <app>]" >&2
+      return 2
+      ;;
+  esac
 }
 
 _main "$@"
