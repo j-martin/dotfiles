@@ -189,31 +189,46 @@ package final class MeshInputModule: Module {
 
   /// Runs each tap only while it has something to do, so the sharing costs nothing while off.
   private func updateTaps() {
-    let watching: Bool
-    switch mode {
-    case .local: watching = isOn
-    case .borrowing: watching = true
-    case .lending: watching = false
-    }
+    let watching = shouldWatch
     if watching, watchTap == nil {
       watchTap = makeTap(listening: true)
     }
-    if case .lending = mode, captureTap == nil {
+    if shouldCapture, captureTap == nil {
       captureTap = makeTap(listening: false)
     }
-    if let watchTap {
-      if CGEvent.tapIsEnabled(tap: watchTap) != watching {
-        Output.log("Watching the pointer: \(watching ? "on" : "off")", level: "info", logger: "meshInput")
-      }
+    if let watchTap, CGEvent.tapIsEnabled(tap: watchTap) != watching {
+      Output.log("Watching the pointer: \(watching ? "on" : "off")", level: "info", logger: "meshInput")
       CGEvent.tapEnable(tap: watchTap, enable: watching)
     }
-    if let captureTap {
-      CGEvent.tapEnable(tap: captureTap, enable: mode != .local && !isBorrowing)
+    if let captureTap, CGEvent.tapIsEnabled(tap: captureTap) != shouldCapture {
+      CGEvent.tapEnable(tap: captureTap, enable: shouldCapture)
     }
   }
 
-  private var isBorrowing: Bool {
-    if case .borrowing = mode {
+  /// Turns on again the taps macOS turned off (too slow, or by user input) that should be on. Never turns one off:
+  /// turning a tap off tells it so, which would come back here again and again.
+  private func reenableTaps() {
+    if shouldWatch, let watchTap, !CGEvent.tapIsEnabled(tap: watchTap) {
+      CGEvent.tapEnable(tap: watchTap, enable: true)
+    }
+    if shouldCapture, let captureTap, !CGEvent.tapIsEnabled(tap: captureTap) {
+      CGEvent.tapEnable(tap: captureTap, enable: true)
+    }
+  }
+
+  /// Whether the listening tap should run: while the keyboard and mouse are here, to see a push against an edge or
+  /// this Mac's own being used while lent here.
+  private var shouldWatch: Bool {
+    switch mode {
+    case .local: return isOn
+    case .borrowing: return true
+    case .lending: return false
+    }
+  }
+
+  /// Whether the capturing tap should run: only while the keyboard and mouse are lent.
+  private var shouldCapture: Bool {
+    if case .lending = mode {
       return true
     }
     return false
@@ -253,7 +268,7 @@ package final class MeshInputModule: Module {
   private func tapped(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
     let pass = Unmanaged.passUnretained(event)
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-      updateTaps()
+      reenableTaps()
       return pass
     }
     if event.getIntegerValueField(.eventSourceUserData) == Self.marker {
