@@ -9,12 +9,39 @@ import Foundation
 /// `mesh <command>`: the machines whose nodes link over ssh to share events, e.g. pausing the music everywhere,
 /// the same in `nailgun` and `nailgun-core`. On a Mac, nailgun's daemon runs this machine's node; elsewhere `mesh run` does.
 public enum MeshCLI {
+  /// Prints whether the keyboard and mouse are shared and with which machines, or, with `on` or `off`, turns the sharing
+  /// so, telling the daemon with `switched`; nil `switched` has no daemon to share them.
+  private static func shareInput(_ arguments: [String], program: String, switched: ((Bool) -> Void)?) throws -> Int32 {
+    guard let switched else {
+      return fail("Only nailgun's Mac app shares the keyboard and mouse: `nailgun mesh input`.")
+    }
+    switch arguments.first {
+    case nil:
+      let settings = try MeshInputSettings.load() ?? MeshInputSettings()
+      print((MeshInputSwitch().isOff ? "Off, until `\(program) input on`" : "On") + "\n" + settings.text())
+      return 0
+    case "on", "off":
+      let on = arguments.first == "on"
+      try MeshInputSwitch().set(off: !on)
+      switched(on)
+      SpaceCLI.printError(
+        on
+          ? "Sharing the keyboard and mouse with the machines beside this one."
+          : "Stopped sharing the keyboard and mouse.")
+      return 0
+    default:
+      return fail("Usage: \(program) input [on|off]")
+    }
+  }
+
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
   /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun);
-  /// `switched` tells the process running the node (nailgun's daemon) that `start` or `stop` (`true`) changed it.
+  /// `switched` tells the process running the node (nailgun's daemon) that `start` or `stop` (`true`) changed it;
+  /// `input` tells it that `input on` or `input off` (`false`) changed the keyboard and mouse sharing, nil where no
+  /// daemon shares them (`nailgun-core`).
   public static func run(
     _ arguments: [String], program: String, copy: ((String) -> Void)? = nil,
-    switched: ((_ stopped: Bool) -> Void)? = nil
+    switched: ((_ stopped: Bool) -> Void)? = nil, input: ((_ on: Bool) -> Void)? = nil
   ) -> Int32 {
     let usage = """
       Usage: \(program) <command> [options]
@@ -54,6 +81,12 @@ public enum MeshCLI {
                                   Put a new machine in the mesh over ssh alone: install nailgun-core there, built
                                   here for its OS and architecture (Linux in Docker), pair with it, then print the
                                   host to add to the mesh setting (alias bs)
+        input [on|off]            Share the keyboard and mouse with the Macs beside this one, the `\(MeshInputSettings.settingKey)`
+                                  setting naming the machine beyond each edge of the displays (`neighbors`, e.g.
+                                  right: studio, each Mac naming the other): pushing the pointer against that edge
+                                  lends it the keyboard and mouse, until the pointer comes back, it is used there, or
+                                  ⌃⌥⇧⎋; on by default, `off` until `on`, kept across restarts; alone, print how it
+                                  is (the full nailgun only) (alias in)
         start                     Start this machine's node, and keep it running from now on, as it does by default
         stop                      Stop this machine's node, its links and tunnels, until `start`: a restart of the
                                   daemon or the machine keeps it stopped
@@ -64,6 +97,7 @@ public enum MeshCLI {
       """
     let commands = [
       "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "bs": "bootstrap",
+      "in": "input",
       "on": "start",
       "off": "stop",
     ]
@@ -102,6 +136,8 @@ public enum MeshCLI {
         return try pair(rest, program: program, copy: copy)
       case "bootstrap":
         return try bootstrap(rest, program: program)
+      case "input":
+        return try shareInput(rest, program: program, switched: input)
       case "start", "stop":
         let stopped = command == "stop"
         try MeshNodeSwitch().set(stopped: stopped)

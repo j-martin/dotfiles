@@ -28,7 +28,8 @@ func runMeshCommand(_ arguments: [String]) -> Never {
   exit(
     MeshCLI.run(
       arguments, program: "nailgun mesh", copy: { Pasteboard.write($0, record: false) },
-      switched: { Daemon.postAction($0 ? "mesh.stop" : "mesh.start") }))
+      switched: { Daemon.postAction($0 ? "mesh.stop" : "mesh.start") },
+      input: { Daemon.postAction($0 ? "mesh.input.on" : "mesh.input.off") }))
 }
 
 /// Runs the `daemon` subcommand in `arguments`, those after `daemon`.

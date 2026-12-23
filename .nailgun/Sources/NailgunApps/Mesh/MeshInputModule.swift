@@ -1,0 +1,704 @@
+import AppKit
+import Carbon
+import CoreGraphics
+import IOKit.pwr_mgt
+import MeshCore
+import NailgunCore
+import NailgunFoundation
+import NailgunKit
+
+/// Shares this Mac's keyboard and mouse with the Macs of the mesh beside it (`MeshInputSettings`), as DuoInput does
+/// between a Mac and a PC: pushing the pointer against the edge a neighbor sits beyond lends that machine the keyboard
+/// and mouse, their events sent to it as `MeshInputEvent`s over the mesh and posted there, until the pointer comes
+/// back through that edge, the keyboard or mouse of that Mac is used, ⌃⌥⇧⎋ is pressed, or that Mac stops answering.
+package final class MeshInputModule: Module {
+  package static let name = "meshInput"
+
+  private enum Mode: Equatable {
+    case local
+    /// The keyboard and mouse are lent to the machine beyond `side`.
+    case lending(to: String, side: MeshInputSettings.Side)
+    /// The keyboard and mouse of the machine beyond `side` drive this Mac.
+    case borrowing(from: String, side: MeshInputSettings.Side)
+  }
+
+  /// Marks the events this module posts, so its taps let them through.
+  private static let marker: Int64 = 0x6D65_7368
+  /// How long moves add up before they are sent, in seconds.
+  private static let moveBatch: TimeInterval = 0.008
+  /// A jump of the pointer this large, in points, is the warp to the middle, not a move.
+  private static let warpJump = 400.0
+  private static let escapeKey: Int64 = 53
+
+  private let context: ModuleContext
+  private var settings = MeshInputSettings()
+  private var geometry = MeshInputGeometry(displays: [])
+  private var mode = Mode.local {
+    didSet { updateTaps() }
+  }
+  /// Listens, never delaying an event: the pushes against an edge here, and this Mac's own keyboard and mouse while
+  /// they are lent here.
+  private var watchTap: CFMachPort?
+  /// Takes every event while the keyboard and mouse are lent, sending it rather than letting it through.
+  private var captureTap: CFMachPort?
+  private var heartbeat: Timer?
+  private var lastHeard = Date()
+
+  // Lending.
+  private var enterPosition = 0.5
+  private var pendingDX = 0.0
+  private var pendingDY = 0.0
+  private var flushScheduled = false
+  private var skipMoves = 0
+  private var keysDown: Set<Int> = []
+  private var covers: [NSWindow] = []
+  private var previousApp: NSRunningApplication?
+
+  // Borrowing.
+  private let source = CGEventSource(stateID: .privateState)
+  private var pointer = CGPoint.zero
+  private var remainderX = 0.0
+  private var remainderY = 0.0
+  private var pressed = MeshInputPressed()
+  private var takeover = MeshInputTakeover()
+  private var activity: IOPMAssertionID = 0
+  private var lastActivity = Date.distantPast
+
+  package init(context: ModuleContext) {
+    self.context = context
+  }
+
+  package func start() {
+    let info = MeshEventInfo(
+      event: MeshInputEvent.event, summary: "The keyboard and mouse of a Mac beside this one, lent or given back",
+      offered: false)
+    context.mesh.handle(info, quiet: true) { [weak self] arguments, from, _ in
+      guard let event = MeshInputEvent(arguments: arguments) else {
+        Output.log("Invalid input event from \(from): \(arguments)", level: "warning", logger: "meshInput")
+        return
+      }
+      self?.received(event, from: from)
+    }
+    context.automation.register("mesh.input.on") { [weak self] _ in self?.turn(on: true) }
+    context.automation.register("mesh.input.off") { [weak self] _ in self?.turn(on: false) }
+    context.settings.onChange { [weak self] in self?.readSettings() }
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+    ) { [weak self] _ in self?.readDisplays() }
+    let workspace = NSWorkspace.shared.notificationCenter
+    for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+      workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.pause() }
+    }
+    DistributedNotificationCenter.default().addObserver(
+      forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
+    ) { [weak self] _ in self?.pause() }
+    readDisplays()
+    readSettings()
+  }
+
+  // MARK: Settings
+
+  private var isOn: Bool {
+    return !settings.neighbors.isEmpty && !MeshInputSwitch().isOff
+  }
+
+  private func readSettings() {
+    settings = context.settings.value(MeshInputSettings.settingKey, as: MeshInputSettings.self) ?? MeshInputSettings()
+    if !isOn {
+      stop()
+    }
+    updateTaps()
+  }
+
+  private func readDisplays() {
+    var count: UInt32 = 0
+    CGGetActiveDisplayList(0, nil, &count)
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    CGGetActiveDisplayList(count, &ids, &count)
+    geometry = MeshInputGeometry(displays: ids.prefix(Int(count)).map { CGDisplayBounds($0) })
+  }
+
+  /// Turns the sharing on or off here (`mesh input on`, `off`), kept across restarts.
+  private func turn(on: Bool) {
+    do {
+      try MeshInputSwitch().set(off: !on)
+    } catch {
+      Alert.show("Mesh - Could not turn the keyboard and mouse sharing \(on ? "on" : "off"): \(error)", seconds: 6)
+      return
+    }
+    readSettings()
+    guard on else {
+      Alert.show("Mesh - Not sharing the keyboard and mouse")
+      return
+    }
+    Alert.show(
+      settings.neighbors.isEmpty
+        ? "Mesh - No neighbor to share the keyboard and mouse with: name them in the \(MeshInputSettings.settingKey) "
+          + "setting"
+        : "Mesh - Sharing the keyboard and mouse: " + settings.text().replacingOccurrences(of: "\n", with: ", "),
+      seconds: 4)
+  }
+
+  /// Gives everything back, e.g. before sleeping or once turned off.
+  private func stop() {
+    switch mode {
+    case .lending: stopLending(at: nil, leave: true)
+    case .borrowing: stopBorrowing(sending: nil)
+    case .local: break
+    }
+  }
+
+  /// Releases what is held before sleeping or locking: the keyboard and mouse lent come back, those borrowed let go of
+  /// their keys but stay, so the password can be typed with them.
+  private func pause() {
+    switch mode {
+    case .lending: stopLending(at: nil, leave: true)
+    case .borrowing: releaseAll()
+    case .local: break
+    }
+  }
+
+  // MARK: Taps
+
+  /// Runs each tap only while it has something to do, so the sharing costs nothing while off.
+  private func updateTaps() {
+    let watching: Bool
+    switch mode {
+    case .local: watching = isOn
+    case .borrowing: watching = true
+    case .lending: watching = false
+    }
+    if watching, watchTap == nil {
+      watchTap = makeTap(listening: true)
+    }
+    if case .lending = mode, captureTap == nil {
+      captureTap = makeTap(listening: false)
+    }
+    if let watchTap {
+      CGEvent.tapEnable(tap: watchTap, enable: watching)
+    }
+    if let captureTap {
+      CGEvent.tapEnable(tap: captureTap, enable: mode != .local && !isBorrowing)
+    }
+  }
+
+  private var isBorrowing: Bool {
+    if case .borrowing = mode {
+      return true
+    }
+    return false
+  }
+
+  private func makeTap(listening: Bool) -> CFMachPort? {
+    var types: [CGEventType] = [
+      .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .leftMouseDown, .rightMouseDown,
+      .otherMouseDown, .scrollWheel, .keyDown, .flagsChanged,
+    ]
+    if !listening {
+      types += [.leftMouseUp, .rightMouseUp, .otherMouseUp, .keyUp]
+    }
+    var mask = types.reduce(CGEventMask(0)) { $0 | (CGEventMask(1) << CGEventMask($1.rawValue)) }
+    if !listening {
+      mask |= CGEventMask(1) << CGEventMask(NSEvent.EventType.systemDefined.rawValue)
+    }
+    let callback: CGEventTapCallBack = { _, type, event, info in
+      let module = Unmanaged<MeshInputModule>.fromOpaque(info!).takeUnretainedValue()
+      return module.tapped(type: type, event: event)
+    }
+    guard
+      let tap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap, place: listening ? .tailAppendEventTap : .headInsertEventTap,
+        options: listening ? .listenOnly : .defaultTap, eventsOfInterest: mask, callback: callback,
+        userInfo: Unmanaged.passUnretained(self).toOpaque())
+    else {
+      Output.log(
+        "Could not watch the keyboard and mouse: no Accessibility access?", level: "error", logger: "meshInput")
+      return nil
+    }
+    let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+    CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .commonModes)
+    return tap
+  }
+
+  private func tapped(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+    let pass = Unmanaged.passUnretained(event)
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+      updateTaps()
+      return pass
+    }
+    if event.getIntegerValueField(.eventSourceUserData) == Self.marker {
+      return pass
+    }
+    switch mode {
+    case .local:
+      if type == .mouseMoved {
+        checkCrossing(event)
+      }
+      return pass
+    case .borrowing:
+      checkTakeover(type: type, event: event)
+      return pass
+    case .lending:
+      return forward(type: type, event: event) ? nil : pass
+    }
+  }
+
+  // MARK: Lending
+
+  private func checkCrossing(_ event: CGEvent) {
+    let delta = CGVector(
+      dx: event.getDoubleValueField(.mouseEventDeltaX), dy: event.getDoubleValueField(.mouseEventDeltaY))
+    guard
+      let side = geometry.crossing(
+        at: event.location, delta: delta, neighbors: Set(settings.neighbors.keys), blockCorners: settings.blockCorners),
+      let machine = settings.neighbors[side], held(settings.modifier, in: event.flags)
+    else {
+      return
+    }
+    guard context.mesh.status()?.machines[machine] != nil else {
+      return
+    }
+    startLending(to: machine, side: side, at: event.location)
+  }
+
+  private func held(_ modifier: MeshInputSettings.Modifier?, in flags: CGEventFlags) -> Bool {
+    switch modifier {
+    case nil: return true
+    case .shift: return flags.contains(.maskShift)
+    case .control: return flags.contains(.maskControl)
+    case .option: return flags.contains(.maskAlternate)
+    case .command: return flags.contains(.maskCommand)
+    }
+  }
+
+  private func startLending(to machine: String, side: MeshInputSettings.Side, at point: CGPoint) {
+    enterPosition = geometry.position(of: point, side: side)
+    pendingDX = 0
+    pendingDY = 0
+    keysDown = []
+    lastHeard = Date()
+    mode = .lending(to: machine, side: side)
+    send(.enter(position: enterPosition, flags: CGEventSource.flagsState(.hidSystemState).rawValue), to: machine)
+    hideCursor(near: point)
+    startHeartbeat()
+    Output.log("Lending the keyboard and mouse to \(machine)", level: "info", logger: "meshInput")
+    if IsSecureEventInputEnabled() {
+      Alert.show("Mesh - Secure input is on here: the keys may not reach \(machine)", seconds: 4)
+    }
+  }
+
+  /// Takes the keyboard and mouse back, the pointer showing again at `position` along the edge, else where it left.
+  private func stopLending(at position: Double?, leave: Bool) {
+    guard case .lending(let machine, let side) = mode else {
+      return
+    }
+    flushMoves()
+    if leave {
+      send(.leave, to: machine)
+    }
+    mode = .local
+    heartbeat?.invalidate()
+    showCursor(at: geometry.point(on: side, at: position ?? enterPosition, inset: 3))
+    Output.log("Took the keyboard and mouse back from \(machine)", level: "info", logger: "meshInput")
+  }
+
+  /// Sends `event` while lending; returns whether it was taken.
+  private func forward(type: CGEventType, event: CGEvent) -> Bool {
+    guard case .lending(let machine, _) = mode else {
+      return false
+    }
+    switch type {
+    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      addMove(event)
+    case .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp:
+      flushMoves()
+      let down = [.leftMouseDown, .rightMouseDown, .otherMouseDown].contains(type)
+      send(
+        .button(
+          number: Int(event.getIntegerValueField(.mouseEventButtonNumber)), down: down,
+          clicks: Int(event.getIntegerValueField(.mouseEventClickState))), to: machine)
+    case .scrollWheel:
+      flushMoves()
+      let continuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
+      let vertical: CGEventField = continuous ? .scrollWheelEventPointDeltaAxis1 : .scrollWheelEventDeltaAxis1
+      let horizontal: CGEventField = continuous ? .scrollWheelEventPointDeltaAxis2 : .scrollWheelEventDeltaAxis2
+      send(
+        .scroll(
+          dy: Int(event.getIntegerValueField(vertical)), dx: Int(event.getIntegerValueField(horizontal)),
+          continuous: continuous, phase: Int(event.getIntegerValueField(.scrollWheelEventScrollPhase)),
+          momentum: Int(event.getIntegerValueField(.scrollWheelEventMomentumPhase))), to: machine)
+    case .keyDown, .keyUp:
+      let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+      let down = type == .keyDown
+      let modifiers = CGEventSource.flagsState(.hidSystemState).intersection([
+        .maskControl, .maskAlternate, .maskShift, .maskCommand,
+      ])
+      if down, Int64(code) == Self.escapeKey, modifiers == [.maskControl, .maskAlternate, .maskShift] {
+        stopLending(at: nil, leave: true)
+        return true
+      }
+      flushMoves()
+      if down {
+        keysDown.insert(code)
+      } else {
+        keysDown.remove(code)
+      }
+      send(
+        .key(
+          code: code, down: down, autorepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+          flags: event.flags.rawValue), to: machine)
+    case .flagsChanged:
+      flushMoves()
+      send(
+        .flags(code: Int(event.getIntegerValueField(.keyboardEventKeycode)), flags: event.flags.rawValue), to: machine)
+    default:
+      guard let media = NSEvent(cgEvent: event), media.type == .systemDefined, media.subtype.rawValue == 8 else {
+        return false
+      }
+      send(.media(data1: media.data1), to: machine)
+    }
+    return true
+  }
+
+  private func addMove(_ event: CGEvent) {
+    if skipMoves > 0 {
+      skipMoves -= 1
+      return
+    }
+    let dx = event.getDoubleValueField(.mouseEventDeltaX)
+    let dy = event.getDoubleValueField(.mouseEventDeltaY)
+    guard abs(dx) <= Self.warpJump, abs(dy) <= Self.warpJump else {
+      return
+    }
+    pendingDX += dx
+    pendingDY += dy
+    guard !flushScheduled else {
+      return
+    }
+    flushScheduled = true
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.moveBatch) { [weak self] in self?.flushMoves() }
+  }
+
+  private func flushMoves() {
+    flushScheduled = false
+    guard case .lending(let machine, _) = mode, pendingDX != 0 || pendingDY != 0 else {
+      return
+    }
+    send(.move(dx: pendingDX, dy: pendingDY), to: machine)
+    pendingDX = 0
+    pendingDY = 0
+  }
+
+  /// Freezes the pointer and hides it behind a window over each display, this app in front, so it shows nowhere here
+  /// while lent; it sits in the middle of its display, so its moves are never stopped by an edge.
+  private func hideCursor(near point: CGPoint) {
+    CGAssociateMouseAndMouseCursorPosition(0)
+    previousApp = NSWorkspace.shared.frontmostApplication
+    if previousApp?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+      previousApp = nil
+    }
+    covers = NSScreen.screens.map { screen in
+      let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.level = .screenSaver
+      window.isOpaque = false
+      window.backgroundColor = NSColor(white: 0, alpha: 0.01)
+      window.hasShadow = false
+      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+      window.isReleasedWhenClosed = false
+      window.orderFrontRegardless()
+      return window
+    }
+    NSApp.activate()
+    NSCursor.hide()
+    let display = geometry.nearest(to: point)
+    CGWarpMouseCursorPosition(CGPoint(x: display.midX, y: display.midY))
+    skipMoves = 2
+  }
+
+  private func showCursor(at point: CGPoint) {
+    CGWarpMouseCursorPosition(point)
+    CGAssociateMouseAndMouseCursorPosition(1)
+    NSCursor.unhide()
+    for window in covers {
+      window.orderOut(nil)
+    }
+    covers = []
+    previousApp?.activate()
+    previousApp = nil
+  }
+
+  // MARK: Borrowing
+
+  private func received(_ event: MeshInputEvent, from machine: String) {
+    switch (mode, event) {
+    case (_, .enter(let position, let flags)):
+      startBorrowing(from: machine, position: position, flags: flags)
+    case (.lending(let to, _), .back(let position)) where to == machine:
+      stopLending(at: position, leave: false)
+    case (.lending(let to, _), .takeover) where to == machine:
+      stopLending(at: nil, leave: false)
+    case (.lending(let to, _), .refused) where to == machine:
+      stopLending(at: nil, leave: false)
+      Alert.show(
+        "Mesh - \(machine) takes no keyboard and mouse from this Mac: its \(MeshInputSettings.settingKey) setting "
+          + "must name this Mac, and `mesh input` be on there", seconds: 6)
+    case (.lending(let to, _), .alive) where to == machine:
+      lastHeard = Date()
+    case (.borrowing(let from, _), _) where from == machine:
+      lastHeard = Date()
+      borrowed(event)
+    default:
+      break
+    }
+  }
+
+  private func startBorrowing(from machine: String, position: Double, flags: UInt64) {
+    guard isOn, let side = settings.side(of: machine) else {
+      send(.refused, to: machine)
+      return
+    }
+    if case .lending = mode {
+      stopLending(at: nil, leave: true)
+    }
+    releaseAll()
+    readDisplays()
+    pressed.modifier(-1, flags: flags)
+    takeover.reset()
+    remainderX = 0
+    remainderY = 0
+    lastHeard = Date()
+    mode = .borrowing(from: machine, side: side)
+    pointer = geometry.point(on: side, at: position, inset: 1)
+    postMouse(.mouseMoved, button: .left, delta: .zero)
+    startHeartbeat()
+    Output.log("Borrowing the keyboard and mouse of \(machine)", level: "info", logger: "meshInput")
+  }
+
+  /// Gives the keyboard and mouse back, telling their machine `event` (e.g. that the pointer went back), else nothing.
+  private func stopBorrowing(sending event: MeshInputEvent?) {
+    guard case .borrowing(let machine, _) = mode else {
+      return
+    }
+    releaseAll()
+    if let event {
+      send(event, to: machine)
+    }
+    mode = .local
+    heartbeat?.invalidate()
+    Output.log("Gave the keyboard and mouse back to \(machine)", level: "info", logger: "meshInput")
+  }
+
+  private func borrowed(_ event: MeshInputEvent) {
+    guard case .borrowing(_, let side) = mode else {
+      return
+    }
+    switch event {
+    case .move(let dx, let dy):
+      move(dx: dx, dy: dy, back: side)
+    case .button(let number, let down, let clicks):
+      pressed.button(number, down: down)
+      postButton(number, down: down, clicks: clicks)
+    case .scroll(let dy, let dx, let continuous, let phase, let momentum):
+      guard
+        let scroll = CGEvent(
+          scrollWheelEvent2Source: source, units: continuous ? .pixel : .line, wheelCount: 2, wheel1: Int32(dy),
+          wheel2: Int32(dx), wheel3: 0)
+      else {
+        return
+      }
+      scroll.setIntegerValueField(.scrollWheelEventIsContinuous, value: continuous ? 1 : 0)
+      scroll.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase))
+      scroll.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentum))
+      post(scroll, flags: pressed.flags)
+    case .key(let code, let down, let autorepeat, let flags):
+      pressed.key(code, down: down)
+      postKey(code, down: down, flags: flags, autorepeat: autorepeat)
+    case .flags(let code, let flags):
+      pressed.modifier(code, flags: flags)
+      postFlags(code, flags: flags)
+    case .media(let data1):
+      let flags = data1 & 0xFF00
+      guard
+        let media = NSEvent.otherEvent(
+          with: .systemDefined, location: .zero, modifierFlags: NSEvent.ModifierFlags(rawValue: UInt(flags)),
+          timestamp: 0, windowNumber: 0, context: nil, subtype: 8, data1: data1, data2: -1),
+        let cgEvent = media.cgEvent
+      else {
+        return
+      }
+      post(cgEvent, flags: nil)
+    case .held(let keys, let flags):
+      for code in pressed.stale(given: keys) {
+        pressed.key(code, down: false)
+        postKey(code, down: false, flags: flags, autorepeat: false)
+      }
+    case .leave:
+      stopBorrowing(sending: nil)
+    case .enter, .back, .takeover, .refused, .alive:
+      break
+    }
+  }
+
+  private func move(dx: Double, dy: Double, back: MeshInputSettings.Side) {
+    remainderX += dx * settings.speed
+    remainderY += dy * settings.speed
+    let delta = CGVector(dx: remainderX.rounded(.towardZero), dy: remainderY.rounded(.towardZero))
+    remainderX -= delta.dx
+    remainderY -= delta.dy
+    guard delta.dx != 0 || delta.dy != 0 else {
+      return
+    }
+    switch geometry.move(from: pointer, by: delta, back: back, buttonsHeld: !pressed.buttons.isEmpty) {
+    case .to(let point):
+      pointer = point
+      let button = pressed.buttons.min()
+      let type: CGEventType =
+        switch button {
+        case nil: .mouseMoved
+        case 0: .leftMouseDragged
+        case 1: .rightMouseDragged
+        default: .otherMouseDragged
+        }
+      postMouse(type, button: CGMouseButton(rawValue: UInt32(button ?? 0)) ?? .left, delta: delta)
+    case .back(let position):
+      stopBorrowing(sending: .back(position: position))
+    }
+  }
+
+  private func checkTakeover(type: CGEventType, event: CGEvent) {
+    switch type {
+    case .mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged:
+      let used = takeover.move(
+        dx: event.getDoubleValueField(.mouseEventDeltaX), dy: event.getDoubleValueField(.mouseEventDeltaY),
+        at: ProcessInfo.processInfo.systemUptime)
+      if used {
+        stopBorrowing(sending: .takeover)
+      }
+    case .keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel:
+      stopBorrowing(sending: .takeover)
+    default:
+      break
+    }
+  }
+
+  /// Releases every button, key and modifier held here by the keyboard and mouse borrowed.
+  private func releaseAll() {
+    for number in pressed.buttons {
+      postButton(number, down: false, clicks: 1)
+    }
+    for code in pressed.keys {
+      postKey(code, down: false, flags: 0, autorepeat: false)
+    }
+    for code in pressed.modifiers {
+      let flags = pressed.flags(releasing: code)
+      pressed.modifier(code, flags: flags)
+      postFlags(code, flags: flags)
+    }
+    pressed.clear()
+  }
+
+  private func postMouse(_ type: CGEventType, button: CGMouseButton, delta: CGVector) {
+    guard
+      let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: pointer, mouseButton: button)
+    else {
+      return
+    }
+    event.setIntegerValueField(.mouseEventDeltaX, value: Int64(delta.dx))
+    event.setIntegerValueField(.mouseEventDeltaY, value: Int64(delta.dy))
+    post(event, flags: pressed.flags)
+  }
+
+  private func postButton(_ number: Int, down: Bool, clicks: Int) {
+    let type: CGEventType =
+      switch number {
+      case 0: down ? .leftMouseDown : .leftMouseUp
+      case 1: down ? .rightMouseDown : .rightMouseUp
+      default: down ? .otherMouseDown : .otherMouseUp
+      }
+    guard
+      let event = CGEvent(
+        mouseEventSource: source, mouseType: type, mouseCursorPosition: pointer,
+        mouseButton: CGMouseButton(rawValue: UInt32(number)) ?? .center)
+    else {
+      return
+    }
+    event.setIntegerValueField(.mouseEventButtonNumber, value: Int64(number))
+    event.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
+    post(event, flags: pressed.flags)
+  }
+
+  private func postKey(_ code: Int, down: Bool, flags: UInt64, autorepeat: Bool) {
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: down) else {
+      return
+    }
+    if autorepeat {
+      event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+    }
+    post(event, flags: flags)
+  }
+
+  private func postFlags(_ code: Int, flags: UInt64) {
+    guard let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(code), keyDown: true) else {
+      return
+    }
+    event.type = .flagsChanged
+    post(event, flags: flags)
+  }
+
+  private func post(_ event: CGEvent, flags: UInt64?) {
+    if let flags {
+      event.flags = CGEventFlags(rawValue: flags)
+    }
+    event.setIntegerValueField(.eventSourceUserData, value: Self.marker)
+    event.post(tap: .cghidEventTap)
+    declareActivity()
+  }
+
+  /// Wakes the displays and keeps them on as the borrowed keyboard and mouse are used, which posted events do not do
+  /// by themselves; once a second at most.
+  private func declareActivity() {
+    guard Date().timeIntervalSince(lastActivity) >= 1 else {
+      return
+    }
+    lastActivity = Date()
+    _ = IOPMAssertionDeclareUserActivity("nailgun mesh input" as CFString, kIOPMUserActiveLocal, &activity)
+  }
+
+  // MARK: Heartbeat
+
+  /// Tells the other Mac, every `heartbeatSeconds`, this one is still there (and, lending, the keys still down), and
+  /// gives up once it says nothing for `silenceSeconds`.
+  private func startHeartbeat() {
+    heartbeat?.invalidate()
+    heartbeat = Timer.scheduledTimer(withTimeInterval: MeshInputEvent.heartbeatSeconds, repeats: true) {
+      [weak self] _ in
+      self?.beat()
+    }
+  }
+
+  private func beat() {
+    let silent = Date().timeIntervalSince(lastHeard) > MeshInputEvent.silenceSeconds
+    switch mode {
+    case .lending(let machine, _):
+      if silent {
+        stopLending(at: nil, leave: true)
+        Alert.show("Mesh - \(machine) stopped answering: the keyboard and mouse are back", seconds: 4)
+        return
+      }
+      send(.held(keys: keysDown.sorted(), flags: CGEventSource.flagsState(.hidSystemState).rawValue), to: machine)
+    case .borrowing(let machine, _):
+      if silent {
+        stopBorrowing(sending: nil)
+        Output.log("\(machine) stopped sending: its keyboard and mouse let go", level: "warning", logger: "meshInput")
+        return
+      }
+      send(.alive, to: machine)
+    case .local:
+      heartbeat?.invalidate()
+    }
+  }
+
+  private func send(_ event: MeshInputEvent, to machine: String) {
+    context.mesh.send(MeshInputEvent.event, arguments: event.arguments, to: machine)
+  }
+}

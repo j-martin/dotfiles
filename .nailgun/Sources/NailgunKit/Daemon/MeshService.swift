@@ -15,6 +15,8 @@ package final class MeshService {
   private var handlers: [String: Handler] = [:]
   private var described: [MeshEventInfo] = []
   private var sessionHandlers: [String: (MeshSession) -> Void] = [:]
+  /// The events not logged as they come, e.g. the keyboard and mouse events of `MeshInput`, many a second.
+  private var quiet: Set<String> = []
   /// The machines joining and leaving the mesh, told with an alert, checked every `presenceSeconds`.
   private var presence = MeshPresence()
   private var presenceTimer: Timer?
@@ -31,9 +33,13 @@ package final class MeshService {
   }
 
   /// Answers the event `info` describes, from the other machines, with `handler`, on the main thread; the other
-  /// machines see the description when they ask what this one handles (`MeshRouter.eventsEvent`).
-  package func handle(_ info: MeshEventInfo, _ handler: @escaping Handler) {
+  /// machines see the description when they ask what this one handles (`MeshRouter.eventsEvent`). A `quiet` event is
+  /// not logged as it comes.
+  package func handle(_ info: MeshEventInfo, quiet: Bool = false, _ handler: @escaping Handler) {
     handlers[info.event] = handler
+    if quiet {
+      self.quiet.insert(info.event)
+    }
     described.append(info)
     node?.describe(info)
   }
@@ -109,7 +115,9 @@ package final class MeshService {
     }
     node.onEvent = { [weak self] event, arguments, from, session in
       DispatchQueue.main.async {
-        Output.log("Mesh event \(event) from \(from)", level: "info", logger: "mesh")
+        if self?.quiet.contains(event) != true {
+          Output.log("Mesh event \(event) from \(from)", level: "info", logger: "mesh")
+        }
         if let handler = self?.sessionHandlers[event] {
           handler(session)
           return

@@ -64,6 +64,9 @@ package final class Settings {
     # The machines of the mesh, see nailgun.yaml, e.g. hosts: [{name: studio}, {name: box, destination: jm@box}].
     # mesh:
     #   hosts: []
+    # The Macs of the mesh beyond each edge of this Mac's displays, sharing its keyboard and mouse, see nailgun.yaml.
+    # meshInput:
+    #   neighbors: {right: studio}
     # Slack domain, with or without .slack.com, to team ID.
     slackTeamMapping: {}
     # Wi-Fi networks matched by SSID and address, `tailscale` being whether Tailscale is up on them, e.g.

@@ -449,8 +449,13 @@ public final class MeshRouter: @unchecked Sendable {
     pass(message, except: nil)
   }
 
-  /// Passes `message` on to every other machine linked.
+  /// Passes `message` on to every other machine linked, or only to the one it is `to` when linked to it, so a stream of
+  /// events for one machine (e.g. the keyboard and mouse it is lent) does not reach the others.
   private func pass(_ message: MeshMessage, except source: MeshLink?) {
+    if let target = message.to, let direct = links.first(where: { $0.machine == target && $0 !== source }) {
+      write(message, to: direct)
+      return
+    }
     for link in links where link !== source && link.machine != nil {
       write(message, to: link)
     }

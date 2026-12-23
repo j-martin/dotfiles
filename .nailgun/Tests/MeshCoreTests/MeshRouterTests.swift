@@ -96,6 +96,30 @@ import Testing
     #expect(Set(a.status().machines.keys) == ["a", "b", "c"])
   }
 
+  @Test func anEventForALinkedMachineGoesOnlyToIt() {
+    let a = MeshRouter(name: "a") { _, _ in }
+    let b = MeshRouter(name: "b") { _, _ in }
+    let atB = Received()
+    b.onEvent = { event, _, from, _ in atB.add("\(from):\(event)") }
+    link(a, b)
+    let toC = Received()
+    let c = MeshLink(
+      host: "c",
+      write: { line in
+        if let message = try? JSONDecoder().decode(MeshMessage.self, from: line), let event = message.event {
+          toC.add(event)
+        }
+      }, close: {})
+    a.queue.sync { a.attach(c) }
+    a.receive(MeshMessage(kind: .hello, from: "c", peers: ["a"]).line(), on: c)
+    settle(a, b)
+    a.send("input.move", arguments: ["1", "2"], to: "b")
+    a.send("media.pause")
+    settle(a, b)
+    #expect(atB.events == ["a:input.move", "a:media.pause"])
+    #expect(toC.events == ["media.pause"])
+  }
+
   @Test func aMachineKnownOnlyAsAPeerIsReachable() {
     var graph = MeshGraph()
     graph.update("a", links: ["b"])

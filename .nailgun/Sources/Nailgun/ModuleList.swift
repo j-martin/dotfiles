@@ -12,7 +12,7 @@ import Yams
 /// The ported modules, started by the daemon. Add a module here once ported.
 enum Modules {
   static let all: [Module.Type] = [
-    MeshModule.self, AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
+    MeshModule.self, MeshInputModule.self, AudioModule.self, UsbModule.self, HomeAutomationModule.self, WifiModule.self,
     BraveModule.self, GoogleChromeModule.self, SafariModule.self, GoogleMeetModule.self, MeetingBarModule.self,
     DeskPadModule.self,
     LinksModule.self,

@@ -65,9 +65,15 @@ dictation:
 # host goes in ~/.ssh/config; a list of its host names or addresses is tried in turn while the link fails), `options`, `command` (`~/bin/nailgun-core daemon mesh serve`) and `reversePort`: the mesh link
 # to the host then forwards that port there to ssh here, so `sshr` there goes back here, and `sshr <host>` uses it too
 # (2222 by default; each machine tunneling to the same host needs its own).
-# `nailgun mesh status` (Daemon › Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core
+# `nailgun mesh status` (Mesh › Mesh Status, shown once it has hosts) shows it; on Linux, `nailgun-core
 # mesh run` runs the node (systemd: `nailgun-core-mesh`). `nailgun mesh sync` syncs the dotfiles here, then on each other machine in turn, asking their questions here, again until they converge;
 # each rebuilds nailgun or nailgun-core when its sources changed.
+# The Macs of the mesh share their keyboard and mouse: `meshInput` in the private file names the machine beyond each
+# edge of this Mac's displays (`neighbors`, e.g. {right: studio}, the other Mac naming this one on the opposite edge),
+# with `modifier` (shift, control, option or command, held to cross), `blockCorners` (true: the corners never cross)
+# and `speed` (how far the pointer moves here for a move there). Pushing the pointer against that edge lends that Mac
+# the keyboard and mouse until the pointer comes back, that Mac's own are used, or ⌃⌥⇧⎋; `nailgun mesh input off`
+# (Mesh › Stop Sharing the Keyboard and Mouse) stops it until `on`.
 
 # A Herdr agent that needs you (blocked) shows a small toast in the top right corner while you work, once per agent,
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
