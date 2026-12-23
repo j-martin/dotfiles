@@ -51,7 +51,7 @@ func runDaemonCommand(_ arguments: [String]) {
     Daemon.post(command)
   case "sync":
     exit(GitCLI.homeSync(Array(arguments.dropFirst()), program: "nailgun daemon sync"))
-  case "mesh", "me":
+  case "mesh", "m", "me":
     runMeshCommand(Array(arguments.dropFirst()))
   case "rebuild":
     let source =

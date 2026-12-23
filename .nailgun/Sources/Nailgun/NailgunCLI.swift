@@ -63,7 +63,7 @@ enum NailgunCLI {
             passThrough: true),
         ], runnable: true),
       Node(
-        name: "mesh", aliases: ["me"],
+        name: "mesh", aliases: ["m", "me"],
         summary: "The machines sharing events over ssh, e.g. pausing or syncing the dotfiles",
         detail: "<command>\n\nThe machines sharing events over ssh, see `mesh help`; also `nailgun-core mesh`.",
         passThrough: true),

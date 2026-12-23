@@ -13,7 +13,7 @@ let usage = """
     space (s) <command>      Project/task spaces in ~/src/spaces, see `space help`
     git (g) <command>        Git workflows, e.g. `git sync`, see `git help`
     daemon (d) sync (sy)     Sync the dotfiles, then rebuild nailgun-core when its sources changed
-    mesh (me) <command>      The machines sharing events over ssh, see `mesh help`
+    mesh (m) <command>       The machines sharing events over ssh, see `mesh help`
     utils (u) machine        This machine's env (work, personal, ...), see `utils machine help`
     utils (u) ssh            Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`
     help                     Show this help
@@ -31,7 +31,7 @@ func fail(_ message: String) -> Never {
 
 let arguments = Array(CommandLine.arguments.dropFirst())
 let rest = Array(arguments.dropFirst())
-switch resolved(arguments.first, ["s": "space", "g": "git", "d": "daemon", "me": "mesh", "u": "utils"]) {
+switch resolved(arguments.first, ["s": "space", "g": "git", "d": "daemon", "m": "mesh", "me": "mesh", "u": "utils"]) {
 case "space":
   exit(SpaceCLI.run(rest, program: "nailgun-core space"))
 case "git":
