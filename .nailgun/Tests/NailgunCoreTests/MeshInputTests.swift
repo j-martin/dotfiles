@@ -22,6 +22,12 @@ struct MeshInputGeometryTests {
       geometry.crossing(at: CGPoint(x: 1000, y: 450), delta: push, neighbors: [.right], blockCorners: true) == nil)
   }
 
+  @Test func tellsWhichEdgeThePointerIsPushedAgainst() {
+    #expect(geometry.pushed(at: CGPoint(x: 1439, y: 5), delta: CGVector(dx: 3, dy: 0)) == .right)
+    #expect(geometry.pushed(at: CGPoint(x: 700, y: 0), delta: CGVector(dx: 0, dy: -3)) == .top)
+    #expect(geometry.pushed(at: CGPoint(x: 700, y: 400), delta: CGVector(dx: 3, dy: 0)) == nil)
+  }
+
   @Test func doesNotCrossIntoAnotherDisplay() {
     let point = CGPoint(x: 0, y: 450)
     let push = CGVector(dx: -5, dy: 0)

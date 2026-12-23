@@ -83,12 +83,8 @@ public struct MeshInputGeometry: Equatable, Sendable {
     return clamp(CGPoint(x: x, y: y), to: display)
   }
 
-  /// Returns the side whose machine the pointer at `point`, moved by `delta`, is pushed to, nil when it stays: pushed
-  /// against an edge of its display that has a neighbor in `neighbors` and no display beyond, out of its corners when
-  /// `blockCorners`.
-  public func crossing(
-    at point: CGPoint, delta: CGVector, neighbors: Set<Side>, blockCorners: Bool
-  ) -> Side? {
+  /// Returns the edge of its display the pointer at `point`, moved by `delta`, is pushed against, nil when none.
+  public func pushed(at point: CGPoint, delta: CGVector) -> Side? {
     let display = nearest(to: point)
     let pushed: [Side: Bool] = [
       .left: delta.dx < 0 && point.x <= display.minX + 0.5,
@@ -96,17 +92,29 @@ public struct MeshInputGeometry: Equatable, Sendable {
       .top: delta.dy < 0 && point.y <= display.minY + 0.5,
       .bottom: delta.dy > 0 && point.y >= display.maxY - 1.5,
     ]
-    return Side.allCases.first { side in
-      guard neighbors.contains(side), pushed[side] == true, !hasNeighbor(of: display, side: side, at: point) else {
-        return false
-      }
-      guard blockCorners else {
-        return true
-      }
-      return side.isVertical
-        ? point.y >= display.minY + Self.corner && point.y <= display.maxY - 1 - Self.corner
-        : point.x >= display.minX + Self.corner && point.x <= display.maxX - 1 - Self.corner
+    return Side.allCases.first { pushed[$0] == true }
+  }
+
+  /// Returns the side whose machine the pointer at `point`, moved by `delta`, is pushed to, nil when it stays: pushed
+  /// against an edge of its display that has a neighbor in `neighbors` and no display beyond, out of its corners when
+  /// `blockCorners`.
+  public func crossing(
+    at point: CGPoint, delta: CGVector, neighbors: Set<Side>, blockCorners: Bool
+  ) -> Side? {
+    let display = nearest(to: point)
+    guard let side = pushed(at: point, delta: delta), neighbors.contains(side),
+      !hasNeighbor(of: display, side: side, at: point)
+    else {
+      return nil
     }
+    guard blockCorners else {
+      return side
+    }
+    let clear =
+      side.isVertical
+      ? point.y >= display.minY + Self.corner && point.y <= display.maxY - 1 - Self.corner
+      : point.x >= display.minX + Self.corner && point.x <= display.maxX - 1 - Self.corner
+    return clear ? side : nil
   }
 
   /// Returns where the pointer at `point` goes, moved by `delta` by the machine beyond `back`: off the displays through

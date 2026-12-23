@@ -42,6 +42,7 @@ package final class MeshInputModule: Module {
   /// Takes every event while the keyboard and mouse are lent, sending it rather than letting it through.
   private var captureTap: CFMachPort?
   private var heartbeat: Timer?
+  private var lastTold = Date.distantPast
   private var lastHeard = Date()
 
   // Lending.
@@ -51,8 +52,9 @@ package final class MeshInputModule: Module {
   private var flushScheduled = false
   private var skipMoves = 0
   private var keysDown: Set<Int> = []
-  private var covers: [NSWindow] = []
-  private var previousApp: NSRunningApplication?
+  /// Where the pointer waits, hidden, while lent.
+  private var parked = CGPoint.zero
+  private let suppression = CGEventSource(stateID: .combinedSessionState)
 
   // Borrowing.
   private let source = CGEventSource(stateID: .privateState)
@@ -175,6 +177,9 @@ package final class MeshInputModule: Module {
       captureTap = makeTap(listening: false)
     }
     if let watchTap {
+      if CGEvent.tapIsEnabled(tap: watchTap) != watching {
+        Output.log("Watching the pointer: \(watching ? "on" : "off")", level: "info", logger: "meshInput")
+      }
       CGEvent.tapEnable(tap: watchTap, enable: watching)
     }
     if let captureTap {
@@ -248,17 +253,40 @@ package final class MeshInputModule: Module {
   private func checkCrossing(_ event: CGEvent) {
     let delta = CGVector(
       dx: event.getDoubleValueField(.mouseEventDeltaX), dy: event.getDoubleValueField(.mouseEventDeltaY))
-    guard
-      let side = geometry.crossing(
-        at: event.location, delta: delta, neighbors: Set(settings.neighbors.keys), blockCorners: settings.blockCorners),
-      let machine = settings.neighbors[side], held(settings.modifier, in: event.flags)
+    guard let pushed = geometry.pushed(at: event.location, delta: delta), let machine = settings.neighbors[pushed]
     else {
       return
     }
-    guard context.mesh.status()?.machines[machine] != nil else {
+    guard
+      geometry.crossing(
+        at: event.location, delta: delta, neighbors: [pushed], blockCorners: settings.blockCorners) != nil
+    else {
+      tell("Pushed against the \(pushed.rawValue) edge toward \(machine): a display beyond, or a corner")
       return
     }
-    startLending(to: machine, side: side, at: event.location)
+    guard held(settings.modifier, in: event.flags) else {
+      tell(
+        "Pushed against the \(pushed.rawValue) edge toward \(machine) without holding \(settings.modifier?.rawValue ?? "")"
+      )
+      return
+    }
+    let machines = context.mesh.status()?.machines.keys.sorted() ?? []
+    guard machines.contains(machine) else {
+      tell(
+        "Pushed against the \(pushed.rawValue) edge toward \(machine), no machine of the mesh: "
+          + (machines.isEmpty ? "no mesh node here" : machines.joined(separator: ", ")))
+      return
+    }
+    startLending(to: machine, side: pushed, at: event.location)
+  }
+
+  /// Logs why a push did not cross, once a second at most, as a push sends many moves.
+  private func tell(_ message: String) {
+    guard Date().timeIntervalSince(lastTold) >= 1 else {
+      return
+    }
+    lastTold = Date()
+    Output.log(message, level: "info", logger: "meshInput")
   }
 
   private func held(_ modifier: MeshInputSettings.Modifier?, in flags: CGEventFlags) -> Bool {
@@ -361,6 +389,11 @@ package final class MeshInputModule: Module {
   }
 
   private func addMove(_ event: CGEvent) {
+    if hypot(event.location.x - parked.x, event.location.y - parked.y) > 2 {
+      // The pointer got attached to the mouse again: it is parked again, its move still sent.
+      park()
+      skipMoves = 0
+    }
     if skipMoves > 0 {
       skipMoves -= 1
       return
@@ -389,43 +422,58 @@ package final class MeshInputModule: Module {
     pendingDY = 0
   }
 
-  /// Freezes the pointer and hides it behind a window over each display, this app in front, so it shows nowhere here
-  /// while lent; it sits in the middle of its display, so its moves are never stopped by an edge.
+  /// Hides the pointer and freezes it in the middle of its display while lent, so it shows nowhere here and its moves
+  /// are never stopped by an edge. Hidden for the whole display rather than by this app (`NSCursor`), which only hides
+  /// it while this app is in front.
   private func hideCursor(near point: CGPoint) {
-    CGAssociateMouseAndMouseCursorPosition(0)
-    previousApp = NSWorkspace.shared.frontmostApplication
-    if previousApp?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
-      previousApp = nil
-    }
-    covers = NSScreen.screens.map { screen in
-      let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-      window.level = .screenSaver
-      window.isOpaque = false
-      window.backgroundColor = NSColor(white: 0, alpha: 0.01)
-      window.hasShadow = false
-      window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-      window.isReleasedWhenClosed = false
-      window.orderFrontRegardless()
-      return window
-    }
-    NSApp.activate()
-    NSCursor.hide()
+    Self.hideInBackground()
     let display = geometry.nearest(to: point)
-    CGWarpMouseCursorPosition(CGPoint(x: display.midX, y: display.midY))
+    parked = CGPoint(x: display.midX, y: display.midY)
+    park()
+    CGDisplayHideCursor(CGMainDisplayID())
+  }
+
+  /// Puts the pointer back where it is parked, detached from the mouse: a warp suppresses no events (the suppression
+  /// interval 0), and the two moves after it may carry the jump.
+  private func park() {
+    suppression?.localEventsSuppressionInterval = 0
+    CGWarpMouseCursorPosition(parked)
+    CGAssociateMouseAndMouseCursorPosition(0)
     skipMoves = 2
   }
 
   private func showCursor(at point: CGPoint) {
     CGWarpMouseCursorPosition(point)
     CGAssociateMouseAndMouseCursorPosition(1)
-    NSCursor.unhide()
-    for window in covers {
-      window.orderOut(nil)
-    }
-    covers = []
-    previousApp?.activate()
-    previousApp = nil
+    CGDisplayShowCursor(CGMainDisplayID())
   }
+
+  /// Lets this app hide the pointer while another app is in front, through the private `SetsCursorInBackground`
+  /// property of its window server connection, as Barrier and Deskflow do: once.
+  private static let hideInBackground: () -> Void = {
+    var done = false
+    return {
+      guard !done else {
+        return
+      }
+      done = true
+      typealias DefaultConnection = @convention(c) () -> Int32
+      typealias SetProperty = @convention(c) (Int32, Int32, CFString, CFTypeRef) -> Int32
+      let process = UnsafeMutableRawPointer(bitPattern: -2)
+      guard let connection = dlsym(process, "_CGSDefaultConnection"),
+        let set = dlsym(process, "CGSSetConnectionProperty")
+      else {
+        Output.log("No SetsCursorInBackground: the pointer may show while lent", level: "warning", logger: "meshInput")
+        return
+      }
+      let id = unsafeBitCast(connection, to: DefaultConnection.self)()
+      let status = unsafeBitCast(set, to: SetProperty.self)(
+        id, id, "SetsCursorInBackground" as CFString, kCFBooleanTrue)
+      if status != 0 {
+        Output.log("SetsCursorInBackground failed: \(status)", level: "warning", logger: "meshInput")
+      }
+    }
+  }()
 
   // MARK: Borrowing
 
