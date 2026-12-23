@@ -30,13 +30,15 @@ final class PhoneLink: NSObject, WCSessionDelegate {
       return
     }
     waiting = true
+    // WatchConnectivity calls them on a queue of its own: `@Sendable` keeps them off the main actor, whose isolation
+    // check would otherwise stop the app there.
     session.sendMessage(
       [WatchMessage.actionKey: WatchMessage.playPause],
-      replyHandler: { reply in
+      replyHandler: { @Sendable reply in
         let text = reply[WatchMessage.resultKey] as? String ?? "Done"
         Task { @MainActor in self.finish(text) }
       },
-      errorHandler: { error in
+      errorHandler: { @Sendable error in
         let text = error.localizedDescription
         Task { @MainActor in self.finish(text) }
       })
