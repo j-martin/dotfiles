@@ -165,7 +165,7 @@ extension SpaceCLI {
             after the query) in Spaces; in Worktrees, a worktree of the highlighted repository on a new
             branch (based on its branch, or origin/HEAD), else a repository added; an agent in the space
             (or its directory) in Agents. ⌃D removes the space, removes the worktree (keeping its
-            branch), or suspends the agent (its session kept to resume).
+            branch), or suspends the agent (its session kept to resume), each once confirmed.
           """),
       CommandTree.Node(
         name: "browse", aliases: ["br"],

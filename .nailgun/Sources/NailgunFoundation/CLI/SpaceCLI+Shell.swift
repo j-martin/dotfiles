@@ -372,6 +372,9 @@ extension SpaceCLI {
         return try createFromCd(named: query, context: context)
       case .item(SpaceCdSelection.spacesTab, let index, _, "d") where index >= 0 && index < spacesTab.spaces.count:
         let removed = spacesTab.spaces[index]
+        guard try prompter.confirm("Remove the space \(removed.displayName)?", default: false) else {
+          continue
+        }
         _ = try remove(try Arguments([removed.path], valued: []), settings: settings, prompter: prompter)
         if selection.space?.path == removed.path {
           selection = SpaceCdSelection()
