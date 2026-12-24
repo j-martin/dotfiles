@@ -46,11 +46,6 @@ public enum MeshCLI {
     }
   }
 
-  /// The usage of every command, `program` being `nailgun mesh` or `nailgun-core mesh`.
-  public static func usage(_ program: String) -> String {
-    return commandTree.renderUsage(for: [], program: program) ?? ""
-  }
-
   /// Runs `arguments` (without `mesh`), printing to stdout and stderr; returns the exit status.
   /// `copy` puts text on the clipboard, e.g. the command joining a pairing, when the program can (the full nailgun);
   /// `switched` tells the process running the node (nailgun's daemon) that `start` or `stop` (`true`) changed it;
@@ -61,9 +56,14 @@ public enum MeshCLI {
     switched: ((_ stopped: Bool) -> Void)? = nil, daemon: ((_ action: String, _ arguments: [String]) -> Void)? = nil
   ) -> Int32 {
     let arguments = commandTree.expand(arguments)
-    if let help = commandTree.help(arguments, program: program) {
-      print(help.text)
-      return help.status
+    switch commandTree.dispatch(arguments, program: program) {
+    case .help(let text, let status):
+      print(text)
+      return status
+    case .unknown(let text):
+      return fail(text)
+    case .run:
+      break
     }
     let command = arguments.first
     let rest = Array(arguments.dropFirst())
@@ -126,7 +126,7 @@ public enum MeshCLI {
       case "run":
         return try runNode()
       default:
-        return fail("No command \(arguments[0])\n\n\(usage(program))")
+        return 1
       }
     } catch {
       return fail("\(error)")

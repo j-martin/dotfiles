@@ -57,8 +57,7 @@ enum NailgunCLI {
               [--lines <n>] [--follow]
 
               Print the last entries of the SQLite log as JSON lines.
-                --lines   Number of entries to print, 50 by default
-                --follow  Keep printing the new entries, checking every second
+              \(LogsCommand.options)
               """,
             passThrough: true),
         ], runnable: true),
@@ -75,22 +74,31 @@ enum NailgunCLI {
             name: "browser", aliases: ["br"], summary: "Read and change the tabs of a browser",
             detail: "Safari is scripted as Safari, other browsers as Chromium; each prints JSON.",
             children: [
-              leaf("tab", "Print the {title, url} of the active tab", "<app>"),
-              leaf("activate-tab", "Activate the app and the first tab whose title has it", "<app> <title>"),
-              leaf("close-tabs", "Close the tabs matched by {name: {titles, urlPrefixes}}", "<app> <matchers>"),
-              leaf("move-tabs", "Close the http(s) tabs not on the hosts, printing their URLs", "<app> <hosts>"),
-              leaf("run-js", "Run JavaScript in every tab, printing {count, error}", "<app> <javascript>"),
+              leaf("tab", "Print the {title, url} of the active tab", "<app>", aliases: ["t"]),
+              leaf(
+                "activate-tab", "Activate the app and the first tab whose title has it", "<app> <title>",
+                aliases: ["at"]),
+              leaf(
+                "close-tabs", "Close the tabs matched by {name: {titles, urlPrefixes}}", "<app> <matchers>",
+                aliases: ["ct"]),
+              leaf(
+                "move-tabs", "Close the http(s) tabs not on the hosts, printing their URLs", "<app> <hosts>",
+                aliases: ["mt"]),
+              leaf(
+                "run-js", "Run JavaScript in every tab, printing {count, error}", "<app> <javascript>", aliases: ["js"]),
             ]),
           Node(
             name: "finder", aliases: ["f"], summary: "Read the Finder selection and directory",
             children: [
-              leaf("selection", "Print the {title, url} of the first selected file"),
-              leaf("folder", "Print the directory of the front window, or the desktop"),
+              leaf("selection", "Print the {title, url} of the first selected file", aliases: ["s"]),
+              leaf("folder", "Print the directory of the front window, or the desktop", aliases: ["dir", "d"]),
             ]),
           Node(
             name: "display", aliases: ["di"], summary: "Read or set the brightness",
             children: [
-              leaf("brightness", "Print, or set from 0 to 1, the brightness of the main display", "[value]")
+              leaf(
+                "brightness", "Print, or set from 0 to 1, the brightness of the main display", "[value]", aliases: ["b"]
+              )
             ]),
           Node(
             name: "media", aliases: ["me"], summary: "Read the media sessions of the Mac",
@@ -101,55 +109,70 @@ enum NailgunCLI {
             ]),
           Node(
             name: "messages", aliases: ["msg"], summary: "Send iMessages",
-            children: [leaf("send", "Send an iMessage", "<recipient> <text>")]),
+            children: [leaf("send", "Send an iMessage", "<recipient> <text>", aliases: ["s"])]),
           leaf(
             "scene", "Turn on a Home Assistant scene, e.g. `scene office_light on`", "<name...>", aliases: ["sc"]),
         ]),
       Node(
         name: "snippets", aliases: ["sp"], summary: "Inspect, format and generate the snippets",
         children: [
-          leaf("dump", "Print the flattened snippets as JSON"),
-          leaf("check", "Print the invalid snippets, failing when there are any"),
-          leaf("fmt", "Format snippet YAML files, those of the config directories by default", "[--check] [files...]"),
-          leaf("generate", "Generate snippet groups from GitHub and GCP", "--output-dir <dir>"),
+          leaf("dump", "Print the flattened snippets as JSON", aliases: ["d"]),
+          leaf("check", "Print the invalid snippets, failing when there are any", aliases: ["c"]),
+          leaf(
+            "fmt", "Format snippet YAML files, those of the config directories by default", "[--check] [files...]",
+            aliases: ["f"]),
+          leaf(
+            "generate", "Generate snippet groups from GitHub and GCP", "-output-dir <dir>",
+            options: SnippetsGenerator.options, aliases: ["g"]),
         ]),
       Node(
         name: "reminders", aliases: ["rem"], summary: "Read and change Reminders as JSON",
         detail: "The JSON is read from stdin when given as `-`.",
         children: [
-          leaf("lists", "Print the names of the lists, the one used by default first", "[{\"list\": name}]"),
-          leaf("fetch", "Print the reminders whose notes start with prefix", "{\"list\": name, \"prefix\": text}"),
-          leaf("apply", "Apply {list, create, complete, reopen, rename, update}", "<changes>"),
+          leaf(
+            "lists", "Print the names of the lists, the one used by default first", "[{\"list\": name}]", aliases: ["l"]
+          ),
+          leaf(
+            "fetch", "Print the reminders whose notes start with prefix", "{\"list\": name, \"prefix\": text}",
+            aliases: ["f"]),
+          leaf("apply", "Apply {list, create, complete, reopen, rename, update}", "<changes>", aliases: ["a"]),
         ]),
       Node(
         name: "todo", aliases: ["td"], summary: "The dotfiles todos and questions, reminders of the Dotfiles list",
         children: [
           leaf(
-            "list", "Print the open todos, or the questions, each `<id>\\t<title>`", "[--questions] [--json] [--all]",
-            aliases: ["ls"]),
+            "list", "Print the open todos, or the questions (those answered with --answered), each `<id>\\t<title>`",
+            "[--questions|--answered] [--json] [--all]", aliases: ["ls", "l"]),
           leaf(
-            "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]"),
+            "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]",
+            aliases: ["a"]),
           leaf(
-            "ask", "Add a question for the user to the `Dotfiles - Questions` list", "[--notes <text>] <question>..."),
-          leaf("done", "Complete a todo or question, the summary added to its notes", "<id> [--summary <text>]"),
+            "ask", "Add a question for the user to the `Dotfiles - Questions` list, answered on its `Answer:` line",
+            "[--notes <text>] <question>...", aliases: ["q"]),
+          leaf(
+            "done", "Complete a todo or question, the summary added to its notes", "<id> [--summary <text>]",
+            aliases: ["d"]),
           leaf(
             "images",
             "Export the images attached to a todo and print their paths, or add the shortcut reading and attaching them",
             "<id> | --install", aliases: ["img"]),
-          leaf("types", "Print the types offered, most common first"),
+          leaf("types", "Print the types offered, most common first", aliases: ["t"]),
         ]),
       Node(
         name: "sync", aliases: ["sy"], summary: "Sync PRs, mentions and Jira issues to Reminders",
         children: [
           leaf(
-            "github-reviews", "Sync PRs to review, mentions and my own PRs to Reminders", "[options]", aliases: ["gh"]),
-          leaf("jira", "Sync Jira issues to Reminders", "[options]", aliases: ["j"]),
-          leaf("all", "Sync both, then every space (`space sync --all`)", "[--dry-run]", aliases: ["a"]),
+            "github-reviews", "Sync PRs to review, mentions and my own PRs to Reminders", "[options]",
+            options: GitHubReviewsSync.options, aliases: ["gh"]),
+          leaf("jira", "Sync Jira issues to Reminders", "[options]", options: JiraSync.options, aliases: ["j"]),
+          leaf(
+            "all", "Sync both, then every space (`space sync --all`)", "[-dry-run]", options: SyncAll.options,
+            aliases: ["a"]),
         ]),
       Node(
         name: "clipboard", aliases: ["cb"], summary: "Scan and convert the clipboard",
         children: [
-          leaf("scan", "Flag the secrets gitleaks finds in the clipboard history (Secrets tab)"),
+          leaf("scan", "Flag the secrets gitleaks finds in the clipboard history (Secrets tab)", aliases: ["s"]),
           leaf(
             "to-csv", "Replace the clipboard table, e.g. Google Sheets cells or Markdown, with CSV", aliases: ["csv"]),
           leaf("to-markdown", "Replace the clipboard rich text, e.g. Google Docs, with Markdown", aliases: ["md"]),
@@ -175,17 +198,18 @@ enum NailgunCLI {
         ]),
       leaf(
         "open", "Open files in the editor of the `editor` setting",
-        "[--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -", aliases: ["o"]),
+        "[--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -\n"
+          + "       nailgun open [--editor <name>] --find [query...]", options: OpenCommand.options, aliases: ["o"]),
       Node(
         name: "utils", aliases: ["u"], summary: "Jobs, activity hours, Secure Input, this machine's env and ssh",
         children: [
           Node(
             name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
-            detail: "\n\nList the jobs of nailgun.yaml with their last and next runs.",
-            children: [leaf("run", "Run the job now, in the daemon", "<name>")], runnable: true),
+            detail: "[run <name>]\n\nList the jobs of nailgun.yaml with their last and next runs, or run one now.",
+            children: [leaf("run", "Run the job now, in the daemon", "<name>", aliases: ["r"])], runnable: true),
           leaf(
             "activity-hours", "Print the unlocked time of each recent day", "[--days <n>] [--file <path,...>]",
-            aliases: ["ah"]),
+            options: ActivityHoursCommand.options, aliases: ["ah"]),
           leaf(
             "secure-input", "Print the app holding Secure Input, which stops snippets from expanding",
             aliases: ["si"]),
@@ -193,16 +217,24 @@ enum NailgunCLI {
             "machine", "This machine's env (work, personal, ...), see `utils machine help`", "<command>",
             aliases: ["m"]),
           leaf(
-            "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>"),
+            "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>",
+            aliases: ["sh"]),
         ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
       leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.")
 
-  /// Returns a command that parses its own options, `synopsis` and `summary` its usage.
-  private static func leaf(_ name: String, _ summary: String, _ synopsis: String = "", aliases: [String] = []) -> Node {
-    return Node(
-      name: name, aliases: aliases, summary: summary, detail: "\(synopsis)\n\n\(summary).", passThrough: true)
+  /// Returns the usage of the command or group at `path`, the root's for `[]`.
+  static func usage(_ path: [String] = []) -> String {
+    return tree.renderUsage(for: path, program: "nailgun") ?? ""
+  }
+
+  /// Returns a command that parses its own options, `synopsis`, `summary` and `options` its usage.
+  private static func leaf(
+    _ name: String, _ summary: String, _ synopsis: String = "", options: String = "", aliases: [String] = []
+  ) -> Node {
+    let detail = "\(synopsis)\n\n\(summary)." + (options.isEmpty ? "" : "\n\(options)")
+    return Node(name: name, aliases: aliases, summary: summary, detail: detail, passThrough: true)
   }
 }

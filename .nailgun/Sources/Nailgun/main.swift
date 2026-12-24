@@ -5,21 +5,25 @@ import NailgunReminders
 
 /// Returns the usage of the command or group at `path`, the root's for `[]`.
 func usage(_ path: [String] = []) -> String {
-  return NailgunCLI.tree.renderUsage(for: path, program: "nailgun") ?? ""
+  return NailgunCLI.usage(path)
 }
 
-let arguments = NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space`, `git`, `mesh`, `utils machine` and `utils ssh` show their own trees' help; `daemon mesh` is `mesh`'s former
-// place, kept for the links and units still running it.
-if !["space", "git", "mesh"].contains(arguments.first ?? ""), Array(arguments.prefix(2)) != ["daemon", "mesh"],
-  !["machine", "ssh"].contains(where: { Array(arguments.prefix(2)) == ["utils", $0] }),
-  let path = NailgunCLI.tree.helpPath(arguments)
-{
+// `space`, `git`, `mesh`, `utils machine` and `utils ssh` show their own trees' help, `help <path...>` included;
+// `daemon mesh` is `mesh`'s former place, kept for the links and units still running it.
+let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"]]
+let arguments = CommandTree.delegatingHelp(
+  NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst())), to: delegated)
+if !delegated.contains(where: { arguments.starts(with: $0) }), let path = NailgunCLI.tree.helpPath(arguments) {
   guard NailgunCLI.tree.node(at: path) != nil || path.isEmpty else {
     fail("No command \(path.joined(separator: " "))\n\n" + usage())
   }
   print(usage(path))
   exit(0)
+}
+if !delegated.contains(where: { arguments.starts(with: $0) }),
+  let (group, word) = NailgunCLI.tree.unknownCommand(arguments)
+{
+  fail("No command \((group + [word]).joined(separator: " "))\n\n" + usage(group))
 }
 let configPath = SnippetsConfig.defaultPath
 

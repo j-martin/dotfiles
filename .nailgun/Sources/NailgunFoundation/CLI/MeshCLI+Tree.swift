@@ -130,11 +130,12 @@ extension MeshCLI {
           keeps it stopped.
           """, passThrough: true),
       .init(
-        name: "serve", summary: "Bridge stdin and stdout to this machine's node: what ssh runs for another node",
+        name: "serve", aliases: ["sv"],
+        summary: "Bridge stdin and stdout to this machine's node: what ssh runs for another node",
         detail: "\n\nBridge stdin and stdout to this machine's node: what ssh runs for another node.", passThrough: true
       ),
       .init(
-        name: "run", aliases: ["daemon"], summary: "Run this machine's node, where nailgun's daemon does not",
+        name: "run", aliases: ["daemon", "rn"], summary: "Run this machine's node, where nailgun's daemon does not",
         detail: """
 
 

@@ -4,8 +4,8 @@ import NailgunKit
 
 /// `nailgun utils activity-hours`: prints the unlocked time of each recent day from the activity events of the logs.
 enum ActivityHoursCommand {
-  static let usage = """
-    Usage: nailgun utils activity-hours [--days <n>] [--file <path,...>]
+  /// The options of `nailgun utils activity-hours`, shown by its `--help`.
+  static let options = """
       --days  Number of days to show, including today, 7 by default
       --file  Comma separated logs, SQLite (.sqlite) or JSON Lines, missing ones skipped; nailgun's logs and the old
               Hammerspoon one by default
@@ -29,7 +29,7 @@ enum ActivityHoursCommand {
     let files = takeOption("file", from: &arguments).map { $0.split(separator: ",").map(String.init) } ?? defaultFiles
     let days = takeOption("days", from: &arguments).map { Int($0) ?? 0 } ?? 7
     guard arguments.isEmpty, days > 0 else {
-      fail(usage)
+      fail(NailgunCLI.usage(["utils", "activity-hours"]))
     }
     var events: [ActivityHours.Event] = []
     for path in files where FileManager.default.fileExists(atPath: path) {

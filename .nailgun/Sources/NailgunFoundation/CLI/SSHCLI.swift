@@ -6,12 +6,16 @@ public enum SSHCLI {
   /// Runs `arguments` (without `ssh`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String, prompter: Prompter = TerminalPrompter()) -> Int32 {
     let arguments = commandTree.expand(arguments)
-    if let help = commandTree.help(arguments, program: program) {
-      print(help.text)
-      return help.status
+    switch commandTree.dispatch(arguments, program: program) {
+    case .help(let text, let status):
+      print(text)
+      return status
+    case .unknown(let text):
+      return fail(text)
+    case .run:
+      break
     }
     let command = arguments.first
-    let usage = commandTree.renderUsage(for: [], program: program) ?? ""
     let rest = Array(arguments.dropFirst())
     do {
       switch command {
@@ -42,7 +46,7 @@ public enum SSHCLI {
       case "back":
         return try SSHReverse.back()
       default:
-        return fail("No command \(arguments[0])\n\n\(usage)")
+        return 1
       }
     } catch {
       return fail("\(error)")

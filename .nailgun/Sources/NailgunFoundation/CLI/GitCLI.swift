@@ -5,12 +5,17 @@ public enum GitCLI {
   /// Runs `arguments` (without `git`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String) -> Int32 {
     let arguments = commandTree.expand(arguments)
-    if let help = commandTree.help(arguments, program: program) {
-      print(help.text)
-      return help.status
+    switch commandTree.dispatch(arguments, program: program) {
+    case .help(let text, let status):
+      print(text)
+      return status
+    case .unknown(let text):
+      FileHandle.standardError.write(Data((text + "\n").utf8))
+      return 1
+    case .run:
+      break
     }
     let command = arguments.first
-    let usage = commandTree.renderUsage(for: [], program: program) ?? ""
     switch command {
     case "sync":
       do {
@@ -27,7 +32,6 @@ public enum GitCLI {
         return banner("\(error)")
       }
     default:
-      FileHandle.standardError.write(Data("Unknown command: \(command ?? "")\n\n\(usage)\n".utf8))
       return 1
     }
   }

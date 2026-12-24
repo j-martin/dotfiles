@@ -40,32 +40,42 @@ let tree = CommandTree(
       name: "utils", aliases: ["u"], summary: "This machine's env, and keys and reverse tunnels for the hosts",
       children: [
         Node(
-          name: "machine", summary: "This machine's env (work, personal, ...), see `utils machine help`",
+          name: "machine", aliases: ["m"],
+          summary: "This machine's env (work, personal, ...), see `utils machine help`",
           detail: "<command>\n\nThis machine's env (work, personal, ...), see `utils machine help`.",
           passThrough: true),
         Node(
-          name: "ssh", summary: "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`",
+          name: "ssh", aliases: ["sh"], summary: "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`",
           detail: "<command>\n\nKeys for the hosts and reverse tunnels (sshr), see `utils ssh help`.",
           passThrough: true),
       ]),
   ],
-  footer: "nailgun's commands that run without the app, e.g. on a Linux box, laid out as `nailgun` is (alias ngc).")
+  footer: """
+    nailgun's commands that run without the app, e.g. on a Linux box, laid out as `nailgun` is (alias ngc).
+    Run `nailgun-core <command|group> --help` (or `nailgun-core help <path...>`) for details.
+    """)
 
 func fail(_ message: String) -> Never {
   FileHandle.standardError.write(Data("\(message)\n".utf8))
   exit(1)
 }
 
-let arguments = tree.expand(Array(CommandLine.arguments.dropFirst()))
-// `space`, `git`, `mesh` and the `utils` commands answer their own help, from their own trees.
-let delegated =
-  ["space", "git", "mesh"].contains(arguments.first ?? "")
-  || (arguments.first == "utils" && arguments.count > 2) || Array(arguments.prefix(2)) == ["daemon", "mesh"]
-if !delegated, let help = tree.help(arguments, program: "nailgun-core") {
-  print(help.text)
-  exit(help.status)
-}
+/// The commands showing their own tree's help.
+let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"]]
+let arguments = CommandTree.delegatingHelp(tree.expand(Array(CommandLine.arguments.dropFirst())), to: delegated)
 let rest = Array(arguments.dropFirst())
+let program = "nailgun-core"
+if !delegated.contains(where: { arguments.starts(with: $0) }) {
+  switch tree.dispatch(arguments, program: program) {
+  case .help(let text, let status):
+    print(text)
+    exit(status)
+  case .unknown(let text):
+    fail(text)
+  case .run:
+    break
+  }
+}
 switch arguments.first {
 case "space":
   exit(SpaceCLI.run(rest, program: "nailgun-core space"))
@@ -75,10 +85,10 @@ case "daemon":
   switch rest.first {
   case "sync":
     exit(GitCLI.homeSync(Array(rest.dropFirst()), program: "nailgun-core daemon sync"))
-  case "mesh":
+  case "mesh", "me":
     exit(MeshCLI.run(Array(rest.dropFirst()), program: "nailgun-core mesh"))
   default:
-    fail(tree.renderUsage(for: ["daemon"], program: "nailgun-core") ?? "")
+    fail(tree.renderUsage(for: ["daemon"], program: program) ?? "")
   }
 case "mesh":
   exit(MeshCLI.run(rest, program: "nailgun-core mesh"))
@@ -89,8 +99,8 @@ case "utils":
   case "ssh":
     exit(SSHCLI.run(Array(rest.dropFirst()), program: "nailgun-core utils ssh"))
   default:
-    fail(tree.renderUsage(for: ["utils"], program: "nailgun-core") ?? "")
+    fail(tree.renderUsage(for: ["utils"], program: program) ?? "")
   }
 default:
-  fail("No command \(arguments[0])\n\n" + (tree.renderUsage(for: [], program: "nailgun-core") ?? ""))
+  fail(tree.renderUsage(for: [], program: program) ?? "")
 }

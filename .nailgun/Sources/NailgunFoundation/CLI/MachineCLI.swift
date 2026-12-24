@@ -5,15 +5,15 @@ public enum MachineCLI {
   /// Runs `arguments` (without `machine`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String) -> Int32 {
     let arguments = commandTree.expand(arguments)
-    if let help = commandTree.help(arguments, program: program) {
-      print(help.text)
-      return help.status
-    }
-    let command = arguments.first
-    let usage = commandTree.renderUsage(for: [], program: program) ?? ""
-    guard command == "env" else {
-      FileHandle.standardError.write(Data("No command \(arguments[0])\n\n\(usage)\n".utf8))
+    switch commandTree.dispatch(arguments, program: program) {
+    case .help(let text, let status):
+      print(text)
+      return status
+    case .unknown(let text):
+      FileHandle.standardError.write(Data((text + "\n").utf8))
       return 1
+    case .run:
+      break
     }
     let options = Set(arguments.dropFirst())
     guard options.isSubset(of: ["--write"]) else {

@@ -25,8 +25,8 @@ import NailgunReminders
 
 /// `nailgun sync jira`.
 enum JiraSync {
-  static let usage = """
-    Usage: nailgun sync jira [options]
+  /// The options of `nailgun sync jira`, shown by its `--help`.
+  static let options = """
       -clipboard
         \tprint the URLs of the matching issues for the clipboard history (see ScheduleOutput.clipboardLine)
       -dry-run
@@ -50,19 +50,19 @@ enum JiraSync {
   /// Returns the options parsed from `arguments`, exiting with 2 on unknown or invalid ones like Go's `flag` package.
   static func parseOptions(_ arguments: [String]) -> Options {
     if arguments.contains(where: { ["-h", "-help", "--h", "--help"].contains($0) }) {
-      FileHandle.standardError.write(Data((usage + "\n").utf8))
+      print(NailgunCLI.usage(["sync", "jira"]))
       exit(0)
     }
     let options: Options
     do {
       options = try Options(arguments, boolean: ["dry-run", "clipboard"])
     } catch {
-      fail("\(error)\n\(usage)", code: 2)
+      fail("\(error)\n\n" + NailgunCLI.usage(["sync", "jira"]), code: 2)
     }
     if let unknown = Set(options.values.keys).union(options.flags).subtracting(["list", "jql", "dry-run", "clipboard"])
       .first
     {
-      fail("flag provided but not defined: -\(unknown)\n\(usage)", code: 2)
+      fail("flag provided but not defined: -\(unknown)\n\n" + NailgunCLI.usage(["sync", "jira"]), code: 2)
     }
     return options
   }

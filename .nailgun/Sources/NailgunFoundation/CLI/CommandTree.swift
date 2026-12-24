@@ -61,6 +61,9 @@ public struct CommandTree: Sendable {
     }
   }
 
+  /// The root footer's line telling how to see a command's help.
+  public static let detailsHint = "Run `<command> --help` (or `help <command>`) for details on a command."
+
   /// Top-level nodes: commands (`children.isEmpty || runnable`) and groups (`!children.isEmpty && !runnable`).
   public var nodes: [Node]
   /// Footer appended to the root usage.
@@ -136,6 +139,68 @@ public struct CommandTree: Sendable {
     }
     if options.contains(where: Self.isHelp) {
       return path
+    }
+    return nil
+  }
+
+  /// What `dispatch` found `arguments` to ask for.
+  public enum Dispatch: Equatable, Sendable {
+    /// Print `text`, the usage asked for (to stdout), then exit with `status`: 1 without any argument, else 0.
+    case help(text: String, status: Int32)
+    /// Fail with `text` (to stderr): no command of that name, followed by the usage.
+    case unknown(text: String)
+    /// Run the top-level `command`, by its canonical name, with the arguments after it, their aliases expanded.
+    case run(command: String, arguments: [String])
+  }
+
+  /// Returns what `arguments` ask of a CLI built on this tree, `program` naming it in the usage: its help (`--help`,
+  /// `-h`, `help [path...]`, or nothing), a command to run, or a command it does not have.
+  public func dispatch(_ arguments: [String], program: String) -> Dispatch {
+    let expanded = expand(arguments)
+    if let path = helpPath(expanded) {
+      guard let text = renderUsage(for: path, program: program) else {
+        return .unknown(text: "No command \(path.joined(separator: " "))\n\n" + renderRoot(program: program))
+      }
+      return .help(text: text, status: expanded.isEmpty ? 1 : 0)
+    }
+    guard let first = expanded.first, let node = nodes.first(where: { $0.matches(first) }) else {
+      return .unknown(text: "No command \(arguments.first ?? "")\n\n" + renderRoot(program: program))
+    }
+    return .run(command: node.name, arguments: Array(expanded.dropFirst()))
+  }
+
+  /// Returns `arguments` (aliases expanded) with a `help <path...>` naming a command of `delegated`, one that shows
+  /// its own tree's help (e.g. `mesh`, `utils ssh`), turned into that command's own `help`, e.g. `help mesh sync` into
+  /// `mesh help sync`; else `arguments` as they are.
+  public static func delegatingHelp(_ arguments: [String], to delegated: [[String]]) -> [String] {
+    guard arguments.first == "help" else {
+      return arguments
+    }
+    let path = Array(arguments.dropFirst())
+    guard let command = delegated.first(where: { path.starts(with: $0) }) else {
+      return arguments
+    }
+    return command + ["help"] + path.dropFirst(command.count)
+  }
+
+  /// Returns the group of `arguments` (aliases expanded) and the word after it that names none of its commands, e.g.
+  /// `(["todo"], "nope")` for `todo nope`; `nil` when every word names a command, or the first is an option or
+  /// is handed to a command parsing its own arguments.
+  public func unknownCommand(_ arguments: [String]) -> (group: [String], word: String)? {
+    var candidates = nodes
+    var path: [String] = []
+    for argument in arguments {
+      if argument.hasPrefix("-") {
+        return nil
+      }
+      guard let matched = candidates.first(where: { $0.matches(argument) }) else {
+        return path.isEmpty ? nil : (path, argument)
+      }
+      if matched.passThrough || matched.children.isEmpty {
+        return nil
+      }
+      path.append(matched.name)
+      candidates = matched.children
     }
     return nil
   }

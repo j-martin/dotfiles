@@ -28,6 +28,22 @@ import NailgunReminders
 
 /// `nailgun sync github-reviews`.
 enum GitHubReviewsSync {
+  /// The options of `nailgun sync github-reviews`, shown by its `--help`.
+  static let options = """
+      -clipboard
+        \tprint the URLs of the pull requests found for the clipboard history (see ScheduleOutput.clipboardLine)
+      -dry-run
+        \tprint the changes without applying them (also with the remindersDryRun setting)
+      -list string
+        \tReminders list (default: the remindersLists setting's github, else default)
+      -mention-days int
+        \tdays of mentions to remind (default \(GitHubMentions.defaultDays))
+      -query string
+        \tGitHub search for the pull requests to review (default "\(GitHubReviews.defaultQuery)")
+      -skip-own
+        \tskip the reminders of my own pull requests
+    """
+
   /// Runs the sync with `arguments`, `-list` (the `remindersLists` setting's `github`, else `default`, when not given),
   /// `-query`, `-mention-days`, `-skip-own`, `-dry-run` (also the `remindersDryRun` setting) and `-clipboard`, printing
   /// the URLs of the pull requests found for the clipboard history (see `ScheduleOutput.clipboardLine`), exiting 1 on

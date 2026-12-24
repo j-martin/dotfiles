@@ -6,9 +6,8 @@ import NailgunKit
 
 /// `nailgun open`: opens files in the editor picked by the `editor` setting of `nailgun.yaml`.
 enum OpenCommand {
-  static let usage = """
-    Usage: nailgun open [--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -
-           nailgun open [--editor <name>] --find [query...]
+  /// The options of `nailgun open`, shown by its `--help`.
+  static let options = """
       Opens the file at its line and column, both optional and possibly empty, or every path, in the editor named, else
       of its extension, else the default one of the `editor` setting in ~/.config/nailgun/nailgun.yaml. A Reminders
       UUID (from `nailgun todo list`) or `x-apple-reminderkit://…` URL opens that task directly in Reminders. `-` opens
@@ -41,7 +40,7 @@ enum OpenCommand {
       return
     }
     guard let request = OpenArguments.parse(rest) else {
-      fail(usage)
+      fail(NailgunCLI.usage(["open"]))
     }
     let config = Settings().value("editor", as: EditorConfig.self) ?? EditorConfig()
     switch request {

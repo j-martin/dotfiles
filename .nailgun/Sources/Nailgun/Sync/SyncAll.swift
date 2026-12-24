@@ -5,8 +5,8 @@ import NailgunKit
 /// `nailgun sync all`: the GitHub reviews, then the Jira issues, to their Reminders lists, then every space, each
 /// one run even when one before failed.
 enum SyncAll {
-  static let usage = """
-    Usage: nailgun sync all [-dry-run]
+  /// The options of `nailgun sync all`, shown by its `--help`.
+  static let options = """
       -dry-run
         \tprint the Reminders changes without applying them (also with the remindersDryRun setting); the spaces are
         \tstill synced
@@ -15,12 +15,11 @@ enum SyncAll {
   /// Runs every sync with `arguments`, exiting with 1 when one failed and 2 on an unknown option.
   static func run(_ arguments: [String]) {
     if arguments.contains(where: { ["-h", "-help", "--h", "--help"].contains($0) }) {
-      FileHandle.standardError.write(Data((usage + "\n").utf8))
+      print(NailgunCLI.usage(["sync", "all"]))
       exit(0)
     }
     if let unknown = arguments.first(where: { $0 != "-dry-run" }) {
-      FileHandle.standardError.write(Data("flag provided but not defined: \(unknown)\n\(usage)\n".utf8))
-      exit(2)
+      fail("flag provided but not defined: \(unknown)\n\n" + NailgunCLI.usage(["sync", "all"]), code: 2)
     }
     var failed: [String] = []
     let steps: [(String, () throws -> Void)] = [

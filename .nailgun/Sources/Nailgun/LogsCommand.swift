@@ -4,8 +4,8 @@ import NailgunKit
 
 /// `nailgun daemon logs`: prints the last entries of the SQLite log of nailgun as JSON lines, then follows it.
 enum LogsCommand {
-  static let usage = """
-    Usage: nailgun daemon logs [--lines <n>] [--follow]
+  /// The options of `nailgun daemon logs`, shown by its `--help`.
+  static let options = """
       --lines   Number of entries to print, 50 by default
       --follow  Keep printing the new entries, checking every second
     """
@@ -17,7 +17,7 @@ enum LogsCommand {
     let follow = arguments.contains("--follow")
     arguments.removeAll { $0 == "--follow" }
     guard arguments.isEmpty, count >= 0 else {
-      fail(usage)
+      fail(NailgunCLI.usage(["daemon", "logs"]))
     }
     do {
       try Log.prepare()

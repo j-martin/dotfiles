@@ -16,8 +16,8 @@ import NailgunKit
 
 /// `nailgun snippets generate`.
 enum SnippetsGenerator {
-  static let usage = """
-    Usage of nailgun snippets generate:
+  /// The options of `nailgun snippets generate`, shown by its `--help`.
+  static let options = """
       -output-dir string
         \tDirectory of the JSON files to write (required)
     """
@@ -28,11 +28,11 @@ enum SnippetsGenerator {
     do {
       options = try Options(arguments)
     } catch {
-      fail("\(error)\n\(usage)", code: 2)
+      fail("\(error)\n\n" + NailgunCLI.usage(["snippets", "generate"]), code: 2)
     }
     let outputDir = options.value("output-dir")
     if outputDir.isEmpty {
-      fail(usage, code: 2)
+      fail(NailgunCLI.usage(["snippets", "generate"]), code: 2)
     }
     let github = GitHubClient.hasToken
     let gcp = Shell.has("gcloud")
