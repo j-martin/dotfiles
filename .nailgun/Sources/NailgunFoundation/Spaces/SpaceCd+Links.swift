@@ -32,6 +32,10 @@ extension SpaceCd {
   public static func newKey(_ title: String) -> PromptKey {
     return PromptKey(key: "n", title: title, withoutRow: true)
   }
+  /// On every tab: opens the root of the space (⌃R, ⌘R in nailgun's picker), the Worktrees tab listing only its
+  /// worktrees.
+  public static let spaceRootKey = PromptKey(key: "r", title: "opens the space's root", withoutRow: true)
+
   /// The key removing what is highlighted (⌃D, ⌘D in nailgun's picker): a space, a worktree, or suspending an agent.
   public static func deleteKey(_ title: String) -> PromptKey {
     return PromptKey(key: "d", title: title)

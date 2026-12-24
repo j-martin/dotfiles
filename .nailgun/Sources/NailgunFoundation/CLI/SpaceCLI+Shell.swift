@@ -327,7 +327,8 @@ extension SpaceCLI {
       }
       let spacesTab = spacesPickerTab(spaces, context: context)
       let space = selection.space
-      let offered = space.map { latestFirst(SpaceCd.offered(in: $0, withRoot: $0.path != inside?.path), in: $0) } ?? []
+      let offered =
+        space.map { latestFirst(SpaceCd.offered(in: $0, withRoot: false), in: $0).filter { $0 != 0 } } ?? []
       let elsewhere = space.map { SpaceCd.repositoryRows(of: store.list(), excluding: $0.path) } ?? []
       let repositoriesTab = space.map {
         repositoriesPickerTab(of: $0, offered: offered, elsewhere: elsewhere, context: context)
@@ -407,6 +408,18 @@ extension SpaceCLI {
         return 0
       case .suspend(let agent):
         try suspend(agent, context: context)
+      case .root(let tab, let item):
+        let highlighted =
+          tab == SpaceCdSelection.spacesTab && spacesTab.spaces.indices.contains(item) ? spacesTab.spaces[item] : nil
+        guard let target = space ?? highlighted else {
+          throw SpaceStore.Failure(description: "Pick a space first, to open its root")
+        }
+        let goes = SpaceCd.files(
+          from: SpaceCd.choices(in: target)[0], rootChoice: true, of: target, switching: switching)
+        if let first = SpaceCd.byModification(goes).first {
+          try go(to: first.go, in: target, context: context)
+        }
+        return 0
       case .item(SpaceCdSelection.spacesTab, let index, _, _) where index >= spacesTab.spaces.count:
         let row = spacesTab.repositories[index - spacesTab.spaces.count]
         selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
@@ -515,7 +528,7 @@ extension SpaceCLI {
       searchOnlyFrom: offered.count,
       details: details,
       keys: [
-        SpaceCd.goThereKey, SpaceCd.newKey("new worktree from its branch (else adds a repository)"),
+        SpaceCd.goThereKey, SpaceCd.newKey("new worktree from its branch, or another repository"),
         SpaceCd.deleteKey("removes the worktree"),
       ])
   }
@@ -579,7 +592,12 @@ extension SpaceCLI {
       case .originHead: return "origin/HEAD"
       }
     }
-    let base = bases[try context.prompter.pickOne("Base of the new branch", items: items, preselected: 0)]
+    let picked = try context.prompter.pickOne(
+      "Base of the new branch", items: items + ["Another repository instead…"], preselected: 0)
+    guard bases.indices.contains(picked) else {
+      return try addRepositories(to: space, context: context)
+    }
+    let base = bases[picked]
     let branch = try context.prompter.text(
       "New branch of \(worktree.repository)", initial: worktrees.suggestedBranch(of: worktree, in: space)
     ).trimmingCharacters(in: .whitespaces)
@@ -655,6 +673,8 @@ extension SpaceCLI {
     case newAgent(Space?)
     /// ⌃D on the Agents tab: the agent to suspend.
     case suspend(SpaceCd.Agent)
+    /// ⌃R on any tab: the root of the space, of the tab and item highlighted when no space is picked.
+    case root(tab: Int, item: Int)
     case done
   }
 
@@ -685,8 +705,15 @@ extension SpaceCLI {
         details: details(of: rows, kind: group.kind, context: context),
         keys: SpaceCd.keys(of: group.kind))
     }
-    let tabs = SpaceCd.counted(first + agentTabs + linkTabs + [archived])
+    let tabs = SpaceCd.counted(first + agentTabs + linkTabs + [archived]).map { tab in
+      var withRoot = tab
+      withRoot.keys.append(SpaceCd.spaceRootKey)
+      return withRoot
+    }
     let picked = try prompter.pickOne(title, tabs: tabs, selected: selected)
+    if picked.key == SpaceCd.spaceRootKey.key {
+      return .root(tab: picked.tab, item: picked.item)
+    }
     switch picked.tab {
     case 0..<first.count:
       return .item(tab: picked.tab, picked.item, query: picked.query, key: picked.key)
