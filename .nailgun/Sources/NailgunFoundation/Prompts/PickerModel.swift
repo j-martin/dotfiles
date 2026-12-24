@@ -23,6 +23,8 @@ public struct PickerModel: Sendable {
   public let multiple: Bool
   /// The letters that end the pick with ⌃, see `Outcome.key`.
   public var keys: Set<Character> = []
+  /// The `keys` that also act when no row is shown, the highlighted item then -1 (`PromptKey.withoutRow`).
+  public var keysWithoutRow: Set<Character> = []
   public let tolerance: TypoTolerance
   public private(set) var query = ""
   /// The matching rows, best first.
@@ -178,7 +180,10 @@ public struct PickerModel: Sendable {
     case .escape, .control("c"), .control("g"), .control("q"):
       return .cancelled
     case .control(let letter) where keys.contains(letter):
-      return highlighted.map { .key(letter, highlighted: $0, marked: marked) } ?? .none
+      if let highlighted {
+        return .key(letter, highlighted: highlighted, marked: marked)
+      }
+      return keysWithoutRow.contains(letter) ? .key(letter, highlighted: -1, marked: marked) : .none
     default:
       break
     }

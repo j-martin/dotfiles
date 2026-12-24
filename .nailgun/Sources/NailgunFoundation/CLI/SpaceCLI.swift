@@ -387,7 +387,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  private static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+  static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     var typed = arguments.positionals.joined(separator: " ")
     let checkout = try checkoutToCreateFrom(arguments, typed: typed, settings: settings, prompter: prompter)
     let current = checkout == nil ? currentRepository(arguments, settings: settings) : nil
@@ -875,7 +875,7 @@ public enum SpaceCLI {
     return 0
   }
 
-  private static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
+  static func remove(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     let outside =
       arguments.positionals.isEmpty && arguments.value("space") == nil && !arguments.flag("done")
       && SpaceStore(root: settings.root).which(FileManager.default.currentDirectoryPath, homeRoot: false).isEmpty

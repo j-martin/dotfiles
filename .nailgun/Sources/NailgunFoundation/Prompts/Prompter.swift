@@ -31,11 +31,14 @@ public struct PromptKey: Codable, Equatable, Sendable {
   public var key: String
   /// What it does, shown in the picker, e.g. `adds or removes a favorite`.
   public var title: String
+  /// Whether it also acts on a tab with no row, its highlighted item then -1, e.g. creating one.
+  public var withoutRow: Bool?
 
   /// Returns a key.
-  public init(key: String, title: String) {
+  public init(key: String, title: String, withoutRow: Bool? = nil) {
     self.key = key
     self.title = title
+    self.withoutRow = withoutRow
   }
 }
 

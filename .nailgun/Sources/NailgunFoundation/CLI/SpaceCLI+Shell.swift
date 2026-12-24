@@ -365,8 +365,30 @@ extension SpaceCLI {
           spacesTab.tab, repositoriesTab ?? PickerTab(title: "Repositories", items: []), filesTab,
         ],
         selected: selection.tab, agents: scopeAgents, links: links(space.map { [$0] } ?? spaces),
-        withSpace: space == nil, archived: archivedPickerTab(archived, context: context), context: context)
+        withSpace: space == nil, archived: archivedPickerTab(archived, context: context), context: context,
+        scope: space)
       switch picked {
+      case .item(SpaceCdSelection.spacesTab, _, let query, SpaceCd.newKey("").key?):
+        return try createFromCd(named: query, context: context)
+      case .item(SpaceCdSelection.spacesTab, let index, _, SpaceCd.deleteKey.key?) where index < spacesTab.spaces.count:
+        let removed = spacesTab.spaces[index]
+        _ = try remove(try Arguments([removed.path], valued: []), settings: settings, prompter: prompter)
+        if selection.space?.path == removed.path {
+          selection = SpaceCdSelection()
+        }
+      case .item(SpaceCdSelection.repositoriesTab, _, _, SpaceCd.newKey("").key?):
+        guard let space else {
+          throw SpaceStore.Failure(description: "Pick a space first, to add a repository to it")
+        }
+        let added = try addRepositories(to: space, context: context)
+        selection = .picked(added, offered: SpaceCd.offered(in: added, withRoot: added.path != inside?.path))
+      case .newAgent(let target):
+        guard let target else {
+          throw SpaceStore.Failure(description: "Pick a space first, to start an agent in it")
+        }
+        let directory = target.path == space?.path ? base : nil
+        try startAgent(in: target, directory: directory ?? target.root)
+        return 0
       case .item(SpaceCdSelection.spacesTab, let index, _, _) where index >= spacesTab.spaces.count:
         let row = spacesTab.repositories[index - spacesTab.spaces.count]
         selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
@@ -436,7 +458,7 @@ extension SpaceCLI {
     let tab = PickerTab(
       title: "Spaces", items: labels + repositories.map(\.label),
       searchTerms: spaces.map(SpaceCd.searchTerms) + repositories.map(\.terms), searchOnlyFrom: spaces.count,
-      details: details)
+      details: details, keys: [SpaceCd.newKey("new space"), SpaceCd.deleteKey])
     return (tab, spaces, repositories)
   }
 
@@ -470,7 +492,7 @@ extension SpaceCLI {
           : SpaceCd.aged(choices[$0].label, SpaceStatus.lastActivity(ofRepository: choices[$0].path))
       } + elsewhere.map(\.label),
       searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
-      details: details, keys: [SpaceCd.goThereKey])
+      details: details, keys: [SpaceCd.goThereKey, SpaceCd.newKey("adds a repository to \(space.displayName)")])
   }
 
   /// The Archived tab of `space cd`: the archived spaces, newest first, with their details.
@@ -481,6 +503,43 @@ extension SpaceCLI {
     return PickerTab(
       title: "Archived", items: archived.map(\.directory), searchTerms: archived.map(SpaceCd.searchTerms),
       details: details)
+  }
+
+  /// ⌃O on the Spaces tab: creates a space as `space create` does, named after `query` when typed, shown in Herdr when
+  /// switching (else its path printed, for the shell to go to).
+  private static func createFromCd(named query: String?, context: CdContext) throws -> Int32 {
+    let name = query?.trimmingCharacters(in: .whitespaces) ?? ""
+    let arguments = (name.isEmpty ? [] : [name]) + (context.switching ? ["--show"] : ["--no-show"])
+    return try create(
+      try Arguments(arguments, valued: valuedOptions), settings: context.settings, prompter: context.prompter)
+  }
+
+  /// ⌃O on the Repositories tab: adds the repositories picked to `space`, as `space repositories add` does; returns it.
+  private static func addRepositories(to space: Space, context: CdContext) throws -> Space {
+    let present = Set(
+      space.config.repositories.map { $0.repository.split(separator: "/").suffix(2).joined(separator: "/") })
+    let repositories = try requestedRepositories(
+      try Arguments([], valued: valuedOptions), settings: context.settings, prompter: context.prompter,
+      exclude: present)
+    guard !repositories.isEmpty else {
+      return space
+    }
+    return try trackedActions(settings: context.settings, prompter: context.prompter).add(
+      to: space, repositories: repositories)
+  }
+
+  /// ⌃O on the Agents tab: starts the preferred agent (`$AGENT`, else Claude) in `directory` of `space`, in a new tab of
+  /// its Herdr space, focused.
+  private static func startAgent(in space: Space, directory: String) throws {
+    try requireHerdr("Starting an agent")
+    let herdr = LiveHerdr()
+    let tool = SpaceRun.agent(preferred: ProcessInfo.processInfo.environment["AGENT"])
+    let reply = try herdr.open(
+      space, directory: directory, argv: SpaceRun.agentProgram(tool: tool), tabName: nil, window: nil)
+    if let terminal = SpaceRun.terminal(inReply: reply) {
+      try herdr.focus(terminal: terminal)
+    }
+    activateHerdr()
   }
 
   /// Restores the archived `space` once confirmed (`space restore`), returning it; nil when not confirmed.
@@ -509,6 +568,8 @@ extension SpaceCLI {
     case item(tab: Int, Int, query: String?, key: String? = nil)
     /// An archived space, of the Archived tab.
     case archived(Int)
+    /// ⌃O on the Agents tab: an agent to start in the space, nil when none is picked.
+    case newAgent(Space?)
     case done
   }
 
@@ -518,12 +579,14 @@ extension SpaceCLI {
   /// browser, merging a PR (⌃E) or transitioning a ticket (⌃T).
   private static func pick(
     _ title: String, tabs first: [PickerTab], selected: Int, agents: [SpaceCd.Agent], links: [SpaceCd.Link],
-    withSpace: Bool, archived: PickerTab, context: CdContext
+    withSpace: Bool, archived: PickerTab, context: CdContext, scope: Space?
   ) throws -> Picked {
     let prompter = context.prompter
     let groups = SpaceCd.agentTabs.map { group in (title: group.title, rows: agents.filter(group.keeps)) }
-    let agentTabs = groups.map {
-      PickerTab(title: $0.title, items: $0.rows.map { SpaceCd.label($0, withSpace: withSpace) })
+    let agentTabs = groups.enumerated().map { index, group in
+      PickerTab(
+        title: group.title, items: group.rows.map { SpaceCd.label($0, withSpace: withSpace) },
+        keys: index == 0 ? [SpaceCd.newKey("starts an agent" + (scope.map { " in \($0.displayName)" } ?? ""))] : [])
     }
     let linkGroups = SpaceCd.linkTabs.map { group in links.filter { $0.kind == group.kind } }
     let linkTabs = zip(SpaceCd.linkTabs, linkGroups).map { group, rows in
@@ -541,7 +604,11 @@ extension SpaceCLI {
     case tabs.count - 1:
       return .archived(picked.item)
     case first.count..<(first.count + agentTabs.count):
-      let agent = groups[picked.tab - first.count].rows[picked.item]
+      let rows = groups[picked.tab - first.count].rows
+      if picked.key == SpaceCd.newKey("").key {
+        return .newAgent(scope ?? (rows.indices.contains(picked.item) ? rows[picked.item].space : nil))
+      }
+      let agent = rows[picked.item]
       try go(to: agent.go, in: agent.space, context: context)
     default:
       let link = linkGroups[picked.tab - first.count - agentTabs.count][picked.item]

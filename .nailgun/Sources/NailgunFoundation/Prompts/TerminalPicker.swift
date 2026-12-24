@@ -81,6 +81,7 @@ public enum TerminalPicker {
         items: tab.items, searchTerms: tab.searchTerms, searchOnlyFrom: tab.searchOnlyFrom, multiple: multiple,
         preselected: index == 0 ? preselected : [], tolerance: tolerance)
       model.keys = Set((keys + tab.keys).compactMap(\.key.first))
+      model.keysWithoutRow = Set((keys + tab.keys).filter { $0.withoutRow == true }.compactMap(\.key.first))
       if !query.isEmpty {
         model.setQuery(query)
       }

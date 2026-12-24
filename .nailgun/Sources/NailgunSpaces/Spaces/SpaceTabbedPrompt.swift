@@ -61,7 +61,8 @@ final class SpaceTabbedPrompt {
       PickerKeyAction(
         key: key, modifiers: .command,
         applies: { [self] _ in tabs[tab].keys?.contains { $0.key == key } ?? false },
-        run: { [self] row in completion(PromptAnswer(key: key, highlighted: row.id, tab: tab)) })
+        run: { [self] row in completion(PromptAnswer(key: key, highlighted: row.id, tab: tab)) },
+        withoutRow: tabs.contains { $0.keys?.contains { $0.key == key && $0.withoutRow == true } ?? false })
     }
     pickerID = picker.id
     Picker.shared.show(picker)

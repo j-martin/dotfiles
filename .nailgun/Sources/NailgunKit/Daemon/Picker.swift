@@ -57,19 +57,23 @@ package struct PickerKeyAction {
   var run: (PickerRow) -> Void
   /// Whether the picker stays open, e.g. to play the highlighted row's clip, else it closes first.
   var keepsOpen = false
+  /// Whether it also runs when no row is shown, on a row of id -1, e.g. creating one.
+  var withoutRow = false
 
   package init(
     key: String,
     modifiers: NSEvent.ModifierFlags,
     applies: @escaping (PickerRow) -> Bool,
     run: @escaping (PickerRow) -> Void,
-    keepsOpen: Bool = false
+    keepsOpen: Bool = false,
+    withoutRow: Bool = false
   ) {
     self.key = key
     self.modifiers = modifiers
     self.applies = applies
     self.run = run
     self.keepsOpen = keepsOpen
+    self.withoutRow = withoutRow
   }
 }
 
@@ -960,15 +964,19 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     return true
   }
 
-  /// Runs the key action of the request matching `key` and `modifiers` on the highlighted row, when it applies.
+  /// Runs the key action of the request matching `key` and `modifiers` on the highlighted row, when it applies; with
+  /// no row shown, one marked `withoutRow` runs on a row of id -1.
   private func runKeyAction(key: String, modifiers: NSEvent.ModifierFlags) -> Bool {
-    guard queryBeforeTabSearch == nil, let row = highlighted,
+    let empty = PickerRow(text: "", id: -1)
+    guard queryBeforeTabSearch == nil,
       let action = request?.keyActions.first(where: {
-        $0.key == key && $0.modifiers == modifiers && $0.applies(row)
+        $0.key == key && $0.modifiers == modifiers
+          && (highlighted.map($0.applies) ?? ($0.withoutRow && $0.applies(empty)))
       })
     else {
       return false
     }
+    let row = highlighted ?? empty
     if action.keepsOpen {
       action.run(row)
     } else {

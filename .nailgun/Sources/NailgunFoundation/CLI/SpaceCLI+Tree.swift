@@ -161,7 +161,9 @@ extension SpaceCLI {
             Tabbed picker across Spaces, Repositories, Files, Agents, Panes, GitHub, Jira, Links, and
             Archived. In a Herdr terminal (or with --switch), shows the target in Herdr (or cds in the
             current pane for the same space); --no-switch prints the directory. ⌃G on a repository goes
-            there at once, skipping its Files picker.
+            there at once, skipping its Files picker. ⌃O makes something new in its tab: a space (named
+            after the query) in Spaces, a repository of the space in Repositories, an agent in the space
+            (or its directory) in Agents; ⌃D on a space removes it, as space delete does.
           """),
       CommandTree.Node(
         name: "browse", aliases: ["br"],

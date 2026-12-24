@@ -26,6 +26,14 @@ import Testing
     #expect(model.handle(.control("e")) == .none)
   }
 
+  @Test func endsOnAKeyWithoutARowOnlyWhenItAllowsIt() {
+    var model = PickerModel(items: [], multiple: false, preselected: [])
+    model.keys = ["o", "d"]
+    model.keysWithoutRow = ["o"]
+    #expect(model.handle(.control("d")) == .none)
+    #expect(model.handle(.control("o")) == .key("o", highlighted: -1, marked: []))
+  }
+
   @Test func picksTheHighlightedRow() {
     var model = PickerModel(items: repositories, multiple: false, preselected: [])
     _ = model.handle(.down)
