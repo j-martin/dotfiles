@@ -4,3 +4,5 @@ alias ngl='nailgun daemon logs --follow | jq'
 alias ndms='nailgun mesh sync'
 alias activity-hours='nailgun utils activity-hours'
 alias nme='nailgun mesh'
+# Opens a shell on another machine of the mesh, picked without one (`nailgun-core` also runs on Linux).
+alias nmsh='nailgun-core mesh ssh'

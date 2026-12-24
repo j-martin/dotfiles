@@ -37,6 +37,7 @@ package final class MeshModule: Module {
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
+    context.automation.register("mesh.ssh") { _ in Self.pickShell() }
     context.automation.register("mesh.pair") { _ in Self.pair() }
     context.automation.register("mesh.start") { [weak self] _ in self?.switchNode(stopped: false) }
     context.automation.register("mesh.stop") { [weak self] _ in self?.switchNode(stopped: true) }
@@ -100,6 +101,49 @@ package final class MeshModule: Module {
         case .failure(let error):
           Alert.show("Mesh - Could not pair: \(error)", seconds: 6)
         }
+      }
+    }
+  }
+
+  /// Picks a machine of the mesh in the picker, then opens a shell on it (`mesh ssh <machine>`) in a new Herdr tab of
+  /// `catchall`.
+  private static func pickShell() {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let found = Result { try MeshCLI.sshTargets() }
+      DispatchQueue.main.async {
+        switch found {
+        case .failure(let error):
+          Alert.show("Mesh - \(error)", seconds: 6)
+        case .success(let targets) where targets.isEmpty:
+          Alert.show("Mesh - No other machine to open a shell on", seconds: 6)
+        case .success(let targets):
+          let rows = targets.indices.map { PickerRow(text: targets[$0].label, id: $0) }
+          Picker.shared.show(
+            PickerRequest(
+              placeholder: "Open a shell on",
+              rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+              onChoose: { row, _ in
+                if let row {
+                  openShell(on: targets[row.id].machine)
+                }
+              }))
+        }
+      }
+    }
+  }
+
+  /// Opens `mesh ssh <machine>` in a new Herdr tab of `catchall`, named after the machine, a shell here left once it
+  /// ends.
+  private static func openShell(on machine: String) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let command = "~/bin/nailgun-core mesh ssh \(Shell.quote(machine)); exec zsh -i"
+      let opened = Result {
+        let catchall = try SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
+        return try LiveHerdr().open(
+          catchall, directory: Paths.expand("~"), argv: ["/bin/zsh", "-ic", command], tabName: machine, window: nil)
+      }
+      if case .failure(let error) = opened {
+        DispatchQueue.main.async { Alert.show("Mesh - Could not open a shell on \(machine): \(error)", seconds: 6) }
       }
     }
   }

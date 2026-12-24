@@ -101,6 +101,10 @@ public enum MeshCLI {
                                   arguments, and tells it to put this one across, winning over the
                                   `\(MeshInputSettings.settingKey)` setting's `neighbors`; on by default, `off` until `on`, kept
                                   across restarts; alone, print how it is (the full nailgun only) (alias in)
+        ssh [<machine> [command...]]
+                                  Open a shell on another machine of the mesh, picked without one, or run the
+                                  command there: a host of the setting through its destination with the key of the
+                                  mesh, else a machine through its tunnel open here (alias sh)
         clipboard                 Paste here the clipboard of the Mac the keyboard and mouse were last shared with,
                                   asking first between a work and a personal Mac (the full nailgun only) (alias cb)
         start                     Start this machine's node, and keep it running from now on, as it does by default
@@ -113,7 +117,7 @@ public enum MeshCLI {
       """
     let commands = [
       "hd": "herdr", "st": "status", "s": "send", "sy": "sync", "daemon": "run", "p": "pair", "bs": "bootstrap",
-      "in": "input", "cb": "clipboard",
+      "in": "input", "cb": "clipboard", "sh": "ssh",
       "on": "start",
       "off": "stop",
     ]
@@ -154,6 +158,8 @@ public enum MeshCLI {
         return try bootstrap(rest, program: program)
       case "input":
         return try shareInput(rest, program: program, daemon: daemon)
+      case "ssh":
+        return try ssh(rest, socketPath: MeshSettings.socketPath)
       case "clipboard":
         guard let daemon else {
           return fail("Only nailgun's Mac app shares the clipboard: `nailgun mesh clipboard`.")
@@ -179,6 +185,42 @@ public enum MeshCLI {
     } catch {
       return fail("\(error)")
     }
+  }
+
+  /// Returns the machines `mesh ssh` opens a shell on, see `MeshSSH.targets`: the hosts of the setting, and the
+  /// machines whose tunnel opens here when the node answers.
+  public static func sshTargets(socketPath: String = MeshSettings.socketPath) throws -> [MeshSSH.Target] {
+    let hosts = try MeshSettings.load()?.hosts ?? []
+    let here = (try? status(socketPath: socketPath))?.name
+    let reach = here.flatMap { reach(here: $0, socketPath: socketPath) } ?? [:]
+    return MeshSSH.targets(hosts: hosts, reach: reach)
+  }
+
+  /// Runs `ssh [<machine> [command...]]`: replaces this process with the ssh to the machine, named or the only one
+  /// matching the name, else picked among `sshTargets` (taken at once when it is the only one).
+  private static func ssh(_ arguments: [String], socketPath: String) throws -> Int32 {
+    let targets = try sshTargets(socketPath: socketPath)
+    guard !targets.isEmpty else {
+      return fail("No other machine in the mesh to open a shell on")
+    }
+    let target: MeshSSH.Target
+    if let name = arguments.first {
+      let matching = targets.filter { FuzzyMatcher.matches($0.machine, query: name) }
+      guard let named = targets.first(where: { $0.machine == name }) ?? (matching.count == 1 ? matching[0] : nil)
+      else {
+        return fail("No machine \(name) in the mesh: \(targets.map(\.machine).joined(separator: ", "))")
+      }
+      target = named
+    } else if targets.count == 1 {
+      target = targets[0]
+    } else {
+      target = targets[try TerminalPrompter().pickOne("Open a shell on", items: targets.map(\.label))]
+    }
+    let argv = ["ssh"] + target.arguments + arguments.dropFirst()
+    SpaceCLI.printError("ssh \(target.arguments.joined(separator: " "))")
+    var cArguments = argv.map { strdup($0) } + [nil]
+    execvp("ssh", &cArguments)
+    return fail("Could not run ssh: \(String(cString: strerror(errno)))")
   }
 
   /// Returns the status of this machine's node with the sshr tunnels open here and how it reaches the other
