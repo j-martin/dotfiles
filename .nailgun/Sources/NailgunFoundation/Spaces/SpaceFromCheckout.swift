@@ -33,9 +33,24 @@ public enum SpaceFromCheckout {
     guard !isDefault(branch, defaultBranch: defaultBranch(of: main)) else {
       return nil
     }
+    return SpaceCheckout(directory: directory, repository: repository(main: main, clones: clones), branch: branch)
+  }
+
+  /// Returns the repository of the checkout holding `path`, whatever its branch, nil outside one.
+  /// `clones` names it, else its last two directories do.
+  public static func repository(at path: String, clones: [LocalRepository]) -> LocalRepository? {
+    let manager = FileManager.default
+    guard
+      let directory = GitRepository.root(of: SpaceStore.normalize(path), exists: { manager.fileExists(atPath: $0) })
+    else {
+      return nil
+    }
+    return repository(main: SpaceGit.mainCheckout(ofWorktree: directory) ?? directory, clones: clones)
+  }
+
+  private static func repository(main: String, clones: [LocalRepository]) -> LocalRepository {
     let name = main.split(separator: "/").suffix(2).joined(separator: "/")
-    let repository = clones.first { $0.path == main } ?? LocalRepository(path: main, name: name)
-    return SpaceCheckout(directory: directory, repository: repository, branch: branch)
+    return clones.first { $0.path == main } ?? LocalRepository(path: main, name: name)
   }
 
   /// Returns the clones of `clones` whose main checkout is on a branch other than their default one.

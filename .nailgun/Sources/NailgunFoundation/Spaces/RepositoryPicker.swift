@@ -18,7 +18,8 @@ public struct RepositoryPicker {
   /// A row of the multiselect.
   public struct Row: Equatable, Sendable {
     public var repository: String
-    /// Why it is listed: `favorite`, `cloned`, or nil for a GitHub repository.
+    /// Why it is listed: `current` (the checkout `space create` runs in), `favorite`, `cloned`, or nil for a GitHub
+    /// repository.
     public var source: String?
     /// The checkout, when given as a path, e.g. a repository outside the checkouts directory.
     public var path: String?
@@ -82,15 +83,19 @@ public struct RepositoryPicker {
     return favorites.contains(repository) ? favorites.filter { $0 != repository } : favorites + [repository]
   }
 
-  /// Asks for the repositories, `exclude` (`<org>/<repository>`) left out; ⌃F on a repository adds it to the favorites or removes it,
-  /// saving them, then asks again with the same marks.
-  public func pick(exclude: Set<String> = []) throws -> [RepositoryRequest] {
+  /// Asks for the repositories, `exclude` (`<org>/<repository>`) left out, `current` listed first and marked; ⌃F on a
+  /// repository adds it to the favorites or removes it, saving them, then asks again with the same marks.
+  public func pick(exclude: Set<String> = [], current: LocalRepository? = nil) throws -> [RepositoryRequest] {
     var favorites = settings.favoriteRepositories
-    var marked: Set<String> = []
+    var marked: Set<String> = current.map { [$0.name] } ?? []
     let clones = LocalRepositories.list(checkouts: settings.checkouts)
     while true {
-      let rows = Self.rows(
+      var rows = Self.rows(
         favorites: favorites, clones: clones, gitHubRepositories: gitHubRepositories, exclude: exclude)
+      if let current, !exclude.contains(current.name) {
+        rows.removeAll { $0.repository == current.name }
+        rows.insert(Row(repository: current.name, source: "current", path: current.path), at: 0)
+      }
       guard !rows.isEmpty else {
         return []
       }

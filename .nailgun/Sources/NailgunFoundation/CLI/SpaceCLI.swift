@@ -390,11 +390,13 @@ public enum SpaceCLI {
   private static func create(_ arguments: Arguments, settings: SpacesSettings, prompter: Prompter) throws -> Int32 {
     var typed = arguments.positionals.joined(separator: " ")
     let checkout = try checkoutToCreateFrom(arguments, typed: typed, settings: settings, prompter: prompter)
+    let current = checkout == nil ? currentRepository(arguments, settings: settings) : nil
     if typed.isEmpty, let checkout {
       typed = try prompter.text(
         "Space name or ticket", initial: SpaceFromCheckout.suggestedName(branch: checkout.branch))
     } else if typed.isEmpty {
-      typed = try prompter.text("Space name, ticket or PR URL", initial: "")
+      let initial = current.map { String($0.name.split(separator: "/").last ?? "") } ?? ""
+      typed = try prompter.text("Space name, ticket or PR URL", initial: initial)
     }
     typed = SpaceName.typed(typed)
     let actions = trackedActions(settings: settings, prompter: prompter)
@@ -409,7 +411,7 @@ public enum SpaceCLI {
     if arguments.flag("pick-child"), arguments.positionals.count == 1 {
       typed = try actions.pickEpicOrChild(typed)
     }
-    let repositories = try requestedRepositories(arguments, settings: settings, prompter: prompter)
+    let repositories = try requestedRepositories(arguments, settings: settings, prompter: prompter, current: current)
     let agent = agentToStart(arguments)
     let space = try actions.create(typed: typed, repositories: repositories, type: arguments.value("type"))
     return try created(space, arguments, actions: actions, agent: agent)
@@ -490,16 +492,39 @@ public enum SpaceCLI {
       return candidates[picked]
     }
     let given = !arguments.values("repository").isEmpty || arguments.flag("no-repositories")
-    let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
-    let root = SpaceStore.normalize(Paths.expand(settings.root))
-    guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil, current != root,
-      !current.hasPrefix(root + "/"), let checkout = SpaceFromCheckout.checkout(at: current, clones: clones)
+    guard !given, SpaceReview.reference(SpaceName.typed(typed)) == nil,
+      let current = currentDirectoryOutsideSpaces(settings),
+      let checkout = SpaceFromCheckout.checkout(at: current, clones: clones)
     else {
       return nil
     }
     let question =
       "Create it from \(checkout.repository.name) on \(checkout.branch), moving the branch to its worktree?"
     return try prompter.confirm(question, default: true) ? checkout : nil
+  }
+
+  /// Returns the current directory, nil when it is the spaces directory or in it.
+  private static func currentDirectoryOutsideSpaces(_ settings: SpacesSettings) -> String? {
+    let current = SpaceStore.normalize(FileManager.default.currentDirectoryPath)
+    let root = SpaceStore.normalize(Paths.expand(settings.root))
+    guard current != root, !current.hasPrefix(root + "/") else {
+      return nil
+    }
+    return current
+  }
+
+  /// Returns the repository of the checkout `create` runs in, outside the spaces directory and the home directory (the
+  /// dotfiles); nil with repositories given, or outside a checkout.
+  private static func currentRepository(_ arguments: Arguments, settings: SpacesSettings) -> LocalRepository? {
+    let given = !arguments.values("repository").isEmpty || arguments.flag("no-repositories")
+    guard !given, let current = currentDirectoryOutsideSpaces(settings),
+      let repository = SpaceFromCheckout.repository(
+        at: current, clones: LocalRepositories.list(checkouts: settings.checkouts)),
+      repository.path != SpaceStore.normalize(FileManager.default.homeDirectoryForCurrentUser.path)
+    else {
+      return nil
+    }
+    return repository
   }
 
   /// Creates the task space of the PR at `url` with it checked out, and the repositories of `--repository`
@@ -550,9 +575,10 @@ public enum SpaceCLI {
   }
 
   /// Returns the repositories of `--repository` (even one `exclude` names, e.g. a second worktree of a repository), cloned when missing,
-  /// else those picked, but those `exclude` names; none with `--no-repositories`.
+  /// else those picked (`current` marked first), but those `exclude` names; none with `--no-repositories`.
   static func requestedRepositories(
-    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, exclude: Set<String> = []
+    _ arguments: Arguments, settings: SpacesSettings, prompter: Prompter, exclude: Set<String> = [],
+    current: LocalRepository? = nil
   ) throws -> [RepositoryRequest] {
     let clones = LocalRepositories.list(checkouts: settings.checkouts)
     var rows: [RepositoryPicker.Row] = []
@@ -573,7 +599,7 @@ public enum SpaceCLI {
     if explicit {
       return try picker.resolve(rows, clones: clones)
     }
-    return try picker.pick(exclude: exclude)
+    return try picker.pick(exclude: exclude, current: current)
   }
 
   /// Returns the cached GitHub repositories: fetched now when there is no cache yet, and refreshed in the background when it

@@ -148,6 +148,16 @@ import Yams
     #expect(requests == [RepositoryRequest(repository: web), RepositoryRequest(repository: infra)])
   }
 
+  @Test func listsTheCurrentRepositoryFirstMarked() throws {
+    let workspace = try Workspace()
+    _ = try workspace.repository("org/infra")
+    let web = try workspace.repository("org/web")
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0]]
+    #expect(try picker(workspace, prompter).pick(current: web) == [RepositoryRequest(repository: web)])
+    #expect(prompter.preselections == [[0]])
+  }
+
   @Test func keepsTheCheckoutOfARepoGivenAsAPath() throws {
     let workspace = try Workspace()
     let path = try workspace.temp.directory("elsewhere/tool")

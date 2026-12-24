@@ -26,4 +26,18 @@ public enum WorktreeName {
     }
     return base + "-\(number)"
   }
+
+  /// Returns the directory of a worktree on `branch` named after the branch alone, its `/` made `-` (`main`,
+  /// `feat-login`), numbered when taken: for a repository named like its space.
+  public static func directory(branch: String, taken: Set<String>) -> String {
+    let base = branch.replacingOccurrences(of: "/", with: "-")
+    guard taken.contains(base) else {
+      return base
+    }
+    var number = 2
+    while taken.contains(base + "-\(number)") {
+      number += 1
+    }
+    return base + "-\(number)"
+  }
 }

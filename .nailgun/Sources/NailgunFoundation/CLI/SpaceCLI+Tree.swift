@@ -16,7 +16,10 @@ extension SpaceCLI {
             cloning missing repositories. Without --repository, picks them (favorites first, ⌃F toggles).
             A ticket key/URL fetches its title; a PR URL checks it out in a new work space.
             In a checkout on a non-default branch, asks to move that branch into the new space
-            (--from <directory> or --from-checkout). --origin sets space.yaml origin and adds it as a context.
+            (--from <directory> or --from-checkout); in another repository (not ~), offers its name and
+            lists it first, marked, in the picker. A repository named like the space has its worktree
+            named after its branch, and the branch type picker offers its origin/HEAD branch first.
+            --origin sets space.yaml origin and adds it as a context.
             In a Herdr terminal or with --show (unless --no-show), opens its Herdr space and starts an
             agent at its root (unless --no-agent).
           """,

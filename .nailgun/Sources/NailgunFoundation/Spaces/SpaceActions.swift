@@ -19,12 +19,15 @@ public struct BranchChoice: Equatable, Sendable {
   public var ticket: String?
   /// The ticket's title when known from its tracker, e.g. an epic's child picked for the branch.
   public var title: String?
+  /// Checks out the repository's default branch (`origin/HEAD`) instead of a new branch.
+  public var defaultBranch: Bool
 
   /// Returns a choice.
-  public init(type: String, ticket: String?, title: String? = nil) {
+  public init(type: String, ticket: String?, title: String? = nil, defaultBranch: Bool = false) {
     self.type = type
     self.ticket = ticket
     self.title = title
+    self.defaultBranch = defaultBranch
   }
 }
 
@@ -179,15 +182,18 @@ public struct SpaceActions {
       let basename = (request.repository.name as NSString).lastPathComponent
       let orgPrefix = clashing.contains(basename)
       if let branch = request.branch {
-        let directory = WorktreeName.directory(
-          repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+        let directory = worktreeDirectory(
+          request.repository, branch: branch, in: space, orgPrefix: orgPrefix, taken: taken)
         taken.insert(directory)
         branches[request.repository.path, default: []].insert(branch)
         planned.append((request.repository.path, directory, branch))
         continue
       }
       let choice = choices[request.repository.name] ?? BranchChoice(type: "feat", ticket: space.ticket)
-      let branchWanted = branchName(in: space, repository: request.repository.name, choice: choice)
+      let branchWanted =
+        choice.defaultBranch
+        ? Self.defaultBranch(of: request.repository)
+        : branchName(in: space, repository: request.repository.name, choice: choice)
       let creating = branches[request.repository.path] ?? []
       guard let wanted = try takeOver(branchWanted, repository: request.repository, into: space, planned: creating)
       else {
@@ -201,8 +207,8 @@ public struct SpaceActions {
         failures.append("\(request.repository.name): skipped, \(wanted) cannot be created")
         continue
       }
-      let directory = WorktreeName.directory(
-        repository: request.repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+      let directory = worktreeDirectory(
+        request.repository, branch: branch, in: space, orgPrefix: orgPrefix, taken: taken)
       taken.insert(directory)
       branches[request.repository.path, default: []].insert(branch)
       planned.append((request.repository.path, directory, branch))
@@ -216,6 +222,27 @@ public struct SpaceActions {
       throw SpaceStore.Failure(description: "Could not add every repo:\n" + failures.joined(separator: "\n"))
     }
     return synced
+  }
+
+  /// Returns the directory of the worktree of `repository` on `branch` in `space`: the branch alone when the repository
+  /// is named like the space (see `WorktreeName.directory(branch:taken:)`), else `WorktreeName.directory`.
+  private func worktreeDirectory(
+    _ repository: LocalRepository, branch: String, in space: Space, orgPrefix: Bool, taken: Set<String>
+  ) -> String {
+    if Self.isNamedLike(space, repository) {
+      return WorktreeName.directory(branch: branch, taken: taken)
+    }
+    return WorktreeName.directory(repository: repository.name, branch: branch, orgPrefix: orgPrefix, taken: taken)
+  }
+
+  /// Returns whether `repository`'s basename is the name of `space`, its directory without its date.
+  static func isNamedLike(_ space: Space, _ repository: LocalRepository) -> Bool {
+    return (repository.name as NSString).lastPathComponent == SpaceName.undated(space.directory)
+  }
+
+  /// Returns the default branch of `repository` (`origin/HEAD`), else `main`.
+  static func defaultBranch(of repository: LocalRepository) -> String {
+    return SpaceFromCheckout.defaultBranch(of: repository.path) ?? "main"
   }
 
   /// Returns the branch to check out in `repository` for `branch` in `space`: itself when free; when a worktree outside the
@@ -562,14 +589,18 @@ public struct SpaceActions {
         same = true
       }
     }
-    func ask(_ suffix: String) throws -> BranchChoice {
+    func ask(_ suffix: String, offering repository: LocalRepository?) throws -> BranchChoice {
       let types = BranchTemplate.types
-      let type: String
-      if let givenType {
-        type = givenType
-      } else {
+      var type = givenType ?? types[0]
+      var onDefault = false
+      if givenType == nil {
+        let defaultBranch = repository.map { Self.defaultBranch(of: $0) }
+        let offset = defaultBranch == nil ? 0 : 1
+        let items = (defaultBranch.map { ["\($0) (origin/HEAD, no new branch)"] } ?? []) + types
         do {
-          type = types[try prompter.pickOne("Branch type" + suffix, items: types, preselected: 0)]
+          let picked = try prompter.pickOne("Branch type" + suffix, items: items, preselected: 0)
+          onDefault = picked < offset
+          type = onDefault ? types[0] : types[picked - offset]
         } catch let cancelled as PromptCancelled where cancelled.isNoTerminal {
           type = types[0]
         }
@@ -584,15 +615,18 @@ public struct SpaceActions {
       } else {
         ticket = tickets.first
       }
-      return BranchChoice(type: type, ticket: ticket)
+      return BranchChoice(type: type, ticket: ticket, defaultBranch: onDefault)
+    }
+    func offered(_ request: RepositoryRequest) -> LocalRepository? {
+      return Self.isNamedLike(space, request.repository) ? request.repository : nil
     }
     if same {
-      let choice = try ask("")
+      let choice = try ask("", offering: worktrees.count == 1 ? offered(worktrees[0]) : nil)
       return Dictionary(worktrees.map { ($0.repository.name, choice) }, uniquingKeysWith: { first, _ in first })
     }
     var result: [String: BranchChoice] = [:]
     for request in worktrees {
-      result[request.repository.name] = try ask(" of \(request.repository.name)")
+      result[request.repository.name] = try ask(" of \(request.repository.name)", offering: offered(request))
     }
     return result
   }

@@ -479,6 +479,36 @@ struct Workspace {
     }
   }
 
+  @Test func checksOutTheDefaultBranchOfARepositoryNamedLikeTheSpace() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repository("org/infra")
+    let branch = try #require(SpaceGit.branch(at: infra.path))
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0], [0]]
+    let space = try workspace.actions(prompter).create(
+      typed: "infra", date: Date(), repositories: [RepositoryRequest(repository: infra)])
+    #expect(prompter.asked.first == "Branch type")
+    #expect(space.config.repositories.map(\.branch) == [branch])
+    #expect(space.config.repositories.map(\.path) == [branch])
+    #expect(SpaceGit.branch(at: infra.path) == nil)
+  }
+
+  @Test func namesTheWorktreeOfARepositoryNamedLikeTheSpaceAfterItsBranch() throws {
+    let workspace = try Workspace()
+    let infra = try workspace.repository("org/infra")
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[2]]
+    let space = try workspace.actions(prompter).create(
+      typed: "infra", date: Date(), repositories: [RepositoryRequest(repository: infra)])
+    #expect(space.config.repositories.map(\.branch) == ["\(BranchTemplate.types[1])/infra"])
+    #expect(space.config.repositories.map(\.path) == ["\(BranchTemplate.types[1])-infra"])
+  }
+
+  @Test func namesADirectoryAfterTheBranchAlone() {
+    #expect(WorktreeName.directory(branch: "main", taken: []) == "main")
+    #expect(WorktreeName.directory(branch: "feat/login", taken: ["feat-login"]) == "feat-login-2")
+  }
+
   @Test func branchChoicesUseDefaultsWithoutPromptingWhenNotInteractive() throws {
     let temp = try TemporaryDirectory()
     let settings = SpacesSettings(root: temp.path)
