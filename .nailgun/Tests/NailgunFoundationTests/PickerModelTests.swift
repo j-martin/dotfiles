@@ -34,6 +34,13 @@ import Testing
     #expect(model.handle(.control("o")) == .key("o", highlighted: -1, marked: []))
   }
 
+  @Test func aKeyOfTheTabWinsOverItsMove() {
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
+    model.keys = ["n"]
+    #expect(model.handle(.control("n")) == .key("n", highlighted: 0, marked: []))
+    #expect(model.handle(.control("j")) == .none)
+  }
+
   @Test func picksTheHighlightedRow() {
     var model = PickerModel(items: repositories, multiple: false, preselected: [])
     _ = model.handle(.down)

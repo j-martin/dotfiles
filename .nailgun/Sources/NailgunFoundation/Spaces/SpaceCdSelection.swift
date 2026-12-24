@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where `space cd` is among its tabs: the space and directory picked so far, and the tab shown. Every picker shows the
-/// same tabs, `Spaces`, `Repositories` (of the space picked), `Files` (of the directory picked), then the agents, links
+/// same tabs, `Spaces`, `Worktrees` (of the space picked), `Files` (of the directory picked), then the agents, links
 /// and archived spaces, ←/→ moving between them.
 public struct SpaceCdSelection: Equatable {
   /// The tab of every space.
@@ -26,7 +26,7 @@ public struct SpaceCdSelection: Equatable {
   }
 
   /// Returns the selection once `space` is picked, `offered` its directories: the `directory` matched (e.g. by a pasted PR
-  /// URL) or its only one offered shows its Files, else its Repositories.
+  /// URL) or its only one offered shows its Files, else its Worktrees.
   public static func picked(_ space: Space, offered: [Int], directory: Int? = nil) -> SpaceCdSelection {
     if let directory = directory ?? (offered.count == 1 ? offered[0] : nil) {
       return SpaceCdSelection(space: space, directory: directory, tab: filesTab)

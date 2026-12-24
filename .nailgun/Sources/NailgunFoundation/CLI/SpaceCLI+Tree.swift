@@ -158,12 +158,14 @@ extension SpaceCLI {
         detail: """
           [space] [--all] [--[no-]switch] [--terminal <address>]
 
-            Tabbed picker across Spaces, Repositories, Files, Agents, Panes, GitHub, Jira, Links, and
+            Tabbed picker across Spaces, Worktrees, Files, Agents, Panes, GitHub, Jira, Links, and
             Archived. In a Herdr terminal (or with --switch), shows the target in Herdr (or cds in the
             current pane for the same space); --no-switch prints the directory. ⌃G on a repository goes
-            there at once, skipping its Files picker. ⌃O makes something new in its tab: a space (named
-            after the query) in Spaces, a repository of the space in Repositories, an agent in the space
-            (or its directory) in Agents; ⌃D on a space removes it, as space delete does.
+            there at once, skipping its Files picker. ⌃N makes something new in its tab: a space (named
+            after the query) in Spaces; in Worktrees, a worktree of the highlighted repository on a new
+            branch (based on its branch, or origin/HEAD), else a repository added; an agent in the space
+            (or its directory) in Agents. ⌃D removes the space, removes the worktree (keeping its
+            branch), or suspends the agent (its session kept to resume).
           """),
       CommandTree.Node(
         name: "browse", aliases: ["br"],

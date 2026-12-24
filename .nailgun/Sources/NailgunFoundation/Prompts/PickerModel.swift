@@ -136,8 +136,14 @@ public struct PickerModel: Sendable {
     stale = false
   }
 
-  /// Applies `key`.
+  /// Applies `key`; a letter of `keys` wins over what ⌃ and it does otherwise, e.g. ⌃N moving down.
   public mutating func handle(_ key: PickerKey) -> Outcome {
+    if case .control(let letter) = key, keys.contains(letter) {
+      if let highlighted {
+        return .key(letter, highlighted: highlighted, marked: marked)
+      }
+      return keysWithoutRow.contains(letter) ? .key(letter, highlighted: -1, marked: marked) : .none
+    }
     switch key {
     case .character(let character):
       query.append(character)
@@ -179,11 +185,6 @@ public struct PickerModel: Sendable {
       return highlighted.map { .done([$0]) } ?? .none
     case .escape, .control("c"), .control("g"), .control("q"):
       return .cancelled
-    case .control(let letter) where keys.contains(letter):
-      if let highlighted {
-        return .key(letter, highlighted: highlighted, marked: marked)
-      }
-      return keysWithoutRow.contains(letter) ? .key(letter, highlighted: -1, marked: marked) : .none
     default:
       break
     }

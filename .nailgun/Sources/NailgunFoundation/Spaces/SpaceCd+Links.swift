@@ -27,13 +27,23 @@ extension SpaceCd {
   public static let mergeKey = PromptKey(key: "e", title: "merge")
   /// On a repository of the Repositories tab: goes there at once, as ⏎ on the first row of its Files tab does.
   public static let goThereKey = PromptKey(key: "g", title: "goes there at once")
-  /// The one key making something new in its tab (⌃O, ⌘O in nailgun's picker), even an empty one: a space, a
+  /// The one key making something new in its tab (⌃N, ⌘N in nailgun's picker), even an empty one: a space, a
   /// repository of the space, an agent in it.
   public static func newKey(_ title: String) -> PromptKey {
-    return PromptKey(key: "o", title: title, withoutRow: true)
+    return PromptKey(key: "n", title: title, withoutRow: true)
   }
-  /// On a space of the Spaces tab: removes it, as `space delete` does.
-  public static let deleteKey = PromptKey(key: "d", title: "removes the space")
+  /// The key removing what is highlighted (⌃D, ⌘D in nailgun's picker): a space, a worktree, or suspending an agent.
+  public static func deleteKey(_ title: String) -> PromptKey {
+    return PromptKey(key: "d", title: title)
+  }
+
+  /// Returns the row of the worktree `repository` of `space` in the Worktrees tab: its repository and branch, e.g.
+  /// `infra ⎇ feat/PLT-1/fix-login`, `(detached)` when on none.
+  public static func worktreeLabel(_ repository: SpaceRepository, in space: Space) -> String {
+    let name = (repository.repository as NSString).lastPathComponent
+    let branch = SpaceGit.branch(at: space.path + "/" + repository.path) ?? repository.branch ?? "(detached)"
+    return "\(name)  ⎇ \(branch)"
+  }
 
   /// Returns the keys of a tab of links of `kind`: merging a PR, transitioning a ticket.
   public static func keys(of kind: Link.Kind) -> [PromptKey] {

@@ -362,7 +362,7 @@ extension SpaceCLI {
       let picked = try pick(
         title,
         tabs: [
-          spacesTab.tab, repositoriesTab ?? PickerTab(title: "Repositories", items: []), filesTab,
+          spacesTab.tab, repositoriesTab ?? PickerTab(title: "Worktrees", items: []), filesTab,
         ],
         selected: selection.tab, agents: scopeAgents, links: links(space.map { [$0] } ?? spaces),
         withSpace: space == nil, archived: archivedPickerTab(archived, context: context), context: context,
@@ -370,18 +370,31 @@ extension SpaceCLI {
       switch picked {
       case .item(SpaceCdSelection.spacesTab, _, let query, SpaceCd.newKey("").key?):
         return try createFromCd(named: query, context: context)
-      case .item(SpaceCdSelection.spacesTab, let index, _, SpaceCd.deleteKey.key?) where index < spacesTab.spaces.count:
+      case .item(SpaceCdSelection.spacesTab, let index, _, "d") where index >= 0 && index < spacesTab.spaces.count:
         let removed = spacesTab.spaces[index]
         _ = try remove(try Arguments([removed.path], valued: []), settings: settings, prompter: prompter)
         if selection.space?.path == removed.path {
           selection = SpaceCdSelection()
         }
-      case .item(SpaceCdSelection.repositoriesTab, _, _, SpaceCd.newKey("").key?):
+      case .item(SpaceCdSelection.repositoriesTab, let index, _, let key?) where key == "n" || key == "d":
         guard let space else {
           throw SpaceStore.Failure(description: "Pick a space first, to add a repository to it")
         }
-        let added = try addRepositories(to: space, context: context)
-        selection = .picked(added, offered: SpaceCd.offered(in: added, withRoot: added.path != inside?.path))
+        let choice = offered.indices.contains(index) ? offered[index] : 0
+        let worktree = choice > 0 ? space.config.repositories[choice - 1] : nil
+        let changed: Space
+        if key == "d" {
+          guard let worktree, let removed = try removeWorktree(worktree, in: space, context: context) else {
+            continue
+          }
+          changed = removed
+        } else if let worktree {
+          changed = try newWorktree(from: worktree, in: space, context: context)
+        } else {
+          changed = try addRepositories(to: space, context: context)
+        }
+        selection = .picked(changed, offered: SpaceCd.offered(in: changed, withRoot: changed.path != inside?.path))
+        selection.tab = SpaceCdSelection.repositoriesTab
       case .newAgent(let target):
         guard let target else {
           throw SpaceStore.Failure(description: "Pick a space first, to start an agent in it")
@@ -389,6 +402,8 @@ extension SpaceCLI {
         let directory = target.path == space?.path ? base : nil
         try startAgent(in: target, directory: directory ?? target.root)
         return 0
+      case .suspend(let agent):
+        try suspend(agent, context: context)
       case .item(SpaceCdSelection.spacesTab, let index, _, _) where index >= spacesTab.spaces.count:
         let row = spacesTab.repositories[index - spacesTab.spaces.count]
         selection = SpaceCdSelection(space: row.space, directory: row.choice, tab: SpaceCdSelection.filesTab)
@@ -458,7 +473,7 @@ extension SpaceCLI {
     let tab = PickerTab(
       title: "Spaces", items: labels + repositories.map(\.label),
       searchTerms: spaces.map(SpaceCd.searchTerms) + repositories.map(\.terms), searchOnlyFrom: spaces.count,
-      details: details, keys: [SpaceCd.newKey("new space"), SpaceCd.deleteKey])
+      details: details, keys: [SpaceCd.newKey("new space"), SpaceCd.deleteKey("removes the space")])
     return (tab, spaces, repositories)
   }
 
@@ -485,14 +500,21 @@ extension SpaceCLI {
     }
     let terms = SpaceCd.searchTerms(forChoicesIn: space)
     return PickerTab(
-      title: "Repositories",
+      title: "Worktrees",
       items: offered.map {
         $0 == 0
           ? choices[$0].label
-          : SpaceCd.aged(choices[$0].label, SpaceStatus.lastActivity(ofRepository: choices[$0].path))
+          : SpaceCd.aged(
+            SpaceCd.worktreeLabel(space.config.repositories[$0 - 1], in: space),
+            SpaceStatus.lastActivity(ofRepository: choices[$0].path))
       } + elsewhere.map(\.label),
-      searchTerms: offered.map { terms[$0] } + elsewhere.map(\.terms), searchOnlyFrom: offered.count,
-      details: details, keys: [SpaceCd.goThereKey, SpaceCd.newKey("adds a repository to \(space.displayName)")])
+      searchTerms: offered.map { terms[$0] + " " + choices[$0].label } + elsewhere.map(\.terms),
+      searchOnlyFrom: offered.count,
+      details: details,
+      keys: [
+        SpaceCd.goThereKey, SpaceCd.newKey("new worktree from its branch (else adds a repository)"),
+        SpaceCd.deleteKey("removes the worktree"),
+      ])
   }
 
   /// The Archived tab of `space cd`: the archived spaces, newest first, with their details.
@@ -542,6 +564,64 @@ extension SpaceCLI {
     activateHerdr()
   }
 
+  /// ⌃N on a worktree of the Worktrees tab: a new worktree of its repository on a new branch, named as asked (the branch
+  /// template's offered), started from the base asked: its branch by default, else `origin/HEAD`.
+  private static func newWorktree(from worktree: SpaceRepository, in space: Space, context: CdContext) throws -> Space {
+    let worktrees = SpaceWorktrees(actions: trackedActions(settings: context.settings, prompter: context.prompter))
+    let current = SpaceWorktrees.branch(of: worktree, in: space)
+    let bases: [SpaceWorktrees.Base] = (current.map { [.branch($0)] } ?? []) + [.originHead]
+    let items = bases.map { base -> String in
+      switch base {
+      case .branch(let name): return "\(name) (the highlighted worktree's branch)"
+      case .originHead: return "origin/HEAD"
+      }
+    }
+    let base = bases[try context.prompter.pickOne("Base of the new branch", items: items, preselected: 0)]
+    let branch = try context.prompter.text(
+      "New branch of \(worktree.repository)", initial: worktrees.suggestedBranch(of: worktree, in: space)
+    ).trimmingCharacters(in: .whitespaces)
+    guard !branch.isEmpty else {
+      throw PromptCancelled("Cancelled: no branch")
+    }
+    return try worktrees.add(branch, from: base, of: worktree, in: space)
+  }
+
+  /// ⌃D on a worktree of the Worktrees tab: removes it once confirmed, its branch kept, asking again when it has
+  /// uncommitted changes; returns the space, nil when not removed.
+  private static func removeWorktree(_ worktree: SpaceRepository, in space: Space, context: CdContext) throws -> Space?
+  {
+    let branch = SpaceWorktrees.branch(of: worktree, in: space).map { ", keeping \($0)" } ?? ""
+    guard try context.prompter.confirm("Remove the worktree \(worktree.path)\(branch)?", default: false) else {
+      return nil
+    }
+    let dirty = SpaceWorktrees.isDirty(worktree, in: space)
+    if dirty {
+      let choice = try context.prompter.pickOne(
+        "\(worktree.path) has uncommitted changes", items: ["Remove it anyway, losing them", "Keep it"],
+        preselected: 1)
+      guard choice == 0 else {
+        return nil
+      }
+    }
+    let worktrees = SpaceWorktrees(actions: trackedActions(settings: context.settings, prompter: context.prompter))
+    return try worktrees.remove(worktree, in: space, force: dirty)
+  }
+
+  /// ⌃D on the Agents tab: ends the agent's terminal once confirmed, its session kept to resume (⏎ on it later); a
+  /// closed session is already suspended.
+  private static func suspend(_ agent: SpaceCd.Agent, context: CdContext) throws {
+    guard case .focus(let member) = agent.go else {
+      printError("Already suspended: ⏎ on it resumes it")
+      return
+    }
+    let label = SpaceCd.label(agent, withSpace: true)
+    guard try context.prompter.confirm("Suspend \(label)? ⏎ on its session resumes it.", default: true) else {
+      return
+    }
+    try HcSocket.kill(member.terminal.address)
+    try HcSocket.remove(member.terminal.address)
+  }
+
   /// Restores the archived `space` once confirmed (`space restore`), returning it; nil when not confirmed.
   private static func restore(_ space: Space, settings: SpacesSettings, prompter: Prompter) throws -> Space? {
     guard try prompter.confirm("Restore the archived \(space.directory), with its worktrees?", default: true) else {
@@ -570,6 +650,8 @@ extension SpaceCLI {
     case archived(Int)
     /// ⌃O on the Agents tab: an agent to start in the space, nil when none is picked.
     case newAgent(Space?)
+    /// ⌃D on the Agents tab: the agent to suspend.
+    case suspend(SpaceCd.Agent)
     case done
   }
 
@@ -586,7 +668,11 @@ extension SpaceCLI {
     let agentTabs = groups.enumerated().map { index, group in
       PickerTab(
         title: group.title, items: group.rows.map { SpaceCd.label($0, withSpace: withSpace) },
-        keys: index == 0 ? [SpaceCd.newKey("starts an agent" + (scope.map { " in \($0.displayName)" } ?? ""))] : [])
+        keys: index == 0
+          ? [
+            SpaceCd.newKey("starts an agent" + (scope.map { " in \($0.displayName)" } ?? "")),
+            SpaceCd.deleteKey("suspends the agent"),
+          ] : [])
     }
     let linkGroups = SpaceCd.linkTabs.map { group in links.filter { $0.kind == group.kind } }
     let linkTabs = zip(SpaceCd.linkTabs, linkGroups).map { group, rows in
@@ -607,6 +693,9 @@ extension SpaceCLI {
       let rows = groups[picked.tab - first.count].rows
       if picked.key == SpaceCd.newKey("").key {
         return .newAgent(scope ?? (rows.indices.contains(picked.item) ? rows[picked.item].space : nil))
+      }
+      if picked.key == "d" {
+        return .suspend(rows[picked.item])
       }
       let agent = rows[picked.item]
       try go(to: agent.go, in: agent.space, context: context)
