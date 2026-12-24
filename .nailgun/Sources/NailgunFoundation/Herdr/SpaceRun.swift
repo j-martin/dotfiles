@@ -148,7 +148,7 @@ public enum SpaceRun {
   }
 
   /// The agents a space starts, the first by default.
-  public static let agents = ["claude", "copilot", "opencode"]
+  public static let agents = ["opencode", "claude", "copilot"]
 
   /// Returns the agent to start: `preferred` (`$AGENT`) when it is one of `agents`, else the first.
   public static func agent(preferred: String?) -> String {

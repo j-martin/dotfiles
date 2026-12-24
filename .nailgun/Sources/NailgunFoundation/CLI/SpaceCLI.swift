@@ -424,7 +424,7 @@ public enum SpaceCLI {
     return (inHerdr || arguments.flag("show")) && !arguments.flag("no-show")
   }
 
-  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else Claude), without asking; nil
+  /// Returns the agent `created` starts once the space shows in Herdr (`$AGENT`, else OpenCode), without asking; nil
   /// with `--no-agent`, or when it does not show (see `showsCreated`).
   private static func agentToStart(_ arguments: Arguments) -> String? {
     guard showsCreated(arguments), !arguments.flag("no-agent") else {

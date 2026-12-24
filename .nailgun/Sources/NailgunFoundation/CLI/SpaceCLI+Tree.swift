@@ -49,7 +49,7 @@ extension SpaceCLI {
             detail: """
               [--details <text>] [--dry-run] [--] [slack url|url|text...]
 
-                Start Claude in a tab of the intake Herdr space (in its own directory under
+                Start the agent ($AGENT, else OpenCode) in a tab of the intake Herdr space (in its own directory under
                 ~/src/spaces/intake/<date-time>-<slug>) to read the request, propose repositories, draft
                 a ticket, create the space, write NOTES.md's Handoff, and hand off. --dry-run prints the
                 brief instead.
@@ -448,11 +448,11 @@ extension SpaceCLI {
             ], runnable: true),
           CommandTree.Node(
             name: "handoff", aliases: ["ho"],
-            summary: "Hand off a space to Claude on NOTES.md's Handoff",
+            summary: "Hand off a space to an agent on NOTES.md's Handoff",
             detail: """
               [space] [--space <space>] [--close-caller] [--dry-run]
 
-                Start Claude at the space's root in a new Herdr tab on NOTES.md's Handoff; --close-caller
+                Start the agent ($AGENT, else OpenCode) at the space's root in a new Herdr tab on NOTES.md's Handoff; --close-caller
                 ends the calling Herdr terminal.
               """),
           CommandTree.Node(

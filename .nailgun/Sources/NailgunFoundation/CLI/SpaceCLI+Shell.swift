@@ -528,7 +528,7 @@ extension SpaceCLI {
       to: space, repositories: repositories)
   }
 
-  /// ⌃O on the Agents tab: starts the preferred agent (`$AGENT`, else Claude) in `directory` of `space`, in a new tab of
+  /// ⌃O on the Agents tab: starts the preferred agent (`$AGENT`, else OpenCode) in `directory` of `space`, in a new tab of
   /// its Herdr space, focused.
   private static func startAgent(in space: Space, directory: String) throws {
     try requireHerdr("Starting an agent")

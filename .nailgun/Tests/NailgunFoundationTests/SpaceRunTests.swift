@@ -93,10 +93,10 @@ import Testing
     #expect(SpaceRun.program(command: [], shell: "/bin/bash") == ["env", "__HOME_SYNC_QUIET=1", "/bin/bash", "-i"])
   }
 
-  @Test func theAgentIsTheOnePreferredElseClaude() {
+  @Test func theAgentIsTheOnePreferredElseOpenCode() {
     #expect(SpaceRun.agent(preferred: "copilot") == "copilot")
-    #expect(SpaceRun.agent(preferred: "vim") == "claude")
-    #expect(SpaceRun.agent(preferred: nil) == "claude")
+    #expect(SpaceRun.agent(preferred: "vim") == "opencode")
+    #expect(SpaceRun.agent(preferred: nil) == "opencode")
   }
 
   @Test func theDotfilesSpaceDefaultsToOpenCodeEvenWhenAgentIsClaude() {
