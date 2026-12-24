@@ -131,6 +131,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   `~/bin/nailgun` links to its binary for the CLI subcommands.
   Never use the Xcode UI.
 - In `~/.nailgun`: `mise run build` (build, sign and install the app, link `~/bin/nailgun-core` built along, and restart its LaunchAgent), `mise run test`, `mise run fmt`, `mise run lint`.
+  Every agent (Claude, Copilot, OpenCode alike) runs `mise run build` itself once its change to `~/.nailgun` passes its tests and lint, so the running nailgun is the one just changed: never leave the rebuild to the user.
   On a new machine: `mise run dot:nailgun:install` from `~` (asks the login password to trust the signing identity), then grant the permissions it opens.
 - Everything runs on the daemon's main thread: never block it.
   Subprocesses, HTTP, Apple Events and Accessibility tree walks go on background queues with results dispatched back to main.
