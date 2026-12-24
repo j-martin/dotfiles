@@ -369,9 +369,7 @@ __agent_claude_trust_dirs() {
 }
 
 _agent_tool() {
-  # force copilot until the claude folder trust regression is fixed.
-  echo "${AGENT:-copilot}"
-  # echo copilot
+  echo "${AGENT:-opencode}"
 }
 
 # Prints the agent used for the dotfiles (`$DOTFILES_AGENT`, else `opencode`), independent of `$AGENT` so work
@@ -402,7 +400,7 @@ _agent_scratch() {
   if [[ -n "${AGENT:-}" ]]; then
     tool="${AGENT}"
   else
-    tool="$(printf '%s\n' Local Claude Copilot OpenCode | __fzf --height 6 --reverse --prompt 'Agent> ')" || return 1
+    tool="$(printf '%s\n' OpenCode Claude Copilot Local | __fzf --height 6 --reverse --prompt 'Agent> ')" || return 1
   fi
   tool="$(printf '%s' "${tool}" | tr '[:upper:]' '[:lower:]')"
   if [[ -n "${edit}" ]] && [[ $# -gt 0 ]]; then
@@ -524,7 +522,7 @@ _agent_home() {
 }
 
 # In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
-# repository, or fall back to _agent_home. Set AGENT=claude (or opencode) to use Claude Code (or OpenCode) instead of Copilot.
+# repository, or fall back to _agent_home. Set AGENT=claude (or copilot) to use Claude Code (or Copilot) instead of OpenCode.
 _agent() {
   if _space_available && _space which --no-home-root . > /dev/null 2>&1; then
     __space_agent_start "$(_agent_tool)" 'default' "$@"
