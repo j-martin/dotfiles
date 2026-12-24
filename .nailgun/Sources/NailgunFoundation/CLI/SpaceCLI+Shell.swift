@@ -357,7 +357,8 @@ extension SpaceCLI {
           }
         } ?? [],
         details: SpaceCd.fileDetails(files))
-      let archived = store.list(archived: true)
+      let listed = store.list(archived: true)
+      let archived = SpaceCd.latestFirst(listed.map(SpaceMaintenance.archivedAt)).map { listed[$0] }
       let title =
         base.map { "Go to \(Paths.abbreviate($0))" } ?? space.map { "Directory of \($0.displayName)" } ?? "Space"
       let picked = try pick(
@@ -533,14 +534,16 @@ extension SpaceCLI {
       ])
   }
 
-  /// The Archived tab of `space cd`: the archived spaces, newest first, with their details.
+  /// The Archived Spaces tab of `space cd`: the archived spaces, newest first, each with when it was archived, and
+  /// their details.
   private static func archivedPickerTab(_ archived: [Space], context: CdContext) -> PickerTab {
     let details = SpaceCd.load(
       keys: archived.map { "archived:" + $0.path }, cache: context.cache, prepare: liveHerdr
     ) { SpaceCd.rootDetails(of: archived[$1], herdr: $0) }
     return PickerTab(
-      title: "Archived", items: archived.map(\.directory), searchTerms: archived.map(SpaceCd.searchTerms),
-      details: details)
+      title: "Archived Spaces",
+      items: archived.map { SpaceCd.aged($0.directory, SpaceMaintenance.archivedAt($0)) },
+      searchTerms: archived.map(SpaceCd.searchTerms), details: details)
   }
 
   /// ⌃O on the Spaces tab: creates a space as `space create` does, named after `query` when typed, shown in Herdr when
@@ -667,7 +670,7 @@ extension SpaceCLI {
   /// `done` once a row of another tab was acted on.
   private enum Picked {
     case item(tab: Int, Int, query: String?, key: String? = nil)
-    /// An archived space, of the Archived tab.
+    /// An archived space, of the Archived Spaces tab.
     case archived(Int)
     /// ⌃O on the Agents tab: an agent to start in the space, nil when none is picked.
     case newAgent(Space?)

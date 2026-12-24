@@ -17,13 +17,18 @@ public struct SpaceMaintenance {
     self.now = now
   }
 
+  /// Returns when `space` was archived: its `.archived-at`, else its directory's last change; nil when neither is known.
+  public static func archivedAt(_ space: Space) -> Date? {
+    let marked = (try? String(contentsOfFile: space.path + "/" + archivedAtFile, encoding: .utf8))
+      .flatMap { ISO8601DateFormatter().date(from: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
+    return marked ?? (try? FileManager.default.attributesOfItem(atPath: space.path))?[.modificationDate] as? Date
+  }
+
   /// Returns the archived spaces archived more than `days` ago: by their `.archived-at`, else their directory's date.
   public func expiredArchives(days: Int) -> [Space] {
     let limit = now.addingTimeInterval(-Double(days) * 86400)
     return store.list(archived: true).filter { space in
-      let marked = (try? String(contentsOfFile: space.path + "/" + Self.archivedAtFile, encoding: .utf8))
-        .flatMap { ISO8601DateFormatter().date(from: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-      return (marked ?? modified(space.path) ?? now) < limit
+      return (Self.archivedAt(space) ?? now) < limit
     }
   }
 

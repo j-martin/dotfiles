@@ -159,9 +159,9 @@ extension SpaceCLI {
           [space] [--all] [--[no-]switch] [--terminal <address>]
 
             Tabbed picker across Spaces, Worktrees, Files, Agents, Panes, GitHub, Jira, Links, and
-            Archived. In a Herdr terminal (or with --switch), shows the target in Herdr (or cds in the
-            current pane for the same space); --no-switch prints the directory. ⌃G on a repository goes
-            there at once, skipping its Files picker. ⌃N makes something new in its tab: a space (named
+            Archived Spaces (each with when it was archived). In a Herdr terminal (or with --switch),
+            shows the target in Herdr (or cds in the current pane for the same space); --no-switch
+            prints the directory. ⌃G on a repository goes there at once, skipping its Files picker. ⌃N makes something new in its tab: a space (named
             after the query) in Spaces; in Worktrees, a worktree of the highlighted repository on a new
             branch (based on its branch, or origin/HEAD) or another repository added; an agent in the space
             (or its directory) in Agents. ⌃D archives the space, removes the worktree (keeping its
