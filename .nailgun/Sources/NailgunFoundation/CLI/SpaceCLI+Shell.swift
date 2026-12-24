@@ -372,7 +372,7 @@ extension SpaceCLI {
         return try createFromCd(named: query, context: context)
       case .item(SpaceCdSelection.spacesTab, let index, _, "d") where index >= 0 && index < spacesTab.spaces.count:
         let removed = spacesTab.spaces[index]
-        guard try prompter.confirm("Remove the space \(removed.displayName)?", default: false) else {
+        guard try prompter.confirm("Archive the space \(removed.displayName)?", default: false) else {
           continue
         }
         _ = try remove(try Arguments([removed.path], valued: []), settings: settings, prompter: prompter)
@@ -476,7 +476,7 @@ extension SpaceCLI {
     let tab = PickerTab(
       title: "Spaces", items: labels + repositories.map(\.label),
       searchTerms: spaces.map(SpaceCd.searchTerms) + repositories.map(\.terms), searchOnlyFrom: spaces.count,
-      details: details, keys: [SpaceCd.newKey("new space"), SpaceCd.deleteKey("removes the space")])
+      details: details, keys: [SpaceCd.newKey("new space"), SpaceCd.deleteKey("Archive space")])
     return (tab, spaces, repositories)
   }
 
