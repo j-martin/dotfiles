@@ -41,6 +41,28 @@ import Testing
     #expect(model.handle(.control("j")) == .none)
   }
 
+  @Test func ranksTheLastItemsAfterEveryOtherMatch() {
+    var model = PickerModel(items: ["infra archived", "api", "infra"], multiple: false, preselected: [])
+    model.last = 0..<1
+    type("infra", into: &model)
+    #expect(model.rows.map(\.index) == [2, 0])
+  }
+
+  @Test func highlightsTheItemAsked() {
+    var model = PickerModel(items: repositories, multiple: false, preselected: [])
+    model.highlight(2)
+    #expect(model.handle(.enter) == .done([2]))
+  }
+
+  @Test func asksAYesOrNoQuestionAsAPick() throws {
+    let prompter = ScriptedPrompter()
+    prompter.picks = [[0], [1]]
+    let confirming = PickerConfirming(prompter)
+    #expect(try confirming.confirm("Archive it?", default: false))
+    #expect(try !confirming.confirm("Archive it?", default: true))
+    #expect(prompter.preselections == [[1], [0]])
+  }
+
   @Test func picksTheHighlightedRow() {
     var model = PickerModel(items: repositories, multiple: false, preselected: [])
     _ = model.handle(.down)

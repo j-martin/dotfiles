@@ -25,6 +25,10 @@ public struct PickerModel: Sendable {
   public var keys: Set<Character> = []
   /// The `keys` that also act when no row is shown, the highlighted item then -1 (`PromptKey.withoutRow`).
   public var keysWithoutRow: Set<Character> = []
+  /// The items ranked after every other match, see `PickerTab.last`.
+  public var last: Range<Int>? {
+    didSet { filter() }
+  }
   public let tolerance: TypoTolerance
   public private(set) var query = ""
   /// The matching rows, best first.
@@ -98,10 +102,21 @@ public struct PickerModel: Sendable {
     let candidates = Array(items.indices).filter {
       SpaceCd.lists($0, searchOnlyFrom: searchOnlyFrom, query: query)
     }
-    return FuzzyMatcher.rank(
+    let ranked = FuzzyMatcher.rank(
       index, candidates: candidates, query: FuzzyQuery(effective, typos: tolerance),
       tiebreak: effective.isEmpty ? { preselectedFirst.contains($0) && !preselectedFirst.contains($1) } : nil
-    ).map { ($0.item, $0.match) }
+    ).map { (index: $0.item, match: $0.match) }
+    guard let last else {
+      return ranked
+    }
+    return ranked.filter { !last.contains($0.index) } + ranked.filter { last.contains($0.index) }
+  }
+
+  /// Highlights `item` when it is shown, e.g. the one above an item just removed.
+  public mutating func highlight(_ item: Int) {
+    if let row = rows.firstIndex(where: { $0.index == item }) {
+      cursor = row
+    }
   }
 
   /// Shows `rows`, ranked for `query` (`ranking(for:)`), unless the query changed since.

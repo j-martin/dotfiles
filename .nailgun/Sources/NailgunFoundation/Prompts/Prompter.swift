@@ -52,11 +52,15 @@ public struct PickerTab {
   public var searchOnlyFrom: Int?
   public var details: PickerDetails?
   public var keys: [PromptKey]
+  /// The items ranked after every other match, whatever their score, e.g. the archived spaces.
+  public var last: Range<Int>?
+  /// The item highlighted first, e.g. the one above an item just removed.
+  public var highlighted: Int?
 
   /// Returns a tab.
   public init(
     title: String, items: [String], searchTerms: [String]? = nil, searchOnlyFrom: Int? = nil,
-    details: PickerDetails? = nil, keys: [PromptKey] = []
+    details: PickerDetails? = nil, keys: [PromptKey] = [], last: Range<Int>? = nil, highlighted: Int? = nil
   ) {
     self.title = title
     self.items = items
@@ -64,6 +68,8 @@ public struct PickerTab {
     self.searchOnlyFrom = searchOnlyFrom
     self.details = details
     self.keys = keys
+    self.last = last
+    self.highlighted = highlighted
   }
 }
 

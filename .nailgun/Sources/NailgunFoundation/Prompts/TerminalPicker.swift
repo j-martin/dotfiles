@@ -82,8 +82,14 @@ public enum TerminalPicker {
         preselected: index == 0 ? preselected : [], tolerance: tolerance)
       model.keys = Set((keys + tab.keys).compactMap(\.key.first))
       model.keysWithoutRow = Set((keys + tab.keys).filter { $0.withoutRow == true }.compactMap(\.key.first))
+      if let last = tab.last {
+        model.last = last
+      }
       if !query.isEmpty {
         model.setQuery(query)
+      }
+      if let highlighted = tab.highlighted {
+        model.highlight(highlighted)
       }
       model.deferred = tab.items.count >= deferredItems
       return model
