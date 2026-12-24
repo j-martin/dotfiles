@@ -36,7 +36,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Reminders' framework neither exposes nor attaches images: the `Nailgun Reminders` shortcut exports them and makes a reminder from an image clip (⌘R); its source is `~/.config/nailgun/shortcuts/nailgun-reminders.plist`, added with `nailgun todo images --install` (run by the nailgun setup).
 - A todo whose notes start with `synchronous: true` involves me (testing on the machine, decisions, hardware, ...): only do it when I am around to answer, and skip it in unattended or background runs.
   Without it, the todo is async: an agent can do it alone, still asking when something is unclear.
-- If I say `todo`, run `git pull` before, then `nailgun todo list`.
+- If I say `todo`, run `git pull` before, then `nailgun todo list`, and `nailgun todo list --answered` for the questions I answered: act on each answer (its notes' `Task:` names the todo), then complete the question with `nailgun todo done <id> --summary "<what was done>"`.
 - `nailgun todo`, `nailgun reminders` and `nailgun sync` run again as the Nailgun app (`open`) when started from a terminal without Reminders access: macOS checks the terminal's permission (e.g. Herdr's), not Nailgun's.
 - Go through all of them.
 - If there is a question, answer it, give options, and ask to continue.
@@ -50,6 +50,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Use sub-agents when it makes sense.
 - After completing a todo, commit, pull, and read for more todos to complete.
 - What I still need to answer or do for the todos you completed (e.g. a decision, a test by hand on the machine) goes in the `Dotfiles - Questions` list: `nailgun todo ask --notes "Task: <the todo's title>" "<question or action>"`, one per question or action, listed by `nailgun todo list --questions` as `Q: …` (the list made when missing, and the old `Q: …` reminders of the `Dotfiles` list moved there).
+  - Each question's notes end with an `Answer:` line: I answer after it, in Reminders, and the next todo run picks it up (`--answered`, the `answer` of `--json`).
   - If I say prompt me with remaining questions, list them, and as I answer them, mark them as complete
   - `htq` (`_home_todo_questions`) lists them.
 - Keep appending your conclusions to `~/.config/todo/CONCLUSIONS.md`, never committed (`~/.gitignore` ignores it): per todo, a heading with the timestamp and the todo's title, then what was done (with its commits), what I need to test by hand, and what was not done or is left open.

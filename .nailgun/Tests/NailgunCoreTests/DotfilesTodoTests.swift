@@ -141,4 +141,25 @@ import Testing
       DotfilesTodo.splitTitleAndNotes(abbreviation, notes: nil).title
         == "Use a picker, e.g. the clipboard one, for everything that lists items in nailgun and in the terminal.")
   }
+
+  @Test func aQuestionsNotesEndWithTheAnswerLine() {
+    #expect(DotfilesTodo.questionNotes("Task: x") == "Task: x\n\nAnswer: ")
+    #expect(DotfilesTodo.questionNotes(nil) == "Answer: ")
+  }
+
+  @Test func theAnswerIsWhatFollowsTheAnswerLine() {
+    #expect(DotfilesTodo.answer(in: "Task: x\n\nAnswer: ") == nil)
+    #expect(DotfilesTodo.answer(in: "Task: x") == nil)
+    #expect(DotfilesTodo.answer(in: "Task: x\n\nAnswer: yes, do it") == "yes, do it")
+    #expect(DotfilesTodo.answer(in: "Task: x\n\nAnswer:\nkeep it\nbut rename it\n") == "keep it\nbut rename it")
+  }
+
+  @Test func anAnsweredQuestionShowsItsAnswer() {
+    let question = DotfilesTodo.questionItem(
+      ReminderItem(id: "3", name: "Test the picker", body: "Task: x\n\nAnswer: works\nmostly", completed: false))
+    #expect(question.answer == "works\nmostly")
+    #expect(DotfilesTodo.lines([question]) == ["3\tQ: Test the picker → works"])
+    let todo = DotfilesTodo.item(ReminderItem(id: "4", name: "a: b", body: "Answer: no", completed: false))
+    #expect(todo.answer == nil)
+  }
 }

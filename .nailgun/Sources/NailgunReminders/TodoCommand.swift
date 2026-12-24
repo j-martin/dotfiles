@@ -9,13 +9,17 @@ import NailgunKit
 package enum TodoCommand {
   static let usage = """
     Usage: nailgun todo <command>
-      list [--questions] [--json] [--all]      Print the open todos, each `<id>\\t<title>`, or with --questions the
-                                               questions (Q: …); --all adds the completed ones; --json adds the
-                                               `images` of the open todos (see `images`)
+      list [--questions|--answered] [--json] [--all]
+                                               Print the open todos, each `<id>\\t<title>`, or with --questions the
+                                               questions (Q: …, → and the answer's first line once answered), with
+                                               --answered only those answered; --all adds the completed ones; --json
+                                               adds the `images` of the open todos (see `images`) and each question's
+                                               `answer`
       add [--type <type>] [--notes <text>] [--synchronous] [text...]
                                                Add a todo, titled `<type>: <text>` (asks task and type interactively
                                                when omitted)
-      ask [--notes <text>] <question>...       Add a question for the user to the `Dotfiles - Questions` list
+      ask [--notes <text>] <question>...       Add a question for the user to the `Dotfiles - Questions` list, its
+                                               notes ending with `Answer: `, which the user answers after
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
       images <id> | --install                  Export the images attached to a todo and print their paths; --install
@@ -47,7 +51,9 @@ package enum TodoCommand {
         }
         AppRelaunch.forReminders(relaunch)
         try list(
-          json: parsed.flag("json"), all: parsed.flag("all"), questions: parsed.flag("questions"), hyperlinks: links)
+          json: parsed.flag("json"), all: parsed.flag("all"),
+          questions: parsed.flag("questions") || parsed.flag("answered"), answered: parsed.flag("answered"),
+          hyperlinks: links)
       case "add":
         try runAdd(parsed)
       case "ask":
@@ -57,7 +63,10 @@ package enum TodoCommand {
         }
         AppRelaunch.forReminders(["todo"] + arguments)
         let store = try RemindersCommand.authorizedStore()
-        print(try add(text, notes: parsed.value("notes"), to: try questionsCalendar(store: store), store: store))
+        print(
+          try add(
+            text, notes: DotfilesTodo.questionNotes(parsed.value("notes")), to: try questionsCalendar(store: store),
+            store: store))
       case "done":
         guard let id = parsed.positionals.first else {
           fail("Usage: nailgun todo done <id> [--summary <text>]")
@@ -255,11 +264,12 @@ package enum TodoCommand {
       Data("Moved \(legacy.count) questions to the Reminders list \(DotfilesTodo.questionsList)\n".utf8))
   }
 
-  /// Prints the todos, or the questions with `questions`, the completed ones too with `all`.
-  private static func list(json: Bool, all: Bool, questions: Bool, hyperlinks: Bool) throws {
+  /// Prints the todos, or the questions with `questions`, only those answered with `answered`, the completed ones too
+  /// with `all`.
+  private static func list(json: Bool, all: Bool, questions: Bool, answered: Bool, hyperlinks: Bool) throws {
     let store = try RemindersCommand.authorizedStore()
     try moveQuestions(store: store)
-    let found = try items(all: all, store: store).filter { $0.question == questions }
+    let found = try items(all: all, store: store).filter { $0.question == questions && (!answered || $0.answer != nil) }
     if json {
       try RemindersCommand.printJSON(withImages(found))
       return

@@ -13,6 +13,8 @@ public enum DotfilesTodo {
   public static let questionPrefix = "Q: "
   /// What starts the summary added to the notes of a todo once done.
   public static let donePrefix = "Done: "
+  /// What starts the line ending the notes of a question, which the user answers after it.
+  public static let answerPrefix = "Answer:"
 
   /// A todo or a question, as `nailgun todo list --json` prints it.
   public struct Item: Equatable, Sendable, Codable {
@@ -25,8 +27,10 @@ public enum DotfilesTodo {
     public var completed: Bool
     /// The files of the images attached to it, exported by the `Nailgun Reminders` shortcut; nil when not looked for.
     public var images: [String]?
+    /// The user's answer to a question, what follows its `Answer:` line; nil for a todo or a question not answered.
+    public var answer: String?
 
-    /// Returns an item.
+    /// Returns an item, the answer of a question read from its notes.
     public init(
       id: String, type: String?, text: String, notes: String, question: Bool, completed: Bool, images: [String]? = nil
     ) {
@@ -37,6 +41,7 @@ public enum DotfilesTodo {
       self.question = question
       self.completed = completed
       self.images = images
+      self.answer = question ? DotfilesTodo.answer(in: notes) : nil
     }
 
     /// Its reminder's title, `<type>: <text>`.
@@ -135,6 +140,27 @@ public enum DotfilesTodo {
     return !text.isEmpty && text.range(of: #"^[a-z0-9][a-z0-9 ,/._-]*$"#, options: .regularExpression) != nil
   }
 
+  /// Returns the notes of a new question: `notes`, then the `Answer: ` line the user answers after.
+  public static func questionNotes(_ notes: String?) -> String {
+    let kept = notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return (kept.isEmpty ? "" : kept + "\n\n") + answerPrefix + " "
+  }
+
+  /// Returns the answer in the notes of a question: what follows its last line starting with `Answer:`, that line's
+  /// rest and the lines after it, trimmed; nil when there is no such line or nothing follows it.
+  public static func answer(in notes: String) -> String? {
+    let lines = notes.replacingOccurrences(of: "\r\n", with: "\n").split(
+      separator: "\n", omittingEmptySubsequences: false)
+    guard let index = lines.lastIndex(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix(answerPrefix) })
+    else {
+      return nil
+    }
+    let first = lines[index].trimmingCharacters(in: .whitespaces).dropFirst(answerPrefix.count)
+    let answer = ([String(first)] + lines[(index + 1)...].map(String.init)).joined(separator: "\n")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return answer.isEmpty ? nil : answer
+  }
+
   /// Returns the notes of a todo once done: its notes, then a `Done: ` paragraph with `summary`, when given.
   public static func doneNotes(_ notes: String, summary: String?) -> String {
     guard let summary = summary?.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty else {
@@ -164,7 +190,10 @@ public enum DotfilesTodo {
       return "\(hyperlink(id: id, text: id))\t\(hyperlink(id: id, text: title))"
     }
     let todos = items.filter { !$0.question }.map { format(id: $0.id, title: title(text: $0.text, type: $0.type)) }
-    let questions = items.filter(\.question).map { format(id: $0.id, title: question($0.text)) }
+    let questions = items.filter(\.question).map { item in
+      let answered = item.answer.map { " → " + ($0.split(separator: "\n").first.map(String.init) ?? $0) } ?? ""
+      return format(id: item.id, title: question(item.text) + answered)
+    }
     return todos + questions
   }
 
