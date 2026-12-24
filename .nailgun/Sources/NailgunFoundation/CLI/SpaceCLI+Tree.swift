@@ -166,7 +166,8 @@ extension SpaceCLI {
             branch (based on its branch, or origin/HEAD) or another repository added; an agent in the space
             (or its directory) in Agents. ⌃D archives the space, removes the worktree (keeping its
             branch), or suspends the agent (its session kept to resume), each once confirmed. ⌃R, on
-            any tab, opens the space's root (Worktrees lists only the worktrees).
+            any tab, opens the space's root (Worktrees lists only the worktrees). ⌃D on an archived
+            space deletes it for good, once confirmed.
           """),
       CommandTree.Node(
         name: "browse", aliases: ["br"],

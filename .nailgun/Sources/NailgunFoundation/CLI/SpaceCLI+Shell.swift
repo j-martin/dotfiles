@@ -451,6 +451,8 @@ extension SpaceCLI {
           try go(to: files[index], in: space, context: context)
         }
         return 0
+      case .deleteArchived(let index):
+        try deleteArchived(archived[index], settings: settings, prompter: prompter)
       case .archived(let index):
         if let restored = try restore(archived[index], settings: settings, prompter: prompter) {
           guard !switching else {
@@ -543,7 +545,8 @@ extension SpaceCLI {
     return PickerTab(
       title: "Archived Spaces",
       items: archived.map { SpaceCd.aged($0.directory, SpaceMaintenance.archivedAt($0)) },
-      searchTerms: archived.map(SpaceCd.searchTerms), details: details)
+      searchTerms: archived.map(SpaceCd.searchTerms), details: details,
+      keys: [SpaceCd.deleteKey("deletes it for good")])
   }
 
   /// ⌃O on the Spaces tab: creates a space as `space create` does, named after `query` when typed, shown in Herdr when
@@ -646,6 +649,20 @@ extension SpaceCLI {
     try HcSocket.remove(member.terminal.address)
   }
 
+  /// Deletes the archived `space` for good once confirmed, its directory removed and the history of the spaces
+  /// committed.
+  private static func deleteArchived(_ space: Space, settings: SpacesSettings, prompter: Prompter) throws {
+    guard
+      try prompter.confirm("Delete the archived \(space.directory) for good? It cannot be restored.", default: false)
+    else {
+      return
+    }
+    try FileManager.default.removeItem(atPath: space.path)
+    printError("Deleted \(Paths.abbreviate(space.path))")
+    SpacesHistory(root: SpaceStore(root: settings.root).root, report: printError).commit(
+      "delete archived \(space.directory)")
+  }
+
   /// Restores the archived `space` once confirmed (`space restore`), returning it; nil when not confirmed.
   private static func restore(_ space: Space, settings: SpacesSettings, prompter: Prompter) throws -> Space? {
     guard try prompter.confirm("Restore the archived \(space.directory), with its worktrees?", default: true) else {
@@ -672,6 +689,8 @@ extension SpaceCLI {
     case item(tab: Int, Int, query: String?, key: String? = nil)
     /// An archived space, of the Archived Spaces tab.
     case archived(Int)
+    /// ⌃D on the Archived Spaces tab: an archived space to delete for good.
+    case deleteArchived(Int)
     /// ⌃O on the Agents tab: an agent to start in the space, nil when none is picked.
     case newAgent(Space?)
     /// ⌃D on the Agents tab: the agent to suspend.
@@ -720,6 +739,8 @@ extension SpaceCLI {
     switch picked.tab {
     case 0..<first.count:
       return .item(tab: picked.tab, picked.item, query: picked.query, key: picked.key)
+    case tabs.count - 1 where picked.key == "d":
+      return .deleteArchived(picked.item)
     case tabs.count - 1:
       return .archived(picked.item)
     case first.count..<(first.count + agentTabs.count):
