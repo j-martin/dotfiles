@@ -228,8 +228,9 @@ extension SpaceCLI {
   }
 
   /// Returns the space to run in a directory and the directory through it: `$__SPACE_PATH` when set, else the one space
-  /// holding it (a `root: ~` space not counting), else, asked, `catchall` or a space its repository is added to as a worktree,
-  /// the directory then taken in that worktree.
+  /// holding it (a `root: ~` space not counting), else, asked, a new space started with its repository (named after
+  /// it by default), a space its repository is added to as a worktree, the directory then taken in that worktree, or
+  /// `catchall`.
   static func spaceTarget(of directory: String, settings: SpacesSettings, prompter: Prompter) throws -> (Space, String)
   {
     let store = SpaceStore(root: settings.root)
@@ -240,31 +241,38 @@ extension SpaceCLI {
     if holding.count == 1 {
       return (holding[0].space, directory)
     }
-    let choice = try prompter.pickOne(
-      "\(Paths.abbreviate(directory)) is in no space", items: ["Run in catchall", "Add its repository to a space"])
-    if choice == 0 {
+    let root = (try? Shell.run("git", ["-C", directory, "rev-parse", "--show-toplevel"]))
+      .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+      .flatMap { $0.isEmpty ? nil : $0 }
+    let choices = SpaceRun.homelessChoices(inRepository: root != nil)
+    let choice = choices[
+      try prompter.pickOne("\(Paths.abbreviate(directory)) is in no space", items: choices.map(\.label))]
+    guard let root, choice != .catchall else {
       return (try store.ensureCatchall(), directory)
     }
-    guard
-      let root = (try? Shell.run("git", ["-C", directory, "rev-parse", "--show-toplevel"]))
-        .map({ String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }),
-      !root.isEmpty
-    else {
-      throw SpaceStore.Failure(description: "\(directory) is not in a repository")
-    }
-    let spaces = store.list()
-    let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.directory))]
     let request = try Arguments(["--repository", root], valued: ["repository"])
     let repositories = try requestedRepositories(request, settings: settings, prompter: prompter)
-    let added = try trackedActions(settings: settings, prompter: prompter).add(
-      to: picked, repositories: repositories, type: nil)
-    let before = Set(picked.config.repositories.map(\.path))
-    guard let worktree = added.config.repositories.first(where: { !before.contains($0.path) }) else {
-      return (added, added.path)
+    let actions = trackedActions(settings: settings, prompter: prompter)
+    let before: Set<String>
+    let space: Space
+    if choice == .newSpace {
+      let name = (root as NSString).lastPathComponent
+      let typed = SpaceName.typed(try prompter.text("Space name", initial: name))
+      before = []
+      space = try actions.create(typed: typed, repositories: repositories, type: nil)
+      printError("Started the space \(space.displayName) with \(name)")
+    } else {
+      let spaces = store.list()
+      let picked = spaces[try prompter.pickOne("Add to", items: spaces.map(\.directory))]
+      before = Set(picked.config.repositories.map(\.path))
+      space = try actions.add(to: picked, repositories: repositories, type: nil)
+    }
+    guard let worktree = space.config.repositories.first(where: { !before.contains($0.path) }) else {
+      return (space, space.path)
     }
     let (directoryPath, rootPath) = (SpaceStore.normalize(directory), SpaceStore.normalize(root))
     let inside = directoryPath.hasPrefix(rootPath + "/") ? String(directoryPath.dropFirst(rootPath.count)) : ""
-    return (added, added.path + "/" + worktree.path + inside)
+    return (space, space.path + "/" + worktree.path + inside)
   }
 
   /// Picks a space, filtered by `query` and taken directly when it leaves one, else started from a local repository (see

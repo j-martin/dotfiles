@@ -60,6 +60,31 @@ public enum SpaceRun {
       spaces: (offerNew ? [nil] : []) + matching.map { Optional($0) })
   }
 
+  /// What to do with a directory in no space before running in it.
+  public enum Homeless: Equatable, Sendable {
+    /// Start a new space with its repository, the directory then taken in its worktree.
+    case newSpace
+    /// Add its repository to a space picked, the directory then taken in its worktree.
+    case addToSpace
+    /// Run in `catchall`, the directory as it is.
+    case catchall
+
+    /// The row offering it.
+    public var label: String {
+      switch self {
+      case .newSpace: return "Start a new space with its repository"
+      case .addToSpace: return "Add its repository to a space"
+      case .catchall: return "Run in catchall"
+      }
+    }
+  }
+
+  /// Returns what to offer for a directory in no space: a new space or another one for its repository, when it is in
+  /// one, then `catchall`.
+  public static func homelessChoices(inRepository: Bool) -> [Homeless] {
+    return (inRepository ? [.newSpace, .addToSpace] : []) + [.catchall]
+  }
+
   /// Returns the name a space started from `repository` gets by default: the repository without its org, e.g. `infra`.
   public static func spaceName(for repository: LocalRepository) -> String {
     return String(repository.name.split(separator: "/").last ?? Substring(repository.name))

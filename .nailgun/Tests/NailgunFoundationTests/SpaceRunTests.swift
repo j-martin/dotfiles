@@ -388,4 +388,9 @@ import Testing
     #expect(SpaceRun.terminal(inReply: #"{"space":"s","tab":"t","terminal":"w1"}"#) == "w1")
     #expect(SpaceRun.terminal(inReply: "nope") == nil)
   }
+
+  @Test func aRepositoryInNoSpaceOffersANewSpaceFirst() {
+    #expect(SpaceRun.homelessChoices(inRepository: true) == [.newSpace, .addToSpace, .catchall])
+    #expect(SpaceRun.homelessChoices(inRepository: false) == [.catchall])
+  }
 }
