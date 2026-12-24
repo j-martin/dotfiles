@@ -143,13 +143,17 @@ public struct AgentSessionFinder {
     }
   }
 
+  /// The OpenCode tables of sessions, newest schema first: `session_v2` since OpenCode 2, `session` before.
+  static let openCodeTables = ["session_v2", "session"]
+
   func openCode(in directories: [String]) -> [AgentSession] {
-    guard
-      let data = openCodeRows(
-        "select id, directory, title, time_updated from session where parent_id is null"),
-      let rows = try? JSONDecoder().decode([OpenCodeRow].self, from: data)
-    else {
-      return []
+    var rows: [OpenCodeRow] = []
+    for table in Self.openCodeTables {
+      let query = "select id, directory, title, time_updated from \(table) where parent_id is null"
+      if let data = openCodeRows(query), let decoded = try? JSONDecoder().decode([OpenCodeRow].self, from: data) {
+        rows = decoded
+        break
+      }
     }
     return rows.filter { Self.isInside($0.directory, directories) }.map { row in
       AgentSession(

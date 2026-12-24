@@ -101,6 +101,19 @@ import Testing
     #expect(found.map(\.key).sorted() == ["claude:k1", "copilot:c1", "opencode:o1"])
   }
 
+  @Test func readsOpenCodeSessionsFromItsNewTableElseItsOldOne() {
+    let rows = Data(#"[{"id":"o1","directory":"/s/x","title":"Plan","time_updated":1800000000000}]"#.utf8)
+    let onlyOld = AgentSessionFinder(home: "/nowhere") { $0.contains("from session ") ? rows : nil }
+    #expect(onlyOld.openCode(in: ["/s/x"]).map(\.key) == ["opencode:o1"])
+    var asked: [String] = []
+    let newer = AgentSessionFinder(home: "/nowhere") { query in
+      asked.append(query)
+      return query.contains("from session_v2 ") ? rows : nil
+    }
+    #expect(newer.openCode(in: ["/s/x"]).map(\.key) == ["opencode:o1"])
+    #expect(asked.count == 1)
+  }
+
   @Test func recordsTheSessionsOfASpaceAndWhichAreOpen() throws {
     let workspace = try Workspace()
     let actions = workspace.actions(ScriptedPrompter())
