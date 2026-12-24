@@ -103,8 +103,9 @@ public enum MeshCLI {
                                   across restarts; alone, print how it is (the full nailgun only) (alias in)
         ssh [<machine> [command...]]
                                   Open a shell on another machine of the mesh, picked without one, or run the
-                                  command there: a host of the setting through its destination with the key of the
-                                  mesh, else a machine through its tunnel open here (alias sh)
+                                  command there: through its tunnel open here when its node has one (its link's
+                                  reverse port, ssh jm@127.0.0.1 -p <port>), else, for a host of the setting,
+                                  through its destination with the key of the mesh (alias sh)
         clipboard                 Paste here the clipboard of the Mac the keyboard and mouse were last shared with,
                                   asking first between a work and a personal Mac (the full nailgun only) (alias cb)
         start                     Start this machine's node, and keep it running from now on, as it does by default
@@ -217,7 +218,7 @@ public enum MeshCLI {
       target = targets[try TerminalPrompter().pickOne("Open a shell on", items: targets.map(\.label))]
     }
     let argv = ["ssh"] + target.arguments + arguments.dropFirst()
-    SpaceCLI.printError("ssh \(target.arguments.joined(separator: " "))")
+    SpaceCLI.printError("ssh \(target.arguments.joined(separator: " ")) (\(target.machine))")
     var cArguments = argv.map { strdup($0) } + [nil]
     execvp("ssh", &cArguments)
     return fail("Could not run ssh: \(String(cString: strerror(errno)))")
