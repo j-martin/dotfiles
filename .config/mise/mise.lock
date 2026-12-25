@@ -766,7 +766,7 @@ url = "https://github.com/ollama/ollama/releases/download/v0.40.25/ollama-darwin
 url_api = "https://api.github.com/repos/ollama/ollama/releases/assets/907660179"
 
 [[tools.opencode]]
-version = "2.6.6"
+version = "2.6.7"
 backend = "github:anomalyco/opencode"
 specifiers = ["latest"]
 
@@ -774,9 +774,9 @@ specifiers = ["latest"]
 version_prefix = "v"
 
 [tools.opencode."platforms.macos-arm64"]
-checksum = "sha256:bb743972e90a818371c432e7076646b7fb2872b94c8b3ebd31717de4c636253d"
-url = "https://github.com/anomalyco/opencode/releases/download/v2.6.6/opencode-darwin-arm64.zip"
-url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/909541954"
+checksum = "sha256:d9e33dc8611784f98bfdf290a43fa3cd08c6c3da81e241bea583fe09c728ce51"
+url = "https://github.com/anomalyco/opencode/releases/download/v2.6.7/opencode-darwin-arm64.zip"
+url_api = "https://api.github.com/repos/anomalyco/opencode/releases/assets/920875256"
 provenance = "github-attestations"
 
 [[tools.pnpm]]
