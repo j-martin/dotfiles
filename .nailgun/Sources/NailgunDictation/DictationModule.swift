@@ -396,6 +396,10 @@ package final class DictationModule: Module {
     }
   }
 
+  /// The hint shown until the microphone delivers its first audio, then the keys (`showHint`) with 🎙️: words said
+  /// before are not heard.
+  private static let openingHint = "⏳ Opening the microphone… speak once 🎙️ shows"
+
   private var previewPrefix: String {
     let paste = latch.latched ? "Key again to paste" : "Release to paste"
     let delete = deleteWords ? "⌫ drop a word (⌥⌫ off)" : "⌥⌫ turn ⌫ on"
@@ -606,6 +610,13 @@ package final class DictationModule: Module {
       return
     }
     do {
+      let current = session
+      recorder.onFirstAudio = { [weak self] in
+        guard let self, self.session == current, self.recorder.isRecording else {
+          return
+        }
+        self.showHint()
+      }
       try recorder.start()
       markBusy(true)
       context.automation.run(action: "media.holdPause")
@@ -616,11 +627,11 @@ package final class DictationModule: Module {
       if let id = Picker.shared.dictationTarget {
         pickerTarget = (id, Picker.shared.shownQuery ?? "")
         pickerQuery = Picker.shared.shownQuery ?? ""
-        showHint()
+        Picker.shared.setDictationStatus(Self.openingHint, id: id)
       } else {
         pickerTarget = nil
         editor.setText("")
-        editor.showLive(hint: previewPrefix)
+        editor.showLive(hint: Self.openingHint)
       }
       previewTimer = Timer.scheduledTimer(withTimeInterval: Self.previewSeconds, repeats: true) { [weak self] _ in
         self?.preview()
@@ -662,12 +673,13 @@ package final class DictationModule: Module {
   }
 
   /// Transcribes the segment of `samples` with the words fixed before it, as the whole dictation, the way the text box
-  /// shows it: through the stabilizer of the previews, so the words it kept are pasted as they were shown, only those
-  /// after them coming from this last transcription. A segment too short to hold a word is not transcribed, the model
+  /// shows it: through the stabilizer of the previews (`DictationStabilizer.final`), so the words it kept are pasted as
+  /// they were shown, only those after them coming from this last transcription, unless it does not start with them,
+  /// then pasted as it is. A segment too short to hold a word is not transcribed, the model
   /// making one up from silence: what was shown of it is kept.
   private func transcribeTake(_ samples: [Float], completion: @escaping (Result<String, Error>) -> Void) {
     let take = take
-    var stabilizer = stabilizer
+    let stabilizer = stabilizer
     let shown = segmentText
     let samples = segment(of: samples)
     guard Double(samples.count) / DictationRecorder.sampleRate >= Self.minimumSeconds else {
@@ -675,7 +687,7 @@ package final class DictationModule: Module {
       return
     }
     transcriber.transcribe(samples) { result in
-      completion(result.map { $0.isEmpty ? take.text(shown) : take.text(stabilizer.update($0)) })
+      completion(result.map { $0.isEmpty ? take.text(shown) : take.text(stabilizer.final($0)) })
     }
   }
 

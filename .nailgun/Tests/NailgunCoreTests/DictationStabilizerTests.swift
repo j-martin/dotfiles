@@ -24,4 +24,25 @@ import Testing
     _ = stabilizer.update("open herdr then go")
     #expect(stabilizer.update("Open Herdr. Then go") == "Open Herdr. Then go")
   }
+
+  @Test func keepsTheFirstWordTheFinalTranscriptionHearsAndThePreviewsMissed() {
+    var stabilizer = DictationStabilizer()
+    _ = stabilizer.update("hello world")
+    _ = stabilizer.update("hello world today")
+    #expect(stabilizer.final("so hello world today") == "so hello world today")
+  }
+
+  @Test func keepsTheLastWordOfTheFinalTranscription() {
+    var stabilizer = DictationStabilizer()
+    _ = stabilizer.update("open herdr now")
+    _ = stabilizer.update("open herdr now please")
+    #expect(stabilizer.final("open herdr now please thanks") == "open herdr now please thanks")
+  }
+
+  @Test func pastesTheKeptWordsAsShownWhenTheFinalStartsWithThem() {
+    var stabilizer = DictationStabilizer()
+    _ = stabilizer.update("Open herdr now")
+    _ = stabilizer.update("Open herdr now please")
+    #expect(stabilizer.final("open herdr now please") == "open herdr now please")
+  }
 }

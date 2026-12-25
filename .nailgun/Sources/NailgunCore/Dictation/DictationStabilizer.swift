@@ -29,6 +29,18 @@ public struct DictationStabilizer: Sendable {
     return (shown + words.dropFirst(kept.count)).joined(separator: " ")
   }
 
+  /// Returns the text to paste for the final transcription `text` of the segment, which hears it whole: the words the
+  /// previews kept, as shown, then the rest of `text`, when `text` starts with them; else `text` as it is, since
+  /// matching it against words it does not start with would drop its own, e.g. a first word the previews missed.
+  public func final(_ text: String) -> String {
+    let words = Self.words(text)
+    guard words.count >= kept.count, zip(kept, words).allSatisfy({ Self.key($0) == Self.key($1) }) else {
+      return words.joined(separator: " ")
+    }
+    var copy = self
+    return copy.update(text)
+  }
+
   private static func words(_ text: String) -> [String] {
     return text.split(whereSeparator: \.isWhitespace).map(String.init)
   }

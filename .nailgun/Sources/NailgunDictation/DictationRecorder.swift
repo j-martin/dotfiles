@@ -15,6 +15,10 @@ final class DictationRecorder {
 
   /// Whether it is recording.
   private(set) var isRecording = false
+  /// Called once on the main thread when the first audio of a recording arrives: until then, the input device is still
+  /// starting, e.g. a Bluetooth microphone, and words said are lost.
+  var onFirstAudio: (() -> Void)?
+  private var heard = false
 
   /// Starts recording, throwing when the input device cannot start.
   func start() throws {
@@ -26,8 +30,12 @@ final class DictationRecorder {
         userInfo: [NSLocalizedDescriptionKey: "Cannot convert the input format \(inputFormat) to 16 kHz mono"])
     }
     self.converter = converter
-    lock.withLock { samples = [] }
-    input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat) { [weak self] buffer, _ in
+    lock.withLock {
+      samples = []
+      heard = false
+    }
+    // Small buffers, so little of the last word is still in flight when the tap is removed.
+    input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
       self?.append(buffer)
     }
     engine.prepare()
@@ -138,6 +146,13 @@ final class DictationRecorder {
       return
     }
     let converted = Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
-    lock.withLock { samples.append(contentsOf: converted) }
+    let first = lock.withLock { () -> Bool in
+      samples.append(contentsOf: converted)
+      defer { heard = true }
+      return !heard && !converted.isEmpty
+    }
+    if first, let onFirstAudio {
+      DispatchQueue.main.async(execute: onFirstAudio)
+    }
   }
 }
