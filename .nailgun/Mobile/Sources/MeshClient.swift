@@ -419,6 +419,18 @@ final class MeshClient {
     return try await pair(host, code: invitation.code)
   }
 
+  /// Removes `host`: closes its link, and forgets the host keys of its addresses, so pairing again starts afresh.
+  func delete(_ host: MeshHost) {
+    hosts.removeAll { $0.id == host.id }
+    connections[host.id]?.close()
+    connections[host.id] = nil
+    addressIndex[host.id] = nil
+    for address in host.addresses {
+      knownHosts.forget(host.endpoint(of: address))
+    }
+    write("Deleted the host \(host.name)", level: "info")
+  }
+
   /// Forgets the host key of `host`, to trust the one it presents next.
   func forgetHostKey(of host: MeshHost) {
     knownHosts.forget(host.endpoint)

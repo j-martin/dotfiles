@@ -317,7 +317,7 @@ struct SettingsView: View {
         ForEach(client.hosts) { host in
           NavigationLink(host.name) { HostView(host: host, isNew: false) }
         }
-        .onDelete { client.hosts.remove(atOffsets: $0) }
+        .onDelete { offsets in offsets.map { client.hosts[$0] }.forEach(client.delete) }
         NavigationLink("Add a Host") {
           HostView(host: MeshHost(name: "", address: "", user: ""), isNew: true)
         }
@@ -326,6 +326,7 @@ struct SettingsView: View {
       }
     }
     .navigationTitle("Settings")
+    .toolbar { EditButton() }
     .dismissesKeyboard()
     .onAppear { name = client.name }
   }
@@ -340,6 +341,7 @@ struct HostView: View {
   @State private var draft = MeshHost(name: "", address: "", user: "")
   @State private var testing = false
   @State private var testResult: (passed: Bool, text: String)?
+  @State private var deleting = false
 
   var body: some View {
     Form {
@@ -401,6 +403,21 @@ struct HostView: View {
         Text("Host Key")
       } footer: {
         Text("Trusted the first time it links, then required to match.")
+      }
+      if !isNew {
+        Section {
+          Button("Delete This Host", role: .destructive) { deleting = true }
+            .confirmationDialog(
+              "Delete \(host.name)?", isPresented: $deleting, titleVisibility: .visible
+            ) {
+              Button("Delete", role: .destructive) {
+                client.delete(host)
+                dismiss()
+              }
+            } message: {
+              Text("Its link closes and its host keys are forgotten; pair with it again to add it back.")
+            }
+        }
       }
     }
     .navigationTitle(isNew ? "New Host" : host.name)
