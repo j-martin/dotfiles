@@ -313,6 +313,13 @@ struct SettingsView: View {
       } footer: {
         Text("Sign in to a host from its settings to add it to ~/.ssh/authorized_keys there, or add it yourself.")
       }
+      Section {
+        NavigationLink {
+          EventsView()
+        } label: {
+          Label("Events", systemImage: "tray")
+        }
+      }
       Section("Hosts") {
         ForEach(client.hosts) { host in
           NavigationLink(host.name) { HostView(host: host, isNew: false) }

@@ -32,7 +32,8 @@ struct NailgunMobileApp: App {
   }
 }
 
-/// The tabs of the app.
+/// The tabs of the app, five at most: a sixth would put the last ones under iOS's More, which nests their navigation
+/// in its own and shows two back buttons.
 struct ContentView: View {
   var body: some View {
     TabView {
@@ -47,9 +48,6 @@ struct ContentView: View {
       }
       Tab("Shells", systemImage: "terminal") {
         NavigationStack { ShellsView() }
-      }
-      Tab("Events", systemImage: "tray") {
-        NavigationStack { EventsView() }
       }
       Tab("Settings", systemImage: "gear") {
         NavigationStack { SettingsView() }
