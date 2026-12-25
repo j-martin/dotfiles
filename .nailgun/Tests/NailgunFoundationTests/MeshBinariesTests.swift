@@ -192,4 +192,16 @@ private final class Counter: @unchecked Sendable {
     value += 1
     lock.unlock()
   }
+
+  @Test func comparesCommitsCutShortByTheBuildNames() {
+    #expect(MeshBinaries.sameCommit("0a17c00e1234", "0a17c00e1234abcdef"))
+    #expect(!MeshBinaries.sameCommit("0a17c00e1234", "729c76d0abcd"))
+    #expect(!MeshBinaries.sameCommit("", "729c76d0abcd"))
+  }
+
+  @Test func recordsTheCommitOfTheBuildInstalledAndRestartsANodeWithoutService() {
+    let script = MeshBinaries.installScript(build: "uploads/0a17c00e1234-linux-x86_64.gz", linux: true, app: false)
+    #expect(script.contains("| cut -d- -f1 > \"$HOME\"/.local/share/nailgun/bin/nailgun-core.commit"))
+    #expect(script.contains("pkill -f '[n]ailgun-core mesh run'"))
+  }
 }

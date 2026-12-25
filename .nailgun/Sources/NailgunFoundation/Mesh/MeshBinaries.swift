@@ -116,10 +116,21 @@ public enum MeshBinaries {
     let captured = try? Shell.capture(
       "git", ["log", "-1", "--format=%H", "--", ".nailgun"], in: Paths.expand("~"),
       environment: GitSync.homeEnvironment, timeout: 30)
-    guard let captured, captured.status == 0 else {
-      return ""
+    let commit =
+      captured.flatMap { $0.status == 0 ? String(decoding: $0.output, as: UTF8.self) : nil }?
+      .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard commit.isEmpty else {
+      return commit
     }
-    return String(decoding: captured.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    // Without the dotfiles (e.g. a machine put in the mesh by `mesh bootstrap`): the commit of the build installed.
+    let installed = Paths.expand("~/\(coreDirectory)/nailgun-core.commit")
+    return (try? String(contentsOfFile: installed, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
+      ?? ""
+  }
+
+  /// Whether `commit` and `other` are the same commit, either possibly cut short (a build's name keeps 12 characters).
+  public static func sameCommit(_ commit: String, _ other: String) -> Bool {
+    return !commit.isEmpty && !other.isEmpty && (commit.hasPrefix(other) || other.hasPrefix(commit))
   }
 
   /// What to do for a machine whose reply to `pendingEvent` is `platform`, this one being `here`.
@@ -138,7 +149,7 @@ public enum MeshBinaries {
     guard platform.pending else {
       return .none
     }
-    guard !platform.commit.isEmpty, platform.commit == here.commit else {
+    guard sameCommit(platform.commit, here.commit) else {
       return .rebuild("it is on another commit of nailgun than this machine")
     }
     switch platform.os {
@@ -161,7 +172,7 @@ public enum MeshBinaries {
   /// one being `here`: its own at this machine's commit, when a rebuild is pending there or its nailgun is another
   /// one (its sync is likely to pull this one), and a build from here would do; nil otherwise.
   public static func prebuild(for platform: Platform, here: Platform, docker: Bool) -> Platform? {
-    guard platform.pending || platform.commit != here.commit else {
+    guard platform.pending || !sameCommit(platform.commit, here.commit) else {
       return nil
     }
     var target = platform
@@ -380,6 +391,7 @@ public enum MeshBinaries {
     let core = """
       mv -f \(bin)/nailgun-core.new \(bin)/nailgun-core
       ln -sf \(bin)/nailgun-core "$HOME/bin/nailgun-core"
+      basename \(build) | cut -d- -f1 > \(bin)/nailgun-core.commit
       """
     if linux {
       return """
@@ -391,6 +403,9 @@ public enum MeshBinaries {
         \(core)
         if systemctl --user --quiet is-active nailgun-core-mesh 2> /dev/null; then
           systemctl --user restart nailgun-core-mesh
+        else
+          # A node `mesh serve` started (no service): the next link starts it again, on the new build.
+          pkill -f '[n]ailgun-core mesh run' || true
         fi
         """
     }

@@ -5,6 +5,15 @@ import Yams
 @testable import NailgunFoundation
 
 @Suite struct MeshTests {
+  @Test func skipsTheSyncOfAMachineWithoutTheDotfiles() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    try FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    #expect(MeshHomeSync.noDotfiles(home: home)?.contains("no ~/.files.git") == true)
+    try FileManager.default.createDirectory(atPath: home + "/.files.git", withIntermediateDirectories: true)
+    #expect(MeshHomeSync.noDotfiles(home: home) == nil)
+  }
+
   @Test func readsTheHostsWithTheirDefaults() throws {
     let yaml = """
       name: mini

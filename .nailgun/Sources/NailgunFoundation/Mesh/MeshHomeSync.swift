@@ -63,6 +63,10 @@ public enum MeshHomeSync {
   /// Syncs the dotfiles here with `options`, in the terminal, each line of its output behind `[name] `, its questions
   /// asked there, and returns its exit status and whether it pushed.
   public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
+    if let reason = noDotfiles() {
+      GitCLI.banner("⚠️ \(name): \(reason)")
+      return (0, false)
+    }
     var options = options
     options.defersRebuild = true
     guard let output = try? PrefixedOutput(prefix: "[\(name)] ") else {
@@ -87,7 +91,20 @@ public enum MeshHomeSync {
     }
   }
 
+  /// Why this machine has nothing to sync, e.g. a machine put in the mesh by `mesh bootstrap`; nil when it has the
+  /// dotfiles' repository.
+  static func noDotfiles(home: String = NSHomeDirectory()) -> String? {
+    let repository = (home as NSString).appendingPathComponent(".files.git")
+    guard !FileManager.default.fileExists(atPath: repository) else {
+      return nil
+    }
+    return "no ~/.files.git, no dotfiles to sync: skipped"
+  }
+
   static func run(_ session: MeshSession) -> [String] {
+    if let reason = noDotfiles() {
+      return ["skipped", "", reason]
+    }
     var options: GitSync.Options
     do {
       options = try GitCLI.syncOptions(session.arguments)

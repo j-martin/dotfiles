@@ -449,10 +449,12 @@ public enum MeshCLI {
     let builds = MeshBuilds { FileHandle.standardOutput.write(Data($0.utf8)) }
     let binaries = Set(MeshBinaries.infos.map(\.event))
     let installing = machines.filter { events[$0]?.isSuperset(of: binaries) == true }
+    // The machines without dotfiles, which skip their syncs: they get this machine's build all the same.
+    var withoutDotfiles = Set<String>()
     defer {
       rebuild(
         machines.filter { events[$0]?.contains(MeshHomeSync.rebuildEvent) == true }, events: events,
-        builds: builds, socketPath: socketPath)
+        builds: builds, withoutDotfiles: withoutDotfiles, socketPath: socketPath)
     }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
@@ -473,7 +475,10 @@ public enum MeshCLI {
       for machine in machines {
         heading("Syncing \(machine)", round: round)
         let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
-        if let failure = result.failure {
+        if let warning = result.warning {
+          GitCLI.banner("⚠️ \(machine): \(warning)")
+          withoutDotfiles.insert(machine)
+        } else if let failure = result.failure {
           GitCLI.banner("\(machine): \(failure)")
           failed.append(machine)
         }
@@ -496,14 +501,17 @@ public enum MeshCLI {
   /// handling `MeshBinaries`' `events` installs a build made here instead, else rebuilds; their logs shown, then each
   /// machine waited for until its restarted daemon is back in the mesh.
   private static func rebuild(
-    _ machines: [String], events: [String: Set<String>], builds: MeshBuilds, socketPath: String
+    _ machines: [String], events: [String: Set<String>], builds: MeshBuilds, withoutDotfiles: Set<String>,
+    socketPath: String
   ) {
     let here = MeshBinaries.here(pending: false)
     let docker = Shell.has("docker")
     let binaries = Set(MeshBinaries.infos.map(\.event))
     for machine in machines {
       if events[machine]?.isSuperset(of: binaries) == true,
-        installBuild(on: machine, here: here, docker: docker, builds: builds, socketPath: socketPath)
+        installBuild(
+          on: machine, here: here, docker: docker, builds: builds, current: withoutDotfiles.contains(machine),
+          socketPath: socketPath)
       {
         continue
       }
@@ -560,17 +568,23 @@ public enum MeshCLI {
   }
 
   /// Installs on `machine` a build of nailgun made here when a rebuild is pending there (`MeshBinaries`); returns
-  /// whether that was all it needed, false when it must rebuild itself instead, saying why.
+  /// whether that was all it needed, false when it must rebuild itself instead, saying why. With `current`, e.g. for a
+  /// machine without dotfiles, which never pulls, it gets the build of this machine's commit whenever it runs another.
   private static func installBuild(
-    on machine: String, here: MeshBinaries.Platform, docker: Bool, builds: MeshBuilds, socketPath: String
+    on machine: String, here: MeshBinaries.Platform, docker: Bool, builds: MeshBuilds, current: Bool,
+    socketPath: String
   ) -> Bool {
     let prefix = "[\(machine)] "
     do {
       guard let reply = try session(machine, event: MeshBinaries.pendingEvent, arguments: [], socketPath: socketPath),
-        let platform = MeshBinaries.Platform(reply: reply)
+        var platform = MeshBinaries.Platform(reply: reply)
       else {
         print(prefix + "Could not tell what it runs: it rebuilds nailgun itself")
         return false
+      }
+      if current, !MeshBinaries.sameCommit(platform.commit, here.commit) {
+        platform.pending = true
+        platform.commit = here.commit
       }
       switch MeshBinaries.plan(for: platform, here: here, docker: docker) {
       case .none:
@@ -631,18 +645,21 @@ public enum MeshCLI {
   }
 
   /// Syncs the dotfiles on `machine` through this machine's node, showing its output and asking its questions here, and
-  /// returns whether it pushed and why it failed, nil when it did not.
+  /// returns whether it pushed, why it failed, nil when it did not, and why it skipped the sync, e.g. without dotfiles.
   static func syncThere(
     _ machine: String, arguments: [String], socketPath: String, prompter: Prompter? = nil
-  ) throws -> (pushed: Bool, failure: String?) {
+  ) throws -> (pushed: Bool, failure: String?, warning: String?) {
     guard
       let reply = try session(
         machine, event: MeshHomeSync.event, arguments: arguments, socketPath: socketPath, prompter: prompter)
     else {
-      return (false, "no answer: it left the mesh")
+      return (false, "no answer: it left the mesh", nil)
     }
-    let failure = reply.count > 2 ? reply[2] : ""
-    return (reply.count > 1 && reply[1] == "pushed", reply.first == "ok" ? nil : failure)
+    let reason = reply.count > 2 ? reply[2] : ""
+    if reply.first == "skipped" {
+      return (false, nil, reason)
+    }
+    return (reply.count > 1 && reply[1] == "pushed", reply.first == "ok" ? nil : reason, nil)
   }
 
   /// Sends `event` to `machine` through this machine's node, showing its output and asking its questions here, and
