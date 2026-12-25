@@ -236,6 +236,10 @@ public final class MeshRouter: @unchecked Sendable {
   /// Sends the event of `message`, a `request` from a `mesh` command on `link`, to every other machine (or the one it
   /// is `to`), writing back each reply, then `done` with the machines that did not reply.
   private func relay(_ message: MeshMessage, for link: MeshLink) {
+    if message.to == name, let event = message.event {
+      answerHere(event, message: message, for: link)
+      return
+    }
     let reachable = Set(graph.reachable(from: name).keys).subtracting([name])
     let wanted = message.to.map { Set([$0]) } ?? reachable
     let machines = wanted.intersection(reachable)
@@ -260,6 +264,22 @@ public final class MeshRouter: @unchecked Sendable {
         }
         self.write(MeshMessage(kind: .reply, from: reply.from, arguments: reply.arguments), to: link)
       }, done: finish)
+  }
+
+  /// Answers a request of a command on this machine for this machine itself, e.g. `mesh list-event-types` asking
+  /// its own events: handled as one from another machine, its reply written back to the command, then done.
+  private func answerHere(_ event: String, message: MeshMessage, for link: MeshLink) {
+    let session = MeshSession(
+      router: self, event: event, arguments: message.arguments ?? [], from: name, id: message.id)
+    session.local = { [weak self] arguments in
+      guard let self else {
+        return
+      }
+      self.write(MeshMessage(kind: .reply, from: self.name, arguments: arguments), to: link)
+      self.write(MeshMessage(kind: .done, from: self.name, peers: []), to: link)
+      link.close()
+    }
+    dispatch(session)
   }
 
   private func linkedMachines() -> [String] {
@@ -382,6 +402,12 @@ public final class MeshRouter: @unchecked Sendable {
     }
     let session = MeshSession(
       router: self, event: event, arguments: message.arguments ?? [], from: message.from, id: message.id)
+    dispatch(session)
+  }
+
+  /// Runs the handler of the event of `session`: the router's own for the events and the tunnels, else `onEvent`.
+  private func dispatch(_ session: MeshSession) {
+    let event = session.event
     if event == Self.eventsEvent {
       session.reply(described.keys.sorted().compactMap { described[$0]?.argument() })
       return
@@ -391,7 +417,7 @@ public final class MeshRouter: @unchecked Sendable {
       session.reply(tunnels.compactMap { try? JSONEncoder().encode($0) }.map { String(decoding: $0, as: UTF8.self) })
       return
     }
-    onEvent?(event, session.arguments, message.from, session)
+    onEvent?(event, session.arguments, session.from, session)
   }
 
   /// Tells a machine that just linked the links of the others, as their `peers`, so it knows the whole mesh at once
@@ -407,7 +433,15 @@ public final class MeshRouter: @unchecked Sendable {
   /// Sends `arguments` back to the machine of `session`, once.
   fileprivate func reply(_ session: MeshSession, _ arguments: [String]) {
     queue.async {
-      guard !session.replied, session.from != self.name else {
+      guard !session.replied else {
+        return
+      }
+      if let local = session.local {
+        session.replied = true
+        local(arguments)
+        return
+      }
+      guard session.from != self.name else {
         return
       }
       session.replied = true
@@ -481,6 +515,8 @@ public final class MeshSession: @unchecked Sendable {
   private weak var router: MeshRouter?
   /// Whether it replied, read and written on the router's queue.
   fileprivate var replied = false
+  /// Where its reply goes when a command on this machine asked this machine (`MeshRouter.answerHere`).
+  fileprivate var local: (([String]) -> Void)?
 
   fileprivate init(router: MeshRouter, event: String, arguments: [String], from: String, id: String) {
     self.router = router

@@ -14,6 +14,31 @@ extension MeshCLI {
           port; with --watch, again every 500 ms on a cleared screen (a JSON line each change with --json), until ⌃C.
           """, passThrough: true),
       .init(
+        name: "list", aliases: ["ls", "l"], summary: "List the machines of the mesh and their links",
+        detail: """
+
+
+          List the machines of the mesh, this one marked, each with its links, then the hosts down.
+          """, passThrough: true),
+      .init(
+        name: "list-event-types", aliases: ["events", "ev"],
+        summary: "List the events the machines handle, then each machine's values, e.g. its jobs",
+        detail: """
+
+
+          List the events the machines handle, with their arguments and the machines handling each, at once; then,
+          as each machine answers, the values it lists for an argument (`<machine>  <event>  <value>`), e.g. its jobs
+          for jobs.run, its scenes, audio devices or agents.
+          """, passThrough: true),
+      .init(
+        name: "rsync", aliases: ["rs"], summary: "Copy files between the machines of the mesh with rsync",
+        detail: """
+          [rsync options...] <source>... <destination>
+
+          Run rsync, each `<machine>:<path>` of a machine of the mesh reached as `<machine>.mesh` (see `ssh`), even
+          one behind a reverse tunnel on another machine, e.g. `rsync -av pi:~/notes/ ./notes/`.
+          """, passThrough: true),
+      .init(
         name: "herdr", aliases: ["hd"], summary: "Add machines of the mesh to Herdr or remove them",
         detail: """
           [names...]

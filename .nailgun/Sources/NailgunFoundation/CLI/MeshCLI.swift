@@ -84,6 +84,12 @@ public enum MeshCLI {
         return 0
       case "herdr":
         return try herdr(rest)
+      case "list":
+        return try list(socketPath: MeshSettings.socketPath)
+      case "list-event-types":
+        return try listEventTypes(socketPath: MeshSettings.socketPath)
+      case "rsync":
+        return try rsync(rest, socketPath: MeshSettings.socketPath)
       case "send":
         guard let event = rest.first else {
           return fail("Usage: \(program) send <event> [args...]")

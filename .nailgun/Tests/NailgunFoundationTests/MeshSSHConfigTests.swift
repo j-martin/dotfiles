@@ -1,7 +1,8 @@
 import Foundation
 import MeshCore
-import NailgunFoundation
 import Testing
+
+@testable import NailgunFoundation
 
 struct MeshSSHConfigTests {
   private func reply(from machine: String, _ tunnels: [SSHTunnel]) -> MeshMessage {
@@ -53,5 +54,11 @@ struct MeshSSHConfigTests {
     let included = MeshSSHConfig.including("Host github.com\n  User git\n")
     #expect(included?.hasPrefix("Include ~/.local/share/nailgun/mesh-ssh-config\n\nHost github.com") == true)
     #expect(MeshSSHConfig.including(included ?? "") == nil)
+  }
+
+  @Test func rsyncReachesTheMachinesOfTheMeshThroughTheirAlias() {
+    #expect(
+      MeshCLI.meshPaths(["-av", "pi:~/notes/", "./notes/", "github.com:x", "-e", "ssh"], machines: ["pi"])
+        == ["-av", "pi.mesh:~/notes/", "./notes/", "github.com:x", "-e", "ssh"])
   }
 }
