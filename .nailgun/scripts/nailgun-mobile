@@ -197,7 +197,15 @@ __device() {
     return 1
   fi
   __generate
-  __xcodebuild -destination "generic/platform=iOS" -allowProvisioningUpdates build
+  # The device itself, not a generic one, so its provisioning profile is made with it registered.
+  # Signed in with the App Store Connect API key when there is one, as Xcode's own login expires.
+  local authentication=()
+  if [[ -n "${NAILGUN_ASC_KEY_PATH:-}" ]]; then
+    authentication=(-authenticationKeyPath "${NAILGUN_ASC_KEY_PATH}" -authenticationKeyID "${NAILGUN_ASC_KEY_ID}"
+      -authenticationKeyIssuerID "${NAILGUN_ASC_ISSUER_ID}")
+  fi
+  __xcodebuild -destination "id=${device}" -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
+    "${authentication[@]}" build
   xcrun devicectl device install app --device "${device}" "${app}"
   xcrun devicectl device process launch --device "${device}" "${BUNDLE_ID}"
 }

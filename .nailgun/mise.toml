@@ -98,4 +98,4 @@ run = "scripts/nailgun-mobile-credentials-save"
 
 [tasks."mobile:device"]
 description = "Sign Nailgun for iOS and iPadOS with the team of `NAILGUN_TEAM_ID`, then install and launch it on a connected device"
-run = "scripts/nailgun-mobile-credentials-run --team-only scripts/nailgun-mobile device"
+run = "scripts/nailgun-mobile-credentials-run scripts/nailgun-mobile device"
