@@ -50,6 +50,7 @@ package final class SpacesModule: Module {
     promptsTimer = Timer.scheduledTimer(withTimeInterval: Self.promptsInterval, repeats: true) { [weak self] _ in
       self?.submitIdlePrompts()
     }
+    handleMeshEvents()
     context.automation.register("spaces.command") { [weak self] _ in self?.pickCommand() }
     context.automation.register("spaces.reviews") { [weak self] _ in self?.pickReviewRequest() }
     context.automation.register("spaces.run") { [weak self] arguments in
@@ -422,6 +423,54 @@ package final class SpacesModule: Module {
 
   /// Runs `nailgun space <arguments>` from the home directory in the background, answering its JSON prompts with the
   /// picker (none when `unattended`: its input is closed), and calls `completion` on the main queue once it exits.
+  /// Lets the other machines of the mesh read the spaces and their agents, sync them, and prompt an agent.
+  private func handleMeshEvents() {
+    let commands: [(event: String, summary: String, arguments: [String])] = [
+      ("space.list", "Lists the spaces.", ["list"]),
+      ("space.status", "Tells each space's tasks, PRs, status and what to do next.", ["status", "--no-sync"]),
+      ("space.sync", "Syncs every space: tasks, PRs, contexts and Herdr.", ["sync", "--all"]),
+    ]
+    for command in commands {
+      let info = MeshEventInfo(event: command.event, summary: command.summary, reply: "What it printed")
+      context.mesh.handle(info) { [weak self] _, from, reply in
+        self?.context.log("\(command.event) for \(from)", logger: Self.name)
+        self?.runCLI(command.arguments, unattended: true) { reply(Self.lines($0)) }
+      }
+    }
+    let agents = MeshEventInfo(
+      event: "space.agents", summary: "Lists the agents running in Herdr, with their space and status.",
+      reply: "One line per agent: its address, space, program and status")
+    context.mesh.handle(agents) { [weak self] _, _, reply in
+      self?.runCLI(["herdr", "layout", "--json"], unattended: true) { result in
+        reply(SpaceMeshAgents.lines(layout: Data(result.stdout.utf8)))
+      }
+    }
+    let send = MeshEventInfo(
+      event: "space.agents.send", summary: "Types a prompt with Enter into an agent.",
+      arguments: [
+        .init(name: "agent", summary: "Its address, as space.agents lists it"),
+        .init(name: "text", summary: "The prompt"),
+      ],
+      reply: "What it printed")
+    context.mesh.handle(send) { [weak self] arguments, from, reply in
+      guard arguments.count >= 2, let agent = arguments.first?.split(separator: " ").first, !arguments[1].isEmpty
+      else {
+        reply(["space.agents.send takes an agent and a prompt"])
+        return
+      }
+      self?.context.log("Prompting \(agent) for \(from)", logger: Self.name)
+      self?.runCLI(["agents", "send", "--agent", String(agent), "--", arguments[1]], unattended: true) {
+        reply(Self.lines($0))
+      }
+    }
+  }
+
+  /// The lines a command printed, its reports after them, for a mesh reply.
+  private static func lines(_ result: SpaceCommandResult) -> [String] {
+    let lines = result.stdout.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    return (lines.last == "" ? Array(lines.dropLast()) : lines) + result.reports
+  }
+
   /// Unless `unattended`, an alert shows what it is doing: `starting`, then each line it reports.
   private func runCLI(
     _ arguments: [String], unattended: Bool = false, starting: String? = nil,

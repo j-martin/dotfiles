@@ -145,6 +145,7 @@ final class Daemon {
       }
       Alert.show("Clipboard from \(from): " + Picker.singleLine(text, limit: 100))
     }
+    handleMeshActions(context.mesh)
     Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
     settings.onChange {
       Alert.settings = settings.value("alerts", as: AlertSettings.self) ?? AlertSettings()
@@ -1971,4 +1972,25 @@ final class Daemon {
   private func showErrors() {
     LogWindow.shared.show(paths: [Log.path], filter: LogFilter(level: .error, logger: "snippets"))
   }
+
+  // MARK: Mesh actions
+
+  /// Lets the other machines of the mesh run each of `MeshAction.all`.
+  private func handleMeshActions(_ mesh: MeshService) {
+    for action in MeshAction.all {
+      let info = MeshEventInfo(
+        event: action.action, summary: action.summary,
+        arguments: action.arguments.map { .init(name: $0.name, summary: $0.summary, optional: $0.optional) })
+      mesh.handle(info) { [weak self] arguments, from, reply in
+        guard let converted = action.actionArguments(arguments) else {
+          reply(["Wrong arguments for \(action.action): \(arguments)"])
+          return
+        }
+        Output.log("\(action.action) for \(from)", logger: "mesh")
+        self?.automation.run(action: action.action, arguments: converted)
+        reply([])
+      }
+    }
+  }
+
 }

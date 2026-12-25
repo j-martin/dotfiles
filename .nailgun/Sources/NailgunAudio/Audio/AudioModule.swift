@@ -446,10 +446,42 @@ package final class AudioModule: Module {
     context.mesh.handle(resumable) { [weak self] _, _, reply in
       reply(self?.media.resumable.map { MediaMesh.reply(pausedAt: $0.pausedAt, musicOnly: $0.musicOnly) } ?? [])
     }
+    handleDeviceEvents()
     let resume = MeshEventInfo(event: MediaMesh.resumeEvent, summary: "Resumes what its last pause paused.")
     context.mesh.handle(resume) { [weak self] _, from, _ in
       self?.context.log("Resuming for \(from)", logger: "media")
       self?.media.resumeLast()
+    }
+  }
+
+  /// Lets the other machines list the audio devices here and pick the output or input one, by name.
+  private func handleDeviceEvents() {
+    let list = MeshEventInfo(
+      event: "audio.devices", summary: "Lists the audio devices, the default ones marked ✓.",
+      arguments: [.init(name: "kind", summary: "output or input", values: ["output", "input"], optional: true)],
+      reply: "The devices' names")
+    context.mesh.handle(list) { arguments, _, reply in
+      let input = arguments.first == "input"
+      let current = (input ? AudioDevices.defaultInput : AudioDevices.defaultOutput)?.uid
+      reply(
+        (input ? AudioDevices.inputs : AudioDevices.outputs).map { ($0.uid == current ? "✓ " : "") + $0.name }.sorted())
+    }
+    for input in [false, true] {
+      let kind = input ? "input" : "output"
+      let info = MeshEventInfo(
+        event: input ? "audio.setInputDevice" : "audio.setOutputDevice", summary: "Makes a device the default \(kind).",
+        arguments: [.init(name: "device", summary: "Its name, as audio.devices lists it")], reply: "What it did")
+      context.mesh.handle(info) { [weak self] arguments, from, reply in
+        let name = (arguments.first ?? "").replacingOccurrences(of: "✓ ", with: "")
+        guard let device = (input ? AudioDevices.inputs : AudioDevices.outputs).first(where: { $0.name == name })
+        else {
+          reply(["No \(kind) device named \(name)"])
+          return
+        }
+        self?.context.log("Default \(kind) \(device.name) for \(from)", logger: "audio")
+        self?.select(device, input: input)
+        reply(["Default \(kind): \(device.name)"])
+      }
     }
   }
 
