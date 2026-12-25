@@ -47,7 +47,7 @@ __xcodebuild() {
   cp "${RESOLVED}" "${resolved}"
   local status=0
   xcodebuild -project "${PROJECT}" -scheme "${SCHEME}" -derivedDataPath "${DERIVED_DATA}" \
-    -clonedSourcePackagesDirPath "${PACKAGES}" -quiet "$@" || status=$?
+    -clonedSourcePackagesDirPath "${PACKAGES}" -skipPackagePluginValidation -quiet "$@" || status=$?
   mv "${resolved}" "${RESOLVED}"
   return "${status}"
 }

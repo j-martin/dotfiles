@@ -45,6 +45,9 @@ struct ContentView: View {
       Tab("Send", systemImage: "paperplane") {
         NavigationStack { SendView() }
       }
+      Tab("Shells", systemImage: "terminal") {
+        NavigationStack { ShellsView() }
+      }
       Tab("Events", systemImage: "tray") {
         NavigationStack { EventsView() }
       }

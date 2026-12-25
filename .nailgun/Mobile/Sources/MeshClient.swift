@@ -1,5 +1,6 @@
 import Foundation
 import MeshCore
+import NIOSSH
 import Observation
 import UIKit
 
@@ -317,6 +318,22 @@ final class MeshClient {
     router.send(event, arguments: arguments, to: machine)
     let target = machine.map { " to \($0)" } ?? ""
     write("Sent \(([event] + arguments).joined(separator: " "))\(target)", level: "info")
+  }
+
+  /// The device's public key, an OpenSSH line, nil when it has none.
+  var devicePublicKey: String? {
+    return key.map { String(openSSHPublicKey: $0.sshKey.publicKey) }
+  }
+
+  /// The device's key for an SSH shell, nil when it has none.
+  var shellKey: NIOSSHPrivateKey? {
+    return key?.sshKey
+  }
+
+  /// The address of `host` its link uses, see `addressIndex`.
+  func linkedAddress(of host: MeshHost) -> String {
+    let addresses = host.addresses
+    return addresses[(addressIndex[host.id] ?? 0) % addresses.count]
   }
 
   /// Sends `event` to every other machine, or `machine`, then calls `done` with their replies.

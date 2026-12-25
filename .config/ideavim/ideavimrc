@@ -2,9 +2,9 @@
 
 " https://github.com/MarcoIeni/intellimacs/blob/master/docs/KEYBINDINGS.org
 
-source ~/.intellimacs/spacemacs.vim
-source ~/.intellimacs/extra.vim
-source ~/.intellimacs/major.vim
+source ~/.config/ideavim/intellimacs/spacemacs.vim
+source ~/.config/ideavim/intellimacs/extra.vim
+source ~/.config/ideavim/intellimacs/major.vim
 
 set surround
 set commentary

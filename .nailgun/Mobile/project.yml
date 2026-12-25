@@ -19,6 +19,10 @@ packages:
   SwiftNIOSSH:
     url: https://github.com/apple/swift-nio-ssh
     exactVersion: 0.15.5
+  # The terminal of the shells on the machines of the mesh.
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    exactVersion: 1.99.6
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -41,6 +45,7 @@ targets:
         product: NIOPosix
       - package: SwiftNIOSSH
         product: NIOSSH
+      - package: SwiftTerm
     info:
       path: .build/Info.plist
       properties:

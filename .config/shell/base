@@ -18,6 +18,7 @@ export OP_BIOMETRIC_UNLOCK_ENABLED=true
 
 export LC_ALL=en_US.UTF-8
 export LANG=en_US.UTF-8
+export TERMINFO_DIRS="$HOME/.config/terminfo:"
 export CDPATH=".:../:$WORK:$HOME:$HOME/src/github.com/j-martin:$GOWORK:$HOME/src/github.com/:$HOME/src/spaces:$HOME/.config"
 export VISUAL="emacsclient"
 # export DOCKER_DEFAULT_PLATFORM=linux/amd64

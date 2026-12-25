@@ -1,5 +1,5 @@
 [submodule ".oh-my-zsh-custom/plugins/zsh-autosuggestions"]
-	path = .oh-my-zsh-custom/plugins/zsh-autosuggestions
+	path = .config/zsh/oh-my-zsh-custom/plugins/zsh-autosuggestions
 	url = https://github.com/zsh-users/zsh-autosuggestions.git
 [submodule ".emacs.d"]
 	path = .emacs.d
@@ -8,23 +8,14 @@
 	path = .oh-my-zsh
 	url = https://github.com/robbyrussell/oh-my-zsh.git
 [submodule ".oh-my-zsh-custom/plugins/auto-fu.zsh"]
-	path = .oh-my-zsh-custom/plugins/auto-fu.zsh
+	path = .config/zsh/oh-my-zsh-custom/plugins/auto-fu.zsh
 	url = git@github.com:hchbaw/auto-fu.zsh.git
 [submodule ".vendor/org-protocol-handler"]
-	path = .vendor/org-protocol-handler
+	path = .config/vendor/org-protocol-handler
 	url = https://github.com/aaronbieber/org-protocol-handler.git
-[submodule ".emacs.dev"]
-	path = .emacs.dev
-	url = https://github.com/syl20bnr/spacemacs
-[submodule ".oh-my-zsh-custom/plugins/pure"]
-	path = .oh-my-zsh-custom/plugins/pure
-	url = https://github.com/sindresorhus/pure
-[submodule ".vendor/intellimacs"]
-	path = .vendor/intellimacs
-	url = git@github.com:MarcoIeni/intellimacs.git
 [submodule ".intellimacs"]
-	path = .intellimacs
+	path = .config/ideavim/intellimacs
 	url = git@github.com:MarcoIeni/intellimacs.git
 [submodule ".oh-my-zsh-custom/plugins/fzf-tab"]
-	path = .oh-my-zsh-custom/plugins/fzf-tab
+	path = .config/zsh/oh-my-zsh-custom/plugins/fzf-tab
 	url = git@github.com:Aloxaf/fzf-tab.git

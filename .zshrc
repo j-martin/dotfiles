@@ -8,7 +8,7 @@ ZSH=$HOME/.oh-my-zsh
 # Optionally, if you set this to "random", it'll load a random theme each
 # time that oh-my-zsh is loaded.
 ZSH_THEME="robbyrussell"
-ZSH_CUSTOM="$HOME/.oh-my-zsh-custom"
+ZSH_CUSTOM="$HOME/.config/zsh/oh-my-zsh-custom"
 ZSH_DISABLE_COMPFIX=true
 
 # Example aliases
