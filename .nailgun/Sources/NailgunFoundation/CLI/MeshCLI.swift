@@ -303,6 +303,10 @@ public enum MeshCLI {
       try key.ensure(prompter: TerminalPrompter())
       SpaceCLI.printError("ssh \(key.host) signs in with \(key.path).")
     }
+    if try addHost(name: reply.name, destination: destination, options: options) {
+      SpaceCLI.printError(
+        "Added \(reply.name) to the mesh hosts of \(Paths.abbreviate(YAMLSettings.privatePath)).")
+    }
     return 0
   }
 

@@ -42,17 +42,13 @@ extension MeshCLI {
     _ = try ssh(MeshBinaries.installScript(build: upload, linux: platform.os == "linux", app: false), nil)
     SpaceCLI.printError("Installed ~/bin/nailgun-core on \(destination). Pairing with it…")
     let name = try pairRemote(destination, options: options, program: program)
-    print(
-      """
-
-      \(destination) is paired as \(name). Add it to the `mesh` setting of the private nailgun.yaml here:
-
-        mesh:
-          hosts:
-            - name: \(name)
-              destination: \(destination)\(options.isEmpty ? "" : "\n          options: \(options)")
-
-      """)
+    if try addHost(name: name, destination: destination, options: options) {
+      print(
+        "\(destination) is paired as \(name), added to the mesh hosts of \(Paths.abbreviate(YAMLSettings.privatePath))."
+      )
+    } else {
+      print("\(destination) is paired as \(name), already a mesh host.")
+    }
     if platform.os == "macos" {
       print("For the whole app there, sync the dotfiles to it, then run `mise run dot:nailgun:install`.")
     }
@@ -114,6 +110,28 @@ extension MeshCLI {
 }
 
 extension MeshCLI {
+  /// Adds the host `name` to `mesh.hosts` of the private settings, the rest kept as written; false when it is there.
+  static func addHost(name: String, destination: String, options: [String]) throws -> Bool {
+    guard !((try? MeshSettings.load())??.hosts.contains { $0.name == name } ?? false) else {
+      return false
+    }
+    try SpacesSettingsFile.editPrivate { text in
+      SpacesSettingsFile.append(to: "hosts", under: MeshSettings.settingKey, in: text) {
+        hostLines(name: name, destination: destination, options: options, indent: $0)
+      }
+    }
+    return true
+  }
+
+  /// The lines of the host `name` in `mesh.hosts`, each indented by `indent`.
+  static func hostLines(name: String, destination: String, options: [String], indent: String) -> [String] {
+    var lines = ["\(indent)- name: \(name)", "\(indent)  destination: \(destination)"]
+    if !options.isEmpty {
+      lines.append("\(indent)  options: [\(options.map { "\"\($0)\"" }.joined(separator: ", "))]")
+    }
+    return lines
+  }
+
   /// Prints the OS, the architecture and, on Linux, the version of glibc: from `ldd`, else from running libc itself,
   /// for a machine without `ldd` (e.g. a Synology NAS).
   static let probeCommand = """

@@ -3,9 +3,11 @@ import Yams
 
 /// Edits of a settings file (`nailgun.yaml`) that keep the rest as written.
 public enum SpacesSettingsFile {
-  /// Returns `text` with the item `makeItem` returns (given its indentation) added at the end of `spaces.<key>`,
-  /// creating the keys as needed.
-  public static func append(to key: String, in text: String, item makeItem: (String) -> [String]) -> String {
+  /// Returns `text` with the item `makeItem` returns (given its indentation) added at the end of `<root>.<key>`,
+  /// `spaces.<key>` by default, creating the keys as needed.
+  public static func append(
+    to key: String, under root: String = "spaces", in text: String, item makeItem: (String) -> [String]
+  ) -> String {
     var lines = text.components(separatedBy: "\n")
     if text.hasSuffix("\n") {
       lines.removeLast()
@@ -13,17 +15,17 @@ public enum SpacesSettingsFile {
     func item(indent: Int) -> [String] {
       return makeItem(String(repeating: " ", count: indent))
     }
-    guard let spaces = SpaceYAML.blockRange(of: "spaces", in: lines) else {
+    guard let spaces = SpaceYAML.blockRange(of: root, in: lines) else {
       while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
         lines.removeLast()
       }
-      lines += ["spaces:", "  \(key):"] + item(indent: 4)
+      lines += ["\(root):", "  \(key):"] + item(indent: 4)
       return lines.joined(separator: "\n") + "\n"
     }
-    let inline = lines[spaces.lowerBound].dropFirst("spaces:".count).trimmingCharacters(in: .whitespaces)
+    let inline = lines[spaces.lowerBound].dropFirst("\(root):".count).trimmingCharacters(in: .whitespaces)
     if inline.hasPrefix("{}") {
       lines.replaceSubrange(
-        spaces.lowerBound..<(spaces.lowerBound + 1), with: ["spaces:", "  \(key):"] + item(indent: 4))
+        spaces.lowerBound..<(spaces.lowerBound + 1), with: ["\(root):", "  \(key):"] + item(indent: 4))
       return lines.joined(separator: "\n") + "\n"
     }
     let children = spaces.dropFirst()

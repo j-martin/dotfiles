@@ -69,4 +69,19 @@ struct MeshSSHConfigTests {
     #expect(MeshCLI.scope(MeshEventInfo(event: "media.next", summary: "s")) == "global")
     #expect(TextTable.lines(header: ["A", "B"], [["long", "x"]]) == ["A     B", "long  x"])
   }
+
+  @Test func addsAPairedHostToTheMeshHostsKeepingTheRest() {
+    let text = "# mine\nmesh:\n  hosts:\n    - name: pi\n      destination: pi\nother: 1\n"
+    let added = SpacesSettingsFile.append(to: "hosts", under: "mesh", in: text) {
+      MeshCLI.hostLines(name: "nas", destination: "nas", options: ["-p", "2200"], indent: $0)
+    }
+    #expect(
+      added
+        == "# mine\nmesh:\n  hosts:\n    - name: pi\n      destination: pi\n    - name: nas\n      destination: nas\n"
+        + "      options: [\"-p\", \"2200\"]\nother: 1\n")
+    let fresh = SpacesSettingsFile.append(to: "hosts", under: "mesh", in: "other: 1\n") {
+      MeshCLI.hostLines(name: "nas", destination: "nas", options: [], indent: $0)
+    }
+    #expect(fresh == "other: 1\nmesh:\n  hosts:\n    - name: nas\n      destination: nas\n")
+  }
 }
