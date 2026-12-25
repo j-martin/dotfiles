@@ -50,7 +50,7 @@ extension MeshCLI {
           ]
         }
       ).joined(separator: "\n"))
-    fflush(stdout)
+    fflush(nil)
     let listed = sorted.filter { infos[$0]!.arguments.contains { $0.listedBy != nil } }
     guard !listed.isEmpty else {
       return 0
@@ -74,7 +74,7 @@ extension MeshCLI {
           for line in answers.filter({ $0.from == machine }).flatMap({ $0.arguments ?? [] }) {
             print(TextTable.line([machine, event, line], widths: widths))
           }
-          fflush(stdout)
+          fflush(nil)
         }
       }
     }
