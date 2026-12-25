@@ -61,4 +61,12 @@ struct MeshSSHConfigTests {
       MeshCLI.meshPaths(["-av", "pi:~/notes/", "./notes/", "github.com:x", "-e", "ssh"], machines: ["pi"])
         == ["-av", "pi.mesh:~/notes/", "./notes/", "github.com:x", "-e", "ssh"])
   }
+
+  @Test func labelsTheEventsTakingAValueEachMachineListsPerMachine() {
+    let run = MeshEventInfo(
+      event: "jobs.run", summary: "s", arguments: [.init(name: "n", summary: "", listedBy: "jobs.list")])
+    #expect(MeshCLI.scope(run) == "per machine")
+    #expect(MeshCLI.scope(MeshEventInfo(event: "media.next", summary: "s")) == "global")
+    #expect(TextTable.lines(header: ["A", "B"], [["long", "x"]]) == ["A     B", "long  x"])
+  }
 }

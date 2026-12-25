@@ -26,9 +26,9 @@ extension MeshCLI {
         detail: """
 
 
-          List the events the machines handle, with their arguments and the machines handling each, at once; then,
-          as each machine answers, the values it lists for an argument (`<machine>  <event>  <value>`), e.g. its jobs
-          for jobs.run, its scenes, audio devices or agents.
+          List the events the machines handle in a table, at once: each one's scope (`global`, or `per machine` when
+          it takes a value each machine lists), arguments, machines and summary; then a table of the values each
+          machine lists as it answers, e.g. its jobs for jobs.run, its scenes, audio devices or agents.
           """, passThrough: true),
       .init(
         name: "rsync", aliases: ["rs"], summary: "Copy files between the machines of the mesh with rsync",
