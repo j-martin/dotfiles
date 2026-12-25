@@ -144,22 +144,16 @@ struct SendView: View {
     .refreshable { load() }
   }
 
-  /// A menu per event of `MeshClient.listedEvents`, of its machines then the values each lists, sending the one
-  /// tapped at once.
+  /// A section per machine, of a menu per event of `MeshClient.listedEvents` it lists values for, sending the one
+  /// tapped to that machine at once: the jobs, scenes and devices are each machine's own.
   @ViewBuilder private var quickMenus: some View {
-    let options = client.listedEvents.filter { !(client.listings[$0.info.event] ?? [:]).isEmpty }
-    if !options.isEmpty {
-      Section("Quick") {
+    let options = client.listedEvents
+    let machines = Set(options.flatMap { (client.listings[$0.info.event] ?? [:]).keys }).sorted()
+    ForEach(machines, id: \.self) { machine in
+      Section(machine) {
         ForEach(options) { option in
-          let byMachine = client.listings[option.info.event] ?? [:]
-          Menu(option.info.event) {
-            if byMachine.count == 1, let (machine, lines) = byMachine.first {
-              values(lines, of: option.info.event, to: machine)
-            } else {
-              ForEach(byMachine.keys.sorted(), id: \.self) { machine in
-                Menu(machine) { values(byMachine[machine] ?? [], of: option.info.event, to: machine) }
-              }
-            }
+          if let lines = client.listings[option.info.event]?[machine], !lines.isEmpty {
+            Menu(option.info.event) { values(lines, of: option.info.event, to: machine) }
           }
         }
       }
