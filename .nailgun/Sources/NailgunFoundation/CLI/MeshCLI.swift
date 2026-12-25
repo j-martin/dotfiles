@@ -754,9 +754,18 @@ public enum MeshCLI {
       atPath: (nodeLogPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
     let detach = Shell.which("setsid").map { Shell.quote($0) + " " } ?? "nohup "
     let command = detach + "\(Shell.quote(program)) mesh run < /dev/null >> \(Shell.quote(nodeLogPath)) 2>&1 &"
-    guard (try? Shell.capture("/bin/sh", ["-c", command], timeout: 10))?.status == 0 else {
+    // Neither `Shell.capture`, which would wait for the node to close its pipes, nor `Process`, whose wait needs a run
+    // loop on Linux: spawned and waited for by hand.
+    let null = open("/dev/null", O_RDWR)
+    defer { close(null) }
+    guard
+      let shell = try? AttachedProcess(
+        path: "/bin/sh", arguments: ["-c", command], in: NSHomeDirectory(),
+        environment: ProcessInfo.processInfo.environment, input: null, output: null)
+    else {
       return nil
     }
+    shell.wait()
     for _ in 0..<50 {
       if let socket = try? UnixSocket.connected(path: MeshSettings.socketPath) {
         return socket
