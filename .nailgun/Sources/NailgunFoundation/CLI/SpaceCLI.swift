@@ -1450,7 +1450,7 @@ public enum SpaceCLI {
       let ticket = space.ticket.map { " · \($0)" } ?? ""
       let mark = SpaceStatus.of(space, settings: settings).mark.map { " · \($0)" } ?? ""
       print(
-        "\(space.directory)\t\(space.displayName)\(ticket) · \(repositories) repository\(repositories == 1 ? "" : "s")\(mark)"
+        "\(space.directory)\t\(space.displayName)\(ticket) · \(repositories) \(repositories == 1 ? "repository" : "repositories")\(mark)"
       )
     }
     if !reviews.isEmpty {
