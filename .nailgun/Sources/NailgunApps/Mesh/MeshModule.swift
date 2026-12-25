@@ -17,6 +17,10 @@ package final class MeshModule: Module {
       Output.log("Syncing the dotfiles for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handle(session)
     }
+    context.mesh.handleSession(MeshAuthorize.info) { session in
+      Output.log("Accepting the key of \(session.from) from the tunnels", level: "info", logger: "mesh")
+      MeshAuthorize.handle(session)
+    }
     context.mesh.handleSession(MeshHomeSync.rebuildInfo) { session in
       Output.log("Rebuilding nailgun if a sync left it pending, for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handleRebuild(session)

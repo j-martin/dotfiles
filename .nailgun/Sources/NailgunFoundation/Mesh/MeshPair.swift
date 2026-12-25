@@ -110,7 +110,22 @@ public struct MeshPair: Sendable {
     else {
       throw Failure(description: "Not a public key: \(key)")
     }
-    let body = String(words[1])
+    return try authorizeLine(words.joined(separator: " "), key: String(words[1]))
+  }
+
+  /// Adds `line`, an `authorized_keys` line, maybe with options first, unless its key, the word after its type, is
+  /// there, and returns whether it did.
+  @discardableResult
+  public func authorizeLine(_ line: String) throws -> Bool {
+    let words = line.split(whereSeparator: \.isWhitespace)
+    guard let type = words.firstIndex(where: { $0.hasPrefix("ssh-") || $0.hasPrefix("ecdsa-") }), type + 1 < words.count
+    else {
+      throw Failure(description: "Not a public key: \(line)")
+    }
+    return try authorizeLine(line, key: String(words[type + 1]))
+  }
+
+  private func authorizeLine(_ line: String, key body: String) throws -> Bool {
     let existing = (try? String(contentsOfFile: authorizedKeys, encoding: .utf8)) ?? ""
     if existing.split(separator: "\n").contains(where: {
       $0.split(whereSeparator: \.isWhitespace).contains { $0 == body }
@@ -120,7 +135,7 @@ public struct MeshPair: Sendable {
     try FileManager.default.createDirectory(
       atPath: sshDirectory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     let separator = existing.isEmpty || existing.hasSuffix("\n") ? "" : "\n"
-    let text = existing + separator + words.joined(separator: " ") + "\n"
+    let text = existing + separator + line + "\n"
     try text.write(toFile: authorizedKeys, atomically: true, encoding: .utf8)
     try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: authorizedKeys)
     return true

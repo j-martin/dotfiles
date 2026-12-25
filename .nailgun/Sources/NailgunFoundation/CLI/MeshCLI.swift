@@ -826,6 +826,7 @@ public enum MeshCLI {
     node.describe(MeshHomeSync.info)
     node.describe(MeshHomeSync.rebuildInfo)
     MeshBinaries.infos.forEach(node.describe)
+    node.describe(MeshAuthorize.info)
     node.onEvent = { event, _, _, session in
       switch event {
       case MeshHomeSync.event: MeshHomeSync.handle(session)
@@ -833,6 +834,7 @@ public enum MeshCLI {
       case MeshBinaries.pendingEvent: MeshBinaries.handlePending(session)
       case MeshBinaries.uploadEvent: MeshBinaries.handleUpload(session)
       case MeshBinaries.installEvent: MeshBinaries.handleInstall(session)
+      case MeshAuthorize.event: MeshAuthorize.handle(session)
       default: break
       }
     }

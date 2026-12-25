@@ -109,4 +109,15 @@ import Testing
   final class PairedBox: @unchecked Sendable {
     var request: MeshPairing.Request?
   }
+
+  @Test func acceptsADeviceKeyFromTheTunnelsOnlyOnce() throws {
+    let pair = try side("mac", userKey: nil, hostKey: nil)
+    let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDev nailgun@iphone"
+    let line = try #require(MeshAuthorize.line(key, device: "jm's iPhone"))
+    #expect(line == "from=\"127.0.0.1,::1\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDev nailgun-mesh-device jmsiPhone")
+    #expect(try pair.authorizeLine(line))
+    #expect(try !pair.authorizeLine(line))
+    #expect(try !pair.authorize(key))
+    #expect(MeshAuthorize.line("not a key", device: "x") == nil)
+  }
 }
