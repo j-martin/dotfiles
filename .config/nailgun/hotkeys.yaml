@@ -352,8 +352,8 @@ modes:
         args: [100]
         description: High volume level
       - key: r
-        action: reload
-        description: Reload snippets and hotkeys
+        action: rebuild
+        description: Rebuild, install and restart nailgun
       - key: s
         action: snippets.pick
         description: Snippets - Pick and paste
