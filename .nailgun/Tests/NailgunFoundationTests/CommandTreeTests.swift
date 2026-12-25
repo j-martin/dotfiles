@@ -79,4 +79,25 @@ import Testing
     #expect(createHelp.contains("review (re)"))
     #expect(createHelp.contains("intake (i, f)"))
   }
+
+  @Test func everyCLIOfNailgunCoreAnswersHelpInTheTreesFormat() {
+    for (tree, program) in [
+      (MeshCLI.commandTree, "nailgun mesh"), (GitCLI.commandTree, "nailgun git"),
+      (SSHCLI.commandTree, "nailgun utils ssh"), (MachineCLI.commandTree, "nailgun utils machine"),
+    ] {
+      #expect(tree.help([], program: program)?.status == 1)
+      #expect(tree.help(["help"], program: program)?.text.hasPrefix("Usage: \(program) <command|group>") == true)
+      let first = tree.nodes[0]
+      let help = tree.help(tree.expand([first.aliases.first ?? first.name, "--help"]), program: program)
+      #expect(help?.text.hasPrefix("Usage: \(program) \(first.name)") == true)
+      #expect(help?.status == 0)
+      #expect(tree.help([first.name, "x"], program: program) == nil)
+      #expect(tree.help(["help", "nope"], program: program)?.status == 1)
+    }
+  }
+
+  @Test func showsACommandWithoutArgumentsWithoutATrailingSpace() {
+    let usage = MeshCLI.commandTree.renderUsage(for: ["clipboard"], program: "nailgun mesh")
+    #expect(usage?.hasPrefix("Usage: nailgun mesh clipboard\n") == true)
+  }
 }

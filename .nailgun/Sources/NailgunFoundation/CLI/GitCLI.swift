@@ -4,34 +4,13 @@ import Foundation
 public enum GitCLI {
   /// Runs `arguments` (without `git`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String) -> Int32 {
-    let usage = """
-      Usage: \(program) <command> [options]
-
-      Commands:
-        sync [options]   Commit the paths of .git-sync-autocommit, pull, then check the unpushed changes for secrets
-                         and machine specific content (gitleaks, then the `$AGENT`'s LLM check) and push once confirmed,
-                         running the hooks of .git-sync-hooks/<pre-sync|post-pull>/ (alias sy); `git sync` runs it
-          --no-pull               Skip the pull and its hooks, e.g. to push a rewritten history: a branch that
-                                  diverged from its upstream is force-pushed (--force-with-lease) once confirmed
-          --pull-only             Stop after the pull and its hooks, asking nothing, e.g. for `mesh sync`
-          --base <commit>         Compare from that commit instead of the upstream: the commits listed, the diffs
-                                  and the checks
-          --leak-check <reviewer> Only run the LLM leak check of ollama, claude, copilot or opencode
-          --from-part <n>         Start the leak check at that part of the diff, e.g. after a failure
-        leaks [--base <commit>]
-                         Check the changes not pushed yet, committed or not, and their commit messages, for
-                         secrets with gitleaks, as `sync` does first, asking nothing; fails on a finding, e.g. for
-                         a lint (alias lk)
-        help             Show this help
-
-      Run in the repository; a bare one with its work tree elsewhere through `git --git-dir --work-tree sync`.
-      """
-    let commands = ["sy": "sync", "lk": "leaks"]
-    let command = arguments.first.map { commands[$0] ?? $0 }
-    if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
-      print(usage)
-      return command == nil ? 1 : 0
+    let arguments = commandTree.expand(arguments)
+    if let help = commandTree.help(arguments, program: program) {
+      print(help.text)
+      return help.status
     }
+    let command = arguments.first
+    let usage = commandTree.renderUsage(for: [], program: program) ?? ""
     switch command {
     case "sync":
       do {
@@ -136,4 +115,37 @@ public enum GitCLI {
     FileHandle.standardError.write(Data("\n\u{1b}[1;31m!!! git sync FAILED !!!\n\(message)\u{1b}[0m\n".utf8))
     return 1
   }
+}
+
+extension GitCLI {
+  /// The `git` commands, their aliases, summaries and `--help`, as `space`'s.
+  public static let commandTree = CommandTree(
+    nodes: [
+      .init(
+        name: "sync", aliases: ["sy"], summary: "Commit, pull, check the unpushed changes for secrets, then push",
+        detail: """
+          [options]
+
+          Commit the paths of .git-sync-autocommit, pull, then check the unpushed changes for secrets and machine
+          specific content (gitleaks, then the `$AGENT`'s LLM check) and push once confirmed, running the hooks of
+          .git-sync-hooks/<pre-sync|post-pull>/; `git sync` runs it.
+
+            --no-pull               Skip the pull and its hooks, e.g. to push a rewritten history: a branch that
+                                    diverged from its upstream is force-pushed (--force-with-lease) once confirmed
+            --pull-only             Stop after the pull and its hooks, asking nothing, e.g. for `mesh sync`
+            --base <commit>         Compare from that commit instead of the upstream: the commits listed, the diffs
+                                    and the checks
+            --leak-check <reviewer> Only run the LLM leak check of ollama, claude, copilot or opencode
+            --from-part <n>         Start the leak check at that part of the diff, e.g. after a failure
+          """, passThrough: true),
+      .init(
+        name: "leaks", aliases: ["lk"], summary: "Check the changes not pushed yet for secrets with gitleaks",
+        detail: """
+          [--base <commit>]
+
+          Check the changes not pushed yet, committed or not, and their commit messages, for secrets with gitleaks,
+          as `sync` does first, asking nothing; fails on a finding, e.g. for a lint.
+          """, passThrough: true),
+    ],
+    footer: "Run in the repository; a bare one with its work tree elsewhere through `git --git-dir --work-tree sync`.")
 }

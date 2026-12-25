@@ -5,30 +5,13 @@ import Foundation
 public enum SSHCLI {
   /// Runs `arguments` (without `ssh`), printing to stdout and stderr; returns the exit status.
   public static func run(_ arguments: [String], program: String, prompter: Prompter = TerminalPrompter()) -> Int32 {
-    let usage = """
-      Usage: \(program) <command> [options]
-
-      Commands:
-        key <host> [ssh options...]              Make this machine's key for the host, ~/.ssh/host-<host>, copy it
-                                                 there once (its password asked), and check it is accepted (alias k)
-        reverse <host> [--port <n>] [ssh options...]
-                                                 Open a reverse tunnel to the host in the background (sshr), on
-                                                 port <n> there (a bare number after the host too), else
-                                                 the `reversePort` of the mesh host of that name or destination
-                                                 (`mesh.hosts` of nailgun.yaml), else \(SSHReverse.defaultPort): each
-                                                 machine tunneling to the same host needs its own.
-                                                 `\(program) back` there opens a shell back here; both stay awake
-                                                 while it is open (alias r)
-        back                                     On the host of a tunnel, open a shell back on the machine it came
-                                                 from (alias b)
-        help                                     Show this help
-      """
-    let commands = ["k": "key", "r": "reverse", "b": "back"]
-    let command = arguments.first.map { commands[$0] ?? $0 }
-    if command == nil || command == "help" || arguments.contains("--help") || arguments.contains("-h") {
-      print(usage)
-      return command == nil ? 1 : 0
+    let arguments = commandTree.expand(arguments)
+    if let help = commandTree.help(arguments, program: program) {
+      print(help.text)
+      return help.status
     }
+    let command = arguments.first
+    let usage = commandTree.renderUsage(for: [], program: program) ?? ""
     let rest = Array(arguments.dropFirst())
     do {
       switch command {
@@ -70,4 +53,32 @@ public enum SSHCLI {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
     return 1
   }
+}
+
+extension SSHCLI {
+  /// The `ssh` commands, their aliases, summaries and `--help`, as `space`'s.
+  public static let commandTree = CommandTree(
+    nodes: [
+      .init(
+        name: "key", aliases: ["k"], summary: "Make this machine's key for a host and have the host accept it",
+        detail: """
+          <host> [ssh options...]
+
+          Make this machine's key for the host, ~/.ssh/host-<host>, copy it there once (its password asked), and
+          check it is accepted.
+          """, passThrough: true),
+      .init(
+        name: "reverse", aliases: ["r"], summary: "Open a reverse tunnel to a host in the background (sshr)",
+        detail: """
+          <host> [--port <n>] [ssh options...]
+
+          Open a reverse tunnel to the host in the background (sshr), on port <n> there (a bare number after the host
+          too), else the `reversePort` of the mesh host of that name or destination (`mesh.hosts` of nailgun.yaml),
+          else \(SSHReverse.defaultPort): each machine tunneling to the same host needs its own. `back` there opens a
+          shell back here; both stay awake while it is open.
+          """, passThrough: true),
+      .init(
+        name: "back", aliases: ["b"], summary: "On the host of a tunnel, open a shell back on the machine it came from",
+        detail: "\n\nOn the host of a tunnel, open a shell back on the machine it came from.", passThrough: true),
+    ])
 }

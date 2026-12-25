@@ -140,6 +140,23 @@ public struct CommandTree: Sendable {
     return nil
   }
 
+  /// Returns the help `arguments` (aliases expanded) ask for, with the exit status to end with: the root usage and 1
+  /// without arguments, the usage of the command or group named after `help`, or before a `--help`, and 0; an
+  /// unknown one's error and the root usage, and 1. Nil when `arguments` run a command.
+  public func help(_ arguments: [String], program: String) -> (text: String, status: Int32)? {
+    let root = renderUsage(for: [], program: program) ?? ""
+    if arguments.isEmpty {
+      return (root, 1)
+    }
+    guard let path = helpPath(arguments) else {
+      return nil
+    }
+    guard let text = renderUsage(for: path, program: program) else {
+      return ("No command \(path.joined(separator: " "))\n\n\(root)", 1)
+    }
+    return (text, 0)
+  }
+
   /// Returns the node at canonical `path`, or `nil` when `path` is unknown.
   public func node(at path: [String]) -> Node? {
     var candidates = nodes
@@ -187,7 +204,7 @@ public struct CommandTree: Sendable {
       lines.append("")
       lines.append(target.summary)
     } else {
-      lines.append("Usage: \(full) \(target.detail)")
+      lines.append("Usage: \(full)" + (target.detail.hasPrefix("\n") ? "" : " ") + target.detail)
     }
     if !target.aliases.isEmpty {
       lines.append("")

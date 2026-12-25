@@ -1,0 +1,131 @@
+import Foundation
+
+extension MeshCLI {
+  /// The `mesh` commands, their aliases, summaries and `--help`, as `space`'s (`SpaceCLI.commandTree`).
+  public static let commandTree = CommandTree(
+    nodes: [
+      .init(
+        name: "status", aliases: ["st"],
+        summary: "Print the machines of the mesh, their links and the tunnels open here",
+        detail: """
+          [--json] [--watch]
+
+          Print the machines of the mesh and their links, the hosts down, and the sshr tunnels open here with their
+          port; with --watch, again every 500 ms on a cleared screen (a JSON line each change with --json), until ⌃C.
+          """, passThrough: true),
+      .init(
+        name: "herdr", aliases: ["hd"], summary: "Add machines of the mesh to Herdr or remove them",
+        detail: """
+          [names...]
+
+          Add machines to Herdr or remove them (their terminals keep running there), picked among those added, those
+          removed here and the machines of the mesh whose tunnel opens here (`hc machine add <user>@localhost:<port>
+          --name <machine>`), ⌃D deleting the highlighted one, no longer kept (the node adds the machines of the mesh
+          whose tunnel opens here by itself, even one removed); the unreachable ones removed first.
+          """, passThrough: true),
+      .init(
+        name: "send", aliases: ["s"], summary: "Send an event to every machine, this one included",
+        detail: """
+          <event> [args...]
+
+          Send an event to every machine, this one included, e.g. media.pause.
+          """, passThrough: true),
+      .init(
+        name: "sync", aliases: ["sy"], summary: "Sync the dotfiles here, then on each other machine",
+        detail: """
+          [--others] [git sync options]
+
+          Sync the dotfiles here (`daemon sync`, unless --others), then on each other machine in turn, its output
+          shown and its questions asked here, again until no machine pushed after another synced (3 rounds at most);
+          a machine that pulled nailgun changes then installs a build made here (its Mac app signed again with its
+          own identity) rather than building it, else rebuilds.
+          """, passThrough: true),
+      .init(
+        name: "pair", aliases: ["p"], summary: "Pair with another machine, or the iOS app, without passwords",
+        detail: """
+          [<destination> <code> [ssh options...]]
+
+          Pair with another machine, or the iOS app, without passwords: alone, listen on port \(MeshPairing.port) for
+          \(MeshPairing.listenSeconds / 60) min and show a one-time code, and a QR code the iOS app scans; with a
+          destination and that code, on the other machine, give it the key reaching it, trust its ssh host keys and
+          let its user come back.
+          """, passThrough: true),
+      .init(
+        name: "bootstrap", aliases: ["bs"], summary: "Put a new machine in the mesh over ssh alone",
+        detail: """
+          <destination> [ssh options...]
+
+          Put a new machine in the mesh over ssh alone: install nailgun-core there, built here for its OS and
+          architecture (Linux in Docker), pair with it, then print the host to add to the mesh setting.
+          """, passThrough: true),
+      .init(
+        name: "input", aliases: ["in"], summary: "Share the keyboard and mouse with the Macs beside this one",
+        detail: """
+          [on|off|place [<machine> <side>]]
+
+          Share the keyboard and mouse with the Macs beside this one: pushing the pointer against the edge a Mac sits
+          beyond lends it the keyboard and mouse, until the pointer comes back, it is used there, or ⌃⌥⇧⎋; `place`
+          puts a Mac beyond an edge (left, right, top, bottom, or none to take it away), picked in nailgun without
+          arguments, and tells it to put this one across, winning over the `\(MeshInputSettings.settingKey)`
+          setting's `neighbors`; on by default, `off` until `on`, kept across restarts; alone, print how it is (the
+          full nailgun only).
+          """, passThrough: true),
+      .init(
+        name: "ssh", aliases: ["sh"], summary: "Open a shell on another machine of the mesh",
+        detail: """
+          [<machine> [command...]]
+
+          Open a shell on another machine of the mesh, picked without one, or run the command there: through its
+          tunnel open here when its node has one (its link's reverse port, ssh jm@127.0.0.1 -p <port>), else, for a
+          host of the setting, through its destination with the key of the mesh, else as <machine>.mesh, the alias
+          the node writes in ~/.local/share/nailgun/mesh-ssh-config (included by ~/.ssh/config), jumping through the
+          machine its tunnel opens on.
+          """, passThrough: true),
+      .init(
+        name: "clipboard", aliases: ["cb"], summary: "Paste the clipboard of the Mac last shared with",
+        detail: """
+
+
+          Paste here the clipboard of the Mac the keyboard and mouse were last shared with, asking first between a
+          work and a personal Mac (the full nailgun only).
+          """, passThrough: true),
+      .init(
+        name: "start", aliases: ["on"], summary: "Start this machine's node, and keep it running",
+        detail: """
+
+
+          Start this machine's node, and keep it running from now on, as it does by default.
+          """, passThrough: true),
+      .init(
+        name: "stop", aliases: ["off"], summary: "Stop this machine's node until `start`",
+        detail: """
+
+
+          Stop this machine's node, its links and tunnels, until `start`: a restart of the daemon or the machine
+          keeps it stopped.
+          """, passThrough: true),
+      .init(
+        name: "serve", summary: "Bridge stdin and stdout to this machine's node: what ssh runs for another node",
+        detail: "\n\nBridge stdin and stdout to this machine's node: what ssh runs for another node.", passThrough: true
+      ),
+      .init(
+        name: "run", aliases: ["daemon"], summary: "Run this machine's node, where nailgun's daemon does not",
+        detail: """
+
+
+          Run this machine's node, where nailgun's daemon does not (e.g. on Linux): it answers `sync` only.
+          """, passThrough: true),
+    ],
+    footer: """
+      The hosts are the `mesh` setting of the private nailgun.yaml: `name` (this machine's, its short host name by
+      default) and `hosts`, each `name` (that machine's), `destination` (its ssh destination, `name` by default; a
+      list of its host names or addresses tried in turn while the link fails), `options` (more ssh options), `command`
+      (`\(MeshSettings.Host.defaultCommand)` by default) and `reversePort` (the port the link opens there for the way
+      back here); and `sshPort`, where the reverse ports lead: the node's own ssh server, on
+      127.0.0.1:\(MeshSSHD.defaultPort) by default (keys of ~/.ssh/authorized_keys only, no Remote Login needed), the
+      system's with 22. Pair with each host once, no password needed: `pair` there, then `pair <destination> <code>`
+      here.
+
+      Run `<command> --help` for details on a command.
+      """)
+}
