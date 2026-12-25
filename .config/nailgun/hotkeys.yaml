@@ -269,6 +269,10 @@ apps:
       mods: [cmd, ctrl]
       action: brave.copyActiveTabAsMarkdownLink
       description: Copy tab as Markdown link
+    - key: r
+      mods: [cmd, ctrl]
+      action: reminders.addPage
+      description: Add the page as a reminder
   Google Chrome:
     - key: g
       mods: [cmd, ctrl]

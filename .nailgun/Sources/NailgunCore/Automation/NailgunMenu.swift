@@ -37,7 +37,12 @@ public enum NailgunMenu {
         .separator,
         .item("snippets.pauseExpansion"),
       ]),
-    .submenu("Reminders", [.action("Add a Reminder…", name: "reminders.add")]),
+    .submenu(
+      "Reminders",
+      [
+        .action("Add a Reminder…", name: "reminders.add"),
+        .action("Add the Browser's Page as a Reminder…", name: "reminders.addPage"),
+      ]),
     .submenu(
       "Todo",
       [.action("Add a Dotfiles Todo…", name: "reminders.addTodo"), .item("todo.installReminderImages")]),

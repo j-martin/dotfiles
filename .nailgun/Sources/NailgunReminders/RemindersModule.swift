@@ -38,6 +38,9 @@ package final class RemindersModule: Module {
       }
       self?.prompt(window: Window.focused(), appContext: nil, selected: "", image: image)
     }
+    context.automation.register("reminders.addPage") { [weak self] _ in
+      self?.addPage()
+    }
     context.automation.register("reminders.addTodo") { [weak self] _ in
       self?.add(list: DotfilesTodo.list)
     }
@@ -114,6 +117,23 @@ package final class RemindersModule: Module {
         self?.prompt(
           window: window, appContext: appContext, selected: selected.isEmpty ? clipboard : selected, list: list)
       }
+    }
+  }
+
+  /// Prompts for a reminder of the page the focused browser shows, prefilled with its title, editable, the page kept
+  /// in its notes and as its URL; the usual prompt (`add()`) when the focused window shows no page.
+  private func addPage() {
+    guard let window = Window.focused() else {
+      add()
+      return
+    }
+    context.contexts.windowContext(of: window) { [weak self] appContext in
+      guard let url = appContext.url, !url.isEmpty else {
+        self?.add()
+        return
+      }
+      let title = appContext.title.trimmingCharacters(in: .whitespacesAndNewlines)
+      self?.prompt(window: window, appContext: appContext, selected: title.isEmpty ? url : title)
     }
   }
 
@@ -293,7 +313,8 @@ package final class RemindersModule: Module {
     parsed.title = DotfilesTodo.title(text: parsed.title, type: type)
     let notes = draft.notes(text: text, title: parsed.title, noNote: noNote)
     let reminder = NewReminder(
-      title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true)
+      title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true,
+      url: draft.context?.url.flatMap { $0.isEmpty ? nil : $0 })
     let save: (@escaping (Result<Void, Error>) -> Void) -> Void = { completion in
       if let image = draft.image {
         RemindersStore.add(reminder, image: image, list: list, completion: completion)
