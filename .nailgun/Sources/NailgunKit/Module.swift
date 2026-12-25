@@ -233,6 +233,20 @@ package final class AppContexts {
     return provider.provide(window, app)
   }
 
+  /// Returns the file `window` shows: its provider's path, e.g. an editor's, else the window's document
+  /// (`AXDocument`), which most document apps give, e.g. Preview.
+  package func filePath(of window: Window) -> String? {
+    if let path = context(of: window)?.path, path.hasPrefix("/") || path.hasPrefix("~") {
+      return (path as NSString).expandingTildeInPath
+    }
+    guard let document: String = Accessibility.value(window.element, kAXDocumentAttribute),
+      let url = URL(string: document), url.isFileURL
+    else {
+      return nil
+    }
+    return url.path
+  }
+
   /// Like `context(of:)`, falling back to `<app> — <window title>`.
   package func windowContext(of window: Window) -> AppContext {
     if let context = context(of: window) {

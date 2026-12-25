@@ -20,6 +20,22 @@ package final class FinderModule: Module {
       }
       return AppContext(title: title, url: url)
     }
+    context.automation.register("finder.revealFile") { [weak self] _ in
+      self?.revealFile()
+    }
+  }
+
+  /// Opens the directory of the file the focused window shows in Finder, the file selected.
+  private func revealFile() {
+    guard let window = Window.focused() else {
+      Alert.show("No focused window")
+      return
+    }
+    guard let path = context.contexts.filePath(of: window), FileManager.default.fileExists(atPath: path) else {
+      Alert.show("No file in this window")
+      return
+    }
+    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
   }
 
   /// Returns the directory of the front window, or the desktop without windows, with a trailing `/`.
