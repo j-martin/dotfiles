@@ -476,7 +476,7 @@ public enum MeshCLI {
         heading("Syncing \(machine)", round: round)
         let result = try syncThere(machine, arguments: gitArguments, socketPath: socketPath)
         if let warning = result.warning {
-          GitCLI.banner("⚠️ \(machine): \(warning)")
+          GitCLI.warning("\(machine): \(warning)")
           withoutDotfiles.insert(machine)
         } else if let failure = result.failure {
           GitCLI.banner("\(machine): \(failure)")

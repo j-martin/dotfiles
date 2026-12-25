@@ -119,6 +119,11 @@ public enum GitCLI {
     FileHandle.standardError.write(Data("\n\u{1b}[1;31m!!! git sync FAILED !!!\n\(message)\u{1b}[0m\n".utf8))
     return 1
   }
+
+  /// Shows `message` in yellow, a warning that does not fail the sync, e.g. a machine without dotfiles skipped.
+  public static func warning(_ message: String) {
+    FileHandle.standardError.write(Data("\u{1b}[1;33m⚠️ \(message)\u{1b}[0m\n".utf8))
+  }
 }
 
 extension GitCLI {

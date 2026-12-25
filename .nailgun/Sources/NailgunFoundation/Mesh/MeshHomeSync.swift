@@ -64,7 +64,7 @@ public enum MeshHomeSync {
   /// asked there, and returns its exit status and whether it pushed.
   public static func syncHere(_ options: GitSync.Options, name: String) -> (status: Int32, pushed: Bool) {
     if let reason = noDotfiles() {
-      GitCLI.banner("⚠️ \(name): \(reason)")
+      GitCLI.warning("\(name): \(reason)")
       return (0, false)
     }
     var options = options
