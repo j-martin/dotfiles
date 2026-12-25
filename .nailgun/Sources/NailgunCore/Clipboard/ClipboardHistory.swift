@@ -8,8 +8,12 @@ public enum ClipboardKind: CaseIterable, Sendable {
   /// `ClipboardEntry.isListed`). A Slack link is a text made only of the URL of a Slack channel or message (see
   /// `ClipboardEntry.slackLink`). An email is a text made only of email addresses, each kept once and forever. A secret
   /// is a text flagged as a possible secret, see `ClipboardEntry.secret`. A dictation is a transcript dictation pasted,
-  /// see `ClipboardEntry.dictated`.
-  case text, richText, url, pullRequest, jira, confluence, slack, email, dictation, image, files, secret
+  /// see `ClipboardEntry.dictated`. Automatic lists the entries nailgun added itself, never a clip's own kind but a
+  /// group of clips also listed in their kind's tab, see `ClipboardEntry.isAutomatic`.
+  case text, richText, url, pullRequest, jira, confluence, slack, email, dictation, image, files, secret, automatic
+
+  /// The symbol before the title of an entry nailgun added itself, see `ClipboardEntry.isAutomatic`.
+  public static let automaticSymbol = "⚙︎"
 
   /// Name of the clipboard picker's first tab, listing every kind.
   public static let allTab = "All"
@@ -31,6 +35,7 @@ public enum ClipboardKind: CaseIterable, Sendable {
     case .image: return "Images"
     case .files: return "Files"
     case .secret: return "Secrets"
+    case .automatic: return "Automatic"
     }
   }
 
@@ -118,6 +123,13 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
   public var secret: [String]?
   /// Whether it is a transcript dictation pasted, not a copy.
   public var dictated = false
+  /// Whether nailgun added it, not copied, e.g. a page visited, see `ClipboardHistory.recordBelowLatest`.
+  public var automatic = false
+
+  /// Whether nailgun added it rather than a copy: `automatic`, or a dictation pasted, recorded before that flag.
+  public var isAutomatic: Bool {
+    return automatic || dictated
+  }
 
   public init(
     text: String, date: Date, app: String? = nil, redacted: Bool = false, image: String? = nil, files: [String]? = nil,
@@ -278,13 +290,13 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   nonisolated(unsafe) private static let slackPattern = #/https://[A-Za-z0-9-]+\.slack\.com/archives/[A-Za-z0-9]+\S*/#
 
-  /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, and the URLs tab for a
-  /// pull request, a Jira issue or another URL.
+  /// Whether the clipboard picker's tab of `kind` lists it, every tab for nil: its own kind's, the URLs tab for a
+  /// pull request, a Jira issue or another URL, and the Automatic tab for an entry nailgun added itself.
   public func isListed(in kind: ClipboardKind?) -> Bool {
     guard let kind else {
       return true
     }
-    return self.kind == kind || (kind == .url && isURL)
+    return self.kind == kind || (kind == .url && isURL) || (kind == .automatic && isAutomatic)
   }
 
   /// The URL of its pull request: the fetched one's, else its text's when only a pull request URL, before the fetch
@@ -362,7 +374,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
 
   private enum CodingKeys: String, CodingKey {
     case text, date, app, redacted, image, files, html, source, pullRequest, comment, commit, jiraIssue, confluence
-    case selected, secret, dictated
+    case selected, secret, dictated, automatic
   }
 
   public init(from decoder: Decoder) throws {
@@ -383,6 +395,7 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     selected = try container.decodeIfPresent(Bool.self, forKey: .selected) ?? false
     secret = try container.decodeIfPresent([String].self, forKey: .secret)
     dictated = try container.decodeIfPresent(Bool.self, forKey: .dictated) ?? false
+    automatic = try container.decodeIfPresent(Bool.self, forKey: .automatic) ?? false
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -407,6 +420,9 @@ public struct ClipboardEntry: Hashable, Sendable, Codable {
     }
     if dictated {
       try container.encode(dictated, forKey: .dictated)
+    }
+    if automatic {
+      try container.encode(automatic, forKey: .automatic)
     }
     try container.encodeIfPresent(secret, forKey: .secret)
   }
@@ -511,6 +527,8 @@ public struct ClipboardHistory: Equatable, Sendable {
   /// Returns whether the history changed.
   @discardableResult
   public mutating func recordBelowLatest(_ entry: ClipboardEntry) -> Bool {
+    var entry = entry
+    entry.automatic = true
     if size <= 0 || entry.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       return false
     }

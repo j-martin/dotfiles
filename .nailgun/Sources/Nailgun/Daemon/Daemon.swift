@@ -1095,12 +1095,14 @@ final class Daemon {
     return formatter
   }
 
-  /// Returns the picker row of a clip: its `clipTitle`, prefixed `<group> - ` like a snippet of a group when `group`
+  /// Returns the picker row of a clip: its `clipTitle`, after `ClipboardKind.automaticSymbol` when nailgun added it,
+  /// prefixed `<group> - ` like a snippet of a group when `group`
   /// is set, then its `clipMetadata`, its shortcuts being in the picker's shortcuts overlay.
   private static func clipRow(
     _ entry: ClipboardEntry, id: Int, formatter: RelativeDateTimeFormatter, group: String? = nil, copies: Int = 1
   ) -> PickerRow {
-    let shown = clipTitle(entry)
+    let title = clipTitle(entry)
+    let shown = entry.isAutomatic ? ClipboardKind.automaticSymbol + " " + title : title
     let text = group.map { $0 + " - " + shown } ?? shown
     return PickerRow(text: text, subText: clipMetadata(entry, formatter: formatter, copies: copies), id: id)
   }

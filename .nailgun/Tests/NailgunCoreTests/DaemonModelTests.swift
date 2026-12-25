@@ -102,14 +102,26 @@ import Testing
     #expect(
       ClipboardKind.tabs == [
         "All", "Text", "Rich Text", "URLs", "GitHub", "Jira", "Confluence", "Slack", "Emails", "Dictations", "Images",
-        "Files", "Secrets",
+        "Files", "Secrets", "Automatic",
       ])
     #expect(ClipboardKind.ofTab(0) == nil)
     #expect(ClipboardKind.ofTab(2) == .richText)
     #expect(ClipboardKind.ofTab(3) == .url)
     #expect(ClipboardKind.ofTab(8) == .email)
     #expect(ClipboardKind.ofTab(9) == .dictation)
-    #expect(ClipboardKind.ofTab(13) == nil)
+    #expect(ClipboardKind.ofTab(13) == .automatic)
+    #expect(ClipboardKind.ofTab(14) == nil)
+  }
+
+  @Test func listsAnEntryNailgunAddedInItsKindsTabAndTheAutomaticTab() {
+    var history = ClipboardHistory(size: 10)
+    history.record(ClipboardEntry(text: "copied", date: date))
+    history.recordBelowLatest(ClipboardEntry(text: "https://example.com/page", date: date))
+    let added = history.entries[1]
+    #expect(added.isAutomatic)
+    #expect(added.isListed(in: .url))
+    #expect(added.isListed(in: .automatic))
+    #expect(!history.entries[0].isListed(in: .automatic))
   }
 
   @Test func listsADictationInItsOwnTabAndKeepsItsMark() throws {
@@ -338,7 +350,7 @@ import Testing
     #expect(
       ClipboardKind.allCases.map(\.label) == [
         "Text", "Rich Text", "URL", "Pull Request", "Jira Issue", "Confluence Page", "Slack Link", "Email", "Dictation",
-        "Image", "Files", "Possible Secret",
+        "Image", "Files", "Possible Secret", "Automatic",
       ])
   }
 
