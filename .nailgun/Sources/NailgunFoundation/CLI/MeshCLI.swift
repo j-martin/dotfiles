@@ -442,9 +442,11 @@ public enum MeshCLI {
     let events = try machineEvents(socketPath: socketPath)
     let machines = reached.filter { events[$0]?.contains(MeshHomeSync.event) == true }
     for machine in reached where !machines.contains(machine) {
-      print(
-        "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once), skipped."
-      )
+      GitCLI.warning(
+        events[machine] == nil
+          ? "\(machine): did not answer within \(eventsSeconds) s, skipped"
+          : "\(machine): no dotfiles to sync (a phone or a tablet, or an older nailgun: run `daemon sync` there once),"
+            + " skipped")
     }
     let builds = MeshBuilds { FileHandle.standardOutput.write(Data($0.utf8)) }
     let binaries = Set(MeshBinaries.infos.map(\.event))
@@ -458,8 +460,7 @@ public enum MeshCLI {
     }
     var failed: [String] = []
     for (host, reason) in status.unreached.sorted(by: { $0.key < $1.key }) {
-      GitCLI.banner("\(host): not reached, not synced: \(reason)")
-      failed.append(host)
+      GitCLI.warning("\(host): not reached, skipped: \(reason)")
     }
     for round in 1...MeshHomeSync.maxRounds {
       var pushes: [Bool] = []
@@ -486,7 +487,10 @@ public enum MeshCLI {
       }
       guard MeshHomeSync.needsAnotherRound(pushes) else {
         if failed.isEmpty {
-          print("Every machine is in sync.")
+          let skipped = !status.unreached.isEmpty || machines.count < reached.count || !withoutDotfiles.isEmpty
+          print(
+            skipped
+              ? "The machines synced are in sync; the others were skipped, see above." : "Every machine is in sync.")
         }
         return failed.isEmpty ? 0 : fail("Not synced: \(Array(Set(failed)).sorted().joined(separator: ", "))")
       }
@@ -714,13 +718,13 @@ public enum MeshCLI {
   }
 
   /// Returns the events each other machine handles, as it tells when asked.
+  /// How long the machines get to tell their events, those silent by then left out.
+  static let eventsSeconds = 15
+
+  /// The events each machine handles, by machine: those that answered within `eventsSeconds`.
   private static func machineEvents(socketPath: String) throws -> [String: Set<String>] {
-    let request = MeshMessage(kind: .request, from: MeshSettings.defaultName(), event: MeshRouter.eventsEvent)
-    let response = try UnixSocket.exchange(path: socketPath, payload: request.line(), timeout: 30) { data in
-      data.split(separator: UInt8(ascii: "\n")).contains { MeshMessage.parse(Data($0))?.kind == .done }
-    }
     return MeshHomeSync.events(
-      response.split(separator: UInt8(ascii: "\n")).compactMap { MeshMessage.parse(Data($0)) })
+      try request(MeshRouter.eventsEvent, socketPath: socketPath, timeout: eventsSeconds))
   }
 
   /// Copies stdin to this machine's node and what it answers to stdout until either closes.
