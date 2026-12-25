@@ -708,12 +708,11 @@ public enum MeshCLI {
 
   /// Copies stdin to this machine's node and what it answers to stdout until either closes.
   private static func serve() throws -> Int32 {
-    guard FileManager.default.fileExists(atPath: MeshSettings.socketPath) else {
+    guard let socket = (try? UnixSocket.connected(path: MeshSettings.socketPath)) ?? startNode() else {
       throw MeshFailure(
         description: "No mesh node runs there: its nailgun daemon (or `mesh run`) is not "
           + "running, or its node was stopped (`mesh start` starts it)")
     }
-    let socket = try UnixSocket.connected(path: MeshSettings.socketPath)
     Thread {
       var chunk = [UInt8](repeating: 0, count: 65_536)
       while true {
@@ -733,6 +732,38 @@ public enum MeshCLI {
       FileHandle.standardOutput.write(Data(chunk[0..<count]))
     }
     return 0
+  }
+
+  /// Where a node started by `serve` writes its log.
+  static let nodeLogPath = Paths.expand("~/.local/state/nailgun/mesh-run.log")
+
+  /// Starts `mesh run` in the background, detached from the ssh session, when no node runs here and none is meant to
+  /// run in an app: on Linux, or a Mac without nailgun's app (e.g. a machine put in the mesh by `mesh bootstrap`,
+  /// without a service), unless it was stopped (`mesh stop`). So a machine's node starts again once another machine
+  /// links to it, e.g. after a reboot. Returns the socket of the node once it answers, nil when none started.
+  static func startNode() -> Int32? {
+    #if os(macOS)
+      guard !FileManager.default.fileExists(atPath: Paths.expand("~/Applications/Nailgun.app")) else {
+        return nil
+      }
+    #endif
+    guard !MeshNodeSwitch().isStopped, let program = Bundle.main.executablePath else {
+      return nil
+    }
+    try? FileManager.default.createDirectory(
+      atPath: (nodeLogPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    let detach = Shell.which("setsid").map { Shell.quote($0) + " " } ?? "nohup "
+    let command = detach + "\(Shell.quote(program)) mesh run < /dev/null >> \(Shell.quote(nodeLogPath)) 2>&1 &"
+    guard (try? Shell.capture("/bin/sh", ["-c", command], timeout: 10))?.status == 0 else {
+      return nil
+    }
+    for _ in 0..<50 {
+      if let socket = try? UnixSocket.connected(path: MeshSettings.socketPath) {
+        return socket
+      }
+      usleep(200_000)
+    }
+    return nil
   }
 
   /// Runs this machine's node, relaying the other machines' events without doing them, until killed.
