@@ -380,7 +380,18 @@ final class MeshClient {
       throw MeshFailure(description: "Not a pairing code: \(code), it looks like K7QM-2XHD-9PWA")
     }
     let request = MeshPairing.Request(name: name, user: nil, key: key, code: code)
-    let reply = try await DevicePairing.exchange(request, address: host.address, code: code)
+    var reply: MeshPairing.Reply?
+    var failure: Error?
+    for address in host.addresses where reply == nil {
+      do {
+        reply = try await DevicePairing.exchange(request, address: address, code: code)
+      } catch {
+        failure = failure ?? error
+      }
+    }
+    guard let reply else {
+      throw failure ?? MeshFailure(description: "No address of \(host.name) answered")
+    }
     var paired = host
     paired.user = reply.user
     if paired.name.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -396,6 +407,16 @@ final class MeshClient {
     connections[paired.id]?.close()
     relink()
     return paired
+  }
+
+  /// Adds the host of `invitation`, a QR code `mesh pair` shows, then pairs with it, its addresses tried in turn; a
+  /// host of the same name is replaced. Returns the host paired.
+  func pair(_ invitation: MeshPairing.Invitation) async throws -> MeshHost {
+    var host = hosts.first { $0.name == invitation.name } ?? MeshHost(name: invitation.name, address: "", user: "")
+    host.address = invitation.addresses[0]
+    host.alternatives = Array(invitation.addresses.dropFirst())
+    host.user = invitation.user
+    return try await pair(host, code: invitation.code)
   }
 
   /// Forgets the host key of `host`, to trust the one it presents next.

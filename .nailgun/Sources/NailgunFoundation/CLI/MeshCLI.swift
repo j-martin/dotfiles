@@ -260,7 +260,11 @@ public enum MeshCLI {
       let code = MeshPairing.newCode()
       let join = MeshPair.joinCommand(program: program, code: code)
       SpaceCLI.printError("Pairing code: \(code)")
-      SpaceCLI.printError("On the other machine: \(join), or Pair in the iOS app.")
+      SpaceCLI.printError(
+        "On the other machine: \(join), or scan this in the iOS app (Settings › Scan a Pairing Code):")
+      let invitation = MeshPairQR.invitation(
+        name: (try? MeshSettings.load())??.name ?? MeshSettings.defaultName(), code: code)
+      SpaceCLI.printError(MeshPairQR.terminalCode(invitation.url) ?? invitation.url)
       if let copy {
         copy(join)
         SpaceCLI.printError("Copied that command to the clipboard.")

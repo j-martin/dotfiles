@@ -67,6 +67,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: Nailgun connects over SSH to the Macs and servers of your mesh.
+        NSCameraUsageDescription: Nailgun scans the QR code `mesh pair` shows to pair with a machine.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.jmartin.nailgun.mobile

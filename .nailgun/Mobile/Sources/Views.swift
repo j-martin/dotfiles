@@ -322,6 +322,7 @@ struct SettingsView: View {
           HostView(host: MeshHost(name: "", address: "", user: ""), isNew: true)
         }
         .foregroundStyle(.tint)
+        ScanPairingButton()
       }
     }
     .navigationTitle("Settings")
