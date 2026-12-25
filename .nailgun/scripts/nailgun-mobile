@@ -45,10 +45,16 @@ __xcodebuild() {
   local resolved
   resolved="$(mktemp)"
   cp "${RESOLVED}" "${resolved}"
+  # Xcode writes the app's packages into the nailgun package's `Package.resolved`: put back even when interrupted,
+  # e.g. ⌃C while it waits for a device out of reach.
+  # shellcheck disable=SC2064
+  trap "mv '${resolved}' '${RESOLVED}'" EXIT
+  trap 'exit 130' INT TERM
   local status=0
   xcodebuild -project "${PROJECT}" -scheme "${SCHEME}" -derivedDataPath "${DERIVED_DATA}" \
     -clonedSourcePackagesDirPath "${PACKAGES}" -skipPackagePluginValidation -quiet "$@" || status=$?
   mv "${resolved}" "${RESOLVED}"
+  trap - EXIT INT TERM
   return "${status}"
 }
 
