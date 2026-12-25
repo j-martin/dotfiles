@@ -9,12 +9,17 @@ public struct MeshAction: Equatable, Sendable {
     /// Whether it is passed to the action as a number.
     public var number: Bool
     public var optional: Bool
+    /// The event listing the values it takes, see `MeshEventInfo.Argument.listedBy`.
+    public var listedBy: String?
 
-    public init(name: String, summary: String, number: Bool = false, optional: Bool = false) {
+    public init(
+      name: String, summary: String, number: Bool = false, optional: Bool = false, listedBy: String? = nil
+    ) {
       self.name = name
       self.summary = summary
       self.number = number
       self.optional = optional
+      self.listedBy = listedBy
     }
   }
 
@@ -45,14 +50,14 @@ public struct MeshAction: Equatable, Sendable {
       arguments: [Argument(name: "increment", summary: "The change, e.g. -5", number: true)]),
     MeshAction(
       "home.automation", "Runs a Home Assistant scene or script.",
-      arguments: [Argument(name: "id", summary: "Its id, e.g. scene_office_on")]),
+      arguments: [Argument(name: "id", summary: "Its id, e.g. scene_office_on", listedBy: "home.list")]),
     MeshAction(
       "display.brightness", "Sets the display's brightness.",
       arguments: [Argument(name: "level", summary: "The brightness, 0 to 1", number: true)]),
     MeshAction("googleMeet.toggleMute", "Mutes or unmutes the microphone in Google Meet."),
     MeshAction(
       "jobs.run", "Runs a job of the jobs setting.",
-      arguments: [Argument(name: "name", summary: "The job's name")]),
+      arguments: [Argument(name: "name", summary: "The job's name", listedBy: "jobs.list")]),
   ]
 
   /// The arguments to run the action with, from those of the event: a number where it takes one, the empty

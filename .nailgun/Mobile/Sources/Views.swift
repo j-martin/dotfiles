@@ -65,6 +65,8 @@ struct SendView: View {
   @State private var typedEvent = ""
   @State private var typedArguments = ""
   @State private var values: [String] = []
+  /// The lines listing the values of each argument that has a listing event, by its index, see `listValues`.
+  @State private var listed: [Int: [String]] = [:]
   @State private var machine = ""
   @State private var replies: [MeshRouter.Reply]?
   @State private var waiting = false
@@ -78,7 +80,10 @@ struct SendView: View {
           }
           Text("Another Event…").tag("")
         }
-        .onChange(of: picked) { values = Array(repeating: "", count: option?.info.arguments.count ?? 0) }
+        .onChange(of: picked) {
+          values = Array(repeating: "", count: option?.info.arguments.count ?? 0)
+          listValues()
+        }
         if let option {
           Text(option.info.summary).font(.callout).foregroundStyle(.secondary)
         } else {
@@ -99,6 +104,7 @@ struct SendView: View {
           Text("Every machine").tag("")
           ForEach(targets, id: \.self) { Text($0).tag($0) }
         }
+        .onChange(of: machine) { listValues() }
       } footer: {
         if let option {
           Text("Handled by " + option.machines.joined(separator: ", ") + ".")
@@ -144,7 +150,12 @@ struct SendView: View {
           ForEach(Array(option.info.arguments.enumerated()), id: \.offset) { index, argument in
             if index < values.count {
               VStack(alignment: .leading) {
-                if let choices = argument.values {
+                if let lines = listed[index] {
+                  Picker(argument.name, selection: $values[index]) {
+                    Text(argument.optional ? "None" : "Pick one").tag("")
+                    ForEach(lines, id: \.self) { Text($0).tag(MeshEventInfo.Argument.value(ofListed: $0)) }
+                  }
+                } else if let choices = argument.values {
                   Picker(argument.name, selection: $values[index]) {
                     if argument.optional {
                       Text("None").tag("")
@@ -196,6 +207,28 @@ struct SendView: View {
 
   private func load() {
     client.loadEvents()
+  }
+
+  /// Asks the machine picked, else every machine, for the values of each argument that has a listing event (e.g.
+  /// `jobs.list`), the lines of every machine answering kept once each.
+  private func listValues() {
+    listed = [:]
+    guard let option else {
+      return
+    }
+    let event = option.info.event
+    for (index, argument) in option.info.arguments.enumerated() {
+      guard let listing = argument.listedBy else {
+        continue
+      }
+      client.request(listing, arguments: argument.listedWith ?? [], to: machine.isEmpty ? nil : machine) { replies in
+        guard picked == event else {
+          return
+        }
+        var seen = Set<String>()
+        listed[index] = replies.flatMap(\.arguments).filter { seen.insert($0).inserted }
+      }
+    }
   }
 
   private func request() {

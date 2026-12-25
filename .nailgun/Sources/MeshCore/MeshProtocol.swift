@@ -196,12 +196,32 @@ public struct MeshEventInfo: Codable, Equatable, Sendable {
     /// The values it takes, nil when it takes any text.
     public var values: [String]?
     public var optional: Bool
+    /// The event of the same machine replying the values it takes, one a line (see `value(ofListed:)`), nil when
+    /// none lists them, e.g. `jobs.list` for the job `jobs.run` runs.
+    public var listedBy: String?
+    /// The arguments to send `listedBy`, e.g. `input` to list the input devices.
+    public var listedWith: [String]?
 
-    public init(name: String, summary: String, values: [String]? = nil, optional: Bool = false) {
+    public init(
+      name: String, summary: String, values: [String]? = nil, optional: Bool = false, listedBy: String? = nil,
+      listedWith: [String]? = nil
+    ) {
       self.name = name
       self.summary = summary
       self.values = values
       self.optional = optional
+      self.listedBy = listedBy
+      self.listedWith = listedWith
+    }
+
+    /// The value a line of a listing event stands for: the line before its ` · `, which describes it, without the
+    /// `✓ ` marking the current one, e.g. `backup` for `✓ backup · daily at 3:00`.
+    public static func value(ofListed line: String) -> String {
+      var value = line.components(separatedBy: " · ").first ?? line
+      if value.hasPrefix("✓ ") {
+        value.removeFirst(2)
+      }
+      return value.trimmingCharacters(in: .whitespaces)
     }
   }
 

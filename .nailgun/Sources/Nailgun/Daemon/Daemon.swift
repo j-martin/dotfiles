@@ -1980,9 +1980,15 @@ final class Daemon {
     for action in MeshAction.all {
       let info = MeshEventInfo(
         event: action.action, summary: action.summary,
-        arguments: action.arguments.map { .init(name: $0.name, summary: $0.summary, optional: $0.optional) })
+        arguments: action.arguments.map {
+          .init(name: $0.name, summary: $0.summary, optional: $0.optional, listedBy: $0.listedBy)
+        })
       mesh.handle(info) { [weak self] arguments, from, reply in
-        guard let converted = action.actionArguments(arguments) else {
+        let values = arguments.enumerated().map { index, argument in
+          index < action.arguments.count && action.arguments[index].listedBy != nil
+            ? MeshEventInfo.Argument.value(ofListed: argument) : argument
+        }
+        guard let converted = action.actionArguments(values) else {
           reply(["Wrong arguments for \(action.action): \(arguments)"])
           return
         }

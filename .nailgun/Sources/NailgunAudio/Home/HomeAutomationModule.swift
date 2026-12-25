@@ -29,6 +29,26 @@ package final class HomeAutomationModule: Module {
       self?.run(id: arguments.map(\.string).joined(separator: "_"))
     }
     context.automation.register("home.pick") { [weak self] _ in self?.pick() }
+    let list = MeshEventInfo(
+      event: "home.list", summary: "Lists the Home Assistant scenes, which home.automation runs.",
+      reply: "Each scene's id, then its name")
+    context.mesh.handle(list) { [weak self] _, _, reply in self?.listScenes(reply) }
+  }
+
+  /// Replies the scenes of Home Assistant, `<id> · <name>`, else those fetched last.
+  private func listScenes(_ reply: @escaping ([String]) -> Void) {
+    queue.async { [weak self] in
+      let scenes = try? HomeAssistant.scenes()
+      DispatchQueue.main.async {
+        guard let self else {
+          return
+        }
+        if let scenes {
+          self.known = scenes
+        }
+        reply(self.known.map { "\($0.id) · \($0.name)" })
+      }
+    }
   }
 
   /// Fetches the scenes of Home Assistant, then shows a picker of them, turning on the chosen one. Shows the scenes

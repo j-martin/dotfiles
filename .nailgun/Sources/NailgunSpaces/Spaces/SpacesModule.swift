@@ -448,18 +448,19 @@ package final class SpacesModule: Module {
     let send = MeshEventInfo(
       event: "space.agents.send", summary: "Types a prompt with Enter into an agent.",
       arguments: [
-        .init(name: "agent", summary: "Its address, as space.agents lists it"),
+        .init(name: "agent", summary: "Its address", listedBy: "space.agents"),
         .init(name: "text", summary: "The prompt"),
       ],
       reply: "What it printed")
     context.mesh.handle(send) { [weak self] arguments, from, reply in
-      guard arguments.count >= 2, let agent = arguments.first?.split(separator: " ").first, !arguments[1].isEmpty
+      let agent = MeshEventInfo.Argument.value(ofListed: arguments.first ?? "")
+      guard arguments.count >= 2, !agent.isEmpty, !arguments[1].isEmpty
       else {
         reply(["space.agents.send takes an agent and a prompt"])
         return
       }
       self?.context.log("Prompting \(agent) for \(from)", logger: Self.name)
-      self?.runCLI(["agents", "send", "--agent", String(agent), "--", arguments[1]], unattended: true) {
+      self?.runCLI(["agents", "send", "--agent", agent, "--", arguments[1]], unattended: true) {
         reply(Self.lines($0))
       }
     }

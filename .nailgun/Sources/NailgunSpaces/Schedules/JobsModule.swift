@@ -45,6 +45,9 @@ package final class JobsModule: Module {
     reload()
     context.settings.onChange { [weak self] in self?.reload() }
     context.automation.register("jobs.pick") { [weak self] _ in self?.pick() }
+    let list = MeshEventInfo(
+      event: "jobs.list", summary: "Lists the jobs of the jobs setting, which jobs.run runs.", reply: "Their names")
+    context.mesh.handle(list) { [weak self] _, _, reply in reply(self?.jobs.map(\.name) ?? []) }
     context.automation.register("jobs.run") { [weak self] arguments in
       guard let self, case .string(let name)? = arguments.first else {
         Alert.show("jobs.run takes a job name")

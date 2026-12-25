@@ -470,9 +470,11 @@ package final class AudioModule: Module {
       let kind = input ? "input" : "output"
       let info = MeshEventInfo(
         event: input ? "audio.setInputDevice" : "audio.setOutputDevice", summary: "Makes a device the default \(kind).",
-        arguments: [.init(name: "device", summary: "Its name, as audio.devices lists it")], reply: "What it did")
+        arguments: [
+          .init(name: "device", summary: "Its name", listedBy: "audio.devices", listedWith: [kind])
+        ], reply: "What it did")
       context.mesh.handle(info) { [weak self] arguments, from, reply in
-        let name = (arguments.first ?? "").replacingOccurrences(of: "✓ ", with: "")
+        let name = MeshEventInfo.Argument.value(ofListed: arguments.first ?? "")
         guard let device = (input ? AudioDevices.inputs : AudioDevices.outputs).first(where: { $0.name == name })
         else {
           reply(["No \(kind) device named \(name)"])
