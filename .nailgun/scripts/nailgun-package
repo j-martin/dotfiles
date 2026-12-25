@@ -38,12 +38,13 @@ __linux() {
       return 2
       ;;
   esac
-  scratch=".build/linux-noble-${platform#linux/}"
+  scratch=".build/linux-jammy-${platform#linux/}"
   # Resolving on Linux drops the pins of the macOS-only packages from `Package.resolved`: it is kept as it was.
   resolved="$(mktemp)"
   cp Package.resolved "${resolved}"
-  # Built on Ubuntu 24.04, an older glibc than the default image's: a machine needs that one or newer.
-  docker run --rm --platform "${platform}" --volume "${PWD}:/src" --workdir /src "swift:$(mise current swift)-noble" \
+  # Built on Ubuntu 22.04 (glibc 2.35, libstdc++ of gcc 11), older than the default image's, so it runs on older
+  # machines too, e.g. a Synology NAS (glibc 2.36): a machine needs that glibc or newer.
+  docker run --rm --platform "${platform}" --volume "${PWD}:/src" --workdir /src "swift:$(mise current swift)-jammy" \
     bash -c "apt-get update -qq && apt-get install -y -qq libsqlite3-dev > /dev/null \
       && swift build --configuration release --static-swift-stdlib --scratch-path ${scratch} --product nailgun-core \
       && ldd --version | head -1 | awk '{ print \$NF }' > ${scratch}/glibc" || status=$?

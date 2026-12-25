@@ -22,7 +22,7 @@ extension MeshCLI {
     let here = MeshBinaries.here(pending: false)
     guard
       var platform = MeshBinaries.Platform(
-        probe: try ssh("uname -s; uname -m; ldd --version 2> /dev/null | head -1 || true", nil), commit: here.commit)
+        probe: try ssh(Self.probeCommand, nil), commit: here.commit)
     else {
       return fail("\(destination) runs neither macOS nor Linux")
     }
@@ -113,9 +113,18 @@ extension MeshCLI {
   }
 }
 
+extension MeshCLI {
+  /// Prints the OS, the architecture and, on Linux, the version of glibc: from `ldd`, else from running libc itself,
+  /// for a machine without `ldd` (e.g. a Synology NAS).
+  static let probeCommand = """
+    uname -s; uname -m; { ldd --version 2> /dev/null \\
+      || for libc in /lib64/libc.so.6 /lib/*-linux-gnu/libc.so.6; do [ -x "$libc" ] && "$libc" && break; done; } \\
+      | head -1; true
+    """
+}
+
 extension MeshBinaries.Platform {
-  /// Reads what `uname -s; uname -m; ldd --version | head -1` printed on a machine, at `commit`; nil for another OS
-  /// than macOS and Linux.
+  /// Reads what `MeshCLI.probeCommand` printed on a machine, at `commit`; nil for another OS than macOS and Linux.
   init?(probe: String, commit: String) {
     let lines = probe.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
     guard lines.count >= 2 else {
@@ -127,7 +136,10 @@ extension MeshBinaries.Platform {
     case "Linux": os = "linux"
     default: return nil
     }
-    let glibc = os == "linux" && lines.count > 2 ? lines[2].split(separator: " ").last.map(String.init) : nil
+    let glibc =
+      os == "linux" && lines.count > 2
+      ? lines[2].split(separator: " ").last.map { String($0).trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
+      : nil
     self.init(pending: false, os: os, arch: lines[1], commit: commit, glibc: glibc)
   }
 }

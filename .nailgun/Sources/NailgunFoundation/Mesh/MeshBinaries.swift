@@ -200,8 +200,14 @@ public enum MeshBinaries {
   /// only there once whole: a build cut short leaves no file a later sync would take for one.
   static func buildFile(for platform: Platform, print: (String) -> Void) throws -> String {
     let path = (buildDirectory as NSString).appendingPathComponent(platform.buildName)
-    guard !FileManager.default.fileExists(atPath: path) else {
-      return path
+    // A build made before its image changed may need a newer glibc than the machine has: made again.
+    if FileManager.default.fileExists(atPath: path) {
+      do {
+        try checkGlibc(of: path, for: platform)
+        return path
+      } catch {
+        try? FileManager.default.removeItem(atPath: path)
+      }
     }
     pruneBuilds(keeping: String(platform.commit.prefix(12)))
     print("Building nailgun for \(platform.os) on \(platform.arch) (\(platform.buildName))…\n")
@@ -229,8 +235,10 @@ public enum MeshBinaries {
 
   /// Fails when the Linux build at `path` needs a newer glibc than `platform` has.
   static func checkGlibc(of path: String, for platform: Platform) throws {
-    if let have = platform.glibc, let need = try? String(contentsOfFile: path + ".glibc", encoding: .utf8),
-      !glibc(have, isAtLeast: need.trimmingCharacters(in: .whitespacesAndNewlines))
+    if let have = platform.glibc,
+      let need = try? String(contentsOfFile: path + ".glibc", encoding: .utf8).trimmingCharacters(
+        in: .whitespacesAndNewlines),
+      !glibc(have, isAtLeast: need)
     {
       throw MeshFailure(description: "the Linux build needs glibc \(need) or newer, it has \(have)")
     }

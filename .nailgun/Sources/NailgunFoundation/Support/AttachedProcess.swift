@@ -24,7 +24,11 @@ public struct AttachedProcess {
     #endif
     posix_spawn_file_actions_init(&actions)
     defer { posix_spawn_file_actions_destroy(&actions) }
-    posix_spawn_file_actions_addchdir_np(&actions, directory)
+    #if canImport(Darwin)
+      posix_spawn_file_actions_addchdir_np(&actions, directory)
+    #else
+      Self.addChdir(&actions, directory)
+    #endif
     if let input {
       posix_spawn_file_actions_adddup2(&actions, input, STDIN_FILENO)
     }
@@ -84,4 +88,20 @@ public struct AttachedProcess {
       _ = Glibc.close(descriptor)
     #endif
   }
+
+  #if !canImport(Darwin)
+    private typealias AddChdir =
+      @convention(c) (
+        UnsafeMutablePointer<posix_spawn_file_actions_t>, UnsafePointer<CChar>
+      ) -> Int32
+
+    /// `posix_spawn_file_actions_addchdir_np`, looked up at run time: glibc has it since 2.29, but older headers (e.g.
+    /// Ubuntu 22.04's, which the Linux builds use) declare it only with `_GNU_SOURCE`, which Swift does not set.
+    private static func addChdir(_ actions: inout posix_spawn_file_actions_t, _ directory: String) {
+      guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "posix_spawn_file_actions_addchdir_np") else {
+        return
+      }
+      _ = unsafeBitCast(symbol, to: AddChdir.self)(&actions, directory)
+    }
+  #endif
 }

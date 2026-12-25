@@ -130,6 +130,9 @@ import Testing
     let linux = MeshBinaries.Platform(
       probe: "Linux\nx86_64\nldd (Ubuntu GLIBC 2.39-0ubuntu8) 2.39\n", commit: "abc")
     #expect(linux == MeshBinaries.Platform(pending: false, os: "linux", arch: "x86_64", commit: "abc", glibc: "2.39"))
+    let nas = MeshBinaries.Platform(
+      probe: "Linux\nx86_64\nGNU C Library (GNU libc) stable release version 2.36.\n", commit: "abc")
+    #expect(nas?.glibc == "2.36")
     let mac = MeshBinaries.Platform(probe: "Darwin\narm64\n", commit: "abc")
     #expect(mac == MeshBinaries.Platform(pending: false, os: "macos", arch: "arm64", commit: "abc"))
     #expect(MeshBinaries.Platform(probe: "FreeBSD\namd64\n", commit: "abc") == nil)
