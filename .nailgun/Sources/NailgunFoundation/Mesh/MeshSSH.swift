@@ -24,10 +24,17 @@ public enum MeshSSH {
   }
 
   /// Returns the machines of `reach` (machine to ssh target through its tunnel open here, e.g. `jm@localhost:2222`),
-  /// then the `hosts` of the setting they lack, reached through their destination with the key of the mesh, sorted
-  /// by name.
-  public static func targets(hosts: [MeshSettings.Host], reach: [String: String]) -> [Target] {
+  /// then the `hosts` of the setting they lack, reached through their destination with the key of the mesh, then the
+  /// machines of `aliases` they lack, reached as `<machine>.mesh` (`MeshSSHConfig`), e.g. through a tunnel open on
+  /// another machine, sorted by name.
+  public static func targets(
+    hosts: [MeshSettings.Host], reach: [String: String], aliases: [String] = []
+  ) -> [Target] {
     var targets: [String: Target] = [:]
+    for machine in aliases {
+      let alias = MeshSSHConfig.alias(machine)
+      targets[machine] = Target(machine: machine, address: alias, arguments: [alias])
+    }
     for host in hosts {
       let key = SSHHostKey(host: host.destination, options: host.options)
       targets[host.name] = Target(

@@ -54,12 +54,15 @@ public final class MeshNode: @unchecked Sendable {
   private var sshPort: Int { sshd?.port ?? 22 }
   /// Where `herdr` runs `hc`, off the router's queue.
   private let herdrQueue = DispatchQueue(label: "mesh.herdr")
+  private let sshConfig: Bool
 
+  /// - Parameter sshConfig: Whether it writes the mesh's ssh config (`MeshSSHConfig`), off for a node of the tests.
   /// - Parameter log: Logs a message at a level, e.g. `info`.
   public init(
     settings: MeshSettings, socketPath: String = MeshSettings.socketPath, retrySeconds: Int = 10,
-    log: @escaping (String, String) -> Void
+    sshConfig: Bool = true, log: @escaping (String, String) -> Void
   ) {
+    self.sshConfig = sshConfig
     self.settings = settings
     self.socketPath = socketPath
     self.retrySeconds = retrySeconds
@@ -149,15 +152,37 @@ public final class MeshNode: @unchecked Sendable {
   /// Checks the Herdr machines against the mesh as it now is and the tunnels the machines open here, in the
   /// background. On the queue.
   private func checkHerdr() {
-    guard let herdr, !stopped else {
+    guard !stopped, herdr != nil || sshConfig else {
       return
     }
+    let herdr = herdr
+    let sshConfig = sshConfig
     let status = router.currentStatus()
+    let hosts = settings.hosts
     router.request(MeshRouter.accessEvent, timeout: Self.accessSeconds) { [weak self] replies in
       let messages = replies.map { MeshMessage(kind: .reply, from: $0.from, arguments: $0.arguments) }
-      let reach = MeshStatus.reach(from: messages, here: status.name)
+      let routes = MeshStatus.routes(from: messages)
+      let tunnelsHere = MeshStatus.reach(from: messages, here: status.name)
       let hostKeys = MeshStatus.hostKeys(from: messages, here: status.name)
       self?.herdrQueue.async { [weak self] in
+        do {
+          if sshConfig, try MeshSSHConfig.write(here: status.name, hosts: hosts, routes: routes) {
+            self?.log("Wrote the ssh config of the mesh, \(routes.count) tunnels", "info")
+          }
+        } catch {
+          self?.log("Could not write the ssh config of the mesh: \(error)", "error")
+        }
+        guard let herdr else {
+          return
+        }
+        var reach = tunnelsHere
+        let direct = Set(hosts.map(\.name))
+        for (machine, route) in routes
+        where route.hub != status.name && reach[machine] == nil && !direct.contains(machine)
+          && machine != status.name
+        {
+          reach[machine] = MeshSSHConfig.alias(machine)
+        }
         do {
           try herdr.check(status, reach: reach, hostKeys: hostKeys)
         } catch {

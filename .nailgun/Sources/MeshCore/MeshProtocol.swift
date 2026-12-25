@@ -137,6 +137,24 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     }
     return reach
   }
+  /// Returns the tunnels every machine answering `MeshRouter.accessEvent` with `replies` has open on another machine
+  /// of the mesh, its hub, by machine, the first open one of each: how any machine reaches it, through its hub.
+  public static func routes(from replies: [MeshMessage]) -> [String: MeshRoute] {
+    var routes: [String: MeshRoute] = [:]
+    for reply in replies where reply.kind == .reply && routes[reply.from] == nil {
+      for argument in reply.arguments ?? [] {
+        guard let tunnel = try? JSONDecoder().decode(SSHTunnel.self, from: Data(argument.utf8)),
+          tunnel.failure == nil, let hub = tunnel.machine, let port = tunnel.port, hub != reply.from
+        else {
+          continue
+        }
+        routes[reply.from] = MeshRoute(hub: hub, port: port, user: tunnel.user, hostKey: tunnel.hostKey)
+        break
+      }
+    }
+    return routes
+  }
+
   /// Returns the host keys of the ssh servers the tunnels of `reach(from:here:)` lead to, by their ssh target.
   public static func hostKeys(from replies: [MeshMessage], here: String) -> [String: String] {
     var keys: [String: String] = [:]
@@ -153,6 +171,22 @@ public struct MeshStatus: Codable, Equatable, Sendable {
     return keys
   }
 
+}
+
+/// How a machine is reached through its reverse tunnel open on another machine, its hub: on the hub's `127.0.0.1` at
+/// `port`, as `user`, its ssh server's `hostKey`.
+public struct MeshRoute: Equatable, Sendable {
+  public var hub: String
+  public var port: Int
+  public var user: String?
+  public var hostKey: String?
+
+  public init(hub: String, port: Int, user: String? = nil, hostKey: String? = nil) {
+    self.hub = hub
+    self.port = port
+    self.user = user
+    self.hostKey = hostKey
+  }
 }
 
 /// The links of each machine, as their `hello` and `peers` told, to know which machines are reachable.

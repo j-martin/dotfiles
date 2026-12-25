@@ -105,7 +105,9 @@ public enum MeshCLI {
                                   Open a shell on another machine of the mesh, picked without one, or run the
                                   command there: through its tunnel open here when its node has one (its link's
                                   reverse port, ssh jm@127.0.0.1 -p <port>), else, for a host of the setting,
-                                  through its destination with the key of the mesh (alias sh)
+                                  through its destination with the key of the mesh, else as <machine>.mesh, the
+                                  alias the node writes in ~/.local/share/nailgun/mesh-ssh-config (included by
+                                  ~/.ssh/config), jumping through the machine its tunnel opens on (alias sh)
         clipboard                 Paste here the clipboard of the Mac the keyboard and mouse were last shared with,
                                   asking first between a work and a personal Mac (the full nailgun only) (alias cb)
         start                     Start this machine's node, and keep it running from now on, as it does by default
@@ -188,13 +190,15 @@ public enum MeshCLI {
     }
   }
 
-  /// Returns the machines `mesh ssh` opens a shell on, see `MeshSSH.targets`: the hosts of the setting, and the
-  /// machines whose tunnel opens here when the node answers.
+  /// Returns the machines `mesh ssh` opens a shell on, see `MeshSSH.targets`: the hosts of the setting, the machines
+  /// whose tunnel opens here when the node answers, and the others the mesh's ssh config reaches (`MeshSSHConfig`).
   public static func sshTargets(socketPath: String = MeshSettings.socketPath) throws -> [MeshSSH.Target] {
     let hosts = try MeshSettings.load()?.hosts ?? []
     let here = (try? status(socketPath: socketPath))?.name
     let reach = here.flatMap { reach(here: $0, socketPath: socketPath) } ?? [:]
-    return MeshSSH.targets(hosts: hosts, reach: reach)
+    let aliases = MeshSSHConfig.machines(
+      in: (try? String(contentsOfFile: MeshSSHConfig.path, encoding: .utf8)) ?? "")
+    return MeshSSH.targets(hosts: hosts, reach: reach, aliases: aliases.filter { $0 != here })
   }
 
   /// Runs `ssh [<machine> [command...]]`: replaces this process with the ssh to the machine, named or the only one

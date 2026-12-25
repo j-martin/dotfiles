@@ -147,7 +147,9 @@ import Yams
 
   @Test func deliversAPeersEventAndSendsTheReplyBack() throws {
     let path = "/tmp/mesh-test-\(UUID().uuidString.prefix(8)).sock"
-    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600) { _, _ in }
+    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600, sshConfig: false) {
+      _, _ in
+    }
     node.onEvent = { event, arguments, from, session in
       session.reply([event, from] + arguments)
     }
@@ -178,7 +180,9 @@ import Yams
 
   @Test func relaysACommandsRequestToTheOtherMachinesThenSaysWhoDidNotAnswer() throws {
     let path = "/tmp/mesh-test-\(UUID().uuidString.prefix(8)).sock"
-    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600) { _, _ in }
+    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600, sshConfig: false) {
+      _, _ in
+    }
     try node.start()
     defer { node.stop() }
     let peer = try UnixSocket.connected(path: path)
@@ -211,7 +215,9 @@ import Yams
 
   @Test func routesAMachinesOutputAndPromptToTheCommandAndTheAnswerBack() throws {
     let path = "/tmp/mesh-test-\(UUID().uuidString.prefix(8)).sock"
-    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600) { _, _ in }
+    let node = MeshNode(settings: MeshSettings(name: "a"), socketPath: path, retrySeconds: 3600, sshConfig: false) {
+      _, _ in
+    }
     try node.start()
     defer { node.stop() }
     var peers: [Int32] = []
