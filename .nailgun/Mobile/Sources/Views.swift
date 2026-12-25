@@ -73,6 +73,7 @@ struct SendView: View {
 
   var body: some View {
     Form {
+      quickMenus
       Section {
         Picker("Event", selection: $picked) {
           ForEach(client.events) { option in
@@ -141,6 +142,36 @@ struct SendView: View {
     .dismissesKeyboard()
     .task { load() }
     .refreshable { load() }
+  }
+
+  /// A menu per event of `MeshClient.listedEvents`, of its machines then the values each lists, sending the one
+  /// tapped at once.
+  @ViewBuilder private var quickMenus: some View {
+    let options = client.listedEvents.filter { !(client.listings[$0.info.event] ?? [:]).isEmpty }
+    if !options.isEmpty {
+      Section("Quick") {
+        ForEach(options) { option in
+          let byMachine = client.listings[option.info.event] ?? [:]
+          Menu(option.info.event) {
+            if byMachine.count == 1, let (machine, lines) = byMachine.first {
+              values(lines, of: option.info.event, to: machine)
+            } else {
+              ForEach(byMachine.keys.sorted(), id: \.self) { machine in
+                Menu(machine) { values(byMachine[machine] ?? [], of: option.info.event, to: machine) }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func values(_ lines: [String], of event: String, to machine: String) -> some View {
+    ForEach(lines, id: \.self) { line in
+      Button(line) {
+        client.send(event, arguments: [MeshEventInfo.Argument.value(ofListed: line)], to: machine)
+      }
+    }
   }
 
   @ViewBuilder private var arguments: some View {

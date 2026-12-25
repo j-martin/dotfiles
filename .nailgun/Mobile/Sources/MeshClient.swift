@@ -50,6 +50,8 @@ final class MeshClient {
   private(set) var keyFailure: String?
   /// The events the machines reachable said they handle, by name.
   private(set) var events: [EventOption] = []
+  /// The lines listing the values of each event of `listedEvents`, by event then machine.
+  private(set) var listings: [String: [String: [String]]] = [:]
   private(set) var loadingEvents = false
   /// The machines reachable when the events were last asked, nil before the first time: once they change, e.g. a link
   /// up after the Send tab asked, the events are asked again.
@@ -232,8 +234,35 @@ final class MeshClient {
           infos[event].map { EventOption(info: $0, machines: (machines[event] ?? []).sorted()) }
         }
         self.loadingEvents = false
+        self.loadListings()
         if self.eventsMachines != self.reachedMachines {
           self.loadEvents()
+        }
+      }
+    }
+  }
+
+  /// The events whose one argument that needs a value has a listing event, e.g. `jobs.run`: sent from a menu of
+  /// its values, the others' arguments being optional.
+  var listedEvents: [EventOption] {
+    return events.filter { option in
+      let needed = option.info.arguments.filter { !$0.optional }
+      return needed.count == 1 && option.info.arguments.first?.listedBy != nil
+    }
+  }
+
+  /// Asks each machine handling an event of `listedEvents` for the values of its first argument, into `listings`.
+  private func loadListings() {
+    let wanted = listedEvents
+    listings = listings.filter { event, _ in wanted.contains { $0.info.event == event } }
+    for option in wanted {
+      guard let argument = option.info.arguments.first, let listing = argument.listedBy else {
+        continue
+      }
+      for machine in option.machines {
+        request(listing, arguments: argument.listedWith ?? [], to: machine) { [weak self] replies in
+          let lines = replies.filter { $0.from == machine }.flatMap(\.arguments)
+          self?.listings[option.info.event, default: [:]][machine] = lines
         }
       }
     }
