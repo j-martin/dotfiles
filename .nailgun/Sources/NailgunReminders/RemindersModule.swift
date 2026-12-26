@@ -306,6 +306,17 @@ package final class RemindersModule: Module {
         }))
   }
 
+  /// Opens the shortcuts attaching images (`ReminderImages`) in Shortcuts, to be added, off the main thread.
+  private func installReminderImages() {
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      do {
+        _ = try ReminderImages.install()
+      } catch {
+        self?.context.log("Could not open the Nailgun Reminders shortcut: \(error)", level: "error", logger: Self.name)
+      }
+    }
+  }
+
   /// Creates the reminder from the typed text, keeping the selection and the window in its notes.
   private func submit(text: String, noNote: Bool, draft: Draft, list: String, type: String? = nil) {
     let split = DotfilesTodo.splitTitleAndNotes(text, notes: nil)
@@ -315,11 +326,25 @@ package final class RemindersModule: Module {
     let reminder = NewReminder(
       title: parsed.title, notes: notes, due: parsed.due?.timeIntervalSince1970, alarm: true,
       url: draft.context?.url.flatMap { $0.isEmpty ? nil : $0 })
-    let save: (@escaping (Result<Void, Error>) -> Void) -> Void = { completion in
-      if let image = draft.image {
-        RemindersStore.add(reminder, image: image, list: list, completion: completion)
-      } else {
+    let save: (@escaping (Result<Void, Error>) -> Void) -> Void = { [weak self] completion in
+      guard let image = draft.image else {
         RemindersStore.apply(ReminderChanges(list: list, create: [reminder]), completion: completion)
+        return
+      }
+      RemindersStore.add(reminder, image: image, list: list) { result in
+        guard case .failure(let error) = result, error is ReminderImages.Missing else {
+          completion(result)
+          return
+        }
+        // Without the shortcut attaching it: the reminder added without its image, and the shortcut offered.
+        RemindersStore.apply(ReminderChanges(list: list, create: [reminder])) { result in
+          completion(result)
+          guard case .success = result else {
+            return
+          }
+          Alert.show("Added without its image: \(error). Opening Shortcuts to add it…", seconds: 5)
+          self?.installReminderImages()
+        }
       }
     }
     save { [weak self] result in

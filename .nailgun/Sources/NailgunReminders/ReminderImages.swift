@@ -132,6 +132,8 @@ enum ReminderImages {
       try Shell.run("shortcuts", ["sign", "--mode", "people-who-know-me", "--input", unsigned, "--output", signed])
       try Shell.run("open", ["-a", "Shortcuts", signed])
     }
+    // Its import dialog otherwise opens behind the front app's windows, unseen.
+    try? Shell.run("open", ["-a", "Shortcuts"])
     return missing.map(\.name)
   }
 }
