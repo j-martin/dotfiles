@@ -521,11 +521,31 @@ _agent_home() {
   )
 }
 
+# Prints where an agent of the current space starts: when this Herdr terminal is already shown in the space's Herdr
+# space, `This pane` or `New tab` as picked, else `default`, a new tab there (`_agent_run`).
+__agent_space_placement() {
+  local shown holding
+  if ! _herdr_in_app; then
+    printf 'default\n'
+    return
+  fi
+  shown="$(_space herdr pane --json 2> /dev/null | jq --raw-output '.shownIn // empty')"
+  holding="$(_space which --holding . 2> /dev/null)"
+  holding="${holding%%$'\t'*}"
+  if [[ -z "${shown}" ]] || [[ "${shown}" != "${holding}" ]]; then
+    printf 'default\n'
+    return
+  fi
+  printf '%s\n' 'This pane' 'New tab' | __fzf --height 4 --reverse --prompt 'Already in this space, run in> '
+}
+
 # In a space, start at its root with its context (as `msg`); else, same logic as _git_or_home: start in the current
 # repository, or fall back to _agent_home. Set AGENT=claude (or copilot) to use Claude Code (or Copilot) instead of OpenCode.
 _agent() {
   if _space_available && _space which --no-home-root . > /dev/null 2>&1; then
-    __space_agent_start "$(_agent_tool)" 'default' "$@"
+    local placement
+    placement="$(__agent_space_placement)" || return 1
+    __space_agent_start "$(_agent_tool)" "${placement}" "$@"
     return
   fi
   if _agent_in_regular_repository; then
