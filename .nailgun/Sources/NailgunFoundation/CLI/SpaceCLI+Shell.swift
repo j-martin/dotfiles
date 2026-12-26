@@ -374,6 +374,24 @@ extension SpaceCLI {
       landing = nil
       let archivedRows = spacesTab.spaces.count..<(spacesTab.spaces.count + archived.count)
       switch picked {
+      case .item(let tab, let index, _, SpaceCd.copyKey.key?):
+        landing = (tab, max(index, 0))
+        switch tab {
+        case SpaceCdSelection.spacesTab where spacesTab.spaces.indices.contains(index):
+          copy(spacesTab.spaces[index].path)
+        case SpaceCdSelection.spacesTab where archivedRows.contains(index):
+          copy(archived[index - archivedRows.lowerBound].path)
+        case SpaceCdSelection.spacesTab where index >= archivedRows.upperBound:
+          let row = spacesTab.repositories[index - archivedRows.upperBound]
+          copy(SpaceCd.choices(in: row.space)[row.choice].path)
+        case SpaceCdSelection.repositoriesTab where index >= offered.count:
+          let row = elsewhere[index - offered.count]
+          copy(SpaceCd.choices(in: row.space)[row.choice].path)
+        case SpaceCdSelection.repositoriesTab:
+          copy(space.flatMap { offered.indices.contains(index) ? SpaceCd.choices(in: $0)[offered[index]].path : nil })
+        default:
+          copy(files.indices.contains(index) ? SpaceCd.path(of: files[index]) : nil)
+        }
       case .item(SpaceCdSelection.spacesTab, _, let query, SpaceCd.newKey("").key?):
         return try createFromCd(named: query, context: context)
       case .item(SpaceCdSelection.spacesTab, let index, _, "d") where index >= 0 && index < spacesTab.spaces.count:
@@ -741,7 +759,7 @@ extension SpaceCLI {
     }
     var tabs = SpaceCd.counted(first + agentTabs + linkTabs).map { tab in
       var withRoot = tab
-      withRoot.keys.append(SpaceCd.spaceRootKey)
+      withRoot.keys += [SpaceCd.spaceRootKey, SpaceCd.copyKey]
       return withRoot
     }
     if let highlighted, tabs.indices.contains(highlighted.tab) {
@@ -763,10 +781,17 @@ extension SpaceCLI {
         return .suspend(rows[picked.item], tab: picked.tab, item: picked.item)
       }
       let agent = rows[picked.item]
+      if picked.key == SpaceCd.copyKey.key {
+        copy(SpaceCd.path(of: agent.go))
+        return .stay(tab: picked.tab, item: picked.item)
+      }
       try go(to: agent.go, in: agent.space, context: context)
     default:
       let link = linkGroups[picked.tab - first.count - agentTabs.count][picked.item]
-      if picked.key == SpaceCd.mergeKey.key, link.kind == .pullRequest {
+      if picked.key == SpaceCd.copyKey.key {
+        copy(link.url)
+        return .stay(tab: picked.tab, item: picked.item)
+      } else if picked.key == SpaceCd.mergeKey.key, link.kind == .pullRequest {
         try merge(link, context: context)
         return .stay(tab: picked.tab, item: picked.item)
       } else if picked.key == "t", let task = link.task {
@@ -780,6 +805,20 @@ extension SpaceCLI {
       }
     }
     return .done
+  }
+
+  /// Copies `text`, a path or a URL, saying so; or says there is none.
+  private static func copy(_ text: String?) {
+    guard let text, !text.isEmpty else {
+      printError("Nothing to copy there")
+      return
+    }
+    do {
+      try TerminalClipboard.copy(text)
+      printError("Copied \(text)")
+    } catch {
+      printError("Could not copy \(text): \(error)")
+    }
   }
 
   /// Merges the PR `link` once confirmed, as `space merge` does (now when ready, else `--auto`), then syncs its space.

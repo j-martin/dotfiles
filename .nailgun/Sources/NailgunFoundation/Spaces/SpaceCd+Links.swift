@@ -36,6 +36,19 @@ extension SpaceCd {
   /// worktrees.
   public static let spaceRootKey = PromptKey(key: "r", title: "opens the space's root", withoutRow: true)
 
+  /// On every tab: copies the absolute path of what is highlighted, a space, a worktree, a file or an agent's
+  /// directory, or its URL, a PR's, a ticket's or a link's (⌃Y, ⌘Y in nailgun's picker), staying in the picker.
+  public static let copyKey = PromptKey(key: "y", title: "copies its path or URL")
+
+  /// Returns the path `go` leads to, an agent's directory for a terminal or a session; nil when it has none.
+  public static func path(of go: Go) -> String? {
+    switch go {
+    case .cd(let path), .show(let path), .open(let path): return path
+    case .focus(let member): return member.terminal.directory
+    case .resume(let session): return session.cwd
+    }
+  }
+
   /// The key removing what is highlighted (⌃D, ⌘D in nailgun's picker): a space, a worktree, or suspending an agent.
   public static func deleteKey(_ title: String) -> PromptKey {
     return PromptKey(key: "d", title: title)
