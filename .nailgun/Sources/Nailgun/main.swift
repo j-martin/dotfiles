@@ -93,6 +93,7 @@ func runUtilsCommand(_ arguments: [String]) {
   case "secure-input": SecureInputCommand.run(rest)
   case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
   case "ssh": exit(SSHCLI.run(rest, program: "nailgun utils ssh"))
+  case "aliases": printAliases(rest)
   default: fail(usage(["utils"]))
   }
 }
@@ -156,4 +157,27 @@ case nil:
   print(usage())
 default:
   fail(usage())
+}
+
+/// Prints the zsh aliases of every command (`CommandAliases`), or writes them to the file after `--write`.
+func printAliases(_ arguments: [String]) {
+  let tree = CommandAliases.grafted(
+    NailgunCLI.tree,
+    [
+      ["space"]: SpaceCLI.commandTree, ["mesh"]: MeshCLI.commandTree, ["git"]: GitCLI.commandTree,
+      ["utils", "ssh"]: SSHCLI.commandTree, ["utils", "machine"]: MachineCLI.commandTree,
+    ])
+  let script = CommandAliases.zsh(CommandAliases.aliases(tree, prefix: "n", program: "nailgun"))
+  guard arguments.first == "--write" else {
+    print(script, terminator: "")
+    return
+  }
+  let path = arguments.count > 1 ? Paths.expand(arguments[1]) : Paths.expand("~/.local/share/nailgun/aliases.zsh")
+  do {
+    try FileManager.default.createDirectory(
+      atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+    try script.write(toFile: path, atomically: true, encoding: .utf8)
+  } catch {
+    fail("Could not write \(path): \(error)")
+  }
 }

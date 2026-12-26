@@ -219,6 +219,10 @@ enum NailgunCLI {
           leaf(
             "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>",
             aliases: ["sh"]),
+          leaf(
+            "aliases",
+            "Print the zsh aliases of every command, e.g. nmsy for nailgun mesh sync, or write them (the shell sources"
+              + " them)", "[--write [<file>]]", aliases: ["al"]),
         ]),
       leaf("space", "Project/task spaces in ~/src/spaces, see `space help`", "<command> [options]", aliases: ["s"]),
       leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),

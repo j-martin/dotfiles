@@ -17,6 +17,7 @@ run = [
   "swift build $NAILGUN_RELEASE_BUILD",
   'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/release/nailgun-core" "$HOME/bin/nailgun-core"',
   "scripts/nailgun-app",
+  '"$HOME/bin/nailgun" utils aliases --write',
 ]
 
 [tasks.test]

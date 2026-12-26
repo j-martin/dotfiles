@@ -6,3 +6,10 @@ alias activity-hours='nailgun utils activity-hours'
 alias nme='nailgun mesh'
 # Opens a shell on another machine of the mesh, picked without one (`nailgun-core` also runs on Linux).
 alias nmsh='nailgun-core mesh ssh'
+
+# The aliases of every nailgun command (`nailgun utils aliases`, written by its build), e.g. nmsy for nailgun mesh sync:
+# zsh only, never shadowing a command, an alias or a function.
+if [[ -n "${ZSH_VERSION:-}" && -f "$HOME/.local/share/nailgun/aliases.zsh" ]]; then
+  # shellcheck disable=SC1091
+  source "$HOME/.local/share/nailgun/aliases.zsh"
+fi
