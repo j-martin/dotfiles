@@ -53,7 +53,9 @@ public enum MeshPairQR {
     defer { freeifaddrs(list) }
     var addresses: [String] = []
     for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
-      guard let address = pointer.pointee.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET) else {
+      guard let address = pointer.pointee.ifa_addr, address.pointee.sa_family == sa_family_t(AF_INET),
+        !isVirtual(String(cString: pointer.pointee.ifa_name))
+      else {
         continue
       }
       var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
@@ -70,6 +72,13 @@ public enum MeshPairQR {
       }
     }
     return addresses
+  }
+
+  /// Whether the interface `name` only reaches containers or virtual machines on this machine, e.g. Docker's bridges.
+  static func isVirtual(_ name: String) -> Bool {
+    return ["docker", "br-", "veth", "virbr", "vmnet", "bridge", "cni", "flannel", "lxc", "lxd"].contains {
+      name.hasPrefix($0)
+    }
   }
 
   /// Whether `address`, an IPv4 address, is in a private range or Tailscale's.

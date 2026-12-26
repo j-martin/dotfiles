@@ -31,4 +31,13 @@ import Yams
     let settings = try YAMLDecoder().decode(MeshSettings.self, from: "name: a\naddresses: [a.example.com]\n")
     #expect(settings.addresses == ["a.example.com"])
   }
+
+  @Test func leavesOutTheInterfacesOfContainersAndVirtualMachines() {
+    #expect(MeshPairQR.isVirtual("docker0"))
+    #expect(MeshPairQR.isVirtual("br-1a2b3c"))
+    #expect(MeshPairQR.isVirtual("bridge100"))
+    #expect(!MeshPairQR.isVirtual("en0"))
+    #expect(!MeshPairQR.isVirtual("eth0"))
+    #expect(!MeshPairQR.isVirtual("tailscale0"))
+  }
 }
