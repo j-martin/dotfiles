@@ -36,6 +36,35 @@
      (setq multi-term-program-switches "--login")
      (setq debug-on-error nil)
    #+end_src
+** Scratch history
+   Spacemacs keeps *scratch* across restarts (`dotspacemacs-scratch-buffer-persistent'); each of its saves also
+   writes the buffer's text to a Markdown file of a git repository, committed when it changed, so every version is
+   kept.
+   #+begin_src emacs-lisp :results none
+     (defconst jm/scratch-directory (expand-file-name "~/.local/share/emacs/scratch/")
+       "The git repository keeping the versions of *scratch*.")
+
+     (defun jm/scratch-commit ()
+       "Write *scratch* to `jm/scratch-directory' and commit it there when it changed, in the background."
+       (when-let ((buffer (get-buffer "*scratch*")))
+         (let ((file (expand-file-name "scratch.md" jm/scratch-directory))
+               (default-directory jm/scratch-directory))
+           (make-directory jm/scratch-directory t)
+           (unless (file-directory-p (expand-file-name ".git" jm/scratch-directory))
+             (call-process "git" nil nil nil "init" "--quiet"))
+           (with-current-buffer buffer
+             (let ((text (buffer-substring-no-properties (point-min) (point-max))))
+               (unless (and (file-exists-p file)
+                            (string= text (with-temp-buffer (insert-file-contents file) (buffer-string))))
+                 (with-temp-file file (insert text))
+                 (start-process "scratch-commit" nil "sh" "-c"
+                                (concat "git add scratch.md && git -c commit.gpgsign=false commit --quiet"
+                                        " --message \"scratch, $(date '+%F %T')\""))))))))
+
+     (with-eval-after-load 'persistent-scratch
+       (advice-add 'persistent-scratch-save :after (lambda (&rest _) (jm/scratch-commit))))
+     (add-hook 'kill-emacs-hook #'jm/scratch-commit)
+   #+end_src
 ** GitHub related
    #+begin_src emacs-lisp :results none
      (if (eq system-type 'darwin)
