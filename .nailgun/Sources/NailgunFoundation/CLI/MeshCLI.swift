@@ -74,12 +74,17 @@ public enum MeshCLI {
           watchStatus(json: rest.contains("--json"))
         }
         let status = try fullStatus()
+        if rest.contains("--short") {
+          print(status.text())
+          return 0
+        }
+        let report = nodeReport(status)
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-          print(String(decoding: try encoder.encode(status), as: UTF8.self))
+          print(String(decoding: try encoder.encode(report), as: UTF8.self))
         } else {
-          print(status.text())
+          print(try report.yaml(), terminator: "")
         }
         return 0
       case "herdr":
@@ -187,6 +192,39 @@ public enum MeshCLI {
       status.herdr = try? machines.states { HerdrMeshSync.isMesh($0, status: known, seen: seen) }
     }
     return status
+  }
+
+  /// Returns everything known of each machine: `status`, the hosts of the setting, the addresses learned, and each
+  /// machine's events and build, asked at once, a machine silent after `eventsSeconds` left without them.
+  private static func nodeReport(_ status: MeshStatus, socketPath: String = MeshSettings.socketPath) -> MeshNodeReport {
+    let hosts = ((try? MeshSettings.load()) ?? nil)?.hosts ?? []
+    nonisolated(unsafe) var events: [String: Set<String>] = [:]
+    nonisolated(unsafe) var builds: [String: MeshBinaries.Platform] = [:]
+    let group = DispatchGroup()
+    group.enter()
+    DispatchQueue.global().async {
+      events = (try? machineEvents(socketPath: socketPath)) ?? [:]
+      // The request to every machine leaves this one out.
+      let here = (try? request(MeshRouter.eventsEvent, to: status.name, socketPath: socketPath, timeout: eventsSeconds))
+      events.merge(MeshHomeSync.events(here ?? [])) { $0.union($1) }
+      group.leave()
+    }
+    group.enter()
+    DispatchQueue.global().async {
+      let replies = [nil, status.name].flatMap { machine in
+        (try? request(MeshBinaries.pendingEvent, to: machine, socketPath: socketPath, timeout: eventsSeconds)) ?? []
+      }
+      for reply in replies {
+        if let pending = MeshBinaries.Platform(reply: reply.arguments ?? []) {
+          builds[reply.from] = pending
+        }
+      }
+      group.leave()
+    }
+    group.wait()
+    var learned = MeshAddresses.learned()
+    learned[status.name] = MeshAddresses.own((try? MeshSettings.load()) ?? nil)
+    return MeshNodeReport(status: status, hosts: hosts, learned: learned, events: events, builds: builds)
   }
 
   /// Asks every machine for its tunnels open (`MeshRouter.accessEvent`) and returns how `here` reaches them, giving up

@@ -6,12 +6,16 @@ extension MeshCLI {
     nodes: [
       .init(
         name: "status", aliases: ["st"],
-        summary: "Print the machines of the mesh, their links and the tunnels open here",
+        summary: "Print everything known of the machines of the mesh, as YAML",
         detail: """
-          [--json] [--watch]
+          [--json] [--short] [--watch]
 
-          Print the machines of the mesh and their links, the hosts down, and the sshr tunnels open here with their
-          port; with --watch, again every 500 ms on a cleared screen (a JSON line each change with --json), until ⌃C.
+          Print, as YAML (JSON with --json), each machine of the mesh, this one and the hosts of the setting: up or
+          down and why, its links, its ssh destinations, the addresses it told, how it is reached through its tunnel
+          open here, its Herdr state, its OS, architecture and nailgun commit, whether a rebuild is pending there, and
+          the events it handles; then the sshr tunnels open here. --short prints the links, hosts down and tunnels in
+          a few lines instead; --watch prints those again every 500 ms on a cleared screen (a JSON line each change
+          with --json), until ⌃C.
           """, passThrough: true),
       .init(
         name: "list", aliases: ["ls", "l"], summary: "List the machines of the mesh and their links",
