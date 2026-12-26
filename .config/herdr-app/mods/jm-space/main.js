@@ -18,7 +18,8 @@
 // order), as a new tab of the shown space, or, for a new space, labelled with ids Herdr adopts.
 // A moved tab keeps its name when it becomes a new tab; mod panes stay behind.
 // With props { movePane: terminal } (what a click on a pane outside its space opens in jm-spaces' tree), it goes straight
-// to picking where that pane moves, the space holding its folder first.
+// to picking where that pane moves, the space holding its folder first. With { toHome: true } too (jm-pane's "wrong
+// space" pill), it opens on the tabs of the Herdr space of the space holding its folder: a new tab or an existing one.
 // With props { adopt: true } (what jm-space-adopt opens on cmd-shift-a), it lists this machine's terminals outside the
 // shown Herdr space, those in another one's panes then those in no pane (parked, or a sub-agent in the background); the
 // one picked moves into it as a new tab with `space adopt`, labeled with the space the shown Herdr space is of, else,
@@ -396,6 +397,13 @@ export default class SpaceMenu extends View {
       if (cwd) {
         cx.spawn(async (cx) => {
           this.homes[what] = await homeOf(cwd, this.source?.machine ?? null);
+          const home = this.homes[what];
+          if (what === "pane" && pinned && props()?.toHome && home && !this.space) {
+            const there = herdrSpaceOf(spaces(), home, this.source?.machine ?? null);
+            if (there && there.id !== this.source?.id) {
+              this.step(there);
+            }
+          }
           cx.notify();
         });
       }

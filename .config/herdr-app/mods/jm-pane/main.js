@@ -15,6 +15,8 @@
 // A pane with a note (its terminal's `jm.note.pane` label, see ./notes.js) shows its first words in a blue pill, all
 // of it on hover; a click shows it (jm-note), a right-click offers to edit or delete it (jm-menu). cmd-shift-n (keys.json's `jm-pane.note`) opens jm-note on the focused pane's tab's
 // note, its Pane and Space switching to theirs.
+// A pane whose folder is in a space (`space which`) other than the one its Herdr space is of gets an orange "⇄ <space>"
+// pill; a click opens jm-space's move picker on that space's tabs: a new tab or an existing one.
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -223,6 +225,35 @@ function recordCommandOf(pane, command) {
   if (next !== history) setShared(HISTORY, next);
 }
 
+/**
+ * The space holding each folder read so far (`space which`), null when none or several do, shared by every header.
+ * @type {Map<string, { path: string, name: string } | null>}
+ */
+const HOMES = new Map();
+
+/**
+ * The space holding a folder, read once per folder.
+ * @param {string} cwd
+ * @returns {Promise<{ path: string, name: string } | null>}
+ */
+async function homeOf(cwd) {
+  if (HOMES.has(cwd)) {
+    return HOMES.get(cwd) ?? null;
+  }
+  const out = await spaceCommand(["which", "--json", "--no-home-root", cwd]);
+  let home = null;
+  try {
+    const matches = out ? JSON.parse(out) : [];
+    if (matches.length === 1) {
+      home = { path: matches[0].space.path, name: matches[0].space.name };
+    }
+  } catch {
+    // No space then.
+  }
+  HOMES.set(cwd, home);
+  return home;
+}
+
 export default class Pane extends View {
   init(_props, cx) {
     this.hovered = false;
@@ -251,6 +282,10 @@ export default class Pane extends View {
     this.summaryFor = null;
     /** @type {{ ticket: string | null, repositories: string[] } | null} the space whose root the pane is at */
     this.space = null;
+    /** @type {{ path: string, name: string } | null} the space holding the pane's folder */
+    this.home = null;
+    /** @type {string | null} the folder `home` was read for */
+    this.homeFor = null;
     this.refreshDirty(cx);
     this.refreshExit(cx);
     cx.timer.every(4000, (cx) => this.refreshDirty(cx));
@@ -281,6 +316,7 @@ export default class Pane extends View {
   refreshDirty(cx) {
     const p = this.me();
     if (this.checking || !p?.cwd) return;
+    this.refreshHome(cx, p);
     if (!p.branch) {
       this.refreshSpace(cx, p.cwd);
       return;
@@ -354,6 +390,78 @@ export default class Pane extends View {
         cx.notify();
       }
     });
+  }
+
+  /**
+   * Reads the space holding the pane's folder when the folder changed, redrawing once read. Only this machine's panes.
+   * @param {any} cx
+   * @param {any} p the pane
+   */
+  refreshHome(cx, p) {
+    if (this.homeFor === p.cwd || machineOf(p)) return;
+    this.homeFor = p.cwd;
+    cx.spawn(async (cx) => {
+      const home = await homeOf(p.cwd);
+      if (this.homeFor === p.cwd) {
+        this.home = home;
+        cx.notify();
+      }
+    });
+  }
+
+  /**
+   * The space holding the pane's folder when the pane's Herdr space is not that space's (its folder outside it), else
+   * null.
+   * @param {any} p the pane
+   * @returns {{ path: string, name: string } | null}
+   */
+  wrongSpace(p) {
+    if (!this.home || this.homeFor !== p.cwd) return null;
+    const space = spaces().find((s) => s.tabs.some((t) => t.id === p.tab));
+    if (!space || space.machine || (space.folder && within(this.home.path, space.folder))) return null;
+    return this.home;
+  }
+
+  /**
+   * The pill of a pane in the wrong Herdr space, naming the space holding its folder; a click asks where it moves in
+   * that space: a new tab or one of its tabs (jm-space).
+   * @param {any} t theme
+   * @param {any} p the pane
+   * @param {{ path: string, name: string }} home
+   */
+  wrongSpaceBadge(t, p, home) {
+    const color = REMOTE_COLOR;
+    return h_flex()
+      .id(`ph-wrong-${p.pane}`)
+      .flex_none()
+      .gap(4)
+      .px(6)
+      .h(18)
+      .items_center()
+      .rounded(5)
+      .bg(color + "26")
+      .border_1()
+      .border_color(color + "66")
+      .text_size(TEXT_SIZE)
+      .font_semibold()
+      .text_color(color)
+      .cursor_pointer()
+      .hover((s) => s.bg(color + "40"))
+      .tooltip(`This pane's folder is in the space "${home.name}".\nClick to move it to a tab there.`)
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        run("pane.focus", { pane: p.pane });
+        openOverlay({
+          mod: "jm-space",
+          props: { movePane: p.terminal, toHome: true },
+          kind: "popup",
+          at: "top",
+          offset: 40,
+          width: 760,
+          height: 0.6,
+        });
+      })
+      .child(`⇄ ${home.name}`);
   }
 
   /**
@@ -722,6 +830,7 @@ export default class Pane extends View {
     const zoomed = hidden.length > 0;
     const allNotes = notesOf(terminals(), panes(), spaces());
     const note = allNotes.pane.get(pane);
+    const wrong = p.terminal ? this.wrongSpace(p) : null;
     return h_flex()
       .id(`pane-head-${pane}`)
       .size_full()
@@ -768,6 +877,7 @@ export default class Pane extends View {
         ),
       )
       .when(Boolean(exit), (el) => el.child(this.exitBadge(t, exit)))
+      .when(Boolean(wrong), (el) => el.child(this.wrongSpaceBadge(t, p, wrong)))
       .child(div().flex_1())
       .when(zoomed, (el) => el.child(this.zoomedBadge(t, pane, hidden)))
       .when(st === "working", (el) =>
