@@ -847,6 +847,7 @@ public enum MeshCLI {
       case MeshBinaries.uploadEvent: MeshBinaries.handleUpload(session)
       case MeshBinaries.installEvent: MeshBinaries.handleInstall(session)
       case MeshAuthorize.event: MeshAuthorize.handle(session)
+      case MeshAddresses.event: MeshAddresses.handle(session, settings: settings)
       default: break
       }
     }

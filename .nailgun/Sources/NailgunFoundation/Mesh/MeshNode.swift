@@ -45,6 +45,10 @@ public final class MeshNode: @unchecked Sendable {
   private var addressIndex: [String: Int] = [:]
   /// The hosts linked since their link was opened.
   private var linkedSinceConnect: Set<String> = []
+  /// The addresses the machines told (`MeshAddresses`), tried after a host's own.
+  private var learned = MeshAddresses.learned()
+  /// The machines asked their addresses since they joined.
+  private var askedAddresses: Set<String> = []
   private var listener: Int32 = -1
   private var timer: DispatchSourceTimer?
   private var stopped = false
@@ -77,7 +81,28 @@ public final class MeshNode: @unchecked Sendable {
         self.linkedSinceConnect.formUnion(self.router.linkedNames)
       }
       self?.checkHerdr()
+      self?.askAddresses()
       self?.onChange?()
+    }
+    router.describe(MeshAddresses.info)
+  }
+
+  /// Asks the machines of the hosts that joined the mesh their addresses, keeping what they tell. On the queue.
+  private func askAddresses() {
+    let reachable = Set(router.currentStatus().machines.keys)
+    askedAddresses.formIntersection(reachable)
+    for host in settings.hosts where reachable.contains(host.name) && !askedAddresses.contains(host.name) {
+      askedAddresses.insert(host.name)
+      router.request(MeshAddresses.event, to: host.name, timeout: 30) { [weak self] replies in
+        // Called on the queue.
+        guard let told = replies.first(where: { $0.from == host.name })?.arguments, !told.isEmpty else {
+          return
+        }
+        self?.learned[host.name] = told
+        if MeshAddresses.learn(host.name, told) {
+          self?.log("Mesh: \(host.name) may be reached at \(told.joined(separator: ", "))", "info")
+        }
+      }
     }
   }
 
@@ -278,7 +303,7 @@ public final class MeshNode: @unchecked Sendable {
       }
       unlink(controlPath)
     }
-    let addresses = host.addresses
+    let addresses = MeshAddresses.addresses(of: host, learned: learned)
     let index = (addressIndex[host.name] ?? 0) % addresses.count
     let address = addresses[index]
     linkedSinceConnect.remove(host.name)

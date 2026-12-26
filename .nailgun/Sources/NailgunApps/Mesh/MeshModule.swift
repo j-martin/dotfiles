@@ -21,6 +21,9 @@ package final class MeshModule: Module {
       Output.log("Accepting the key of \(session.from) from the tunnels", level: "info", logger: "mesh")
       MeshAuthorize.handle(session)
     }
+    context.mesh.handleSession(MeshAddresses.info) { session in
+      MeshAddresses.handle(session, settings: (try? MeshSettings.load()) ?? nil)
+    }
     context.mesh.handleSession(MeshHomeSync.rebuildInfo) { session in
       Output.log("Rebuilding nailgun if a sync left it pending, for \(session.from)", level: "info", logger: "mesh")
       MeshHomeSync.handleRebuild(session)

@@ -119,11 +119,15 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
   /// The port of the ssh server the reverse ports of the links lead to: the node's own (`MeshSSHD`) on
   /// `MeshSSHD.defaultPort` by default, the system's (Remote Login) with 22.
   public var sshPort: Int
+  /// Host names and addresses this machine tells the others to reach it at, before those found here
+  /// (`MeshAddresses`), e.g. a name of a router's port forward.
+  public var addresses: [String]
 
-  public init(name: String? = nil, hosts: [Host] = [], sshPort: Int? = nil) {
+  public init(name: String? = nil, hosts: [Host] = [], sshPort: Int? = nil, addresses: [String] = []) {
     self.name = name ?? Self.defaultName()
     self.hosts = hosts
     self.sshPort = sshPort ?? MeshSSHD.defaultPort
+    self.addresses = addresses
   }
 
   /// Whether the node runs its own ssh server: some link opens a reverse port, and `sshPort` is not the system's.
@@ -136,11 +140,12 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     self.init(
       name: try container.decodeIfPresent(String.self, forKey: .name),
       hosts: try container.decodeIfPresent([Host].self, forKey: .hosts) ?? [],
-      sshPort: try container.decodeIfPresent(Int.self, forKey: .sshPort))
+      sshPort: try container.decodeIfPresent(Int.self, forKey: .sshPort),
+      addresses: try container.decodeIfPresent([String].self, forKey: .addresses) ?? [])
   }
 
   private enum CodingKeys: String, CodingKey {
-    case name, hosts, sshPort
+    case name, hosts, sshPort, addresses
   }
 
   /// The setting's key in `nailgun.yaml`.
