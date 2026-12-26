@@ -90,23 +90,29 @@ import Testing
 
   @Test func pausesAnotherAppThroughTheNowPlayingSession() {
     let current = NowPlaying(playing: true, bundleIdentifier: "com.apple.Safari")
-    #expect(MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+    #expect(MediaPlayback.shouldPauseNowPlaying(current, bravePaused: nil))
   }
 
   @Test func leavesMusicToItsOwnPause() {
     let current = NowPlaying(playing: true, bundleIdentifier: "com.apple.Music")
-    #expect(!MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+    #expect(!MediaPlayback.shouldPauseNowPlaying(current, bravePaused: nil))
   }
 
   @Test func leavesBraveToItsTabsWhenTheyWerePaused() {
     let current = NowPlaying(playing: true, bundleIdentifier: "com.brave.Browser")
-    #expect(!MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: true))
-    #expect(MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: false))
+    #expect(!MediaPlayback.shouldPauseNowPlaying(current, bravePaused: 1))
+    #expect(MediaPlayback.shouldPauseNowPlaying(current, bravePaused: nil))
+  }
+
+  @Test func pausesBraveThroughNowPlayingWhenItsTabsPausedNothing() {
+    // e.g. a YouTube video embedded in another site's page, which the tabs' scripts cannot reach.
+    let current = NowPlaying(playing: true, bundleIdentifier: "com.brave.Browser")
+    #expect(MediaPlayback.shouldPauseNowPlaying(current, bravePaused: 0))
   }
 
   @Test func doesNotPauseASessionThatIsNotPlaying() {
-    #expect(!MediaPlayback.shouldPauseNowPlaying(NowPlaying(playing: false), braveWasReachable: false))
-    #expect(!MediaPlayback.shouldPauseNowPlaying(nil, braveWasReachable: false))
+    #expect(!MediaPlayback.shouldPauseNowPlaying(NowPlaying(playing: false), bravePaused: nil))
+    #expect(!MediaPlayback.shouldPauseNowPlaying(nil, bravePaused: nil))
   }
 
   @Test func resumesTheNowPlayingSessionOrMusicWithoutAPausedPlayer() {

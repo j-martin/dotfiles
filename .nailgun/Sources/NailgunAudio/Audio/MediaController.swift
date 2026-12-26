@@ -323,7 +323,7 @@ final class MediaController {
         paused.append(.brave)
         self.pausedBraveTarget = target
       }
-      if MediaPlayback.shouldPauseNowPlaying(current, braveWasReachable: brave != nil) {
+      if MediaPlayback.shouldPauseNowPlaying(current, bravePaused: brave) {
         self.mediaControl("pause")
         paused.append(.nowPlaying)
       }
