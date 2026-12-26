@@ -42,7 +42,6 @@ lazygit = "latest"
 
 # Editors / terminal
 neovim = "latest"
-tmux = "latest"
 shellcheck = "latest"
 # Pinned: its formatting changes between versions (3.15 reindents `|| {`)
 shfmt = "3.15.0"

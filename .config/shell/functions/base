@@ -3,23 +3,6 @@
 # shellcheck source=logging
 source "$HOME/.config/shell/functions/logging"
 
-_production() {
-  # iTerm escape code to turn the terminal red.
-  printf "\033]Ph341817\033\\" >&2
-  trap _safe EXIT
-  "$@"
-}
-
-_watchout() {
-  printf "\033]Ph2d1800\033\\" >&2
-  trap _safe EXIT
-  "$@"
-}
-
-_safe() {
-  printf "\033]1337;SetProfile=Default\a"
-}
-
 _gnu() {
   if [[ "$(uname)" == 'Darwin' ]]; then
     "g${1}" "${@:2}"

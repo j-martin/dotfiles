@@ -48,7 +48,6 @@ for shell_file in "$HOME"/.config/shell/functions/* "$HOME"/.config/shell/functi
   # shellcheck disable=1090
   source "${shell_file}"
 done
-_safe
 for shell_file in "$HOME"/.config/shell/aliases/* "$HOME"/.config/shell/aliases/*/*; do
   [[ -f "${shell_file}" ]] || continue
   # shellcheck disable=1090

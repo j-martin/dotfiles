@@ -1112,16 +1112,6 @@ specifiers = ["latest"]
 checksum = "sha256:85e1bc78ab45bdc5f82a7bac3929e37d072834a584d22583a2498dc67bb624cd"
 url = "https://releases.hashicorp.com/terraform/1.16.6/terraform_1.16.6_darwin_arm64.zip"
 
-[[tools.tmux]]
-version = "3.8a"
-backend = "aqua:tmux/tmux-builds"
-specifiers = ["latest"]
-
-[tools.tmux."platforms.macos-arm64"]
-checksum = "sha256:548ea629c0439c44d8fdae413af509aa26e1ede9fc579fd9bdd731ef7d918aa9"
-url = "https://github.com/tmux/tmux-builds/releases/download/v3.8a/tmux-3.8a-macos-arm64.tar.gz"
-url_api = "https://api.github.com/repos/tmux/tmux-builds/releases/assets/860198945"
-
 [[tools.uv]]
 version = "0.14.0"
 backend = "aqua:astral-sh/uv"

@@ -30,9 +30,6 @@ if [ -n "$ZSH_VERSION" ]; then
   alias -g XAL="| tr '\n' '\0' | xargs -0"
 fi
 
-alias S=_safe
-alias safe=_safe
-
 # Navigation
 alias cw='cd $WORK'
 alias cj='$HOME/code/j-martin'
@@ -70,9 +67,6 @@ alias rand='openssl rand -base64 128 | tr -d "\n/+="'
 alias fix-term='clear; tty sane; tput cnorm'
 alias redis="(mkdir -p /tmp/redis && cd /tmp/redis && redis-server &)"
 alias redis-flush='redis-cli flushall'
-s() {
-  ssh -t "$@" /usr/local/bin/tmux -u -CC new -A -s "${USER}"
-}
 alias t=task
 alias touch='_touch_mkdir'
 alias ur='_utc_range'

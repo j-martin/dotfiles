@@ -83,8 +83,6 @@ _macos_customizations() {
   defaults write com.apple.dock springboard-show-duration -int 0
   # Remove Launchpad hide animation
   defaults write com.apple.dock springboard-hide-duration -int 0
-  # iTerm2: send arrow keys on mouse scroll in alternate screen apps (less, vim, ...)
-  defaults write com.googlecode.iterm2 AlternateMouseScroll -bool true
   # Oni editor: enable key repeat instead of accent popup on key hold
   defaults write com.extropy.oni ApplePressAndHoldEnabled -bool false
   # Allow Time Machine backups to unsupported network volumes
