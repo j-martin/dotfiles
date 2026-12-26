@@ -86,11 +86,11 @@ import Testing
   @Test func programRunsTheCommandThenStaysInZsh() {
     #expect(
       SpaceRun.program(command: ["npm", "test"], shell: "/bin/zsh")
-        == ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", "npm test; exec zsh -i"])
+        == ["zsh", "-i", "-c", "npm test; exec zsh -i"])
   }
 
   @Test func programWithoutACommandIsTheShell() {
-    #expect(SpaceRun.program(command: [], shell: "/bin/bash") == ["env", "__HOME_SYNC_QUIET=1", "/bin/bash", "-i"])
+    #expect(SpaceRun.program(command: [], shell: "/bin/bash") == ["/bin/bash", "-i"])
   }
 
   @Test func theAgentIsTheOnePreferredElseOpenCode() {
@@ -112,7 +112,7 @@ import Testing
     #expect(
       SpaceRun.agentProgram(tool: "claude")
         == [
-          "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+          "env", "AGENT=claude", "zsh", "-i", "-c",
           #"__space_agent_start "$1" here; exec zsh -i"#, "zsh", "claude",
         ])
   }
@@ -174,7 +174,7 @@ import Testing
     #expect(
       SpaceScratch.program(prompt: "it's a test")
         == [
-          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c",
+          "env", "__AGENT_RUN_HERE=1", "zsh", "-i", "-c",
           #"atmp --here --edit "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", "it's a test",
         ])
   }
@@ -354,13 +354,13 @@ import Testing
     #expect(
       SpaceIntake.program(brief: "it's a brief")
         == [
-          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=opencode", "zsh", "-i", "-c",
+          "env", "__AGENT_RUN_HERE=1", "AGENT=opencode", "zsh", "-i", "-c",
           #"_agent_run opencode "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", "it's a brief",
         ])
     #expect(
       SpaceIntake.program(brief: "it's a brief", agent: "claude")
         == [
-          "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh",
+          "env", "__AGENT_RUN_HERE=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh",
           "-i", "-c", #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#,
           "zsh",
           "it's a brief",
@@ -371,14 +371,14 @@ import Testing
     #expect(
       SpaceIntake.handoffProgram(name: "fix-login")
         == [
-          "env", "__HOME_SYNC_QUIET=1", "AGENT=opencode", "zsh", "-i", "-c",
+          "env", "AGENT=opencode", "zsh", "-i", "-c",
           #"__space_agent_start opencode here "$1"; exec zsh -i"#, "zsh",
           "Read the Handoff in NOTES.md and do the work, following AGENTS.md",
         ])
     #expect(
       SpaceIntake.handoffProgram(name: "PLT-1-fix-login", agent: "claude")
         == [
-          "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+          "env", "AGENT=claude", "zsh", "-i", "-c",
           #"__space_agent_start claude here "$1" --name "$2"; exec zsh -i"#, "zsh",
           "Read the Handoff in NOTES.md and do the work, following AGENTS.md", "PLT-1-fix-login",
         ])

@@ -200,7 +200,7 @@ import Testing
   @Test func programResumesThenStaysInZsh() {
     #expect(
       SpaceResume.program(session("k1"), shell: "/bin/zsh")
-        == ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", "claude --resume=k1; exec zsh -i"])
+        == ["zsh", "-i", "-c", "claude --resume=k1; exec zsh -i"])
   }
 
   @Test func aliasesRunResumeAndSessions() {

@@ -265,13 +265,13 @@ public enum SpaceIntake {
   public static func program(brief: String, agent: String = "opencode") -> [String] {
     if agent == "claude" {
       return [
-        "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh", "-i",
+        "env", "__AGENT_RUN_HERE=1", "AGENT=claude", "__AGENT_PERMISSION_MODE=auto", "zsh", "-i",
         "-c", #"__agent_claude_trust_dirs "$PWD"; _agent_run claude "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh",
         brief,
       ]
     }
     return [
-      "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "AGENT=\(agent)", "zsh", "-i", "-c",
+      "env", "__AGENT_RUN_HERE=1", "AGENT=\(agent)", "zsh", "-i", "-c",
       "_agent_run \(agent) \"$1\"; unset __AGENT_RUN_HERE; exec zsh -i", "zsh", brief,
     ]
   }
@@ -282,12 +282,12 @@ public enum SpaceIntake {
   public static func handoffProgram(name: String, agent: String = "opencode") -> [String] {
     if agent == "claude" {
       return [
-        "env", "__HOME_SYNC_QUIET=1", "AGENT=claude", "zsh", "-i", "-c",
+        "env", "AGENT=claude", "zsh", "-i", "-c",
         #"__space_agent_start claude here "$1" --name "$2"; exec zsh -i"#, "zsh", handoffPrompt, name,
       ]
     }
     return [
-      "env", "__HOME_SYNC_QUIET=1", "AGENT=\(agent)", "zsh", "-i", "-c",
+      "env", "AGENT=\(agent)", "zsh", "-i", "-c",
       "__space_agent_start \(agent) here \"$1\"; exec zsh -i", "zsh", handoffPrompt,
     ]
   }

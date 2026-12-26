@@ -139,12 +139,12 @@ public enum SpaceRun {
   }
 
   /// Returns the program of the terminal: an interactive zsh running `command`, so aliases work, then staying open,
-  /// else an interactive `shell`. Both skip the dotfiles sync a new shell starts.
+  /// else an interactive `shell`.
   public static func program(command: [String], shell: String) -> [String] {
     guard !command.isEmpty else {
-      return ["env", "__HOME_SYNC_QUIET=1", shell, "-i"]
+      return [shell, "-i"]
     }
-    return ["env", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c", quoted(command) + "; exec zsh -i"]
+    return ["zsh", "-i", "-c", quoted(command) + "; exec zsh -i"]
   }
 
   /// The agents a space starts, the first by default.
@@ -169,7 +169,7 @@ public enum SpaceRun {
   /// repositories added, Claude trusting them), then zsh.
   public static func agentProgram(tool: String) -> [String] {
     return [
-      "env", "__HOME_SYNC_QUIET=1", "AGENT=\(tool)", "zsh", "-i", "-c",
+      "env", "AGENT=\(tool)", "zsh", "-i", "-c",
       #"__space_agent_start "$1" here; exec zsh -i"#, "zsh", tool,
     ]
   }

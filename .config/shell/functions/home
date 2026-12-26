@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 
 # Holds `fetch failed` when the last background fetch of the dotfiles failed, empty otherwise.
-__HOME_SYNC_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-sync"
-__HOME_SYNC_FETCH_TTL_MINUTES=60
 
 _home_git() {
   command git --work-tree="$HOME" --git-dir="$HOME/.files.git" "$@"
@@ -257,73 +255,10 @@ _home_submodule_remove() {
   )
 }
 
-__home_sync_fetch() {
-  local fetch_head="$HOME/.files.git/FETCH_HEAD"
-  if [[ -f "$fetch_head" ]] && [[ -z "$(find "$fetch_head" -mmin "+${__HOME_SYNC_FETCH_TTL_MINUTES}")" ]]; then
-    return 0
-  fi
-  GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' _home_git fetch --quiet origin
-}
-
-# Fetches the dotfiles' upstream, at most every `__HOME_SYNC_FETCH_TTL_MINUTES`, and writes `fetch failed` to the
-# cache file when it fails, empties it otherwise, for `_home_sync_summary` to show.
-_home_sync_check() {
-  local summary='' tmp="${__HOME_SYNC_CACHE}.$$"
-  if ! __home_sync_fetch; then
-    summary='fetch failed'
-  fi
-  _gnu mkdir --parents "$(dirname "$__HOME_SYNC_CACHE")"
-  printf '%s' "$summary" > "$tmp"
-  mv "$tmp" "$__HOME_SYNC_CACHE"
-}
-
-# Prints a one-line summary of how the dotfiles differ from their upstream as last fetched, nothing when in sync:
-# commits behind and ahead, uncommitted changes (submodules ignored), and a failed last fetch.
-_home_sync_summary() {
-  local behind ahead dirty
-  local problems=()
-  read -r behind ahead < <(_home_git rev-list --left-right --count '@{upstream}...HEAD' 2> /dev/null)
-  dirty="$(_home_git status --porcelain --untracked-files=no --ignore-submodules=all | grep --count '')"
-  if [[ "${behind:-0}" -gt 0 ]]; then
-    problems+=("${behind} behind")
-  fi
-  if [[ "${ahead:-0}" -gt 0 ]]; then
-    problems+=("${ahead} ahead")
-  fi
-  if [[ "${dirty}" -gt 0 ]]; then
-    problems+=("${dirty} uncommitted")
-  fi
-  if [[ -s "$__HOME_SYNC_CACHE" ]]; then
-    problems+=("$(cat "$__HOME_SYNC_CACHE")")
-  fi
-  if [[ ${#problems[@]} -gt 0 ]]; then
-    local summary
-    summary="$(printf '%s, ' "${problems[@]}")"
-    printf 'Dotfiles out of sync: %s\n' "${summary%, }"
-  fi
-}
-
 # Syncs the dotfiles with `nailgun-core daemon sync` (`nailgun daemon sync`), which then rebuilds or reloads nailgun as the
-# pull calls for, then drops the cached failed fetch, which it just retried.
+# pull calls for.
 _home_sync() {
-  local status=0
-  nailgun-core daemon sync "$@" || status=$?
-  rm -f "$__HOME_SYNC_CACHE"
-  return "${status}"
-}
-
-# Warns about how the dotfiles differ from their upstream now, from the last fetch, which it refreshes in the
-# background for the next shells. Only a first shell warns: not a nested one, one running a command (`zsh -c`), or
-# one started with `__HOME_SYNC_QUIET` set, e.g. by `hrun`.
-_home_sync_status() {
-  local summary
-  if [[ "${SHLVL:-1}" -le 1 ]] && [[ -z "${ZSH_EXECUTION_STRING:-}" ]] && [[ -z "${__HOME_SYNC_QUIET:-}" ]]; then
-    summary="$(_home_sync_summary)"
-    if [[ -n "${summary}" ]]; then
-      _warn "${summary} (h status)"
-    fi
-  fi
-  (_home_sync_check > /dev/null 2>&1 &)
+  nailgun-core daemon sync "$@"
 }
 
 # Points the include of ~/.gitconfig (untracked, copied from `~/.config/git/gitconfig.ref`) at `~/.config/git/base`,

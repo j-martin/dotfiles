@@ -13,7 +13,7 @@ public enum SpaceScratch {
   /// an argument, so it is never parsed as shell.
   public static func program(prompt: String) -> [String] {
     return [
-      "env", "__AGENT_RUN_HERE=1", "__HOME_SYNC_QUIET=1", "zsh", "-i", "-c",
+      "env", "__AGENT_RUN_HERE=1", "zsh", "-i", "-c",
       #"atmp --here --edit "$1"; unset __AGENT_RUN_HERE; exec zsh -i"#, "zsh", prompt,
     ]
   }

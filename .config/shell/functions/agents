@@ -217,7 +217,7 @@ __agent_herdr_new_tab() {
   # Through an interactive zsh, as `space herdr run` does: Herdr's own PATH lacks the mise tools (e.g. opencode, copilot).
   # shellcheck disable=SC2016 # Expanded by that zsh.
   reply="$(_space herdr open "${target%%$'\t'*}" "${target#*$'\t'}" -- \
-    env __HOME_SYNC_QUIET=1 zsh -i -c '"$@"; exec zsh -i' zsh "$@")" || return 1
+    zsh -i -c '"$@"; exec zsh -i' zsh "$@")" || return 1
   local terminal
   terminal="$(jq --raw-output '.terminal // empty' <<< "${reply}" 2> /dev/null)"
   if [[ -n "${terminal}" ]]; then
@@ -451,7 +451,7 @@ __agent_scratch_throwaway() {
   if [[ -n "${HC_TERMINAL_ID:-}" ]]; then
     # Its own Herdr space: the agent's tab archives the space, closing that Herdr space, once the agent exits.
     # shellcheck disable=SC2016 # The new tab's zsh expands the arguments and working directory.
-    (cd "${dir}" && __agent_herdr_new_tab env __HOME_SYNC_QUIET=1 zsh -i -c \
+    (cd "${dir}" && __agent_herdr_new_tab zsh -i -c \
       '__space_agent_start "$1" here "${@:2}"; _space delete "${PWD}" --force > /dev/null' zsh "${tool}" "$@")
     return
   fi
