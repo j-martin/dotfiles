@@ -317,13 +317,20 @@ final class MediaController {
       }
       var paused = music
       let current = self.nowPlaying()
+      // Brave playing pauses through Now Playing first, at once: scripting every tab takes a while, and cannot reach
+      // a video embedded from another site. The tabs' scripts then pause the other tabs' media.
+      let braveFirst = current?.playing == true && current?.bundleIdentifier == MediaPlayback.braveBundleID
+      if braveFirst {
+        self.mediaControl("pause")
+        paused.append(.nowPlaying)
+      }
       let target = braveRunning ? self.braveTarget() : .skip
       let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID), target: target) : nil
       if let brave, brave > 0 {
         paused.append(.brave)
         self.pausedBraveTarget = target
       }
-      if MediaPlayback.shouldPauseNowPlaying(current, bravePaused: brave) {
+      if !braveFirst && MediaPlayback.shouldPauseNowPlaying(current, bravePaused: brave) {
         self.mediaControl("pause")
         paused.append(.nowPlaying)
       }
