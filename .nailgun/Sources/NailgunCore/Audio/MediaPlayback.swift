@@ -98,19 +98,14 @@ public enum MediaPlayback {
     return update.payload
   }
 
-  /// Whether the Now Playing session must be paused through `media-control`: it is playing and its app is neither
-  /// Music, paused natively, nor Brave when its tabs paused some media (`bravePaused`, nil when Brave did not answer).
-  /// Brave answering with none paused still leaves it playing, e.g. a video embedded from another site, out of the
-  /// tabs' scripts' reach: then its Now Playing session is paused.
-  public static func shouldPauseNowPlaying(_ current: NowPlaying?, bravePaused: Int?) -> Bool {
+  /// Whether the Now Playing session must be paused through `media-control`: it is playing and its app is not Music,
+  /// paused natively. Brave is paused this way too, even as its tabs' scripts run: they cannot reach a video embedded
+  /// from another site.
+  public static func shouldPauseNowPlaying(_ current: NowPlaying?) -> Bool {
     guard let current, current.playing == true else {
       return false
     }
-    let bundleID = current.bundleIdentifier
-    if let bundleID, nativeBundleIDs[bundleID] != nil {
-      return false
-    }
-    return !(bundleID == braveBundleID && (bravePaused ?? 0) > 0)
+    return current.bundleIdentifier.map { nativeBundleIDs[$0] == nil } ?? true
   }
 
   /// Returns `source`, or without one the Now Playing session when it has an app, Music otherwise.

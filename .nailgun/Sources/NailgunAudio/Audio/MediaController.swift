@@ -253,36 +253,19 @@ final class MediaController {
     }
   }
 
-  /// Pauses Music, then every Brave tab and the Now Playing session, remembers what was paused, then calls
-  /// `completion` on the main thread with it and the Now Playing session from before the pause. When Brave or the Now
-  /// Playing session is still busy, or does not answer within `braveDeadline` seconds, e.g. a hung Brave tab blocking
-  /// its scripting, `completion` gets Music only.
+  /// Pauses Music, every Brave tab and the Now Playing session at once, each on its own queue, remembers what was
+  /// paused, then calls `completion` on the main thread with it and the Now Playing session from before the pause.
+  /// When Brave is still busy, or the pauses do not all end within `braveDeadline` seconds, e.g. a hung Brave tab
+  /// blocking its scripting, `completion` gets what had paused by then.
   func pauseAll(completion: (([MediaSource], NowPlaying?) -> Void)? = nil) {
     let braveRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: MediaPlayback.braveBundleID)
       .isEmpty
     let nativePlayers = [PlayerApp.music].filter(\.isRunning)
     let pauseID = String(Int(Date().timeIntervalSince1970 * 1000))
-    PlayerApp.queue.async { [weak self] in
-      var paused: [MediaSource] = []
-      // Music first, on its own queue, as asking Brave's tabs and the Now Playing session takes a while.
-      for player in nativePlayers where player.isPlayingBlocking() {
-        player.sendBlocking("pause")
-        paused.append(.music)
-      }
-      DispatchQueue.main.async {
-        self?.pauseOthers(
-          paused: paused, braveRunning: braveRunning, pauseID: pauseID, completion: completion)
-      }
-    }
-  }
-
-  /// Pauses every Brave tab and the Now Playing session after Music was, see `pauseAll`.
-  private func pauseOthers(
-    paused music: [MediaSource], braveRunning: Bool, pauseID: String,
-    completion: (([MediaSource], NowPlaying?) -> Void)?
-  ) {
+    var paused: [MediaSource] = []
+    var current: NowPlaying?
     var finished = false
-    let finish = { [weak self] (paused: [MediaSource], current: NowPlaying?) in
+    let finish = { [weak self] in
       guard let self, !finished else {
         return
       }
@@ -300,46 +283,64 @@ final class MediaController {
       }
       completion?(paused, current)
     }
-    guard braveJobs == 0 else {
-      warnOnce("Brave or Now Playing still busy, only Music was paused")
-      finish(music, nil)
-      return
+    let group = DispatchGroup()
+    let done = { (source: MediaSource?) in
+      DispatchQueue.main.async {
+        if let source, !finished {
+          paused.append(source)
+        }
+        group.leave()
+      }
+    }
+    group.enter()
+    PlayerApp.queue.async {
+      var music = false
+      for player in nativePlayers where player.isPlayingBlocking() {
+        player.sendBlocking("pause")
+        music = true
+      }
+      done(music ? .music : nil)
+    }
+    group.enter()
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let playing = self?.nowPlaying()
+      DispatchQueue.main.async { current = playing }
+      // Brave playing pauses through it too: its tabs' scripts cannot reach a video embedded from another site.
+      if MediaPlayback.shouldPauseNowPlaying(playing) {
+        self?.mediaControl("pause")
+        done(.nowPlaying)
+      } else {
+        done(nil)
+      }
+    }
+    if braveRunning && braveJobs > 0 {
+      warnOnce("Brave still busy, its tabs were not paused")
+    } else if braveRunning {
+      group.enter()
+      onBraveQueue { [weak self] in
+        guard let self else {
+          done(nil)
+          return
+        }
+        let target = self.braveTarget()
+        let brave = self.runInBrave(MediaPlayback.pauseScript(id: pauseID), target: target) ?? 0
+        if brave > 0 {
+          self.pausedBraveTarget = target
+        }
+        done(brave > 0 ? .brave : nil)
+      }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.braveDeadline) { [weak self] in
       if !finished {
         self?.warnOnce("Brave or Now Playing did not answer within \(Self.braveDeadline)s, a Brave tab may hang")
       }
-      finish(music, nil)
+      finish()
     }
-    onBraveQueue { [weak self] in
-      guard let self else {
-        return
+    group.notify(queue: .main) { [weak self] in
+      if !finished {
+        self?.lastWarning = nil
       }
-      var paused = music
-      let current = self.nowPlaying()
-      // Brave playing pauses through Now Playing first, at once: scripting every tab takes a while, and cannot reach
-      // a video embedded from another site. The tabs' scripts then pause the other tabs' media.
-      let braveFirst = current?.playing == true && current?.bundleIdentifier == MediaPlayback.braveBundleID
-      if braveFirst {
-        self.mediaControl("pause")
-        paused.append(.nowPlaying)
-      }
-      let target = braveRunning ? self.braveTarget() : .skip
-      let brave = braveRunning ? self.runInBrave(MediaPlayback.pauseScript(id: pauseID), target: target) : nil
-      if let brave, brave > 0 {
-        paused.append(.brave)
-        self.pausedBraveTarget = target
-      }
-      if !braveFirst && MediaPlayback.shouldPauseNowPlaying(current, bravePaused: brave) {
-        self.mediaControl("pause")
-        paused.append(.nowPlaying)
-      }
-      DispatchQueue.main.async {
-        if !finished {
-          self.lastWarning = nil
-        }
-        finish(paused, current)
-      }
+      finish()
     }
   }
 
