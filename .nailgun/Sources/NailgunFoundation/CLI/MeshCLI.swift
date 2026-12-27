@@ -481,7 +481,7 @@ public enum MeshCLI {
   }
 
   /// The machine of the mesh named `name`, else the only one matching it; fails naming the machines otherwise.
-  private static func meshMachine(named name: String, socketPath: String = MeshSettings.socketPath) throws -> String {
+  public static func meshMachine(named name: String, socketPath: String = MeshSettings.socketPath) throws -> String {
     let machines = try status(socketPath: socketPath).machines.keys.sorted()
     let matching = machines.filter { FuzzyMatcher.matches($0, query: name) }
     guard let machine = machines.first(where: { $0 == name }) ?? (matching.count == 1 ? matching[0] : nil) else {

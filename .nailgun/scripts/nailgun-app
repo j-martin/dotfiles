@@ -126,6 +126,43 @@ __build_media_sessions() {
   install -m 0644 App/MediaSessions/media-sessions.pl "${resources}/media-sessions.pl"
 }
 
+# Writes the App Intents metadata of the `Nailgun` target (`Sources/Nailgun/Intents`) into the resources directory
+# `$1`, as Xcode does: `appintentsmetadataprocessor` over the const values the compiler emitted for it (see
+# `Package.swift`), so Siri and Shortcuts see its intents. `$2` is the release binary.
+__write_app_intents_metadata() {
+  local resources="$1" binary="$2" objects lists
+  objects="$(dirname "${binary}")/Nailgun.build"
+  lists="$(mktemp -d)"
+  find "${objects}" -name "*.swiftconstvalues" > "${lists}/const-values"
+  find "${PWD}/Sources/Nailgun" -name "*.swift" > "${lists}/sources"
+  touch "${lists}/metadata" "${lists}/static-metadata"
+  xcrun appintentsmetadataprocessor \
+    --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")" \
+    --module-name Nailgun \
+    --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ { print $3 }')" \
+    --platform-family macOS \
+    --deployment-target 14.0 \
+    --bundle-identifier dev.nailgun \
+    --output "${resources}" \
+    --target-triple "$(uname -m)-apple-macos14.0" \
+    --binary-file "${binary}" \
+    --dependency-file .build/nailgun-dependency-info.dat \
+    --stringsdata-file "${lists}/ExtractedAppShortcutsMetadata.stringsdata" \
+    --source-file-list "${lists}/sources" \
+    --metadata-file-list "${lists}/metadata" \
+    --static-metadata-file-list "${lists}/static-metadata" \
+    --swift-const-vals-list "${lists}/const-values" \
+    --compile-time-extraction \
+    --deployment-aware-processing \
+    --no-app-shortcuts-localization > /dev/null
+  rm -rf "${lists}"
+  if [[ ! -f "${resources}/Metadata.appintents/extract.actionsdata" ]]; then
+    echo "No App Intents metadata written in ${resources}" >&2
+    return 1
+  fi
+}
+
 # Assembles the app around the release binary into `$1`, a path ending in `Nailgun.app`, unsigned.
 __assemble() {
   local staging="$1" binary
@@ -142,6 +179,7 @@ __assemble() {
   mkdir -p "${staging}/Contents/Resources"
   install -m 0644 "${ICON}" "${staging}/Contents/Resources/AppIcon.icns"
   __build_media_sessions "${staging}/Contents/Resources"
+  __write_app_intents_metadata "${staging}/Contents/Resources" "${binary}"
 }
 
 # Signs the app `$1` with `$2`, `-` signing ad hoc.

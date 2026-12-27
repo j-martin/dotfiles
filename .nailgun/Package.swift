@@ -61,7 +61,20 @@ func nailgunTarget(_ name: String, _ dependencies: [Target.Dependency] = []) -> 
         "NailgunFoundation", "NailgunCore", "NailgunKit", "NailgunAudio", "NailgunDictation", "NailgunHerdr",
         "NailgunReminders", "NailgunSpaces", "NailgunApps", .product(name: "FluidAudio", package: "FluidAudio"),
       ],
-      swiftSettings: [.swiftLanguageMode(.v5)]
+      swiftSettings: [
+        .swiftLanguageMode(.v5),
+        // The values of its App Intents, which `scripts/nailgun-app` turns into `Metadata.appintents`, as Xcode does.
+        .unsafeFlags([
+          "-emit-const-values", "-Xfrontend", "-const-gather-protocols-file", "-Xfrontend",
+          "\(Context.packageDirectory)/App/AppIntentsProtocols.json",
+        ]),
+      ],
+      // The linker's inputs, which tell `appintentsmetadataprocessor` that it links AppIntents.
+      linkerSettings: [
+        .unsafeFlags([
+          "-Xlinker", "-dependency_info", "-Xlinker", "\(Context.packageDirectory)/.build/nailgun-dependency-info.dat",
+        ])
+      ]
     ),
     .testTarget(name: "NailgunCoreTests", dependencies: ["NailgunCore", "Yams"]),
   ]
