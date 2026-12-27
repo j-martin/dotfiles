@@ -1,5 +1,15 @@
 # Nailgun
 
+**TL;DR**: my workflow is centred around [Herdr](https://herdr.dev) and [OpenCode](https://opencode.ai), except on my work machine, where a Claude Enterprise account gives me Claude Code.
+
+- **Herdr** runs every agent in a terminal and tells me which one is working, done, or waiting for me.
+  Each task gets its own Herdr space, with a worktree per repository, its tickets, PRs and Slack threads, and the agents' sessions, so I can drop a task and pick it up days later.
+- **OpenCode or Claude Code** does the work; which one hardly matters, as the instructions, skills and context live in plain files (`AGENTS.md`, `NOTES.md`) that every harness reads.
+- **Nailgun**, a macOS app of mine, glues it all together through the APIs of macOS (Accessibility, Apple Events, EventKit), Herdr, GitHub, Jira, Slack and Reminders.
+  From any app, a hotkey sends an agent a prompt with the context of what I am looking at: the file and line in the editor, the URL of the page, the selected lines of a PR diff, a Slack message.
+  The prompt goes now, or waits in a buffer until the agent is done with its current work, so it is never interrupted mid-task.
+- Around that, nailgun replaced Hammerspoon, Alfred, my text expander and clipboard manager, syncs my GitHub reviews, Jira tickets and Slack to-dos into Reminders, and links my machines, phone and watch into a mesh.
+
 Nailgun is my personal macOS automation app, plus a small Linux CLI, a mesh between my machines, and an iOS, iPadOS and early Apple Watch app.
 It is the layer _around_ the coding agents (Claude Code, OpenCode, Copilot CLI): it does not try to be one.
 
