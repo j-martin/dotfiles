@@ -239,7 +239,8 @@ enum NailgunCLI {
       leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.\n"
-      + "A command printing JSON takes `--output json|yaml` (`-o`), `--json` standing for `--output json`.")
+      + "A command printing JSON takes `--output json|yaml` (`-o`, `j` and `y` for short), `--json` standing for `--output json`."
+  )
 
   /// Returns the usage of the command or group at `path`, the root's for `[]`.
   static func usage(_ path: [String] = []) -> String {

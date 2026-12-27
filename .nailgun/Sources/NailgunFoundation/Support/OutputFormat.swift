@@ -6,13 +6,22 @@ import Yams
 public enum OutputFormat: String, Sendable {
   case json, yaml
 
+  /// Reads `json` or `yaml`, or their first letter, `j` or `y`.
+  public init?(named name: String) {
+    switch name {
+    case "json", "j": self = .json
+    case "yaml", "y": self = .yaml
+    default: return nil
+    }
+  }
+
   /// The format of this run, JSON unless `--output yaml` came in.
   nonisolated(unsafe) public static var current: OutputFormat = .json
 
   /// The option, for the usage texts.
-  public static let option = "--output|-o json|yaml"
+  public static let option = "--output|-o json|yaml|j|y"
 
-  /// Removes `--output <format>` (`--output=<format>`, or `-o <format>` when a format follows, `-o` alone being
+  /// Removes `--output <format>` (`json`, `yaml`, or `j`, `y`; `--output=<format>`, or `-o <format>` when a format follows, `-o` alone being
   /// another command's flag, e.g. `space changes --open`) from `arguments`, sets `current`, and puts `--json` in its
   /// place so the command prints JSON; throws on a format other than `json` or `yaml`.
   public static func extract(_ arguments: [String]) throws -> [String] {
@@ -29,7 +38,7 @@ public enum OutputFormat: String, Sendable {
       value = String(arguments[index].dropFirst("--output=".count))
       arguments.remove(at: index)
     } else if let index = arguments[..<end].firstIndex(of: "-o"), index + 1 < end,
-      OutputFormat(rawValue: arguments[index + 1]) != nil
+      OutputFormat(named: arguments[index + 1]) != nil
     {
       value = arguments[index + 1]
       arguments.removeSubrange(index...(index + 1))
@@ -37,8 +46,8 @@ public enum OutputFormat: String, Sendable {
     guard let value else {
       return arguments
     }
-    guard let format = OutputFormat(rawValue: value) else {
-      throw Failure(description: "Unknown output \(value): json or yaml")
+    guard let format = OutputFormat(named: value) else {
+      throw Failure(description: "Unknown output \(value): json (j) or yaml (y)")
     }
     current = format
     if !arguments.contains("--json") {

@@ -33,6 +33,10 @@ import Testing
     #expect(try OutputFormat.extract(["list", "--output=json", "--json"]) == ["list", "--json"])
     #expect(OutputFormat.current == .json)
     #expect(try OutputFormat.extract(["list", "-o", "yaml"]) == ["list", "--json"])
+    #expect(try OutputFormat.extract(["list", "-o", "j"]) == ["list", "--json"])
+    #expect(OutputFormat.current == .json)
+    #expect(try OutputFormat.extract(["list", "--output=y"]) == ["list", "--json"])
+    #expect(OutputFormat.current == .yaml)
     #expect(try OutputFormat.extract(["send", "--output", "json", "--", "text"]) == ["send", "--json", "--", "text"])
     #expect(throws: OutputFormat.Failure.self) { try OutputFormat.extract(["list", "--output", "xml"]) }
     #expect(try OutputFormat.extract(["list"]) == ["list"])
