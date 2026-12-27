@@ -20,6 +20,16 @@ final class PhoneLink: NSObject, WCSessionDelegate {
 
   /// Asks the iPhone to pause every machine's media, else to resume it.
   func playPause() {
+    ask(WatchMessage.playPause)
+  }
+
+  /// Asks the iPhone to lock every Mac of the mesh.
+  func lockAll() {
+    ask(WatchMessage.lockAll)
+  }
+
+  /// Sends `action` to the iPhone, showing its reply.
+  private func ask(_ action: String) {
     let session = WCSession.default
     guard session.activationState == .activated else {
       result = "Not connected to the iPhone yet"
@@ -33,7 +43,7 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     // WatchConnectivity calls them on a queue of its own: `@Sendable` keeps them off the main actor, whose isolation
     // check would otherwise stop the app there.
     session.sendMessage(
-      [WatchMessage.actionKey: WatchMessage.playPause],
+      [WatchMessage.actionKey: action],
       replyHandler: { @Sendable reply in
         let text = reply[WatchMessage.resultKey] as? String ?? "Done"
         Task { @MainActor in self.finish(text) }

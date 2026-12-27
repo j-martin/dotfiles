@@ -85,12 +85,32 @@ func runDaemonCommand(_ arguments: [String]) {
 }
 
 /// Runs the `utils` subcommand in `arguments`, those after `utils`.
+/// `nailgun utils lock [--mesh|-m]`: locks the screen, with `--mesh` the other Macs of the mesh first.
+func lockScreen(_ arguments: [String]) {
+  guard arguments.allSatisfy({ ["--mesh", "-m"].contains($0) }) else {
+    fail(usage(["utils", "lock"]))
+  }
+  if !arguments.isEmpty {
+    do {
+      try MeshCLI.send(ScreenLock.action, arguments: [])
+    } catch {
+      FileHandle.standardError.write(Data("Could not reach the mesh: \(error)\n".utf8))
+    }
+  }
+  do {
+    try ScreenLock.lock()
+  } catch {
+    fail("\(error)")
+  }
+}
+
 func runUtilsCommand(_ arguments: [String]) {
   let rest = Array(arguments.dropFirst())
   switch arguments.first {
   case "jobs": JobsCommand.run(rest)
   case "activity-hours": ActivityHoursCommand.run(rest)
   case "secure-input": SecureInputCommand.run(rest)
+  case "lock": lockScreen(rest)
   case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
   case "ssh": exit(SSHCLI.run(rest, program: "nailgun utils ssh"))
   case "aliases": printAliases(rest)

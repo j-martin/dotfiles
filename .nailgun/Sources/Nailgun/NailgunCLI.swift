@@ -225,6 +225,9 @@ enum NailgunCLI {
             "secure-input", "Print the app holding Secure Input, which stops snippets from expanding",
             aliases: ["si"]),
           leaf(
+            "lock", "Lock the screen; --mesh every Mac of the mesh, the others first", "[--mesh|-m]",
+            aliases: ["lk"]),
+          leaf(
             "machine", "This machine's env (work, personal, ...), see `utils machine help`", "<command>",
             aliases: ["m"]),
           leaf(

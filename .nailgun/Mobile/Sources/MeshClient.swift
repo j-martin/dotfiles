@@ -162,6 +162,15 @@ final class MeshClient {
     return summary
   }
 
+  /// Locks the screen of every Mac of the mesh, e.g. for the watch's lock button; returns what it did.
+  func lockEverywhere() -> String {
+    let machines = reachedMachines.count
+    send("screen.lock", arguments: [])
+    let summary = "Locked \(machines) machine" + (machines == 1 ? "" : "s")
+    write("Watch: \(summary)", level: "info")
+    return summary
+  }
+
   /// Waits up to `seconds` for every host set to link, as the app just started them; returns whether a machine is
   /// reachable by then.
   func waitUntilLinked(within seconds: Double) async -> Bool {

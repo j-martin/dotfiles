@@ -74,6 +74,7 @@ public enum NailgunMenu {
       "Utils",
       [
         .action("Run Job…", name: "jobs.pick"), .action("Check Secure Input", name: "secureInput"),
+        .action("Lock the Screen", name: "screen.lock"),
         .item("utils.machine"),
       ]
     ),
@@ -94,6 +95,8 @@ public enum NailgunMenu {
       .action("Share the Keyboard and Mouse", name: "mesh.input.on"),
       .action("Stop Sharing the Keyboard and Mouse", name: "mesh.input.off"),
       .action("Paste the Other Mac's Clipboard", name: "mesh.clipboard.pull"),
+      .separator,
+      .action("Lock Every Mac", name: "screen.lockEverywhere"),
     ])
 
   /// Returns the entries after the Daemon submenu: the Mesh submenu once `meshHosts`, a machine with no host to link to

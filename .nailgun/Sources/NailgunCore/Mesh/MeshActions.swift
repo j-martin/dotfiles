@@ -55,6 +55,7 @@ public struct MeshAction: Equatable, Sendable {
       "display.brightness", "Sets the display's brightness.",
       arguments: [Argument(name: "level", summary: "The brightness, 0 to 1", number: true)]),
     MeshAction("googleMeet.toggleMute", "Mutes or unmutes the microphone in Google Meet."),
+    MeshAction("screen.lock", "Locks the screen."),
     MeshAction(
       "jobs.run", "Runs a job of the jobs setting.",
       arguments: [Argument(name: "name", summary: "The job's name", listedBy: "jobs.list")]),

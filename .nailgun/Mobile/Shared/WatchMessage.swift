@@ -6,4 +6,6 @@ enum WatchMessage {
   static let resultKey = "result"
   /// Pauses every machine's media, else, when nothing played, resumes on the one that paused last.
   static let playPause = "playpause"
+  /// Locks the screen of every Mac of the mesh.
+  static let lockAll = "lock"
 }

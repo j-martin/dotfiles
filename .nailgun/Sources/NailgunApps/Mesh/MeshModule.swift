@@ -43,6 +43,12 @@ package final class MeshModule: Module {
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
+    context.automation.register(ScreenLock.action) { _ in Self.lockScreen() }
+    // The other machines first: once this screen is locked, nothing more runs until it is unlocked.
+    context.automation.register("screen.lockEverywhere") { [weak self] _ in
+      self?.context.mesh.send(ScreenLock.action)
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Self.lockScreen() }
+    }
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
     context.automation.register("mesh.ssh") { _ in Self.pickShell() }
     context.automation.register("mesh.pair") { _ in Self.pair() }
@@ -238,6 +244,16 @@ package final class MeshModule: Module {
         return
       }
       DispatchQueue.main.async { Alert.show("Mesh\n" + status.text(), seconds: 8) }
+    }
+  }
+
+  /// Locks this Mac's screen, logging why it could not.
+  private static func lockScreen() {
+    do {
+      try ScreenLock.lock()
+    } catch {
+      Output.log("Could not lock the screen: \(error)", level: "error")
+      Alert.show("Could not lock the screen")
     }
   }
 }

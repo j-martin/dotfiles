@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Nailgun on the Apple Watch: one button pausing the media of every machine of the mesh, else resuming it, through
-/// the iPhone app (`PhoneLink`), as the watch cannot join the mesh itself.
+/// Nailgun on the Apple Watch: a button pausing the media of every machine of the mesh, else resuming it, and one
+/// locking every Mac, through the iPhone app (`PhoneLink`), as the watch cannot join the mesh itself.
 @main
 struct NailgunWatchApp: App {
   @State private var phone = PhoneLink()
@@ -14,7 +14,7 @@ struct NailgunWatchApp: App {
   }
 }
 
-/// The play/pause button, with what it did under it.
+/// The play/pause and lock buttons, with what the last one did under them.
 struct PlayPauseView: View {
   @Environment(PhoneLink.self) private var phone
 
@@ -28,6 +28,13 @@ struct PlayPauseView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
       .buttonStyle(.borderedProminent)
+      .disabled(phone.waiting)
+      Button {
+        phone.lockAll()
+      } label: {
+        Label("Lock", systemImage: "lock.fill")
+          .frame(maxWidth: .infinity)
+      }
       .disabled(phone.waiting)
       if phone.waiting {
         ProgressView()
