@@ -10,6 +10,9 @@ enum JobsCommand {
     switch arguments.first {
     case nil:
       list()
+    case "--mesh" where arguments.count == 1:
+      list()
+      listElsewhere()
     case "run" where arguments.count == 2:
       Daemon.postAction("jobs.run", arguments: [arguments[1]])
     default:
@@ -20,7 +23,7 @@ enum JobsCommand {
   private static func list() {
     let jobs = Settings().value("jobs", as: [Job].self) ?? []
     guard !jobs.isEmpty else {
-      print("No jobs in \(Settings.publicPath)")
+      FileHandle.standardError.write(Data("No jobs in \(Settings.publicPath)\n".utf8))
       return
     }
     let lastRuns = JobsModule.loadState()
@@ -33,6 +36,20 @@ enum JobsCommand {
       print(
         "\(job.name)\tlast: \(last.map(formatter.string) ?? "never")\tnext: \(next.map(formatter.string) ?? "never")"
       )
+    }
+  }
+
+  /// Prints the jobs of the other machines of the mesh, each `<machine>: <job>`, as they list them (`jobs.list`).
+  private static func listElsewhere() {
+    do {
+      let replies = try MeshCLI.request("jobs.list", socketPath: MeshSettings.socketPath, timeout: 5)
+      for reply in replies.sorted(by: { $0.from < $1.from }) {
+        for job in reply.arguments ?? [] {
+          print("\(reply.from): \(job)")
+        }
+      }
+    } catch {
+      FileHandle.standardError.write(Data("Could not ask the mesh: \(error)\n".utf8))
     }
   }
 }

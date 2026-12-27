@@ -36,21 +36,24 @@ package enum MediaSessions {
 /// `nailgun apps media list [--json]`: prints the media sessions.
 package enum MediaCommand {
   static let usage = """
-    Usage: nailgun apps media list [--json]
-      Print every app with a media session, of this machine and the others of the mesh, playing (▶) or paused (⏸),
-      with its title and artist; when nothing plays, the one a resume plays is marked (resumes next)
+    Usage: nailgun apps media list [--json] [--mesh]
+      Print every app with a media session of this machine, playing (▶) or paused (⏸), with its title and artist;
+      when nothing plays, the one a resume plays is marked (resumes next)
       --json  Print them as a JSON array instead, each with its state (playing or paused), machine, remote (another
               machine's) and resumesNext
+      --mesh  List the sessions of every machine of the mesh, the one a resume plays picked among them all
     """
 
   /// Runs the `media` subcommand in `arguments`, those after `media`.
   package static func run(_ arguments: [String]) {
-    guard arguments.first == "list", arguments.count <= 2, arguments.count == 1 || arguments[1] == "--json" else {
+    let options = Set(arguments.dropFirst())
+    guard arguments.first == "list", options.isSubset(of: ["--json", "--mesh"]), options.count == arguments.count - 1
+    else {
       fail(usage)
     }
     do {
-      let entries = try listEverywhere()
-      if arguments.count == 2 {
+      let entries = try list(mesh: options.contains("--mesh"))
+      if options.contains("--json") {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         print(String(decoding: try encoder.encode(entries), as: UTF8.self))
@@ -64,16 +67,16 @@ package enum MediaCommand {
     }
   }
 
-  /// Asks every machine of the mesh, this one included, for its sessions and what a resume plays, at once; without a
-  /// mesh node, lists this machine's sessions alone.
-  static func listEverywhere() throws -> [MediaListing.Entry] {
+  /// Asks this machine's daemon for its sessions and what a resume plays, with `mesh` every machine of the mesh too,
+  /// at once; without a mesh node, lists this machine's sessions alone.
+  static func list(mesh: Bool) throws -> [MediaListing.Entry] {
     guard let here = try? MeshCLI.status().name else {
       let name = MeshSettings.defaultName()
       return MediaListing.entries([MediaListing.Machine(name: name, sessions: try MediaSessions.list())], here: name)
     }
     nonisolated(unsafe) var replies: [[MeshMessage]] = [[], []]
     let group = DispatchGroup()
-    for (index, machine) in [nil, here].enumerated() {
+    for (index, machine) in (mesh ? [nil, here] : [here]).enumerated() {
       group.enter()
       DispatchQueue.global().async {
         replies[index] =

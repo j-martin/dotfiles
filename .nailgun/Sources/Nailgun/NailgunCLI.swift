@@ -105,8 +105,8 @@ enum NailgunCLI {
             children: [
               leaf(
                 "list",
-                "Print every app with a media session on the machines of the mesh, playing or paused, and what a"
-                  + " resume plays", "[--json]",
+                "Print every app with a media session, playing or paused, and what a resume plays; --mesh on every"
+                  + " machine of the mesh", "[--json] [--mesh]",
                 aliases: ["ls"])
             ]),
           Node(
@@ -207,7 +207,9 @@ enum NailgunCLI {
         children: [
           Node(
             name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
-            detail: "[run <name>]\n\nList the jobs of nailgun.yaml with their last and next runs, or run one now.",
+            detail:
+              "[--mesh] [run <name>]\n\nList the jobs of nailgun.yaml with their last and next runs, or run one now;"
+              + " --mesh also lists the jobs of the other machines of the mesh, each `<machine>: <job>`.",
             children: [leaf("run", "Run the job now, in the daemon", "<name>", aliases: ["r"])], runnable: true),
           leaf(
             "activity-hours", "Print the unlocked time of each recent day", "[--days <n>] [--file <path,...>]",
