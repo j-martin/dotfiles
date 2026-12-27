@@ -29,7 +29,7 @@ enum LaunchAgentCommand {
     if arguments[0] == "quit" {
       // `open` started the app, so it outlives its LaunchAgent.
       _ = try? Shell.run(
-        "pkill", ["-f", LaunchAgent.daemonCommand(home: FileManager.default.homeDirectoryForCurrentUser.path)])
+        "pkill", ["-a", "-f", LaunchAgent.daemonCommand(home: FileManager.default.homeDirectoryForCurrentUser.path)])
     }
   }
 }

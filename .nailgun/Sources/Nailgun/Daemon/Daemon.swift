@@ -76,7 +76,11 @@ final class Daemon {
     app.setActivationPolicy(.accessory)
     let daemon = Daemon(configPath: configPath, standalone: standalone)
     daemon.start()
-    withExtendedLifetime(daemon) {
+    // Started as an app (`open`), the daemon would be App Napped in the background: its timers, commands and
+    // subprocesses, e.g. a rebuild, slowed down.
+    let activity = ProcessInfo.processInfo.beginActivity(
+      options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Nailgun's daemon")
+    withExtendedLifetime((daemon, activity)) {
       app.run()
     }
   }
@@ -1923,14 +1927,25 @@ final class Daemon {
 
   /// Runs `nailgun daemon rebuild` in the background, which shows the rebuilding alert, rebuilds the app and restarts this
   /// daemon, so success shows as the restart; a failure is logged here and reported by `nailgun daemon rebuild`.
+  /// Runs `nailgun daemon rebuild` detached, its output in `~/Library/Logs/nailgun/rebuild.log`: it restarts this daemon,
+  /// so it must not write into its pipes. It tells the daemon itself when it failed (`rebuildFailed`).
   private static func rebuild() {
     guard let binary = Bundle.main.executablePath else {
       return
     }
-    ProcessRunner.start(binary, ["daemon", "rebuild"], timeout: 600) { result in
-      if !result.succeeded {
-        Output.log("Rebuild failed: \(result.stdout.suffix(2000)) \(result.stderr.suffix(2000))", level: "error")
-      }
+    let log = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/nailgun/rebuild.log")
+    FileManager.default.createFile(atPath: log.path, contents: nil)
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: binary)
+    process.arguments = ["daemon", "rebuild"]
+    process.standardInput = FileHandle.nullDevice
+    do {
+      let output = try FileHandle(forWritingTo: log)
+      process.standardOutput = output
+      process.standardError = output
+      try process.run()
+    } catch {
+      Output.log("Rebuild failed to start: \(error)", level: "error")
     }
   }
 

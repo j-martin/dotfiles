@@ -14,7 +14,10 @@ readonly BUNDLE_ID="ca.jmartin.nailgun"
 readonly FORMER_BUNDLE_ID="dev.nailgun"
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
 readonly ICON=".build/AppIcon.icns"
-readonly STAGING=".build/Nailgun.app"
+# Where the app is assembled, one directory per run, so two builds never share it.
+STAGING=""
+# Held while one build assembles and installs the app, the others waiting their turn.
+readonly LOCK=".build/nailgun-app.lock"
 # Holds the pid of the daemon while one of its prompts (a picker, a dictation, ...) is up, see `PromptMarker`.
 readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
 # Seconds to wait at most for a prompt to close before restarting anyway.
@@ -94,14 +97,34 @@ __wait_for_start() {
 __reload() {
   local waited=0
   launchctl bootout "${SERVICE}" 2> /dev/null || true
-  # `open` started the app, so it outlives its agent.
-  pkill -f "${APP}/Contents/MacOS/nailgun daemon --standalone" 2> /dev/null || true
+  __stop_app
   # bootout returns before launchd is done, and a bootstrap meanwhile fails.
   while launchctl print "${SERVICE}" > /dev/null 2>&1 && [[ "${waited}" -lt "${BOOTOUT_WAIT_LIMIT}" ]]; do
     sleep 0.1
     waited=$((waited + 1))
   done
   launchctl bootstrap "gui/$(id -u)" "${PLIST}"
+}
+
+# Stops the running daemon, which `open` started and so outlives its agent, killing it after 5 s; `open -a` would
+# otherwise only bring the old one forward.
+__stop_app() {
+  local pattern="${APP}/Contents/MacOS/nailgun daemon --standalone" pids tries=0
+  pids="$(pgrep -a -f "${pattern}" || true)"
+  if [[ -z "${pids}" ]]; then
+    return 0
+  fi
+  echo "Stopping the daemon (${pids//$'\n'/ })" >&2
+  # shellcheck disable=SC2086
+  kill ${pids} 2> /dev/null || true
+  while pgrep -a -f "${pattern}" > /dev/null && [[ "${tries}" -lt 50 ]]; do
+    sleep 0.1
+    tries=$((tries + 1))
+  done
+  if pgrep -a -f "${pattern}" > /dev/null; then
+    echo "The daemon did not stop, killing it" >&2
+    pkill -a -9 -f "${pattern}" || true
+  fi
 }
 
 # Restarts the daemon on the new app, once its signature checks, reloading it in launchd (see `__reload`); when that
@@ -278,8 +301,10 @@ _main() {
       __install "${APP}.new"
       ;;
     "")
+      STAGING="$(mktemp -d .build/staging.XXXXXX)/Nailgun.app"
       __assemble "${STAGING}"
       __install "${STAGING}"
+      rm -rf "$(dirname "${STAGING}")"
       ;;
     *)
       echo "Usage: nailgun-app [assemble <directory> | install <app>]" >&2
@@ -288,4 +313,8 @@ _main() {
   esac
 }
 
+if [[ -z "${NAILGUN_APP_LOCKED:-}" ]]; then
+  mkdir -p .build
+  NAILGUN_APP_LOCKED=1 exec lockf -k "${LOCK}" "$0" "$@"
+fi
 _main "$@"
