@@ -446,6 +446,22 @@ package final class AudioModule: Module {
     context.mesh.handle(resumable) { [weak self] _, _, reply in
       reply(self?.media.resumable.map { MediaMesh.reply(pausedAt: $0.pausedAt, musicOnly: $0.musicOnly) } ?? [])
     }
+    let sessions = MeshEventInfo(
+      event: MediaListing.event, summary: "Lists its media sessions, playing or paused, and what a resume plays.",
+      reply: "The sessions as JSON, the app a resume plays, when it paused and whether Music only", offered: false)
+    context.mesh.handle(sessions) { [weak self] _, _, reply in
+      let resumable = self?.media.resumable
+      let resumes = self?.media.resumesApp
+      DispatchQueue.global(qos: .userInitiated).async {
+        let list = (try? MediaSessions.list()) ?? []
+        DispatchQueue.main.async {
+          reply(
+            MediaListing.reply(
+              sessions: list, resumes: resumes, pausedAt: resumable?.pausedAt, musicOnly: resumable?.musicOnly ?? false)
+          )
+        }
+      }
+    }
     handleDeviceEvents()
     let resume = MeshEventInfo(event: MediaMesh.resumeEvent, summary: "Resumes what its last pause paused.")
     context.mesh.handle(resume) { [weak self] _, from, _ in

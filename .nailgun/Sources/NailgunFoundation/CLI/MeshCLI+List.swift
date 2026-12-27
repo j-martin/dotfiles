@@ -121,7 +121,7 @@ extension MeshCLI {
   }
 
   /// Sends `event` to every machine, or `machine`, through this machine's node, and returns the replies.
-  static func request(
+  package static func request(
     _ event: String, arguments: [String] = [], to machine: String? = nil, socketPath: String, timeout: Int
   ) throws -> [MeshMessage] {
     let request = MeshMessage(

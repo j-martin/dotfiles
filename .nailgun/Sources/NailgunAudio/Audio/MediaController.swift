@@ -507,6 +507,18 @@ final class MediaController {
     return (lastPausedAt, lastPaused == [.music])
   }
 
+  /// The app a resume plays here, as `resumeLast` picks it, nil when the last pause paused nothing.
+  var resumesApp: String? {
+    guard resumable != nil else {
+      return nil
+    }
+    switch MediaPlayback.sourceToResume(MediaPlayback.resumeChoice(lastPaused), current: lastNowPlaying) {
+    case .music: return "com.apple.Music"
+    case .brave: return MediaPlayback.braveBundleID
+    case .nowPlaying: return lastNowPlaying?.bundleIdentifier
+    }
+  }
+
   /// Resumes what the last pause paused, the player `MediaPlayback.resumeChoice` picks, without asking; returns
   /// false when it paused nothing.
   @discardableResult

@@ -101,10 +101,12 @@ enum NailgunCLI {
               )
             ]),
           Node(
-            name: "media", aliases: ["me"], summary: "Read the media sessions of the Mac",
+            name: "media", aliases: ["me"], summary: "Read the media sessions of the machines",
             children: [
               leaf(
-                "list", "Print every app with a media session, playing or paused, with its title", "[--json]",
+                "list",
+                "Print every app with a media session on the machines of the mesh, playing or paused, and what a"
+                  + " resume plays", "[--json]",
                 aliases: ["ls"])
             ]),
           Node(
