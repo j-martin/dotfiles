@@ -62,7 +62,7 @@ Nailgun drives it through its sockets:
 - notes on tabs and panes, shown in Herdr's own mods, tell me what each agent was told to do;
 - pausing the media as an agent is focused (and resuming it after) keeps me from missing what it asks.
 
-# Prompting from any app
+# Prompting agents from any app
 
 The hotkeys work in every app, so context goes to an agent without copying and pasting by hand:
 
@@ -72,9 +72,75 @@ The hotkeys work in every app, so context goes to an agent without copying and p
 - **Dictation** runs locally (Parakeet) into any text field or picker; corrections are kept to fine-tune the model.
 - **Hyper-S** goes to any space, repository, agent, PR or ticket.
 
-# The rest of the desktop
+# What it replaced
 
-Everything Hammerspoon did, and more: the hyper key and its modes, window positions, a launcher, a snippet expander with a YAML library, a clipboard history, Reminders syncs of GitHub reviews and Jira tickets, audio device rules, a global media pause across Music, Brave tabs and any Now Playing app, Home Assistant scenes, and watchers for apps, USB, Wi-Fi and sleep.
+| Before | Now in nailgun |
+| --- | --- |
+| [Hammerspoon](https://www.hammerspoon.org/) and its Lua config (2016-2026) | the whole app |
+| Alfred and Spotlight | the launcher (⌘Space) |
+| a text expander | the snippet expander and its pickers |
+| a clipboard manager | the clipboard history |
+| a window manager and an app switcher | window positions and the window switcher |
+| a dictation app | local dictation (Parakeet) |
+| [DuoInput](https://duoinput.com/)-style keyboard and mouse sharing | `mesh input` |
+| my Go tools `github-review-reminders`, `jira-reminders`, `hammerspoon-snippets-generator` and `office-automation` | `nailgun sync`, `nailgun snippets generate` and `nailgun apps scene` |
+| `cron` and `launchd` jobs | the schedules and `nailgun utils jobs` |
+| shell scripts for workspaces and worktrees | `nailgun space` |
+
+# The desktop
+
+## Hotkeys, launcher and windows
+
+- A hyper key (⌘⌥⌃) with modes and a cheat sheet of every hotkey, all declared in `hotkeys.yaml` and reloaded live.
+- The launcher replaces Alfred and Spotlight: apps, System Settings panes, every nailgun command of the menu bar with its hotkey, and a calculator, ranked by how often and how recently I pick them.
+- Window positions (halves, thirds, centered, full screen, the other screen) and a window switcher.
+- App automations: Brave, Chrome and Safari (copy a tab as a Markdown link, open it in another browser, a link router sending each URL to the right browser), Finder (reveal the focused window's file), Emacs, JetBrains, Obsidian, Messages, Notification Center (open or close the latest), Siri.
+- Watchers: apps launching and quitting (auto quit of idle apps), USB devices, Wi-Fi networks, sleep and wake, the app holding Secure Input, and the activity hours of the day.
+
+## Snippets
+
+- A snippet expander: type `;` and a trigger in any app; vim-style apps and password fields are left alone.
+- Pickers of the snippets and of emoji, with prompts filling a snippet's fields, and a hotkey adding a new one.
+- The library is YAML in `~/.config/nailgun/snippets/`, private ones apart.
+- **Generated snippets**: `nailgun snippets generate` writes snippet groups from my accounts, refreshed on a schedule:
+  - GitHub: the repositories, teams and coworkers of my organizations and users (their name, handle and email);
+  - GCP, through `gcloud`: the organizations, billing accounts and projects, the regions and zones, and the Cloud DNS records.
+
+## Clipboard
+
+- A searchable history in SQLite, kept for a week, with images and the app each clip came from.
+- Secrets (tokens, keys) are recognized and kept out of it.
+- Clips of Jira issues and Confluence pages are shown with their title.
+- Rich text (Google Docs and Sheets) can be converted to Markdown, and the selection copied by itself in some apps.
+- Each clip has the same actions wherever it is listed: paste, type it out, prompt an agent with it, start a space or an intake from it.
+
+## Reminders, GitHub, Jira and Slack
+
+Apple Reminders is the one inbox, synced on all my Apple devices:
+
+- **GitHub**: a reminder per review requested from me and per comment mentioning me, completed by itself once I reviewed or replied, or the PR closed; my own open PRs get one as their reviews come in.
+- **Jira**: a reminder per ticket assigned to me, renamed as it changes and completed once it is done; completing its reminders moves the ticket to Done.
+- **Slack**: a hotkey adds the selected message to my to-dos and reacts with 👀; Slack's to-dos and Reminders are kept in sync.
+- **Browsers**: a hotkey adds the current page as a reminder.
+- Adding a reminder takes natural language dates ("tomorrow 9am"), and the dotfiles todos (`nailgun todo`) that agents work through live there too, images included.
+
+## Audio, media and home
+
+- Rules picking the input and output devices as they come and go, and pickers for both.
+- One media pause for everything: Music, the Brave tabs and whatever plays through Now Playing (an embedded YouTube video included), then resuming the one paused last; it works across the mesh too.
+- Liking the current song in Music, Spotify, YouTube Music or YouTube.
+- Home Assistant scenes, display brightness, and a daily check of the TLS certificates of my home hosts.
+
+## Meetings
+
+- A hotkey focuses the next open meeting (Google Meet, DeskPad, Zoom, a Slack huddle, Teams), else opens Google Meet; another toggles Google Meet's mute from any app.
+- DeskPad, a virtual display for sharing a smaller desktop, behaves like a real one: focus, clicks and the pointer follow its window.
+- MeetingBar is restarted on wake, as its calendar refresh hangs when the network comes up late.
+
+## Jobs and schedules
+
+- The schedules run the syncs above, the snippet generation and the space syncs.
+- Jobs of `nailgun.yaml` run a shell command or a nailgun action on a cron expression, a time of some days or an interval, in the background or in a new Herdr tab; `nailgun utils jobs` runs one by hand, from any machine of the mesh too.
 
 # The mesh
 
