@@ -66,8 +66,15 @@ Nailgun drives it through its sockets:
 
 The hotkeys work in every app, so context goes to an agent without copying and pasting by hand:
 
-- **Hyper-Shift-I** picks an agent and sends it the selection, quoted, or `@file#line` from the editor or `@directory/` from Finder, then sends it now, pastes it, buffers it until the agent is idle, or opens it in Emacs to edit first.
+- **Hyper-Shift-I** picks an agent and sends it what I selected, in any app: lines of a PR's diff on GitHub, code in any editor, a Slack message, a paragraph of a doc, quoted with where it came from; or `@file#line` from the editor and `@directory/` from Finder.
+  It then sends it now, pastes it into the agent's input, buffers it, or opens it in Emacs to edit first.
 - **Hyper-Shift-S** sends the same to the agent prompted last, without asking which.
+
+## Prompt buffering
+
+Reviewing a PR or reading code, I find things for the agent one at a time, while it is still busy with the last request.
+Sending each one right away interrupts it, or queues prompts it reads before it is really done, so they pile up as noise in its work.
+Instead, each selection goes into the agent's buffer (`space agents prompts`): I keep selecting comments across the diff, the editor and Slack, then the buffer is sent as one message, either now or once the agent is idle, nailgun waiting until it is no longer working or blocked.
 - The **clipboard history** sends any clip to an agent, or starts a new space or an intake from it.
 - **Dictation** runs locally (Parakeet) into any text field or picker; corrections are kept to fine-tune the model.
 - **Hyper-S** goes to any space, repository, agent, PR or ticket.
@@ -82,7 +89,7 @@ The hotkeys work in every app, so context goes to an agent without copying and p
 | a clipboard manager | the clipboard history |
 | a window manager and an app switcher | window positions and the window switcher |
 | a dictation app | local dictation (Parakeet) |
-| [DuoInput](https://duoinput.com/)-style keyboard and mouse sharing | `mesh input` |
+| [DuoInput](https://duoinput.com/), the base of the keyboard and mouse sharing, which [Synergy](https://symless.com/synergy) inspired | `mesh input` |
 | my Go tools `github-review-reminders`, `jira-reminders`, `hammerspoon-snippets-generator` and `office-automation` | `nailgun sync`, `nailgun snippets generate` and `nailgun apps scene` |
 | `cron` and `launchd` jobs | the schedules and `nailgun utils jobs` |
 | shell scripts for workspaces and worktrees | `nailgun space` |
@@ -149,7 +156,7 @@ The machines (Macs, a Linux NAS) link to each other over ssh and share events, w
 - `nailgun mesh pair` pairs two machines with a one-time code (or a QR code for the phone), no passwords or copied keys;
 - reverse tunnels and a generated ssh config reach any machine as `<machine>.mesh`, even behind another one, for `ssh`, `rsync` and Herdr's remote machines;
 - `mesh sync` syncs the dotfiles on every machine, builds nailgun once per platform and installs it on the others;
-- the keyboard and mouse move between the Macs by pushing the pointer past a screen's edge, and the clipboard can be pulled from the other Mac;
+- the keyboard and mouse move between the Macs by pushing the pointer past a screen's edge, as Synergy did, built from DuoInput, and the clipboard can be pulled from the other Mac;
 - media, volume, Home Assistant and jobs can run on any machine; `mesh status` prints everything known of each one.
 
 # iOS, iPadOS and Apple Watch
