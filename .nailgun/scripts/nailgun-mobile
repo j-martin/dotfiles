@@ -174,9 +174,10 @@ __run_simulator() {
   xcrun simctl launch "${udid}" "${BUNDLE_ID}"
 }
 
-# Prints the identifier of the physical iPhone or iPad to install on, paired with this Mac (by cable once, then over
+# Prints the UDID of the physical iPhone or iPad to install on, paired with this Mac (by cable once, then over
 # the same network too): the one whose name or identifier is `$1`, else the first one connected, else the first one
-# paired. `devicectl` also lists the simulators, which are skipped; a device out of reach has no `reality`.
+# within reach, else the first one paired. `devicectl` also lists the simulators, which are skipped; a device out of
+# reach has no `reality`.
 __physical_device() {
   local wanted="${1:-}"
   local list
@@ -187,7 +188,9 @@ __physical_device() {
       and .connectionProperties.pairingState == "paired")]
     | if $wanted != "" then [.[] | select(.identifier == $wanted or .hardwareProperties.udid == $wanted
       or .deviceProperties.name == $wanted)] else . end
-    | (map(select(.connectionProperties.tunnelState == "connected")) + .) | first | .identifier // empty' "${list}"
+    | (map(select(.connectionProperties.tunnelState == "connected"))
+      + map(select(.connectionProperties.tunnelState != "unavailable")) + .) | first
+    | .hardwareProperties.udid // .identifier // empty' "${list}"
   rm -f "${list}"
 }
 
