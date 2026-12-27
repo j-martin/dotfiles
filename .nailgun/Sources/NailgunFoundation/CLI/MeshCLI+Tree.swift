@@ -53,11 +53,12 @@ extension MeshCLI {
           whose tunnel opens here by itself, even one removed); the unreachable ones removed first.
           """, passThrough: true),
       .init(
-        name: "send", aliases: ["s"], summary: "Send an event to every machine, this one included",
+        name: "send", aliases: ["s"], summary: "Send an event to every machine, or to one",
         detail: """
-          <event> [args...]
+          [--machine|-m <machine>] <event> [args...]
 
-          Send an event to every machine, this one included, e.g. media.pause.
+          Send an event to every machine, this one included, e.g. media.pause; with --machine, only to that machine
+          (its name, or a part matching only it), e.g. `send --machine mac screen.lock`.
           """, passThrough: true),
       .init(
         name: "sync", aliases: ["sy"], summary: "Sync the dotfiles here, then on each other machine",

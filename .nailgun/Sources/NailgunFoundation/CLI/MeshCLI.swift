@@ -96,11 +96,7 @@ public enum MeshCLI {
       case "rsync":
         return try rsync(rest, socketPath: MeshSettings.socketPath)
       case "send":
-        guard let event = rest.first else {
-          return fail("Usage: \(program) send <event> [args...]")
-        }
-        try send(event, arguments: Array(rest.dropFirst()))
-        return 0
+        return try sendCommand(rest, program: program)
       case "sync":
         return try sync(rest)
       case "pair":
@@ -462,6 +458,36 @@ public enum MeshCLI {
       }
     }
     throw MeshFailure(description: "No status from the mesh node at \(socketPath)")
+  }
+
+  /// Runs `send [--machine <machine>] <event> [args...]`: the event to every machine, this one included, else to the
+  /// machine named, or the only one matching the name.
+  private static func sendCommand(_ arguments: [String], program: String) throws -> Int32 {
+    let usage = "Usage: \(program) send [--machine <machine>] <event> [args...]"
+    var rest = arguments
+    var machine: String?
+    if let first = rest.first, ["--machine", "-m"].contains(first) {
+      guard rest.count > 1 else {
+        return fail(usage)
+      }
+      machine = try meshMachine(named: rest[1])
+      rest.removeFirst(2)
+    }
+    guard let event = rest.first else {
+      return fail(usage)
+    }
+    try send(event, arguments: Array(rest.dropFirst()), to: machine)
+    return 0
+  }
+
+  /// The machine of the mesh named `name`, else the only one matching it; fails naming the machines otherwise.
+  private static func meshMachine(named name: String, socketPath: String = MeshSettings.socketPath) throws -> String {
+    let machines = try status(socketPath: socketPath).machines.keys.sorted()
+    let matching = machines.filter { FuzzyMatcher.matches($0, query: name) }
+    guard let machine = machines.first(where: { $0 == name }) ?? (matching.count == 1 ? matching[0] : nil) else {
+      throw MeshFailure(description: "No machine \(name) in the mesh: \(machines.joined(separator: ", "))")
+    }
+    return machine
   }
 
   /// Sends `event` to every machine through this machine's node, which does it too.
