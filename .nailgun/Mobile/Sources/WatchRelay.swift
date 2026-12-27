@@ -47,21 +47,10 @@ final class WatchRelay: NSObject, WCSessionDelegate {
       reply.send("Unknown request: \(action ?? "none")")
       return
     }
-    let application = UIApplication.shared
-    let task = application.beginBackgroundTask(withName: "Watch \(action ?? "")")
-    let background = application.applicationState != .active
-    if background {
-      client.start()
-    }
-    var text = "No machine of the mesh reachable"
-    if await client.waitUntilLinked(within: Self.linkSeconds) {
-      text = action == WatchMessage.lockAll ? client.lockEverywhere() : await client.togglePlayback()
+    let text = await client.whileLinked("Watch \(action ?? "")", within: Self.linkSeconds) {
+      action == WatchMessage.lockAll ? self.client.lockEverywhere() : await self.client.togglePlayback()
     }
     reply.send(text)
-    if application.applicationState != .active {
-      client.stop()
-    }
-    application.endBackgroundTask(task)
   }
 
   /// The watch's reply handler, called once on the main actor.

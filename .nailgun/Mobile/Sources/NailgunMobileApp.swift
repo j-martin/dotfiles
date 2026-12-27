@@ -1,3 +1,4 @@
+import AppIntents
 import SwiftUI
 
 @main
@@ -10,6 +11,7 @@ struct NailgunMobileApp: App {
   init() {
     let client = MeshClient()
     _client = State(initialValue: client)
+    AppDependencyManager.shared.add(dependency: client)
     watch = WatchRelay(client: client)
     watch.activate()
   }

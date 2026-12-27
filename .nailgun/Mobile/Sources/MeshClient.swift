@@ -171,6 +171,35 @@ final class MeshClient {
     return summary
   }
 
+  /// Runs `body` once a machine of the mesh is reachable, linking the mesh for a moment when the app is in the
+  /// background (the watch, Siri), within `seconds`; returns what `body` did, else that no machine is reachable.
+  func whileLinked(
+    _ name: String, within seconds: Double = 6, _ body: @MainActor () async -> String
+  ) async -> String {
+    let application = UIApplication.shared
+    let task = application.beginBackgroundTask(withName: name)
+    defer { application.endBackgroundTask(task) }
+    if application.applicationState != .active {
+      start()
+    }
+    var text = "No machine of the mesh reachable"
+    if await waitUntilLinked(within: seconds) {
+      text = await body()
+    }
+    if application.applicationState != .active {
+      stop()
+    }
+    return text
+  }
+
+  /// Sends the mesh action `event` with `arguments` to `machine`, else every machine; returns what it did.
+  func run(_ event: String, arguments: [String], on machine: String?) -> String {
+    send(event, arguments: arguments, to: machine)
+    let summary = "Sent \(event) to " + (machine ?? "every machine")
+    write("Siri: \(summary)", level: "info")
+    return summary
+  }
+
   /// Waits up to `seconds` for every host set to link, as the app just started them; returns whether a machine is
   /// reachable by then.
   func waitUntilLinked(within seconds: Double) async -> Bool {
