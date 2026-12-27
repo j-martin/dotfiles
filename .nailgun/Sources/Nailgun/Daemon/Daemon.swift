@@ -1568,6 +1568,9 @@ final class Daemon {
     automation.register("secureInput") { _ in
       Alert.show(SecureInput.status(), seconds: 4)
     }
+    automation.register("appIntents.list") { _ in
+      Alert.show(AppIntentsCommand.summary(), seconds: 8)
+    }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
         self?.add(text: text, source: source)

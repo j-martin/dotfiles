@@ -111,6 +111,7 @@ func runUtilsCommand(_ arguments: [String]) {
   case "activity-hours": ActivityHoursCommand.run(rest)
   case "secure-input": SecureInputCommand.run(rest)
   case "lock": lockScreen(rest)
+  case "list-app-intents": AppIntentsCommand.run(rest)
   case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
   case "ssh": exit(SSHCLI.run(rest, program: "nailgun utils ssh"))
   case "aliases": printAliases(rest)

@@ -75,6 +75,7 @@ public enum NailgunMenu {
       [
         .action("Run Job…", name: "jobs.pick"), .action("Check Secure Input", name: "secureInput"),
         .action("Lock the Screen", name: "screen.lock"),
+        .action("List the App Intents", name: "appIntents.list"),
         .item("utils.machine"),
       ]
     ),

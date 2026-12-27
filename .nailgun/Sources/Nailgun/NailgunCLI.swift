@@ -228,6 +228,9 @@ enum NailgunCLI {
             "lock", "Lock the screen; --mesh every Mac of the mesh, the others first", "[--mesh|-m]",
             aliases: ["lk"]),
           leaf(
+            "list-app-intents", "List the App Intents Siri and Shortcuts run, with their Siri phrases",
+            "[--output|-o json|yaml]", aliases: ["ai"]),
+          leaf(
             "machine", "This machine's env (work, personal, ...), see `utils machine help`", "<command>",
             aliases: ["m"]),
           leaf(
