@@ -6,7 +6,7 @@ import NailgunKit
 
 /// Locks every Mac of the mesh, as `nailgun utils lock --mesh` does.
 struct LockEveryMacIntent: AppIntent {
-  static let title: LocalizedStringResource = "Lock All Machines"
+  static let title: LocalizedStringResource = "Lock All Macs"
   static let description = IntentDescription("Locks the screen of every Mac of the mesh, this one last.")
 
   /// Sends the lock to the mesh, then locks this Mac.
@@ -110,15 +110,18 @@ struct NailgunShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: LockEveryMacIntent(),
-      phrases: ["Lock all machines with \(.applicationName)", "\(.applicationName) lock every Mac"],
-      shortTitle: "Lock All Machines", systemImageName: "lock")
+      phrases: [
+        "\(.applicationName) lock everything", "Lock my Macs with \(.applicationName)",
+        "Lock everything with \(.applicationName)",
+      ],
+      shortTitle: "Lock All Macs", systemImageName: "lock")
     AppShortcut(
       intent: PauseMediaIntent(),
-      phrases: ["Pause media everywhere with \(.applicationName)", "\(.applicationName) pause everything"],
+      phrases: ["\(.applicationName) pause everything", "Pause everything with \(.applicationName)"],
       shortTitle: "Pause Media", systemImageName: "pause")
     AppShortcut(
       intent: ResumeMediaIntent(),
-      phrases: ["Resume media with \(.applicationName)", "\(.applicationName) resume"],
+      phrases: ["\(.applicationName) resume", "Resume the media with \(.applicationName)"],
       shortTitle: "Resume Media", systemImageName: "play")
     AppShortcut(
       intent: RunMeshActionIntent(),

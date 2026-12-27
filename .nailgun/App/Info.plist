@@ -12,6 +12,13 @@
   <string>Nailgun</string>
   <key>CFBundleDisplayName</key>
   <string>Nailgun</string>
+  <key>INAlternativeAppNames</key>
+  <array>
+    <dict>
+      <key>INAlternativeAppName</key>
+      <string>Nail Gun</string>
+    </dict>
+  </array>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>

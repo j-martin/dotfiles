@@ -50,6 +50,9 @@ targets:
       path: .build/Info.plist
       properties:
         CFBundleDisplayName: Nailgun
+        # What Siri may hear for the app's name in its phrases.
+        INAlternativeAppNames:
+          - INAlternativeAppName: Nail Gun
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         # Only the standard encryption of SSH, exempt from export documentation: no question on each upload.
@@ -68,6 +71,11 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSLocalNetworkUsageDescription: Nailgun connects over SSH to the Macs and servers of your mesh.
         NSCameraUsageDescription: Nailgun scans the QR code `mesh pair` shows to pair with a machine.
+    # Siri: its App Shortcuts, and the Siri row of Settings › Apps › Nailgun.
+    entitlements:
+      path: .build/NailgunMobile.entitlements
+      properties:
+        com.apple.developer.siri: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.jmartin.nailgun.mobile

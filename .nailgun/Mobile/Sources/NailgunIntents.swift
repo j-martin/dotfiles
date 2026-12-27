@@ -3,7 +3,7 @@ import MeshCore
 
 /// Locks the screen of every Mac of the mesh, as the watch's Lock button does.
 struct LockAllMachinesIntent: AppIntent {
-  static let title: LocalizedStringResource = "Lock All Machines"
+  static let title: LocalizedStringResource = "Lock All Macs"
   static let description = IntentDescription("Locks the screen of every Mac of the mesh.")
 
   @Dependency private var client: MeshClient
@@ -118,15 +118,18 @@ struct NailgunShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
       intent: LockAllMachinesIntent(),
-      phrases: ["Lock all machines with \(.applicationName)", "\(.applicationName) lock everything"],
-      shortTitle: "Lock All Machines", systemImageName: "lock")
+      phrases: [
+        "\(.applicationName) lock everything", "Lock my Macs with \(.applicationName)",
+        "Lock everything with \(.applicationName)",
+      ],
+      shortTitle: "Lock All Macs", systemImageName: "lock")
     AppShortcut(
       intent: PauseMediaIntent(),
-      phrases: ["Pause everything with \(.applicationName)", "\(.applicationName) pause the media"],
+      phrases: ["\(.applicationName) pause everything", "Pause everything with \(.applicationName)"],
       shortTitle: "Pause Media", systemImageName: "pause")
     AppShortcut(
       intent: ResumeMediaIntent(),
-      phrases: ["Resume the media with \(.applicationName)", "\(.applicationName) resume"],
+      phrases: ["\(.applicationName) resume", "Resume the media with \(.applicationName)"],
       shortTitle: "Resume Media", systemImageName: "play")
     AppShortcut(
       intent: RunMeshActionIntent(),
