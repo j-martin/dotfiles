@@ -22,3 +22,11 @@ test("reads the lines typed", () => {
   assert.equal(parseLines("x"), null);
   assert.equal(parseLines("-4"), null);
 });
+
+test("reads a percentage typed", () => {
+  assert.equal(parseLines(" 70% "), "70%");
+  assert.equal(parseLines("70 %"), "70%");
+  assert.equal(parseLines("0%"), null);
+  assert.equal(parseLines("100%"), null);
+  assert.equal(parseLines("7.5%"), null);
+});

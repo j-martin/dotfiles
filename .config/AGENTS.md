@@ -224,6 +224,13 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
   Check `isatty(STDIN_FILENO) == 1 && isatty(STDERR_FILENO) == 1` first (`STDERR_FILENO` alone when stdin carries piped input, as in `space pick`), because a subprocess (an agent's shell tool, `</dev/null`, CI) can inherit a controlling `/dev/tty` and hang.
   Commands that agents invoke (e.g. `space create`, `space repositories add`, `space contexts add`) must never prompt when non-interactive: use safe defaults where unambiguous, and fail immediately with a clear error when required input is missing.
 
+# Herdr mods
+
+- The `jm-space` balance (`rebalance.js`, `balance.js`) gives each pane of a column the same height, except a pane whose terminal's `jm.lines` label holds lines (`12`), which keeps them, or a percentage (`70%`), which takes that share of its column.
+  An agent's pane without the label takes 70%.
+  Set lines… (`jm-pane-lines`, ⌘⌥L) sets the label; an empty field drops it.
+- Their tests: `node --test .config/herdr-app/mods/*/*.test.js` from `~` (`mise run dot:check`).
+
 # Meetings
 
 - `meetings` (`~/.config/meetings`, Go) syncs the Granola meeting notes into the Obsidian `Work` vault and redacts their personal disclosures with the local Ollama model of the `meetings-redact` task (`~/.config/ollama/models.yaml`).

@@ -1,5 +1,5 @@
 // @ts-check
-// Sets the number of lines of a pane, kept in its terminal's `jm.lines` label, which every balance of its tab keeps
+// Sets the number of lines of a pane, or its percentage of its column (`70%`), kept in its terminal's `jm.lines` label, which every balance of its tab keeps
 // (jm-space's rebalance.js), the other panes of its column sharing the rest. Opened as a popup with props { terminal }
 // (jm-menu's "Set lines…" on a pane, jm-space's row), else on the focused pane (cmd-alt-l, keys.json's
 // `mod.open:jm-pane-lines`). It offers the lines the pane's output takes when they fit, else the rows it shows (see
@@ -70,7 +70,7 @@ export default class PaneLines extends View {
   async submit(cx) {
     const lines = parseLines(this.input.value());
     if (lines === null) {
-      this.error = "A whole number of lines, or nothing to balance it evenly";
+      this.error = "A whole number of lines, a percentage (70%), or nothing to balance it evenly";
       cx.notify();
       return;
     }
@@ -123,7 +123,7 @@ export default class PaneLines extends View {
           .pt(6)
           .text_size(11.5)
           .text_color(t.dim)
-          .child(hint + "; empty balances it evenly."),
+          .child(hint + "; lines, or a percentage (70%); empty balances it evenly (agents 70%)."),
       )
       .child(
         Input.new(this.input)

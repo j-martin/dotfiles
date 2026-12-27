@@ -226,3 +226,37 @@ test("chromeOf: fitted from the first column whose panes have unequal heights", 
   const chrome = chromeOf(root, (b) => rows[b.id]);
   assert.ok(chrome !== null && chrome >= 4.5 && chrome < 6.5, `chrome ${chrome}`);
 });
+
+/** Heights from `rows`, `lines` and `percent`, by pane id. */
+const percentOf = (rows, percent, lines = {}) => ({ ...heightsOf(rows, lines), percent: (b) => percent[b.id] });
+const close = (actual, expected) =>
+  assert.ok(
+    actual.every((w, i) => Math.abs(w - expected[i]) < 1e-9),
+    `${actual} is not ${expected}`,
+  );
+
+test("a pane given a percentage takes it, the others of its column sharing the rest", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b"), pane("c")] };
+  close(weights(balance(root, percentOf({ a: 20, b: 20, c: 20 }, { a: 70 }))), [0.7, 0.15, 0.15]);
+  close(weights(balance(root, percentOf({}, { a: 70 }))), [0.7, 0.15, 0.15]);
+});
+
+test("a percentage and lines in one column: the lines come out of what the percentage leaves", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b"), pane("c")] };
+  close(weights(balance(root, percentOf({ a: 20, b: 20, c: 20 }, { a: 50 }, { b: 6 }))), [0.5, 0.1, 0.4]);
+});
+
+test("panes all given percentages share the column in proportion", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b")] };
+  close(weights(balance(root, percentOf({}, { a: 70, b: 70 }))), [0.5, 0.5]);
+});
+
+test("the panes without a percentage keep a share each when it asks for too much", () => {
+  const root = { type: "column", id: "c", children: [pane("a"), pane("b")] };
+  close(weights(balance(root, percentOf({}, { a: 99 }))), [0.9, 0.1]);
+});
+
+test("a percentage in a row leaves the row's widths even", () => {
+  const root = { type: "row", id: "r", children: [pane("a"), pane("b")] };
+  close(weights(balance(root, percentOf({}, { a: 70 }))), [0.5, 0.5]);
+});

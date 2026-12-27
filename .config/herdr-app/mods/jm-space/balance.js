@@ -15,14 +15,18 @@ const KNOWN = new Set(["row", "column", "block"]);
 const EPSILON = 1e-6;
 /** The fewest rows a pane without lines of its own keeps next to panes with theirs. */
 export const MIN_ROWS = 3;
+/** The least share of a column each pane without a percentage keeps next to panes with theirs. */
+export const MIN_SHARE = 0.1;
 
 /**
- * A pane's height, by its block: the rows it shows now, and the lines it was given (`jm.lines`), if any; `chrome`, the
+ * A pane's height, by its block: the rows it shows now, the lines it was given (`jm.lines`), if any, and the
+ * percentage of its column it takes (`jm.lines` as `70%`, 70 for an agent without the label), if any; `chrome`, the
  * rows each pane takes beyond its terminal's (its header, padding, border and gap, and the part of a row its
  * terminal cannot use), 0 when unknown.
  * @typedef {{
  *   rows: (block: SplitNode) => number | undefined,
  *   lines: (block: SplitNode) => number | undefined,
+ *   percent?: (block: SplitNode) => number | undefined,
  *   chrome?: number,
  * }} Heights
  */
@@ -100,19 +104,51 @@ export function linesOf(node, heights) {
 }
 
 /**
- * The height shares of a column's children: the ones given lines get those lines, and the chrome of their panes, out of
- * the column's rows and chrome, the others share what is left by their leaf panes along the column, `MIN_ROWS` a pane
- * at least; null when no child has lines or a pane's rows are unknown, for the even split.
+ * The height shares of a column's children: a pane given a percentage (`Heights.percent`) gets that share of the
+ * column, the others sharing the rest (`MIN_SHARE` of the column a pane at least) as below; null when no child has
+ * either, for the even split.
  * @param {SplitNode[]} kids
  * @param {number[]} spans the leaf panes of each child along the column
  * @param {Heights} heights
  * @returns {number[] | null}
  */
 function columnShares(kids, spans, heights) {
+  const percents = kids.map((kid) => (kid.type === "block" ? heights.percent?.(kid) : undefined));
+  if (percents.every((p) => p === undefined)) {
+    return lineShares(kids, spans, heights);
+  }
+  const free = (/** @type {number} */ i) => percents[i] === undefined;
+  const fixed = percents.reduce((/** @type {number} */ sum, p) => sum + (p ?? 0), 0) / 100;
+  const restKids = kids.filter((_, i) => free(i));
+  if (restKids.length === 0) {
+    return percents.map((p) => (p ?? 0) / 100 / fixed);
+  }
+  const restSpans = spans.filter((_, i) => free(i));
+  const restSpan = restSpans.reduce((a, b) => a + b, 0);
+  const rest = Math.min(1, Math.max(1 - fixed, MIN_SHARE * restSpan));
+  const chrome = Math.max(0, heights.chrome ?? 0);
+  const columnRows = kids.reduce((sum, kid, i) => sum + (rowsOf(kid, heights) ?? NaN) + spans[i] * chrome, 0);
+  const restShares =
+    lineShares(restKids, restSpans, heights, columnRows * rest) ?? restSpans.map((span) => span / restSpan);
+  let next = 0;
+  return percents.map((p) => (p === undefined ? restShares[next++] * rest : ((p / 100) * (1 - rest)) / fixed));
+}
+
+/**
+ * The height shares of a column's children by their lines: the ones given lines get those lines, and the chrome of
+ * their panes, out of `columnRows` (by default the column's rows and chrome), the others share what is left by their
+ * leaf panes along the column, `MIN_ROWS` a pane at least; null when no child has lines or a pane's rows are unknown.
+ * @param {SplitNode[]} kids
+ * @param {number[]} spans the leaf panes of each child along the column
+ * @param {Heights} heights
+ * @param {number} [columnRows]
+ * @returns {number[] | null}
+ */
+function lineShares(kids, spans, heights, columnRows) {
   const lines = kids.map((kid) => linesOf(kid, heights));
   if (lines.every((l) => l === undefined)) return null;
   const chrome = Math.max(0, heights.chrome ?? 0);
-  const total = kids.reduce((sum, kid, i) => sum + (rowsOf(kid, heights) ?? NaN) + spans[i] * chrome, 0);
+  const total = columnRows ?? kids.reduce((sum, kid, i) => sum + (rowsOf(kid, heights) ?? NaN) + spans[i] * chrome, 0);
   if (!Number.isFinite(total) || total <= 0) return null;
   const boxes = lines.map((l, i) => (l === undefined ? undefined : l + spans[i] * chrome));
   const freeSpan = spans.reduce((sum, span, i) => sum + (lines[i] === undefined ? span : 0), 0);

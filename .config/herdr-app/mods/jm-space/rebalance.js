@@ -70,8 +70,10 @@ async function rpc(method, params) {
   return reply.result;
 }
 
-/** The label giving a pane its number of lines, kept by the balance (jm-pane-lines). */
+/** The label giving a pane its number of lines, or its percentage of its column (`70%`), kept by the balance (jm-pane-lines). */
 export const LINES_LABEL = "jm.lines";
+/** The percentage of its column an agent's pane takes when its terminal has no `LINES_LABEL`. */
+export const AGENT_PERCENT = 70;
 
 /**
  * The address of a block's terminal; `machine`'s doc names its terminals bare.
@@ -119,14 +121,25 @@ function heights(machine, rows) {
     const n = Number(value);
     return Number.isFinite(n) && n > 0 ? n : undefined;
   };
+  /** @param {import("./balance.js").SplitNode} block */
+  const terminalOf = (block) => {
+    const address = addressOf(block, machine);
+    const id = /** @type {any} */ (block.content)?.terminal;
+    return (address && byAddress.get(address)) ?? byAddress.get(id);
+  };
   return {
     chrome: chrome ?? 0,
     rows: (block) => rows.get(addressOf(block, machine) ?? ""),
-    lines: (block) => {
-      const address = addressOf(block, machine);
-      const id = /** @type {any} */ (block.content)?.terminal;
-      const t = (address && byAddress.get(address)) ?? byAddress.get(id);
-      return positive(t?.labels?.[LINES_LABEL]);
+    lines: (block) => positive(terminalOf(block)?.labels?.[LINES_LABEL]),
+    percent: (block) => {
+      const t = terminalOf(block);
+      const value = t?.labels?.[LINES_LABEL] ?? "";
+      if (value === "") {
+        return t?.program?.agent ? AGENT_PERCENT : undefined;
+      }
+      const match = /^(\d+(?:\.\d+)?)%$/.exec(value.trim());
+      const n = match ? Number(match[1]) : NaN;
+      return n > 0 && n < 100 ? n : undefined;
     },
   };
 }
