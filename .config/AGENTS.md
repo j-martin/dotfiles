@@ -229,6 +229,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - The `jm-space` balance (`rebalance.js`, `balance.js`) gives each pane of a column the same height, except a pane whose terminal's `jm.lines` label holds lines (`12`), which keeps them, or a percentage (`70%`), which takes that share of its column.
   An agent's pane without the label takes 70%.
   Set lines… (`jm-pane-lines`, ⌘⌥L) sets the label; an empty field drops it.
+- `jm-side` lists each agent's sub-agents under it: the terminals whose `parent` is the agent, and the sub-agents it runs in-process (OpenCode's child sessions, running or with a running one under them), read every 4 seconds for the terminals whose `jm.session` label is an OpenCode session through `space agents subagents <tool:id>... --output json` (`subagents.js`); a click on one shows the agent's terminal.
 - Their tests: `node --test .config/herdr-app/mods/*/*.test.js` from `~` (`mise run dot:check`).
 
 # Meetings

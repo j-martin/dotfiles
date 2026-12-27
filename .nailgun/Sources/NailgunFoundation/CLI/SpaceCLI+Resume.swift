@@ -77,6 +77,27 @@ extension SpaceCLI {
     return 0
   }
 
+  /// Prints the sub-agents of the sessions given (`space agents subagents`).
+  static func subagents(_ arguments: Arguments) throws -> Int32 {
+    guard !arguments.positionals.isEmpty else {
+      throw SpaceStore.Failure(description: "usage: space agents subagents <tool:id>... [--idle] [--output json|yaml]")
+    }
+    let found = AgentSessionFinder().subagents(of: arguments.positionals, idle: arguments.flag("idle"))
+    if arguments.flag("json") {
+      let encoder = JSONEncoder()
+      encoder.dateEncodingStrategy = .iso8601
+      encoder.outputFormatting = [.sortedKeys]
+      OutputFormat.print(json: try encoder.encode(found))
+      return 0
+    }
+    for subagent in found {
+      print(
+        [subagent.parent, subagent.id, subagent.status, subagent.agent ?? "", subagent.title ?? ""].joined(
+          separator: "\t"))
+    }
+    return 0
+  }
+
   /// Returns `space` with its sessions recorded, and those `space resume --last` would reopen.
   static func lastSessions(of space: Space, settings: SpacesSettings) throws -> (space: Space, sessions: [AgentSession])
   {

@@ -477,6 +477,15 @@ extension SpaceCLI {
                 Print Claude, Copilot, and OpenCode sessions recorded in the space (all spaces with --all).
               """),
           CommandTree.Node(
+            name: "subagents", aliases: ["sub"],
+            summary: "List the sub-agents agent sessions run in-process",
+            detail: """
+              <tool:id>... [--idle] [--output|-o json|yaml]
+
+                Print the running sub-agents of agent sessions (a terminal's jm.session label), theirs too, depth
+                first: OpenCode's child sessions, which Herdr shows no terminal for. --idle lists the finished ones too.
+              """),
+          CommandTree.Node(
             name: "resume", aliases: ["ru"],
             summary: "Resume an agent session in a space",
             detail: """

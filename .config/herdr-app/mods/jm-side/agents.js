@@ -16,9 +16,11 @@ import {
   window,
   layoutOptions,
   openOverlay,
+  exec,
 } from "herdr";
 
 import { NOTE_BLUE, blocksShort, blocksText, noteBlocks, notesOf } from "./notes.js";
+import { readSubagents, sessionsOf } from "./subagents.js";
 
 /** The notes of the agent `a`: its pane's, else its tab's (its own, else its panes'), the first one's first words in blue
  *  and "+N" for the others, every note on hover; a click shows the first one (jm-note), a right-click offers to edit or delete it (jm-menu). */
@@ -199,6 +201,27 @@ export class AgentList {
       cx.timer.every(30000, (cx) => {
         if (window()?.visible && agents().length) cx.notify();
       });
+
+    // In-process sub-agents (OpenCode's child sessions) have no terminal: read them every few seconds.
+    this.subagents = [];
+    this.readingSubagents = false;
+    cx.timer.every(4000, (cx) => {
+      if (this.readingSubagents || !window()?.visible) return;
+      const sessions = sessionsOf(terminals());
+      if (!sessions.size && !this.subagents.length) return;
+      this.readingSubagents = true;
+      cx.spawn(async (cx) => {
+        try {
+          const next = await readSubagents(exec, sessions);
+          if (JSON.stringify(next) !== JSON.stringify(this.subagents)) {
+            this.subagents = next;
+            cx.notify();
+          }
+        } finally {
+          this.readingSubagents = false;
+        }
+      });
+    });
   }
 
   restorePins(all) {
@@ -422,7 +445,10 @@ export class AgentList {
       .when(k.address === shown, (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .cursor_pointer()
-      .on_click(() => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address }))
+      .on_click(() => {
+        const address = k.shows ?? k.address;
+        run(listed.has(address) ? "pane.focus" : "terminal.peek", { terminal: address });
+      })
       .children(
         lines.map((line) =>
           div()
@@ -449,8 +475,9 @@ export class AgentList {
   }
 
   rows(t, rail) {
-    const all = terminals();
-    if (this.persist) this.restorePins(all);
+    const live = terminals();
+    if (this.persist) this.restorePins(live);
+    const all = [...live, ...this.subagents];
     const list = agents().map((agent) => {
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;

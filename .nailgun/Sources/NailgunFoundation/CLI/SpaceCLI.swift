@@ -257,7 +257,7 @@ public enum SpaceCLI {
   ) throws -> Int32 {
     guard let subcommand = arguments.first else {
       throw SpaceStore.Failure(
-        description: "usage: space agents <start|send|prompts|handoff|title|sessions|resume>")
+        description: "usage: space agents <start|send|prompts|handoff|title|sessions|subagents|resume>")
     }
     if subcommand == "prompts" {
       return try dispatchPrompts(Array(arguments.dropFirst()), settings: settings, prompter: prompter)
@@ -269,6 +269,7 @@ public enum SpaceCLI {
     case "handoff": return try handoff(parsed, settings: settings, prompter: prompter)
     case "title": return try title(parsed)
     case "sessions": return try sessions(parsed, settings: settings, prompter: prompter)
+    case "subagents": return try subagents(parsed)
     case "resume": return try resume(parsed, settings: settings, prompter: prompter)
     default:
       throw SpaceStore.Failure(description: "Unknown agents command: \(subcommand)")
