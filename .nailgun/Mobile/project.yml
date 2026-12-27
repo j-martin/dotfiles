@@ -86,7 +86,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_STRICT_CONCURRENCY: complete
-  # The Apple Watch app: one play/pause button, which the iPhone app carries out on the mesh (`WatchRelay`), as the
+  # The Apple Watch app: pause, play and lock buttons, which the iPhone app carries out on the mesh (`WatchRelay`), as the
   # watch cannot open the SSH links itself.
   NailgunWatch:
     type: application

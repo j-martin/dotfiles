@@ -18,9 +18,14 @@ final class PhoneLink: NSObject, WCSessionDelegate {
     }
   }
 
-  /// Asks the iPhone to pause every machine's media, else to resume it.
-  func playPause() {
-    ask(WatchMessage.playPause)
+  /// Asks the iPhone to pause every machine's media.
+  func pause() {
+    ask(WatchMessage.pause)
+  }
+
+  /// Asks the iPhone to resume the media on the machine that paused last.
+  func play() {
+    ask(WatchMessage.play)
   }
 
   /// Asks the iPhone to lock every Mac of the mesh.

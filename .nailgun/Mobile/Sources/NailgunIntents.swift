@@ -24,12 +24,7 @@ struct PauseMediaIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    let text = await client.whileLinked("Siri pause") {
-      let paused = await withCheckedContinuation { continuation in
-        client.pauseEverywhere { continuation.resume(returning: $0) }
-      }
-      return MediaMesh.pausedSummary(paused) ?? "Nothing playing"
-    }
+    let text = await client.whileLinked("Siri pause") { await client.pauseSummary() }
     return .result(dialog: "\(text)")
   }
 }
@@ -43,12 +38,7 @@ struct ResumeMediaIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
-    let text = await client.whileLinked("Siri resume") {
-      let machine = await withCheckedContinuation { continuation in
-        client.resumeOne { continuation.resume(returning: $0) }
-      }
-      return MediaMesh.resumedSummary(machine)
-    }
+    let text = await client.whileLinked("Siri resume") { await client.resumeSummary() }
     return .result(dialog: "\(text)")
   }
 }

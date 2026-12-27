@@ -4,8 +4,10 @@ import Foundation
 enum WatchMessage {
   static let actionKey = "action"
   static let resultKey = "result"
-  /// Pauses every machine's media, else, when nothing played, resumes on the one that paused last.
-  static let playPause = "playpause"
+  /// Pauses every machine's media.
+  static let pause = "pause"
+  /// Resumes the media on the machine that paused last.
+  static let play = "play"
   /// Locks the screen of every Mac of the mesh.
   static let lockAll = "lock"
 }

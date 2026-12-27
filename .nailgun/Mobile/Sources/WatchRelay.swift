@@ -1,8 +1,9 @@
 import UIKit
 import WatchConnectivity
 
-/// Answers the watch app: its play/pause and lock buttons link the mesh for a moment when the app is in the background,
-/// woken by the message, then toggle the media of every machine or lock every Mac, and reply what they did.
+/// Answers the watch app: its pause, play and lock buttons link the mesh for a moment when the app is in the
+/// background, woken by the message, then pause every machine, resume on the one that paused last or lock every Mac,
+/// and reply what they did.
 @MainActor
 final class WatchRelay: NSObject, WCSessionDelegate {
   /// How long a toggle waits for the hosts to link.
@@ -43,12 +44,19 @@ final class WatchRelay: NSObject, WCSessionDelegate {
   }
 
   private func handle(_ action: String?, reply: Reply) async {
-    guard action == WatchMessage.playPause || action == WatchMessage.lockAll else {
+    guard let action, [WatchMessage.pause, WatchMessage.play, WatchMessage.lockAll].contains(action) else {
       reply.send("Unknown request: \(action ?? "none")")
       return
     }
-    let text = await client.whileLinked("Watch \(action ?? "")", within: Self.linkSeconds) {
-      action == WatchMessage.lockAll ? self.client.lockEverywhere() : await self.client.togglePlayback()
+    let text = await client.whileLinked("Watch \(action)", within: Self.linkSeconds) {
+      switch action {
+      case WatchMessage.lockAll:
+        return self.client.lockEverywhere()
+      case WatchMessage.pause:
+        return await self.client.pauseSummary()
+      default:
+        return await self.client.resumeSummary()
+      }
     }
     reply.send(text)
   }

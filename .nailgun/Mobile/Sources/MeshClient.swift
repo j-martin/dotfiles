@@ -144,16 +144,18 @@ final class MeshClient {
     }
   }
 
-  /// Pauses every machine, else, when nothing played, resumes on the one that paused last, e.g. for the watch's
-  /// play/pause; returns what it did.
-  func togglePlayback() async -> String {
+  /// Pauses every machine, e.g. for the watch's pause button; returns what it did.
+  func pauseSummary() async -> String {
     let paused = await withCheckedContinuation { continuation in
       pauseEverywhere { continuation.resume(returning: $0) }
     }
-    if let summary = MediaMesh.pausedSummary(paused) {
-      write("Watch: \(summary)", level: "info")
-      return summary
-    }
+    let summary = MediaMesh.pausedSummary(paused) ?? "Nothing playing"
+    write("Watch: \(summary)", level: "info")
+    return summary
+  }
+
+  /// Resumes on the machine that paused last, e.g. for the watch's play button; returns what it did.
+  func resumeSummary() async -> String {
     let machine = await withCheckedContinuation { continuation in
       resumeOne { continuation.resume(returning: $0) }
     }
