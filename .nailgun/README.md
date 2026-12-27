@@ -80,7 +80,7 @@ Reviewing a PR or reading code, I find things for the agent one at a time, while
 Sending each one right away interrupts it, or queues prompts it reads before it is really done, so they pile up as noise in its work.
 Instead, each selection goes into the agent's buffer (`space agents prompts`): I keep selecting comments across the diff, the editor and Slack, then the buffer is sent as one message, either now or once the agent is idle, nailgun waiting until it is no longer working or blocked.
 - The **clipboard history** sends any clip to an agent, or starts a new space or an intake from it.
-- **Dictation** runs locally (Parakeet) into any text field or picker, biased toward my vocabulary, with spoken words replaced ("new line", punctuation, numbers).
+- **Dictation** runs locally (Parakeet) into any text field or picker: push to talk with F3, or tap twice to keep dictating, the media paused meanwhile and the transcript shown live, biased toward my vocabulary, with spoken words replaced ("new line", punctuation, numbers).
   Each dictation can be marked right or corrected; `nailgun dictation fine-tune` trains the model on those and installs it, and `dictation import` merges the dictations of the other machines.
 - **Hyper-S** goes to any space, repository, agent, PR or ticket.
 
@@ -109,9 +109,15 @@ Instead, each selection goes into the agent's buffer (`space agents prompts`): I
 - Actions on the selected text in any app: open it as a URL, show how long ago an epoch timestamp was, search the web, send it as an iMessage, or type the clipboard where pasting is blocked.
 - Obsidian message drafts named after what the focused window shows, linked to its URL.
 - A small window of Activity Monitor's CPU history on the laptop's screen.
-- App automations: Brave, Chrome and Safari (copy a tab as a Markdown link, open it in another browser, a link router sending each URL to the right browser), Finder (reveal the focused window's file), Emacs, JetBrains, Obsidian, Messages, Notification Center (open or close the latest), Siri.
+- Browsers (Brave, Chrome, Safari):
+  - copy the tab as a Markdown link, or open it in another browser;
+  - a link router sending each URL to the right place, e.g. Google Meet links to the Meet app, and tabs that only work in Chrome moved there;
+  - press a page's Sign in button from the keyboard, for forms ignoring Return;
+  - Slack in a tab: reactions (👍, ❤️, 😊) and conversation search from the keyboard;
+  - the GitHub pages visited added to the clipboard history, and the address of each Google Group visited recorded, for the snippets.
+- Other apps: Finder (reveal the focused window's file), Emacs (its buffers from anywhere), JetBrains, Notification Center (open or close the latest), Siri.
 - Watchers:
-  - apps launching and quitting, idle apps quit by themselves;
+  - apps launching and quitting, the apps left unused quit after their own delay, some with a warning first;
   - USB devices: an alert for each one, the office call scene when the webcam is plugged in, a warning when the keyboard is missing on the ultra wide screen;
   - Wi-Fi networks, turning Tailscale on or off by network;
   - login, lock and sleep, recorded for `nailgun utils activity-hours`, the hours I worked each day;
@@ -147,7 +153,9 @@ Apple Reminders is the one inbox, synced on all my Apple devices:
 
 ## Audio, media and home
 
-- Rules picking the input and output devices as they come and go, and pickers for both.
+- The input device picked by priority as microphones come and go, a default volume per output device (headphones quieter than the DAC), and pickers for both.
+- A warning when the output is muted while something plays.
+- Hotkeys for the volume (up, down, preset levels, mute), the current song, and next or previous.
 - One media pause for everything: Music, the Brave tabs and whatever plays through Now Playing (an embedded YouTube video included), then resuming the one paused last; it works across the mesh too.
 - Liking the current song in Music, Spotify, YouTube Music or YouTube.
 - Home Assistant scenes, display brightness, and a daily check of the TLS certificates of my home hosts.
