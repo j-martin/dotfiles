@@ -2,3 +2,4 @@
   text: >-
     review all pr comments from coderabbit in all the prs. address them if they make sense. Rebase
     children prs as needed.
+- text: Update the AGENTS.md.
