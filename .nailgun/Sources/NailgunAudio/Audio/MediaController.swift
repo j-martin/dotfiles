@@ -176,11 +176,12 @@ final class MediaController {
 
   /// Shows an alert, then pauses everything playing, or, when nothing was playing, resumes on the machine of the mesh
   /// that paused last (`resumeElsewhere`), else here what the last pause paused: the player picked when it paused
-  /// several, see `pickResume`. When Music was the only one paused and nothing plays, resumes without pausing first,
-  /// which takes seconds.
+  /// several, see `pickResume`. When the players watcher sees nothing playing, resumes without pausing first, which
+  /// takes a while.
   private func toggleHere() {
-    if MediaPlayback.resumesMusicAtOnce(lastPaused: lastPaused, state: playersState) {
-      resumeElsewhereOr { [weak self] in self?.resume(.music, current: nil) }
+    let watching = nowPlayingStream != nil
+    if MediaPlayback.resumesAtOnce(lastPaused: lastPaused, state: playersState, watching: watching) {
+      resumeElsewhereOr { [weak self] in self?.resumeHere(current: self?.lastNowPlaying) }
       return
     }
     showStatus("Pausing...")

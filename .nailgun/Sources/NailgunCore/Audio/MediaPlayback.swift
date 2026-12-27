@@ -57,10 +57,10 @@ public enum MediaPlayback {
     return resumePriority.filter { paused.contains($0) }
   }
 
-  /// Whether the play/pause key can resume Music at once, without first pausing every player: the last pause paused
-  /// Music only and the players watcher sees nothing playing.
-  public static func resumesMusicAtOnce(lastPaused: [MediaSource], state: PlayersState) -> Bool {
-    return lastPaused == [.music] && !state.music && state.nowPlaying == nil
+  /// Whether the play/pause key can resume at once, without first pausing every player: the last pause paused
+  /// something and the players watcher, following the Now Playing session (`watching`), sees nothing playing.
+  public static func resumesAtOnce(lastPaused: [MediaSource], state: PlayersState, watching: Bool) -> Bool {
+    return !lastPaused.isEmpty && watching && !state.music && state.nowPlaying == nil
   }
 
   /// Returns the player of the Now Playing session of the app `bundleID`: Music, Brave, or any other app.
