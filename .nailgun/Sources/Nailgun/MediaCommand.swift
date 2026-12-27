@@ -7,14 +7,14 @@ import NailgunKit
 /// `nailgun media`: lists the media sessions, pauses and resumes, here or with `--mesh` on every machine of the mesh.
 enum MediaCommand {
   static let usage = """
-    Usage: nailgun media <list|pause|resume> [--mesh]
+    Usage: nailgun media <list|pause|resume> [--mesh|-m]
       list [--format json|yaml]  Print every app with a media session, playing (▶) or paused (⏸), with its title
                                  and artist; when nothing plays, the one a resume plays is marked (resumes next).
                                  In JSON or YAML, each has its state (playing or paused), machine, remote (another
                                  machine's) and resumesNext
       pause                      Pause every player: Music, the Brave tabs and the Now Playing session
       resume                     Resume what the last pause paused
-      --mesh                     On every machine of the mesh: list their sessions, pause them all, or resume on the
+      --mesh, -m                 On every machine of the mesh: list their sessions, pause them all, or resume on the
                                  one that paused last, Music losing to any other player
     """
 
@@ -23,7 +23,7 @@ enum MediaCommand {
 
   /// Runs the `media` subcommand in `arguments`, those after `media`.
   static func run(_ arguments: [String]) {
-    let options = Set(arguments.dropFirst())
+    let options = Set(arguments.dropFirst().map { $0 == "-m" ? "--mesh" : $0 })
     let allowed: Set<String> = arguments.first == "list" ? ["--json", "--mesh"] : ["--mesh"]
     guard ["list", "pause", "resume"].contains(arguments.first ?? ""), options.isSubset(of: allowed),
       options.count == arguments.count - 1

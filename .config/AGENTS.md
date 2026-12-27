@@ -212,7 +212,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - Show a hotkey with ⌘⌥⌃ (the `hyper` of `hotkeys.yaml`) as `Hyper-<key>`, and with shift too as `Hyper-Shift-<key>`, never as `⌃⌥⌘<key>`, wherever nailgun shows it (the menu bar, the hotkey list, alerts): `KeyChord.label(hyper:)` (`HotkeyConfig.label`) renders it.
 - All commands need a `--help` section.
 - A command printing structured data takes `--format json|yaml` (`OutputFormat`, read where the command line comes in), `--json` kept as `--format json`; it prints through `OutputFormat.print(json:)`, never `print` of its JSON, and its synopsis shows `[--format json|yaml]`.
-- A command listing items (e.g. `media list`, `utils jobs`) lists this machine's alone by default; `--mesh` lists those of every machine of the mesh too, each marked with its machine (`machine`, and `remote` in `--json`).
+- A command listing items (e.g. `media list`, `utils jobs`) lists this machine's alone by default; `--mesh` (`-m` for short, on every command taking it) lists those of every machine of the mesh too, each marked with its machine (`machine`, and `remote` in `--json`).
   The `mesh` commands are about the mesh itself and list every machine without it.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
   Every `list` command takes `ls` too, with its other aliases (e.g. `space list (ls, l)`).

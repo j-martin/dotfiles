@@ -112,13 +112,13 @@ enum NailgunCLI {
           leaf(
             "list",
             "Print every app with a media session, playing or paused, and what a resume plays; --mesh on every"
-              + " machine of the mesh", "[--format json|yaml] [--mesh]", aliases: ["ls"]),
+              + " machine of the mesh", "[--format json|yaml] [--mesh|-m]", aliases: ["ls"]),
           leaf(
             "pause", "Pause every player: Music, the Brave tabs, the Now Playing session; --mesh on every machine",
-            "[--mesh]", aliases: ["p"]),
+            "[--mesh|-m]", aliases: ["p"]),
           leaf(
             "resume", "Resume what the last pause paused; --mesh on the machine of the mesh that paused last",
-            "[--mesh]", aliases: ["r"]),
+            "[--mesh|-m]", aliases: ["r"]),
         ]),
       Node(
         name: "snippets", aliases: ["sp"], summary: "Inspect, format and generate the snippets",
@@ -215,7 +215,7 @@ enum NailgunCLI {
           Node(
             name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
             detail:
-              "[--mesh] [run <name>]\n\nList the jobs of nailgun.yaml with their last and next runs, or run one now;"
+              "[--mesh|-m] [run <name>]\n\nList the jobs of nailgun.yaml with their last and next runs, or run one now;"
               + " --mesh also lists the jobs of the other machines of the mesh, each `<machine>: <job>`.",
             children: [leaf("run", "Run the job now, in the daemon", "<name>", aliases: ["r"])], runnable: true),
           leaf(

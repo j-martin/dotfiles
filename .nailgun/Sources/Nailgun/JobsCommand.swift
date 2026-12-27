@@ -10,7 +10,7 @@ enum JobsCommand {
     switch arguments.first {
     case nil:
       list()
-    case "--mesh" where arguments.count == 1:
+    case "--mesh" where arguments.count == 1, "-m" where arguments.count == 1:
       list()
       listElsewhere()
     case "run" where arguments.count == 2:
