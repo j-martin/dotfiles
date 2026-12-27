@@ -1473,35 +1473,46 @@ final class Daemon {
         message: snippet.description ?? Picker.singleLine(snippet.text, limit: 500)))
   }
 
-  /// Asks the list file of `defaultFile`'s directory to append `snippet` to, or the name of a new group.
+  /// Asks the list file to append `snippet` to, or the name of a new group: the private ones of `defaultFile`'s
+  /// directory first, the default, then the public ones of the first snippet directory.
   private func chooseFile(for snippet: Snippet, defaultFile: String) {
-    let files = SnippetWriter.targetFiles(defaultFile: defaultFile)
-    let directory = (defaultFile as NSString).deletingLastPathComponent
-    var newFile: String?
+    let publicDirectory = store.config.publicDirectory
+    let targets = SnippetWriter.targets(defaultFile: defaultFile, publicDirectory: publicDirectory)
+    let directories = [(defaultFile as NSString).deletingLastPathComponent] + [publicDirectory].compactMap { $0 }
+    let label = { (isPublic: Bool) in isPublic ? "public" : "private" }
+    var newFiles: [String] = []
     Picker.shared.show(
       PickerRequest(
-        placeholder: "Save the snippet to a group, or type a new group's name",
+        placeholder: "Save the snippet to a group, private or public, or type a new group's name",
         rows: { query in
-          var rows: [PickerRow] = files.enumerated().compactMap { index, file in
-            let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
-            return FuzzyMatcher.matches(name + " " + file, query: query)
-              ? PickerRow(text: name, subText: (file as NSString).abbreviatingWithTildeInPath, id: index) : nil
+          var rows: [PickerRow] = targets.enumerated().compactMap { index, target in
+            let name = SnippetLoader.groupName(file: (target.file as NSString).lastPathComponent)
+            let subText = label(target.isPublic) + " · " + (target.file as NSString).abbreviatingWithTildeInPath
+            return FuzzyMatcher.matches(name + " " + subText, query: query)
+              ? PickerRow(text: name, subText: subText, id: index) : nil
           }
-          newFile = SnippetWriter.newGroupFile(named: query, in: directory)
-          if let file = newFile, !files.contains(file) {
+          newFiles = directories.compactMap { SnippetWriter.newGroupFile(named: query, in: $0) }
+            .filter { file in !targets.contains { $0.file == file } }
+          for (index, file) in newFiles.enumerated() {
             let name = SnippetLoader.groupName(file: (file as NSString).lastPathComponent)
+            let isPublic = (file as NSString).deletingLastPathComponent == publicDirectory
             rows.append(
               PickerRow(
-                text: "Create the group \(name)", subText: (file as NSString).abbreviatingWithTildeInPath,
-                id: files.count))
+                text: "Create the \(label(isPublic)) group \(name)",
+                subText: (file as NSString).abbreviatingWithTildeInPath, id: targets.count + index))
           }
           return rows
         },
         onChoose: { [weak self] row, _ in
-          guard let row, let file = row.id < files.count ? files[row.id] : newFile else {
+          guard let row else {
             return
           }
-          self?.append(snippet, to: file)
+          let index = row.id - targets.count
+          if row.id < targets.count {
+            self?.append(snippet, to: targets[row.id].file)
+          } else if newFiles.indices.contains(index) {
+            self?.append(snippet, to: newFiles[index])
+          }
         }))
   }
 

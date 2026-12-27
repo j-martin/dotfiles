@@ -378,6 +378,29 @@ public enum SnippetWriter {
     return first + others
   }
 
+  /// A file a snippet can be saved to, private or public.
+  public struct Target: Equatable, Sendable {
+    public var file: String
+    public var isPublic: Bool
+
+    public init(file: String, isPublic: Bool) {
+      self.file = file
+      self.isPublic = isPublic
+    }
+  }
+
+  /// Returns the files a new snippet can be saved to: the private ones of `targetFiles(defaultFile:)` first, the
+  /// default, then the list files of `publicDirectory`.
+  public static func targets(defaultFile: String, publicDirectory: String?) -> [Target] {
+    let privateFiles = targetFiles(defaultFile: defaultFile).map { Target(file: $0, isPublic: false) }
+    let publicFiles =
+      (publicDirectory.map { directory in
+        SnippetLoader.files(in: directory).map { (directory as NSString).appendingPathComponent($0) }
+          .filter { FileManager.default.fileExists(atPath: $0) && canAppend(to: $0) }
+      } ?? []).map { Target(file: $0, isPublic: true) }
+    return privateFiles + publicFiles
+  }
+
   /// Returns the path of a new group named `name` in `directory`, a list file named in kebab case, e.g.
   /// `Work Notes` -> `work-notes.yaml`, read back as `Work Notes`; nil when the name has no letter or digit.
   public static func newGroupFile(named name: String, in directory: String) -> String? {

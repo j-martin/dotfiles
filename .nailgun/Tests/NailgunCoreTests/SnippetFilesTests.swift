@@ -209,6 +209,23 @@ import Testing
     #expect(SnippetWriter.targetFiles(defaultFile: root + "/z-new.yaml") == [root + "/z-new.yaml", path])
   }
 
+  @Test func offersThePrivateFilesFirstThenThePublicOnes() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: root) }
+    for directory in ["private", "public"] {
+      try FileManager.default.createDirectory(atPath: "\(root)/\(directory)", withIntermediateDirectories: true)
+      try SnippetWriter.append(Snippet(text: "A"), to: "\(root)/\(directory)/a.yaml")
+    }
+    try "name: B\nsnippets: x\n".write(toFile: root + "/public/b.yaml", atomically: true, encoding: .utf8)
+    let targets = SnippetWriter.targets(defaultFile: root + "/private/new.yaml", publicDirectory: root + "/public")
+    #expect(
+      targets == [
+        SnippetWriter.Target(file: root + "/private/a.yaml", isPublic: false),
+        SnippetWriter.Target(file: root + "/public/a.yaml", isPublic: true),
+      ])
+    #expect(SnippetWriter.targets(defaultFile: root + "/private/new.yaml", publicDirectory: nil).count == 1)
+  }
+
   @Test func appendRefusesAFileWithoutASnippetsList() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
     defer { try? FileManager.default.removeItem(atPath: root) }
