@@ -26,7 +26,7 @@ public struct DictationVocabulary: Equatable, Sendable {
   }
 
   public static let usage = """
-    Usage: nailgun dictation vocabulary [--format json|yaml]
+    Usage: nailgun dictation vocabulary [--output|-o json|yaml]
 
     List the dictation vocabulary of `snippets.vocabulary` in nailgun.yaml: the words the model is biased toward when
     decoding, then the spoken words of the `source` snippets and what they are replaced with when pasting.

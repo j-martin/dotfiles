@@ -27,13 +27,20 @@ import Testing
     #expect(try OutputFormat.yaml(fromJSON: "{\"a\":1}\n{\"a\":2}\n") == "a: 1\n---\na: 2")
   }
 
-  @Test func readsTheFormatAsJSONForTheCommand() throws {
-    #expect(try OutputFormat.extract(["list", "--format", "yaml"]) == ["list", "--json"])
+  @Test func readsTheOutputAsJSONForTheCommand() throws {
+    #expect(try OutputFormat.extract(["list", "--output", "yaml"]) == ["list", "--json"])
     #expect(OutputFormat.current == .yaml)
-    #expect(try OutputFormat.extract(["list", "--format=json", "--json"]) == ["list", "--json"])
+    #expect(try OutputFormat.extract(["list", "--output=json", "--json"]) == ["list", "--json"])
     #expect(OutputFormat.current == .json)
-    #expect(try OutputFormat.extract(["send", "--format", "json", "--", "text"]) == ["send", "--json", "--", "text"])
-    #expect(throws: OutputFormat.Failure.self) { try OutputFormat.extract(["list", "--format", "xml"]) }
+    #expect(try OutputFormat.extract(["list", "-o", "yaml"]) == ["list", "--json"])
+    #expect(try OutputFormat.extract(["send", "--output", "json", "--", "text"]) == ["send", "--json", "--", "text"])
+    #expect(throws: OutputFormat.Failure.self) { try OutputFormat.extract(["list", "--output", "xml"]) }
     #expect(try OutputFormat.extract(["list"]) == ["list"])
+  }
+
+  @Test func leavesAnotherCommandsDashO() throws {
+    #expect(try OutputFormat.extract(["changes", "-o"]) == ["changes", "-o"])
+    #expect(try OutputFormat.extract(["changes", "-o", "api"]) == ["changes", "-o", "api"])
+    #expect(try OutputFormat.extract(["send", "--", "-o", "yaml"]) == ["send", "--", "-o", "yaml"])
   }
 }

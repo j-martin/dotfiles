@@ -112,7 +112,7 @@ enum NailgunCLI {
           leaf(
             "list",
             "Print every app with a media session, playing or paused, and what a resume plays; --mesh on every"
-              + " machine of the mesh", "[--format json|yaml] [--mesh|-m]", aliases: ["ls"]),
+              + " machine of the mesh", "[--output|-o json|yaml] [--mesh|-m]", aliases: ["ls"]),
           leaf(
             "pause", "Pause every player: Music, the Brave tabs, the Now Playing session; --mesh on every machine",
             "[--mesh|-m]", aliases: ["p"]),
@@ -149,7 +149,7 @@ enum NailgunCLI {
         children: [
           leaf(
             "list", "Print the open todos, or the questions (those answered with --answered), each `<id>\\t<title>`",
-            "[--questions|--answered] [--format json|yaml] [--all]", aliases: ["ls", "l"]),
+            "[--questions|--answered] [--output|-o json|yaml] [--all]", aliases: ["ls", "l"]),
           leaf(
             "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]",
             aliases: ["a"]),
@@ -195,14 +195,14 @@ enum NailgunCLI {
             "import", "Merge other dictation databases, e.g. another machine's or the mesh's, into this one",
             "<database.sqlite>... | [--yes]",
             aliases: ["im"]),
-          leaf("input", "Show the input device dictation records from", "[--format json|yaml]", aliases: ["in"]),
+          leaf("input", "Show the input device dictation records from", "[--output|-o json|yaml]", aliases: ["in"]),
           leaf(
             "list", "List the dictations, the training data marked, and their size",
-            "[--training] [--format json|yaml]",
+            "[--training] [--output|-o json|yaml]",
             aliases: ["ls"]),
           leaf(
             "vocabulary", "List the words the model is biased toward and the spoken-word replacements",
-            "[--format json|yaml]",
+            "[--output|-o json|yaml]",
             aliases: ["vocab", "v"]),
         ]),
       leaf(
@@ -239,7 +239,7 @@ enum NailgunCLI {
       leaf("git", "Git workflows, e.g. `git sync`, see `git help`", "<command>", aliases: ["g"]),
     ],
     footer: "Run `nailgun <command|group> --help` (or `nailgun help <path...>`) for details.\n"
-      + "A command printing JSON takes `--format json|yaml`, `--json` standing for `--format json`.")
+      + "A command printing JSON takes `--output json|yaml` (`-o`), `--json` standing for `--output json`.")
 
   /// Returns the usage of the command or group at `path`, the root's for `[]`.
   static func usage(_ path: [String] = []) -> String {

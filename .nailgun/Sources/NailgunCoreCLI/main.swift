@@ -53,7 +53,7 @@ let tree = CommandTree(
   footer: """
     nailgun's commands that run without the app, e.g. on a Linux box, laid out as `nailgun` is (alias ngc).
     Run `nailgun-core <command|group> --help` (or `nailgun-core help <path...>`) for details.
-    A command printing JSON takes `--format json|yaml`, `--json` standing for `--format json`.
+    A command printing JSON takes `--output json|yaml` (`-o`), `--json` standing for `--output json`.
     """)
 
 func fail(_ message: String) -> Never {

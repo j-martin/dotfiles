@@ -8,7 +8,7 @@ extension MeshCLI {
         name: "status", aliases: ["st"],
         summary: "Print everything known of the machines of the mesh, as YAML",
         detail: """
-          [--format json|yaml] [--short] [--watch]
+          [--output|-o json|yaml] [--short] [--watch]
 
           Print, as YAML (JSON with --json), each machine of the mesh, this one and the hosts of the setting: up or
           down and why, its links, its ssh destinations, the addresses it told, how it is reached through its tunnel

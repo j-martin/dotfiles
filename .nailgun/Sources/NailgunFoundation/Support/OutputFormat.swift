@@ -1,42 +1,48 @@
 import Foundation
 import Yams
 
-/// The `--format json|yaml` option every command printing JSON takes, `--json` standing for `--format json`: read once
+/// The `--output json|yaml` (`-o`) option every command printing JSON takes, `--json` standing for `--output json`: read once
 /// where a command line comes in (`extract`), it becomes `--json` for the command, which prints through `print(json:)`.
 public enum OutputFormat: String, Sendable {
   case json, yaml
 
-  /// The format of this run, JSON unless `--format yaml` came in.
+  /// The format of this run, JSON unless `--output yaml` came in.
   nonisolated(unsafe) public static var current: OutputFormat = .json
 
   /// The option, for the usage texts.
-  public static let option = "--format json|yaml"
+  public static let option = "--output|-o json|yaml"
 
-  /// Removes `--format <format>` (or `--format=<format>`) from `arguments`, sets `current`, and puts `--json` in its
+  /// Removes `--output <format>` (`--output=<format>`, or `-o <format>` when a format follows, `-o` alone being
+  /// another command's flag, e.g. `space changes --open`) from `arguments`, sets `current`, and puts `--json` in its
   /// place so the command prints JSON; throws on a format other than `json` or `yaml`.
   public static func extract(_ arguments: [String]) throws -> [String] {
     var arguments = arguments
     var value: String?
-    if let index = arguments.firstIndex(of: "--format") {
-      guard index + 1 < arguments.count else {
-        throw Failure(description: "--format needs json or yaml")
+    let end = arguments.firstIndex(of: "--") ?? arguments.endIndex
+    if let index = arguments[..<end].firstIndex(of: "--output") {
+      guard index + 1 < end else {
+        throw Failure(description: "--output needs json or yaml")
       }
       value = arguments[index + 1]
       arguments.removeSubrange(index...(index + 1))
-    } else if let index = arguments.firstIndex(where: { $0.hasPrefix("--format=") }) {
-      value = String(arguments[index].dropFirst("--format=".count))
+    } else if let index = arguments[..<end].firstIndex(where: { $0.hasPrefix("--output=") }) {
+      value = String(arguments[index].dropFirst("--output=".count))
       arguments.remove(at: index)
+    } else if let index = arguments[..<end].firstIndex(of: "-o"), index + 1 < end,
+      OutputFormat(rawValue: arguments[index + 1]) != nil
+    {
+      value = arguments[index + 1]
+      arguments.removeSubrange(index...(index + 1))
     }
     guard let value else {
       return arguments
     }
     guard let format = OutputFormat(rawValue: value) else {
-      throw Failure(description: "Unknown format \(value): json or yaml")
+      throw Failure(description: "Unknown output \(value): json or yaml")
     }
     current = format
     if !arguments.contains("--json") {
-      let end = arguments.firstIndex(of: "--") ?? arguments.endIndex
-      arguments.insert("--json", at: end)
+      arguments.insert("--json", at: arguments.firstIndex(of: "--") ?? arguments.endIndex)
     }
     return arguments
   }
@@ -109,7 +115,7 @@ public enum OutputFormat: String, Sendable {
     #endif
   }
 
-  /// A wrong `--format`.
+  /// A wrong `--output`.
   public struct Failure: Error, CustomStringConvertible {
     public var description: String
   }

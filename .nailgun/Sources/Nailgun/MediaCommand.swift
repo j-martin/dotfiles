@@ -8,7 +8,7 @@ import NailgunKit
 enum MediaCommand {
   static let usage = """
     Usage: nailgun media <list|pause|resume> [--mesh|-m]
-      list [--format json|yaml]  Print every app with a media session, playing (▶) or paused (⏸), with its title
+      list [--output|-o json|yaml]  Print every app with a media session, playing (▶) or paused (⏸), with its title
                                  and artist; when nothing plays, the one a resume plays is marked (resumes next).
                                  In JSON or YAML, each has its state (playing or paused), machine, remote (another
                                  machine's) and resumesNext

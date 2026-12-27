@@ -77,13 +77,13 @@ enum DictationCommand {
   }
 
   static let inputUsage = """
-    Usage: nailgun dictation input [--format json|yaml]
+    Usage: nailgun dictation input [--output|-o json|yaml]
 
     Shows the input device dictation records from: the system's default input, which `audioInputPriority` in
     nailgun.yaml and Pick Input Device… choose.
     """
 
-  /// `nailgun dictation input [--format json|yaml]`: prints the device dictation records from.
+  /// `nailgun dictation input [--output|-o json|yaml]`: prints the device dictation records from.
   private static func input(_ arguments: [String]) {
     if arguments.contains("--help") || arguments.contains("-h") {
       print(inputUsage)

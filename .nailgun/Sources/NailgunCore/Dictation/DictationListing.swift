@@ -3,7 +3,7 @@ import Foundation
 /// `nailgun dictation list`: every dictation, the corrected ones being the training data, and the space they take.
 public enum DictationListing {
   public static let usage = """
-    Usage: nailgun dictation list (ls) [--training] [--format json|yaml]
+    Usage: nailgun dictation list (ls) [--training] [--output|-o json|yaml]
 
     List the dictations, oldest first: when, how long, the size of the clip (– when not kept: only
     the training data and the latest dictation keep theirs), whether it is training data (✓, what
