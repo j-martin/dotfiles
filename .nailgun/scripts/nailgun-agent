@@ -1,14 +1,31 @@
 #!/usr/bin/env bash
 # Installs and (re)loads the LaunchAgent that keeps `nailgun daemon --standalone` running from Nailgun.app, so it
-# holds its own permissions. `--uninstall` removes it.
+# holds its own permissions. It starts the app through `open`, so LaunchServices runs it as an app, which App Intents
+# need to reach it, `-W` keeping `open` alive until the app exits for KeepAlive to start it again. `--uninstall`
+# removes it. Removes the agent of the former bundle id, `dev.nailgun`, too.
 set -o errexit -o nounset -o pipefail
 
-readonly LABEL="dev.nailgun"
+readonly LABEL="ca.jmartin.nailgun"
+readonly FORMER_LABEL="dev.nailgun"
 readonly PLIST="${HOME}/Library/LaunchAgents/${LABEL}.plist"
-readonly BINARY="${HOME}/Applications/Nailgun.app/Contents/MacOS/nailgun"
+readonly APP="${HOME}/Applications/Nailgun.app"
+readonly DAEMON="${APP}/Contents/MacOS/nailgun daemon --standalone"
+
+# Stops the daemon: its agent, then the app itself, which `open` started and so outlives it.
+__stop() {
+  local label
+  for label in "${LABEL}" "${FORMER_LABEL}"; do
+    launchctl bootout "gui/$(id -u)/${label}" 2> /dev/null || true
+  done
+  pkill -f "${DAEMON}" 2> /dev/null || true
+  if [[ -f "${HOME}/Library/LaunchAgents/${FORMER_LABEL}.plist" ]]; then
+    defaults export "${FORMER_LABEL}" - | defaults import "${LABEL}" - || true
+  fi
+  rm -f "${HOME}/Library/LaunchAgents/${FORMER_LABEL}.plist"
+}
 
 _main() {
-  launchctl bootout "gui/$(id -u)/${LABEL}" 2> /dev/null || true
+  __stop
   if [[ "${1:-}" == "--uninstall" ]]; then
     rm -f "${PLIST}"
     return
@@ -23,7 +40,13 @@ _main() {
   <string>${LABEL}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${BINARY}</string>
+    <string>/usr/bin/open</string>
+    <string>-W</string>
+    <string>--stderr</string>
+    <string>${HOME}/Library/Logs/nailgun/stderr.log</string>
+    <string>-a</string>
+    <string>${APP}</string>
+    <string>--args</string>
     <string>daemon</string>
     <string>--standalone</string>
   </array>

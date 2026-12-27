@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Assembles Nailgun.app around the release binary and the icon drawn by `nailgun-icon.swift` in .build, signs it
-# with the `nailgun` identity (see `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, swaps it in for
+# with the Apple Development identity and the provisioning profile of `nailgun-mac-profile` (which App Intents need),
+# else the `nailgun` identity (see `nailgun-signing`) or NAILGUN_SIGNING_IDENTITY, swaps it in for
 # ~/Applications/Nailgun.app, points ~/bin/nailgun at its binary, and restarts the LaunchAgent, checking it runs.
 # `assemble <directory>` only assembles it there, signed ad hoc, e.g. to ship to another Mac (`mesh sync`);
 # `install <app>` installs such an app built elsewhere, signed again with this Mac's identity, so the permissions
@@ -8,6 +9,9 @@
 set -o errexit -o nounset -o pipefail
 
 readonly APP="${HOME}/Applications/Nailgun.app"
+readonly BUNDLE_ID="ca.jmartin.nailgun"
+# The bundle id and LaunchAgent label before `ca.jmartin.nailgun`.
+readonly FORMER_BUNDLE_ID="dev.nailgun"
 readonly IDENTITY="${NAILGUN_SIGNING_IDENTITY:-nailgun}"
 readonly ICON=".build/AppIcon.icns"
 readonly STAGING=".build/Nailgun.app"
@@ -17,10 +21,10 @@ readonly PROMPT_MARKER="${HOME}/.local/share/nailgun/picker-open"
 readonly PROMPT_WAIT_LIMIT=900
 # Seconds to wait at most for the restarted daemon to run, before restarting it once more.
 readonly START_WAIT_LIMIT=15
-readonly PLIST="${HOME}/Library/LaunchAgents/dev.nailgun.plist"
+readonly PLIST="${HOME}/Library/LaunchAgents/${BUNDLE_ID}.plist"
 # Tenths of a second to wait at most for launchd to unload the daemon.
 readonly BOOTOUT_WAIT_LIMIT=50
-SERVICE="gui/$(id -u)/dev.nailgun"
+SERVICE="gui/$(id -u)/${BUNDLE_ID}"
 readonly SERVICE
 
 # Succeeds while the running daemon shows one of its prompts.
@@ -90,6 +94,8 @@ __wait_for_start() {
 __reload() {
   local waited=0
   launchctl bootout "${SERVICE}" 2> /dev/null || true
+  # `open` started the app, so it outlives its agent.
+  pkill -f "${APP}/Contents/MacOS/nailgun daemon --standalone" 2> /dev/null || true
   # bootout returns before launchd is done, and a bootstrap meanwhile fails.
   while launchctl print "${SERVICE}" > /dev/null 2>&1 && [[ "${waited}" -lt "${BOOTOUT_WAIT_LIMIT}" ]]; do
     sleep 0.1
@@ -143,7 +149,7 @@ __write_app_intents_metadata() {
     --xcode-version "$(xcodebuild -version | awk '/Build version/ { print $3 }')" \
     --platform-family macOS \
     --deployment-target 14.0 \
-    --bundle-identifier dev.nailgun \
+    --bundle-identifier "${BUNDLE_ID}" \
     --output "${resources}" \
     --target-triple "$(uname -m)-apple-macos14.0" \
     --binary-file "${binary}" \
@@ -182,18 +188,56 @@ __assemble() {
   __write_app_intents_metadata "${staging}/Contents/Resources" "${binary}"
 }
 
-# Signs the app `$1` with `$2`, `-` signing ad hoc.
+# Signs the app `$1` with `$2`, `-` signing ad hoc; with the provisioning profile `$3` and its team `$4`, embeds the
+# profile and claims the entitlements it grants.
 __sign() {
-  local app="$1" identity="$2"
+  local app="$1" identity="$2" profile="${3:-}" team="${4:-}"
+  local -a entitlements=()
   codesign --force --sign "${identity}" "${app}/Contents/Resources/media-sessions.dylib"
-  codesign --force --sign "${identity}" --identifier dev.nailgun "${app}"
+  if [[ -n "${profile}" ]]; then
+    install -m 0644 "${profile}" "${app}/Contents/embedded.provisionprofile"
+    entitlements=(--entitlements "${app}.entitlements")
+    cat > "${app}.entitlements" << ENTITLEMENTS
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.application-identifier</key>
+  <string>${team}.${BUNDLE_ID}</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>${team}</string>
+</dict>
+</plist>
+ENTITLEMENTS
+  fi
+  codesign --force --sign "${identity}" --identifier "${BUNDLE_ID}" "${entitlements[@]}" "${app}"
+  rm -f "${app}.entitlements"
+}
+
+# Prints the JSON of `nailgun-mac-profile`: the provisioning profile, the identity and the team, made through App Store
+# Connect with the credentials of 1Password when the cached profile no longer covers this Mac; fails without one.
+__profile() {
+  local status=0
+  scripts/nailgun-mac-profile --check > /dev/null 2>&1 || status=$?
+  if [[ "${status}" -eq 0 ]]; then
+    scripts/nailgun-mac-profile
+  elif [[ "${status}" -eq 3 ]]; then
+    echo "Making Nailgun's provisioning profile through App Store Connect" >&2
+    scripts/nailgun-mobile-credentials-run scripts/nailgun-mac-profile
+  else
+    return 1
+  fi
 }
 
 # Signs the app `$1` with this Mac's identity, else ad hoc, swaps it in for the installed one, links ~/bin/nailgun to
 # it and restarts the daemon.
 __install() {
-  local staging="$1"
-  if grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
+  local staging="$1" profile
+  if [[ -z "${NAILGUN_SIGNING_IDENTITY:-}" ]] && profile="$(__profile)"; then
+    __sign "${staging}" "$(jq --raw-output .identity <<< "${profile}")" \
+      "$(jq --raw-output .profile <<< "${profile}")" "$(jq --raw-output .team <<< "${profile}")"
+  elif grep --quiet "\"${IDENTITY}\"" <<< "$(security find-identity -v -p codesigning)"; then
+    echo "No provisioning profile: signing with ${IDENTITY}, Siri and Shortcuts will not run its intents." >&2
     __sign "${staging}" "${IDENTITY}"
   else
     echo "No ${IDENTITY} code signing identity, signing ad hoc: permissions reset on every build." >&2
@@ -212,7 +256,10 @@ __install() {
   mkdir -p "${HOME}/bin"
   ln -sf "${APP}/Contents/MacOS/nailgun" "${HOME}/bin/nailgun"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "${APP}"
-  if launchctl print "${SERVICE}" > /dev/null 2>&1; then
+  if launchctl print "gui/$(id -u)/${FORMER_BUNDLE_ID}" > /dev/null 2>&1 || ! grep --quiet /usr/bin/open "${PLIST}" 2> /dev/null; then
+    # The agent of the former bundle id, or one running the binary rather than the app: install the current one.
+    scripts/nailgun-agent
+  elif launchctl print "${SERVICE}" > /dev/null 2>&1; then
     __restart
   fi
 }

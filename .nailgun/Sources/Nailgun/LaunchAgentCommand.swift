@@ -26,5 +26,10 @@ enum LaunchAgentCommand {
     } catch {
       fail("Could not \(arguments[0]) the daemon: \(error)")
     }
+    if arguments[0] == "quit" {
+      // `open` started the app, so it outlives its LaunchAgent.
+      _ = try? Shell.run(
+        "pkill", ["-f", LaunchAgent.daemonCommand(home: FileManager.default.homeDirectoryForCurrentUser.path)])
+    }
   }
 }

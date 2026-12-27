@@ -1,0 +1,180 @@
+#!/usr/bin/env -S python3 -I -B
+"""Keeps the macOS development provisioning profile of Nailgun.app (`ca.jmartin.nailgun`), which App Intents need so
+Siri and Shortcuts run its intents: made through App Store Connect's API, cached in
+`~/.local/share/nailgun/signing/`.
+
+Usage: nailgun-mac-profile [--check]
+  Prints, as JSON, the profile's path, the SHA-1 of the Apple Development identity to sign with and the team.
+  The cached profile is kept while it covers this Mac and that certificate for 30 days more; else, with
+  `NAILGUN_ASC_KEY_PATH`, `NAILGUN_ASC_KEY_ID` and `NAILGUN_ASC_ISSUER_ID` set (`nailgun-mobile-credentials-run`), it
+  registers the App ID and this Mac when missing and makes the profile again. `--check` only tells, by its exit
+  status, whether the cached one is still good (3 when not), asking nothing.
+"""
+
+import base64
+import datetime
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from nailgun_asc import errors, request, token  # noqa: E402
+
+BUNDLE_ID = "ca.jmartin.nailgun"
+NAME = "Nailgun Mac Development"
+DIRECTORY = os.path.expanduser("~/.local/share/nailgun/signing")
+PROFILE = os.path.join(DIRECTORY, "Nailgun.provisionprofile")
+MARGIN = datetime.timedelta(days=30)
+STALE = 3
+
+
+class Failure(Exception):
+    """A step that failed, its message telling what to do."""
+
+
+def run(arguments: list[str], data: bytes | None = None) -> bytes:
+    """Returns the output of `arguments`, failing with its error output."""
+    result = subprocess.run(arguments, input=data, capture_output=True)
+    if result.returncode != 0:
+        raise Failure(f"{' '.join(arguments[:3])} failed: {result.stderr.decode().strip()}")
+    return result.stdout
+
+
+def identity() -> tuple[str, bytes]:
+    """Returns the SHA-1 and DER certificate of the first valid Apple Development identity of the keychains."""
+    listing = run(["security", "find-identity", "-v", "-p", "codesigning"]).decode()
+    hashes = re.findall(r"\)\s+([0-9A-F]{40})\s+\"Apple Development", listing)
+    if not hashes:
+        raise Failure("No Apple Development identity: run `mise run mobile:device` once, which makes one.")
+    pems = run(["security", "find-certificate", "-a", "-Z", "-p", "-c", "Apple Development"]).decode()
+    for block in re.split(r"(?=SHA-256 hash:)", pems):
+        sha1 = re.search(r"SHA-1 hash: ([0-9A-F]{40})", block)
+        pem = re.search(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", block, re.S)
+        if sha1 and pem and sha1.group(1) == hashes[0]:
+            return hashes[0], run(["openssl", "x509", "-outform", "DER"], pem.group(0).encode())
+    raise Failure(f"No certificate for the identity {hashes[0]}")
+
+
+def team(certificate: bytes) -> str:
+    """Returns the team id of `certificate`, its subject's organizational unit."""
+    subject = run(["openssl", "x509", "-inform", "DER", "-noout", "-subject", "-nameopt", "multiline"], certificate)
+    found = re.search(r"organizationalUnitName\s*=\s*(\w+)", subject.decode())
+    if not found:
+        raise Failure("The Apple Development certificate names no team")
+    return found.group(1)
+
+
+def serial(certificate: bytes) -> str:
+    """Returns the serial number of `certificate`, in hexadecimal."""
+    return run(["openssl", "x509", "-inform", "DER", "-noout", "-serial"], certificate).decode().split("=")[1].strip()
+
+
+def udid() -> str:
+    """Returns the provisioning UDID of this Mac."""
+    hardware = json.loads(run(["system_profiler", "SPHardwareDataType", "-json"]))["SPHardwareDataType"][0]
+    return hardware["provisioning_UDID"]
+
+
+def good(path: str, certificate: bytes, device: str) -> bool:
+    """Whether the profile at `path` covers `device`, `certificate` and the bundle id for `MARGIN` more."""
+    if not os.path.exists(path):
+        return False
+    content = plistlib.loads(run(["security", "cms", "-D", "-i", path]))
+    expires = content["ExpirationDate"].replace(tzinfo=datetime.timezone.utc)
+    identifier = content.get("Entitlements", {}).get("com.apple.application-identifier", "")
+    return (
+        expires - datetime.datetime.now(datetime.timezone.utc) > MARGIN
+        and device in content.get("ProvisionedDevices", [])
+        and certificate in content.get("DeveloperCertificates", [])
+        and identifier.endswith(f".{BUNDLE_ID}")
+    )
+
+
+def find_or_create(bearer: str, kind: str, query: dict, match, attributes: dict) -> str:
+    """Returns the id of the first `kind` resource found by `query` that `match` accepts, made with `attributes`
+    when there is none."""
+    status, body = request("GET", kind, bearer, query=query)
+    if status != 200:
+        raise Failure(f"Listing the {kind} failed ({status}): {errors(body)}")
+    for item in body.get("data", []):
+        if match(item["attributes"]):
+            return item["id"]
+    status, body = request("POST", kind, bearer, body={"data": {"type": kind, "attributes": attributes}})
+    if status != 201:
+        raise Failure(f"Registering the {kind} failed ({status}): {errors(body)}")
+    print(f"Registered {kind}: {attributes.get('identifier') or attributes.get('name')}", file=sys.stderr)
+    return body["data"]["id"]
+
+
+def make(certificate: bytes, device: str) -> None:
+    """Makes the profile again through the API and writes it to `PROFILE`."""
+    names = ["NAILGUN_ASC_KEY_PATH", "NAILGUN_ASC_KEY_ID", "NAILGUN_ASC_ISSUER_ID"]
+    missing = [name for name in names if not os.environ.get(name)]
+    if missing:
+        raise Failure(f"Not set: {' '.join(missing)} (run it through nailgun-mobile-credentials-run)")
+    bearer = token(*(os.environ[name] for name in names))
+    bundle = find_or_create(
+        bearer, "bundleIds", {"filter[identifier]": BUNDLE_ID},
+        lambda item: item["identifier"] == BUNDLE_ID,
+        {"identifier": BUNDLE_ID, "name": "Nailgun", "platform": "MAC_OS"},
+    )
+    mac = find_or_create(
+        bearer, "devices", {"filter[udid]": device},
+        lambda item: item["udid"] == device,
+        {"name": f"Nailgun {os.uname().nodename.split('.')[0]}", "udid": device, "platform": "MAC_OS"},
+    )
+    status, body = request("GET", "certificates", bearer, query={"filter[serialNumber]": serial(certificate)})
+    if status != 200 or not body.get("data"):
+        raise Failure(f"App Store Connect does not know this Apple Development certificate ({status}): {errors(body)}")
+    certificate_id = body["data"][0]["id"]
+    status, body = request("GET", "profiles", bearer, query={"filter[name]": NAME})
+    for item in body.get("data", []) if status == 200 else []:
+        request("DELETE", f"profiles/{item['id']}", bearer)
+    status, body = request(
+        "POST", "profiles", bearer,
+        body={
+            "data": {
+                "type": "profiles",
+                "attributes": {"name": NAME, "profileType": "MAC_APP_DEVELOPMENT"},
+                "relationships": {
+                    "bundleId": {"data": {"type": "bundleIds", "id": bundle}},
+                    "certificates": {"data": [{"type": "certificates", "id": certificate_id}]},
+                    "devices": {"data": [{"type": "devices", "id": mac}]},
+                },
+            }
+        },
+    )
+    if status != 201:
+        raise Failure(f"Making the profile failed ({status}): {errors(body)}")
+    os.makedirs(DIRECTORY, mode=0o700, exist_ok=True)
+    with open(PROFILE, "wb") as file:
+        file.write(base64.b64decode(body["data"]["attributes"]["profileContent"]))
+    print(f"Made the profile {NAME}, written to {PROFILE}", file=sys.stderr)
+
+
+def main() -> int:
+    check = sys.argv[1:] == ["--check"]
+    if sys.argv[1:] and not check:
+        print("Usage: nailgun-mac-profile [--check]", file=sys.stderr)
+        return 2
+    try:
+        sha1, certificate = identity()
+        device = udid()
+        if not good(PROFILE, certificate, device):
+            if check:
+                return STALE
+            make(certificate, device)
+            if not good(PROFILE, certificate, device):
+                raise Failure(f"The profile made does not cover this Mac and certificate: {PROFILE}")
+        print(json.dumps({"profile": PROFILE, "identity": sha1, "team": team(certificate)}))
+        return 0
+    except Failure as failure:
+        print(f"❌ {failure}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

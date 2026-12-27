@@ -4,7 +4,7 @@
 # Nailgun.app opens the files it is the default app for with `nailgun open`, in the editor of the `editor`
 # setting of ~/.config/nailgun/nailgun.yaml, or runs them when they are executable.
 __MACOS_NAILGUN_APP="$HOME/Applications/Nailgun.app"
-__MACOS_NAILGUN_APP_ID='dev.nailgun'
+__MACOS_NAILGUN_APP_ID='ca.jmartin.nailgun'
 __MACOS_LSREGISTER='/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister'
 
 # Applies the macOS defaults: power, Finder, Dock, keyboard and the other settings.
@@ -214,7 +214,7 @@ __macos_bundle_id() {
 }
 
 # Resets the Accessibility permission of an app, then opens its settings to grant it again, e.g. after a rebuild with
-# another signature left it granted but not working. The app is a name (`Nailgun`), a bundle ID (`dev.nailgun`) or,
+# another signature left it granted but not working. The app is a name (`Nailgun`), a bundle ID (`ca.jmartin.nailgun`) or,
 # without one, picked with fzf among the apps of /Applications, ~/Applications and /System/Applications. `--all`
 # resets the permission of every app, after a confirmation.
 # Usage: _macos_accessibility_reset [--all | app]

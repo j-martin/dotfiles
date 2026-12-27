@@ -51,7 +51,7 @@ package final class RemindersModule: Module {
 
   /// Resets Nailgun's Reminders approval and asks for it again, opening Privacy & Security → Reminders when refused.
   private func fixPermissions() {
-    let bundleID = Bundle.main.bundleIdentifier ?? "dev.nailgun"
+    let bundleID = Bundle.main.bundleIdentifier ?? "ca.jmartin.nailgun"
     RemindersStore.resetAccess(bundleID: bundleID) { [weak self] result in
       switch result {
       case .success:

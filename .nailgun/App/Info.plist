@@ -7,7 +7,7 @@
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
-  <string>dev.nailgun</string>
+  <string>ca.jmartin.nailgun</string>
   <key>CFBundleName</key>
   <string>Nailgun</string>
   <key>CFBundleDisplayName</key>

@@ -16,7 +16,7 @@ enum NailgunCLI {
           [--standalone]
 
           Run the hotkeys, modules, snippets and clipboard history, reading commands on stdin until it closes, unless
-          --standalone (what the dev.nailgun LaunchAgent runs). Its subcommands drive the running daemon.
+          --standalone (what the ca.jmartin.nailgun LaunchAgent runs). Its subcommands drive the running daemon.
           """,
         children: [
           Node(

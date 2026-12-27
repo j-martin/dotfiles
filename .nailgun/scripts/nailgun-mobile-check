@@ -3,70 +3,15 @@
 its id or the issuer id (401), the key's role (403), the bundle id not registered, or no app record for it.
 
 Usage: nailgun-mobile-check <bundle id>, with `NAILGUN_ASC_KEY_PATH`, `NAILGUN_ASC_KEY_ID` and `NAILGUN_ASC_ISSUER_ID`
-set, e.g. by `nailgun-mobile-credentials-run`. Signs its token with `openssl`, as the standard library has no ECDSA.
+set, e.g. by `nailgun-mobile-credentials-run`.
 """
 
-import base64
-import json
 import os
 import subprocess
 import sys
-import time
-import urllib.error
-import urllib.parse
-import urllib.request
 
-API = "https://api.appstoreconnect.apple.com/v1"
-
-
-def encode(data: bytes) -> str:
-    """Returns `data` in unpadded URL-safe base64, as a JWT wants it."""
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
-
-
-def raw_signature(der: bytes) -> bytes:
-    """Returns the DER ECDSA signature `der` as the 64 bytes of r then s that ES256 wants."""
-    if der[0] != 0x30:
-        raise ValueError("not a DER signature")
-    index = 2 if der[1] < 0x80 else 2 + (der[1] & 0x7F)
-    parts = []
-    for _ in range(2):
-        if der[index] != 0x02:
-            raise ValueError("not a DER integer")
-        length = der[index + 1]
-        value = der[index + 2 : index + 2 + length]
-        parts.append(value.lstrip(b"\x00").rjust(32, b"\x00"))
-        index += 2 + length
-    return parts[0] + parts[1]
-
-
-def token(key_path: str, key_id: str, issuer_id: str) -> str:
-    """Returns a 10 minutes token for the API, signed with the key at `key_path`."""
-    now = int(time.time())
-    header = encode(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}).encode())
-    payload = encode(
-        json.dumps({"iss": issuer_id, "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}).encode()
-    )
-    signing_input = f"{header}.{payload}".encode()
-    der = subprocess.run(
-        ["openssl", "dgst", "-sha256", "-sign", key_path],
-        input=signing_input,
-        capture_output=True,
-        check=True,
-    ).stdout
-    return f"{header}.{payload}.{encode(raw_signature(der))}"
-
-
-def get(path: str, query: dict, bearer: str) -> tuple[int, dict]:
-    """Returns the status and JSON body of the API's answer to a GET of `path`."""
-    request = urllib.request.Request(
-        f"{API}/{path}?{urllib.parse.urlencode(query)}", headers={"Authorization": f"Bearer {bearer}"}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, json.load(response)
-    except urllib.error.HTTPError as error:
-        return error.code, {}
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from nailgun_asc import get, token  # noqa: E402
 
 
 def main() -> int:
