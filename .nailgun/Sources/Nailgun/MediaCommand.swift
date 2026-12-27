@@ -62,6 +62,8 @@ enum MediaCommand {
   /// Sends `event` to this machine, with `mesh` to every machine too, at once, and returns the replies, this
   /// machine's first.
   private static func ask(_ event: String, here: String, mesh: Bool) -> [MeshMessage] {
+    let spinner = Spinner.start(mesh ? "the replies of the mesh" : "the reply")
+    defer { spinner?.stop() }
     nonisolated(unsafe) var replies: [[MeshMessage]] = [[], []]
     let group = DispatchGroup()
     for (index, machine) in (mesh ? [here, nil] : [here]).enumerated() {
@@ -117,6 +119,12 @@ enum MediaCommand {
   /// Asks this machine's daemon for its sessions and what a resume plays, with `mesh` every machine of the mesh too,
   /// at once; without a mesh node, lists this machine's sessions alone.
   static func list(mesh: Bool) throws -> [MediaListing.Entry] {
+    return try Spinner.loading(mesh ? "the media sessions of the mesh" : "the media sessions") {
+      try listSessions(mesh: mesh)
+    }
+  }
+
+  private static func listSessions(mesh: Bool) throws -> [MediaListing.Entry] {
     guard let here = here() else {
       let name = MeshSettings.defaultName()
       return MediaListing.entries([MediaListing.Machine(name: name, sessions: try MediaSessions.list())], here: name)

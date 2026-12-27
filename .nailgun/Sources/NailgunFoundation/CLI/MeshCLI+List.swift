@@ -22,9 +22,11 @@ extension MeshCLI {
     return 0
   }
 
-  /// Prints a table of the events the machines handle, each `global` or `per machine`, at once, then one of the values
+  /// Prints one table of the events the machines handle, each `global` or `per machine`, at once, then in it the values
   /// each machine lists for their arguments (`MeshEventInfo.Argument.listedBy`), e.g. its jobs, as it answers.
   static func listEventTypes(socketPath: String) throws -> Int32 {
+    let spinner = Spinner.start("the events of the mesh")
+    defer { spinner?.stop() }
     let here = try status(socketPath: socketPath).name
     let replies =
       try request(MeshRouter.eventsEvent, to: here, socketPath: socketPath, timeout: 10)
@@ -38,26 +40,25 @@ extension MeshCLI {
       }
     }
     let sorted = infos.keys.sorted()
-    print(
-      TextTable.lines(
-        header: ["EVENT", "SCOPE", "ARGUMENTS", "MACHINES", "SUMMARY"],
-        sorted.map { event in
-          let info = infos[event]!
-          let arguments = info.arguments.map { $0.optional ? "[\($0.name)]" : "<\($0.name)>" }
-          return [
-            event, scope(info), arguments.isEmpty ? "-" : arguments.joined(separator: " "),
-            machinesText(machines[event]), info.summary,
-          ]
-        }
-      ).joined(separator: "\n"))
-    fflush(nil)
-    let listed = sorted.filter { infos[$0]!.arguments.contains { $0.listedBy != nil } }
-    guard !listed.isEmpty else {
-      return 0
+    let header = eventTypesHeader
+    let rows = sorted.map { event in
+      let info = infos[event]!
+      let arguments = info.arguments.map(argumentText)
+      return [
+        event, scope(info), arguments.isEmpty ? "-" : arguments.joined(separator: " "),
+        machinesText(machines[event]), info.summary, "-",
+      ]
     }
-    let header = ["MACHINE", "EVENT", "VALUE"]
-    let widths = TextTable.widths([header] + listed.flatMap { event in (machines[event] ?? []).map { [$0, event] } })
-    print("\n" + TextTable.line(header, widths: widths))
+    let listed = sorted.filter { infos[$0]!.arguments.contains { $0.listedBy != nil } }
+    let valueRows = listed.flatMap { event in
+      infos[event]!.arguments.filter { $0.listedBy != nil }.flatMap { argument in
+        (machines[event] ?? []).map { [event, scope(infos[event]!), argumentText(argument), $0, "-", ""] }
+      }
+    }
+    let widths = TextTable.widths([header] + rows + valueRows)
+    spinner?.stop()
+    print(([header] + rows).map { TextTable.line($0, widths: widths) }.joined(separator: "\n"))
+    fflush(nil)
     var asked = Set<String>()
     for event in listed {
       for argument in infos[event]!.arguments {
@@ -69,16 +70,27 @@ extension MeshCLI {
           guard asked.insert(key).inserted else {
             continue
           }
+          spinner?.update("\(listing) of \(machine)")
           let answers = try request(
             listing, arguments: argument.listedWith ?? [], to: machine, socketPath: socketPath, timeout: 10)
+          spinner?.stop()
           for line in answers.filter({ $0.from == machine }).flatMap({ $0.arguments ?? [] }) {
-            print(TextTable.line([machine, event, line], widths: widths))
+            print(
+              TextTable.line(
+                [event, scope(infos[event]!), argumentText(argument), machine, "-", line], widths: widths))
           }
           fflush(nil)
         }
       }
     }
     return 0
+  }
+
+  /// The columns of `mesh list-event-types`, `-` where one does not apply.
+  static let eventTypesHeader = ["EVENT", "SCOPE", "ARGUMENTS", "MACHINES", "SUMMARY", "VALUE"]
+
+  private static func argumentText(_ argument: MeshEventInfo.Argument) -> String {
+    return argument.optional ? "[\(argument.name)]" : "<\(argument.name)>"
   }
 
   /// `per machine` for an event taking a value each machine lists, e.g. its jobs, else `global`.

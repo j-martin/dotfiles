@@ -42,7 +42,9 @@ enum JobsCommand {
   /// Prints the jobs of the other machines of the mesh, each `<machine>: <job>`, as they list them (`jobs.list`).
   private static func listElsewhere() {
     do {
-      let replies = try MeshCLI.request("jobs.list", socketPath: MeshSettings.socketPath, timeout: 5)
+      let replies = try Spinner.loading("the jobs of the mesh") {
+        try MeshCLI.request("jobs.list", socketPath: MeshSettings.socketPath, timeout: 5)
+      }
       for reply in replies.sorted(by: { $0.from < $1.from }) {
         for job in reply.arguments ?? [] {
           print("\(reply.from): \(job)")

@@ -73,12 +73,12 @@ public enum MeshCLI {
         if rest.contains("--watch") {
           watchStatus(json: rest.contains("--json"))
         }
-        let status = try fullStatus()
+        let status = try Spinner.loading("the mesh status") { try fullStatus() }
         if rest.contains("--short") {
           print(status.text())
           return 0
         }
-        let report = nodeReport(status)
+        let report = Spinner.loading("the events and builds of each machine") { nodeReport(status) }
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -152,7 +152,7 @@ public enum MeshCLI {
   /// Runs `ssh [<machine> [command...]]`: replaces this process with the ssh to the machine, named or the only one
   /// matching the name, else picked among `sshTargets` (taken at once when it is the only one).
   private static func ssh(_ arguments: [String], socketPath: String) throws -> Int32 {
-    let targets = try sshTargets(socketPath: socketPath)
+    let targets = try Spinner.loading("the machines of the mesh") { try sshTargets(socketPath: socketPath) }
     guard !targets.isEmpty else {
       return fail("No other machine in the mesh to open a shell on")
     }
