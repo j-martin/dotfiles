@@ -51,6 +51,7 @@ A space is a dated directory under `~/src/spaces`, e.g. `20261224-PLT-12-retry-w
 - `space sync` (every 30 minutes) refreshes tickets and PRs, records the sessions of every harness, and marks spaces done, stale or empty; `space delete` archives a space and offers to close its tickets.
 - `space snooze` hides a space until a review lands, a ticket moves or a date comes, then adds a reminder.
 - `space agents resume` reopens any past session (Claude, OpenCode, Copilot) in its directory.
+- A hotkey lists the reviews requested from me, and opens or creates a review space for the one picked, the PR checked out in it.
 
 # Herdr: one terminal space per space
 
@@ -59,6 +60,9 @@ Nailgun drives it through its sockets:
 
 - each space gets its own Herdr space, its tabs the agents and shells of the task; `space herdr arrange` puts every terminal back in the space it belongs to and asks about the strays;
 - a hotkey focuses the next agent that needs me, else the next one done;
+- an agent turning blocked shows a small toast in a corner while I work, and a screen-wide overlay once I have been away, neither taking the focus; a history of those notifications lists them, Enter focusing the agent;
+- a hotkey focuses the Herdr pane of the repository or directory the focused window shows, e.g. the file open in the editor;
+- ⌘-clicking a file name in a terminal opens it in its editor (`nailgun open`, which picks the editor by extension and opens the space's project first in GoLand or IntelliJ);
 - notes on tabs and panes, shown in Herdr's own mods, tell me what each agent was told to do;
 - pausing the media as an agent is focused (and resuming it after) keeps me from missing what it asks.
 
@@ -76,7 +80,8 @@ Reviewing a PR or reading code, I find things for the agent one at a time, while
 Sending each one right away interrupts it, or queues prompts it reads before it is really done, so they pile up as noise in its work.
 Instead, each selection goes into the agent's buffer (`space agents prompts`): I keep selecting comments across the diff, the editor and Slack, then the buffer is sent as one message, either now or once the agent is idle, nailgun waiting until it is no longer working or blocked.
 - The **clipboard history** sends any clip to an agent, or starts a new space or an intake from it.
-- **Dictation** runs locally (Parakeet) into any text field or picker; corrections are kept to fine-tune the model.
+- **Dictation** runs locally (Parakeet) into any text field or picker, biased toward my vocabulary, with spoken words replaced ("new line", punctuation, numbers).
+  Each dictation can be marked right or corrected; `nailgun dictation fine-tune` trains the model on those and installs it, and `dictation import` merges the dictations of the other machines.
 - **Hyper-S** goes to any space, repository, agent, PR or ticket.
 
 # What it replaced
@@ -101,8 +106,16 @@ Instead, each selection goes into the agent's buffer (`space agents prompts`): I
 - A hyper key (⌘⌥⌃) with modes and a cheat sheet of every hotkey, all declared in `hotkeys.yaml` and reloaded live.
 - The launcher replaces Alfred and Spotlight: apps, System Settings panes, every nailgun command of the menu bar with its hotkey, and a calculator, ranked by how often and how recently I pick them.
 - Window positions (halves, thirds, centered, full screen, the other screen) and a window switcher.
+- Actions on the selected text in any app: open it as a URL, show how long ago an epoch timestamp was, search the web, send it as an iMessage, or type the clipboard where pasting is blocked.
+- Obsidian message drafts named after what the focused window shows, linked to its URL.
+- A small window of Activity Monitor's CPU history on the laptop's screen.
 - App automations: Brave, Chrome and Safari (copy a tab as a Markdown link, open it in another browser, a link router sending each URL to the right browser), Finder (reveal the focused window's file), Emacs, JetBrains, Obsidian, Messages, Notification Center (open or close the latest), Siri.
-- Watchers: apps launching and quitting (auto quit of idle apps), USB devices, Wi-Fi networks, sleep and wake, the app holding Secure Input, and the activity hours of the day.
+- Watchers:
+  - apps launching and quitting, idle apps quit by themselves;
+  - USB devices: an alert for each one, the office call scene when the webcam is plugged in, a warning when the keyboard is missing on the ultra wide screen;
+  - Wi-Fi networks, turning Tailscale on or off by network;
+  - login, lock and sleep, recorded for `nailgun utils activity-hours`, the hours I worked each day;
+  - the app holding Secure Input, which stops snippets from expanding.
 
 ## Snippets
 
@@ -118,7 +131,8 @@ Instead, each selection goes into the agent's buffer (`space agents prompts`): I
 - A searchable history in SQLite, kept for a week, with images and the app each clip came from.
 - Secrets (tokens, keys) are recognized and kept out of it.
 - Clips of Jira issues and Confluence pages are shown with their title.
-- Rich text (Google Docs and Sheets) can be converted to Markdown, and the selection copied by itself in some apps.
+- Rich text (Google Docs) can be converted to Markdown, and a table (Google Sheets cells, Markdown) to CSV; the selection is copied by itself in some apps.
+- `nailgun clipboard scan` flags the secrets gitleaks finds in the history, in a tab of their own.
 - Each clip has the same actions wherever it is listed: paste, type it out, prompt an agent with it, start a space or an intake from it.
 
 ## Reminders, GitHub, Jira and Slack
@@ -169,6 +183,12 @@ The mobile app joins the mesh over ssh with a key made on the device:
 - a media tab pausing every machine and resuming the one paused last.
 
 The Apple Watch app is early: one play/pause button for every machine, relayed through the phone.
+
+# Git and the dotfiles
+
+- `nailgun git sync` commits what is meant to be committed by itself, pulls, runs the repository's hooks, then shows the unpushed changes and checks them for secrets and machine-specific content before pushing: gitleaks, then a local LLM (Ollama) or an agent reading the diff.
+- `nailgun daemon sync` syncs the dotfiles, then installs the tools and rebuilds nailgun when its code changed; `mesh sync` does it on every machine.
+- `nailgun utils ssh` manages the keys of the hosts and the reverse tunnels (`sshr`); `utils machine env` tells a work machine from a personal one, so settings differ between them.
 
 # How it is built
 
