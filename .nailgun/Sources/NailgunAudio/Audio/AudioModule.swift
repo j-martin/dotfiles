@@ -181,6 +181,9 @@ package final class AudioModule: Module {
       }
     }
     automation.register("media.resume") { [weak self] _ in self?.resumeOne() }
+    // This machine alone, for `nailgun media pause` and `resume` without a mesh node.
+    automation.register("media.pauseHere") { [weak self] _ in self?.media.pauseAll() }
+    automation.register("media.resumeHere") { [weak self] _ in self?.media.resumeLast() }
     // Focusing an agent in Herdr pauses everywhere, the focus leaving the agents resumes (`AgentFocusPause`).
     automation.register("media.pauseForFocus") { [weak self] _ in self?.pauseForFocus() }
     automation.register("media.resumeFocusPause") { [weak self] _ in self?.resumeFocusPause() }
@@ -545,7 +548,7 @@ package final class AudioModule: Module {
     }
   }
 
-  /// Shows every media session of the Mac, playing or paused, see `nailgun apps media list`.
+  /// Shows every media session of the Mac, playing or paused, see `nailgun media list`.
   private func showMediaSessions() {
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       let result = Result { try MediaSessions.list() }

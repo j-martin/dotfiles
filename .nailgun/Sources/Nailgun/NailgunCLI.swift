@@ -68,7 +68,7 @@ enum NailgunCLI {
         passThrough: true),
       Node(
         name: "apps", aliases: ["ap"],
-        summary: "Script apps: browsers, Finder, the display, media, Messages, Home Assistant",
+        summary: "Script apps: browsers, Finder, the display, Messages, Home Assistant",
         children: [
           Node(
             name: "browser", aliases: ["br"], summary: "Read and change the tabs of a browser",
@@ -101,19 +101,24 @@ enum NailgunCLI {
               )
             ]),
           Node(
-            name: "media", aliases: ["me"], summary: "Read the media sessions of the machines",
-            children: [
-              leaf(
-                "list",
-                "Print every app with a media session, playing or paused, and what a resume plays; --mesh on every"
-                  + " machine of the mesh", "[--format json|yaml] [--mesh]",
-                aliases: ["ls"])
-            ]),
-          Node(
             name: "messages", aliases: ["msg"], summary: "Send iMessages",
             children: [leaf("send", "Send an iMessage", "<recipient> <text>", aliases: ["s"])]),
           leaf(
             "scene", "Turn on a Home Assistant scene, e.g. `scene office_light on`", "<name...>", aliases: ["sc"]),
+        ]),
+      Node(
+        name: "media", aliases: ["md"], summary: "List, pause and resume the media players, here or in the mesh",
+        children: [
+          leaf(
+            "list",
+            "Print every app with a media session, playing or paused, and what a resume plays; --mesh on every"
+              + " machine of the mesh", "[--format json|yaml] [--mesh]", aliases: ["ls"]),
+          leaf(
+            "pause", "Pause every player: Music, the Brave tabs, the Now Playing session; --mesh on every machine",
+            "[--mesh]", aliases: ["p"]),
+          leaf(
+            "resume", "Resume what the last pause paused; --mesh on the machine of the mesh that paused last",
+            "[--mesh]", aliases: ["r"]),
         ]),
       Node(
         name: "snippets", aliases: ["sp"], summary: "Inspect, format and generate the snippets",

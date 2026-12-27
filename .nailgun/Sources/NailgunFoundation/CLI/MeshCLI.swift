@@ -465,9 +465,11 @@ public enum MeshCLI {
   }
 
   /// Sends `event` to every machine through this machine's node, which does it too.
-  public static func send(_ event: String, arguments: [String], socketPath: String = MeshSettings.socketPath) throws {
+  public static func send(
+    _ event: String, arguments: [String], to machine: String? = nil, socketPath: String = MeshSettings.socketPath
+  ) throws {
     let message = MeshMessage(
-      kind: .event, from: MeshSettings.defaultName(), event: event, arguments: arguments)
+      kind: .event, from: MeshSettings.defaultName(), event: event, arguments: arguments, to: machine)
     _ = try UnixSocket.exchange(path: socketPath, payload: message.line(), timeout: 5)
   }
 

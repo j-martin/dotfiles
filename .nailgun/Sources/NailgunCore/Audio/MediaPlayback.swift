@@ -123,7 +123,7 @@ public enum MediaPlayback {
     case every
   }
 
-  /// Returns the Brave tabs to script from the media `sessions` (`nailgun apps media list`): none when Brave's session
+  /// Returns the Brave tabs to script from the media `sessions` (`nailgun media list`): none when Brave's session
   /// is paused or missing, the tabs titled after its media when it plays, every tab when the sessions are unknown.
   public static func braveTarget(_ sessions: [MediaSession]?) -> BraveTarget {
     guard let sessions else {

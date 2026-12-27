@@ -1,7 +1,7 @@
 import Foundation
 import MeshCore
 
-/// The media sessions of every machine of the mesh, as `nailgun apps media list` prints them: each one playing or
+/// The media sessions of every machine of the mesh, as `nailgun media list` prints them: each one playing or
 /// paused, and, when nothing plays anywhere, the one a resume plays (`MediaMesh.choose`, then that machine's player).
 public enum MediaListing {
   /// The mesh event replying a machine's sessions and what it would resume (`reply`).

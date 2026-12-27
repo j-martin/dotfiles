@@ -9,7 +9,7 @@ struct NailgunMenuTests {
       }
       return nil
     }
-    #expect(titles == ["Apps", "Snippets", "Reminders", "Todo", "Sync", "Clipboard", "Dictation", "Utils"])
+    #expect(titles == ["Apps", "Media", "Snippets", "Reminders", "Todo", "Sync", "Clipboard", "Dictation", "Utils"])
     #expect(titles.count == NailgunMenu.layout.count)
   }
 

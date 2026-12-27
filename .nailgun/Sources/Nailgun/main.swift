@@ -105,8 +105,6 @@ func runAppsCommand(_ arguments: [String]) {
     AppsCommand.run(arguments)
   case "display", "messages":
     SystemCommand.run(arguments)
-  case "media":
-    MediaCommand.run(Array(arguments.dropFirst()))
   case "scene":
     HomeAssistantCommand.run(Array(arguments.dropFirst()))
   default:
@@ -127,6 +125,8 @@ case "mesh":
   runMeshCommand(Array(arguments.dropFirst()))
 case "apps":
   runAppsCommand(Array(arguments.dropFirst()))
+case "media":
+  MediaCommand.run(Array(arguments.dropFirst()))
 case "clipboard":
   switch arguments.dropFirst().first {
   case "scan": Daemon.postAction("clipboard.scan")

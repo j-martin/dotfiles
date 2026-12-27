@@ -13,20 +13,19 @@ public indirect enum MenuEntry: Equatable, Sendable {
 public enum NailgunMenu {
   /// The submenus of the CLI groups.
   public static let layout: [MenuEntry] = [
+    .submenu("Apps", [.action("Home Automation…", name: "home.pick")]),
     .submenu(
-      "Apps",
+      "Media",
       [
-        .submenu(
-          "Media",
-          [
-            .action("Pause Every Player Everywhere", name: "media.pauseAll"),
-            .action("Resume on the Machine That Paused Last", name: "media.resume"),
-            .action("Favorite Current Song", name: "media.favorite"),
-            .action("Show the Media Sessions", name: "media.sessions"),
-            .separator,
-            .item("media.agentFocusPause"),
-          ]),
-        .action("Home Automation…", name: "home.pick"),
+        .action("Show the Media Sessions", name: "media.sessions"),
+        .action("Pause Every Player Here", name: "media.pauseHere"),
+        .action("Resume Here", name: "media.resumeHere"),
+        .separator,
+        .action("Pause Every Player Everywhere", name: "media.pauseAll"),
+        .action("Resume on the Machine That Paused Last", name: "media.resume"),
+        .separator,
+        .action("Favorite Current Song", name: "media.favorite"),
+        .item("media.agentFocusPause"),
       ]),
     .submenu(
       "Snippets",

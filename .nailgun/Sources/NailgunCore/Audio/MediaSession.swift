@@ -1,6 +1,6 @@
 import Foundation
 
-/// A media session of the Mac, as `nailgun apps media list` prints them: an app with a Now Playing session, playing
+/// A media session of the Mac, as `nailgun media list` prints them: an app with a Now Playing session, playing
 /// or paused, whether or not it is the active one.
 public struct MediaSession: Codable, Equatable, Sendable {
   public var bundleIdentifier: String?
