@@ -9,7 +9,7 @@ import NailgunKit
 package enum TodoCommand {
   static let usage = """
     Usage: nailgun todo <command>
-      list [--questions|--answered] [--json] [--all]
+      list [--questions|--answered] [--format json|yaml] [--all]
                                                Print the open todos, each `<id>\\t<title>`, or with --questions the
                                                questions (Q: …, → and the answer's first line once answered), with
                                                --answered only those answered; --all adds the completed ones; --json

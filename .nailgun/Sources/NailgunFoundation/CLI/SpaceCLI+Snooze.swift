@@ -87,8 +87,7 @@ extension SpaceCLI {
           "at": space.config.woke.map { ISO8601DateFormatter().string(from: $0.at) } ?? "",
         ]
       }
-      let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
-      print(String(decoding: data, as: UTF8.self))
+      OutputFormat.print(json: try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys]))
     } else {
       for space in spaces {
         print(

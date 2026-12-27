@@ -88,7 +88,7 @@ package enum RemindersCommand {
   static func printJSON<T: Encodable>(_ value: T) throws {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.withoutEscapingSlashes]
-    print(String(decoding: try encoder.encode(value), as: UTF8.self))
+    OutputFormat.print(json: try encoder.encode(value))
   }
 
   /// Returns the event store once Reminders access is granted, asking for it the first time.

@@ -65,8 +65,7 @@ extension SpaceCLI {
           "updated": entry.session.updated.map { ISO8601DateFormatter().string(from: $0) } ?? "",
         ]
       }
-      let data = try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys])
-      print(String(decoding: data, as: UTF8.self))
+      OutputFormat.print(json: try JSONSerialization.data(withJSONObject: rows, options: [.sortedKeys]))
       return 0
     }
     for entry in entries {

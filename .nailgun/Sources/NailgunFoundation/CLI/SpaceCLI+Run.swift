@@ -87,7 +87,7 @@ extension SpaceCLI {
     }
     let result = try SpaceAdopt().adopt(
       Array(arguments.positionals.dropFirst()), into: space, tab: arguments.value("tab"), name: arguments.value("name"))
-    print(String(decoding: try JSONEncoder().encode(result), as: UTF8.self))
+    OutputFormat.print(json: try JSONEncoder().encode(result))
     return 0
   }
 

@@ -20,7 +20,7 @@ public enum SpaceCLI {
   /// Runs the command in `arguments` with `prompter` and returns the exit code. Messages go to stderr; paths and
   /// listings to stdout.
   public static func run(_ arguments: [String], program: String, prompter: Prompter = TerminalPrompter()) -> Int32 {
-    var arguments = arguments
+    var arguments = OutputFormat.extractOrExit(arguments)
     var prompter = prompter
     if let index = arguments.firstIndex(of: "--prompts"), index + 1 < arguments.count {
       if arguments[index + 1] == "json" {
@@ -1525,7 +1525,7 @@ public enum SpaceCLI {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     if let data = try? encoder.encode(value) {
-      print(String(decoding: data, as: UTF8.self))
+      OutputFormat.print(json: data)
     }
   }
 

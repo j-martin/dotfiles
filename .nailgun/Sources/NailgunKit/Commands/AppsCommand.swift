@@ -46,7 +46,7 @@ package enum AppsCommand {
   static func printJSON(_ value: Any?) throws {
     let data = try JSONSerialization.data(
       withJSONObject: value ?? NSNull(), options: [.fragmentsAllowed, .withoutEscapingSlashes])
-    print(String(decoding: data, as: UTF8.self))
+    OutputFormat.print(json: data)
   }
 
   static func isSafari(_ app: String) -> Bool {

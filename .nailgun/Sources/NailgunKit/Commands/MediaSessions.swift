@@ -33,10 +33,10 @@ package enum MediaSessions {
   }
 }
 
-/// `nailgun apps media list [--json]`: prints the media sessions.
+/// `nailgun apps media list [--format json|yaml]`: prints the media sessions.
 package enum MediaCommand {
   static let usage = """
-    Usage: nailgun apps media list [--json] [--mesh]
+    Usage: nailgun apps media list [--format json|yaml] [--mesh]
       Print every app with a media session of this machine, playing (▶) or paused (⏸), with its title and artist;
       when nothing plays, the one a resume plays is marked (resumes next)
       --json  Print them as a JSON array instead, each with its state (playing or paused), machine, remote (another
@@ -56,7 +56,7 @@ package enum MediaCommand {
       if options.contains("--json") {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        print(String(decoding: try encoder.encode(entries), as: UTF8.self))
+        OutputFormat.print(json: try encoder.encode(entries))
       } else {
         for entry in entries {
           print(entry.line)

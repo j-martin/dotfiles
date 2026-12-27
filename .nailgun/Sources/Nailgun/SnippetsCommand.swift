@@ -54,7 +54,7 @@ enum SnippetsCommand {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     let data = (try? encoder.encode(library.snippets)) ?? Data()
-    print(String(decoding: data, as: UTF8.self))
+    OutputFormat.print(json: data)
     for error in library.errors {
       FileHandle.standardError.write(Data(("Invalid snippet " + error + "\n").utf8))
     }

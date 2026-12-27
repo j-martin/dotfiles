@@ -12,7 +12,7 @@ func usage(_ path: [String] = []) -> String {
 // `daemon mesh` is `mesh`'s former place, kept for the links and units still running it.
 let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"]]
 let arguments = CommandTree.delegatingHelp(
-  NailgunCLI.tree.expand(Array(CommandLine.arguments.dropFirst())), to: delegated)
+  NailgunCLI.tree.expand(OutputFormat.extractOrExit(Array(CommandLine.arguments.dropFirst()))), to: delegated)
 if !delegated.contains(where: { arguments.starts(with: $0) }), let path = NailgunCLI.tree.helpPath(arguments) {
   guard NailgunCLI.tree.node(at: path) != nil || path.isEmpty else {
     fail("No command \(path.joined(separator: " "))\n\n" + usage())

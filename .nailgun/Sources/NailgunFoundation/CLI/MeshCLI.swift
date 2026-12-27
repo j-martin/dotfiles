@@ -55,7 +55,7 @@ public enum MeshCLI {
     _ arguments: [String], program: String, copy: ((String) -> Void)? = nil,
     switched: ((_ stopped: Bool) -> Void)? = nil, daemon: ((_ action: String, _ arguments: [String]) -> Void)? = nil
   ) -> Int32 {
-    let arguments = commandTree.expand(arguments)
+    let arguments = commandTree.expand(OutputFormat.extractOrExit(arguments))
     switch commandTree.dispatch(arguments, program: program) {
     case .help(let text, let status):
       print(text)
@@ -82,7 +82,7 @@ public enum MeshCLI {
         if rest.contains("--json") {
           let encoder = JSONEncoder()
           encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-          print(String(decoding: try encoder.encode(report), as: UTF8.self))
+          OutputFormat.print(json: try encoder.encode(report))
         } else {
           print(try report.yaml(), terminator: "")
         }
@@ -399,7 +399,10 @@ public enum MeshCLI {
           (try? status.get()).flatMap { try? encoder.encode($0) }.map { String(decoding: $0, as: UTF8.self) }
           ?? "{\"error\":\"no status from the mesh node\"}"
         if line != previous {
-          FileHandle.standardOutput.write(Data((line + "\n").utf8))
+          OutputFormat.print(json: line)
+          if OutputFormat.current == .yaml {
+            print("---")
+          }
           previous = line
         }
       } else {

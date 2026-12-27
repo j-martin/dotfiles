@@ -66,20 +66,24 @@ enum DictationCommand {
       let vocabulary =
         try DictationVocabulary.load(config)
         ?? DictationVocabulary(words: [], replacements: DictationReplacements([]), source: nil)
-      print(arguments.contains("--json") ? try vocabulary.json() : vocabulary.text())
+      if arguments.contains("--json") {
+        OutputFormat.print(json: try vocabulary.json())
+      } else {
+        print(vocabulary.text())
+      }
     } catch {
       fail("Could not read the dictation vocabulary: \(error)")
     }
   }
 
   static let inputUsage = """
-    Usage: nailgun dictation input [--json]
+    Usage: nailgun dictation input [--format json|yaml]
 
     Shows the input device dictation records from: the system's default input, which `audioInputPriority` in
     nailgun.yaml and Pick Input Device… choose.
     """
 
-  /// `nailgun dictation input [--json]`: prints the device dictation records from.
+  /// `nailgun dictation input [--format json|yaml]`: prints the device dictation records from.
   private static func input(_ arguments: [String]) {
     if arguments.contains("--help") || arguments.contains("-h") {
       print(inputUsage)
@@ -96,7 +100,7 @@ enum DictationCommand {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     do {
-      print(String(decoding: try encoder.encode(input), as: UTF8.self))
+      OutputFormat.print(json: try encoder.encode(input))
     } catch {
       fail("Could not encode the input device: \(error)")
     }
@@ -256,10 +260,11 @@ enum DictationCommand {
         rows = rows.filter(\.isTraining)
       }
       let totals = DictationListing.Totals(rows, databaseBytes: DictationDatabase.fileBytes(path: paths.databasePath))
-      print(
-        options.json
-          ? try DictationListing.json(rows, totals: totals)
-          : DictationListing.render(rows, totals: totals, databasePath: paths.databasePath))
+      if options.json {
+        OutputFormat.print(json: try DictationListing.json(rows, totals: totals))
+      } else {
+        print(DictationListing.render(rows, totals: totals, databasePath: paths.databasePath))
+      }
     } catch {
       fail("dictation list failed: \(error)")
     }

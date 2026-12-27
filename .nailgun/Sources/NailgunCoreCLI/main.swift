@@ -53,6 +53,7 @@ let tree = CommandTree(
   footer: """
     nailgun's commands that run without the app, e.g. on a Linux box, laid out as `nailgun` is (alias ngc).
     Run `nailgun-core <command|group> --help` (or `nailgun-core help <path...>`) for details.
+    A command printing JSON takes `--format json|yaml`, `--json` standing for `--format json`.
     """)
 
 func fail(_ message: String) -> Never {
@@ -62,7 +63,8 @@ func fail(_ message: String) -> Never {
 
 /// The commands showing their own tree's help.
 let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"]]
-let arguments = CommandTree.delegatingHelp(tree.expand(Array(CommandLine.arguments.dropFirst())), to: delegated)
+let arguments = CommandTree.delegatingHelp(
+  tree.expand(OutputFormat.extractOrExit(Array(CommandLine.arguments.dropFirst()))), to: delegated)
 let rest = Array(arguments.dropFirst())
 let program = "nailgun-core"
 if !delegated.contains(where: { arguments.starts(with: $0) }) {

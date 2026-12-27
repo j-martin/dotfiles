@@ -69,7 +69,7 @@ extension SpaceCLI {
         name: "list", aliases: ["ls", "l"],
         summary: "List spaces",
         detail: """
-          [--archived] [--json] [--machines]
+          [--archived] [--format json|yaml] [--machines]
 
             List spaces, most recent first, marked done, PRs closed, stale, empty, or snoozed.
             --machines also lists spaces on connected Herdr machines as <machine>:<directory>.
@@ -78,7 +78,7 @@ extension SpaceCLI {
         name: "status", aliases: ["st"],
         summary: "Sync and show status of every space",
         detail: """
-          [--no-sync] [--json] [--remove]
+          [--no-sync] [--format json|yaml] [--remove]
 
             Sync every space (unless --no-sync) and print a table of tasks done, PRs merged/closed/open,
             status, and next action. --remove then opens the multi-select delete picker with those rows.
@@ -147,7 +147,7 @@ extension SpaceCLI {
         name: "wake", aliases: ["wa"],
         summary: "Wake a snoozed space (or list pending wakes)",
         detail: """
-          [space] [--pending] [--json] [--ack]
+          [space] [--pending] [--format json|yaml] [--ack]
 
             Wake the space by hand. With --pending, print spaces woken by sync not yet acknowledged
             (--json for structured output, --ack to clear them).
@@ -182,7 +182,7 @@ extension SpaceCLI {
         name: "changes", aliases: ["ch"],
         summary: "List or open files changed in a space's repositories",
         detail: """
-          [space] [--space <space>] [--json] [--open]
+          [space] [--space <space>] [--format json|yaml] [--open]
 
             Print files changed in each repository since its branch left origin/HEAD (committed,
             uncommitted, and untracked). --open (-o) picks one and opens it with nailgun open.
@@ -201,7 +201,7 @@ extension SpaceCLI {
         name: "which", aliases: ["w"],
         summary: "Print the space holding a path",
         detail: """
-          [path] [--json] [--no-home-root] [--holding]
+          [path] [--format json|yaml] [--no-home-root] [--holding]
 
             Print the space holding a path (current directory by default). --no-home-root ignores root: ~
             spaces (dotfiles). --holding prints `<path>\\t<name>` for the single space holding the directory
@@ -242,7 +242,7 @@ extension SpaceCLI {
             name: "list", aliases: ["ls", "l"],
             summary: "List GitHub repositories from the picker cache",
             detail: """
-              [--refresh] [--json]
+              [--refresh] [--format json|yaml]
 
                 List the GitHub repositories cached for the picker; --refresh fetches them again.
               """),
@@ -420,7 +420,7 @@ extension SpaceCLI {
                 name: "list", aliases: ["ls", "l"],
                 summary: "List the unsent prompts of each agent of the space",
                 detail: """
-                  [--space <space>] [--json]
+                  [--space <space>] [--format json|yaml]
 
                     List each agent with unsent prompts, live with its status or gone, then its prompts.
                   """),
@@ -472,7 +472,7 @@ extension SpaceCLI {
             name: "sessions", aliases: ["se"],
             summary: "List agent sessions recorded in a space",
             detail: """
-              [space] [--all] [--json]
+              [space] [--all] [--format json|yaml]
 
                 Print Claude, Copilot, and OpenCode sessions recorded in the space (all spaces with --all).
               """),
@@ -542,7 +542,7 @@ extension SpaceCLI {
             name: "plan", aliases: ["p"],
             summary: "Print the moves that put every Herdr terminal in its space",
             detail: """
-              [--json]
+              [--format json|yaml]
 
                 Print the terminal moves needed to put every Herdr terminal in its space.
               """),
@@ -550,7 +550,7 @@ extension SpaceCLI {
             name: "layout", aliases: ["ly"],
             summary: "Print every space with its Herdr tabs, panes, terminals, and labels",
             detail: """
-              [--json]
+              [--format json|yaml]
 
                 Print every space with its Herdr space, tabs, panes, terminals, and labels.
               """),
@@ -558,7 +558,7 @@ extension SpaceCLI {
             name: "pane", aliases: ["pa"],
             summary: "Tell everything known of a terminal, and where its space is ambiguous",
             detail: """
-              [terminal] [--json]
+              [terminal] [--format json|yaml]
 
                 Tell everything known of a Herdr terminal, the caller's ($HC_TERMINAL_ID) without one: where Herdr
                 shows it (space, tab, pane), the space its `jm.space` label names, its directories and program, the spaces
