@@ -6,7 +6,9 @@ swift = "6.4.2"
 # Release builds compile each file apart, on every core, rather than the whole module on one: a change rebuilds in a
 # third of the time for the same binary size. Only the deprecated `native` build system takes the flag: the default
 # one fails to find its per-file dependency files. Its own scratch path: a release build with other flags (an editor, a
-# plain `swift build -c release`) in the same tree would make the next one compile everything again.
+# plain `swift build -c release`) in the same tree would make the next one compile everything again. Its output goes
+# through `cat`: SwiftPM adds `-color-diagnostics` when stdout is a terminal, so a build from a terminal and one from
+# the daemon (Hyper-R) would otherwise invalidate each other's cache.
 NAILGUN_RELEASE_BUILD = "--configuration release --build-system native -Xswiftc -no-whole-module-optimization --scratch-path .build/nailgun"
 
 [tasks.build]
@@ -15,7 +17,7 @@ alias = "install"
 sources = ["Package.swift", "Package.resolved", "Sources/**/*.swift", "App/Info.plist", "App/MediaSessions/*", "scripts/nailgun-app", "scripts/nailgun-icon.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun"]
 run = [
-  "swift build $NAILGUN_RELEASE_BUILD",
+  "set -o pipefail; swift build $NAILGUN_RELEASE_BUILD | cat",
   'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/nailgun/release/nailgun-core" "$HOME/bin/nailgun-core"',
   "scripts/nailgun-app",
   '"$HOME/bin/nailgun" utils aliases --write',
@@ -57,7 +59,7 @@ description = "Build `nailgun-core`, the space commands without the app (e.g. on
 sources = ["Package.swift", "Package.resolved", "Sources/NailgunFoundation/**/*.swift", "Sources/NailgunCoreCLI/**/*.swift"]
 outputs = ["{{env.HOME}}/bin/nailgun-core"]
 run = [
-  "swift build $NAILGUN_RELEASE_BUILD --product nailgun-core",
+  "set -o pipefail; swift build $NAILGUN_RELEASE_BUILD --product nailgun-core | cat",
   'mkdir -p "$HOME/bin" && ln -sf "$PWD/.build/nailgun/release/nailgun-core" "$HOME/bin/nailgun-core"',
 ]
 
