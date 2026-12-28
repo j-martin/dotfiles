@@ -189,6 +189,9 @@ func printAliases(_ arguments: [String]) {
       ["utils", "ssh"]: SSHCLI.commandTree, ["utils", "machine"]: MachineCLI.commandTree,
     ])
   let script = CommandAliases.zsh(CommandAliases.aliases(tree, prefix: "n", program: "nailgun"))
+  for problem in FlagShorts.problems(tree, program: "nailgun") {
+    FileHandle.standardError.write(Data("⚠️ \(problem)\n".utf8))
+  }
   guard arguments.first == "--write" else {
     print(script, terminator: "")
     return

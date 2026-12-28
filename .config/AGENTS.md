@@ -218,6 +218,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 - A command printing structured data takes `--output json|yaml` (`j` and `y` for short; `-o` for short, taken only when a format follows it, `-o` alone staying another command's flag, e.g. `space changes --open`; `OutputFormat`, read where the command line comes in), `--json` kept as `--output json`; it prints through `OutputFormat.print(json:)`, never `print` of its JSON, and its synopsis shows `[--output|-o json|yaml]`.
 - A command listing items (e.g. `media list`, `utils jobs`) lists this machine's alone by default; `--mesh` (`-m` for short, on every command taking it) lists those of every machine of the mesh too, each marked with its machine (`machine`, and `remote` in `--json`).
   The `mesh` commands are about the mesh itself and list every machine without it.
+- Every flag of `nailgun` and `nailgun-core` has a shorthand (e.g. `-f` for `--force`), the same one for the same flag in every command (`FlagShorts.canonical`, a command overriding it only where two of its flags would clash), shown in its command's `--help` and expanded by `CommandTree.dispatch` before the command parses its arguments; a test fails on a flag of a synopsis without one.
 - We want aliases for all commands, e.g. `n s h a` => `nailgun space herdr arrange`.
   Every `list` command takes `ls` too, with its other aliases (e.g. `space list (ls, l)`).
 - Non-interactive terminals: never open `/dev/tty` unconditionally for prompts or pickers.

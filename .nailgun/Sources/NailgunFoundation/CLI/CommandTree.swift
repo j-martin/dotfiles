@@ -89,16 +89,21 @@ public struct CommandTree: Sendable {
   private func expandPath(_ arguments: [String]) -> [String] {
     var result = arguments
     var candidates = nodes
+    var current: Node?
     var index = 0
     while index < result.count {
       guard let matched = candidates.first(where: { $0.matches(result[index]) }) else {
         break
       }
       result[index] = matched.name
+      current = matched
       candidates = matched.children
       index += 1
     }
-    return result
+    guard let current else {
+      return result
+    }
+    return Array(result.prefix(index)) + FlagShorts.expand(Array(result.dropFirst(index)), for: current)
   }
 
   /// Returns the canonical command path whose help `arguments` (already expanded) ask for, or `nil` when they run a
@@ -274,6 +279,12 @@ public struct CommandTree: Sendable {
     if !target.aliases.isEmpty {
       lines.append("")
       lines.append("Aliases: \(target.aliases.joined(separator: ", "))")
+    }
+    let shorts = FlagShorts.shorts(of: target)
+    if !shorts.isEmpty {
+      lines.append("")
+      lines.append(
+        "Flags: " + shorts.sorted { $0.key < $1.key }.map { "-\($0.value) (--\($0.key))" }.joined(separator: ", "))
     }
     if !target.children.isEmpty {
       lines.append("")

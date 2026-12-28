@@ -37,7 +37,7 @@ import Testing
     #expect(tree.expand(["c", "i", "--dry-run"]) == ["create", "intake", "--dry-run"])
     #expect(tree.expand(["c", "PLT-123"]) == ["create", "PLT-123"])
     #expect(tree.expand(["help", "repo", "a"]) == ["help", "repositories", "add"])
-    #expect(tree.expand(["rm", "-a"]) == ["delete", "-a"])
+    #expect(tree.expand(["rm", "-a"]) == ["delete", "--all"])
   }
 
   @Test func resolvesHelpPathsAndPassThrough() {
