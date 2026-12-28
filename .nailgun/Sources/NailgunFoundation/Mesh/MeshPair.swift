@@ -45,13 +45,15 @@ public struct MeshPair: Sendable {
   // MARK: Listening
 
   /// Listens on `port` for `seconds` for one side joining with `code`, adds its key, and returns its request; nil when
-  /// none came, or after `MeshPairing.maxFailures` wrong codes. `report` tells each attempt.
+  /// none came, or after `MeshPairing.maxFailures` wrong codes. `ready` runs once it listens, `report` tells each
+  /// attempt.
   public func listen(
     code: String, port: Int = MeshPairing.port, seconds: Int = MeshPairing.listenSeconds,
-    report: (String) -> Void
+    ready: () -> Void = {}, report: (String) -> Void
   ) throws -> MeshPairing.Request? {
     let listener = try TCPSocket.listening(port: port)
     defer { close(listener) }
+    ready()
     let deadline = Date().addingTimeInterval(TimeInterval(seconds))
     var failures = 0
     while failures < MeshPairing.maxFailures, let connection = TCPSocket.accept(listener, until: deadline) {

@@ -90,6 +90,7 @@ public enum NailgunMenu {
       .action("Add or Remove Machines in Herdr…", name: "mesh.herdr"),
       .action("Open a Shell on Another Machine…", name: "mesh.ssh"),
       .action("Pair a Machine or the iOS App…", name: "mesh.pair"),
+      .action("Pair With a Machine of the Mesh…", name: "mesh.pairWith"),
       .action("Start the Mesh Here", name: "mesh.start"), .action("Stop the Mesh Here", name: "mesh.stop"),
       .separator,
       .action("Place a Mac Beside This One…", name: "mesh.input.place"),

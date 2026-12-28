@@ -111,7 +111,7 @@ extension MeshCLI {
 
 extension MeshCLI {
   /// Adds the host `name` to `mesh.hosts` of the private settings, the rest kept as written; false when it is there.
-  static func addHost(name: String, destination: String, options: [String]) throws -> Bool {
+  package static func addHost(name: String, destination: String, options: [String]) throws -> Bool {
     guard !((try? MeshSettings.load())??.hosts.contains { $0.name == name } ?? false) else {
       return false
     }

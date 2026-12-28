@@ -21,6 +21,9 @@ package final class MeshModule: Module {
       Output.log("Accepting the key of \(session.from) from the tunnels", level: "info", logger: "mesh")
       MeshAuthorize.handle(session)
     }
+    context.mesh.handleSession(MeshPairInvite.info) { session in
+      DispatchQueue.main.async { Self.confirmPairing(session) }
+    }
     context.mesh.handleSession(MeshAddresses.info) { session in
       MeshAddresses.handle(session, settings: (try? MeshSettings.load()) ?? nil)
     }
@@ -52,6 +55,7 @@ package final class MeshModule: Module {
     context.automation.register("mesh.herdr") { _ in Self.pickHerdrMachines() }
     context.automation.register("mesh.ssh") { _ in Self.pickShell() }
     context.automation.register("mesh.pair") { _ in Self.pair() }
+    context.automation.register("mesh.pairWith") { _ in Self.pickPairing() }
     context.automation.register("mesh.start") { [weak self] _ in self?.switchNode(stopped: false) }
     context.automation.register("mesh.stop") { [weak self] _ in self?.switchNode(stopped: true) }
     context.automation.register("mesh.reconnect") { [weak self] _ in
@@ -113,6 +117,105 @@ package final class MeshModule: Module {
           Alert.show("Mesh - No machine paired", seconds: 4)
         case .failure(let error):
           Alert.show("Mesh - Could not pair: \(error)", seconds: 6)
+        }
+      }
+    }
+  }
+
+  /// Asks whether to pair with the machine of `session` (`mesh pair --machine` there), then listens for it, refusing
+  /// once cancelled or after `MeshPairInvite.confirmSeconds`.
+  private static func confirmPairing(_ session: MeshSession) {
+    var answered = false
+    let rows = [PickerRow(text: "Pair with \(session.from)", id: 0), PickerRow(text: "Refuse", id: 1)]
+    Picker.shared.show(
+      PickerRequest(
+        placeholder: "\(session.from) asks to pair with this machine: its key may then sign in here",
+        rows: { _ in rows },
+        onChoose: { row, _ in
+          guard !answered else {
+            return
+          }
+          answered = true
+          guard row?.id == 0 else {
+            MeshPairInvite.refuse(session, "its user refused")
+            return
+          }
+          acceptPairing(session)
+        }))
+    DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(MeshPairInvite.confirmSeconds)) {
+      if !answered {
+        answered = true
+        MeshPairInvite.refuse(session, "no one confirmed within \(MeshPairInvite.confirmSeconds) s")
+      }
+    }
+  }
+
+  private static func acceptPairing(_ session: MeshSession) {
+    let alert = Alert.show(
+      "Mesh - Pairing with \(session.from)…", seconds: TimeInterval(MeshPairing.listenSeconds))
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = Result {
+        try MeshPairInvite.accept(session, settings: (try? MeshSettings.load()) ?? nil) {
+          Output.log($0, level: "warning", logger: "mesh")
+        }
+      }
+      DispatchQueue.main.async {
+        alert.close()
+        switch result {
+        case .success(let request?):
+          Alert.show("Mesh - Paired with \(request.name): its key may sign in here", seconds: 6)
+        case .success(nil):
+          Alert.show("Mesh - \(session.from) did not pair", seconds: 4)
+        case .failure(let error):
+          Alert.show("Mesh - Could not pair with \(session.from): \(error)", seconds: 6)
+        }
+      }
+    }
+  }
+
+  /// Picks a machine of the mesh, then pairs with it (`mesh pair --machine <machine>`) in the background, its user
+  /// confirming there.
+  private static func pickPairing() {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let found = Result { try MeshCLI.fullStatus() }
+      DispatchQueue.main.async {
+        guard case .success(let status) = found else {
+          if case .failure(let error) = found {
+            Alert.show("Mesh - \(error)", seconds: 6)
+          }
+          return
+        }
+        let machines = status.machines.keys.filter { $0 != status.name }.sorted()
+        let rows = machines.indices.map { PickerRow(text: machines[$0], id: $0) }
+        Picker.shared.show(
+          PickerRequest(
+            placeholder: "Pair with (confirmed there)",
+            rows: { query in rows.filter { FuzzyMatcher.matches($0.text, query: query) } },
+            onChoose: { row, _ in
+              if let row {
+                pairWith(machines[row.id])
+              }
+            }))
+      }
+    }
+  }
+
+  private static func pairWith(_ machine: String) {
+    let alert = Alert.show(
+      "Mesh - Asking \(machine) to pair: confirm there", seconds: TimeInterval(MeshPairInvite.confirmSeconds))
+    DispatchQueue.global(qos: .userInitiated).async {
+      let result = Result { () -> String in
+        let (joined, destination) = try MeshPairInvite.join(machine)
+        _ = try MeshCLI.addHost(name: joined.reply.name, destination: destination, options: [])
+        return destination
+      }
+      DispatchQueue.main.async {
+        alert.close()
+        switch result {
+        case .success(let destination):
+          Alert.show("Mesh - Paired with \(machine) at \(destination)", seconds: 6)
+        case .failure(let error):
+          Alert.show("Mesh - Could not pair with \(machine): \(error)", seconds: 8)
         }
       }
     }

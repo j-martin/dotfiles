@@ -321,11 +321,26 @@ public enum MeshCLI {
       SpaceCLI.printError("Paired with \(request.name)\(user): its key may sign in here.")
       return 0
     }
+    if let first = arguments.first, ["--machine", "-m"].contains(first) {
+      guard arguments.count == 2 else {
+        return fail("Usage: \(program) pair --machine <machine>")
+      }
+      let machine = try meshMachine(named: arguments[1])
+      SpaceCLI.printError("Asking \(machine) to pair: confirm there within \(MeshPairInvite.confirmSeconds) s.")
+      let (joined, destination) = try MeshPairInvite.join(machine, pair: pairing)
+      return try finishJoin(joined, destination: destination, options: [])
+    }
     guard arguments.count >= 2 else {
-      return fail("Usage: \(program) pair [<destination> <code> [ssh options...]]")
+      return fail("Usage: \(program) pair [<destination> <code> [ssh options...] | --machine <machine>]")
     }
     let options = Array(arguments.dropFirst(2))
     let joined = try pairing.join(destination: destination, code: arguments[1], options: options)
+    return try finishJoin(joined, destination: destination, options: options)
+  }
+
+  /// Tells what joining `destination` did, makes sure ssh signs in there with the key paired, and adds the machine to
+  /// the mesh hosts.
+  private static func finishJoin(_ joined: MeshPair.Joined, destination: String, options: [String]) throws -> Int32 {
     let reply = joined.reply
     SpaceCLI.printError(
       "Paired with \(reply.name) as \(reply.user): trusted its \(reply.hostKeys.count) host keys, let its"
@@ -908,6 +923,7 @@ public enum MeshCLI {
     node.describe(MeshHomeSync.rebuildInfo)
     MeshBinaries.infos.forEach(node.describe)
     node.describe(MeshAuthorize.info)
+    node.describe(MeshPairInvite.info)
     node.onEvent = { event, _, _, session in
       switch event {
       case MeshHomeSync.event: MeshHomeSync.handle(session)
@@ -916,6 +932,8 @@ public enum MeshCLI {
       case MeshBinaries.uploadEvent: MeshBinaries.handleUpload(session)
       case MeshBinaries.installEvent: MeshBinaries.handleInstall(session)
       case MeshAuthorize.event: MeshAuthorize.handle(session)
+      case MeshPairInvite.event:
+        MeshPairInvite.refuse(session, "no one here to confirm: run `mesh pair` there and join it with its code")
       case MeshAddresses.event: MeshAddresses.handle(session, settings: settings)
       default: break
       }
