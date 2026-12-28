@@ -459,6 +459,53 @@ final class MeshClient {
     return try await pair(host, code: invitation.code)
   }
 
+  /// The machines reachable through the mesh without a host here, which `pair(machine:)` can pair with.
+  var unpairedMachines: [String] {
+    let hosted = Set(hosts.map(\.name))
+    return machines.filter { !hosted.contains($0) }
+  }
+
+  /// Pairs with `machine`, reached through the mesh, over the mesh (`mesh.pair.invite`): once its user confirms
+  /// there, it authorizes the device's key and replies its user, host keys and addresses, added as a host of its
+  /// name, a host of the same name replaced. Returns the host paired.
+  func pair(machine: String) async throws -> MeshHost {
+    guard let key = authorizedKey else {
+      throw MeshFailure(description: keyFailure ?? "This device has no SSH key")
+    }
+    let replies = await withCheckedContinuation { continuation in
+      request(
+        MeshPairInvite.event, arguments: [key], to: machine,
+        timeout: Double(MeshPairInvite.confirmSeconds + 10)
+      ) { continuation.resume(returning: $0) }
+    }
+    guard let reply = replies.first(where: { $0.from == machine }), let answer = MeshPairInvite.Answer(reply.arguments)
+    else {
+      throw MeshFailure(description: "\(machine) did not answer: is its nailgun up to date, and its user there?")
+    }
+    switch answer {
+    case .refused(let reason):
+      throw MeshFailure(description: "\(machine) refused: \(reason)")
+    case .paired(let paired):
+      guard let address = paired.addresses.first else {
+        throw MeshFailure(description: "\(machine) told no address to reach it at")
+      }
+      var host = hosts.first { $0.name == paired.name } ?? MeshHost(name: paired.name, address: "", user: "")
+      host.address = address
+      host.alternatives = Array(paired.addresses.dropFirst())
+      host.user = paired.user
+      if !paired.hostKeys.isEmpty {
+        for address in host.addresses {
+          knownHosts.pair(paired.hostKeys, for: host.endpoint(of: address))
+        }
+      }
+      save(host)
+      write("Paired with \(host.name) as \(host.user) over the mesh", level: "info")
+      connections[host.id]?.close()
+      relink()
+      return host
+    }
+  }
+
   /// Removes `host`: closes its link, and forgets the host keys of its addresses, so pairing again starts afresh.
   func delete(_ host: MeshHost) {
     hosts.removeAll { $0.id == host.id }

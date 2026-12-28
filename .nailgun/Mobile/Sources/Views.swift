@@ -330,6 +330,7 @@ struct SettingsView: View {
         }
         .foregroundStyle(.tint)
         ScanPairingButton()
+        MeshPairingButton()
       }
     }
     .navigationTitle("Settings")

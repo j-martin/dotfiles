@@ -62,6 +62,48 @@ struct ScanPairingButton: View {
   }
 }
 
+/// Pairs with a machine reached through the mesh, asked over it, its user confirming there (`MeshPairInvite`).
+struct MeshPairingButton: View {
+  @Environment(MeshClient.self) private var client
+  @State private var pairing: String?
+  @State private var result: String?
+
+  var body: some View {
+    Menu {
+      ForEach(client.unpairedMachines, id: \.self) { machine in
+        Button(machine) { pair(machine) }
+      }
+    } label: {
+      if let pairing {
+        Label("Confirm on \(pairing)…", systemImage: "hourglass")
+      } else {
+        Label("Pair With a Machine of the Mesh…", systemImage: "point.3.connected.trianglepath.dotted")
+      }
+    }
+    .disabled(pairing != nil || client.unpairedMachines.isEmpty)
+    .alert(
+      "Pairing", isPresented: Binding(get: { result != nil }, set: { if !$0 { result = nil } }), presenting: result
+    ) { _ in
+      Button("OK") { result = nil }
+    } message: { text in
+      Text(text)
+    }
+  }
+
+  private func pair(_ machine: String) {
+    pairing = machine
+    Task {
+      do {
+        let host = try await client.pair(machine: machine)
+        result = "Paired with \(host.name): this device signs in as \(host.user) with its key."
+      } catch {
+        result = "\(error)"
+      }
+      pairing = nil
+    }
+  }
+}
+
 /// The camera scanning QR codes, each one read passed to `found` until it returns true.
 private struct QRScanner: UIViewControllerRepresentable {
   let found: (String) -> Bool

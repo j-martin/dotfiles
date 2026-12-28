@@ -327,8 +327,23 @@ public enum MeshCLI {
       }
       let machine = try meshMachine(named: arguments[1])
       SpaceCLI.printError("Asking \(machine) to pair: confirm there within \(MeshPairInvite.confirmSeconds) s.")
-      let (joined, destination) = try MeshPairInvite.join(machine, pair: pairing)
-      return try finishJoin(joined, destination: destination, options: [])
+      let joined = try MeshPairInvite.join(machine, pair: pairing)
+      let paired = joined.paired
+      SpaceCLI.printError(
+        "Paired with \(paired.name) as \(paired.user): trusted its \(paired.hostKeys.count) host keys, let its"
+          + " \(paired.keys.count) keys come back here.")
+      guard joined.direct else {
+        SpaceCLI.printError(
+          "No address of \(machine) answers ssh from here: reach it through the tunnels as \(joined.destination).")
+        return 0
+      }
+      try SSHHostKey(host: joined.destination).ensure(prompter: TerminalPrompter())
+      SpaceCLI.printError("ssh \(joined.destination) signs in with \(SSHHostKey(host: joined.destination).path).")
+      if try addHost(name: paired.name, destination: joined.destination, options: []) {
+        SpaceCLI.printError(
+          "Added \(paired.name) to the mesh hosts of \(Paths.abbreviate(YAMLSettings.privatePath)).")
+      }
+      return 0
     }
     guard arguments.count >= 2 else {
       return fail("Usage: \(program) pair [<destination> <code> [ssh options...] | --machine <machine>]")

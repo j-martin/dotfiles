@@ -78,8 +78,9 @@ extension MeshCLI {
           Pair with another machine, or the iOS app, without passwords: alone, listen on port \(MeshPairing.port) for
           \(MeshPairing.listenSeconds / 60) min and show a one-time code, and a QR code the iOS app scans; with a
           destination and that code, on the other machine, give it the key reaching it, trust its ssh host keys and
-          let its user come back. With --machine, a machine already in the mesh: ask it over the mesh, and once its
-          user confirms there (within \(MeshPairInvite.confirmSeconds) s), join it with the code it replies.
+          let its user come back. With --machine, a machine already in the mesh, even behind its tunnels: ask it
+          over the mesh, and once its user confirms there (within \(MeshPairInvite.confirmSeconds) s), exchange the
+          keys over the mesh, then add it to the mesh hosts at its first address answering ssh.
           """, passThrough: true),
       .init(
         name: "bootstrap", aliases: ["bs"], summary: "Put a new machine in the mesh over ssh alone",

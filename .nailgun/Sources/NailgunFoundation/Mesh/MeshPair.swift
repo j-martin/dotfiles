@@ -45,15 +45,13 @@ public struct MeshPair: Sendable {
   // MARK: Listening
 
   /// Listens on `port` for `seconds` for one side joining with `code`, adds its key, and returns its request; nil when
-  /// none came, or after `MeshPairing.maxFailures` wrong codes. `ready` runs once it listens, `report` tells each
-  /// attempt.
+  /// none came, or after `MeshPairing.maxFailures` wrong codes. `report` tells each attempt.
   public func listen(
     code: String, port: Int = MeshPairing.port, seconds: Int = MeshPairing.listenSeconds,
-    ready: () -> Void = {}, report: (String) -> Void
+    report: (String) -> Void
   ) throws -> MeshPairing.Request? {
     let listener = try TCPSocket.listening(port: port)
     defer { close(listener) }
-    ready()
     let deadline = Date().addingTimeInterval(TimeInterval(seconds))
     var failures = 0
     while failures < MeshPairing.maxFailures, let connection = TCPSocket.accept(listener, until: deadline) {
@@ -80,12 +78,12 @@ public struct MeshPair: Sendable {
   }
 
   /// Returns this user's public keys, `~/.ssh/id_*.pub`: what ssh signs in with by default, e.g. to come back here.
-  func userKeys() -> [String] {
+  public func userKeys() -> [String] {
     return ["id_ed25519", "id_ecdsa", "id_rsa"].compactMap { readKey(sshDirectory, $0 + ".pub", comment: true) }
   }
 
   /// Returns the system ssh server's host keys, as `type base64`.
-  func hostKeys() -> [String] {
+  public func hostKeys() -> [String] {
     return ["ssh_host_ed25519_key", "ssh_host_ecdsa_key", "ssh_host_rsa_key"].compactMap {
       readKey(systemDirectory, $0 + ".pub", comment: false)
     }
@@ -106,7 +104,7 @@ public struct MeshPair: Sendable {
 
   /// Adds `key`, an `authorized_keys` line, to `authorizedKeys` unless its key is there, and returns whether it did.
   @discardableResult
-  func authorize(_ key: String) throws -> Bool {
+  public func authorize(_ key: String) throws -> Bool {
     let words = key.split(whereSeparator: \.isWhitespace)
     guard words.count >= 2, words[0].hasPrefix("ssh-") || words[0].hasPrefix("ecdsa-") || words[0].hasPrefix("sk-")
     else {
@@ -249,7 +247,7 @@ public struct MeshPair: Sendable {
   }
 
   /// Copies the key at `source`, and its `.pub`, to `destination`, replacing the key there.
-  static func copyKey(from source: String, to destination: String) throws {
+  public static func copyKey(from source: String, to destination: String) throws {
     let files = FileManager.default
     for suffix in ["", ".pub"] {
       if files.fileExists(atPath: destination + suffix) {

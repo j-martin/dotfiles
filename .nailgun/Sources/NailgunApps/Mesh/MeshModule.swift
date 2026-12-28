@@ -129,7 +129,7 @@ package final class MeshModule: Module {
     let rows = [PickerRow(text: "Pair with \(session.from)", id: 0), PickerRow(text: "Refuse", id: 1)]
     Picker.shared.show(
       PickerRequest(
-        placeholder: "\(session.from) asks to pair with this machine: its key may then sign in here",
+        placeholder: "\(session.from) asks to pair with this machine: its keys may then sign in here",
         rows: { _ in rows },
         onChoose: { row, _ in
           guard !answered else {
@@ -151,21 +151,12 @@ package final class MeshModule: Module {
   }
 
   private static func acceptPairing(_ session: MeshSession) {
-    let alert = Alert.show(
-      "Mesh - Pairing with \(session.from)…", seconds: TimeInterval(MeshPairing.listenSeconds))
     DispatchQueue.global(qos: .userInitiated).async {
-      let result = Result {
-        try MeshPairInvite.accept(session, settings: (try? MeshSettings.load()) ?? nil) {
-          Output.log($0, level: "warning", logger: "mesh")
-        }
-      }
+      let result = Result { try MeshPairInvite.accept(session, settings: (try? MeshSettings.load()) ?? nil) }
       DispatchQueue.main.async {
-        alert.close()
         switch result {
-        case .success(let request?):
-          Alert.show("Mesh - Paired with \(request.name): its key may sign in here", seconds: 6)
-        case .success(nil):
-          Alert.show("Mesh - \(session.from) did not pair", seconds: 4)
+        case .success:
+          Alert.show("Mesh - Paired with \(session.from): its key may sign in here", seconds: 6)
         case .failure(let error):
           Alert.show("Mesh - Could not pair with \(session.from): \(error)", seconds: 6)
         }
@@ -200,23 +191,19 @@ package final class MeshModule: Module {
     }
   }
 
+  /// Runs `mesh pair --machine <machine>` in a new Herdr tab of `catchall`, where making its key may ask a
+  /// passphrase.
   private static func pairWith(_ machine: String) {
-    let alert = Alert.show(
-      "Mesh - Asking \(machine) to pair: confirm there", seconds: TimeInterval(MeshPairInvite.confirmSeconds))
     DispatchQueue.global(qos: .userInitiated).async {
-      let result = Result { () -> String in
-        let (joined, destination) = try MeshPairInvite.join(machine)
-        _ = try MeshCLI.addHost(name: joined.reply.name, destination: destination, options: [])
-        return destination
+      let command = "~/bin/nailgun-core mesh pair --machine \(Shell.quote(machine)); exec zsh -i"
+      let opened = Result {
+        let catchall = try SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
+        return try LiveHerdr().open(
+          catchall, directory: Paths.expand("~"), argv: ["/bin/zsh", "-ic", command], tabName: "pair \(machine)",
+          window: nil)
       }
-      DispatchQueue.main.async {
-        alert.close()
-        switch result {
-        case .success(let destination):
-          Alert.show("Mesh - Paired with \(machine) at \(destination)", seconds: 6)
-        case .failure(let error):
-          Alert.show("Mesh - Could not pair with \(machine): \(error)", seconds: 8)
-        }
+      if case .failure(let error) = opened {
+        DispatchQueue.main.async { Alert.show("Mesh - Could not pair with \(machine): \(error)", seconds: 6) }
       }
     }
   }
