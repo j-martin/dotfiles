@@ -33,22 +33,28 @@ public enum MeshAddresses {
     return (try? NailgunStore(path: storePath))?.read(document, as: [String: [String]].self) ?? [:]
   }
 
-  /// Keeps `addresses` as those `machine` told; true when they changed.
+  /// The addresses kept by machine, the latest told first.
+  static let maxKept = 16
+
+  /// Keeps `addresses`, those `machine` told now, before those it told before, which stay tried after them (e.g. its
+  /// address at home while away), `maxKept` at most; true when they changed.
   @discardableResult
   public static func learn(_ machine: String, _ addresses: [String], storePath: String = NailgunStore.defaultPath)
     -> Bool
   {
     var all = learned(storePath: storePath)
-    guard all[machine] != addresses, let store = try? NailgunStore(path: storePath),
-      let data = try? JSONEncoder().encode(
-        {
-          all[machine] = addresses
-          return all
-        }())
-    else {
+    let merged = merge(addresses, after: all[machine] ?? [])
+    guard all[machine] != merged, let store = try? NailgunStore(path: storePath) else {
       return false
     }
-    return (try? store.setDocument(document, data)) != nil
+    all[machine] = merged
+    return (try? store.write(document, all)) != nil
+  }
+
+  /// Returns `told` then the addresses of `before` it lacks, each once, `maxKept` at most.
+  public static func merge(_ told: [String], after before: [String]) -> [String] {
+    var seen = Set<String>()
+    return Array((told + before).filter { seen.insert($0).inserted }.prefix(maxKept))
   }
 
   /// The addresses to try for `host`, in turn: its own, then those its machine told (`learned`), each once.

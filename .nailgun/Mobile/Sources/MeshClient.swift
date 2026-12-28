@@ -42,6 +42,9 @@ final class MeshClient {
   private static let hostsKey = "hosts"
   private static let nameKey = "deviceName"
   private static let machinesKey = "knownMachines"
+  private static let addressesKey = "learnedAddresses"
+  /// The addresses kept by machine, the latest told first, as the Macs keep them (`MeshAddresses`).
+  private static let maxAddresses = 16
   private static let eventsSeconds = 5.0
 
   private(set) var status: MeshStatus
@@ -61,6 +64,12 @@ final class MeshClient {
   private(set) var knownMachines: Set<String> {
     didSet { UserDefaults.standard.set(knownMachines.sorted(), forKey: Self.machinesKey) }
   }
+  /// The addresses each machine told (`mesh.addresses`), by machine, tried after a host's own.
+  private var learnedAddresses: [String: [String]] {
+    didSet { save(learnedAddresses, as: Self.addressesKey) }
+  }
+  /// The hosts asked their addresses since they last became reachable.
+  private var askedAddresses: Set<String> = []
   var hosts: [MeshHost] {
     didSet {
       save(hosts, as: Self.hostsKey)
@@ -101,6 +110,7 @@ final class MeshClient {
     self.name = name
     hosts = Self.load([MeshHost].self, as: Self.hostsKey) ?? []
     knownMachines = Set(UserDefaults.standard.stringArray(forKey: Self.machinesKey) ?? [])
+    learnedAddresses = Self.load([String: [String]].self, as: Self.addressesKey) ?? [:]
     transport = SSHMeshTransport(knownHosts: knownHosts)
     router = MeshRouter(name: name, log: sink.write)
     status = MeshStatus(name: name, links: [], machines: [:], down: [:])
@@ -223,10 +233,48 @@ final class MeshClient {
     return status.machines.keys.filter { $0 != name }.sorted()
   }
 
-  /// The machines known, from a host or reached once, not reachable now, sorted.
+  /// The machines known, from a host or reached once, not reachable now, sorted; a former name of a machine
+  /// reachable, one of its addresses before its domain (`mac1624` of `mac1624.local`), is that machine.
   var unreachableMachines: [String] {
     let known = knownMachines.union(hosts.filter(\.isComplete).map(\.name))
-    return known.subtracting(status.machines.keys).subtracting([name]).sorted()
+    let reached = Set(status.machines.keys)
+    var formerNames = Set<String>()
+    for machine in reached {
+      for address in learnedAddresses[machine] ?? [] {
+        formerNames.insert(String(address.prefix { $0 != "." }))
+      }
+    }
+    return known.subtracting(reached).subtracting(formerNames).subtracting([name]).sorted()
+  }
+
+  /// The addresses to link `host` at, in turn: its own, then those its machine told.
+  func linkAddresses(of host: MeshHost) -> [String] {
+    var seen = Set<String>()
+    return (host.addresses + (learnedAddresses[host.name] ?? [])).filter { seen.insert($0).inserted }
+  }
+
+  /// Asks the hosts reachable their addresses, once each time they become so, keeping what they tell before what
+  /// they told before, and trusting at them the host keys paired at their own.
+  private func askAddresses(reached: Set<String>) {
+    askedAddresses.formIntersection(reached)
+    for host in hosts where host.isComplete && reached.contains(host.name) && !askedAddresses.contains(host.name) {
+      askedAddresses.insert(host.name)
+      request("mesh.addresses", arguments: [], to: host.name) { replies in
+        guard let told = replies.first(where: { $0.from == host.name })?.arguments, !told.isEmpty else {
+          return
+        }
+        var seen = Set<String>()
+        let merged = Array(
+          (told + (self.learnedAddresses[host.name] ?? [])).filter { seen.insert($0).inserted }.prefix(
+            Self.maxAddresses))
+        guard merged != self.learnedAddresses[host.name] else {
+          return
+        }
+        self.learnedAddresses[host.name] = merged
+        self.knownHosts.extendPairing(of: host.endpoint, to: merged.map { host.endpoint(of: $0) })
+        self.write("\(host.name) may be reached at \(merged.joined(separator: ", "))", level: "info")
+      }
+    }
   }
 
   /// The machines a message goes through to reach `machine`, empty when it is linked; nil when it is not reachable.
@@ -372,7 +420,7 @@ final class MeshClient {
 
   /// The address of `host` its link uses, see `addressIndex`.
   func linkedAddress(of host: MeshHost) -> String {
-    let addresses = host.addresses
+    let addresses = linkAddresses(of: host)
     return addresses[(addressIndex[host.id] ?? 0) % addresses.count]
   }
 
@@ -396,7 +444,7 @@ final class MeshClient {
       connection.close()
     }
     for host in hosts where host.isComplete && connections[host.id] == nil {
-      let addresses = host.addresses
+      let addresses = linkAddresses(of: host)
       let index = (addressIndex[host.id] ?? 0) % addresses.count
       var target = host
       target.address = addresses[index]
@@ -512,9 +560,10 @@ final class MeshClient {
     connections[host.id]?.close()
     connections[host.id] = nil
     addressIndex[host.id] = nil
-    for address in host.addresses {
+    for address in linkAddresses(of: host) {
       knownHosts.forget(host.endpoint(of: address))
     }
+    learnedAddresses[host.name] = nil
     write("Deleted the host \(host.name)", level: "info")
   }
 
@@ -529,7 +578,7 @@ final class MeshClient {
       return
     }
     connections[host.id] = nil
-    let addresses = host.addresses
+    let addresses = linkAddresses(of: host)
     let at = addresses.count > 1 ? " (at \(addresses[index % addresses.count]))" : ""
     write(
       "Link to \(host.name) ended\(at)" + (reason.map { ": \($0)" } ?? ""), level: reason == nil ? "info" : "error")
@@ -582,6 +631,7 @@ final class MeshClient {
           if !reached.isSubset(of: self.knownMachines) {
             self.knownMachines.formUnion(reached)
           }
+          self.askAddresses(reached: reached)
           if let asked = self.eventsMachines, asked != reached {
             self.loadEvents()
           }

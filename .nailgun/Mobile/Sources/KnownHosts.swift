@@ -48,6 +48,21 @@ final class KnownHosts: Sendable {
     }
   }
 
+  /// Requires the keys a pairing gave for `endpoint` at each of `others` too, those without keys of their own paired,
+  /// e.g. the other addresses a host tells.
+  func extendPairing(of endpoint: String, to others: [String]) {
+    lock.withLock {
+      var paired = Self.paired
+      guard let keys = paired[endpoint] else {
+        return
+      }
+      for other in others where paired[other] == nil {
+        paired[other] = keys
+      }
+      UserDefaults.standard.set(paired, forKey: Self.pairedKey)
+    }
+  }
+
   /// Forgets the keys of `endpoint`, e.g. once its machine was reinstalled.
   func forget(_ endpoint: String) {
     lock.withLock {

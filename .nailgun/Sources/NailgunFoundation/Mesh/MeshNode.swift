@@ -98,7 +98,7 @@ public final class MeshNode: @unchecked Sendable {
         guard let told = replies.first(where: { $0.from == host.name })?.arguments, !told.isEmpty else {
           return
         }
-        self?.learned[host.name] = told
+        self?.learned[host.name] = MeshAddresses.merge(told, after: self?.learned[host.name] ?? [])
         if MeshAddresses.learn(host.name, told) {
           self?.log("Mesh: \(host.name) may be reached at \(told.joined(separator: ", "))", "info")
         }

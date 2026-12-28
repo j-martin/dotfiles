@@ -153,8 +153,33 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
   /// Where the node of this machine listens, for `mesh serve`, `mesh status` and `mesh send`.
   public static let socketPath = Paths.expand("~/.local/share/nailgun/mesh.sock")
 
-  /// Returns this machine's short host name in lowercase.
+  /// The document keeping the name this machine first had, `defaultName`.
+  static let nameDocument = "mesh-name"
+
+  /// Returns this machine's name in the mesh without a `name` setting: its short host name in lowercase, as it was the
+  /// first time, kept in the `mesh-name` document, as macOS changes it with the network (`mac` on one, `mac1624` on
+  /// another), which made one machine two in the mesh.
   public static func defaultName() -> String {
+    return keptName
+  }
+
+  private static let keptName = defaultName(storePath: NailgunStore.defaultPath)
+
+  /// Returns the name `defaultName` keeps in the store at `storePath`, keeping it there the first time.
+  static func defaultName(storePath: String) -> String {
+    let store = try? NailgunStore(path: storePath)
+    if let kept = store?.read(nameDocument, as: String.self), !kept.isEmpty {
+      return kept
+    }
+    let name = hostShortName()
+    if !name.isEmpty, let data = try? JSONEncoder().encode(name) {
+      try? store?.setDocument(nameDocument, data)
+    }
+    return name
+  }
+
+  /// Returns this machine's short host name in lowercase, as it is now.
+  public static func hostShortName() -> String {
     return String(MachineEnv.hostName().split(separator: ".").first ?? "").lowercased()
   }
 

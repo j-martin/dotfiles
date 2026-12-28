@@ -23,6 +23,13 @@ public enum MeshPairQR {
     let host = MachineEnv.hostName()
     #if canImport(Darwin)
       addresses.append(host.contains(".") ? host : host + ".local")
+      // Bonjour's name, which differs from the host name a network gives, e.g. `mac1624.local` for `mac.home.lan`.
+      if let local = try? Shell.run("/usr/sbin/scutil", ["--get", "LocalHostName"]) {
+        let name = String(decoding: local, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty {
+          addresses.append(name + ".local")
+        }
+      }
     #else
       addresses.append(host)
     #endif

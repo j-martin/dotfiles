@@ -27,6 +27,27 @@ import Yams
     #expect(MeshAddresses.learned(storePath: path) == ["pi": ["pi.local"]])
   }
 
+  @Test func keepsWhatAMachineToldBeforeAfterWhatItTellsNow() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    MeshAddresses.learn("pi", ["pi.local", "10.0.0.2"], storePath: path)
+    #expect(MeshAddresses.learn("pi", ["pi.ts.net", "10.0.0.2"], storePath: path))
+    #expect(MeshAddresses.learned(storePath: path) == ["pi": ["pi.ts.net", "10.0.0.2", "pi.local"]])
+  }
+
+  @Test func keepsAtMostSoManyAddresses() {
+    let told = (0..<20).map { "10.0.0.\($0)" }
+    #expect(MeshAddresses.merge(told, after: ["pi.local"]).count == MeshAddresses.maxKept)
+  }
+
+  @Test func keepsTheNameAMachineHadFirst() throws {
+    let path = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite").path
+    defer { try? FileManager.default.removeItem(atPath: path) }
+    let store = try NailgunStore(path: path)
+    try store.write(MeshSettings.nameDocument, "mac")
+    #expect(MeshSettings.defaultName(storePath: path) == "mac")
+  }
+
   @Test func readsTheAddressesSetting() throws {
     let settings = try YAMLDecoder().decode(MeshSettings.self, from: "name: a\naddresses: [a.example.com]\n")
     #expect(settings.addresses == ["a.example.com"])
