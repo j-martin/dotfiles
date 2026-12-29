@@ -40,6 +40,22 @@ import Yams
     #expect(MeshAddresses.merge(told, after: ["pi.local"]).count == MeshAddresses.maxKept)
   }
 
+  @Test func triesTheQuickestAddressAnsweringNext() {
+    let addresses = ["box.local", "box.ts.net", "10.0.0.2"]
+    #expect(MeshAddresses.next(after: 0, in: addresses, answering: ["10.0.0.2", "box.ts.net"]) == 2)
+    #expect(MeshAddresses.next(after: 2, in: addresses, answering: ["10.0.0.2", "box.ts.net"]) == 1)
+  }
+
+  @Test func triesTheNextAddressWhenNoneAnswered() {
+    #expect(MeshAddresses.next(after: 2, in: ["a", "b", "c"], answering: []) == 0)
+  }
+
+  @Test func readsTheSSHPortOfAHost() {
+    #expect(MeshSettings.Host(name: "a").sshPort == 22)
+    #expect(MeshSettings.Host(name: "a", options: ["-p", "2200"]).sshPort == 2200)
+    #expect(MeshSettings.Host(name: "a", options: ["-oPort=2201"]).sshPort == 2201)
+  }
+
   @Test func keepsTheNameAMachineHadFirst() throws {
     let path = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).sqlite").path
     defer { try? FileManager.default.removeItem(atPath: path) }

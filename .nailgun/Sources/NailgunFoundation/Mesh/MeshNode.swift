@@ -43,6 +43,9 @@ public final class MeshNode: @unchecked Sendable {
   /// The index in its `addresses` of the address each host is linked to, by host, the next one tried once a link
   /// closes before it linked.
   private var addressIndex: [String: Int] = [:]
+  /// The addresses of each host that answered on its ssh port when its link last opened, the quickest first: those
+  /// tried next once the link closes before it linked.
+  private var answering: [String: [String]] = [:]
   /// The hosts linked since their link was opened.
   private var linkedSinceConnect: Set<String> = []
   /// The addresses the machines told (`MeshAddresses`), tried after a host's own.
@@ -322,6 +325,7 @@ public final class MeshNode: @unchecked Sendable {
       router.setDown(host.name, "ssh did not start: \(error)")
       return
     }
+    probe(host, addresses.filter { $0 != address })
     let writing = input.fileHandleForWriting
     let link = MeshLink(
       host: host.name, write: { try writing.write(contentsOf: $0) },
@@ -363,13 +367,31 @@ public final class MeshNode: @unchecked Sendable {
         self.router.setDown(name, String(reason.suffix(300)) + at)
         self.log("Mesh link to \(name) closed\(at): \(reason)", "info")
         if addresses.count > 1, !self.linkedSinceConnect.contains(name) {
-          let next = (index + 1) % addresses.count
+          let next = MeshAddresses.next(
+            after: index, in: addresses, answering: self.answering[name] ?? [])
           self.addressIndex[name] = next
           self.log("Mesh link to \(name): trying \(addresses[next]) next", "info")
         }
       }
     }.start()
     open(link, reading: output.fileHandleForReading)
+  }
+
+  /// Tries `addresses` of `host` on its ssh port at once, off the queue, and keeps those answering, the quickest
+  /// first, for the link to try next should it fail at the address it opened at.
+  private func probe(_ host: MeshSettings.Host, _ addresses: [String]) {
+    guard !addresses.isEmpty else {
+      answering[host.name] = []
+      return
+    }
+    let port = host.sshPort
+    let name = host.name
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let answered = MeshAddresses.answering(addresses, port: port)
+      self?.queue.async { [weak self] in
+        self?.answering[name] = answered
+      }
+    }
   }
 
   /// Takes a connection to the socket, from `mesh serve` or another `mesh` command.

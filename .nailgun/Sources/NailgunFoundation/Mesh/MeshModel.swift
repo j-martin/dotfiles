@@ -83,6 +83,25 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
       return [destination] + alternatives
     }
 
+    /// The port its ssh server listens on, as its `options` give it (`-p 2200`, `-oPort=2200`), else 22.
+    public var sshPort: Int {
+      for (index, option) in options.enumerated() {
+        if option == "-p", index + 1 < options.count, let port = Int(options[index + 1]) {
+          return port
+        }
+        if option.hasPrefix("-p"), let port = Int(option.dropFirst(2)) {
+          return port
+        }
+        let lowered = option.lowercased()
+        for prefix in ["-oport=", "port="] where lowered.hasPrefix(prefix) {
+          if let port = Int(lowered.dropFirst(prefix.count)) {
+            return port
+          }
+        }
+      }
+      return 22
+    }
+
     public init(
       name: String, destination: String? = nil, alternatives: [String] = [], options: [String] = [],
       command: String? = nil, reversePort: Int? = nil

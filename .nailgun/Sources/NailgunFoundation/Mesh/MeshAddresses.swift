@@ -1,6 +1,12 @@
 import Foundation
 import MeshCore
 
+#if canImport(Glibc)
+  import Glibc
+#elseif canImport(Darwin)
+  import Darwin
+#endif
+
 /// The host names and addresses each machine may be reached at, for the links to try while one fails, e.g. its
 /// Tailscale name away from home: each machine tells its own, those of the `addresses` setting first, then those
 /// found here (`MeshPairQR.addresses`); a node asks the machines of its hosts and keeps what they told in the
@@ -61,5 +67,35 @@ public enum MeshAddresses {
   public static func addresses(of host: MeshSettings.Host, learned: [String: [String]]) -> [String] {
     var seen = Set<String>()
     return (host.addresses + (learned[host.name] ?? [])).filter { seen.insert($0).inserted }
+  }
+
+  /// Returns the addresses of `addresses` answering on `port` within `timeout` seconds, tried all at once, the
+  /// quickest first.
+  public static func answering(_ addresses: [String], port: Int, timeout: Int = 3) -> [String] {
+    final class Answers: @unchecked Sendable {
+      let lock = NSLock()
+      var items: [(address: String, seconds: TimeInterval)] = []
+    }
+    let answers = Answers()
+    DispatchQueue.concurrentPerform(iterations: addresses.count) { index in
+      let start = Date()
+      guard let socket = try? TCPSocket.connected(host: addresses[index], port: port, timeout: timeout) else {
+        return
+      }
+      close(socket)
+      let seconds = Date().timeIntervalSince(start)
+      answers.lock.withLock { answers.items.append((addresses[index], seconds)) }
+    }
+    return answers.items.sorted { $0.seconds < $1.seconds }.map(\.address)
+  }
+
+  /// Returns the index in `addresses` to try after the one at `index` failed: the quickest of `answering` other than
+  /// it, else the next one.
+  public static func next(after index: Int, in addresses: [String], answering: [String]) -> Int {
+    let failed = addresses[index % addresses.count]
+    if let quickest = answering.first(where: { $0 != failed }), let found = addresses.firstIndex(of: quickest) {
+      return found
+    }
+    return (index + 1) % addresses.count
   }
 }

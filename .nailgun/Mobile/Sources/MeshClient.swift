@@ -102,6 +102,9 @@ final class MeshClient {
   private var addressIndex: [UUID: Int] = [:]
   /// The hosts linked since their link was opened.
   private var linkedSinceConnect: Set<UUID> = []
+  /// The other addresses of each host that answered on its ssh port when its link last opened, the quickest first:
+  /// those tried next once the link closes before it linked.
+  private var answering: [UUID: [String]] = [:]
   private var timer: Timer?
   private let sink = LogSink()
 
@@ -455,6 +458,14 @@ final class MeshClient {
         router.queue.async { router.setDown(host.name, reason) }
         Task { @MainActor in self.ended(host, reason: reason, router: router, index: index) }
       }
+      let others = addresses.filter { $0 != target.address }
+      answering[host.id] = []
+      if !others.isEmpty {
+        Task {
+          let answered = await AddressProbe.answering(others, port: host.port)
+          self.answering[host.id] = answered
+        }
+      }
     }
   }
 
@@ -583,7 +594,9 @@ final class MeshClient {
     write(
       "Link to \(host.name) ended\(at)" + (reason.map { ": \($0)" } ?? ""), level: reason == nil ? "info" : "error")
     if addresses.count > 1, !linkedSinceConnect.contains(host.id) {
-      let next = (index + 1) % addresses.count
+      let failed = addresses[index % addresses.count]
+      let quickest = answering[host.id]?.first { $0 != failed }.flatMap { addresses.firstIndex(of: $0) }
+      let next = quickest ?? (index + 1) % addresses.count
       addressIndex[host.id] = next
       write("Trying \(host.name) at \(addresses[next]) next", level: "info")
     }
