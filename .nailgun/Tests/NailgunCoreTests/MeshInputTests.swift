@@ -81,6 +81,7 @@ struct MeshInputEventTests {
       .key(code: 0, down: true, autorepeat: false, flags: 0x2_0000), .flags(code: 56, flags: 0x2_0002),
       .media(data1: 0x10_0A00), .held(keys: [0, 12], flags: 0), .held(keys: [], flags: 0x8_0000), .leave,
       .back(position: 0.75), .takeover, .refused, .alive, .place(side: .left), .place(side: nil),
+      .enable(side: .right), .disable,
     ]
     for event in events {
       #expect(MeshInputEvent(arguments: event.arguments) == event)

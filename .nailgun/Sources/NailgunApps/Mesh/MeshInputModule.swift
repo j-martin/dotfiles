@@ -145,8 +145,15 @@ package final class MeshInputModule: Module {
     geometry = MeshInputGeometry(displays: ids.prefix(Int(count)).map { CGDisplayBounds($0) })
   }
 
-  /// Turns the sharing on or off here (`mesh input on`, `off`), kept across restarts.
-  private func turn(on: Bool) {
+  /// Turns the sharing on or off here (`mesh input on`, `off`), kept across restarts; turned off, on every Mac too
+  /// unless `everywhere` is false, e.g. as another Mac asked.
+  private func turn(on: Bool, everywhere: Bool = true) {
+    if !on {
+      stop()
+      if everywhere {
+        context.mesh.send(MeshInputEvent.event, arguments: MeshInputEvent.disable.arguments)
+      }
+    }
     do {
       try store.set(off: !on)
     } catch {
@@ -529,11 +536,17 @@ package final class MeshInputModule: Module {
       stopLending(at: position, leave: false)
     case (.lending(let to, _), .takeover) where to == machine:
       stopLending(at: nil, leave: false)
-    case (.lending(let to, _), .refused) where to == machine:
+    case (.lending(let to, let side), .refused) where to == machine:
       stopLending(at: nil, leave: false)
-      Alert.show(
-        "Mesh - \(machine) takes no keyboard and mouse from this Mac: its \(MeshInputSettings.settingKey) setting "
-          + "must name this Mac, and `mesh input` be on there", seconds: 6)
+      askToEnable(machine, on: side)
+    case (_, .enable(let side)):
+      enabled(by: machine, at: side)
+    case (_, .disable):
+      guard !store.isOff else {
+        return
+      }
+      turn(on: false, everywhere: false)
+      Alert.show("Mesh - \(machine) turned the keyboard and mouse sharing off", seconds: 4)
     case (.lending(let to, _), .alive) where to == machine:
       lastHeard = Date()
     case (.borrowing(let from, _), _) where from == machine:
@@ -627,7 +640,7 @@ package final class MeshInputModule: Module {
       }
     case .leave:
       stopBorrowing(sending: nil)
-    case .enter, .back, .takeover, .refused, .alive, .place:
+    case .enter, .back, .takeover, .refused, .alive, .place, .enable, .disable:
       break
     }
   }
@@ -833,6 +846,42 @@ package final class MeshInputModule: Module {
   }
 
   /// Places `machine` as it placed this Mac, beyond the `side` edge here.
+  /// Asks whether to turn the sharing on at `machine`, on `side` of this Mac, which took no keyboard and mouse from
+  /// it, then asks it to.
+  private func askToEnable(_ machine: String, on side: MeshInputSettings.Side) {
+    let rows = [
+      PickerRow(text: "Share the keyboard and mouse with \(machine)", id: 0), PickerRow(text: "Cancel", id: 1),
+    ]
+    Picker.shared.show(
+      PickerRequest(
+        placeholder:
+          "\(machine), on the \(side.rawValue) of this Mac, does not share the keyboard and mouse: turn it on there?",
+        rows: { _ in rows },
+        onChoose: { [weak self] row, _ in
+          guard row?.id == 0 else {
+            return
+          }
+          self?.send(.enable(side: side.opposite), to: machine)
+          Alert.show(
+            "Mesh - Turning the keyboard and mouse sharing on at \(machine): push the pointer again", seconds: 4)
+        }))
+  }
+
+  /// Turns the sharing on here as `machine` asked, placing it on `side` of this Mac.
+  private func enabled(by machine: String, at side: MeshInputSettings.Side) {
+    do {
+      try store.set(off: false)
+      try store.place(machine, at: side)
+    } catch {
+      Alert.show("Mesh - Could not share the keyboard and mouse with \(machine): \(error)", seconds: 6)
+      return
+    }
+    readSettings()
+    Alert.show(
+      "Mesh - Sharing the keyboard and mouse with \(machine), on the \(side.rawValue) of this Mac, as it asked",
+      seconds: 4)
+  }
+
   private func placed(by machine: String, at side: MeshInputSettings.Side?) {
     do {
       try store.place(machine, at: side)

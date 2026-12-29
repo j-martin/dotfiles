@@ -30,6 +30,10 @@ public enum MeshInputEvent: Equatable, Sendable {
   case takeover
   /// The Mac does not take this machine's keyboard and mouse: off, or not its neighbor.
   case refused
+  /// Its user asked from the Mac sending it to share the keyboard and mouse with it, that Mac on `side` of this one.
+  case enable(side: MeshInputSettings.Side)
+  /// Sharing was turned off on the Mac sending it: it stops on every Mac.
+  case disable
   /// The Mac they are lent to is still there, every `heartbeatSeconds`.
   case alive
   /// The Mac sending it was placed beside the one getting it (`mesh input place`), beyond its `side` edge, or taken
@@ -60,6 +64,8 @@ public enum MeshInputEvent: Equatable, Sendable {
     case .back(let position): return ["back", String(position)]
     case .takeover: return ["takeover"]
     case .refused: return ["refused"]
+    case .enable(let side): return ["enable", side.rawValue]
+    case .disable: return ["disable"]
     case .alive: return ["alive"]
     case .place(let side): return ["place", side?.rawValue ?? "none"]
     }
@@ -110,6 +116,10 @@ public enum MeshInputEvent: Equatable, Sendable {
       self = .back(position: position)
     case "takeover": self = .takeover
     case "refused": self = .refused
+    case "enable":
+      guard let name = values.first, let side = MeshInputSettings.Side(rawValue: name) else { return nil }
+      self = .enable(side: side)
+    case "disable": self = .disable
     case "alive": self = .alive
     case "place":
       guard let name = values.first else { return nil }
