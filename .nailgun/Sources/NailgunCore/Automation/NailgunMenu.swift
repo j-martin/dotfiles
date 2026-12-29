@@ -26,6 +26,7 @@ public enum NailgunMenu {
         .separator,
         .action("Favorite Current Song", name: "media.favorite"),
         .item("media.agentFocusPause"),
+        .item("media.lockPause"),
       ]),
     .submenu(
       "Snippets",

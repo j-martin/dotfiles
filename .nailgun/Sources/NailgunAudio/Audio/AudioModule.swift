@@ -49,6 +49,7 @@ package final class AudioModule: Module {
 
   package func start() {
     register()
+    context.automation.register("media.toggleLockPause") { _ in Self.toggleLockPause() }
     media.start()
     AudioDevices.onDefaultOutputChange { [weak self] in
       self?.defaultOutputChanged()
@@ -56,6 +57,9 @@ package final class AudioModule: Module {
     DistributedNotificationCenter.default().addObserver(
       forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main
     ) { [weak self] _ in
+      guard LockPauseSwitch().isEnabled else {
+        return
+      }
       self?.media.pauseAll()
     }
     AudioDevices.onDevicesChange { [weak self] in self?.inputsChanged() }
@@ -64,6 +68,18 @@ package final class AudioModule: Module {
     setDefaultInputDevice()
     startTimers()
     context.settings.onChange { [weak self] in self?.startTimers() }
+  }
+
+  /// Turns the pause of the media on locking the screen off, or back on, kept across restarts.
+  private static func toggleLockPause() {
+    let enabled = !LockPauseSwitch().isEnabled
+    do {
+      try LockPauseSwitch().set(enabled: enabled)
+    } catch {
+      Alert.show("Could not keep whether locking the screen pauses the media: \(error)", seconds: 6)
+      return
+    }
+    Alert.show(enabled ? "Locking the screen pauses the media" : "Locking the screen no longer pauses the media")
   }
 
   /// A device was plugged in or out, or macOS changed the default input: checks the input device a moment later, once

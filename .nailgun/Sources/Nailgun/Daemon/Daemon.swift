@@ -1722,12 +1722,18 @@ final class Daemon {
     let herdr = settings?.value("herdr", as: HerdrSettings.self) ?? .defaults
     focusPause.state = AgentFocusPauseSwitch().isEnabled(setting: herdr.agentFocusPausesMedia) ? .on : .off
     focusPause.toolTip = "Focusing an agent pane in Herdr pauses every machine's media, leaving it resumes it"
+    let lockPause = ActionItem("Pause the Media When the Screen Locks") { [weak self] in
+      self?.automation.run(action: "media.toggleLockPause")
+    }
+    lockPause.state = LockPauseSwitch().isEnabled ? .on : .off
+    lockPause.toolTip = "Locking the screen pauses the players of this Mac"
     let machine = NSMenuItem(title: "Machine Env: \(automation.env)", action: nil, keyEquivalent: "")
     machine.isEnabled = false
     machine.toolTip = "The machineEnv setting of nailgun.yaml, `nailgun utils machine env`"
     let items: [String: NSMenuItem] = [
       "snippets.pauseExpansion": expansion,
       "media.agentFocusPause": focusPause,
+      "media.lockPause": lockPause,
       "todo.installReminderImages": ActionItem("Add the Nailgun Reminders Shortcut") { Self.installReminderImages() },
       "clipboard.pauseRecording": recording,
       "clipboard.copySelections": selections,
