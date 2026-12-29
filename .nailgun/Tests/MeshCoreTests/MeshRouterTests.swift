@@ -34,9 +34,14 @@ import Testing
     var toB: MeshLink?
     private let lock = NSLock()
     private var held: [() -> Void]? = []
+    /// Whether its lines are lost, as on a link whose other end is gone without this end knowing.
+    var dead = false
 
     func deliver(_ line: @escaping () -> Void) {
       let now: Bool = lock.withLock {
+        guard !dead else {
+          return false
+        }
         guard held != nil else {
           return true
         }
@@ -79,6 +84,19 @@ import Testing
       a.request("ping", arguments: ["1"], timeout: 5) { continuation.resume(returning: $0) }
     }
     #expect(replies == [MeshRouter.Reply(from: "b", arguments: ["ping", "a", "1"])])
+  }
+
+  @Test func aReplyTakesTheNewestLinkOfAMachineLinkedAgain() async {
+    let a = MeshRouter(name: "a") { _, _ in }
+    let b = MeshRouter(name: "b") { _, _ in }
+    b.onEvent = { event, _, _, session in session.reply([event]) }
+    let first = link(a, b)
+    first.dead = true
+    link(a, b)
+    let replies = await withCheckedContinuation { continuation in
+      a.request("ping", to: "b", timeout: 5) { continuation.resume(returning: $0) }
+    }
+    #expect(replies == [MeshRouter.Reply(from: "b", arguments: ["ping"])])
   }
 
   @Test func anEventReachesAMachineLinkedThroughAnother() {

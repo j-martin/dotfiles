@@ -324,6 +324,13 @@ public final class MeshRouter: @unchecked Sendable {
         link.close()
         return
       }
+      // A link to the same machine the same way, e.g. the serve of a link its machine dropped on a network change
+      // while this end still holds it, would get the replies meant for the new one.
+      for stale in links where link.host == nil && stale !== link && stale.machine == message.from && stale.host == nil
+      {
+        log("Mesh link to \(message.from): closing an older one", "info")
+        stale.close()
+      }
       link.machine = message.from
       if let host = link.host, host != message.from {
         log("Mesh host \(host) says it is \(message.from): name it so in the mesh setting", "warning")
@@ -486,7 +493,7 @@ public final class MeshRouter: @unchecked Sendable {
   /// Passes `message` on to every other machine linked, or only to the one it is `to` when linked to it, so a stream of
   /// events for one machine (e.g. the keyboard and mouse it is lent) does not reach the others.
   private func pass(_ message: MeshMessage, except source: MeshLink?) {
-    if let target = message.to, let direct = links.first(where: { $0.machine == target && $0 !== source }) {
+    if let target = message.to, let direct = links.last(where: { $0.machine == target && $0 !== source }) {
       write(message, to: direct)
       return
     }
