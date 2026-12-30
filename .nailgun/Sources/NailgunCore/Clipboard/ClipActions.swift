@@ -64,6 +64,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
   case plainCodeBlock
   case inlineCode
   case details
+  case richCode
 
   /// Returns the row of the action in the picker for `entry`.
   public func title(for entry: ClipboardEntry) -> String {
@@ -79,6 +80,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
     case .plainCodeBlock: return "Code block"
     case .inlineCode: return "Inline code"
     case .details: return "Collapsible details"
+    case .richCode: return "Rich text in a monospace font, as code"
     }
   }
 
@@ -116,6 +118,7 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
       case .unwrapped: return TerminalLog.isTerminal(entry) && TerminalLog.unwrapped(entry.text) != nil
       case .csv: return entry.hasTable || entry.hasMarkdownTable
       case .plainQuote, .plainCodeBlock, .inlineCode, .details: return action.plainText(entry.text) != nil
+      case .richCode: return entry.text.contains { !$0.isWhitespace }
       }
     }
   }
@@ -133,7 +136,23 @@ public enum ClipPasteAction: CaseIterable, Equatable, Sendable {
     case .unwrapped: return TerminalLog.unwrapped(entry.text)
     case .csv: return CSVTable.csv(html: html, text: entry.text)
     case .plainQuote, .plainCodeBlock, .inlineCode, .details: return plainText(entry.text)
+    case .richCode: return entry.text
     }
+  }
+
+  /// Returns the rich text the action pastes along its text, nil for an action pasting text only: `text` in a
+  /// monospace font for `richCode`, a `<code>` on one line, else a `<pre>` keeping its lines and spaces.
+  public func html(_ text: String) -> String? {
+    guard self == .richCode else {
+      return nil
+    }
+    let escaped = text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;")
+    let style = "font-family: Menlo, Monaco, 'Courier New', Courier, monospace;"
+    if !text.contains("\n") {
+      return "<code style=\"\(style)\">\(escaped)</code>"
+    }
+    return "<pre style=\"\(style) white-space: pre;\">\(escaped)</pre>"
   }
 
   /// Returns the quote of `entry` under a link to its page, see `output(for:html:)`.

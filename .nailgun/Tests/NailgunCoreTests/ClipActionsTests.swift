@@ -5,8 +5,8 @@ import Testing
 
 @Suite struct ClipActionsTests {
   private let date = Date(timeIntervalSince1970: 0)
-  private let oneLine: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .inlineCode, .details]
-  private let lines: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .details]
+  private let oneLine: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .inlineCode, .details, .richCode]
+  private let lines: [ClipPasteAction] = [.plainQuote, .plainCodeBlock, .details, .richCode]
 
   @Test func aJiraIssueMakesOrJoinsASpaceOrStartsAScratchAgent() {
     let entry = ClipboardEntry(
@@ -125,5 +125,12 @@ import Testing
     #expect(actions.contains(.csv))
     #expect(!actions.contains(.markdown))
     #expect(!ClipPasteAction.applying(to: ClipboardEntry(text: "a - b | c", date: date)).contains(.csv))
+  }
+
+  @Test func pastesCodeAsMonospacedRichText() {
+    #expect(ClipPasteAction.richCode.html("a < b")?.hasPrefix("<code style=\"font-family: Menlo") == true)
+    #expect(ClipPasteAction.richCode.html("a < b")?.contains("a &lt; b") == true)
+    #expect(ClipPasteAction.richCode.html("one\ntwo")?.hasPrefix("<pre ") == true)
+    #expect(ClipPasteAction.plainQuote.html("x") == nil)
   }
 }

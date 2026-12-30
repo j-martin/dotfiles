@@ -481,6 +481,7 @@ public enum ClipOptions {
     case .unwrapped: return TerminalLog.unwrapped(entry.text)
     case .csv: return CSVTable.csv(html: html, text: entry.text)
     case .plainQuote, .plainCodeBlock, .inlineCode, .details: return action.plainText(entry.text)
+    case .richCode: return nil
     }
   }
 }

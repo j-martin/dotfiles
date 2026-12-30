@@ -82,6 +82,16 @@ package enum Pasteboard {
     return ok
   }
 
+  /// Replaces the content of the pasteboard with `html`, `text` its plain version, marked transient.
+  package static func write(html: String, text: String) {
+    general.clearContents()
+    let item = NSPasteboardItem()
+    item.setString(html, forType: .html)
+    item.setString(text, forType: .string)
+    item.setData(Data(), forType: transient)
+    general.writeObjects([item])
+  }
+
   /// Replaces the content of the pasteboard with the selected `text`, marked so the history flags it.
   package static func writeSelection(_ text: String) {
     general.clearContents()

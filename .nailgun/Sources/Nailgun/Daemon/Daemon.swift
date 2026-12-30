@@ -1056,7 +1056,11 @@ final class Daemon {
               Alert.show("Clipboard - Nothing to paste as \(action.title(for: entry))")
               return
             }
-            pasteText(output)
+            if let html = action.html(output) {
+              pasteRichText(html: html, text: output)
+            } else {
+              pasteText(output)
+            }
           })
       }
     }
@@ -1283,6 +1287,15 @@ final class Daemon {
   /// history already holds.
   private static func pasteText(_ text: String) {
     Pasteboard.write(text, record: false)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+      KeyPoster.paste()
+    }
+  }
+
+  /// Puts `html`, with `text` as its plain version, on the clipboard and pastes it into the focused app, without
+  /// recording it.
+  private static func pasteRichText(html: String, text: String) {
+    Pasteboard.write(html: html, text: text)
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
       KeyPoster.paste()
     }
