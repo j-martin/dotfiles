@@ -226,6 +226,8 @@ private final class PickerPanel: NSPanel {
   /// Called with a key, without modifiers and lowercased, and its modifiers; returns whether it handled it.
   var onKeyAction: ((String, NSEvent.ModifierFlags) -> Bool)?
   var onNumberKey: ((Int) -> Bool)?
+  /// Called with -1 on ⌘[ and 1 on ⌘]; returns whether it went back or forward to another picker.
+  var onNavigate: ((Int) -> Bool)?
   /// Called with the letter of a ⌃ letter key; returns whether it jumped to a tab, the field getting it otherwise.
   var onControlLetter: ((Character) -> Bool)?
   /// Called with -1 on ⌃← and 1 on ⌃→; returns whether it switched tabs, the field getting it otherwise.
@@ -266,6 +268,11 @@ private final class PickerPanel: NSPanel {
     }
     if flags == [.command, .shift] && event.charactersIgnoringModifiers?.lowercased() == "s", let onSaveKey,
       onSaveKey()
+    {
+      return true
+    }
+    if flags == .command, let key = event.charactersIgnoringModifiers, let step = ["[": -1, "]": 1][key],
+      let onNavigate, onNavigate(step)
     {
       return true
     }
@@ -337,6 +344,26 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
   /// Height of the query field on one line.
   private var fieldLineHeight: CGFloat = 0
   private var request: PickerRequest?
+  /// A picker as it was left: its request, query, highlighted row and tab, to go back or forward to.
+  private struct Visit {
+    var request: PickerRequest
+    var query: String
+    var highlighted: Int?
+    var tab: Int
+    var at = Date()
+  }
+  /// The pickers chosen from on the way to the one shown, the last the one before it: ⌘[ goes back to it.
+  private var backVisits: [Visit] = []
+  /// The pickers gone back from, the last the one ⌘] goes forward to again.
+  private var forwardVisits: [Visit] = []
+  /// The picker a row was just chosen in, the one before the picker its choice shows next, if any.
+  private var chosenVisit: Visit?
+  /// How long after a choice a picker shown is the next step of it, e.g. once the agents loaded.
+  private static let nextStepSeconds: TimeInterval = 15
+  /// Whether `show` shows a picker gone back or forward to, which keeps the visits.
+  private var navigating = false
+  /// The id of the row to highlight once the rows are shown, as a picker gone back to was left.
+  private var highlightOnShow: Int?
   private var rows: [PickerRow] = []
   /// The ids of the rows marked in a multiselect, kept once closed, e.g. for a key action to read.
   package private(set) var marked: Set<Int> = []
@@ -367,6 +394,7 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     }
     panel.onCopyKey = { [weak self] in self?.copyHighlighted() ?? false }
     panel.onInvertKey = { [weak self] in self?.invertMarks() ?? false }
+    panel.onNavigate = { [weak self] step in self?.navigate(step) ?? false }
     panel.onSaveKey = { [weak self] in self?.saveHighlighted() ?? false }
     panel.onKeyAction = { [weak self] key, modifiers in self?.runKeyAction(key: key, modifiers: modifiers) ?? false }
     panel.onNumberKey = { [weak self] number in self?.chooseRow(number: number) ?? false }
@@ -505,6 +533,15 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
 
   /// Shows `request`, replacing the request shown, which is cancelled.
   package func show(_ request: PickerRequest) {
+    if !navigating {
+      if self.request == nil, let chosen = chosenVisit, Date().timeIntervalSince(chosen.at) < Self.nextStepSeconds {
+        backVisits.append(chosen)
+      } else {
+        backVisits = []
+      }
+      forwardVisits = []
+    }
+    chosenVisit = nil
     if let previous = self.request {
       self.request = nil
       onClosed?()
@@ -516,8 +553,7 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     closing = false
     field.stringValue = request.query
     field.placeholderString = request.placeholder
-    messageLabel.attributedStringValue = Self.linked(request.message ?? "", font: messageLabel.font)
-    messageLabel.isHidden = request.message == nil
+    showMessage(request.message)
     queryBeforeTabSearch = nil
     chooseOnceSearched = nil
     rows = []
@@ -540,10 +576,42 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
       return
     }
     request?.message = message
-    messageLabel.stringValue = message ?? ""
-    messageLabel.isHidden = message == nil
+    showMessage(message)
     position()
     update(keeping: table.selectedRow)
+  }
+
+  /// Shows `message` above the rows, with the keys going back to the picker before or forward again when there is
+  /// one.
+  private func showMessage(_ message: String?) {
+    let keys = [backVisits.isEmpty ? nil : "⌘[ back", forwardVisits.isEmpty ? nil : "⌘] forward"].compactMap { $0 }
+    let text = [message, keys.isEmpty ? nil : keys.joined(separator: " · ")].compactMap { $0 }.joined(separator: "\n")
+    messageLabel.attributedStringValue = Self.linked(text, font: messageLabel.font)
+    messageLabel.isHidden = text.isEmpty
+  }
+
+  /// Goes back (`step` -1) to the picker chosen from on the way to the one shown, or forward (1) to the one gone back
+  /// from, as each was left, the one shown kept to come back to; returns whether there was one.
+  private func navigate(_ step: Int) -> Bool {
+    guard let request, !closing, let target = step < 0 ? backVisits.popLast() : forwardVisits.popLast() else {
+      return false
+    }
+    let current = Visit(request: request, query: field.stringValue, highlighted: highlighted?.id, tab: tabIndex)
+    if step < 0 {
+      forwardVisits.append(current)
+    } else {
+      backVisits.append(current)
+    }
+    var shown = target.request
+    shown.query = target.query
+    shown.tab = target.tab
+    self.request = nil
+    hidePreview()
+    navigating = true
+    defer { navigating = false }
+    highlightOnShow = target.highlighted
+    show(shown)
+    return true
   }
 
   private func position() {
@@ -710,7 +778,9 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     table.reloadData()
     if !rows.isEmpty {
       let first = rows.firstIndex { !$0.isContext } ?? 0
-      let highlighted = index.map { $0 > 0 ? min($0, rows.count - 1) : first } ?? first
+      let restored = highlightOnShow.flatMap { id in rows.firstIndex { $0.id == id } }
+      highlightOnShow = nil
+      let highlighted = restored ?? index.map { $0 > 0 ? min($0, rows.count - 1) : first } ?? first
       table.selectRowIndexes(IndexSet(integer: highlighted), byExtendingSelection: false)
       table.scrollRowToVisible(highlighted)
     }
@@ -824,6 +894,13 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     }
     closing = true
     let query = field.stringValue
+    if let row, action == nil, !copy, !save {
+      chosenVisit = Visit(request: request, query: query, highlighted: row.id, tab: tabIndex)
+    } else {
+      chosenVisit = nil
+      backVisits = []
+      forwardVisits = []
+    }
     self.request = nil
     onClosed?()
     hidePreview()
