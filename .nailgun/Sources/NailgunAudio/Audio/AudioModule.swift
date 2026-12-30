@@ -21,6 +21,10 @@ package final class AudioModule: Module {
   private let context: ModuleContext
   private let media: MediaController
   private var manualInputUID: String?
+  /// Whether a call is going on, to pause the media once as it starts.
+  private var phoneCall = PhoneCall()
+  private var callTimer: DispatchSourceTimer?
+  private static let callCheckSeconds: TimeInterval = 2
   /// The input devices connected at the last check, to tell the ones plugged in since.
   private var knownInputs: Set<String> = []
   /// The last decision about the input device logged, so a check every few seconds logs it once.
@@ -68,6 +72,27 @@ package final class AudioModule: Module {
     setDefaultInputDevice()
     startTimers()
     context.settings.onChange { [weak self] in self?.startTimers() }
+    watchCalls()
+  }
+
+  /// Watches for a call (the Phone app, FaceTime, a call of the iPhone) taking the microphone, every few seconds off
+  /// the main thread, and pauses every machine's media as one starts.
+  private func watchCalls() {
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+    timer.schedule(deadline: .now() + Self.callCheckSeconds, repeating: Self.callCheckSeconds)
+    timer.setEventHandler { [weak self] in
+      let recording = AudioProcesses.recording()
+      DispatchQueue.main.async { [weak self] in
+        guard let self, self.phoneCall.observe(recording: recording) else {
+          return
+        }
+        self.context.log("A call started: pausing the media", logger: Self.name)
+        self.context.mesh.send(MediaMesh.pauseEvent)
+        self.media.pauseAll()
+      }
+    }
+    timer.resume()
+    callTimer = timer
   }
 
   /// Turns the pause of the media on locking the screen off, or back on, kept across restarts.
