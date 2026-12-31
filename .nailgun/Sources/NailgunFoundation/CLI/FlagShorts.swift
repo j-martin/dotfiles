@@ -6,6 +6,7 @@ import Foundation
 public enum FlagShorts {
   /// The shorthand of each flag, by its name without `--`.
   public static let canonical: [String: String] = [
+    "account": "a",
     "ack": "k",
     "agent": "g",
     "all": "a",
@@ -27,6 +28,7 @@ public enum FlagShorts {
     "draft": "d",
     "dry-run": "n",
     "editor": "e",
+    "field": "F",
     "file": "f",
     "find": "f",
     "focus": "f",
@@ -37,6 +39,7 @@ public enum FlagShorts {
     "holding": "h",
     "idle": "i",
     "install": "i",
+    "keep": "k",
     "keep-strays": "k",
     "keep-tickets": "k",
     "last": "l",
@@ -68,6 +71,7 @@ public enum FlagShorts {
     "root": "r",
     "scope": "c",
     "select": "s",
+    "service": "s",
     "short": "s",
     "show": "S",
     "space": "s",
@@ -82,6 +86,7 @@ public enum FlagShorts {
     "training": "t",
     "type": "t",
     "until": "u",
+    "vault": "V",
     "watch": "w",
     "when-idle": "w",
     "write": "w",

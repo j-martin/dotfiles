@@ -213,7 +213,8 @@ enum NailgunCLI {
         "[--editor <name>] <path> [line] [column] | <path>... | <reminder-id|url> | -\n"
           + "       nailgun open [--editor <name>] --find [query...]", options: OpenCommand.options, aliases: ["o"]),
       Node(
-        name: "utils", aliases: ["u"], summary: "Jobs, activity hours, Secure Input, this machine's env and ssh",
+        name: "utils", aliases: ["u"],
+        summary: "Jobs, activity hours, Secure Input, this machine's env, ssh and secrets",
         children: [
           Node(
             name: "jobs", aliases: ["j"], summary: "List the jobs of nailgun.yaml, or run one",
@@ -239,6 +240,9 @@ enum NailgunCLI {
           leaf(
             "ssh", "Keys for the hosts and reverse tunnels (sshr), see `utils ssh help`", "<command>",
             aliases: ["sh"]),
+          leaf(
+            "secrets", "Copy secrets between the keychain and 1Password, store a file as one, see `utils secrets help`",
+            "<command>", aliases: ["sec"]),
           leaf(
             "aliases",
             "Print the zsh aliases of every command, e.g. nmsy for nailgun mesh sync, or write them (the shell sources"

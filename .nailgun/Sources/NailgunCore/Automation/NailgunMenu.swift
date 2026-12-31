@@ -79,6 +79,14 @@ public enum NailgunMenu {
         .action("Lock the Screen", name: "screen.lock"),
         .action("List the App Intents", name: "appIntents.list"),
         .item("utils.machine"),
+        .submenu(
+          "Secrets",
+          [
+            .action("List the Keychain Secrets Linked to 1Password", name: "secrets.list"),
+            .action("Copy a Keychain Secret to 1Password…", name: "secrets.to-1password"),
+            .action("Copy a 1Password Secret to the Keychain…", name: "secrets.to-keychain"),
+            .action("Store a File as a Secret, Then Shred It…", name: "secrets.store-file"),
+          ]),
       ]
     ),
   ]

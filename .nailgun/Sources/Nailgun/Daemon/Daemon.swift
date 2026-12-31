@@ -1588,9 +1588,28 @@ final class Daemon {
     automation.register("appIntents.list") { _ in
       Alert.show(AppIntentsCommand.summary(), seconds: 8)
     }
+    for command in ["list", "to-1password", "to-keychain", "store-file"] {
+      automation.register("secrets.\(command)") { _ in Self.openSecrets(command) }
+    }
     automation.register("snippets.addFromSelection") { [weak self] _ in
       Selection.textOrClipboard { text, source in
         self?.add(text: text, source: source)
+      }
+    }
+  }
+
+  /// Opens `utils secrets <command>` in a new Herdr tab of `catchall`, where it asks what it needs, a shell left once
+  /// it ends.
+  private static func openSecrets(_ command: String) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let line = "~/bin/nailgun utils secrets \(command); exec zsh -i"
+      let opened = Result {
+        let catchall = try SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
+        return try LiveHerdr().open(
+          catchall, directory: Paths.expand("~"), argv: ["/bin/zsh", "-ic", line], tabName: "secrets", window: nil)
+      }
+      if case .failure(let error) = opened {
+        DispatchQueue.main.async { Alert.show("Secrets - Could not open \(command): \(error)", seconds: 6) }
       }
     }
   }

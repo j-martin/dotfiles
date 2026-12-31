@@ -10,7 +10,7 @@ func usage(_ path: [String] = []) -> String {
 
 // `space`, `git`, `mesh`, `utils machine` and `utils ssh` show their own trees' help, `help <path...>` included;
 // `daemon mesh` is `mesh`'s former place, kept for the links and units still running it.
-let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"]]
+let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"], ["utils", "secrets"]]
 let arguments = CommandTree.delegatingHelp(
   NailgunCLI.tree.expand(OutputFormat.extractOrExit(Array(CommandLine.arguments.dropFirst()))), to: delegated)
 if !delegated.contains(where: { arguments.starts(with: $0) }), let path = NailgunCLI.tree.helpPath(arguments) {
@@ -114,6 +114,7 @@ func runUtilsCommand(_ arguments: [String]) {
   case "list-app-intents": AppIntentsCommand.run(rest)
   case "machine": exit(MachineCLI.run(rest, program: "nailgun utils machine"))
   case "ssh": exit(SSHCLI.run(rest, program: "nailgun utils ssh"))
+  case "secrets": exit(SecretsCommand.run(rest))
   case "aliases": printAliases(rest)
   default: fail(usage(["utils"]))
   }
@@ -187,6 +188,7 @@ func printAliases(_ arguments: [String]) {
     [
       ["space"]: SpaceCLI.commandTree, ["mesh"]: MeshCLI.commandTree, ["git"]: GitCLI.commandTree,
       ["utils", "ssh"]: SSHCLI.commandTree, ["utils", "machine"]: MachineCLI.commandTree,
+      ["utils", "secrets"]: SecretsCommand.commandTree,
     ])
   let script = CommandAliases.zsh(CommandAliases.aliases(tree, prefix: "n", program: "nailgun"))
   for problem in FlagShorts.problems(tree, program: "nailgun") {
