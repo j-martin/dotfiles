@@ -33,6 +33,7 @@ package final class Alert {
     label.font = Self.font
     label.textColor = .white
     label.alignment = .center
+    label.attributedStringValue = Self.attributed(message)
     label.maximumNumberOfLines = 0
     label.preferredMaxLayoutWidth = Self.maxWidth
     let size = label.fittingSize
@@ -79,13 +80,40 @@ package final class Alert {
     guard !closed, label.stringValue != message else {
       return
     }
-    label.stringValue = message
+    label.attributedStringValue = Self.attributed(message)
     let size = label.fittingSize
     let frame = NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 24)
     panel.setContentSize(frame.size)
     panel.contentView?.frame = frame
     label.frame = NSRect(x: 20, y: 12, width: size.width, height: size.height)
     Alert.layout()
+  }
+
+  /// Returns `message` centered, or as a table when its lines hold tabs (`key\tdescription`): those lines left-aligned
+  /// in two columns, the others centered.
+  private static func attributed(_ message: String) -> NSAttributedString {
+    let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.white]
+    let lines = message.components(separatedBy: "\n")
+    let keyWidth =
+      lines.compactMap { line in
+        line.firstIndex(of: "\t").map { (String(line[..<$0]) as NSString).size(withAttributes: attributes).width }
+      }.max()
+    let centered = NSMutableParagraphStyle()
+    centered.alignment = .center
+    guard let keyWidth else {
+      return NSAttributedString(string: message, attributes: attributes.merging([.paragraphStyle: centered]) { $1 })
+    }
+    let table = NSMutableParagraphStyle()
+    table.alignment = .left
+    table.tabStops = [NSTextTab(textAlignment: .left, location: keyWidth + 24)]
+    table.headIndent = keyWidth + 24
+    let result = NSMutableAttributedString()
+    for (index, line) in lines.enumerated() {
+      let style = line.contains("\t") ? table : centered
+      let text = line + (index < lines.count - 1 ? "\n" : "")
+      result.append(NSAttributedString(string: text, attributes: attributes.merging([.paragraphStyle: style]) { $1 }))
+    }
+    return result
   }
 
   /// Closes the alert.

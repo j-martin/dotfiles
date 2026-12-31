@@ -175,9 +175,9 @@ public struct HotkeyMode: Equatable, Sendable {
   public func overlay(hyper: Set<Modifier>) -> String {
     let lines = bindings.map { binding in
       let key = KeyChord(modifiers: binding.chord.modifiers.subtracting(hyper), key: binding.chord.key).label
-      return "\(key)  \(binding.description ?? binding.label)"
+      return "\(key)\t\(binding.description ?? binding.label)"
     }
-    return ([name + " Mode"] + lines + ["esc  Leave"]).joined(separator: "\n")
+    return ([name + " Mode"] + lines + ["esc\tLeave"]).joined(separator: "\n")
   }
 }
 

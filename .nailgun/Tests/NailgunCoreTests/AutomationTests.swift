@@ -52,9 +52,9 @@ import Testing
     #expect(mode.overlayDelay == 0.5)
     let lines = mode.overlay(hyper: config.hyper).split(separator: "\n").map(String.init)
     #expect(lines.first == "Hyper Mode")
-    #expect(lines[1] == "A  Pick output device")
-    #expect(lines[2].hasPrefix("⇧S  "))
-    #expect(lines.last == "esc  Leave")
+    #expect(lines[1] == "A\tPick output device")
+    #expect(lines[2].hasPrefix("⇧S\t"))
+    #expect(lines.last == "esc\tLeave")
   }
 
   @Test func passesNoAppThroughByDefault() throws {
