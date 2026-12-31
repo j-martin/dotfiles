@@ -16,18 +16,25 @@ public struct SnippetValues: Sendable {
   /// clipboard picker, or for text copied from a page, the page's link then the text quoted
   /// (`ClipMarkdown.linkOrQuote`); nil when unknown, then `[{cursor}](clipboard)`.
   public var clipboardLink: String?
+  /// Whether `{clipboard:code}` and `{clipboard:inline}` are also pasted as rich text, for the apps of
+  /// `SnippetsConfig.richTextApps`.
+  public var richText: Bool
 
-  public init(date: String, time: String, clipboard: String, clips: [String] = [], clipboardLink: String? = nil) {
+  public init(
+    date: String, time: String, clipboard: String, clips: [String] = [], clipboardLink: String? = nil,
+    richText: Bool = false
+  ) {
     self.date = date
     self.time = time
     self.clipboard = clipboard
     self.clips = clips
     self.clipboardLink = clipboardLink
+    self.richText = richText
   }
 
   /// Returns the values for `now`, e.g. `2026-11-28` and `14:30`.
   public static func current(
-    now: Date = Date(), clipboard: String, clips: [String] = [], clipboardLink: String? = nil
+    now: Date = Date(), clipboard: String, clips: [String] = [], clipboardLink: String? = nil, richText: Bool = false
   ) -> SnippetValues {
     let date = DateFormatter()
     date.dateFormat = "yyyy-MM-dd"
@@ -35,7 +42,7 @@ public struct SnippetValues: Sendable {
     time.dateFormat = "HH:mm"
     return SnippetValues(
       date: date.string(from: now), time: time.string(from: now), clipboard: clipboard, clips: clips,
-      clipboardLink: clipboardLink)
+      clipboardLink: clipboardLink, richText: richText)
   }
 }
 
@@ -47,12 +54,15 @@ public struct RenderedSnippet: Equatable, Sendable {
   public var cursorBack: Int
   /// Trailing spaces and tabs, typed after pasting since apps trim them.
   public var trailing: String
+  /// Rich text pasted along with `text`, its code monospaced and followed by a plain space; nil for plain text only.
+  public var html: String?
 
   /// Returns the paste of `text`, typing `trailing` after it, then moving the cursor `cursorBack` characters left.
-  public init(text: String, cursorBack: Int = 0, trailing: String = "") {
+  public init(text: String, cursorBack: Int = 0, trailing: String = "", html: String? = nil) {
     self.text = text
     self.cursorBack = cursorBack
     self.trailing = trailing
+    self.html = html
   }
 }
 
@@ -416,7 +426,36 @@ public enum SnippetMatcher {
       rendered = withoutTrailingLines(rendered)
     }
     let (content, trailing) = splitTrailingSpace(rendered)
-    return RenderedSnippet(text: content, cursorBack: cursorBack, trailing: trailing)
+    let html = values.richText && cursorBack == 0 ? richText(text, values: values, replacements: replacements) : nil
+    return RenderedSnippet(text: content, cursorBack: cursorBack, trailing: html == nil ? trailing : "", html: html)
+  }
+
+  /// Returns the HTML of `text` whose `{clipboard:code}` and `{clipboard:inline}` are code, followed by a plain space so
+  /// the text typed after it is not code; nil without either placeholder.
+  static func richText(_ text: String, values: SnippetValues, replacements: [String: String]) -> String? {
+    let source = splitTrailingSpace(withoutTrailingLines(text)).0
+    guard source.contains("{clipboard:code}") || source.contains("{clipboard:inline}") else {
+      return nil
+    }
+    let monospace = "font-family: monospace"
+    let html = source.replacing(placeholderPattern) { match in
+      let placeholder = String(match.output)
+      switch placeholder {
+      case "{clipboard:code}":
+        return "<pre style=\"\(monospace)\"><code>\(escapeHTML(values.clipboard))</code></pre>"
+      case "{clipboard:inline}":
+        return "<code style=\"\(monospace)\">\(escapeHTML(values.clipboard))</code>"
+      default:
+        return escapeHTML(replacements[placeholder] ?? placeholder)
+      }
+    }
+    return html + "<span>&nbsp;</span>"
+  }
+
+  /// Returns `text` with its HTML special characters escaped.
+  static func escapeHTML(_ text: String) -> String {
+    return text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+      .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
   }
 
   /// Returns the YAML flow mapping header of a file snippet and its content without the header line, or nil without a header.

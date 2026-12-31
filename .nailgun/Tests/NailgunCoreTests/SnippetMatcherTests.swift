@@ -223,6 +223,18 @@ private func wrapped(_ trigger: String, prefix: String = ";", suffix: SnippetSuf
     let values = SnippetValues(date: "", time: "", clipboard: "a`b")
     #expect(SnippetMatcher.render("{clipboard:code}", values: values).text == "```\na`b\n```")
     #expect(SnippetMatcher.render("{clipboard:inline}", values: values).text == "``a`b``")
+    #expect(SnippetMatcher.render("{clipboard:inline}", values: values).html == nil)
+  }
+
+  @Test func pastesCodeAsRichTextFollowedByAPlainSpace() {
+    let values = SnippetValues(date: "", time: "", clipboard: "a<b", richText: true)
+    let inline = SnippetMatcher.render("{clipboard:inline}", values: values)
+    #expect(inline.text == "`a<b`")
+    #expect(inline.html == "<code style=\"font-family: monospace\">a&lt;b</code><span>&nbsp;</span>")
+    #expect(
+      SnippetMatcher.render("{clipboard:code}", values: values).html
+        == "<pre style=\"font-family: monospace\"><code>a&lt;b</code></pre><span>&nbsp;</span>")
+    #expect(SnippetMatcher.render("{clipboard:quote}", values: values).html == nil)
   }
 
   @Test func collapsesTheClipboardItsSummaryAtTheCursor() {

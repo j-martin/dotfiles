@@ -349,7 +349,9 @@ final class Daemon {
     let text = Pasteboard.text()
     return .current(
       clipboard: text, clips: clipboard.history.recentTexts(limit: Self.maxClipPlaceholders),
-      clipboardLink: ClipMarkdown.linkOrQuote(forText: text, in: clipboard.history.entries))
+      clipboardLink: ClipMarkdown.linkOrQuote(forText: text, in: clipboard.history.entries),
+      richText: NSWorkspace.shared.frontmostApplication?.bundleIdentifier.map(store.config.richTextApps.contains)
+        ?? false)
   }
 
   /// Highest `N` of the `{clipboard:N}` placeholders.

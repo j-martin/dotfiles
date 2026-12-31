@@ -12,6 +12,9 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
   public var sound: String? = "Tink"
   /// Bundle IDs of apps with vim bindings, where snippets also expand right after an insert command.
   public var vimApps: [String] = []
+  /// Bundle IDs of apps where `{clipboard:code}` and `{clipboard:inline}` are pasted as rich text, a plain space after
+  /// them, e.g. Gmail.
+  public var richTextApps: [String] = []
   /// Directories of snippet files, loaded in order. Snippets sharing a trigger are all kept, to pick from.
   public var directories: [String] = []
   /// File the snippets added from the selection or clipboard are appended to, the first choice when its directory has
@@ -109,6 +112,7 @@ public struct SnippetsConfig: Equatable, Sendable, Codable {
     suffix = try container.decodeIfPresent(String.self, forKey: .suffix) ?? defaults.suffix
     sound = try container.decodeIfPresent(String.self, forKey: .sound)
     vimApps = try container.decodeIfPresent([String].self, forKey: .vimApps) ?? defaults.vimApps
+    richTextApps = try container.decodeIfPresent([String].self, forKey: .richTextApps) ?? defaults.richTextApps
     directories = try container.decodeIfPresent([String].self, forKey: .directories) ?? defaults.directories
     newSnippetsFile = try container.decodeIfPresent(String.self, forKey: .newSnippetsFile)
     pasteDelay = try container.decodeIfPresent(Double.self, forKey: .pasteDelay) ?? defaults.pasteDelay

@@ -107,7 +107,12 @@ package enum Pasteboard {
   package static func paste(_ rendered: RenderedSnippet, pasteDelay: Double, restoreDelay: Double) {
     let previous = snapshot()
     let before = general.changeCount
-    let ok = write(rendered.text, record: false)
+    var ok = true
+    if let html = rendered.html {
+      write(html: html, text: rendered.text)
+    } else {
+      ok = write(rendered.text, record: false)
+    }
     let wrote = general.changeCount
     Output.log(
       "Pasteboard.paste wrote \(rendered.text.count) chars (ok=\(ok), changeCount \(before)->\(wrote))",

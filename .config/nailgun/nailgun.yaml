@@ -173,6 +173,10 @@ snippets:
     - com.jetbrains.goland
     - com.microsoft.VSCode
 
+  # Where `{clipboard:code}` and `{clipboard:inline}` (e.g. `m1  `, `m3  `) paste rich text, a plain space after it.
+  richTextApps:
+    - com.brave.Browser.app.fmgjjmmmlfnkbppncabfkddbjimcfncm
+
   # Loaded in order; snippets sharing a trigger are listed in a menu at the cursor to pick one. Relative to this file.
   directories:
     - snippets
