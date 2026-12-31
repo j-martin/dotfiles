@@ -26,6 +26,28 @@ extension MeshClient {
     }
   }
 
+  /// Returns the panes of `machine`'s Herdr window (`HerdrPanes.event`).
+  func panes(of machine: String) async -> [HerdrPanes.Pane] {
+    return await withCheckedContinuation { continuation in
+      request(HerdrPanes.event, arguments: [], to: machine, timeout: Self.shellSeconds) { replies in
+        let panes = replies.filter { $0.from == machine }.flatMap { reply in
+          reply.arguments.compactMap { HerdrPanes.parse($0, machine: machine) }
+        }
+        continuation.resume(returning: panes)
+      }
+    }
+  }
+
+  /// Returns the last lines of the screen of `pane` (`HerdrPanes.readEvent`).
+  func screen(of pane: HerdrPanes.Pane) async -> [String] {
+    return await withCheckedContinuation { continuation in
+      request(HerdrPanes.readEvent, arguments: [pane.terminal], to: pane.machine, timeout: Self.shellSeconds) {
+        replies in
+        continuation.resume(returning: replies.first { $0.from == pane.machine }?.arguments ?? ["No answer"])
+      }
+    }
+  }
+
   /// Finds the way to `machine`: a host the device links to, else the tunnel it opens on a machine reached the same
   /// way, each machine reached through a tunnel asked first to accept the device's key from it
   /// (`mesh.authorize`). Calls `done` with the hops, else why there is none.

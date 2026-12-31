@@ -33,9 +33,11 @@ public struct MeshAgent: Equatable, Hashable, Sendable {
       status: String(status))
   }
 
-  /// Returns whether `text` is a Herdr terminal address, safe to put in a command line.
+  /// Returns whether `text` is a Herdr terminal address, safe to put in a command line: `t7`, a name, or
+  /// `machine/t7` for a terminal of a machine Herdr reaches.
   public static func isAddress(_ text: String) -> Bool {
-    return !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+    return !text.isEmpty
+      && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_/".contains($0)) }
   }
 
   /// Its place on the board: what needs the user first.

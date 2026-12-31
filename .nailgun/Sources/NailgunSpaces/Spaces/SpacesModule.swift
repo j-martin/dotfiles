@@ -1,4 +1,5 @@
 import AppKit
+import MeshCore
 import NailgunCore
 import NailgunFoundation
 import NailgunHerdr
@@ -443,6 +444,36 @@ package final class SpacesModule: Module {
     context.mesh.handle(agents) { [weak self] _, _, reply in
       self?.runCLI(["herdr", "layout", "--json"], unattended: true) { result in
         reply(SpaceMeshAgents.lines(layout: Data(result.stdout.utf8)))
+      }
+    }
+    let panes = MeshEventInfo(
+      event: HerdrPanes.event, summary: "Lists the panes of the Herdr window, by space and tab.",
+      reply: "One line per pane: its space, tab, terminal, title and status, tab-separated", offered: false)
+    context.mesh.handle(panes, quiet: true) { [weak self] _, _, reply in
+      self?.runCLI(["herdr", "layout", "--json"], unattended: true) { result in
+        reply(HerdrPanes.lines(layout: Data(result.stdout.utf8)))
+      }
+    }
+    let read = MeshEventInfo(
+      event: HerdrPanes.readEvent, summary: "Tells the screen of a Herdr terminal.",
+      arguments: [.init(name: "terminal", summary: "Its address")], reply: "The last lines of its screen",
+      offered: false)
+    context.mesh.handle(read, quiet: true) { arguments, _, reply in
+      guard let terminal = arguments.first, MeshAgent.isAddress(terminal) else {
+        reply(["herdr.read takes a terminal"])
+        return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        struct Read: Decodable { var text: String }
+        let lines = Result {
+          try HcSocket.call("terminal.read", params: ["terminal": terminal], as: Read.self)
+        }.map { HerdrPanes.screen($0.text) }
+        DispatchQueue.main.async {
+          switch lines {
+          case .success(let lines): reply(lines)
+          case .failure(let error): reply(["Could not read \(terminal): \(error)"])
+          }
+        }
       }
     }
     let send = MeshEventInfo(

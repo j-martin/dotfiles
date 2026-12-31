@@ -22,7 +22,7 @@ struct ShellsView: View {
       }
       Section("Machines") {
         ForEach(client.shellMachines, id: \.self) { machine in
-          NavigationLink(machine) { ShellView(machine: machine) }
+          NavigationLink(machine) { MachinePanesView(machine: machine) }
         }
         if client.shellMachines.isEmpty {
           Text("Add a host in Settings.").foregroundStyle(.secondary)
@@ -33,6 +33,96 @@ struct ShellsView: View {
     .refreshable { await client.reloadAgents() }
     .navigationDestination(for: MeshAgent.self) { agent in AgentShellView(agent: agent) }
     .navigationDestination(item: $client.openAgent) { agent in AgentShellView(agent: agent) }
+  }
+}
+
+/// The panes of a machine's Herdr window by space and tab (`HerdrPanes`), the one tapped attached, the one held
+/// previewed; and a new shell.
+private struct MachinePanesView: View {
+  let machine: String
+  @Environment(MeshClient.self) private var client
+  @State private var panes: [HerdrPanes.Pane] = []
+  @State private var loading = true
+
+  var body: some View {
+    List {
+      Section {
+        NavigationLink {
+          ShellView(machine: machine)
+        } label: {
+          Label("New Shell", systemImage: "plus.rectangle")
+        }
+      }
+      ForEach(groups, id: \.title) { group in
+        Section(group.title) {
+          ForEach(group.panes, id: \.self) { pane in
+            NavigationLink(value: pane.agent) {
+              VStack(alignment: .leading) {
+                Text(pane.title).lineLimit(1)
+                Text("\(pane.terminal) · \(pane.status)").font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            .contextMenu {
+              Button {
+                client.openAgent = pane.agent
+              } label: {
+                Label("Attach", systemImage: "terminal")
+              }
+            } preview: {
+              PanePreview(pane: pane, client: client)
+            }
+          }
+        }
+      }
+      if panes.isEmpty {
+        Text(loading ? "Asking \(machine)…" : "No Herdr pane").foregroundStyle(.secondary)
+      }
+    }
+    .navigationTitle(machine)
+    .refreshable { await load() }
+    .task { await load() }
+  }
+
+  /// The panes by `space › tab`, in the order the machine told them.
+  private var groups: [(title: String, panes: [HerdrPanes.Pane])] {
+    var groups: [(title: String, panes: [HerdrPanes.Pane])] = []
+    for pane in panes {
+      let title = "\(pane.space) › \(pane.tab)"
+      if let index = groups.firstIndex(where: { $0.title == title }) {
+        groups[index].panes.append(pane)
+      } else {
+        groups.append((title, [pane]))
+      }
+    }
+    return groups
+  }
+
+  private func load() async {
+    loading = true
+    panes = await client.panes(of: machine)
+    loading = false
+  }
+}
+
+/// The last lines of a pane's screen, shown while it is held: given the client, as a context menu's preview is drawn
+/// outside the view's environment.
+private struct PanePreview: View {
+  let pane: HerdrPanes.Pane
+  let client: MeshClient
+  @State private var lines: [String]?
+
+  var body: some View {
+    ScrollView {
+      Text(lines?.joined(separator: "\n") ?? "Reading \(pane.terminal)…")
+        .font(.system(size: 10, design: .monospaced))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(8)
+    }
+    .defaultScrollAnchor(.bottom)
+    .frame(width: 360, height: 420)
+    .background(.black)
+    .foregroundStyle(.white)
+    .task { lines = await client.screen(of: pane) }
   }
 }
 
