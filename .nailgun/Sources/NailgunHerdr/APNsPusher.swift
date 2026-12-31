@@ -1,14 +1,21 @@
 import CryptoKit
 import Foundation
 import MeshCore
+import NailgunCore
 import NailgunFoundation
 import Security
 
 /// Sends push notifications to the devices of the mesh (`APNsDevices`) through Apple's APNs, signed with the APNs key
 /// of the login keychain: a generic password of service `nailgun-apns`, its account the key's ID, its password the
-/// `.p8` file in base64. The team is the `apnsTeam` setting. Calls off the main thread.
+/// `.p8` file in base64. Without it, the key is read from the 1Password item `Nailgun Push` of `Private` (its password,
+/// its `keychain-account` field the key's ID, as `utils secrets to-1password` makes it) and kept in the keychain. The
+/// team is the `apnsTeam` setting. Calls off the main thread.
 final class APNsPusher: @unchecked Sendable {
   static let service = "nailgun-apns"
+  static let onePasswordItem = "Nailgun Push"
+  static let onePasswordVault = "Private"
+  /// Seconds before 1Password is asked again once it failed, so a locked 1Password is not asked at every push.
+  private static let onePasswordRetry: TimeInterval = 3600
   private static let document = "apns-devices"
   /// APNs refuses a token older than an hour, and one made more than once every 20 minutes.
   private static let tokenLifetime: TimeInterval = 40 * 60
@@ -17,6 +24,7 @@ final class APNsPusher: @unchecked Sendable {
   private let log: (String, String) -> Void
   private let lock = NSLock()
   private var token: (value: String, made: Date)?
+  private var onePasswordFailed: Date?
 
   init(team: @escaping () -> String?, log: @escaping (String, String) -> Void) {
     self.team = team
@@ -79,8 +87,8 @@ final class APNsPusher: @unchecked Sendable {
       log("No apnsTeam setting: no push notification", "warning")
       return nil
     }
-    guard let (keyID, pem) = Self.key() else {
-      log("No \(Self.service) key in the login keychain: no push notification", "warning")
+    guard let (keyID, pem) = Self.key() ?? keyFromOnePassword() else {
+      log("No \(Self.service) key in the login keychain nor in 1Password: no push notification", "warning")
       return nil
     }
     do {
@@ -98,6 +106,40 @@ final class APNsPusher: @unchecked Sendable {
     }
   }
 
+  /// The key's ID and its PEM text from 1Password, kept in the login keychain for the next time; nil, not asked again
+  /// for `onePasswordRetry`, when 1Password does not give it.
+  private func keyFromOnePassword() -> (String, String)? {
+    if let failed = lock.withLock({ onePasswordFailed }), Date().timeIntervalSince(failed) < Self.onePasswordRetry {
+      return nil
+    }
+    do {
+      let op = Shell.which("op") ?? Paths.expand("~/.local/bin/op")
+      let item = try Shell.run(
+        op, ["item", "get", Self.onePasswordItem, "--vault", Self.onePasswordVault, "--format", "json", "--reveal"])
+      guard let keyID = SecretLink.field(SecretLink.accountField, in: item),
+        let password = SecretLink.field("password", in: item)
+      else {
+        throw APNsFailure(description: "\(Self.onePasswordItem) has no password or \(SecretLink.accountField) field")
+      }
+      let add: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
+        kSecAttrAccount as String: keyID, kSecValueData as String: Data(password.utf8),
+        kSecAttrComment as String: SecretLink.comment(vault: Self.onePasswordVault, item: Self.onePasswordItem),
+      ]
+      let status = SecItemAdd(add as CFDictionary, nil)
+      if status != errSecSuccess {
+        log("Could not keep the APNs key in the keychain: \(status)", "warning")
+      } else {
+        log("APNs key \(keyID) read from 1Password, kept in the keychain", "info")
+      }
+      return Self.key() ?? Self.decode(account: keyID, text: password)
+    } catch {
+      lock.withLock { onePasswordFailed = Date() }
+      log("Could not read the APNs key from 1Password: \(error)", "warning")
+      return nil
+    }
+  }
+
   /// The key's ID and its PEM text, from the login keychain.
   private static func key() -> (String, String)? {
     let query: [String: Any] = [
@@ -111,7 +153,12 @@ final class APNsPusher: @unchecked Sendable {
     else {
       return nil
     }
-    let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    return decode(account: account, text: String(decoding: data, as: UTF8.self))
+  }
+
+  /// The key's ID and its PEM text, from a password holding the `.p8` as is or in base64.
+  private static func decode(account: String, text: String) -> (String, String)? {
+    let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
     if text.hasPrefix("-----BEGIN") {
       return (account, text)
     }
@@ -142,4 +189,8 @@ final class APNsPusher: @unchecked Sendable {
       log("Could not keep the push tokens: \(error)", "error")
     }
   }
+}
+
+struct APNsFailure: Error, CustomStringConvertible {
+  var description: String
 }
