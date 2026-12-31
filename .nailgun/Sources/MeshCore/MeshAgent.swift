@@ -49,9 +49,10 @@ public struct MeshAgent: Equatable, Hashable, Sendable {
     }
   }
 
-  /// The command attaching a terminal to it on its machine, through a login shell so `hc` is on the `PATH`.
+  /// The command attaching a terminal to it on its machine, through a login shell, `~/.local/bin` (where `hc` is
+  /// installed) added to its `PATH`, which only an interactive shell's config may set.
   public var attachCommand: String {
-    return "exec \"${SHELL:-/bin/sh}\" -l -c 'exec hc attach \(address)'"
+    return "exec \"${SHELL:-/bin/sh}\" -l -c 'PATH=\"$HOME/.local/bin:$PATH\" exec hc attach \(address)'"
   }
 
   /// Returns `agents` in the board's order: by rank, then machine, space and address.

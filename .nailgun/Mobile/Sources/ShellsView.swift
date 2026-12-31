@@ -133,6 +133,8 @@ struct ShellView: View {
   override init() {
     super.init()
     view.terminalDelegate = self
+    // The key row under the terminal (`TerminalKeyRow`) replaces SwiftTerm's own above the keyboard.
+    view.inputAccessoryView = nil
   }
 
   func open(

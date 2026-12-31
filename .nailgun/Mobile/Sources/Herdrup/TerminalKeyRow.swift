@@ -1,7 +1,7 @@
 // Copyright herdrup contributors (https://github.com/themartianapp/herdrup), Apache License 2.0.
 // From App/TerminalKeyRow.swift at fc69902cb052e58e0ba9a0aa3f6964433624057c.
 // Modified for Nailgun: every key sends its bytes straight to the SSH terminal, herdrup's caps, haptics and images
-// replaced by plain SwiftUI buttons and SF Symbols, the jump to the latest output dropped.
+// replaced by plain SwiftUI buttons and SF Symbols, smaller, the jump to the latest output dropped.
 
 import SwiftUI
 
@@ -16,7 +16,7 @@ struct TerminalKeyRow: View {
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           cap("esc", "\u{1b}")
-          cap("space", " ", minWidth: 64)
+          cap("space", " ", minWidth: 52)
           group {
             cap(image: "arrow.left", "\u{1b}[D")
             cap(image: "arrow.up", "\u{1b}[A")
@@ -37,7 +37,7 @@ struct TerminalKeyRow: View {
             Button {
               ctrlArmed.toggle()
             } label: {
-              Text("ctrl").frame(minWidth: 44, minHeight: 32)
+              Text("ctrl").frame(minWidth: 34, minHeight: 26)
             }
             .buttonStyle(.bordered)
             .tint(ctrlArmed ? .accentColor : .secondary)
@@ -51,6 +51,8 @@ struct TerminalKeyRow: View {
       cap(image: "return", "\r", primary: true)
         .padding(.trailing, 12)
     }
+    .font(.footnote)
+    .controlSize(.small)
     .background(.bar)
   }
 
@@ -59,7 +61,7 @@ struct TerminalKeyRow: View {
   }
 
   private func cap(
-    _ label: String? = nil, image: String? = nil, _ sequence: String, primary: Bool = false, minWidth: CGFloat = 44
+    _ label: String? = nil, image: String? = nil, _ sequence: String, primary: Bool = false, minWidth: CGFloat = 34
   ) -> some View {
     Button {
       ctrlArmed = false
@@ -72,7 +74,7 @@ struct TerminalKeyRow: View {
           Text(label ?? "")
         }
       }
-      .frame(minWidth: minWidth, minHeight: 32)
+      .frame(minWidth: minWidth, minHeight: 26)
     }
     .buttonStyle(.bordered)
     .tint(primary ? .accentColor : .secondary)

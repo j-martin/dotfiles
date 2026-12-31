@@ -23,6 +23,7 @@ import Testing
 
   @Test func attachesThroughALoginShell() {
     let agent = MeshAgent(machine: "mac", address: "t7", space: "s", app: "claude", status: "idle")
-    #expect(agent.attachCommand == "exec \"${SHELL:-/bin/sh}\" -l -c 'exec hc attach t7'")
+    #expect(
+      agent.attachCommand == "exec \"${SHELL:-/bin/sh}\" -l -c 'PATH=\"$HOME/.local/bin:$PATH\" exec hc attach t7'")
   }
 }
