@@ -78,11 +78,11 @@ global:
     action: dictation.correctLast
     description: Dictation - Correct the last one, saving what was said to fine-tune the model on
   - key: e
-    action: snippets.pickEmoji
-    description: Snippets - Pick an emoji and paste
+    app: Messages
   - key: e
     shift: true
-    app: Messages
+    action: snippets.pickEmoji
+    description: Snippets - Pick an emoji and paste
   - key: f
     app: Finder
   - key: f
