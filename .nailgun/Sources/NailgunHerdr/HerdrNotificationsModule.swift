@@ -52,10 +52,17 @@ package final class HerdrNotificationsModule: Module {
       DispatchQueue.global(qos: .utility).async { pusher.register(arguments: arguments, from: from) }
       reply([])
     }
-    context.automation.register("herdr.testPush") { [context] _ in
-      let name = context.mesh.name ?? "this Mac"
+    // `herdr.testPush [terminal]`: a test notification, opening the agent of that terminal once tapped.
+    context.automation.register("herdr.testPush") { [context] arguments in
+      let name = context.mesh.name
+      var terminal: String?
+      if case .string(let address)? = arguments.first {
+        terminal = address
+      }
       DispatchQueue.global(qos: .utility).async {
-        pusher.push(title: "Test agent needs you", body: "On \(name): a test of the push notifications")
+        pusher.push(
+          title: "Test agent needs you", body: "On \(name ?? "this Mac"): a test of the push notifications",
+          machine: name, terminal: terminal)
       }
     }
     let thread = Thread { [weak self] in self?.follow() }
@@ -90,8 +97,12 @@ package final class HerdrNotificationsModule: Module {
       let arguments = AgentAlert.arguments(
         terminal: notification.terminal, title: notification.title, directory: notification.directory)
       DispatchQueue.main.async { [context, pusher] in
-        let alert = AgentAlert.notification(arguments: arguments, from: context.mesh.name ?? "this Mac")
-        DispatchQueue.global(qos: .utility).async { pusher?.push(title: alert.title, body: alert.body) }
+        let machine = context.mesh.name
+        let alert = AgentAlert.notification(arguments: arguments, from: machine ?? "this Mac")
+        let terminal = notification.terminal
+        DispatchQueue.global(qos: .utility).async {
+          pusher?.push(title: alert.title, body: alert.body, machine: machine, terminal: terminal)
+        }
       }
     }
     do {

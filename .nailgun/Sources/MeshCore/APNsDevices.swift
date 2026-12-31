@@ -52,10 +52,24 @@ public struct APNsDevices: Codable, Equatable, Sendable {
     devices.removeAll { $0.token == token }
   }
 
-  /// The body of a notification titled `title` saying `body`.
-  public static func payload(title: String, body: String) -> Data {
-    let object: [String: Any] = ["aps": ["alert": ["title": title, "body": body], "sound": "default"]]
+  /// The body of a notification titled `title` saying `body`, naming the agent's `machine` and `terminal` when given,
+  /// which the app attaches to once the notification is tapped (`agent(in:)`).
+  public static func payload(title: String, body: String, machine: String? = nil, terminal: String? = nil) -> Data {
+    var object: [String: Any] = ["aps": ["alert": ["title": title, "body": body], "sound": "default"]]
+    if let machine, let terminal {
+      object["agent"] = ["machine": machine, "terminal": terminal]
+    }
     return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data()
+  }
+
+  /// Returns the agent's machine and terminal a notification's `userInfo` names, nil when it names none.
+  public static func agent(in userInfo: [AnyHashable: Any]) -> (machine: String, terminal: String)? {
+    guard let agent = userInfo["agent"] as? [String: Any], let machine = agent["machine"] as? String,
+      let terminal = agent["terminal"] as? String, MeshAgent.isAddress(terminal)
+    else {
+      return nil
+    }
+    return (machine, terminal)
   }
 
   /// Returns the hexadecimal text of a device token as iOS gives it.

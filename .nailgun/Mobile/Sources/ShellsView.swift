@@ -8,21 +8,16 @@ import UIKit
 /// tapped attached in a terminal (`hc attach`); then the machines a shell may open on.
 struct ShellsView: View {
   @Environment(MeshClient.self) private var client
-  @State private var agents: [MeshAgent] = []
-  @State private var loading = false
 
   var body: some View {
+    @Bindable var client = client
     List {
       Section("Agents") {
-        ForEach(agents, id: \.self) { agent in
-          NavigationLink {
-            ShellView(machine: agent.machine, command: agent.attachCommand, title: agent.space)
-          } label: {
-            AgentRow(agent: agent)
-          }
+        ForEach(client.agents, id: \.self) { agent in
+          NavigationLink(value: agent) { AgentRow(agent: agent) }
         }
-        if agents.isEmpty {
-          Text(loading ? "Asking the machines…" : "No agent").foregroundStyle(.secondary)
+        if client.agents.isEmpty {
+          Text(client.loadingAgents ? "Asking the machines…" : "No agent").foregroundStyle(.secondary)
         }
       }
       Section("Machines") {
@@ -35,19 +30,18 @@ struct ShellsView: View {
       }
     }
     .navigationTitle("Shells")
-    .refreshable { await load() }
-    .task {
-      while !Task.isCancelled {
-        await load()
-        try? await Task.sleep(for: .seconds(10))
-      }
-    }
+    .refreshable { await client.reloadAgents() }
+    .navigationDestination(for: MeshAgent.self) { agent in AgentShellView(agent: agent) }
+    .navigationDestination(item: $client.openAgent) { agent in AgentShellView(agent: agent) }
   }
+}
 
-  private func load() async {
-    loading = true
-    agents = await client.agents()
-    loading = false
+/// The live terminal of an agent: `hc attach` on its machine.
+private struct AgentShellView: View {
+  let agent: MeshAgent
+
+  var body: some View {
+    ShellView(machine: agent.machine, command: agent.attachCommand, title: agent.space)
   }
 }
 
@@ -97,11 +91,18 @@ struct ShellView: View {
     .toolbar {
       ToolbarItem(placement: .status) { Text(state).font(.caption).foregroundStyle(.secondary) }
     }
-    .task { open() }
+    .task { await open() }
     .onDisappear { terminal.close() }
   }
 
-  private func open() {
+  private func open() async {
+    if client.reachedMachines.isEmpty {
+      state = "Waiting for the mesh…"
+      guard await client.waitUntilLinked(within: 30) else {
+        state = "The mesh is out of reach"
+        return
+      }
+    }
     guard let key = client.shellKey else {
       state = "This device has no key"
       return

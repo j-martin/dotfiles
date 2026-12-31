@@ -38,4 +38,12 @@ import Testing
     #expect(payload == #"{"aps":{"alert":{"body":"On mac","title":"t needs you"},"sound":"default"}}"#)
     #expect(APNsDevices.hex(Data([0x0a, 0xff])) == "0aff")
   }
+
+  @Test func namesTheAgentToOpen() throws {
+    let payload = APNsDevices.payload(title: "t", body: "b", machine: "mac", terminal: "t7")
+    let userInfo = try #require(try JSONSerialization.jsonObject(with: payload) as? [AnyHashable: Any])
+    let agent = APNsDevices.agent(in: userInfo)
+    #expect(agent?.machine == "mac" && agent?.terminal == "t7")
+    #expect(APNsDevices.agent(in: ["agent": ["machine": "mac", "terminal": "t7; rm"]]) == nil)
+  }
 }

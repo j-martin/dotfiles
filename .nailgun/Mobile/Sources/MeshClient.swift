@@ -57,6 +57,13 @@ final class MeshClient {
   /// The lines listing the values of each event of `listedEvents`, by event then machine.
   private(set) var listings: [String: [String: [String]]] = [:]
   private(set) var loadingEvents = false
+  /// The agents of every machine (`fetchAgents`), asked again every `agentsSeconds` while the app runs, whichever tab
+  /// shows, so the Shells tab has them at once.
+  private(set) var agents: [MeshAgent] = []
+  private(set) var loadingAgents = false
+  /// The agent to attach to, e.g. the one of a notification tapped; the Shells tab opens it.
+  var openAgent: MeshAgent?
+  @ObservationIgnored private var agentsTask: Task<Void, Never>?
   /// The machines reachable when the events were last asked, nil before the first time: once they change, e.g. a link
   /// up after the Send tab asked, the events are asked again.
   private var eventsMachines: Set<String>?
@@ -361,7 +368,7 @@ final class MeshClient {
   }
 
   /// The other machines reachable now.
-  private var reachedMachines: Set<String> {
+  var reachedMachines: Set<String> {
     return Set(status.machines.keys).subtracting([name])
   }
 
@@ -389,14 +396,40 @@ final class MeshClient {
   /// Links the hosts now, then every 10 seconds.
   func start() {
     relink()
+    agentsTask?.cancel()
+    agentsTask = Task { [weak self] in
+      while !Task.isCancelled {
+        await self?.reloadAgents()
+        try? await Task.sleep(for: .seconds(Self.agentsSeconds))
+      }
+    }
     timer?.invalidate()
     timer = Timer.scheduledTimer(withTimeInterval: Self.relinkSeconds, repeats: true) { _ in
       MainActor.assumeIsolated { self.relink() }
     }
   }
 
+  /// Asks every machine for its agents again, once a machine is reachable.
+  func reloadAgents() async {
+    guard await waitUntilLinked(within: 10) else {
+      return
+    }
+    loadingAgents = true
+    agents = await fetchAgents()
+    loadingAgents = false
+  }
+
+  /// Opens the agent of a notification tapped in the Shells tab: the one listed, else one made of its terminal.
+  func open(machine: String, terminal: String) {
+    openAgent =
+      agents.first { $0.machine == machine && $0.address == terminal }
+      ?? MeshAgent(machine: machine, address: terminal, space: terminal, app: "", status: "blocked")
+  }
+
   /// Ends every link, e.g. as the app goes to the background.
   func stop() {
+    agentsTask?.cancel()
+    agentsTask = nil
     timer?.invalidate()
     timer = nil
     for connection in connections.values {

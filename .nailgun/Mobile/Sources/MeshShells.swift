@@ -12,8 +12,11 @@ extension MeshClient {
     return Array(Set(direct + others)).sorted()
   }
 
+  /// How often the agents are asked again while the app runs.
+  static let agentsSeconds = 10.0
+
   /// Returns the agents running in Herdr on every machine of the mesh (`space.agents`), in the board's order.
-  func agents() async -> [MeshAgent] {
+  func fetchAgents() async -> [MeshAgent] {
     return await withCheckedContinuation { continuation in
       request("space.agents", arguments: [], to: nil, timeout: Self.shellSeconds) { replies in
         let agents = replies.flatMap { reply in reply.arguments.compactMap { MeshAgent.parse($0, machine: reply.from) }

@@ -35,7 +35,7 @@ final class APNsPusher: @unchecked Sendable {
   }
 
   /// Sends the notification titled `title` saying `body` to every device registered.
-  func push(title: String, body: String) {
+  func push(title: String, body: String, machine: String? = nil, terminal: String? = nil) {
     let devices = lock.withLock { load().devices }
     guard !devices.isEmpty else {
       return
@@ -43,7 +43,7 @@ final class APNsPusher: @unchecked Sendable {
     guard let authorization = authorization() else {
       return
     }
-    let payload = APNsDevices.payload(title: title, body: body)
+    let payload = APNsDevices.payload(title: title, body: body, machine: machine, terminal: terminal)
     for device in devices {
       var request = URLRequest(url: URL(string: "https://\(device.host)/3/device/\(device.token)")!)
       request.httpMethod = "POST"
