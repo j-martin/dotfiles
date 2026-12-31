@@ -47,8 +47,27 @@ package final class RemindersModule: Module {
     context.automation.register("reminders.addTodo") { [weak self] _ in
       self?.add(list: DotfilesTodo.list)
     }
+    context.automation.register("reminders.tags") { [weak self] _ in
+      self?.tagHashtags()
+    }
     context.automation.register("reminders.fix-permissions") { [weak self] _ in
       self?.fixPermissions()
+    }
+  }
+
+  /// Tags the open reminders with their `#words` (`RemindersCommand.tagHashtags`), off the main thread.
+  private func tagHashtags() {
+    Alert.show("Tagging the reminders…")
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      let message: String
+      do {
+        let tagged = try RemindersCommand.tagHashtags()
+        message = tagged.isEmpty ? "No reminder with #words" : "Tagged:\n" + tagged.joined(separator: "\n")
+      } catch {
+        self?.context.log("Could not tag the reminders: \(error)", level: "error", logger: Self.name)
+        message = "Could not tag the reminders: \(error)"
+      }
+      DispatchQueue.main.async { Alert.show(message) }
     }
   }
 

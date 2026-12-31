@@ -143,6 +143,9 @@ enum NailgunCLI {
             "fetch", "Print the reminders whose notes start with prefix", "{\"list\": name, \"prefix\": text}",
             aliases: ["f"]),
           leaf("apply", "Apply {list, create, complete, reopen, rename, update}", "<changes>", aliases: ["a"]),
+          leaf(
+            "tags", "Tag the open reminders of every list with the #words of their title and notes", "",
+            aliases: ["t"]),
         ]),
       Node(
         name: "todo", aliases: ["td"], summary: "The dotfiles todos and questions, reminders of the Dotfiles list",

@@ -69,7 +69,10 @@ enum ReminderImages {
 
   static let reminders = Shortcut(
     name: "Nailgun Reminders", source: Paths.expand("~/.config/nailgun/shortcuts/nailgun-reminders.plist"))
-  static let shortcuts = [reminders]
+  /// Adds `tags` to the reminders titled `title`, its input `{title, tags}` JSON.
+  static let tags = Shortcut(
+    name: "Nailgun Tags", source: Paths.expand("~/.config/nailgun/shortcuts/nailgun-tags.plist"))
+  static let shortcuts = [reminders, tags]
   /// Where the images go, a directory per reminder id.
   static let directory = Paths.expand("~/.local/share/nailgun/todo-images")
 
@@ -116,6 +119,19 @@ enum ReminderImages {
     }
     try Shell.run(
       "shortcuts", ["run", identifier, "--input-path", input.path] + (output.map { ["--output-path", $0] } ?? []))
+  }
+
+  /// Adds `tags` to the reminders titled `title` with the `Nailgun Tags` shortcut.
+  static func addTags(_ tags: [String], title: String) throws {
+    guard let identifier = try identifiers()[self.tags.installedName] else {
+      throw Missing(name: self.tags.installedName)
+    }
+    let input = FileManager.default.temporaryDirectory.appendingPathComponent("nailgun-tags-\(UUID().uuidString).json")
+    try JSONSerialization.data(withJSONObject: ["title": title, "tags": tags] as [String: Any]).write(to: input)
+    defer {
+      try? FileManager.default.removeItem(at: input)
+    }
+    try Shell.run("shortcuts", ["run", identifier, "--input-path", input.path])
   }
 
   /// Exports the images of the reminder `id` titled `title` to `<directory>/<id>/<n>.<extension>`, replacing those

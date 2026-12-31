@@ -31,6 +31,7 @@ package enum RemindersCommand {
       lists [{"list": name}]          Print the names of the lists, the one used by default first
       fetch {"list": name, "prefix": text}  Print the reminders whose notes start with prefix
       apply <changes>                 Apply {"list", "create", "complete", "reopen", "rename", "update"}
+      tags                            Tag the open reminders of every list with the #words of their title and notes
     The JSON is read from stdin when given as `-`.
     """
 
@@ -40,6 +41,12 @@ package enum RemindersCommand {
       fail(usage)
     }
     do {
+      if command == "tags" {
+        for line in try tagHashtags() {
+          print(line)
+        }
+        return
+      }
       let input = try readInput(arguments.dropFirst().first)
       let store = try authorizedStore()
       switch command {
@@ -137,6 +144,32 @@ package enum RemindersCommand {
     let first = try resolveList(preferred, store: store).title
     let others = store.calendars(for: .reminder).map(\.title).filter { $0 != first }.sorted()
     return [first] + others
+  }
+
+  /// Adds the `#words` of each open reminder's title and notes to its tags (`Hashtags`, `ReminderImages.addTags`),
+  /// the text left as is, and returns a line per reminder tagged. Blocks: not on the main thread.
+  package static func tagHashtags() throws -> [String] {
+    let store = try authorizedStore()
+    let semaphore = DispatchSemaphore(value: 0)
+    var open: [EKReminder] = []
+    store.fetchReminders(
+      matching: store.predicateForIncompleteReminders(withDueDateStarting: nil, ending: nil, calendars: nil)
+    ) { reminders in
+      open = reminders ?? []
+      semaphore.signal()
+    }
+    semaphore.wait()
+    var lines: [String] = []
+    for reminder in open {
+      let title = reminder.title ?? ""
+      let tags = Hashtags.tags(in: title + "\n" + (reminder.notes ?? ""))
+      guard !title.isEmpty, !tags.isEmpty else {
+        continue
+      }
+      try ReminderImages.addTags(tags, title: title)
+      lines.append("\(title): \(tags.map { "#" + $0 }.joined(separator: " "))")
+    }
+    return lines
   }
 
   /// Returns every reminder of `calendar`, completed ones included.

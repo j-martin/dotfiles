@@ -42,6 +42,7 @@ public enum NailgunMenu {
       [
         .action("Add a Reminder…", name: "reminders.add"),
         .action("Add the Browser's Page as a Reminder…", name: "reminders.addPage"),
+        .action("Tag the Reminders With Their #Words", name: "reminders.tags"),
       ]),
     .submenu(
       "Todo",

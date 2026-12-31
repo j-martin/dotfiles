@@ -309,6 +309,9 @@ modes:
       - key: /
         action: cheatsheet
         description: List hotkeys
+      - key: "3"
+        action: reminders.tags
+        description: Reminders - Tag them with the #words of their text
       - key: a
         action: audio.pickOutputDevice
         description: Audio - Pick output device
