@@ -157,6 +157,11 @@ _home_todo_agent() {
   __home_todo_agent 'work on the todos, ignore synchronous tasks'
 }
 
+# Like `_home_todo_agent`, on every todo, the synchronous ones too: for when I am around to answer.
+_home_todo_agent_all() {
+  __home_todo_agent 'work on the todos, the synchronous ones too'
+}
+
 # Lists the open dotfiles todos, each `<id>\t<title>` (`nailgun todo list`).
 _home_todo_list() {
   __home_todo_available || return 1

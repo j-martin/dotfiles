@@ -17,6 +17,7 @@ alias htls=_home_todo_list
 alias htq=_home_todo_questions
 alias hte=_home_todo_open
 alias hta=_home_todo_agent
+alias htas=_home_todo_agent_all
 alias htap=_home_todo_agent_pick
 # The task can be typed as plain words, `?` or `*` included, e.g. `hto is this ok?`.
 if [ -n "$ZSH_VERSION" ]; then
