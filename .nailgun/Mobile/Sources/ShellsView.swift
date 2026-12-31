@@ -1,42 +1,104 @@
+import MeshCore
 import NIOSSH
 import SwiftTerm
 import SwiftUI
 import UIKit
 
-/// The machines of the mesh a shell may open on, the one tapped opened in a terminal.
+/// The agents running in Herdr on the machines of the mesh, those needing the user first (`MeshAgent.board`), the one
+/// tapped attached in a terminal (`hc attach`); then the machines a shell may open on.
 struct ShellsView: View {
   @Environment(MeshClient.self) private var client
+  @State private var agents: [MeshAgent] = []
+  @State private var loading = false
 
   var body: some View {
-    List(client.shellMachines, id: \.self) { machine in
-      NavigationLink(machine) { ShellView(machine: machine) }
-    }
-    .overlay {
-      if client.shellMachines.isEmpty {
-        ContentUnavailableView("No Machine", systemImage: "terminal", description: Text("Add a host in Settings."))
+    List {
+      Section("Agents") {
+        ForEach(agents, id: \.self) { agent in
+          NavigationLink {
+            ShellView(machine: agent.machine, command: agent.attachCommand, title: agent.space)
+          } label: {
+            AgentRow(agent: agent)
+          }
+        }
+        if agents.isEmpty {
+          Text(loading ? "Asking the machines…" : "No agent").foregroundStyle(.secondary)
+        }
+      }
+      Section("Machines") {
+        ForEach(client.shellMachines, id: \.self) { machine in
+          NavigationLink(machine) { ShellView(machine: machine) }
+        }
+        if client.shellMachines.isEmpty {
+          Text("Add a host in Settings.").foregroundStyle(.secondary)
+        }
       }
     }
     .navigationTitle("Shells")
+    .refreshable { await load() }
+    .task {
+      while !Task.isCancelled {
+        await load()
+        try? await Task.sleep(for: .seconds(10))
+      }
+    }
+  }
+
+  private func load() async {
+    loading = true
+    agents = await client.agents()
+    loading = false
+  }
+}
+
+/// An agent of the board: its status as a colour, as herdrup shows it, its space, program and machine.
+private struct AgentRow: View {
+  let agent: MeshAgent
+
+  var body: some View {
+    HStack {
+      Circle().fill(color).frame(width: 10, height: 10)
+      VStack(alignment: .leading) {
+        Text(agent.space).lineLimit(1)
+        Text("\(agent.app) · \(agent.status) · \(agent.machine)").font(.caption).foregroundStyle(.secondary)
+      }
+    }
+  }
+
+  private var color: SwiftUI.Color {
+    switch agent.status {
+    case "blocked": return .orange
+    case "working": return .blue
+    case "done": return .green
+    default: return .gray
+    }
   }
 }
 
 /// A shell on `machine`, through the tunnels of the mesh when the device does not link to it (`SSHShell`).
 struct ShellView: View {
   let machine: String
+  /// Run instead of the login shell, e.g. `hc attach t7`.
+  var command: String?
+  var title: String?
   @Environment(MeshClient.self) private var client
   @State private var state = "Finding the way…"
   @State private var terminal = ShellTerminal()
 
   var body: some View {
-    TerminalRepresentable(terminal: terminal)
-      .ignoresSafeArea(.container, edges: .bottom)
-      .navigationTitle(machine)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .status) { Text(state).font(.caption).foregroundStyle(.secondary) }
-      }
-      .task { open() }
-      .onDisappear { terminal.close() }
+    VStack(spacing: 0) {
+      TerminalRepresentable(terminal: terminal)
+      TerminalKeyRow(
+        ctrlArmed: Binding(get: { terminal.ctrlArmed }, set: { terminal.ctrlArmed = $0 }),
+        send: { terminal.type($0) })
+    }
+    .navigationTitle(title ?? machine)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar {
+      ToolbarItem(placement: .status) { Text(state).font(.caption).foregroundStyle(.secondary) }
+    }
+    .task { open() }
+    .onDisappear { terminal.close() }
   }
 
   private func open() {
@@ -50,7 +112,7 @@ struct ShellView: View {
         state = failure.description
       case .success(let hops):
         state = hops.count > 1 ? "Via " + hops.dropLast().map(\.name).joined(separator: " › ") : "Direct"
-        terminal.open(hops: hops, key: key, knownHosts: client.knownHosts) { reason in
+        terminal.open(hops: hops, key: key, knownHosts: client.knownHosts, command: command) { reason in
           state = reason ?? "Ended"
         }
       }
@@ -59,12 +121,14 @@ struct ShellView: View {
 }
 
 /// The terminal of a shell: what it prints fed to SwiftTerm, what is typed sent to it.
-@MainActor final class ShellTerminal: NSObject, TerminalViewDelegate {
-  let view = TerminalView(frame: .zero)
-  private var shell: SSHShell?
+@Observable @MainActor final class ShellTerminal: NSObject, TerminalViewDelegate {
+  @ObservationIgnored let view = TerminalView(frame: .zero)
+  /// The next key typed is sent as its control byte, e.g. `c` as ^C.
+  var ctrlArmed = false
+  @ObservationIgnored private var shell: SSHShell?
   /// The size the view last told, sent to the shell as it opens.
-  private var columns = 80
-  private var rows = 24
+  @ObservationIgnored private var columns = 80
+  @ObservationIgnored private var rows = 24
 
   override init() {
     super.init()
@@ -72,12 +136,12 @@ struct ShellView: View {
   }
 
   func open(
-    hops: [SSHShell.Hop], key: NIOSSHPrivateKey, knownHosts: KnownHosts,
+    hops: [SSHShell.Hop], key: NIOSSHPrivateKey, knownHosts: KnownHosts, command: String? = nil,
     ended: @escaping @MainActor (String?) -> Void
   ) {
     let view = view
     shell = SSHShell(
-      hops: hops, key: key, knownHosts: knownHosts, columns: columns, rows: rows,
+      hops: hops, key: key, knownHosts: knownHosts, columns: columns, rows: rows, command: command,
       output: { data in
         Task { @MainActor in view.feed(byteArray: ArraySlice(data)) }
       },
@@ -87,13 +151,25 @@ struct ShellView: View {
     view.becomeFirstResponder()
   }
 
+  /// Types `text` into the shell, as the key row does.
+  func type(_ text: String) {
+    shell?.write(Data(text.utf8))
+  }
+
   func close() {
     shell?.close()
   }
 
   nonisolated func send(source: TerminalView, data: ArraySlice<UInt8>) {
     let bytes = Data(data)
-    Task { @MainActor in self.shell?.write(bytes) }
+    Task { @MainActor in
+      var bytes = bytes
+      if self.ctrlArmed, bytes.count == 1, let byte = bytes.first, (0x40...0x7f).contains(byte | 0x20) {
+        bytes = Data([byte & 0x1f])
+        self.ctrlArmed = false
+      }
+      self.shell?.write(bytes)
+    }
   }
 
   nonisolated func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {

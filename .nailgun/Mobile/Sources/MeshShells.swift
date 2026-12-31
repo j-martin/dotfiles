@@ -12,6 +12,17 @@ extension MeshClient {
     return Array(Set(direct + others)).sorted()
   }
 
+  /// Returns the agents running in Herdr on every machine of the mesh (`space.agents`), in the board's order.
+  func agents() async -> [MeshAgent] {
+    return await withCheckedContinuation { continuation in
+      request("space.agents", arguments: [], to: nil, timeout: Self.shellSeconds) { replies in
+        let agents = replies.flatMap { reply in reply.arguments.compactMap { MeshAgent.parse($0, machine: reply.from) }
+        }
+        continuation.resume(returning: MeshAgent.board(agents))
+      }
+    }
+  }
+
   /// Finds the way to `machine`: a host the device links to, else the tunnel it opens on a machine reached the same
   /// way, each machine reached through a tunnel asked first to accept the device's key from it
   /// (`mesh.authorize`). Calls `done` with the hops, else why there is none.

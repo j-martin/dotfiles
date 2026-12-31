@@ -24,16 +24,19 @@ final class SSHShell: @unchecked Sendable {
   private var size: (columns: Int, rows: Int)
   private var finished = false
   private var reason: String?
+  /// The command run instead of the login shell, e.g. `hc attach t7`.
+  let command: String?
   private let output: @Sendable (Data) -> Void
   private let ended: @Sendable (String?) -> Void
 
   /// Opens it through `hops`, signed in with `key` on each, the host keys checked with `knownHosts`; `output` gets
-  /// what the shell prints, `ended` why it ended, nil when it exited.
+  /// what the shell prints, `ended` why it ended, nil when it exited; `command` runs instead of the shell.
   init(
-    hops: [Hop], key: NIOSSHPrivateKey, knownHosts: KnownHosts, columns: Int, rows: Int,
+    hops: [Hop], key: NIOSSHPrivateKey, knownHosts: KnownHosts, columns: Int, rows: Int, command: String? = nil,
     output: @escaping @Sendable (Data) -> Void, ended: @escaping @Sendable (String?) -> Void
   ) {
     self.size = (columns, rows)
+    self.command = command
     self.output = output
     self.ended = ended
     guard let first = hops.first else {
@@ -197,7 +200,7 @@ private final class ChannelBytes: ChannelDuplexHandler, @unchecked Sendable {
   }
 }
 
-/// The session running the shell: asks for a terminal, then the shell, and passes what it prints on.
+/// The session running the shell: asks for a terminal, then the shell or the command, and passes what it prints on.
 private final class ShellSession: ChannelInboundHandler, @unchecked Sendable {
   typealias InboundIn = SSHChannelData
   private let shell: SSHShell
@@ -216,7 +219,12 @@ private final class ShellSession: ChannelInboundHandler, @unchecked Sendable {
       wantReply: true, term: "xterm-256color", terminalCharacterWidth: size.columns, terminalRowHeight: size.rows,
       terminalPixelWidth: 0, terminalPixelHeight: 0, terminalModes: .init([:]))
     context.triggerUserOutboundEvent(terminal, promise: nil)
-    context.triggerUserOutboundEvent(SSHChannelRequestEvent.ShellRequest(wantReply: true), promise: nil)
+    if let command = shell.command {
+      context.triggerUserOutboundEvent(
+        SSHChannelRequestEvent.ExecRequest(command: command, wantReply: true), promise: nil)
+    } else {
+      context.triggerUserOutboundEvent(SSHChannelRequestEvent.ShellRequest(wantReply: true), promise: nil)
+    }
     context.fireChannelActive()
   }
 

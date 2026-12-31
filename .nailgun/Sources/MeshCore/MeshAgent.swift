@@ -1,0 +1,63 @@
+import Foundation
+
+/// An agent running in Herdr on a machine of the mesh, read from a line of `space.agents` (`SpaceMeshAgents`):
+/// `<address> · <space> · <app> <status>`. The board of the iOS app orders them by what they need, as herdrup's
+/// agent groups do: blocked first (needs you), then working, done, idle.
+public struct MeshAgent: Equatable, Hashable, Sendable {
+  public var machine: String
+  public var address: String
+  public var space: String
+  public var app: String
+  public var status: String
+
+  public init(machine: String, address: String, space: String, app: String, status: String) {
+    self.machine = machine
+    self.address = address
+    self.space = space
+    self.app = app
+    self.status = status
+  }
+
+  /// Returns the agent of `line`, a reply line of `space.agents` from `machine`, nil when it is not one.
+  public static func parse(_ line: String, machine: String) -> MeshAgent? {
+    let parts = line.components(separatedBy: " · ")
+    guard parts.count == 3, isAddress(parts[0]) else {
+      return nil
+    }
+    let words = parts[2].split(separator: " ")
+    guard let status = words.last, words.count >= 2 else {
+      return nil
+    }
+    return MeshAgent(
+      machine: machine, address: parts[0], space: parts[1], app: words.dropLast().joined(separator: " "),
+      status: String(status))
+  }
+
+  /// Returns whether `text` is a Herdr terminal address, safe to put in a command line.
+  public static func isAddress(_ text: String) -> Bool {
+    return !text.isEmpty && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") }
+  }
+
+  /// Its place on the board: what needs the user first.
+  public var rank: Int {
+    switch status {
+    case "blocked": return 0
+    case "working": return 1
+    case "done": return 2
+    case "idle": return 3
+    default: return 4
+    }
+  }
+
+  /// The command attaching a terminal to it on its machine, through a login shell so `hc` is on the `PATH`.
+  public var attachCommand: String {
+    return "exec \"${SHELL:-/bin/sh}\" -l -c 'exec hc attach \(address)'"
+  }
+
+  /// Returns `agents` in the board's order: by rank, then machine, space and address.
+  public static func board(_ agents: [MeshAgent]) -> [MeshAgent] {
+    return agents.sorted {
+      ($0.rank, $0.machine, $0.space, $0.address) < ($1.rank, $1.machine, $1.space, $1.address)
+    }
+  }
+}
