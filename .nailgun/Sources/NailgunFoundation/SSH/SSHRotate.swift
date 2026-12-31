@@ -4,7 +4,8 @@ import Foundation
 /// keychain (`ssh-add --apple-use-keychain`, read by `UseKeychain yes`) so nothing asks for it, the mesh and Herdr
 /// included. The new public key is added wherever the old one signs in (GitHub with `gh`, each host's
 /// `authorized_keys` through the old key), tried, and only then the old one is removed there and here; a host that
-/// fails leaves the old key in place.
+/// fails leaves the old key in place. The old key is also replaced by the new one in the local `authorized_keys` and in
+/// those of the other machines of the mesh (`<machine>.mesh`) that have it.
 public struct SSHRotate {
   /// Where a key signs in: GitHub, or a host of the ssh config.
   public enum Target: Equatable, Sendable {
@@ -71,6 +72,40 @@ public struct SSHRotate {
     return hosts.map { $0 == "github.com" ? .github : .host($0) }
   }
 
+  /// Returns the `<machine>.mesh` hosts of `configs`, the machines of the mesh.
+  public static func meshHosts(configs: [String]) -> [String] {
+    var hosts: [String] = []
+    for config in configs {
+      for raw in config.components(separatedBy: "\n") {
+        let words = raw.trimmingCharacters(in: .whitespaces).split(whereSeparator: \.isWhitespace).map(String.init)
+        guard words.first?.lowercased() == "host" else {
+          continue
+        }
+        hosts += words.dropFirst().filter { $0.hasSuffix(".mesh") && !$0.contains("*") && !hosts.contains($0) }
+      }
+    }
+    return hosts
+  }
+
+  /// Returns `authorizedKeys` with the lines of `oldKey` replaced by `newKey`, compared without their comments; nil
+  /// when none has it.
+  public static func replacing(_ oldKey: String, with newKey: String, in authorizedKeys: String) -> String? {
+    let old = identity(oldKey)
+    var lines = authorizedKeys.components(separatedBy: "\n")
+    let kept = lines.filter { !$0.contains(old) }
+    guard kept.count < lines.count else {
+      return nil
+    }
+    lines = kept
+    let line = newKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    if lines.last == "" {
+      lines.insert(line, at: lines.count - 1)
+    } else {
+      lines.append(line)
+    }
+    return lines.joined(separator: "\n")
+  }
+
   /// Returns `config` with `keychainBlock` at its end, unless it already uses the keychain.
   public static func withKeychain(_ config: String) -> String {
     if config.range(of: "UseKeychain yes", options: .caseInsensitive) != nil {
@@ -89,6 +124,7 @@ public struct SSHRotate {
     let configText = configs.compactMap { try? String(contentsOfFile: $0, encoding: .utf8) }
     for name in names.isEmpty ? keys() : names {
       let targets = Self.targets(of: name, configs: configText)
+      let meshHosts = Self.meshHosts(configs: configText).filter { !targets.contains(.host($0)) }
       guard !targets.isEmpty else {
         log("\(name): no host uses it in the ssh config, skipped")
         continue
@@ -98,7 +134,7 @@ public struct SSHRotate {
         continue
       }
       do {
-        try rotate(name, targets: targets)
+        try rotate(name, targets: targets, meshHosts: meshHosts)
       } catch {
         log("\(name): \(error); the old key is kept")
       }
@@ -106,7 +142,7 @@ public struct SSHRotate {
     try ensureKeychainConfig()
   }
 
-  private func rotate(_ name: String, targets: [Target]) throws {
+  private func rotate(_ name: String, targets: [Target], meshHosts: [String]) throws {
     let path = (directory as NSString).appendingPathComponent(name)
     let fresh = path + ".new"
     if targets.contains(.github) {
@@ -139,6 +175,10 @@ public struct SSHRotate {
         log("\(name): the old key stays on \(target): \(error)")
       }
     }
+    for host in meshHosts {
+      replaceAuthorized(oldPublic, with: newPublic, at: host, name: name)
+    }
+    replaceLocalAuthorized(oldPublic, with: newPublic, name: name)
     try FileManager.default.removeItem(atPath: path)
     try FileManager.default.removeItem(atPath: path + ".pub")
     try FileManager.default.moveItem(atPath: fresh, toPath: path)
@@ -200,6 +240,47 @@ public struct SSHRotate {
       }
     }
     log("  \(target): old key removed")
+  }
+
+  /// Replaces `oldKey` by `newKey` in the `authorized_keys` of the mesh machine `host`, when it has it, signed in as
+  /// its ssh config says while the old key is still here.
+  private func replaceAuthorized(_ oldKey: String, with newKey: String, at host: String, name: String) {
+    let script =
+      "IFS= read -r old; IFS= read -r new; f=~/.ssh/authorized_keys; [ -f \"$f\" ] && grep -qF \"$old\" \"$f\" || exit 0;"
+      + " { grep -vF \"$old\" \"$f\"; printf '%s\\n' \"$new\"; } > \"$f.new\" && chmod 600 \"$f.new\""
+      + " && mv \"$f.new\" \"$f\" && echo replaced"
+    let input = Self.identity(oldKey) + "\n" + newKey.trimmingCharacters(in: .whitespacesAndNewlines) + "\n"
+    do {
+      let result = try Shell.capture(
+        "ssh", ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, script], input: Data(input.utf8),
+        timeout: 30)
+      guard result.status == 0 else {
+        log("\(name): the old key may stay on \(host): \(String(decoding: result.errors, as: UTF8.self))")
+        return
+      }
+      if String(decoding: result.output, as: UTF8.self).contains("replaced") {
+        log("  \(host): old key replaced in authorized_keys")
+      }
+    } catch {
+      log("\(name): the old key may stay on \(host): \(error)")
+    }
+  }
+
+  /// Replaces `oldKey` by `newKey` in the local `authorized_keys`, when it has it.
+  private func replaceLocalAuthorized(_ oldKey: String, with newKey: String, name: String) {
+    let path = (directory as NSString).appendingPathComponent("authorized_keys")
+    guard let text = try? String(contentsOfFile: path, encoding: .utf8),
+      let updated = Self.replacing(oldKey, with: newKey, in: text)
+    else {
+      return
+    }
+    do {
+      try updated.write(toFile: path, atomically: true, encoding: .utf8)
+      try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+      log("  this machine: old key replaced in authorized_keys")
+    } catch {
+      log("\(name): the old key stays in \(path): \(error)")
+    }
   }
 
   private func signsIn(at target: Target, key: String, askpass: Askpass) throws -> Bool {
