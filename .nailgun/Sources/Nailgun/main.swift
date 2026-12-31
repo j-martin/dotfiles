@@ -10,7 +10,9 @@ func usage(_ path: [String] = []) -> String {
 
 // `space`, `git`, `mesh`, `utils machine` and `utils ssh` show their own trees' help, `help <path...>` included;
 // `daemon mesh` is `mesh`'s former place, kept for the links and units still running it.
-let delegated = [["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"], ["utils", "secrets"]]
+let delegated = [
+  ["space"], ["git"], ["mesh"], ["daemon", "mesh"], ["utils", "machine"], ["utils", "ssh"], ["utils", "secrets"],
+]
 let arguments = CommandTree.delegatingHelp(
   NailgunCLI.tree.expand(OutputFormat.extractOrExit(Array(CommandLine.arguments.dropFirst()))), to: delegated)
 if !delegated.contains(where: { arguments.starts(with: $0) }), let path = NailgunCLI.tree.helpPath(arguments) {
