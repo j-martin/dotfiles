@@ -45,6 +45,9 @@ public enum SSHCLI {
         return 0
       case "back":
         return try SSHReverse.back()
+      case "rotate":
+        try SSHRotate().run(rest) { try prompter.confirm($0, default: true) }
+        return 0
       default:
         return 1
       }
@@ -84,5 +87,16 @@ extension SSHCLI {
       .init(
         name: "back", aliases: ["b"], summary: "On the host of a tunnel, open a shell back on the machine it came from",
         detail: "\n\nOn the host of a tunnel, open a shell back on the machine it came from.", passThrough: true),
+      .init(
+        name: "rotate", aliases: ["ro"], summary: "Replace ssh keys with new ones whose passphrase is in the keychain",
+        detail: """
+          [key...]
+
+          Replace each key of ~/.ssh named (every key used by a host of the ssh config without any) with a new
+          ed25519 key protected by a random passphrase, kept in the login keychain (`ssh-add --apple-use-keychain`,
+          `UseKeychain yes` added to ~/.ssh/config). The new key is added where the old one signs in (GitHub through
+          `gh`, which needs the `admin:public_key` scope; each host's authorized_keys through the old key), tried,
+          then the old key is removed there and here. A failure keeps the old key.
+          """, passThrough: true),
     ])
 }

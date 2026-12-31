@@ -87,6 +87,7 @@ public enum NailgunMenu {
             .action("Copy a 1Password Secret to the Keychain…", name: "secrets.to-keychain"),
             .action("Store a File as a Secret, Then Shred It…", name: "secrets.store-file"),
           ]),
+        .action("Replace the SSH Keys, Their Passphrases in the Keychain…", name: "ssh.rotate"),
       ]
     ),
   ]
