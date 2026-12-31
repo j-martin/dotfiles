@@ -1,0 +1,50 @@
+#!/usr/bin/env -S python3 -I -B
+"""Registers devices with App Store Connect, those it does not know yet, so the development profiles Xcode makes
+cover them: e.g. the Apple Watch paired with the iPhone, which `-allowProvisioningDeviceRegistration` skips as it only
+registers the destination.
+
+Usage: nailgun-asc-register-devices <udid>=<name>...
+  Needs `NAILGUN_ASC_KEY_PATH`, `NAILGUN_ASC_KEY_ID` and `NAILGUN_ASC_ISSUER_ID` (`nailgun-mobile-credentials-run`).
+"""
+
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+from nailgun_asc import errors, request, token  # noqa: E402
+
+NAMES = ["NAILGUN_ASC_KEY_PATH", "NAILGUN_ASC_KEY_ID", "NAILGUN_ASC_ISSUER_ID"]
+
+
+def register(bearer: str, udid: str, name: str) -> None:
+    """Registers the device `udid` as `name` for iOS, watchOS included, unless App Store Connect knows it."""
+    status, body = request("GET", "devices", bearer, query={"filter[udid]": udid})
+    if status != 200:
+        raise SystemExit(f"Listing the devices failed ({status}): {errors(body)}")
+    if body.get("data"):
+        return
+    attributes = {"name": name, "udid": udid, "platform": "IOS"}
+    status, body = request("POST", "devices", bearer, body={"data": {"type": "devices", "attributes": attributes}})
+    if status != 201:
+        raise SystemExit(f"Registering {name} ({udid}) failed ({status}): {errors(body)}")
+    print(f"Registered {name} ({udid})", file=sys.stderr)
+
+
+def main() -> int:
+    devices = sys.argv[1:]
+    if not devices or any("=" not in device for device in devices):
+        print(__doc__, file=sys.stderr)
+        return 2
+    missing = [name for name in NAMES if not os.environ.get(name)]
+    if missing:
+        print(f"Not set: {' '.join(missing)} (run it through nailgun-mobile-credentials-run)", file=sys.stderr)
+        return 1
+    bearer = token(*(os.environ[name] for name in NAMES))
+    for device in devices:
+        udid, name = device.split("=", 1)
+        register(bearer, udid, name)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
