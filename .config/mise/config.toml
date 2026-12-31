@@ -1,5 +1,6 @@
 [tools]
 crush = "latest"
+poppler = "26.09.0"
 "pypi:litecli" = "latest"
 
 [bootstrap.packages]

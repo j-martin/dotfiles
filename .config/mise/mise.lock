@@ -798,7 +798,7 @@ specifiers = ["latest"]
 [[tools.poppler]]
 version = "26.09.0"
 backend = "conda:poppler"
-specifiers = ["latest"]
+specifiers = ["26.09.0"]
 
 [tools.poppler.options]
 channel = "conda-forge"
