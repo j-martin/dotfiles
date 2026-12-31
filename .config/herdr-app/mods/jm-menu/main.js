@@ -6,6 +6,8 @@
 // A space of ~/src/spaces gets its tickets (from space.yaml, with their titles) too.
 // A pane in a tab, a tab and a space get "Note on this pane…", "… tab…" (also on a pane) and "… space…", each opening
 // jm-note on that note (`space note --scope <scope>`), "Edit the note on …" once it has one.
+// An agent with buffered prompts not sent yet gets "Send N buffered prompt(s) now" and "Send them once idle"
+// (`space agents prompts submit`).
 // A note itself (props { tab: "note", target: { scope, pane | tab | space } }, a right-click on one where it shows) gets
 // "Edit the note…" and "Delete the note", both through jm-note, and "Delete notes…" (jm-notes, several at once).
 // Context menus (Herdr's items). Opened as a popup with
@@ -141,6 +143,17 @@ function items(p, home) {
                 : ["Send right-clicks to pane", "terminal.right_click", { terminal: term.address, to: "program" }],
             ]
           : []),
+        // Prompts buffered for the agent and not sent yet (its `jm.prompts` label, kept by nailgun).
+        ...(Number(term?.labels?.["jm.prompts"] ?? 0) > 0
+          ? [
+              [
+                `Send ${term.labels["jm.prompts"]} buffered prompt(s) now`,
+                "prompts-submit",
+                { terminal: term.address },
+              ],
+              ["Send them once idle", "prompts-submit", { terminal: term.address, whenIdle: true }],
+            ]
+          : []),
         ...(parent
           ? [[`Send back to ${parent.name || parent.address}`, "terminal.park", { terminal: term.address }]]
           : []),
@@ -247,8 +260,12 @@ export default class Menu extends View {
     if (!it || it[1] === "none") return;
     // An exec already started keeps running once the menu closes.
     if (it[1] === "open-url") exec("open", [it[2].url]);
+    if (it[1] === "prompts-submit") {
+      const flags = it[2].whenIdle ? ["--when-idle"] : [];
+      exec("sh", ["-c", SPACE_SCRIPT, "space", "agents", "prompts", "submit", "--agent", it[2].terminal, ...flags]);
+    }
     closeOverlay(props()?.overlay);
-    if (it[1] === "open-url") return;
+    if (it[1] === "open-url" || it[1] === "prompts-submit") return;
     if (it[1] === "jm-open-file") {
       run("pane.focus", { terminal: it[2].terminal });
       run("mod.open", { name: "jm-open-file" });
