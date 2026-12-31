@@ -21,6 +21,7 @@
 !/.nailgun/
 !/.nailgun/**
 /.nailgun/.build/
+/.nailgun/.swiftpm/
 /.nailgun/Mobile/.build/
 /.nailgun/Mobile/*.xcodeproj/
 !/.config/herdr-app/
