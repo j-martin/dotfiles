@@ -42,18 +42,47 @@ __github_authenticated() {
   [[ "${output}" == *'successfully authenticated'* ]]
 }
 
+__ssh_key_with_keychain() {
+  local email="$1"
+  local passphrase
+  local askpass
+  passphrase="$(LC_ALL=C tr -dc 'a-zA-Z0-9' < /dev/urandom | head -c 32)"
+  askpass="$(mktemp)"
+  # shellcheck disable=SC2016 # expanded by the askpass script
+  printf '#!/bin/sh\nprintf "%%s\\n" "$BOOTSTRAP_SSH_PASSPHRASE"\n' > "${askpass}"
+  chmod 700 "${askpass}"
+  ssh-keygen -q -t ed25519 -N "${passphrase}" -C "${email}" -f "${ssh_key}"
+  # Must use the system ssh-add, Homebrew's lacks the keychain option
+  BOOTSTRAP_SSH_PASSPHRASE="${passphrase}" SSH_ASKPASS="${askpass}" SSH_ASKPASS_REQUIRE=force DISPLAY=':0' \
+    /usr/bin/ssh-add --apple-use-keychain "${ssh_key}" < /dev/null
+  rm -f "${askpass}"
+  if ! grep -qi 'UseKeychain yes' "${HOME}/.ssh/config" 2> /dev/null; then
+    # shellcheck disable=SC2016 # backticks of a comment
+    printf '\n# Passphrases from the login keychain (`nailgun utils ssh rotate`).\nHost *\n  IgnoreUnknown UseKeychain\n  UseKeychain yes\n  AddKeysToAgent yes\n' >> "${HOME}/.ssh/config"
+  fi
+}
+
 __ssh_key() {
+  local key_in_keychain=''
   if [[ ! -f "${ssh_key}" ]]; then
     local email
     email="$(__prompt 'Email for the SSH key [jm@jmartin.ca]: ' 'jm@jmartin.ca')"
     mkdir -p "${HOME}/.ssh"
     chmod 700 "${HOME}/.ssh"
-    ssh-keygen -t ecdsa -b 521 -C "${email}" -f "${ssh_key}" < /dev/tty
+    if [[ "$(uname)" == 'Darwin' ]]; then
+      # A random passphrase kept in the login keychain, as `nailgun utils ssh rotate` does
+      __ssh_key_with_keychain "${email}"
+      key_in_keychain=1
+    else
+      ssh-keygen -t ed25519 -C "${email}" -f "${ssh_key}" < /dev/tty
+    fi
   fi
 
   if [[ "$(uname)" == 'Darwin' ]]; then
-    # Must use the system ssh-add, Homebrew's lacks the keychain option
-    /usr/bin/ssh-add --apple-use-keychain "${ssh_key}" < /dev/tty
+    if [[ -z "${key_in_keychain:-}" ]]; then
+      # Must use the system ssh-add, Homebrew's lacks the keychain option
+      /usr/bin/ssh-add --apple-use-keychain "${ssh_key}" < /dev/tty
+    fi
   else
     ssh-add "${ssh_key}" < /dev/tty || true
   fi
