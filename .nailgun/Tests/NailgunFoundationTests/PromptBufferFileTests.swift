@@ -53,4 +53,20 @@ import Testing
     #expect(buffer.groups.map(\.unsent.count) == [0, 2, 2])
     #expect(buffer.groups.map(\.submitWhenIdle) == [false, true, false])
   }
+
+  @Test func labelsTheAgentsWithUnsentPrompts() throws {
+    let space = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+    try FileManager.default.createDirectory(atPath: space, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(atPath: space) }
+    let file = PromptBufferFile(space: space)
+    try file.add("first", for: PromptAgent(address: "t1", pid: 1, name: "t1-name"))
+    try file.add("second", for: PromptAgent(address: "t1", pid: 1, name: "t1-name"))
+    let json = """
+      [{"address":"t1","state":"live","name":"t1-name","foreground":{"pid":1,"argv":["claude"]}},
+       {"address":"t2","state":"live","name":"t2-name","labels":{"jm.prompts":"3"}},
+       {"address":"t3","state":"live","name":"t3-name"}]
+      """
+    let terminals = try JSONDecoder().decode([HcCoreTerminal].self, from: Data(json.utf8))
+    #expect(PromptBufferFile.countLabels(spaces: [space], terminals: terminals) == ["t1": "2", "t2": ""])
+  }
 }

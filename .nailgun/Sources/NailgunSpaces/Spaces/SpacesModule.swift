@@ -234,16 +234,21 @@ package final class SpacesModule: Module {
   private static let promptsInterval: TimeInterval = 10
 
   /// Sends each idle agent its buffered prompts marked to go once it is idle (`space agents prompts submit
-  /// --when-idle`, `PromptBufferFile.submitIdle`) on a queue of its own, then tells what was sent.
+  /// --when-idle`, `PromptBufferFile.submitIdle`) on a queue of its own, then tells what was sent, and labels each agent
+  /// with its unsent prompts (`PromptBufferFile.countLabels`) for Herdr to show.
   private func submitIdlePrompts() {
     promptsQueue.async { [weak self, context] in
       guard HcSocket.isAvailable else {
         return
       }
       do {
+        let spaces = Self.store().list().map(\.path)
         let sent = try PromptBufferFile.submitIdle(
-          spaces: Self.store().list().map(\.path), terminals: { try HcSocket.terminals(labels: [:]) },
-          send: { try HcSocket.send($0, $1) })
+          spaces: spaces, terminals: { try HcSocket.terminals(labels: [:]) }, send: { try HcSocket.send($0, $1) })
+        let labels = PromptBufferFile.countLabels(spaces: spaces, terminals: try HcSocket.terminals(labels: [:]))
+        for (address, count) in labels {
+          try HcSocket.label(address, [PromptBufferFile.countLabel: count])
+        }
         DispatchQueue.main.async {
           self?.promptsError = nil
           for item in sent {

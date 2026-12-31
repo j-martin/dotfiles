@@ -60,6 +60,27 @@ public struct PromptBufferFile {
     }
   }
 
+  /// The label of an agent's terminal holding how many prompts its buffer has unsent, which the Herdr mods show.
+  public static let countLabel = "jm.prompts"
+
+  /// Returns the `countLabel` each of the live agent `terminals` needs, by address, only where it differs from the one
+  /// it has: its unsent prompts across the buffers of `spaces`, an empty value removing the label.
+  public static func countLabels(spaces: [String], terminals: [HcCoreTerminal]) -> [String: String] {
+    let buffers = spaces.compactMap { try? PromptBufferFile(space: $0).load() }
+    var changes: [String: String] = [:]
+    for terminal in terminals where terminal.parent == nil {
+      let agent = PromptAgent.of(terminal)
+      let count = buffers.reduce(0) { total, buffer in
+        total + (buffer.group(for: agent).map { buffer.groups[$0].unsent.count } ?? 0)
+      }
+      let wanted = count > 0 ? String(count) : ""
+      if wanted != (terminal.details.labels?[countLabel] ?? "") {
+        changes[terminal.address] = wanted
+      }
+    }
+    return changes
+  }
+
   /// Whether an agent of this Herdr status takes a prompt now: `idle` or `done`, never `working` nor `blocked`
   /// (waiting for an answer).
   public static func isReady(_ status: String?) -> Bool {

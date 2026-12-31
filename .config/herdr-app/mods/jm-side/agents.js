@@ -61,6 +61,19 @@ const agentNote = (a) => {
     });
 };
 
+/** The prompts buffered for the agent `a` and not sent yet (its terminal's `jm.prompts` label, kept by nailgun), as
+ *  "✉ N", null without any. */
+const agentPrompts = (a) => {
+  const count = Number(terminals().find((x) => x.address === a.address)?.labels?.["jm.prompts"] ?? 0);
+  if (!(count > 0)) return null;
+  return div()
+    .id(`agent-prompts-${a.address}`)
+    .flex_none()
+    .text_color(NOTE_BLUE)
+    .tooltip(`${count} buffered prompt${count === 1 ? "" : "s"} not sent yet`)
+    .child(`✉ ${count}`);
+};
+
 /** Opens jm-menu on the pane of the agent `a`, at the pointer. */
 const paneMenu = (a) => (_e, cx) => {
   cx.stop_propagation();
@@ -382,6 +395,7 @@ export class AgentList {
           .when(full && Boolean(detail), (el) =>
             el.child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(`· ${detail}`)),
           )
+          .when(Boolean(agentPrompts(a)), (el) => el.child(agentPrompts(a)))
           .when(Boolean(agentNote(a)), (el) => el.child(agentNote(a))),
       )
       .when(Boolean(machine), (el) => el.child(div().text_size(10).text_color(t.dim).child(machine)))
