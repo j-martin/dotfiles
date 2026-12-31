@@ -154,7 +154,12 @@ package final class Automation {
     HotkeyCenter.shared.unregister(globalIDs + appIDs)
     globalIDs = []
     appIDs = []
-    self.mode = (mode, Alert.show(mode.name + " Mode", seconds: 120))
+    let overlay = mode.overlay(hyper: config.hyper)
+    let alert = Alert.show(mode.overlayDelay > 0 ? mode.name + " Mode" : overlay, seconds: 120)
+    self.mode = (mode, alert)
+    if mode.overlayDelay > 0 {
+      DispatchQueue.main.asyncAfter(deadline: .now() + mode.overlayDelay) { [weak alert] in alert?.update(overlay) }
+    }
     for binding in mode.bindings {
       let handler: () -> Void = { [weak self] in
         Alert.show(binding.label, seconds: 0.75)

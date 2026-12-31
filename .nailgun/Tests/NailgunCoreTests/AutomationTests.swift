@@ -37,6 +37,26 @@ import Testing
     #expect(config.modes.first?.bindings.last?.exitsMode == true)
   }
 
+  @Test func listsTheBindingsOfAModeInItsOverlay() throws {
+    let config = try HotkeyConfig.parse(
+      """
+      modes:
+        - name: Hyper
+          trigger: {key: space}
+          overlayDelay: 0.5
+          bindings:
+            - {key: a, action: audio.pickOutputDevice, description: Pick output device}
+            - {key: s, shift: true, action: secureInput}
+      """)
+    let mode = try #require(config.modes.first)
+    #expect(mode.overlayDelay == 0.5)
+    let lines = mode.overlay(hyper: config.hyper).split(separator: "\n").map(String.init)
+    #expect(lines.first == "Hyper Mode")
+    #expect(lines[1] == "A  Pick output device")
+    #expect(lines[2].hasPrefix("⇧S  "))
+    #expect(lines.last == "esc  Leave")
+  }
+
   @Test func passesNoAppThroughByDefault() throws {
     let config = try HotkeyConfig.parse("global: []")
     #expect(!config.passesThrough("com.apple.ScreenSharing"))

@@ -168,6 +168,17 @@ public struct HotkeyMode: Equatable, Sendable {
   public var name: String
   public var trigger: KeyChord
   public var bindings: [HotkeyBinding]
+  /// Seconds in the mode before the overlay of its bindings shows, at once by default (`overlayDelay`).
+  public var overlayDelay: Double = 0
+
+  /// The overlay of its bindings: its name, then each key as typed in the mode, hyper left out, and what it does.
+  public func overlay(hyper: Set<Modifier>) -> String {
+    let lines = bindings.map { binding in
+      let key = KeyChord(modifiers: binding.chord.modifiers.subtracting(hyper), key: binding.chord.key).label
+      return "\(key)  \(binding.description ?? binding.label)"
+    }
+    return ([name + " Mode"] + lines + ["esc  Leave"]).joined(separator: "\n")
+  }
 }
 
 /// Apps getting every hyper chord while frontmost, e.g. Screen Sharing sending them to the remote Mac, but `release`,
@@ -284,6 +295,7 @@ public struct HotkeyConfig: Equatable, Sendable {
     var name: String
     var trigger: ChordFile
     var bindings: [BindingFile]
+    var overlayDelay: Double?
   }
 
   struct PassThroughFile: Decodable {
@@ -317,7 +329,7 @@ public struct HotkeyConfig: Equatable, Sendable {
     config.modes = try (file.modes ?? []).map { mode in
       HotkeyMode(
         name: mode.name, trigger: config.chord(mode.trigger.key, mods: mode.trigger.mods, shift: false),
-        bindings: try bindings(mode.bindings))
+        bindings: try bindings(mode.bindings), overlayDelay: mode.overlayDelay ?? 0)
     }
     let release = file.passThrough?.release.map { config.chord($0.key, mods: $0.mods, shift: false) }
     if let release, KeyCodes.code(for: release.key) == nil {

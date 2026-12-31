@@ -305,6 +305,8 @@ modes:
   - name: Hyper
     trigger:
       key: space
+    # Seconds before the overlay listing the bindings shows; 0 shows it at once.
+    overlayDelay: 0
     bindings:
       - key: /
         action: cheatsheet
