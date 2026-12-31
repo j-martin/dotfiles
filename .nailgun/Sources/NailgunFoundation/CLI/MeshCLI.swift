@@ -550,7 +550,8 @@ public enum MeshCLI {
     let builds = MeshBuilds { FileHandle.standardOutput.write(Data($0.utf8)) }
     let binaries = Set(MeshBinaries.infos.map(\.event))
     let installing = machines.filter { events[$0]?.isSuperset(of: binaries) == true }
-    // The machines without dotfiles, which skip their syncs: they get this machine's build all the same.
+    // The machines without dotfiles, which skip their syncs, and those whose sync failed (e.g. GitHub refusing their
+    // key): they get this machine's build all the same.
     var withoutDotfiles = Set<String>()
     defer {
       rebuild(
@@ -581,6 +582,7 @@ public enum MeshCLI {
         } else if let failure = result.failure {
           GitCLI.banner("\(machine): \(failure)")
           failed.append(machine)
+          withoutDotfiles.insert(machine)
         }
         pushes.append(result.pushed)
       }
