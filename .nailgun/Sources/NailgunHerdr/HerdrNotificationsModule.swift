@@ -1,4 +1,5 @@
 import AppKit
+import MeshCore
 import NailgunCore
 import NailgunKit
 
@@ -18,6 +19,7 @@ package final class HerdrNotificationsModule: Module {
   private let context: ModuleContext
   private let client: HerdrClient
   private var waitingOverlay: HerdrWaitingOverlay?
+  private var pusher: APNsPusher?
 
   package init(context: ModuleContext) {
     self.context = context
@@ -33,6 +35,28 @@ package final class HerdrNotificationsModule: Module {
     waitingOverlay = overlay
     context.settings.onChange { [weak overlay, context] in
       overlay?.threshold = context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30
+    }
+    let pusher = APNsPusher(
+      team: { [context] in context.settings.value("apnsTeam", as: String.self) },
+      log: { [context] message, level in context.log(message, level: level, logger: Self.name) })
+    self.pusher = pusher
+    let register = MeshEventInfo(
+      event: APNsDevices.registerEvent,
+      summary: "Keeps a device's push token, to tell it when an agent needs the user.",
+      arguments: [
+        .init(name: "token", summary: "Its APNs token"),
+        .init(name: "environment", summary: "development or production"),
+      ],
+      reply: "Nothing", offered: false)
+    context.mesh.handle(register, quiet: true) { arguments, from, reply in
+      DispatchQueue.global(qos: .utility).async { pusher.register(arguments: arguments, from: from) }
+      reply([])
+    }
+    context.automation.register("herdr.testPush") { [context] _ in
+      let name = context.mesh.name ?? "this Mac"
+      DispatchQueue.global(qos: .utility).async {
+        pusher.push(title: "Test agent needs you", body: "On \(name): a test of the push notifications")
+      }
     }
     let thread = Thread { [weak self] in self?.follow() }
     thread.name = "nailgun.herdr.notifications"
@@ -62,6 +86,14 @@ package final class HerdrNotificationsModule: Module {
   }
 
   private func append(_ notification: HerdrNotification) {
+    if notification.status == "blocked" {
+      let arguments = AgentAlert.arguments(
+        terminal: notification.terminal, title: notification.title, directory: notification.directory)
+      DispatchQueue.main.async { [context, pusher] in
+        let alert = AgentAlert.notification(arguments: arguments, from: context.mesh.name ?? "this Mac")
+        DispatchQueue.global(qos: .utility).async { pusher?.push(title: alert.title, body: alert.body) }
+      }
+    }
     do {
       try HerdrNotificationLog().append(notification)
     } catch {

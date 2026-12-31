@@ -76,6 +76,9 @@ targets:
       path: .build/NailgunMobile.entitlements
       properties:
         com.apple.developer.siri: true
+        # The notifications the Macs push when an agent needs the user (`APNsPusher`); exporting for TestFlight makes it
+        # `production`.
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.jmartin.nailgun.mobile

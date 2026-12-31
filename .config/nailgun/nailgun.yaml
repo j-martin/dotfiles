@@ -81,6 +81,9 @@ dictation:
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
 # any input; 0 turns both off. Read when the daemon starts.
 herdrWaitingAlertSeconds: 30
+# The Apple developer team of the APNs key (the login keychain's `nailgun-apns`), pushing to the iOS app when an agent
+# needs the user.
+apnsTeam: S7CND7W594
 
 # Herdr: focusing an agent pane, from another pane or app, pauses the media on every machine once, and the focus leaving
 # the agents, for another pane or app, resumes it, unless paused or resumed by hand since (dictating aside); `agentFocusPausesMedia: false` turns it off.

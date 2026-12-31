@@ -691,7 +691,30 @@ final class MeshClient {
     received = Array(received.prefix(Self.keptLines))
   }
 
-  fileprivate func write(_ text: String, level: String) {
+  /// The device's APNs token, sent to every machine as the app links (`APNsDevices.registerEvent`), so they push to
+  /// it when an agent needs the user.
+  var pushToken: String? {
+    didSet { registerPushToken() }
+  }
+
+  /// Sends the push token to every machine, once linked.
+  func registerPushToken() {
+    guard let token = pushToken else {
+      return
+    }
+    #if DEBUG
+      let environment = "development"
+    #else
+      let environment = "production"
+    #endif
+    Task {
+      if await waitUntilLinked(within: 10) {
+        send(APNsDevices.registerEvent, arguments: [token, environment])
+      }
+    }
+  }
+
+  func write(_ text: String, level: String) {
     log.insert(LogLine(date: Date(), level: level, text: text), at: 0)
     log = Array(log.prefix(Self.keptLines))
   }
