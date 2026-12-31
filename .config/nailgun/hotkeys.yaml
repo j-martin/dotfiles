@@ -88,7 +88,7 @@ global:
   - key: f
     shift: true
     action: finder.revealFile
-    description: Finder - Open the directory of the focused window's file (Preview, Emacs, GoLand, ...), the file selected
+    description: Finder - Open the directory of the focused window's file (Preview, Emacs, GoLand, ...), the file selected, or the focused Herdr terminal's directory
   - key: g
     app: Claude
   - key: h

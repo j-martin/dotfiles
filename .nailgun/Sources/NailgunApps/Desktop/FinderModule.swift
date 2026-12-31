@@ -31,11 +31,28 @@ package final class FinderModule: Module {
       Alert.show("No focused window")
       return
     }
-    guard let path = context.contexts.filePath(of: window), FileManager.default.fileExists(atPath: path) else {
+    if let path = context.contexts.filePath(of: window) {
+      reveal(path)
+      return
+    }
+    // Apps like Herdr tell their path asynchronously: the focused terminal's directory.
+    context.contexts.windowContext(of: window) { [weak self] found in
+      self?.reveal(found.path.map { ($0 as NSString).expandingTildeInPath })
+    }
+  }
+
+  /// Opens `path` in Finder: a directory shown, a file selected in its directory.
+  private func reveal(_ path: String?) {
+    var isDirectory: ObjCBool = false
+    guard let path, path.hasPrefix("/"), FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
       Alert.show("No file in this window")
       return
     }
-    NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    if isDirectory.boolValue {
+      NSWorkspace.shared.open(URL(fileURLWithPath: path, isDirectory: true))
+    } else {
+      NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+    }
   }
 
   /// Returns the directory of the front window, or the desktop without windows, with a trailing `/`.
