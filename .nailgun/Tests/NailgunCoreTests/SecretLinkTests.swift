@@ -5,12 +5,12 @@ import Testing
 
 @Suite struct SecretLinkTests {
   @Test func linksTheKeychainItemToItsVaultAndItem() {
-    let comment = SecretLink.comment(vault: "Private", item: "abc123")
-    #expect(comment == "1password:Private/abc123")
+    let comment = SecretLink.comment(vault: "vault", item: "item")
+    #expect(comment == "1password:vault/item")
     let link = SecretLink.parse(comment: comment)
-    #expect(link?.vault == "Private" && link?.item == "abc123")
+    #expect(link?.vault == "vault" && link?.item == "item")
     #expect(SecretLink.parse(comment: "a note") == nil)
-    #expect(SecretLink.parse(comment: "1password:Private/") == nil)
+    #expect(SecretLink.parse(comment: "1password:vault/") == nil)
   }
 
   @Test func templatesAPasswordItemLinkedToTheKeychain() throws {
