@@ -1747,7 +1747,7 @@ final class Daemon {
       "snippets.pauseExpansion": expansion,
       "media.agentFocusPause": focusPause,
       "media.lockPause": lockPause,
-      "todo.installReminderImages": ActionItem("Add the Nailgun Reminders Shortcut") { Self.installReminderImages() },
+      "todo.installReminderImages": ActionItem("Add or Update the Nailgun Shortcuts") { Self.installReminderImages() },
       "clipboard.pauseRecording": recording,
       "clipboard.copySelections": selections,
       "dictation.fineTune": Self.fineTuneItem(),

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import NailgunCore
 import NailgunFoundation
@@ -9,10 +10,61 @@ import NailgunKit
 /// reminders titled `find`. It has no If, which the shortcuts generated never ran: each part goes over what is empty
 /// for the other (a Repeat over no item, a title no reminder has). Blocks: not on the main thread.
 enum ReminderImages {
-  /// A shortcut of the Shortcuts app nailgun runs, made from its source file.
+  /// A shortcut of the Shortcuts app nailgun runs, made from its source file, installed under its name and version,
+  /// e.g. `Nailgun Reminders 3f2a9c`, so a changed source is a shortcut to add again.
   struct Shortcut {
     let name: String
     let source: String
+
+    /// The first characters of the SHA-256 of its source: changes with it.
+    var version: String {
+      let data = FileManager.default.contents(atPath: source) ?? Data()
+      return SHA256.hash(data: data).prefix(3).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The name it is installed under in Shortcuts.
+    var installedName: String {
+      return ShortcutVersion.installedName(name, version: version)
+    }
+
+    /// Returns whether `other`, a shortcut of the Shortcuts app, is another version of it.
+    func isOtherVersion(_ other: String) -> Bool {
+      return ShortcutVersion.isOtherVersion(other, of: name, version: version)
+    }
+  }
+
+  /// The shortcuts not as nailgun needs them: those to add (missing, or another version only), and the other versions
+  /// to delete by hand, which the `shortcuts` command cannot.
+  struct Check: Equatable {
+    var toAdd: [String] = []
+    var toDelete: [String] = []
+
+    var isEmpty: Bool { toAdd.isEmpty && toDelete.isEmpty }
+
+    /// What to do, e.g. for an alert.
+    var text: String {
+      var lines: [String] = []
+      if !toAdd.isEmpty {
+        lines.append("Add \(toAdd.joined(separator: ", ")): `nailgun todo images --install`")
+      }
+      if !toDelete.isEmpty {
+        lines.append("Delete in Shortcuts: \(toDelete.joined(separator: ", "))")
+      }
+      return lines.joined(separator: "\n")
+    }
+  }
+
+  /// Compares the shortcuts nailgun needs with those of the Shortcuts app.
+  static func check() throws -> Check {
+    let installed = try identifiers().keys
+    var check = Check()
+    for shortcut in shortcuts {
+      if !installed.contains(shortcut.installedName) {
+        check.toAdd.append(shortcut.installedName)
+      }
+      check.toDelete += installed.filter(shortcut.isOtherVersion).sorted()
+    }
+    return check
   }
 
   static let reminders = Shortcut(
@@ -47,14 +99,14 @@ enum ReminderImages {
   /// Returns the shortcuts missing from the Shortcuts app.
   static func missing() throws -> [Shortcut] {
     let installed = try identifiers()
-    return shortcuts.filter { installed[$0.name] == nil }
+    return shortcuts.filter { installed[$0.installedName] == nil }
   }
 
   /// Runs the shortcut on the reminders to `add` and the title to `find`, its output written to `output` when given,
   /// by identifier: a name two shortcuts share is not found by name.
   private static func run(add: [[String: String]], find: String, output: String? = nil) throws {
-    guard let identifier = try identifiers()[reminders.name] else {
-      throw Missing(name: reminders.name)
+    guard let identifier = try identifiers()[reminders.installedName] else {
+      throw Missing(name: reminders.installedName)
     }
     let input = FileManager.default.temporaryDirectory.appendingPathComponent(
       "nailgun-reminders-\(UUID().uuidString).json")
@@ -127,13 +179,13 @@ enum ReminderImages {
     try FileManager.default.createDirectory(atPath: work, withIntermediateDirectories: true)
     for shortcut in missing {
       let unsigned = work + "/unsigned.shortcut"
-      let signed = work + "/\(shortcut.name).shortcut"
+      let signed = work + "/\(shortcut.installedName).shortcut"
       try Shell.run("plutil", ["-convert", "binary1", "-o", unsigned, shortcut.source])
       try Shell.run("shortcuts", ["sign", "--mode", "people-who-know-me", "--input", unsigned, "--output", signed])
       try Shell.run("open", ["-a", "Shortcuts", signed])
     }
     // Its import dialog otherwise opens behind the front app's windows, unseen.
     try? Shell.run("open", ["-a", "Shortcuts"])
-    return missing.map(\.name)
+    return missing.map(\.installedName)
   }
 }

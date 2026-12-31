@@ -22,9 +22,9 @@ package enum TodoCommand {
                                                notes ending with `Answer: `, which the user answers after
       done <id> [--summary <text>]             Complete a todo or question, the summary added to its notes as
                                                `Done: <summary>`
-      images <id> | --install                  Export the images attached to a todo and print their paths; --install
-                                               adds the `Nailgun Reminders` shortcut reading and
-                                               attaching them
+      images <id> | --install | --check        Export the images attached to a todo and print their paths; --install
+                                               adds the shortcuts nailgun runs, missing or of
+                                               another version; --check tells which to add or delete
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -74,17 +74,22 @@ package enum TodoCommand {
         AppRelaunch.forReminders(["todo"] + arguments)
         try complete(id, summary: parsed.value("summary"))
       case "images":
+        if parsed.flag("check") {
+          let check = try ReminderImages.check()
+          print(check.isEmpty ? "The nailgun shortcuts are in Shortcuts, up to date" : check.text)
+          exit(check.isEmpty ? 0 : 1)
+        }
         if parsed.flag("install") {
           let opened = try ReminderImages.install()
           let message =
             opened.isEmpty
-            ? "The Nailgun Reminders shortcut is in Shortcuts"
+            ? "The nailgun shortcuts are in Shortcuts"
             : "Add the \(opened.joined(separator: " and ")) shortcut in Shortcuts"
           FileHandle.standardError.write(Data((message + "\n").utf8))
           return
         }
         guard let id = parsed.positionals.first else {
-          fail("Usage: nailgun todo images <id> | --install")
+          fail("Usage: nailgun todo images <id> | --install | --check")
         }
         AppRelaunch.forReminders(["todo"] + arguments)
         try images(id)

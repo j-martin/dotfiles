@@ -161,8 +161,8 @@ enum NailgunCLI {
             aliases: ["d"]),
           leaf(
             "images",
-            "Export the images attached to a todo and print their paths, or add the shortcut reading and attaching them",
-            "<id> | --install", aliases: ["img"]),
+            "Export the images attached to a todo and print their paths, or add or check the shortcuts nailgun runs",
+            "<id> | --install | --check", aliases: ["img"]),
           leaf("types", "Print the types offered, most common first", aliases: ["t"]),
         ]),
       Node(

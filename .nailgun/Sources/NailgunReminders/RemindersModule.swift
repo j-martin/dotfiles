@@ -17,7 +17,10 @@ package final class RemindersModule: Module {
     self.context = context
   }
 
+  private var shortcutsTimer: DispatchSourceTimer?
+
   package func start() {
+    checkShortcuts()
     context.automation.register("reminders.add") { [weak self] arguments in
       let texts = arguments.compactMap { argument -> String? in
         if case .string(let text) = argument {
@@ -304,6 +307,22 @@ package final class RemindersModule: Module {
           }
           self?.submit(text: text, noNote: noNote, draft: draft, list: list, type: type)
         }))
+  }
+
+  /// Checks the shortcuts nailgun runs are in Shortcuts at their version (`ReminderImages.check`), a minute after
+  /// starting then every day, off the main thread, telling what to add or delete when not.
+  private func checkShortcuts() {
+    let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+    timer.schedule(deadline: .now() + 60, repeating: 24 * 3600)
+    timer.setEventHandler { [weak self] in
+      guard let check = try? ReminderImages.check(), !check.isEmpty else {
+        return
+      }
+      self?.context.log("The nailgun shortcuts are not up to date: \(check.text)", level: "warning", logger: Self.name)
+      DispatchQueue.main.async { Alert.show("Nailgun shortcuts\n" + check.text, seconds: 10) }
+    }
+    timer.resume()
+    shortcutsTimer = timer
   }
 
   /// Opens the shortcuts attaching images (`ReminderImages`) in Shortcuts, to be added, off the main thread.
