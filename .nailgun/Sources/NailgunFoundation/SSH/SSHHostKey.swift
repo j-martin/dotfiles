@@ -64,19 +64,32 @@ public struct SSHHostKey {
     try (stamp + "\n").write(toFile: path + ".copied", atomically: true, encoding: .utf8)
   }
 
-  /// Makes the key at `path` when missing, ECDSA 521 with `comment` (as the dotfiles' bootstrap makes
-  /// `~/.ssh/github`), then adds it to the agent, on macOS with its passphrase in the keychain.
+  /// Makes the key at `path` when missing, ed25519 with `comment` and a random passphrase kept in the login keychain
+  /// on macOS (as `utils ssh rotate` and the dotfiles' bootstrap do), none elsewhere, asking nothing; then adds it to
+  /// the agent.
   public static func create(at path: String, comment: String) throws {
     let directory = (path as NSString).deletingLastPathComponent
     if !FileManager.default.fileExists(atPath: path) {
       try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
       try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory)
-      let status = try Shell.runAttached(
-        "ssh-keygen", ["-t", "ecdsa", "-b", "521", "-C", comment, "-f", path],
-        in: FileManager.default.currentDirectoryPath)
-      guard status == 0 else {
-        throw Failure(description: "Could not create \(path)")
+      let passphrase = SSHRotate.passphrase()
+      do {
+        try Shell.run("ssh-keygen", ["-q", "-t", "ed25519", "-N", passphrase, "-C", comment, "-f", path])
+      } catch {
+        throw Failure(description: "Could not create \(path): \(error)")
       }
+      #if os(macOS)
+        let askpass = try Askpass(passphrase: passphrase)
+        defer { askpass.remove() }
+        // The system ssh-add: Homebrew's lacks the keychain option.
+        let added = try Shell.capture(
+          "/usr/bin/ssh-add", ["--apple-use-keychain", path], environment: askpass.environment)
+        guard added.status == 0 else {
+          throw Failure(description: "ssh-add could not keep the passphrase of \(path) in the keychain")
+        }
+        try SSHRotate.ensureKeychainConfig(in: directory) { print($0) }
+        return
+      #endif
     }
     #if os(macOS)
       // The system ssh-add: Homebrew's lacks the keychain option.

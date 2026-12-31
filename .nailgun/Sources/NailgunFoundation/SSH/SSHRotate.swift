@@ -150,7 +150,7 @@ public struct SSHRotate {
         throw Failure(description: "ssh-add could not keep its passphrase in the keychain")
       }
     #endif
-    log("\(name): replaced, its passphrase in the keychain")
+    log(Self.passphrase().isEmpty ? "\(name): replaced" : "\(name): replaced, its passphrase in the keychain")
   }
 
   /// Adds `publicKey` at `target` and checks the new key signs in there.
@@ -236,6 +236,11 @@ public struct SSHRotate {
   }
 
   private func ensureKeychainConfig() throws {
+    try Self.ensureKeychainConfig(in: directory, log: log)
+  }
+
+  /// Adds `keychainBlock` to the ssh config of `directory` on macOS, unless it already uses the keychain.
+  static func ensureKeychainConfig(in directory: String, log: (String) -> Void) throws {
     #if os(macOS)
       let path = (directory as NSString).appendingPathComponent("config")
       let config = (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""
@@ -247,10 +252,15 @@ public struct SSHRotate {
     #endif
   }
 
-  private static func passphrase() -> String {
-    var generator = SystemRandomNumberGenerator()
-    let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-    return String((0..<32).map { _ in alphabet[Int(generator.next() % UInt64(alphabet.count))] })
+  /// A new key's passphrase: random on macOS, where the keychain keeps it, empty elsewhere, where nothing would.
+  static func passphrase() -> String {
+    #if os(macOS)
+      var generator = SystemRandomNumberGenerator()
+      let alphabet = Array("abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+      return String((0..<32).map { _ in alphabet[Int(generator.next() % UInt64(alphabet.count))] })
+    #else
+      return ""
+    #endif
   }
 
   private static func today() -> String {
@@ -262,7 +272,7 @@ public struct SSHRotate {
 
 /// A script giving ssh and ssh-add the passphrase without a terminal (`SSH_ASKPASS`), the passphrase in its
 /// environment only, removed once done.
-private struct Askpass {
+struct Askpass {
   let path: String
   let environment: [String: String]
 

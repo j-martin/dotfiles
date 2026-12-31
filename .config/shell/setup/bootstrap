@@ -74,7 +74,7 @@ __ssh_key() {
       __ssh_key_with_keychain "${email}"
       key_in_keychain=1
     else
-      ssh-keygen -t ed25519 -C "${email}" -f "${ssh_key}" < /dev/tty
+      ssh-keygen -q -t ed25519 -N "" -C "${email}" -f "${ssh_key}"
     fi
   fi
 
@@ -84,7 +84,7 @@ __ssh_key() {
       /usr/bin/ssh-add --apple-use-keychain "${ssh_key}" < /dev/tty
     fi
   else
-    ssh-add "${ssh_key}" < /dev/tty || true
+    ssh-add "${ssh_key}" < /dev/null || true
   fi
 
   while ! __github_authenticated; do
