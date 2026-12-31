@@ -216,13 +216,23 @@ public struct SSHRotate {
     }
   }
 
-  /// Fails, telling how to grant it, when `gh` may not add and delete the user's ssh keys.
+  /// Grants `gh` the scope to add and delete the user's ssh keys when it lacks it (`gh auth refresh`, in the browser),
+  /// failing when it still lacks it.
   private func requireGitHubScope() throws {
-    let status = try Shell.capture("gh", ["auth", "status"])
-    guard String(decoding: status.output + status.errors, as: UTF8.self).contains("admin:public_key") else {
-      throw Failure(
-        description: "gh may not change your ssh keys: run `gh auth refresh -h github.com -s admin:public_key` first")
+    if try hasGitHubScope() {
+      return
     }
+    log("gh may not change your ssh keys yet: granting it the admin:public_key scope")
+    let status = try Shell.runAttached(
+      "gh", ["auth", "refresh", "-h", "github.com", "-s", "admin:public_key"], in: Paths.expand("~"))
+    guard status == 0, try hasGitHubScope() else {
+      throw Failure(description: "gh still may not change your ssh keys (admin:public_key)")
+    }
+  }
+
+  private func hasGitHubScope() throws -> Bool {
+    let status = try Shell.capture("gh", ["auth", "status"])
+    return String(decoding: status.output + status.errors, as: UTF8.self).contains("admin:public_key")
   }
 
   private func ensureKeychainConfig() throws {
