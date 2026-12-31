@@ -33,10 +33,14 @@ export function suggestedLines(output, height) {
   return Math.max(LINES_MIN, height);
 }
 
+/** The weight of an agent's pane without one of its own (jm-space's rebalance.js): at least 70% of its column. */
+export const AGENT_WEIGHT = "> 70%";
+
 /**
- * Returns the label value of the lines typed: a whole number, at least `LINES_MIN`, a percentage of the pane's column
- * (`70%`, 1 to 99), or "" for an empty text, which drops them and lets the tab balance the pane evenly (an agent's
- * pane taking 70%); null for anything else.
+ * Returns the label value of the balance weight typed: a whole number of lines, at least `LINES_MIN`, a percentage of
+ * the pane's column (`70%`, 1 to 99), either after `>` for the least the pane takes or `<` for the most (`> 70%`,
+ * `< 20`), or "" for an empty text, which drops it and lets the tab balance the pane evenly (an agent's pane taking
+ * `AGENT_WEIGHT`); null for anything else.
  * @param {string} text
  * @returns {string | null}
  */
@@ -45,13 +49,14 @@ export function parseLines(text) {
   if (trimmed === "") {
     return "";
   }
-  const percent = /^(\d+)\s*%$/.exec(trimmed);
-  if (percent) {
-    const n = Number(percent[1]);
-    return n >= 1 && n <= 99 ? `${n}%` : null;
-  }
-  if (!/^\d+$/.test(trimmed)) {
+  const match = /^([<>]?)\s*(\d+)\s*(%?)$/.exec(trimmed);
+  if (!match) {
     return null;
   }
-  return String(Math.max(LINES_MIN, Number(trimmed)));
+  const op = match[1] ? `${match[1]} ` : "";
+  const n = Number(match[2]);
+  if (match[3]) {
+    return n >= 1 && n <= 99 ? `${op}${n}%` : null;
+  }
+  return `${op}${Math.max(LINES_MIN, n)}`;
 }

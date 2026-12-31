@@ -12,6 +12,7 @@ import {
   findTab,
   leaves,
   localId,
+  parseWeight,
   UnknownShape,
 } from "./balance.js";
 
@@ -259,4 +260,40 @@ test("the panes without a percentage keep a share each when it asks for too much
 test("a percentage in a row leaves the row's widths even", () => {
   const root = { type: "row", id: "r", children: [pane("a"), pane("b")] };
   close(weights(balance(root, percentOf({}, { a: 70 }))), [0.5, 0.5]);
+});
+
+test("a pane's weight reads as lines, a percentage, or a least or most of either", () => {
+  assert.deepEqual(parseWeight("20"), { op: "=", value: 20, percent: false });
+  assert.deepEqual(parseWeight(" > 70 % "), { op: ">", value: 70, percent: true });
+  assert.deepEqual(parseWeight("<12"), { op: "<", value: 12, percent: false });
+  assert.equal(parseWeight("100%"), null);
+  assert.equal(parseWeight("=5"), null);
+});
+
+/** Heights from `rows` and `bound`, by pane id. */
+const boundOf = (rows, bound) => ({ ...heightsOf(rows), bound: (b) => bound[b.id] });
+
+test("a least percentage applies only when the even split gives less", () => {
+  const two = {
+    type: "column",
+    children: [
+      { type: "block", id: "a" },
+      { type: "block", id: "b" },
+    ],
+  };
+  const at = (value) => ({ a: { op: ">", value, percent: true } });
+  close(weights(balance(two, boundOf({ a: 20, b: 20 }, at(70)))), [0.7, 0.3]);
+  close(weights(balance(two, boundOf({ a: 20, b: 20 }, at(40)))), [0.5, 0.5]);
+});
+
+test("a most of lines applies only when the even split gives more", () => {
+  const two = {
+    type: "column",
+    children: [
+      { type: "block", id: "a" },
+      { type: "block", id: "b" },
+    ],
+  };
+  close(weights(balance(two, boundOf({ a: 20, b: 20 }, { a: { op: "<", value: 10, percent: false } }))), [0.25, 0.75]);
+  close(weights(balance(two, boundOf({ a: 20, b: 20 }, { a: { op: "<", value: 30, percent: false } }))), [0.5, 0.5]);
 });

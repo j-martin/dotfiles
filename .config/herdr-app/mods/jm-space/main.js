@@ -533,7 +533,7 @@ export default class SpaceMenu extends View {
       case "balance":
         return ["Balance the panes of this tab", "every pane the same size (⌥⌘=)"];
       case "lines":
-        return ["Set the lines of this pane…", "kept as its tab balances (⌥⌘L)"];
+        return ["Set the balance weight of this pane…", "lines or %, > at least, < at most (⌥⌘L)"];
       case "note":
         return ["Note on this tab, pane or space…", "shown in blue (⌘⇧N)"];
       case "notes":

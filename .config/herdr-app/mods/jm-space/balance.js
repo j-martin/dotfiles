@@ -27,9 +27,57 @@ export const MIN_SHARE = 0.1;
  *   rows: (block: SplitNode) => number | undefined,
  *   lines: (block: SplitNode) => number | undefined,
  *   percent?: (block: SplitNode) => number | undefined,
+ *   bound?: (block: SplitNode) => Bound | undefined,
  *   chrome?: number,
  * }} Heights
+ * @typedef {{ op: ">" | "<", value: number, percent: boolean }} Bound A pane's least (`>`) or most (`<`) lines, or
+ *   percentage of its column: it takes them only when the even split would give it fewer (`>`) or more (`<`).
  */
+
+/**
+ * Reads a pane's balance weight (`jm.lines`): lines (`20`), a percentage of its column (`70%`), or either as a least
+ * (`> 70%`) or most (`< 20`) it takes; null for anything else.
+ * @param {string} text
+ * @returns {{ op: "=" | ">" | "<", value: number, percent: boolean } | null}
+ */
+export function parseWeight(text) {
+  const match = /^([<>]?)\s*(\d+(?:\.\d+)?)\s*(%?)$/.exec(String(text).trim());
+  if (!match) return null;
+  const value = Number(match[2]);
+  const percent = match[3] === "%";
+  if (!(value > 0) || (percent && value >= 100)) return null;
+  return { op: /** @type {"=" | ">" | "<"} */ (match[1] || "="), value, percent };
+}
+
+/**
+ * `heights` with the bounds of a column's panes settled: a bound the even split breaks becomes the pane's lines or
+ * percentage, one it keeps leaves the pane free.
+ * @param {SplitNode[]} kids
+ * @param {number[]} spans the leaf panes of each child along the column
+ * @param {Heights} heights
+ * @returns {Heights}
+ */
+function settleBounds(kids, spans, heights) {
+  if (!heights.bound) return heights;
+  const total = spans.reduce((a, b) => a + b, 0);
+  const chrome = Math.max(0, heights.chrome ?? 0);
+  const columnRows = kids.reduce((sum, kid, i) => sum + (rowsOf(kid, heights) ?? NaN) + spans[i] * chrome, 0);
+  /** @type {Map<SplitNode, { lines?: number, percent?: number }>} */
+  const settled = new Map();
+  kids.forEach((kid, i) => {
+    const bound = kid.type === "block" ? heights.bound?.(kid) : undefined;
+    if (!bound) return;
+    const even = bound.percent ? (100 * spans[i]) / total : (columnRows * spans[i]) / total - spans[i] * chrome;
+    const broken = Number.isFinite(even) && (bound.op === ">" ? even < bound.value : even > bound.value);
+    settled.set(kid, broken ? (bound.percent ? { percent: bound.value } : { lines: bound.value }) : {});
+  });
+  if (settled.size === 0) return heights;
+  return {
+    ...heights,
+    lines: (block) => (settled.has(block) ? settled.get(block)?.lines : heights.lines(block)),
+    percent: (block) => (settled.has(block) ? settled.get(block)?.percent : heights.percent?.(block)),
+  };
+}
 
 export class UnknownShape extends Error {}
 
@@ -113,6 +161,7 @@ export function linesOf(node, heights) {
  * @returns {number[] | null}
  */
 function columnShares(kids, spans, heights) {
+  heights = settleBounds(kids, spans, heights);
   const percents = kids.map((kid) => (kid.type === "block" ? heights.percent?.(kid) : undefined));
   if (percents.every((p) => p === undefined)) {
     return lineShares(kids, spans, heights);

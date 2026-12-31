@@ -122,7 +122,7 @@ function items(p, home) {
               ["Split right", "pane.split", { direction: "right", pane: tg.pane }],
               ["Split down", "pane.split", { direction: "down", pane: tg.pane }],
               ["Zoom", "pane.zoom", { pane: tg.pane }],
-              ...(term ? [["Set lines…", "pane-lines", { terminal: term.address }]] : []),
+              ...(term ? [["Set balance weight…", "pane-lines", { terminal: term.address }]] : []),
             ]
           : []),
         ...(term?.selection ? [["Open file", "jm-open-file", { terminal: term.address }]] : []),

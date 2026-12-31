@@ -4,7 +4,7 @@
 // refusing any shape it doesn't know (see balance.js).
 
 import { exec, hc, setShared, shared, terminals } from "herdr";
-import { balance, blocks, chromeOf, differs, findTab, leaves, localId } from "./balance.js";
+import { balance, blocks, chromeOf, differs, findTab, leaves, localId, parseWeight } from "./balance.js";
 
 const DOC = "herdr-app";
 /** How often, and how many times, the doc is read again while it doesn't hold the tab's new panes yet. */
@@ -72,8 +72,8 @@ async function rpc(method, params) {
 
 /** The label giving a pane its number of lines, or its percentage of its column (`70%`), kept by the balance (jm-pane-lines). */
 export const LINES_LABEL = "jm.lines";
-/** The percentage of its column an agent's pane takes when its terminal has no `LINES_LABEL`. */
-export const AGENT_PERCENT = 70;
+/** The weight of an agent's pane when its terminal has no `LINES_LABEL`: at least 70% of its column. */
+export const AGENT_WEIGHT = "> 70%";
 
 /**
  * The address of a block's terminal; `machine`'s doc names its terminals bare.
@@ -116,30 +116,32 @@ async function readRows(root, machine, rows) {
  */
 function heights(machine, rows) {
   const byAddress = new Map(terminals().map((t) => [t.address, t]));
-  /** @param {unknown} value */
-  const positive = (value) => {
-    const n = Number(value);
-    return Number.isFinite(n) && n > 0 ? n : undefined;
-  };
   /** @param {import("./balance.js").SplitNode} block */
   const terminalOf = (block) => {
     const address = addressOf(block, machine);
     const id = /** @type {any} */ (block.content)?.terminal;
     return (address && byAddress.get(address)) ?? byAddress.get(id);
   };
+  /** @param {import("./balance.js").SplitNode} block */
+  const weightOf = (block) => {
+    const t = terminalOf(block);
+    const value = t?.labels?.[LINES_LABEL] ?? "";
+    return value === "" ? (t?.program?.agent ? parseWeight(AGENT_WEIGHT) : null) : parseWeight(value);
+  };
   return {
     chrome: chrome ?? 0,
     rows: (block) => rows.get(addressOf(block, machine) ?? ""),
-    lines: (block) => positive(terminalOf(block)?.labels?.[LINES_LABEL]),
+    lines: (block) => {
+      const weight = weightOf(block);
+      return weight?.op === "=" && !weight.percent ? weight.value : undefined;
+    },
     percent: (block) => {
-      const t = terminalOf(block);
-      const value = t?.labels?.[LINES_LABEL] ?? "";
-      if (value === "") {
-        return t?.program?.agent ? AGENT_PERCENT : undefined;
-      }
-      const match = /^(\d+(?:\.\d+)?)%$/.exec(value.trim());
-      const n = match ? Number(match[1]) : NaN;
-      return n > 0 && n < 100 ? n : undefined;
+      const weight = weightOf(block);
+      return weight?.op === "=" && weight.percent ? weight.value : undefined;
+    },
+    bound: (block) => {
+      const weight = weightOf(block);
+      return weight && weight.op !== "=" ? { op: weight.op, value: weight.value, percent: weight.percent } : undefined;
     },
   };
 }
@@ -173,6 +175,10 @@ export async function balanceTab(tabId, machine, options = {}) {
       lines: (/** @type {import("./balance.js").SplitNode} */ block) => {
         const lines = given.lines(block);
         return lines === undefined ? undefined : Math.max(1, lines + extra);
+      },
+      bound: (/** @type {import("./balance.js").SplitNode} */ block) => {
+        const bound = given.bound(block);
+        return bound && !bound.percent ? { ...bound, value: Math.max(1, bound.value + extra) } : bound;
       },
     };
   };

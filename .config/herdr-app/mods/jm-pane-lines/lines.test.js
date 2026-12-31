@@ -30,3 +30,10 @@ test("reads a percentage typed", () => {
   assert.equal(parseLines("100%"), null);
   assert.equal(parseLines("7.5%"), null);
 });
+
+test("reads a least or a most typed", () => {
+  assert.equal(parseLines(">70%"), "> 70%");
+  assert.equal(parseLines(" < 20 "), "< 20");
+  assert.equal(parseLines("> 1"), "> 3");
+  assert.equal(parseLines(">> 5"), null);
+});
