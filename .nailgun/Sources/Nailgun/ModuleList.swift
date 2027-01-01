@@ -18,7 +18,7 @@ enum Modules {
     LinksModule.self,
     EmacsModule.self, ObsidianModule.self, JetBrainsModule.self, FinderModule.self,
     MessagesModule.self, NotificationCenterModule.self, SiriModule.self, ActivityMonitorModule.self,
-    AutoQuitModule.self, SelectionModule.self, ActivityModule.self, WindowSwitcherModule.self,
+    AutoQuitModule.self, SelectionModule.self, ActivityModule.self, WindowSwitcherModule.self, UTCClockModule.self,
     SlackModule.self, SlackTodosModule.self, RemindersModule.self, SchedulesModule.self, JobsModule.self,
     HerdrModule.self, HerdrNotificationsModule.self, LauncherModule.self, SpacesModule.self, DictationModule.self,
   ]

@@ -157,6 +157,9 @@ githubIgnoredRepositories: []
 # web store page Chrome made apps of (`https:::chrome.google.com:webstore:…`); set in ~/.config/private/nailgun.yaml.
 launcherHiddenApps: []
 
+# Shows the UTC time in the menu bar, updated on the minute (`UTCClockModule`).
+menuBarUTCClock: true
+
 # The snippet expander, of `nailgun daemon`; snippet files are reloaded when they change, no rebuild is needed.
 snippets:
   # Defaults, a group or snippet can set its own `prefix` and `suffix`, e.g. the emojis use neither.
