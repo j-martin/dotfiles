@@ -138,11 +138,22 @@ public enum MeshSSHConfig {
         continue
       }
       let jump = values["proxyjump"].flatMap { $0 == "none" ? nil : $0 }
+      let port = values["port"].flatMap(Int.init) ?? 22
       direct[host.name] = Direct(
-        hostName: name, port: values["port"].flatMap(Int.init) ?? 22, user: values["user"], proxyJump: jump,
-        identityFile: Paths.abbreviate(key.path), hostKeyAlias: values["hostkeyalias"] ?? host.destination)
+        hostName: name, port: port, user: values["user"], proxyJump: jump,
+        identityFile: Paths.abbreviate(key.path),
+        hostKeyAlias: keyAlias(hostKeyAlias: values["hostkeyalias"], hostName: name, port: port))
     }
     return direct
+  }
+
+  /// Returns the name `known_hosts` trusts a host's keys under, as pairing does (`MeshPair.Endpoint.pattern`): its
+  /// `HostKeyAlias`, else its host name, with its port unless 22; never its destination, whose user ssh would not
+  /// strip (`root@box.example`).
+  static func keyAlias(hostKeyAlias: String?, hostName: String, port: Int) -> String {
+    return MeshPair.Endpoint(
+      hostName: hostName, port: port, hostKeyAlias: hostKeyAlias == "none" ? nil : hostKeyAlias
+    ).pattern
   }
 
   /// Writes the config and the tunnels' host keys when they changed, then includes the config in `~/.ssh/config`.

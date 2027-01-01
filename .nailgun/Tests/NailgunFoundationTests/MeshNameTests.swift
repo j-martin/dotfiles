@@ -25,3 +25,11 @@ import Testing
     #expect(!MeshPair.differs(known: [], told: ["ssh-ed25519 NEW"]))
   }
 }
+
+@Suite struct MeshSSHConfigKeyAliasTests {
+  @Test func trustsTheHostNameNotTheDestination() {
+    #expect(MeshSSHConfig.keyAlias(hostKeyAlias: nil, hostName: "a.pve.example.com", port: 22) == "a.pve.example.com")
+    #expect(MeshSSHConfig.keyAlias(hostKeyAlias: "none", hostName: "nas", port: 2200) == "[nas]:2200")
+    #expect(MeshSSHConfig.keyAlias(hostKeyAlias: "box", hostName: "10.0.0.2", port: 22) == "box")
+  }
+}
