@@ -91,6 +91,15 @@ extension MeshCLI {
           architecture (Linux in Docker), pair with it, then print the host to add to the mesh setting.
           """, passThrough: true),
       .init(
+        name: "name", aliases: ["nm"], summary: "Print or set this machine's name in the mesh",
+        detail: """
+          [<name>]
+
+          Print this machine's name in the mesh, or make <name> its name: kept in the mesh-name document, unless the
+          mesh.name setting names it. `mesh bootstrap` renames a new machine so when another machine of the mesh has
+          its name.
+          """),
+      .init(
         name: "input", aliases: ["in"], summary: "Share the keyboard and mouse with the Macs beside this one",
         detail: """
           [on|off|place [<machine> <side>]]

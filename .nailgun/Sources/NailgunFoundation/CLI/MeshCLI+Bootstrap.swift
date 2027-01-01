@@ -40,7 +40,15 @@ extension MeshCLI {
       try Data(contentsOf: URL(fileURLWithPath: path)))
     SpaceCLI.printError("Installing nailgun-core there…")
     _ = try ssh(MeshBinaries.installScript(build: upload, linux: platform.os == "linux", app: false), nil)
-    SpaceCLI.printError("Installed ~/bin/nailgun-core on \(destination). Pairing with it…")
+    SpaceCLI.printError("Installed ~/bin/nailgun-core on \(destination).")
+    let hosts = ((try? MeshSettings.load()) ?? nil)?.hosts ?? []
+    let remoteName = try ssh("~/bin/nailgun-core mesh name", nil).trimmingCharacters(in: .whitespacesAndNewlines)
+    if hosts.contains(where: { $0.name == remoteName && !$0.addresses.contains(destination) }) {
+      let name = MeshSettings.uniqueName(for: destination, taken: Set(hosts.map(\.name)))
+      SpaceCLI.printError("\(remoteName) is another machine of the mesh: naming \(destination) \(name).")
+      _ = try ssh("~/bin/nailgun-core mesh name \(Shell.quote(name))", nil)
+    }
+    SpaceCLI.printError("Pairing with it…")
     let name = try pairRemote(destination, options: options, program: program)
     if try addHost(name: name, destination: destination, options: options) {
       print(

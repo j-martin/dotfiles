@@ -217,7 +217,15 @@ public struct MeshPair: Sendable {
     }
     let reply = try exchange(endpoint: endpoint, code: code, publicKey: publicKey, destination: destination)
     try key.markCopied()
-    let same = Self.sameMachine(reply.name, in: hosts, destination: destination)
+    let named = Self.sameMachine(reply.name, in: hosts, destination: destination)
+    let same = named.filter { !isAnotherMachine($0, hostKeys: reply.hostKeys) }
+    if let other = named.first(where: { host in !same.contains { $0 == host } && host.name == reply.name }) {
+      let suggested = MeshSettings.uniqueName(for: destination, taken: Set(hosts.map(\.name)))
+      throw Failure(
+        description:
+          "\(destination) is named \(reply.name) in the mesh, as \(other.destination), another machine (other host"
+          + " keys): rename it there with `nailgun-core mesh name \(suggested)`, then pair again")
+    }
     for host in same {
       if host.destination != destination {
         let other = SSHHostKey(host: host.destination, options: host.options)
@@ -233,6 +241,28 @@ public struct MeshPair: Sendable {
       }
     }
     return Joined(reply: reply, hosts: same.filter { $0.destination != destination })
+  }
+
+  /// Returns whether `host` is another machine than the one telling `hostKeys`: the keys `known_hosts` trusts at one of
+  /// its addresses are none of them.
+  private func isAnotherMachine(_ host: MeshSettings.Host, hostKeys: [String]) -> Bool {
+    return host.addresses.contains { address in
+      guard
+        let endpoint = Endpoint.parse(
+          String(decoding: (try? Shell.run("ssh", ["-G"] + host.options + [address])) ?? Data(), as: UTF8.self))
+      else {
+        return false
+      }
+      return Self.differs(known: knownHosts.keys(pattern: endpoint.pattern), told: hostKeys)
+    }
+  }
+
+  /// Returns whether the host keys `known` for an address are none of the keys `told` by a machine, false when none is
+  /// known; comments are ignored.
+  static func differs(known: [String], told: [String]) -> Bool {
+    let identity = { (key: String) in key.split(whereSeparator: \.isWhitespace).prefix(2).joined(separator: " ") }
+    let toldKeys = Set(told.map(identity))
+    return !known.isEmpty && !known.map(identity).contains { toldKeys.contains($0) }
   }
 
   /// Returns the hosts of `hosts` that are the machine named `name` in the mesh, paired at `destination`: one of

@@ -55,6 +55,18 @@ public struct SSHKnownHosts: Sendable {
     return true
   }
 
+  /// Returns the keys trusted for the hosts `pattern` names, each its type and base64 (`ssh-ed25519 AAAA…`).
+  public func keys(pattern: String) -> [String] {
+    let found =
+      (try? Shell.capture("ssh-keygen", ["-F", pattern, "-f", path])).map {
+        String(decoding: $0.output, as: UTF8.self)
+      } ?? ""
+    return found.split(separator: "\n").filter { !$0.hasPrefix("#") }.compactMap { line in
+      let words = line.split(whereSeparator: \.isWhitespace)
+      return words.count >= 3 ? "\(words[1]) \(words[2])" : nil
+    }
+  }
+
   private func createdFile() -> String {
     if !FileManager.default.fileExists(atPath: path) {
       FileManager.default.createFile(atPath: path, contents: nil, attributes: [.posixPermissions: 0o600])

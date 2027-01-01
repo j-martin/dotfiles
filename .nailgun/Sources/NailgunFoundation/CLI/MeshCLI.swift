@@ -103,6 +103,8 @@ public enum MeshCLI {
         return try pair(rest, program: program, copy: copy)
       case "bootstrap":
         return try bootstrap(rest, program: program)
+      case "name":
+        return try name(rest)
       case "input":
         return try shareInput(rest, program: program, daemon: daemon)
       case "ssh":
@@ -371,6 +373,25 @@ public enum MeshCLI {
       SpaceCLI.printError(
         "Added \(reply.name) to the mesh hosts of \(Paths.abbreviate(YAMLSettings.privatePath)).")
     }
+    return 0
+  }
+
+  /// Prints this machine's name in the mesh, or makes `arguments`' first its name; the `name` setting wins.
+  private static func name(_ arguments: [String]) throws -> Int32 {
+    let settings = try MeshSettings.load()
+    guard let name = arguments.first else {
+      print(settings?.name ?? MeshSettings.defaultName())
+      return 0
+    }
+    guard name.range(of: "^[a-z0-9][a-z0-9-]*$", options: .regularExpression) != nil else {
+      return fail("Not a machine name: \(name), e.g. box-2 (lowercase letters, digits and -)")
+    }
+    if let setting = settings?.name, setting != MeshSettings.defaultName(), setting != name {
+      return fail("The mesh.name setting names this machine \(setting): change it there instead.")
+    }
+    try MeshSettings.setDefaultName(name)
+    SpaceCLI.printError(
+      "This machine is \(name) in the mesh; a running node takes it once restarted (`mesh stop`, `mesh start`).")
     return 0
   }
 

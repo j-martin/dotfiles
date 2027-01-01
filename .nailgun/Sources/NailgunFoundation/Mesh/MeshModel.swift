@@ -197,6 +197,42 @@ public struct MeshSettings: Decodable, Equatable, Sendable {
     return name
   }
 
+  /// Makes `name` this machine's name in the mesh without a `name` setting, kept in the `mesh-name` document of the
+  /// store at `storePath`.
+  public static func setDefaultName(_ name: String, storePath: String = NailgunStore.defaultPath) throws {
+    let store = try NailgunStore(path: storePath)
+    try store.setDocument(nameDocument, try JSONEncoder().encode(name))
+  }
+
+  /// Returns a name for the machine at `destination` none of `taken` has: its host name's labels joined with `-` until
+  /// free (`a-pve` for `root@a.pve.example.com` when `a` is taken), else numbered (`a-2`).
+  public static func uniqueName(for destination: String, taken: Set<String>) -> String {
+    let host = destination.split(separator: "@").last.map(String.init) ?? destination
+    let labels = (host.split(separator: ":").first ?? "").split(separator: ".").map { $0.lowercased() }
+    let first = labels.first ?? "machine"
+    if labels.allSatisfy({ Int($0) != nil }) {
+      return numbered(labels.joined(separator: "-"), taken: taken)
+    }
+    for count in 1...max(labels.count, 1) {
+      let name = labels.prefix(count).joined(separator: "-")
+      if !taken.contains(name) {
+        return name
+      }
+    }
+    return numbered(first, taken: taken)
+  }
+
+  private static func numbered(_ base: String, taken: Set<String>) -> String {
+    if !taken.contains(base) {
+      return base
+    }
+    var index = 2
+    while taken.contains("\(base)-\(index)") {
+      index += 1
+    }
+    return "\(base)-\(index)"
+  }
+
   /// Returns this machine's short host name in lowercase, as it is now.
   public static func hostShortName() -> String {
     return String(MachineEnv.hostName().split(separator: ".").first ?? "").lowercased()
