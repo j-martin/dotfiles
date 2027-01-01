@@ -233,6 +233,7 @@ I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list the
 
 - The `jm-space` balance (`rebalance.js`, `balance.js`) gives each pane of a column the same height, except a pane whose terminal's `jm.lines` label (its balance weight, `parseWeight`) holds lines (`12`), which keeps them, or a percentage (`70%`), which takes that share of its column; after `>` (`> 70%`) or `<` (`< 20`), the pane takes them only when the even split would give it fewer, or more.
   An agent's pane without the label takes at least 70% (`> 70%`).
+  Dragging a divider records it: once the drag ends, the panes of the focused tab whose share of their column moved from the balance's get that share as their label (`35%`, `recordDrag`).
   Set balance weight… (`jm-pane-lines`, ⌘⌥L) sets the label, showing the one the pane has (an agent's `> 70%` by default); an empty field drops it.
 - `jm-side` lists each agent's sub-agents under it: the terminals whose `parent` is the agent, and the sub-agents it runs in-process (OpenCode's child sessions, running or with a running one under them), read every 4 seconds for the terminals whose `jm.session` label is an OpenCode session through `space agents subagents <tool:id>... --output json` (`subagents.js`); a click on one shows the agent's terminal.
 - Their tests: `node --test .config/herdr-app/mods/*/*.test.js` from `~` (`mise run dot:check`).

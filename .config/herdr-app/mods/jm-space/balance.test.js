@@ -9,6 +9,7 @@ import {
   chromeOf,
   fitChrome,
   differs,
+  dragged,
   findTab,
   leaves,
   localId,
@@ -296,4 +297,19 @@ test("a most of lines applies only when the even split gives more", () => {
   };
   close(weights(balance(two, boundOf({ a: 20, b: 20 }, { a: { op: "<", value: 10, percent: false } }))), [0.25, 0.75]);
   close(weights(balance(two, boundOf({ a: 20, b: 20 }, { a: { op: "<", value: 30, percent: false } }))), [0.5, 0.5]);
+});
+
+test("dragged: the panes of a column moved from the balance, with their share", () => {
+  const root = { type: "column", id: "c", children: [pane("a", 0.3), pane("b", 0.7)] };
+  const even = balance(root);
+  assert.deepEqual(
+    dragged(root, even).map(({ block, percent }) => [block.id, percent]),
+    [
+      ["a", 30],
+      ["b", 70],
+    ],
+  );
+  assert.deepEqual(dragged(even, even), []);
+  const row = { type: "row", id: "r", children: [pane("a", 0.3), pane("b", 0.7)] };
+  assert.deepEqual(dragged(row, balance(row)), []);
 });

@@ -39,7 +39,9 @@
 // shown tab the same size (rebalance.js), a pane given lines (jm-pane-lines, cmd-alt-l, its `jm.lines` label)
 // keeping them. With props { auto: true } (an invisible floating block of jm-main) it
 // stays alive and balances every tab a pane was opened in or closed from, once Herdr has written the new split, and
-// every tab whose panes' `jm.lines` changed (e.g. `nailgun mesh status --watch` sizing its own pane).
+// every tab whose panes' `jm.lines` changed (e.g. `nailgun mesh status --watch` sizing its own pane). Once a drag ends
+// (any left mouse-up), the panes of the focused tab whose share of their column moved from the balance's get it as
+// their `jm.lines` percentage (`35%`), so the balances keep the size dragged to.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -60,7 +62,7 @@ import {
   theme,
 } from "herdr";
 import { changedLines, changedTabs } from "./balance.js";
-import { balanceTab, LINES_LABEL } from "./rebalance.js";
+import { balanceTab, LINES_LABEL, recordDrag } from "./rebalance.js";
 import {
   IDLE_HOURS,
   adoptable,
@@ -78,6 +80,8 @@ import {
 } from "./move.js";
 
 const TITLE = "Space";
+/** How long after a drag ends Herdr has written the tab's new sizes. */
+const DRAG_SETTLE_MS = 300;
 const MAX_ROWS = 12;
 const ROW_HEIGHT = 28;
 /**
@@ -926,10 +930,39 @@ export default class SpaceMenu extends View {
     }
   }
 
+  /**
+   * In auto mode, once a click or drag ends, records the share of their column the focused tab's panes were dragged
+   * to (`recordDrag`), once Herdr wrote their new sizes.
+   */
+  recordDrag() {
+    const f = focused();
+    if (checking() || !f?.tab) {
+      return;
+    }
+    const machine = spaces().find((s) => s.id === f.space)?.machine ?? null;
+    const tab = f.tab;
+    return (/** @type {any} */ task) =>
+      (async () => {
+        await task.sleep(DRAG_SETTLE_MS);
+        try {
+          await recordDrag(tab, machine);
+        } catch (e) {
+          console.log(`jm-space: recording the drag in ${tab}: ${e?.message ?? e}`);
+        }
+      })();
+  }
+
   render(cx) {
     if (this.auto) {
       this.watch(cx);
-      return div();
+      return div()
+        .id("jm-space-auto")
+        .on_window_mouse_up("left", (/** @type {any} */ _e, /** @type {any} */ cx) => {
+          const work = this.recordDrag();
+          if (work) {
+            cx.spawn(work);
+          }
+        });
     }
     if (this.balanceOnly) {
       return div();

@@ -4,7 +4,7 @@
 // refusing any shape it doesn't know (see balance.js).
 
 import { exec, hc, setShared, shared, terminals } from "herdr";
-import { balance, blocks, chromeOf, differs, findTab, leaves, localId, parseWeight } from "./balance.js";
+import { balance, blocks, chromeOf, differs, dragged, findTab, leaves, localId, parseWeight } from "./balance.js";
 
 const DOC = "herdr-app";
 /** How often, and how many times, the doc is read again while it doesn't hold the tab's new panes yet. */
@@ -305,4 +305,41 @@ export async function balanceTab(tabId, machine, options = {}) {
   } finally {
     setShared(BALANCING, null);
   }
+}
+
+/**
+ * Records the share of their column each pane of the tab was dragged to, as its `LINES_LABEL` percentage (`35%`), so
+ * the balances keep it: the panes whose share moved away from what the balance makes of the tab. Nothing while a
+ * balance works on the tab, as it moves the panes itself.
+ * @param {string} tabId as the app shows it
+ * @param {string | null} machine
+ * @returns {Promise<string[]>} the terminals given a percentage
+ */
+export async function recordDrag(tabId, machine) {
+  const id = localId(tabId, machine);
+  const busy = /** @type {any} */ (shared(BALANCING));
+  if (busy?.tab === id && Date.now() - busy.at < BALANCING_MS) return [];
+  recall();
+  const { value } = await rpc("doc.get", { name: DOC, ...(machine ? { on: machine } : {}) });
+  const root = findTab(value, id).root;
+  if (!root || leaves(root) < 2) return [];
+  const rows = new Map();
+  await readRows(root, machine, rows);
+  const given = heights(machine, rows);
+  const balanced = balance(root, {
+    ...given,
+    lines: (block) => {
+      const lines = given.lines(block);
+      return lines === undefined ? undefined : Math.max(1, lines + extra);
+    },
+  });
+  /** @type {string[]} */
+  const recorded = [];
+  for (const { block, percent } of dragged(root, balanced)) {
+    const address = addressOf(block, machine);
+    if (!address) continue;
+    const r = await hc(["label", address, `${LINES_LABEL}=${percent}%`]);
+    if (r.code === 0) recorded.push(address);
+  }
+  return recorded;
 }

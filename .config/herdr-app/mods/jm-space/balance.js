@@ -244,6 +244,44 @@ export function balance(root, heights) {
 }
 
 /**
+ * The panes of `root` whose share of their column moved more than `threshold` percentage points away from `balanced`
+ * (what `balance` makes of it), e.g. a divider dragged, each with its share of the column as a whole percentage.
+ * @param {SplitNode} root
+ * @param {SplitNode} balanced
+ * @param {number} [threshold]
+ * @returns {{ block: SplitNode, percent: number }[]}
+ */
+export function dragged(root, balanced, threshold = 2) {
+  /** @type {{ block: SplitNode, percent: number }[]} */
+  const found = [];
+  const weight = (/** @type {SplitNode} */ k) => /** @type {any} */ (k.size)?.weight ?? 1;
+  /** @param {SplitNode[]} kids */
+  const shares = (kids) => {
+    const total = kids.reduce((sum, k) => sum + weight(k), 0);
+    return kids.map((k) => weight(k) / total);
+  };
+  /** @param {SplitNode} node @param {SplitNode} even */
+  const walk = (node, even) => {
+    const kids = node.children ?? [];
+    const evenKids = even.children ?? [];
+    if (node.type === "block" || kids.length !== evenKids.length) return;
+    if (node.type === "column") {
+      const now = shares(kids);
+      const before = shares(evenKids);
+      kids.forEach((kid, i) => {
+        const percent = Math.round(now[i] * 100);
+        if (kid.type === "block" && Math.abs(now[i] - before[i]) * 100 > threshold && percent >= 1 && percent <= 99) {
+          found.push({ block: kid, percent });
+        }
+      });
+    }
+    kids.forEach((kid, i) => walk(kid, evenKids[i]));
+  };
+  walk(root, balanced);
+  return found;
+}
+
+/**
  * Whether two trees differ beyond float noise (the app stores weights as f32).
  * @param {unknown} a
  * @param {unknown} b
