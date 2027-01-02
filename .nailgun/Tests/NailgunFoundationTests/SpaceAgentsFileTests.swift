@@ -129,6 +129,13 @@ import Testing
     #expect(!SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: review)).contains(start))
   }
 
+  @Test func writesTheTodosInPlaceOfTheFormerKey() throws {
+    let text = SpaceYAML.replace(
+      todos: SpaceTodos(list: "Homelab", types: ["dns"]), in: "name: x\ntodo_list: Homelab\n")
+    #expect(text == "name: x\ntodos:\n  list: Homelab\n  types:\n    - dns\n")
+    #expect(try SpaceConfig.parse(text).todos == SpaceTodos(list: "Homelab", types: ["dns"]))
+  }
+
   @Test func aTodoListGivesATodosSection() throws {
     #expect(try SpaceConfig.parse("todo_list: Homelab\ncontexts_ignored: [a]\n").todos == SpaceTodos(list: "Homelab"))
     #expect(try SpaceConfig.parse("contexts_ignored: [a]\n").contextsIgnored == ["a"])

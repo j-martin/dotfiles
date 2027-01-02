@@ -123,7 +123,9 @@ public struct SpaceContextFinder {
         text = SpaceYAML.replace(key: "contexts", with: SpaceYAML.value(of: contexts), in: text)
       }
       if ignored != current.config.contextsIgnored {
-        text = SpaceYAML.replace(key: "contexts_ignored", with: .list(ignored.map { .scalar($0) }), in: text)
+        text = SpaceYAML.replace(
+          key: "contextsIgnored", with: .list(ignored.map { .scalar($0) }),
+          in: SpaceYAML.remove(key: "contexts_ignored", in: text))
       }
       try text.write(toFile: current.configPath, atomically: true, encoding: .utf8)
       return true

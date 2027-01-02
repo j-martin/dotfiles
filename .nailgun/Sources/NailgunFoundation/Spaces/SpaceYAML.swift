@@ -38,6 +38,17 @@ public enum SpaceYAML {
   }
 
   /// Returns `text` without the top-level `key`'s block, as it was when the key is missing.
+  /// Returns `text` with its `todos` block set to `todos`, the former `todo_list` removed.
+  public static func replace(todos: SpaceTodos, in text: String) -> String {
+    var lines = ["todos:", "  list: " + quote(todos.list)]
+    if !todos.types.isEmpty {
+      lines += ["  types:"] + todos.types.map { "    - " + quote($0) }
+    }
+    let rest = remove(key: "todo_list", in: remove(key: "todos", in: text))
+    let body = rest.hasSuffix("\n") || rest.isEmpty ? rest : rest + "\n"
+    return body + lines.joined(separator: "\n") + "\n"
+  }
+
   public static func remove(key: String, in text: String) -> String {
     var lines = text.components(separatedBy: "\n")
     guard let range = blockRange(of: key, in: lines) else {

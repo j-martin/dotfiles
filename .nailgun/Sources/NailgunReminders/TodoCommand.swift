@@ -49,7 +49,8 @@ package enum TodoCommand {
       let space = spaceTodos()
       let todoList = parsed.value("list") ?? space?.list ?? DotfilesTodo.list
       // The app relaunched for Reminders access runs elsewhere, so the list is passed on rather than found again.
-      let arguments = parsed.value("list") == nil ? arguments + ["--list", todoList] : arguments
+      let arguments =
+        parsed.value("list") == nil ? [command, "--list", todoList] + arguments.dropFirst() : arguments
       parsed = try Arguments(
         Array(arguments.dropFirst()), valued: ["type", "notes", "summary", "list"],
         short: ["s": "synchronous", "L": "list"])
@@ -171,10 +172,8 @@ package enum TodoCommand {
     if type == nil, TerminalPrompter.isInteractive() {
       if lists.isDotfiles {
         type = try pickType(for: titleText, prompter: prompter)
-      } else if !lists.types.isEmpty {
-        let items = lists.types + ["no type"]
-        let index = try prompter.pickOne("Type for: \(titleText)", items: items)
-        type = index < lists.types.count ? lists.types[index] : nil
+      } else {
+        type = try pickSpaceType(for: titleText, lists: lists, prompter: prompter)
       }
     }
     let notes = DotfilesTodo.synchronousNotes(combinedNotes, synchronous: parsed.flag("synchronous"))
@@ -202,6 +201,31 @@ package enum TodoCommand {
     let shown = links ? DotfilesTodo.hyperlink(id: id, text: title) : title
     FileHandle.standardError.write(Data("Added to \(lists.todos): \(shown) (\(id))\n".utf8))
     print(id)
+  }
+
+  /// Picks the type of a todo of the space's list among its `todos.types`, none, or a new one added to them; nil for none.
+  private static func pickSpaceType(for task: String, lists: Lists, prompter: Prompter) throws -> String? {
+    let items = lists.types + ["no type", "new type…"]
+    let index = try prompter.pickOne("Type for: \(task)", items: items)
+    if index < lists.types.count {
+      return lists.types[index]
+    }
+    guard index == lists.types.count + 1 else {
+      return nil
+    }
+    let created = try prompter.text("New type (e.g. dns)", initial: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !created.isEmpty else {
+      return nil
+    }
+    let root = SpacesSettings.load().root
+    if let space = SpaceStore(root: root).holding(FileManager.default.currentDirectoryPath),
+      var todos = space.config.todos
+    {
+      todos.types.append(created)
+      let text = (try? String(contentsOfFile: space.configPath, encoding: .utf8)) ?? ""
+      try SpaceYAML.replace(todos: todos, in: text).write(toFile: space.configPath, atomically: true, encoding: .utf8)
+    }
+    return created
   }
 
   /// Picks a todo type from `todo-types.yaml` (or adds a new one to it).
