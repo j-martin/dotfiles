@@ -36,6 +36,9 @@ global:
   - key: "1"
     shift: true
     app: Activity Monitor
+  - key: "4"
+    action: screenshot.annotateWindow
+    description: Screenshot - The focused window, with its shadow, opened in Preview with the arrow picked
   - key: "5"
     action: snippets.pick
     description: Snippets - Pick and paste
