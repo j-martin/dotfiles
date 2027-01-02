@@ -57,6 +57,14 @@ public struct MeshAgent: Equatable, Hashable, Sendable {
     return "exec \"${SHELL:-/bin/sh}\" -l -c 'PATH=\"$HOME/.local/bin:$PATH\" exec hc attach \(address)'"
   }
 
+  /// The command a new shell runs on a machine: a new Herdr terminal there, labeled with the `catchall` space so the
+  /// sync shows it in its Herdr space, attached; the login shell where Herdr's `hc` is missing.
+  public static let newShellCommand =
+    "exec \"${SHELL:-/bin/sh}\" -l -c 'PATH=\"$HOME/.local/bin:$PATH\"; if command -v hc >/dev/null 2>&1; then "
+    + "t=$(hc run --bg --json --no-parent --cwd \"$HOME\" --label jm.space=catchall "
+    + "| sed -n \"s/.*\\\"address\\\":\\\"\\([^\\\"]*\\)\\\".*/\\1/p\"); "
+    + "if [ -n \"$t\" ]; then exec hc attach \"$t\"; fi; fi; exec \"${SHELL:-/bin/sh}\" -l'"
+
   /// Returns `agents` in the board's order: by rank, then machine, space and address.
   public static func board(_ agents: [MeshAgent]) -> [MeshAgent] {
     return agents.sorted {

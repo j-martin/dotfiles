@@ -48,7 +48,7 @@ private struct MachinePanesView: View {
     List {
       Section {
         NavigationLink {
-          ShellView(machine: machine)
+          ShellView(machine: machine, command: MeshAgent.newShellCommand)
         } label: {
           Label("New Shell", systemImage: "plus.rectangle")
         }
