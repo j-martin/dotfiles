@@ -104,7 +104,7 @@ package final class RemindersModule: Module {
       return ReminderPrompt.notes(
         text: text, title: title, raw: raw, oneLine: oneLine,
         context: context.map { ReminderPrompt.describe(title: $0.title, url: $0.url, details: $0.details) },
-        noNote: noNote)
+        noNote: noNote, bundleID: window.flatMap { NSRunningApplication(processIdentifier: $0.pid)?.bundleIdentifier })
     }
   }
 

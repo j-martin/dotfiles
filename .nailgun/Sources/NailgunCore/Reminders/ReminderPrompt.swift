@@ -50,15 +50,36 @@ public enum ReminderPrompt {
     return ([title] + (url.map { [$0] } ?? []) + details).joined(separator: "\n")
   }
 
-  /// Returns the notes of the reminder titled `title`: the selection `raw` unless it is the title, then the `context`
-  /// of the window, nil without any. `oneLine` is `raw` on one line.
-  public static func notes(raw: String, oneLine: String, title: String, context: String?) -> String? {
+  /// Editors whose text is code, besides the terminals (`TerminalLog.apps`) and JetBrains' IDEs.
+  public static let codeApps: Set<String> = [
+    "org.gnu.Emacs", "com.sublimetext.4", "com.sublimetext.3", "com.microsoft.VSCode", "dev.zed.Zed",
+    "com.apple.dt.Xcode", "com.todesktop.230313mzl4w4u92",
+  ]
+
+  /// Whether the text selected in the app `bundleID` is code: a terminal's, Herdr's or an editor's.
+  public static func isCode(bundleID: String?) -> Bool {
+    guard let bundleID else {
+      return false
+    }
+    return TerminalLog.apps.contains(bundleID) || codeApps.contains(bundleID) || JetBrains.matches(bundleID: bundleID)
+  }
+
+  /// Returns the notes of the reminder titled `title`: the selection `raw` unless it is the title, in a code block
+  /// when copied from a code app (`isCode`, a terminal's prompts as `$ `) else quoted with `>`, then the `context` of
+  /// the window in a code block, nil without any. `oneLine` is `raw` on one line.
+  public static func notes(
+    raw: String, oneLine: String, title: String, context: String?, bundleID: String? = nil
+  ) -> String? {
     var parts: [String] = []
     if !raw.isEmpty && SlackText.replace(#"\s+"#, in: title, with: " ") != oneLine {
-      parts.append(raw)
+      if let bundleID, TerminalLog.apps.contains(bundleID), let block = TerminalLog.markdown(raw) {
+        parts.append(block)
+      } else {
+        parts.append(isCode(bundleID: bundleID) ? Markdown.codeBlock(raw) : SnippetMatcher.markdownQuote(raw))
+      }
     }
     if let context {
-      parts.append(context)
+      parts.append(Markdown.codeBlock(context))
     }
     return parts.isEmpty ? nil : parts.joined(separator: "\n\n")
   }
@@ -66,9 +87,10 @@ public enum ReminderPrompt {
   /// Returns the notes of the reminder typed as `text` and titled `title`: the lines typed after the first, then,
   /// unless `noNote`, the selection `raw` unless it is the title and the window's `context`; nil without any.
   public static func notes(
-    text: String, title: String, raw: String, oneLine: String, context: String?, noNote: Bool
+    text: String, title: String, raw: String, oneLine: String, context: String?, noNote: Bool, bundleID: String? = nil
   ) -> String? {
-    let contextNotes = noNote ? nil : notes(raw: raw, oneLine: oneLine, title: title, context: context)
+    let contextNotes =
+      noNote ? nil : notes(raw: raw, oneLine: oneLine, title: title, context: context, bundleID: bundleID)
     return DotfilesTodo.splitTitleAndNotes(text, notes: contextNotes).notes
   }
 }

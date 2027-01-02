@@ -27,7 +27,19 @@ private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 
     #expect(context == "Page\nhttps://x\nd")
     #expect(
       ReminderPrompt.notes(raw: "a\nb", oneLine: "a b", title: "call", context: context)
-        == "a\nb\n\nPage\nhttps://x\nd")
+        == "> a\n> b\n\n```\nPage\nhttps://x\nd\n```")
+  }
+
+  @Test func notesPutTheSelectionOfACodeAppInACodeBlock() {
+    #expect(
+      ReminderPrompt.notes(
+        raw: "let a\nlet b", oneLine: "let a let b", title: "x", context: nil, bundleID: "org.gnu.Emacs")
+        == "```\nlet a\nlet b\n```")
+    #expect(
+      ReminderPrompt.notes(raw: "ls\nfile", oneLine: "ls file", title: "x", context: nil, bundleID: "dev.herdr.app")
+        == "```\nls\nfile\n```")
+    #expect(ReminderPrompt.isCode(bundleID: "com.jetbrains.goland"))
+    #expect(!ReminderPrompt.isCode(bundleID: "com.brave.Browser"))
   }
 
   @Test func notesSkipTheSelectionWhenItIsTheTitle() {
@@ -45,7 +57,7 @@ private let now = Calendar.current.date(from: DateComponents(year: 2026, month: 
     let notes = ReminderPrompt.notes(
       text: "call bob\nabout the lease", title: "call bob", raw: "bob's number", oneLine: "bob's number",
       context: "Contacts\nhttps://example.com", noNote: false)
-    #expect(notes == "about the lease\n\nbob's number\n\nContacts\nhttps://example.com")
+    #expect(notes == "about the lease\n\n> bob's number\n\n```\nContacts\nhttps://example.com\n```")
   }
 
   @Test func notesWithoutNoteKeepOnlyTheTypedLines() {
