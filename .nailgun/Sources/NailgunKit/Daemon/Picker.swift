@@ -164,6 +164,9 @@ package struct PickerRequest {
   var onHighlight: ((PickerRow) -> Void)? = nil
   /// Whether the dictation key dictates into the query, and whether it starts listening as the picker opens.
   package var dictation = PickerDictation.available
+  /// Whether it opens on top of the picker shown instead of replacing it, e.g. the clipboard's: that one comes back as
+  /// it was left once this one (or a picker following it) closes, a pasted clip landing in its query.
+  package var stacksOnTop = false
 
   package init(
     onChooseMany: (([PickerRow]) -> Void)? = nil,
@@ -352,6 +355,8 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     var tab: Int
     var at = Date()
   }
+  /// The pickers under the one shown, opened on top of them (`PickerRequest.stacksOnTop`), the last shown again next.
+  private var stacked: [Visit] = []
   /// The pickers chosen from on the way to the one shown, the last the one before it: ⌘[ goes back to it.
   private var backVisits: [Visit] = []
   /// The pickers gone back from, the last the one ⌘] goes forward to again.
@@ -531,8 +536,21 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     close(with: nil)
   }
 
+  /// Shows `request` on top of the picker shown, see `PickerRequest.stacksOnTop`.
+  package func show(onTop request: PickerRequest) {
+    var request = request
+    request.stacksOnTop = true
+    show(request)
+  }
+
   /// Shows `request`, replacing the request shown, which is cancelled.
   package func show(_ request: PickerRequest) {
+    if request.stacksOnTop, let current = self.request, !current.stacksOnTop, !closing {
+      stacked.append(Visit(request: current, query: field.stringValue, highlighted: highlighted?.id, tab: tabIndex))
+      self.request = nil
+      onClosed?()
+      hidePreview()
+    }
     if !navigating {
       if self.request == nil, let chosen = chosenVisit, Date().timeIntervalSince(chosen.at) < Self.nextStepSeconds {
         backVisits.append(chosen)
@@ -906,7 +924,8 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
     hidePreview()
     panel.orderOut(nil)
     PromptMarker.set("picker", busy: false)
-    DispatchQueue.main.async {
+    DispatchQueue.main.async { [weak self] in
+      defer { self?.showStacked() }
       if let action, let row {
         action(row)
         return
@@ -925,6 +944,20 @@ package final class Picker: NSObject, NSTextFieldDelegate, NSTableViewDataSource
       }
       request.onChoose(row, query)
     }
+  }
+
+  /// Shows the picker under the one closed again as it was left, unless another picker was shown meanwhile.
+  private func showStacked() {
+    guard request == nil, let under = stacked.popLast() else {
+      return
+    }
+    var shown = under.request
+    shown.query = under.query
+    shown.tab = under.tab
+    navigating = true
+    defer { navigating = false }
+    highlightOnShow = under.highlighted
+    show(shown)
   }
 
   /// Returns `text` in the message's color, its URLs made links that open on a click, e.g. a ticket to look at before

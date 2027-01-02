@@ -621,7 +621,7 @@ final class Daemon {
       return entry.groupKey.flatMap { copiesByKey[$0] } ?? [entry]
     }
     Picker.shared.show(
-      PickerRequest(
+      onTop: PickerRequest(
         placeholder: Self.snippetPickerPlaceholder,
         query: Self.queryKept(from: Self.clipboardPickerPlaceholder),
         search: { [weak self] query in
@@ -840,7 +840,7 @@ final class Daemon {
             picker: Self.snippetPickerShortcuts + PickerShortcuts.tabs)
         },
         header: { row in clip(row).flatMap(Self.clipHeader) })
-    Picker.shared.show(request)
+    Picker.shared.show(onTop: request)
     refreshPullRequests(of: request)
   }
 
