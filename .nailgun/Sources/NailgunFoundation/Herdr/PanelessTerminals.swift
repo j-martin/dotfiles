@@ -4,15 +4,21 @@ import Foundation
 /// and putting them back in their space's Herdr space.
 public enum PanelessTerminals {
   /// Returns the terminals to put back, by the path of their space, in the order given: live, started by no agent
-  /// (a sub-agent has no pane on purpose), labeled `jm.space` with one of `spaces`, not being shown already (no
-  /// `herdr.space` label) and in none of the panes `shown`.
+  /// (a sub-agent has no pane on purpose), labeled `jm.space` with one of `spaces`, or its directory's name (what
+  /// another machine labels with, not knowing its path here, e.g. `catchall` for the phone's new shells), not being
+  /// shown already (no `herdr.space` label) and in none of the panes `shown`.
   public static func find(_ terminals: [HcCoreTerminal], shown: Set<String>, spaces: Set<String>) -> [String: [String]]
   {
+    var named: [String: String] = [:]
+    for path in spaces {
+      named[(path as NSString).lastPathComponent] = path
+    }
     var found: [String: [String]] = [:]
     for terminal in terminals {
       let labels = terminal.details.labels ?? [:]
       guard terminal.state == "live", terminal.parent == nil, !shown.contains(terminal.address),
-        (labels["herdr.space"] ?? "").isEmpty, let space = labels["jm.space"], spaces.contains(space)
+        (labels["herdr.space"] ?? "").isEmpty, let label = labels["jm.space"],
+        let space = spaces.contains(label) ? label : label.contains("/") ? nil : named[label]
       else {
         continue
       }
@@ -38,13 +44,16 @@ public enum PanelessTerminals {
       guard let lost = found[space.path] else {
         continue
       }
+      let name = (space.path as NSString).lastPathComponent
       let labeled = Set(
-        terminals.filter { $0.details.labels?["jm.space"] == space.path }.map(\.address)
+        terminals.filter { [space.path, name].contains($0.details.labels?["jm.space"]) }.map(\.address)
       ).subtracting(lost)
       let herdrSpace =
         SpaceAdopt.target(in: window, of: space, labeled: labeled, moving: lost)?.id ?? SpaceAdopt.freshId("sp")
       for terminal in lost {
-        try HcSocket.label(terminal, ["herdr.space": herdrSpace, "herdr.tab": SpaceAdopt.freshId("tb")])
+        // A terminal labeled with the space's name gets its path, so the layout counts it in its space.
+        try HcSocket.label(
+          terminal, ["herdr.space": herdrSpace, "herdr.tab": SpaceAdopt.freshId("tb"), "jm.space": space.path])
         report("Put back \(terminal), running without a pane, in a new tab of \(space.displayName)")
         restored += 1
       }

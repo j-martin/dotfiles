@@ -556,6 +556,15 @@ extension SpaceCLI {
                 Print the terminal moves needed to put every Herdr terminal in its space.
               """),
           CommandTree.Node(
+            name: "put-back", aliases: ["pb"],
+            summary: "Show the running terminals of the spaces that are in no pane, each in a new tab of its space",
+            detail: """
+
+                Put back the running terminals labeled with a space (`jm.space`, its path or its directory's name, as
+                another machine labels them) that Herdr shows in no pane, e.g. the iOS app's new shells, each in a new
+                tab of its space's Herdr space, as the sync does. The mesh event `herdr.putBack` runs it.
+              """),
+          CommandTree.Node(
             name: "layout", aliases: ["ly"],
             summary: "Print every space with its Herdr tabs, panes, terminals, and labels",
             detail: """

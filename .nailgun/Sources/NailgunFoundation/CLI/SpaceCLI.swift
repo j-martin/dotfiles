@@ -292,6 +292,9 @@ public enum SpaceCLI {
     case "arrange": return try arrange(parsed, settings: settings, prompter: prompter)
     case "plan": return try plan(parsed, settings: settings)
     case "layout": return try layout(parsed, settings: settings)
+    case "put-back":
+      restorePaneless(in: SpaceStore(root: settings.root).list())
+      return 0
     case "pane": return try pane(parsed, settings: settings)
     case "adopt": return try adopt(parsed, settings: settings)
     case "label": return label(parsed, settings: settings)

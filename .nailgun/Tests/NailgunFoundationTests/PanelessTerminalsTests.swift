@@ -22,6 +22,17 @@ import Testing
       PanelessTerminals.find(all, shown: ["t2"], spaces: ["/s/a", "/s/b"]) == ["/s/a": ["t1", "t4"], "/s/b": ["t3"]])
   }
 
+  @Test func findsATerminalLabeledWithTheNameOfItsSpace() throws {
+    let all = try terminals(
+      """
+      [
+      {"address":"home/t1","state":"live","labels":{"jm.space":"catchall"}},
+      {"address":"t2","state":"live","labels":{"jm.space":"other/catchall"}}
+      ]
+      """)
+    #expect(PanelessTerminals.find(all, shown: [], spaces: ["/s/catchall"]) == ["/s/catchall": ["home/t1"]])
+  }
+
   @Test func leavesOutSubAgentsFinishedOnesThoseBeingShownAndOtherSpaces() throws {
     let all = try terminals(
       """

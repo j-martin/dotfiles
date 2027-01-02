@@ -118,6 +118,9 @@ public enum SpaceCommands {
       id: "layout", title: "Every Space with Its Herdr Panes (JSON)", kind: .cli(["herdr", "layout", "--json"]),
       needsSpace: false),
     SpaceCommand(
+      id: "put-back", title: "Show the Terminals of the Spaces in No Pane", kind: .cli(["herdr", "put-back"]),
+      needsSpace: false),
+    SpaceCommand(
       id: "arrange", title: "Arrange Herdr After the Spaces", kind: .cli(["herdr", "arrange"]), needsSpace: false),
     SpaceCommand(
       id: "arrange-ask", title: "Arrange Herdr, Asking About the Spaces Without Panes…",

@@ -21,7 +21,7 @@ struct SpaceCommandsTests {
         "create", "create-from-checkout", "open", "cd", "resume-all", "review", "checkout", "intake", "restore",
         "prune",
         "rename-all",
-        "sync-all", "status", "layout",
+        "sync-all", "status", "layout", "put-back",
         "arrange", "arrange-ask", "rm-done", "rm-pick", "snooze-many",
       ])
   }

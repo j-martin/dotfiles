@@ -48,7 +48,7 @@ private struct MachinePanesView: View {
     List {
       Section {
         NavigationLink {
-          ShellView(machine: machine, command: MeshAgent.newShellCommand)
+          ShellView(machine: machine, command: MeshAgent.newShellCommand, putBack: true)
         } label: {
           Label("New Shell", systemImage: "plus.rectangle")
         }
@@ -165,6 +165,8 @@ struct ShellView: View {
   /// Run instead of the login shell, e.g. `hc attach t7`.
   var command: String?
   var title: String?
+  /// Whether the Macs put its terminal, in no pane, in their Herdr window once it runs (`herdr.putBack`).
+  var putBack = false
   @Environment(MeshClient.self) private var client
   @State private var state = "Finding the way…"
   @State private var terminal = ShellTerminal()
@@ -206,6 +208,13 @@ struct ShellView: View {
         state = hops.count > 1 ? "Via " + hops.dropLast().map(\.name).joined(separator: " › ") : "Direct"
         terminal.open(hops: hops, key: key, knownHosts: client.knownHosts, command: command) { reason in
           state = reason ?? "Ended"
+        }
+        if putBack {
+          // Once the shell started its Herdr terminal there.
+          Task {
+            try? await Task.sleep(for: .seconds(3))
+            client.send("herdr.putBack", arguments: [])
+          }
         }
       }
     }

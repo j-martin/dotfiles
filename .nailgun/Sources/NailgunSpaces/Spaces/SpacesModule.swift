@@ -435,6 +435,10 @@ package final class SpacesModule: Module {
       ("space.list", "Lists the spaces.", ["list"]),
       ("space.status", "Tells each space's tasks, PRs, status and what to do next.", ["status", "--no-sync"]),
       ("space.sync", "Syncs every space: tasks, PRs, contexts and Herdr.", ["sync", "--all"]),
+      (
+        "herdr.putBack", "Shows the terminals of the spaces in no pane, e.g. a new shell of the phone.",
+        ["herdr", "put-back"]
+      ),
     ]
     for command in commands {
       let info = MeshEventInfo(event: command.event, summary: command.summary, reply: "What it printed")
