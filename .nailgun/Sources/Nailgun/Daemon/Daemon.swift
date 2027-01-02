@@ -2002,10 +2002,10 @@ final class Daemon {
   }
 
   /// Runs `action` once the menu is closed, so a picker or paste reaches the app that was focused.
-  /// Returns a menu item running the action `name`, showing the hotkey running it too.
+  /// Returns a menu item running the action `name`, showing the keys running it too, a mode's included.
   private func actionItem(_ title: String, _ name: String) -> ActionItem {
     let item = ActionItem(title) { [weak self] in self?.later { $0.automation.run(action: name) } }
-    item.hint = automation.chord(forAction: name).map(automation.label)
+    item.hint = automation.shortcut(forAction: name)
     return item
   }
 
