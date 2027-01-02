@@ -8,10 +8,26 @@ import UIKit
 /// tapped attached in a terminal (`hc attach`); then the machines a shell may open on.
 struct ShellsView: View {
   @Environment(MeshClient.self) private var client
+  @Environment(ShellSessions.self) private var sessions
 
   var body: some View {
     @Bindable var client = client
     List {
+      if !sessions.sessions.isEmpty {
+        Section("Open") {
+          ForEach(sessions.sessions) { session in
+            NavigationLink(value: session) {
+              VStack(alignment: .leading) {
+                Text(session.title).lineLimit(1)
+                Text("\(session.machine) · \(session.state)").font(.caption).foregroundStyle(.secondary)
+              }
+            }
+            .swipeActions {
+              Button("Close", role: .destructive) { sessions.remove(session) }
+            }
+          }
+        }
+      }
       Section("Agents") {
         ForEach(client.agents, id: \.self) { agent in
           NavigationLink(value: agent) { AgentRow(agent: agent) }
@@ -32,6 +48,7 @@ struct ShellsView: View {
     .navigationTitle("Shells")
     .refreshable { await client.reloadAgents() }
     .navigationDestination(for: MeshAgent.self) { agent in AgentShellView(agent: agent) }
+    .navigationDestination(for: OpenShell.self) { session in SessionView(session: session) }
     .navigationDestination(item: $client.openAgent) { agent in AgentShellView(agent: agent) }
   }
 }
@@ -41,14 +58,17 @@ struct ShellsView: View {
 private struct MachinePanesView: View {
   let machine: String
   @Environment(MeshClient.self) private var client
+  @Environment(ShellSessions.self) private var sessions
   @State private var panes: [HerdrPanes.Pane] = []
   @State private var loading = true
+  @State private var opened: OpenShell?
 
   var body: some View {
     List {
       Section {
-        NavigationLink {
-          ShellView(machine: machine, command: MeshAgent.newShellCommand, putBack: true)
+        Button {
+          opened = sessions.session(
+            machine: machine, command: MeshAgent.newShellCommand, title: "New shell on \(machine)", isNew: true)
         } label: {
           Label("New Shell", systemImage: "plus.rectangle")
         }
@@ -79,6 +99,7 @@ private struct MachinePanesView: View {
       }
     }
     .navigationTitle(machine)
+    .navigationDestination(item: $opened) { session in SessionView(session: session) }
     .refreshable { await load() }
     .task { await load() }
   }
@@ -129,9 +150,10 @@ private struct PanePreview: View {
 /// The live terminal of an agent: `hc attach` on its machine.
 private struct AgentShellView: View {
   let agent: MeshAgent
+  @Environment(ShellSessions.self) private var sessions
 
   var body: some View {
-    ShellView(machine: agent.machine, command: agent.attachCommand, title: agent.space)
+    SessionView(session: sessions.session(machine: agent.machine, command: agent.attachCommand, title: agent.space))
   }
 }
 
@@ -155,68 +177,6 @@ private struct AgentRow: View {
     case "working": return .blue
     case "done": return .green
     default: return .gray
-    }
-  }
-}
-
-/// A shell on `machine`, through the tunnels of the mesh when the device does not link to it (`SSHShell`).
-struct ShellView: View {
-  let machine: String
-  /// Run instead of the login shell, e.g. `hc attach t7`.
-  var command: String?
-  var title: String?
-  /// Whether the Macs put its terminal, in no pane, in their Herdr window once it runs (`herdr.putBack`).
-  var putBack = false
-  @Environment(MeshClient.self) private var client
-  @State private var state = "Finding the way…"
-  @State private var terminal = ShellTerminal()
-
-  var body: some View {
-    VStack(spacing: 0) {
-      TerminalRepresentable(terminal: terminal)
-      TerminalKeyRow(
-        ctrlArmed: Binding(get: { terminal.ctrlArmed }, set: { terminal.ctrlArmed = $0 }),
-        keyboardShown: terminal.keyboardShown, toggleKeyboard: { terminal.toggleKeyboard() },
-        send: { terminal.type($0) })
-    }
-    .navigationTitle(title ?? machine)
-    .navigationBarTitleDisplayMode(.inline)
-    .toolbar {
-      ToolbarItem(placement: .status) { Text(state).font(.caption).foregroundStyle(.secondary) }
-    }
-    .task { await open() }
-    .onDisappear { terminal.close() }
-  }
-
-  private func open() async {
-    if client.reachedMachines.isEmpty {
-      state = "Waiting for the mesh…"
-      guard await client.waitUntilLinked(within: 30) else {
-        state = "The mesh is out of reach"
-        return
-      }
-    }
-    guard let key = client.shellKey else {
-      state = "This device has no key"
-      return
-    }
-    client.shellHops(to: machine) { result in
-      switch result {
-      case .failure(let failure):
-        state = failure.description
-      case .success(let hops):
-        state = hops.count > 1 ? "Via " + hops.dropLast().map(\.name).joined(separator: " › ") : "Direct"
-        terminal.open(hops: hops, key: key, knownHosts: client.knownHosts, command: command) { reason in
-          state = reason ?? "Ended"
-        }
-        if putBack {
-          // Once the shell started its Herdr terminal there.
-          Task {
-            try? await Task.sleep(for: .seconds(3))
-            client.send("herdr.putBack", arguments: [])
-          }
-        }
-      }
     }
   }
 }
@@ -325,7 +285,7 @@ struct ShellView: View {
   nonisolated func rangeChanged(source: TerminalView, startY: Int, endY: Int) {}
 }
 
-private struct TerminalRepresentable: UIViewRepresentable {
+struct TerminalRepresentable: UIViewRepresentable {
   let terminal: ShellTerminal
 
   func makeUIView(context: Context) -> TerminalView {

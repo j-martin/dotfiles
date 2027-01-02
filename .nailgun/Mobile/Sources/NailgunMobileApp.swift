@@ -7,6 +7,7 @@ import UserNotifications
 struct NailgunMobileApp: App {
   @UIApplicationDelegateAdaptor(PushDelegate.self) private var push
   @State private var client: MeshClient
+  @State private var sessions = ShellSessions()
   @Environment(\.scenePhase) private var scenePhase
   /// Answers the watch app, even with the app in the background, woken by its message.
   private let watch: WatchRelay
@@ -25,6 +26,7 @@ struct NailgunMobileApp: App {
     WindowGroup {
       ContentView()
         .environment(client)
+        .environment(sessions)
     }
     .onChange(of: scenePhase, initial: true) { _, phase in
       switch phase {
