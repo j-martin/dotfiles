@@ -1,5 +1,14 @@
-- description: 'prompt, address review'
-  text: >-
-    review all pr comments from coderabbit in all the prs. address them if they make sense. Rebase
-    children prs as needed.
-- text: Update the AGENTS.md.
+prefix: "p"
+suffix: "  "
+snippets:
+  - trigger: ar
+    description: address review
+    text: >-
+      review all pr comments from coderabbit in all the prs. address them if they make sense. Rebase
+      children prs as needed.
+  - trigger: ua
+    text: 'Update the `AGENTS.md`.'
+  - trigger: c
+    text: Continue
+  - trigger: r
+    text: Retry

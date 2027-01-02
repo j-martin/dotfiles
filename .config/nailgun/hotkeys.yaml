@@ -37,6 +37,7 @@ global:
     shift: true
     app: Activity Monitor
   - key: "4"
+    shift: true
     action: screenshot.annotateWindow
     description: Screenshot - The focused window, with its shadow, opened in Preview with the arrow picked
   - key: "5"
