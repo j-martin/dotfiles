@@ -32,6 +32,23 @@ public struct SpaceGitEach {
     return targets.first { directory == $0.path || directory.hasPrefix($0.path + "/") }
   }
 
+  /// The choices of where to run `arguments`, each the repositories it runs in and its label: every repository, then
+  /// each one; the repository holding a path of `arguments` first when only one holds it, e.g. `git log tofu/keys.tf`.
+  public func choices(_ arguments: [String]) -> [(label: String, targets: [Target])] {
+    let all = (label: "All \(targets.count) repositories", targets: targets)
+    let each = targets.map { (label: $0.name, targets: [$0]) }
+    let holding = targets.filter { target in
+      arguments.contains { argument in
+        !argument.hasPrefix("-") && argument.contains("/")
+          && FileManager.default.fileExists(atPath: target.path + "/" + argument)
+      }
+    }
+    guard holding.count == 1, let index = each.firstIndex(where: { $0.targets == holding }) else {
+      return [all] + each
+    }
+    return [each[index], all] + each.enumerated().filter { $0.offset != index }.map(\.element)
+  }
+
   /// The warning printed before running `arguments` in `count` repositories.
   public func warning(_ arguments: [String], count: Int) -> String {
     let command = (["git"] + arguments).map(Self.shellWord).joined(separator: " ")

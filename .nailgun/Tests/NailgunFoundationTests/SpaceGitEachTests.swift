@@ -32,6 +32,21 @@ import Testing
     #expect(each.target(holding: space) == nil)
   }
 
+  @Test func offersTheRepositoryHoldingAPathFirst() throws {
+    let temp = try TemporaryDirectory()
+    _ = try temp.directory("space/api")
+    _ = try temp.directory("space/infra/tofu")
+    FileManager.default.createFile(atPath: temp.path + "/space/infra/tofu/keys.tf", contents: Data())
+    var config = SpaceConfig()
+    config.repositories = [
+      SpaceRepository(path: "api", repository: "~/src/api"), SpaceRepository(path: "infra", repository: "~/src/infra"),
+    ]
+    let each = SpaceGitEach(space: Space(path: temp.path + "/space", config: config))
+    #expect(each.choices(["dl", "tofu/keys.tf"]).map(\.label) == ["infra", "All 2 repositories", "api"])
+    #expect(each.choices(["log"]).map(\.label) == ["All 2 repositories", "api", "infra"])
+    #expect(each.choices(["log"])[0].targets.map(\.name) == ["api", "infra"])
+  }
+
   @Test func warnsWithTheCommandAndTheCount() {
     let each = SpaceGitEach(space: Space(path: "/s/20261207-thing"))
     #expect(

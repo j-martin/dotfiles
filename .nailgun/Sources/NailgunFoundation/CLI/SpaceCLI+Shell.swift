@@ -962,8 +962,8 @@ extension SpaceCLI {
   }
 
   /// Runs `space git <arguments>`: runs git with `arguments` in each repository of the one space holding the current directory
-  /// (what the shell's `git` does at a space directory that is not itself a repository), each output under a header, after a
-  /// warning, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go
+  /// (what the shell's `git` does at a space directory that is not itself a repository), or, at a terminal with several, in
+  /// those picked (`SpaceGitEach.choices`), each output under a header, after a warning when several, git's own pager off; at a terminal, the outputs of a command git pages (`SpaceGitEach.pagedCommands`) go
   /// through one `less`. Fails when a run fails, with the last failing status.
   static func gitEach(_ arguments: [String], settings: SpacesSettings) throws -> Int32 {
     let cwd = FileManager.default.currentDirectoryPath
@@ -971,12 +971,18 @@ extension SpaceCLI {
       throw SpaceStore.Failure(description: "\(Paths.abbreviate(cwd)) is not in a space")
     }
     let each = SpaceGitEach(space: space)
-    let targets = each.targets
+    var targets = each.targets
     guard !targets.isEmpty else {
       throw SpaceStore.Failure(description: "The space \(space.displayName) has no repositories")
     }
-    let warning = each.warning(arguments, count: targets.count)
-    printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
+    if targets.count > 1, TerminalPrompter.isInteractive() {
+      let choices = each.choices(arguments)
+      targets = choices[try TerminalPrompter().pickOne("Run git in", items: choices.map(\.label))].targets
+    }
+    if targets.count > 1 {
+      let warning = each.warning(arguments, count: targets.count)
+      printError(isatty(STDERR_FILENO) == 1 ? "\u{1B}[33m\(warning)\u{1B}[0m" : warning)
+    }
     let first = targets[0].path
     let expanded = SpaceGitLog.expandAlias(arguments) {
       try? SpaceGit.git(["config", "--get", "alias." + $0], in: first)
