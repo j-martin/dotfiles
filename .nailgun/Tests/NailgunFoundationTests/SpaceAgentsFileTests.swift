@@ -130,8 +130,11 @@ import Testing
   }
 
   @Test func aTodoListGivesATodosSection() throws {
-    let config = try SpaceConfig.parse("name: Homelab IaC\ntodo_list: Homelab\n")
-    #expect(config.todoList == "Homelab")
+    #expect(try SpaceConfig.parse("todo_list: Homelab\ncontexts_ignored: [a]\n").todos == SpaceTodos(list: "Homelab"))
+    #expect(try SpaceConfig.parse("contexts_ignored: [a]\n").contextsIgnored == ["a"])
+    let config = try SpaceConfig.parse("name: Homelab IaC\ntodos:\n  list: Homelab\n  types: [dns]\n")
+    #expect(config.todos == SpaceTodos(list: "Homelab", types: ["dns"]))
+    #expect(SpaceAgentsFile.render(Space(path: "/s/20261208-homelab", config: config)).contains("Their types: `dns`"))
     let text = SpaceAgentsFile.render(Space(path: "/s/20261208-homelab", config: config))
     #expect(text.contains("## Todos"))
     #expect(text.contains("the `Homelab` Reminders list"))

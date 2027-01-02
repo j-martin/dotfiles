@@ -26,8 +26,8 @@ package enum TodoCommand {
                                                adds the shortcuts nailgun runs, missing or of
                                                another version; --check tells which to add or delete
       --list <list>                            The Reminders list of the todos, its questions in `<list> - Questions`:
-                                               by default the `todo_list` of the space holding the current directory,
-                                               else `Dotfiles`; types are picked for `Dotfiles` only
+                                               by default the `todos.list` of the space holding the current directory,
+                                               else `Dotfiles`, its case ignored; the types offered are its `todos.types`
       types                                    Print the types offered, the last picked first, then the most common
                                                (~/.config/nailgun/todo-types.yaml)
     """
@@ -46,13 +46,17 @@ package enum TodoCommand {
       var parsed = try Arguments(
         Array(arguments.dropFirst()), valued: ["type", "notes", "summary", "list"],
         short: ["s": "synchronous", "L": "list"])
-      let todoList = parsed.value("list") ?? spaceList() ?? DotfilesTodo.list
+      let space = spaceTodos()
+      let todoList = parsed.value("list") ?? space?.list ?? DotfilesTodo.list
       // The app relaunched for Reminders access runs elsewhere, so the list is passed on rather than found again.
       let arguments = parsed.value("list") == nil ? arguments + ["--list", todoList] : arguments
       parsed = try Arguments(
         Array(arguments.dropFirst()), valued: ["type", "notes", "summary", "list"],
         short: ["s": "synchronous", "L": "list"])
-      let lists = Lists(todos: todoList)
+      var lists = Lists(todos: todoList)
+      if let space, space.list.caseInsensitiveCompare(todoList) == .orderedSame {
+        lists.types = space.types
+      }
       switch command {
       case "list":
         let links = parsed.flag("links") || isatty(STDOUT_FILENO) == 1
@@ -120,15 +124,32 @@ package enum TodoCommand {
   /// The Reminders lists of the todos and of their questions.
   struct Lists {
     var todos: String
+    /// The types offered for its todos, those of the space's `todos`; the dotfiles' come from `todo-types.yaml`.
+    var types: [String] = []
+    var isDotfiles: Bool {
+      return todos.caseInsensitiveCompare(DotfilesTodo.list) == .orderedSame
+    }
     var questions: String {
-      return todos == DotfilesTodo.list ? DotfilesTodo.questionsList : DotfilesTodo.questionsListName(of: todos)
+      return isDotfiles ? DotfilesTodo.questionsList : DotfilesTodo.questionsListName(of: todos)
+    }
+
+    /// Returns them named as the Reminders list is, whatever the case typed, e.g. `Homelab` for `homelab`.
+    func named(store: EKEventStore) throws -> Lists {
+      var lists = self
+      lists.todos = try RemindersCommand.resolveList(todos, store: store).title
+      return lists
+    }
+
+    /// Whether `title` is the title of one of them, whatever its case.
+    func contains(_ title: String) -> Bool {
+      return [todos, questions].contains { $0.caseInsensitiveCompare(title) == .orderedSame }
     }
   }
 
-  /// The `todo_list` of the space holding the current directory, nil outside one or without it.
-  private static func spaceList() -> String? {
+  /// The `todos` of the space holding the current directory, nil outside one or without them.
+  private static func spaceTodos() -> SpaceTodos? {
     let root = SpacesSettings.load().root
-    return SpaceStore(root: root).holding(FileManager.default.currentDirectoryPath)?.config.todoList
+    return SpaceStore(root: root).holding(FileManager.default.currentDirectoryPath)?.config.todos
   }
 
   /// Resolves task, type, and notes (prompting interactively in the terminal when omitted), then saves to Reminders
@@ -147,8 +168,14 @@ package enum TodoCommand {
       fail("No task given")
     }
     var type = parsed.value("type")?.trimmingCharacters(in: .whitespacesAndNewlines)
-    if type == nil, lists.todos == DotfilesTodo.list, TerminalPrompter.isInteractive() {
-      type = try pickType(for: titleText, prompter: prompter)
+    if type == nil, TerminalPrompter.isInteractive() {
+      if lists.isDotfiles {
+        type = try pickType(for: titleText, prompter: prompter)
+      } else if !lists.types.isEmpty {
+        let items = lists.types + ["no type"]
+        let index = try prompter.pickOne("Type for: \(titleText)", items: items)
+        type = index < lists.types.count ? lists.types[index] : nil
+      }
     }
     let notes = DotfilesTodo.synchronousNotes(combinedNotes, synchronous: parsed.flag("synchronous"))
     let links = parsed.flag("links") || isatty(STDERR_FILENO) == 1
@@ -253,6 +280,7 @@ package enum TodoCommand {
   {
     let todos = try RemindersCommand.fetch(ReminderQuery(list: lists.todos, prefix: nil), store: store)
       .map(DotfilesTodo.item)
+    let lists = try lists.named(store: store)
     let hasQuestions = store.calendars(for: .reminder).contains { $0.title == lists.questions }
     let questions =
       hasQuestions
@@ -263,6 +291,7 @@ package enum TodoCommand {
 
   /// Returns the questions list, made next to the todos' list (same account) when missing.
   private static func questionsCalendar(_ lists: Lists, store: EKEventStore) throws -> EKCalendar {
+    let lists = try lists.named(store: store)
     let calendars = store.calendars(for: .reminder)
     if let found = calendars.first(where: { $0.title == lists.questions }) {
       return found
@@ -303,6 +332,7 @@ package enum TodoCommand {
     json: Bool, all: Bool, questions: Bool, answered: Bool, hyperlinks: Bool, lists: Lists
   ) throws {
     let store = try RemindersCommand.authorizedStore()
+    let lists = try lists.named(store: store)
     try moveQuestions(lists, store: store)
     let found = try items(all: all, lists: lists, store: store).filter {
       $0.question == questions && (!answered || $0.answer != nil)
@@ -374,7 +404,7 @@ package enum TodoCommand {
   private static func complete(_ id: String, summary: String?, lists: Lists) throws {
     let store = try RemindersCommand.authorizedStore()
     guard let reminder = store.calendarItem(withIdentifier: id) as? EKReminder,
-      [lists.todos, lists.questions].contains(reminder.calendar.title)
+      lists.contains(reminder.calendar.title)
     else {
       throw RemindersCommand.Failure.reminderNotFound(id)
     }

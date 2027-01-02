@@ -207,8 +207,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
   /// ready and asks its participants to review.
   public var origin: String?
-  /// The Reminders list of its todos, `nailgun todo`'s list in it, e.g. `Homelab`; nil for the dotfiles' `Dotfiles`.
-  public var todoList: String?
+  /// Its todos, a Reminders list `nailgun todo` uses in it; nil for the dotfiles' `Dotfiles`.
+  public var todos: SpaceTodos?
   /// Set while it is hidden until something happens, see `SpaceSnooze`.
   public var snoozed: SpaceSnooze?
   /// Set once the sync woke it, until reported, see `SpaceWake`.
@@ -217,14 +217,15 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   public var sessions: [AgentSession]
 
   enum CodingKeys: String, CodingKey {
-    case name, type, subtype, root, branch, tasks, contexts, repositories, prs, origin, snoozed, woke, sessions
-    case contextsIgnored = "contexts_ignored"
-    case todoList = "todo_list"
+    case name, type, subtype, root, branch, tasks, contexts, contextsIgnored, repositories, prs, origin, todos
+    case snoozed, woke, sessions
   }
 
   /// The keys written before `repositories` was spelled out, still read; sync rewrites them.
   enum LegacyKeys: String, CodingKey {
     case repositories = "repos"
+    case contextsIgnored = "contexts_ignored"
+    case todoList = "todo_list"
   }
 
   /// Returns a configuration.
@@ -232,7 +233,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
     contextsIgnored: [String] = [], repositories: [SpaceRepository] = [], prs: [SpacePullRequest] = [],
-    origin: String? = nil, todoList: String? = nil,
+    origin: String? = nil, todos: SpaceTodos? = nil,
     snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil, sessions: [AgentSession] = []
   ) {
     self.name = name
@@ -246,7 +247,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.repositories = repositories
     self.prs = prs
     self.origin = origin
-    self.todoList = todoList
+    self.todos = todos
     self.snoozed = snoozed
     self.woke = woke
     self.sessions = sessions
@@ -267,12 +268,14 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       branch: try container.decodeIfPresent(String.self, forKey: .branch),
       tasks: try container.decodeIfPresent([SpaceTask].self, forKey: .tasks) ?? [],
       contexts: try container.decodeIfPresent([SpaceContext].self, forKey: .contexts) ?? [],
-      contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
+      contextsIgnored: try container.decodeIfPresent([String].self, forKey: .contextsIgnored)
+        ?? legacy.decodeIfPresent([String].self, forKey: .contextsIgnored) ?? [],
       repositories: try container.decodeIfPresent([SpaceRepository].self, forKey: .repositories)
         ?? legacy.decodeIfPresent([SpaceRepository].self, forKey: .repositories) ?? [],
       prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
       origin: try container.decodeIfPresent(String.self, forKey: .origin),
-      todoList: try container.decodeIfPresent(String.self, forKey: .todoList),
+      todos: try container.decodeIfPresent(SpaceTodos.self, forKey: .todos)
+        ?? legacy.decodeIfPresent(String.self, forKey: .todoList).map { SpaceTodos(list: $0) },
       snoozed: try? container.decodeIfPresent(SpaceSnooze.self, forKey: .snoozed),
       woke: try? container.decodeIfPresent(SpaceWake.self, forKey: .woke),
       sessions: (try? container.decodeIfPresent([AgentSession].self, forKey: .sessions)) ?? [])
@@ -284,5 +287,25 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
       return SpaceConfig()
     }
     return try YAMLDecoder().decode(SpaceConfig.self, from: node)
+  }
+}
+
+/// The todos of a space (`todos` in `space.yaml`): the Reminders list holding them and the types offered for them.
+public struct SpaceTodos: Codable, Equatable, Sendable {
+  public var list: String
+  public var types: [String]
+
+  /// Returns the todos of `list`.
+  public init(list: String, types: [String] = []) {
+    self.list = list
+    self.types = types
+  }
+
+  /// Decodes them, `types` empty when missing.
+  public init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    self.init(
+      list: try container.decode(String.self, forKey: .list),
+      types: try container.decodeIfPresent([String].self, forKey: .types) ?? [])
   }
 }

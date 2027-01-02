@@ -149,7 +149,7 @@ enum NailgunCLI {
         ]),
       Node(
         name: "todo", aliases: ["td"],
-        summary: "The todos and questions of a Reminders list, Dotfiles or the space's `todo_list` by default",
+        summary: "The todos and questions of a Reminders list, Dotfiles or the space's `todos.list` by default",
         children: [
           leaf(
             "list", "Print the open todos, or the questions (those answered with --answered), each `<id>\\t<title>`",

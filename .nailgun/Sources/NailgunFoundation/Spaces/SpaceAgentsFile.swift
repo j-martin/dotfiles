@@ -94,16 +94,19 @@ public enum SpaceAgentsFile {
     ]
   }
 
-  /// Returns the `Todos` section of a space with a `todo_list`: its todos are the reminders of that list, worked through
+  /// Returns the `Todos` section of a space with `todos`: its todos are the reminders of that list, worked through
   /// as the dotfiles' are.
   static func todoLines(_ space: Space) -> [String] {
-    guard let list = space.config.todoList else {
+    guard let todos = space.config.todos else {
       return []
     }
+    let list = todos.list
+    let types = todos.types.map { "`\($0)`" }.joined(separator: ", ")
     return [
       "## Todos", "",
       "The todos of this space are the reminders of the `\(list)` Reminders list: `nailgun todo` here reads and changes "
-        + "them (`--list \(list)` elsewhere), its questions in `\(list) - Questions`.",
+        + "them (`--list \(list)` elsewhere), its questions in `\(list) - Questions`."
+        + (types.isEmpty ? "" : " Their types: \(types) (`--type`), titled `<type>: <task>`."),
       "When the user says `todo`: `nailgun todo list` and `nailgun todo list --answered`, act on each answer, then work "
         + "through the todos one by one, skipping those whose notes start with `synchronous: true` in unattended runs, "
         + "asking when something is unclear. Commit each todo apart in its repository (prefixed with its type when it "

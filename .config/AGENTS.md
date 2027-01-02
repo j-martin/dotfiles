@@ -29,7 +29,8 @@ It lives in this directory since it is the working directory of `dot-agent`.
 The features and tasks I want Claude, Copilot or OpenCode to do are reminders of the `Dotfiles` list in Reminders (synced across my Macs), read and changed with `nailgun todo` (`nailgun todo help`).
 I add them with nailgun's Reminders hotkey (hyper+shift+r, the Dotfiles list then asks the type), hyper+shift+t (straight to the Dotfiles list, then its type), its menu bar's Add a Dotfiles Todo…, or `hto` (`htos` a synchronous one).
 
-- Other Reminders lists work the same way: `nailgun todo --list <list>` (`-L`), its questions in `<list> - Questions`, and in a space with a `todo_list` (e.g. `Homelab` for the Homelab IaC space) that list by default; their types are optional, the type picker only for `Dotfiles`.
+- Other Reminders lists work the same way: `nailgun todo --list <list>` (`-L`), its questions in `<list> - Questions`, its case ignored, and in a space with `todos` (e.g. `list: Homelab` for the Homelab IaC space) that list by default; their types are optional, offered from the space's `todos.types`.
+- Keys of our own config files (e.g. `space.yaml`) are camelCase, a renamed key still read in its former spelling.
 - A todo is titled `<type>: <task>`, its type one of `~/.config/nailgun/todo-types.yaml` (e.g. `nailgun, snippets`), sometimes with more in its notes.
   A new type, typed in `nailgun todo add` or the Reminders hotkey, is added to that file and committed alone in the dotfiles (`todo, add the <type> type`).
   `nailgun todo list` prints the open todos, each `<id>\t<title>` (`--json` for the type, text and notes apart), `--questions` my open questions instead.

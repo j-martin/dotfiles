@@ -125,7 +125,10 @@ package enum RemindersCommand {
   package static func resolveList(_ name: String?, store: EKEventStore) throws -> EKCalendar {
     let calendars = store.calendars(for: .reminder)
     if let name, !name.isEmpty {
-      guard let calendar = calendars.first(where: { $0.title == name }) else {
+      let named =
+        calendars.first { $0.title == name }
+        ?? calendars.first { $0.title.caseInsensitiveCompare(name) == .orderedSame }
+      guard let calendar = named else {
         throw Failure.listNotFound(name)
       }
       return calendar
