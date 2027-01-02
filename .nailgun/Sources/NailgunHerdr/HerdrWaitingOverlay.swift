@@ -23,6 +23,11 @@ final class HerdrWaitingOverlay {
   /// Seconds without input before the overlay shows, `herdrWaitingAlertSeconds`.
   var threshold: Double
   private let log: (String) -> Void
+  /// Seconds the screen-wide overlay stays untouched before `onUnattended`, 0 for never.
+  var unattendedAfter: Double = 30
+  /// Called with the blocked terminals on each check once the screen-wide overlay was left alone for
+  /// `unattendedAfter`: the user is away, e.g. to push them to the phone.
+  var onUnattended: ((Set<String>) -> Void)?
   private var timer: Timer?
   private var panel: NSPanel?
   private var display: HerdrWaiting.Display?
@@ -65,10 +70,13 @@ final class HerdrWaitingOverlay {
     }
     checking = true
     DispatchQueue.global(qos: .utility).async { [weak self, client] in
-      let waiting = HerdrWaiting.lines(client.hcTerminals() ?? [])
+      let terminals = client.hcTerminals() ?? []
+      let waiting = HerdrWaiting.lines(terminals)
+      let blocked = HerdrWaiting.blocked(terminals)
       DispatchQueue.main.async {
         self?.checking = false
         self?.update(waiting)
+        self?.notifyUnattended(blocked)
       }
     }
   }
@@ -97,6 +105,15 @@ final class HerdrWaitingOverlay {
     }
     close()
     show(next, waiting: waiting)
+  }
+
+  private func notifyUnattended(_ blocked: Set<String>) {
+    guard display == .screen, unattendedAfter > 0, Date().timeIntervalSince(shownAt) >= unattendedAfter,
+      !blocked.isEmpty
+    else {
+      return
+    }
+    onUnattended?(blocked)
   }
 
   private func show(_ display: HerdrWaiting.Display, waiting: [String]) {

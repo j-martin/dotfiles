@@ -34,6 +34,11 @@ public enum HerdrWaiting {
     }
   }
 
+  /// Returns the addresses of the live terminals of `terminals` whose agent needs the user (`blocked`).
+  public static func blocked(_ terminals: [HcTerminal]) -> Set<String> {
+    return Set(terminals.filter { $0.state == "live" && $0.status == "blocked" }.map(\.address))
+  }
+
   /// Returns how the `waiting` agents show: the screen-wide overlay once nothing was typed or clicked for
   /// `idleSeconds`, at least `threshold`; else a toast when an agent waits that was not in a toast or overlay already
   /// (`shown`); else nothing. Nothing either while the user is `busy` picking or dictating, idle as it looks.

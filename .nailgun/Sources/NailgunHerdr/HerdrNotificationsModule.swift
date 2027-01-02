@@ -6,7 +6,8 @@ import NailgunKit
 /// Logs the Herdr agents turning blocked (needs you) or done to the `HerdrNotificationLog`,
 /// following Herdr core's events, since Herdr keeps no history of its notifications, and lists them with the
 /// `herdr.notifications` action, Enter focusing the agent. Also shows when an agent needs the user: a corner toast while
-/// the user works, a big overlay once the computer is left alone for `herdrWaitingAlertSeconds` (`HerdrWaitingOverlay`).
+/// the user works, a big overlay once the computer is left alone for `herdrWaitingAlertSeconds` (`HerdrWaitingOverlay`),
+/// and once that overlay stayed untouched for `apnsPushAfterSeconds`, a push to the devices for each agent still blocked.
 package final class HerdrNotificationsModule: Module {
   package static let name = "herdrNotifications"
 
@@ -20,6 +21,8 @@ package final class HerdrNotificationsModule: Module {
   private let client: HerdrClient
   private var waitingOverlay: HerdrWaitingOverlay?
   private var pusher: APNsPusher?
+  /// The agents turned blocked, pushed once the user is away (`pushUnattended`).
+  private var pushQueue = AgentPushQueue()
 
   package init(context: ModuleContext) {
     self.context = context
@@ -31,10 +34,13 @@ package final class HerdrNotificationsModule: Module {
     let overlay = HerdrWaitingOverlay(
       client: client, threshold: context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30
     ) { [context] message in context.log(message, level: "info", logger: Self.name) }
+    overlay.unattendedAfter = context.settings.value("apnsPushAfterSeconds", as: Double.self) ?? 30
+    overlay.onUnattended = { [weak self] blocked in self?.pushUnattended(blocked) }
     overlay.start()
     waitingOverlay = overlay
     context.settings.onChange { [weak overlay, context] in
       overlay?.threshold = context.settings.value("herdrWaitingAlertSeconds", as: Double.self) ?? 30
+      overlay?.unattendedAfter = context.settings.value("apnsPushAfterSeconds", as: Double.self) ?? 30
     }
     let pusher = APNsPusher(
       team: { [context] in context.settings.value("apnsTeam", as: String.self) },
@@ -94,21 +100,26 @@ package final class HerdrNotificationsModule: Module {
 
   private func append(_ notification: HerdrNotification) {
     if notification.status == "blocked" {
-      let arguments = AgentAlert.arguments(
-        terminal: notification.terminal, title: notification.title, directory: notification.directory)
-      DispatchQueue.main.async { [context, pusher] in
-        let machine = context.mesh.name
-        let alert = AgentAlert.notification(arguments: arguments, from: machine ?? "this Mac")
-        let terminal = notification.terminal
-        DispatchQueue.global(qos: .utility).async {
-          pusher?.push(title: alert.title, body: alert.body, machine: machine, terminal: terminal)
-        }
-      }
+      DispatchQueue.main.async { [weak self] in self?.pushQueue.add(notification) }
     }
     do {
       try HerdrNotificationLog().append(notification)
     } catch {
       context.log("Could not log the Herdr notification: \(error)", level: "error", logger: Self.name)
+    }
+  }
+
+  /// Pushes the agents that turned blocked and still are to the devices, once the waiting overlay was left alone: the
+  /// user is away from this Mac.
+  private func pushUnattended(_ blocked: Set<String>) {
+    let machine = context.mesh.name
+    for notification in pushQueue.due(blocked: blocked) {
+      let arguments = AgentAlert.arguments(
+        terminal: notification.terminal, title: notification.title, directory: notification.directory)
+      let alert = AgentAlert.notification(arguments: arguments, from: machine ?? "this Mac")
+      DispatchQueue.global(qos: .utility).async { [pusher] in
+        pusher?.push(title: alert.title, body: alert.body, machine: machine, terminal: notification.terminal)
+      }
     }
   }
 

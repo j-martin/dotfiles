@@ -81,6 +81,8 @@ dictation:
 # closed by moving the mouse, and a screen-wide overlay once nothing was typed or clicked for these seconds, closed by
 # any input; 0 turns both off. Read when the daemon starts.
 herdrWaitingAlertSeconds: 30
+# Seconds that overlay stays untouched before the blocked agents are pushed to the phone (APNs): never while at the Mac.
+apnsPushAfterSeconds: 30
 # The Apple developer team of the APNs key (the login keychain's `nailgun-apns`), pushing to the iOS app when an agent
 # needs the user.
 apnsTeam: S7CND7W594
