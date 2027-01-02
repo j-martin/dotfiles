@@ -50,7 +50,9 @@ extension MeshCLI {
           Sync ~/.config/private with the machines of the mesh (every one without <machine>) whose machineEnv is this
           machine's, work with work and personal with personal, the others skipped: both ways with rsync --update,
           the newer copy of each file winning, nothing deleted. The rsync patterns of its .mesh-sync-ignore stay on
-          each machine. --dry-run tells what would change.
+          each machine, and so do the parts of a file marked by comments: the line after `mesh-private: skip-next`,
+          the lines between `mesh-private: skip-begin` and `mesh-private: skip-end` (any comment syntax, e.g.
+          `# mesh-private: skip-next`). --dry-run tells what would change.
           """),
       .init(
         name: "herdr", aliases: ["hd"], summary: "Add machines of the mesh to Herdr or remove them",
