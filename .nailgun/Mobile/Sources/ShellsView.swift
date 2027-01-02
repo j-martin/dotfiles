@@ -174,6 +174,7 @@ struct ShellView: View {
       TerminalRepresentable(terminal: terminal)
       TerminalKeyRow(
         ctrlArmed: Binding(get: { terminal.ctrlArmed }, set: { terminal.ctrlArmed = $0 }),
+        keyboardShown: terminal.keyboardShown, toggleKeyboard: { terminal.toggleKeyboard() },
         send: { terminal.type($0) })
     }
     .navigationTitle(title ?? machine)
@@ -216,6 +217,8 @@ struct ShellView: View {
   @ObservationIgnored let view = TerminalView(frame: .zero)
   /// The next key typed is sent as its control byte, e.g. `c` as ^C.
   var ctrlArmed = false
+  /// Whether the keyboard shows, as the system tells it, e.g. once the terminal is tapped.
+  var keyboardShown = false
   @ObservationIgnored private var shell: SSHShell?
   /// The size the view last told, sent to the shell as it opens.
   @ObservationIgnored private var columns = 80
@@ -226,6 +229,28 @@ struct ShellView: View {
     view.terminalDelegate = self
     // The key row under the terminal (`TerminalKeyRow`) replaces SwiftTerm's own above the keyboard.
     view.inputAccessoryView = nil
+    let center = NotificationCenter.default
+    center.addObserver(
+      self, selector: #selector(keyboardDidShow), name: UIResponder.keyboardDidShowNotification, object: nil)
+    center.addObserver(
+      self, selector: #selector(keyboardDidHide), name: UIResponder.keyboardDidHideNotification, object: nil)
+  }
+
+  @objc private func keyboardDidShow() {
+    keyboardShown = true
+  }
+
+  @objc private func keyboardDidHide() {
+    keyboardShown = false
+  }
+
+  /// Hides the keyboard when it shows, else shows it, the terminal keeping what it shows either way.
+  func toggleKeyboard() {
+    if view.isFirstResponder {
+      view.resignFirstResponder()
+    } else {
+      view.becomeFirstResponder()
+    }
   }
 
   func open(

@@ -1,18 +1,30 @@
 // Copyright herdrup contributors (https://github.com/themartianapp/herdrup), Apache License 2.0.
 // From App/TerminalKeyRow.swift at fc69902cb052e58e0ba9a0aa3f6964433624057c.
 // Modified for Nailgun: every key sends its bytes straight to the SSH terminal, herdrup's caps, haptics and images
-// replaced by plain SwiftUI buttons and SF Symbols, smaller, the jump to the latest output dropped.
+// replaced by plain SwiftUI buttons and SF Symbols, smaller, the jump to the latest output dropped, a key hiding or
+// showing the keyboard added.
 
 import SwiftUI
 
 /// The terminal's quick keys: esc, space, the arrows, end and the jump to the top, tab and back-tab, a sticky ctrl,
-/// ^P and ^C, with Return pinned on the trailing edge.
+/// ^P and ^C, with the keyboard's hide or show pinned on the leading edge and Return on the trailing one.
 struct TerminalKeyRow: View {
   @Binding var ctrlArmed: Bool
+  /// Whether the keyboard shows, which its key hides, else shows.
+  var keyboardShown: Bool
+  let toggleKeyboard: () -> Void
   let send: (String) -> Void
 
   var body: some View {
     HStack(spacing: 8) {
+      Button(action: toggleKeyboard) {
+        Image(systemName: keyboardShown ? "keyboard.chevron.compact.down" : "keyboard")
+          .frame(minWidth: 30, minHeight: 26)
+      }
+      .buttonStyle(.bordered)
+      .tint(.secondary)
+      .accessibilityLabel(keyboardShown ? "Hide the keyboard" : "Show the keyboard")
+      .padding(.leading, 12)
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
           cap("esc", "\u{1b}")
