@@ -38,6 +38,10 @@ import Testing
 
   @Test func onlyALogThatCanBeShownCommitByCommitIsInterleaved() {
     #expect(SpaceGitLog.parts(["status"]) { _ in false } == nil)
+    let path = SpaceGitLog.parts(
+      ["log", "--date", "local", "tofu/keys.tf"], isRev: { _ in false }, isPath: { $0 == "tofu/keys.tf" })
+    #expect(path?.paths == ["tofu/keys.tf"])
+    #expect(path?.options == ["--date", "local"])
     #expect(SpaceGitLog.parts(["log", "--graph"]) { _ in false } == nil)
     #expect(SpaceGitLog.parts(["log", "--reverse"]) { _ in false } == nil)
   }

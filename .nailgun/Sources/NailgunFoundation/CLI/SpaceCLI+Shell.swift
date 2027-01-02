@@ -1049,7 +1049,10 @@ extension SpaceCLI {
           ["rev-parse", "--verify", "--quiet", "--end-of-options", word + "^{commit}"], in: target.path))
           != nil
       }
-      guard let parts = SpaceGitLog.parts(arguments, isRev: isRev), let ends = AttachedProcess.makePipe() else {
+      let isPath = { (word: String) in FileManager.default.fileExists(atPath: target.path + "/" + word) }
+      guard let parts = SpaceGitLog.parts(arguments, isRev: isRev, isPath: isPath),
+        let ends = AttachedProcess.makePipe()
+      else {
         continue
       }
       let process = try AttachedProcess(

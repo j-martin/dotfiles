@@ -89,8 +89,11 @@ public enum SpaceGitLog {
 
   /// Returns the parts of `arguments` (after `expandAlias`) when it is a `git log` that can be interleaved, nil for
   /// another command or one with an option of `sequential`. A word that is no option and that `isRev` says is a
-  /// revision is one, e.g. `main` but not the `local` of `--date local`.
-  public static func parts(_ arguments: [String], isRev: (String) -> Bool) -> Parts? {
+  /// revision is one, e.g. `main` but not the `local` of `--date local`; one that `isPath` says is a path of the
+  /// repository is a path, as git takes it without `--`, e.g. `git log tofu/keys.tf`.
+  public static func parts(
+    _ arguments: [String], isRev: (String) -> Bool, isPath: (String) -> Bool = { _ in false }
+  ) -> Parts? {
     guard let index = commandIndex(arguments), arguments[index] == "log" else {
       return nil
     }
@@ -105,6 +108,8 @@ public enum SpaceGitLog {
         return nil
       } else if !argument.hasPrefix("-") && isRev(argument) {
         parts.revisions.append(argument)
+      } else if !argument.hasPrefix("-") && isPath(argument) {
+        parts.paths.append(argument)
       } else {
         parts.options.append(argument)
       }
