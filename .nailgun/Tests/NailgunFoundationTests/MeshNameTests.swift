@@ -33,3 +33,17 @@ import Testing
     #expect(MeshSSHConfig.keyAlias(hostKeyAlias: "box", hostName: "10.0.0.2", port: 22) == "box")
   }
 }
+
+@Suite struct MeshPrivateTests {
+  @Test func pullsThenPushesTheNewerFilesKeepingTheIgnoredOnes() {
+    let pull = MeshCLI.privateRsyncArguments(
+      alias: "pi.mesh", local: "/tmp/private", pull: true, dryRun: true, ignore: true)
+    #expect(pull.suffix(2) == ["pi.mesh:~/.config/private/", "/tmp/private/"])
+    #expect(pull.contains("--update") && pull.contains("--dry-run") && !pull.contains("--delete"))
+    #expect(pull.contains("/tmp/private/.mesh-sync-ignore"))
+    let push = MeshCLI.privateRsyncArguments(
+      alias: "pi.mesh", local: "/tmp/private", pull: false, dryRun: false, ignore: false)
+    #expect(push.suffix(2) == ["/tmp/private/", "pi.mesh:~/.config/private/"])
+    #expect(!push.contains("--exclude-from") && !push.contains("--dry-run"))
+  }
+}

@@ -45,6 +45,7 @@ package final class MeshModule: Module {
     }
     context.mesh.start()
     context.automation.register("mesh.syncOthers") { _ in Self.syncOthers() }
+    context.automation.register("mesh.private") { _ in Self.syncPrivate() }
     context.automation.register("mesh.status") { [weak self] _ in self?.showStatus() }
     context.automation.register(ScreenLock.action) { _ in Self.lockScreen() }
     // The other machines first: once this screen is locked, nothing more runs until it is unlocked.
@@ -231,6 +232,22 @@ package final class MeshModule: Module {
                 }
               }))
         }
+      }
+    }
+  }
+
+  /// Runs `mesh private` in a new Herdr tab of `catchall`, to read what it shared, a shell left once it ends.
+  private static func syncPrivate() {
+    DispatchQueue.global(qos: .userInitiated).async {
+      let opened = Result {
+        let catchall = try SpaceStore(root: SpacesSettings.load().root).ensureCatchall()
+        return try LiveHerdr().open(
+          catchall, directory: Paths.expand("~"),
+          argv: ["/bin/zsh", "-ic", "~/bin/nailgun-core mesh private; exec zsh -i"],
+          tabName: "private", window: nil)
+      }
+      if case .failure(let error) = opened {
+        DispatchQueue.main.async { Alert.show("Mesh - Could not share the private settings: \(error)", seconds: 6) }
       }
     }
   }

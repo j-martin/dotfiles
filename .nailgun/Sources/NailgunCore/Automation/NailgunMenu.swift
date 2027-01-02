@@ -98,6 +98,7 @@ public enum NailgunMenu {
     [
       .action("Mesh Status", name: "mesh.status"), .action("Reconnect the Mesh", name: "mesh.reconnect"),
       .action("Pull the Dotfiles on the Other Machines", name: "mesh.syncOthers"),
+      .action("Share the Private Settings With the Machines of the Same Kind…", name: "mesh.private"),
       .action("Add or Remove Machines in Herdr…", name: "mesh.herdr"),
       .action("Open a Shell on Another Machine…", name: "mesh.ssh"),
       .action("Pair a Machine or the iOS App…", name: "mesh.pair"),

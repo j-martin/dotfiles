@@ -43,6 +43,16 @@ extension MeshCLI {
           one behind a reverse tunnel on another machine, e.g. `rsync -av pi:~/notes/ ./notes/`.
           """, passThrough: true),
       .init(
+        name: "private", aliases: ["pv"], summary: "Share ~/.config/private with the machines of the same kind",
+        detail: """
+          [--dry-run] [<machine>...]
+
+          Sync ~/.config/private with the machines of the mesh (every one without <machine>) whose machineEnv is this
+          machine's, work with work and personal with personal, the others skipped: both ways with rsync --update,
+          the newer copy of each file winning, nothing deleted. The rsync patterns of its .mesh-sync-ignore stay on
+          each machine. --dry-run tells what would change.
+          """),
+      .init(
         name: "herdr", aliases: ["hd"], summary: "Add machines of the mesh to Herdr or remove them",
         detail: """
           [names...]
