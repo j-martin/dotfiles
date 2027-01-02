@@ -67,6 +67,7 @@ public enum SpaceAgentsFile {
     lines.append(contentsOf: relatedThreadLines(space))
     lines.append(contentsOf: notesLines(space))
     lines.append(contentsOf: originLines(space))
+    lines.append(contentsOf: todoLines(space))
     lines.append(contentsOf: coordinatorLines(space))
     return lines.joined(separator: "\n")
   }
@@ -89,6 +90,25 @@ public enum SpaceAgentsFile {
         + "and keep it up to date as the user talks with you, not only at the end: what was asked, findings, "
         + "decisions, answers, open questions and next steps, so it stands on its own without this conversation. "
         + "Edit it in place rather than appending a log, and tell the user when it changed.",
+      "",
+    ]
+  }
+
+  /// Returns the `Todos` section of a space with a `todo_list`: its todos are the reminders of that list, worked through
+  /// as the dotfiles' are.
+  static func todoLines(_ space: Space) -> [String] {
+    guard let list = space.config.todoList else {
+      return []
+    }
+    return [
+      "## Todos", "",
+      "The todos of this space are the reminders of the `\(list)` Reminders list: `nailgun todo` here reads and changes "
+        + "them (`--list \(list)` elsewhere), its questions in `\(list) - Questions`.",
+      "When the user says `todo`: `nailgun todo list` and `nailgun todo list --answered`, act on each answer, then work "
+        + "through the todos one by one, skipping those whose notes start with `synchronous: true` in unattended runs, "
+        + "asking when something is unclear. Commit each todo apart in its repository (prefixed with its type when it "
+        + "has one), complete it with `nailgun todo done <id> --summary \"<what was done, its commits>\"`, and put what "
+        + "the user must decide or test in `nailgun todo ask --notes \"Task: <title>\" \"<question>\"`.",
       "",
     ]
   }

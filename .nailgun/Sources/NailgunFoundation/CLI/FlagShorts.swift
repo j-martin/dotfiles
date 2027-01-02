@@ -44,6 +44,7 @@ public enum FlagShorts {
     "keep-tickets": "k",
     "last": "l",
     "lines": "n",
+    "list": "L",
     "local": "l",
     "machines": "m",
     "multi": "m",

@@ -129,6 +129,15 @@ import Testing
     #expect(!SpaceAgentsFile.render(Space(path: "/s/20261208-PLT-1-x", config: review)).contains(start))
   }
 
+  @Test func aTodoListGivesATodosSection() throws {
+    let config = try SpaceConfig.parse("name: Homelab IaC\ntodo_list: Homelab\n")
+    #expect(config.todoList == "Homelab")
+    let text = SpaceAgentsFile.render(Space(path: "/s/20261208-homelab", config: config))
+    #expect(text.contains("## Todos"))
+    #expect(text.contains("the `Homelab` Reminders list"))
+    #expect(!SpaceAgentsFile.render(Space(path: "/s/20261208-x", config: SpaceConfig())).contains("## Todos"))
+  }
+
   @Test func withoutOriginThereIsNoOriginSection() {
     #expect(!render(origin: nil).contains("## Origin"))
   }

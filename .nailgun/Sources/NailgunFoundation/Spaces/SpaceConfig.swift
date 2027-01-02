@@ -207,6 +207,8 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   /// Where the work came from, e.g. the Slack thread `space intake` read: the space's agent updates it when the PR is
   /// ready and asks its participants to review.
   public var origin: String?
+  /// The Reminders list of its todos, `nailgun todo`'s list in it, e.g. `Homelab`; nil for the dotfiles' `Dotfiles`.
+  public var todoList: String?
   /// Set while it is hidden until something happens, see `SpaceSnooze`.
   public var snoozed: SpaceSnooze?
   /// Set once the sync woke it, until reported, see `SpaceWake`.
@@ -217,6 +219,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
   enum CodingKeys: String, CodingKey {
     case name, type, subtype, root, branch, tasks, contexts, repositories, prs, origin, snoozed, woke, sessions
     case contextsIgnored = "contexts_ignored"
+    case todoList = "todo_list"
   }
 
   /// The keys written before `repositories` was spelled out, still read; sync rewrites them.
@@ -229,7 +232,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     name: String? = nil, type: SpaceType? = nil, subtype: SpaceSubtype? = nil, root: String? = nil,
     branch: String? = nil, tasks: [SpaceTask] = [], contexts: [SpaceContext] = [],
     contextsIgnored: [String] = [], repositories: [SpaceRepository] = [], prs: [SpacePullRequest] = [],
-    origin: String? = nil,
+    origin: String? = nil, todoList: String? = nil,
     snoozed: SpaceSnooze? = nil, woke: SpaceWake? = nil, sessions: [AgentSession] = []
   ) {
     self.name = name
@@ -243,6 +246,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
     self.repositories = repositories
     self.prs = prs
     self.origin = origin
+    self.todoList = todoList
     self.snoozed = snoozed
     self.woke = woke
     self.sessions = sessions
@@ -268,6 +272,7 @@ public struct SpaceConfig: Equatable, Sendable, Codable {
         ?? legacy.decodeIfPresent([SpaceRepository].self, forKey: .repositories) ?? [],
       prs: try container.decodeIfPresent([SpacePullRequest].self, forKey: .prs) ?? [],
       origin: try container.decodeIfPresent(String.self, forKey: .origin),
+      todoList: try container.decodeIfPresent(String.self, forKey: .todoList),
       snoozed: try? container.decodeIfPresent(SpaceSnooze.self, forKey: .snoozed),
       woke: try? container.decodeIfPresent(SpaceWake.self, forKey: .woke),
       sessions: (try? container.decodeIfPresent([AgentSession].self, forKey: .sessions)) ?? [])

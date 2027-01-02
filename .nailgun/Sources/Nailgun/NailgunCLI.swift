@@ -148,19 +148,21 @@ enum NailgunCLI {
             aliases: ["t"]),
         ]),
       Node(
-        name: "todo", aliases: ["td"], summary: "The dotfiles todos and questions, reminders of the Dotfiles list",
+        name: "todo", aliases: ["td"],
+        summary: "The todos and questions of a Reminders list, Dotfiles or the space's `todo_list` by default",
         children: [
           leaf(
             "list", "Print the open todos, or the questions (those answered with --answered), each `<id>\\t<title>`",
-            "[--questions|--answered] [--output|-o json|yaml] [--all]", aliases: ["ls", "l"]),
+            "[--list|-L <list>] [--questions|--answered] [--output|-o json|yaml] [--all]", aliases: ["ls", "l"]),
           leaf(
-            "add", "Add a todo, titled `<type>: <text>`", "[--type <type>] [--notes <text>] [--synchronous] [text...]",
-            aliases: ["a"]),
+            "add", "Add a todo, titled `<type>: <text>`",
+            "[--list|-L <list>] [--type <type>] [--notes <text>] [--synchronous] [text...]", aliases: ["a"]),
           leaf(
-            "ask", "Add a question for the user to the `Dotfiles - Questions` list, answered on its `Answer:` line",
-            "[--notes <text>] <question>...", aliases: ["q"]),
+            "ask", "Add a question for the user to the `<list> - Questions` list, answered on its `Answer:` line",
+            "[--list|-L <list>] [--notes <text>] <question>...", aliases: ["q"]),
           leaf(
-            "done", "Complete a todo or question, the summary added to its notes", "<id> [--summary <text>]",
+            "done", "Complete a todo or question, the summary added to its notes",
+            "[--list|-L <list>] <id> [--summary <text>]",
             aliases: ["d"]),
           leaf(
             "images",

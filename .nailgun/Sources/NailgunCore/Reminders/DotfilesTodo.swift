@@ -9,6 +9,11 @@ public enum DotfilesTodo {
   public static let list = "Dotfiles"
   /// The Reminders list holding the questions.
   public static let questionsList = "Dotfiles - Questions"
+
+  /// Returns the Reminders list holding the questions of the todos of `list`, e.g. `Homelab - Questions`.
+  public static func questionsListName(of list: String) -> String {
+    return list + " - Questions"
+  }
   /// What starts the title of a question.
   public static let questionPrefix = "Q: "
   /// What starts the summary added to the notes of a todo once done.
