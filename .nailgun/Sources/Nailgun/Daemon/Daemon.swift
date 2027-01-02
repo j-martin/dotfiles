@@ -1068,18 +1068,14 @@ final class Daemon {
     }
   }
 
-  /// Opens an image clip in Preview, the files of a files clip with their default app.
-  /// Opens the image `entry` in Preview, then shows its markup toolbar (View › Show Markup Toolbar, ⇧⌘A) once Preview is
-  /// in front.
+  /// Opens the image `entry` in Preview with an arrow placed on it (`PreviewMarkup`), the files of a files clip with
+  /// their default app.
   private static func annotateClip(_ entry: ClipboardEntry) {
-    openClip(entry)
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
-      guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.Preview" else {
-        Alert.show("Preview is not in front: show its markup toolbar with ⇧⌘A")
-        return
-      }
-      KeyPoster.press(0, flags: [.maskShift, .maskCommand])
+    guard entry.image != nil, let path = entry.paths.first else {
+      openClip(entry)
+      return
     }
+    PreviewMarkup.open(path)
   }
 
   private static func openClip(_ entry: ClipboardEntry) {

@@ -9,7 +9,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
   case pasteAs
   case link
   case open
-  /// Opens an image in Preview with its markup toolbar, to annotate it.
+  /// Opens an image in Preview with an arrow placed on it, to annotate it.
   case markup
   case remind
   case copyPaths
@@ -85,7 +85,7 @@ public enum ClipKeyAction: CaseIterable, Equatable, Sendable {
     case .link: description = "pastes as a Markdown link"
     case .open:
       description = entry.image != nil ? "opens in Preview" : entry.files != nil ? "opens" : "opens in the browser"
-    case .markup: description = "annotates in Preview"
+    case .markup: description = "annotates in Preview, an arrow placed"
     case .remind: description = "adds a reminder…"
     case .copyPaths: description = "copies the paths"
     case .save: description = "saves as a snippet"

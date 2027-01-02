@@ -108,7 +108,7 @@ import Testing
     let entry = ClipboardEntry(text: "Image", date: date, image: "/a.png")
     #expect(
       ClipKeyAction.hints(for: entry) == [
-        "⌘S space…", "⌘O opens in Preview", "⌘E annotates in Preview", "⌘R adds a reminder…",
+        "⌘S space…", "⌘O opens in Preview", "⌘E annotates in Preview, an arrow placed", "⌘R adds a reminder…",
         "⇧⌘C copies the paths",
       ])
   }
