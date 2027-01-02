@@ -6,7 +6,7 @@ import NailgunKit
 
 /// Push-to-talk dictation with Parakeet TDT v3, which learns from its corrections: hold the `dictation.key` (F3 by
 /// default) to dictate, or tap it twice to keep dictating until it is pressed again; Escape cancels it. What plays is
-/// paused meanwhile, and a text box shows the transcript live. Once the key is released the transcript, with the
+/// paused and the output muted meanwhile (unmuted after, unless it was muted before), and a text box shows the transcript live. Once the key is released the transcript, with the
 /// replacements of the vocabulary snippets, is pasted into the focused app; ⏎ pastes it too, confirming it as what was
 /// said, to train on; with `deleteWords` (⌥⌫ turns it on or off), ⌫ drops the last word shown, cutting the clip
 /// before it. Any other key pressed while dictating, e.g. Tab, but a shortcut with ⌘ or ⌃, or a click on the
@@ -619,6 +619,7 @@ package final class DictationModule: Module {
       }
       try recorder.start()
       markBusy(true)
+      context.automation.run(action: "audio.holdMute")
       context.automation.run(action: "media.holdPause")
       stabilizer = DictationStabilizer()
       take = DictationTake()
@@ -773,6 +774,7 @@ package final class DictationModule: Module {
     previewTimer?.invalidate()
     previewTimer = nil
     let samples = recorder.stop()
+    context.automation.run(action: "audio.releaseHoldMute")
     if !pauseHeldForPicker {
       context.automation.run(action: "media.releaseHoldPause")
     }

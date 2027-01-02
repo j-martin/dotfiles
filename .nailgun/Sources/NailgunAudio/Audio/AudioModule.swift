@@ -20,6 +20,8 @@ package final class AudioModule: Module {
 
   private let context: ModuleContext
   private let media: MediaController
+  /// The output device `audio.holdMute` muted, unmuted by `audio.releaseHoldMute`.
+  private var mutedByHold: AudioDevice?
   private var manualInputUID: String?
   /// Whether a call is going on, to pause the media once as it starts.
   private var phoneCall = PhoneCall()
@@ -167,6 +169,8 @@ package final class AudioModule: Module {
     automation.register("audio.pickOutputDevice") { [weak self] _ in self?.pickDevice(input: false) }
     automation.register("audio.pickInputDevice") { [weak self] _ in self?.pickDevice(input: true) }
     registerMedia()
+    automation.register("audio.holdMute") { [weak self] _ in self?.holdMute() }
+    automation.register("audio.releaseHoldMute") { [weak self] _ in self?.releaseHoldMute() }
     automation.register("audio.changeVolume") { [weak self] arguments in
       guard let increment = arguments.first?.number else {
         return
@@ -444,6 +448,23 @@ package final class AudioModule: Module {
     let work = DispatchWorkItem { [weak self] in self?.pauseAllIfOutputSilenced() }
     outputChangedWork = work
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.outputChangedDelay, execute: work)
+  }
+
+  /// Mutes the output device, e.g. while dictating, unless it already is; `releaseHoldMute` unmutes it.
+  private func holdMute() {
+    guard mutedByHold == nil, let device = AudioDevices.defaultOutput, !device.isMuted, device.setMuted(true) else {
+      return
+    }
+    mutedByHold = device
+  }
+
+  /// Unmutes the output device `holdMute` muted, leaving alone one muted otherwise.
+  private func releaseHoldMute() {
+    guard let device = mutedByHold else {
+      return
+    }
+    mutedByHold = nil
+    device.setMuted(false)
   }
 
   private func muteSpeakers() {
