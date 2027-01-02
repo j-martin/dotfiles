@@ -147,6 +147,30 @@ __herdr_clear_screen_and_scrollback() {
 }
 
 # Succeeds when running in a terminal of the Herdr app.
+# Prints `> <branch> ` for the Herdr prompt line in a repository of a space, `✗` after a dirty branch, nothing outside a repository.
+__herdr_prompt_branch() {
+  if [[ "${__PROMPT_FOLDER:-}" != *›* ]]; then
+    return
+  fi
+  local branch
+  branch="$(command git symbolic-ref --short --quiet HEAD 2> /dev/null \
+    || command git rev-parse --short HEAD 2> /dev/null)" || return 0
+  if [[ -z "${branch}" ]]; then
+    return
+  fi
+  printf '%%F{blue}> %%F{red}%s%%f ' "${branch//\%/%%}"
+  if [[ -n "$(command git status --porcelain --untracked-files=no 2> /dev/null | head -1)" ]]; then
+    printf '%%F{yellow}✗%%f '
+  fi
+}
+
+# Prints the theme's git branch for the Herdr prompt line, nothing in a space, where `__herdr_prompt_branch` shows it.
+__herdr_prompt_git() {
+  if [[ -z "${__PROMPT_FOLDER:-}" ]]; then
+    git_prompt_info
+  fi
+}
+
 _herdr_in_app() {
   [[ -n "${HC_TERMINAL_ID:-}" ]] && command -v herdr-app > /dev/null 2>&1
 }
@@ -171,8 +195,13 @@ _herdr_prompt() {
   # shellcheck disable=SC2016 # Expanded by the prompt.
   local short='${__PROMPT_FOLDER:-%~}'
   # shellcheck disable=SC2016 # Expanded by the prompt.
-  local full='${__PROMPT_FOLDER:+${__PROMPT_FOLDER} }%~'
+  local full='${__PROMPT_FOLDER:+${__PROMPT_FOLDER} $(__herdr_prompt_branch)}%~'
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//"${short}"/${full}}"
+  # shellcheck disable=SC2016 # Expanded by the prompt.
+  local theme_git='$(git_prompt_info)'
+  # shellcheck disable=SC2016 # Expanded by the prompt.
+  local git='$(__herdr_prompt_git)'
+  __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//"${theme_git}"/${git}}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE% }"
   # The theme's branch ends with a space, like the folder before it.
   __HERDR_PROMPT_ABOVE+='%(?.%F{green}.%F{red})%?%f'
