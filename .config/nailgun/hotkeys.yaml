@@ -310,7 +310,7 @@ modes:
     trigger:
       key: space
     # Seconds before the overlay listing the bindings shows; 0 shows it at once.
-    overlayDelay: 1
+    overlayDelay: 0.2
     bindings:
       - key: /
         action: cheatsheet
