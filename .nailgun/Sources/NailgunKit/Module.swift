@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 import Yams
 
 /// A feature, e.g. Herdr or Slack: it registers its named actions, used by

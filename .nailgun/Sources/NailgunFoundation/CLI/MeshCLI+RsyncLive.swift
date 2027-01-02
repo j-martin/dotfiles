@@ -1,29 +1,26 @@
 import Foundation
 
-/// `mesh exec`: edit here, run on another machine of the mesh. Syncs the repository (or directory) holding the current
-/// directory to the machine, its changes put in place together, then runs a command there; `--watch` syncs again and
-/// restarts the command on each change.
+/// `mesh rsync-live`: edit here, run on another machine of the mesh. Syncs the repository (or directory) holding the
+/// current directory to the machine, its changes put in place together, runs a command there, then syncs again and
+/// restarts the command on each change, until interrupted.
 extension MeshCLI {
   /// Where the copies go on a machine, a directory per repository.
-  static let execRoot = "~/src/mesh-exec"
+  static let rsyncLiveRoot = "~/src/mesh-rsync-live"
 
-  /// What `mesh exec` was asked.
-  struct ExecRequest: Equatable {
+  /// What `mesh rsync-live` was asked.
+  struct RsyncLiveRequest: Equatable {
     var machine: String
     var command: [String]
-    var watch = false
     var dryRun = false
     var directory: String?
 
-    /// Returns the request of `arguments`, `[--watch] [--dry-run] [--directory <path>] <machine> [--] <command...>`,
+    /// Returns the request of `arguments`, `[--dry-run] [--directory <path>] <machine> [--] <command...>`,
     /// nil when the machine or the command is missing.
-    static func parse(_ arguments: [String]) -> ExecRequest? {
-      var request = ExecRequest(machine: "", command: [])
+    static func parse(_ arguments: [String]) -> RsyncLiveRequest? {
+      var request = RsyncLiveRequest(machine: "", command: [])
       var index = 0
       while index < arguments.count, arguments[index].hasPrefix("-"), arguments[index] != "--" {
         switch arguments[index] {
-        case "--watch", "-w":
-          request.watch = true
         case "--dry-run", "-n":
           request.dryRun = true
         case "--directory", "-d":
@@ -50,10 +47,10 @@ extension MeshCLI {
     }
   }
 
-  /// Runs `mesh exec`, see `ExecRequest.parse`.
-  static func exec(_ arguments: [String]) throws -> Int32 {
-    guard let request = ExecRequest.parse(arguments) else {
-      return fail("Usage: exec [--watch] [--dry-run] [--directory <path>] <machine> [--] <command...>")
+  /// Runs `mesh rsync-live`, see `RsyncLiveRequest.parse`.
+  static func rsyncLive(_ arguments: [String]) throws -> Int32 {
+    guard let request = RsyncLiveRequest.parse(arguments) else {
+      return fail("Usage: rsync-live [--dry-run] [--directory <path>] <machine> [--] <command...>")
     }
     let config = (try? String(contentsOfFile: MeshSSHConfig.path, encoding: .utf8)) ?? ""
     let machines = MeshSSHConfig.machines(in: config)
@@ -66,11 +63,11 @@ extension MeshCLI {
         result.status == 0
           ? String(decoding: result.output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil
       } ?? cwd
-    let remote = request.directory ?? execRoot + "/" + (local as NSString).lastPathComponent
+    let remote = request.directory ?? rsyncLiveRoot + "/" + (local as NSString).lastPathComponent
     let relative = cwd == local ? "" : String(cwd.dropFirst(local.count + 1))
     let alias = MeshSSHConfig.alias(request.machine)
-    let remoteCommand = execCommand(request.command, in: remote, relative: relative)
-    guard try execSync(local: local, alias: alias, remote: remote, dryRun: request.dryRun) else {
+    let remoteCommand = rsyncLiveCommand(request.command, in: remote, relative: relative)
+    guard try rsyncLiveSync(local: local, alias: alias, remote: remote, dryRun: request.dryRun) else {
       return 1
     }
     guard !request.dryRun else {
@@ -78,19 +75,13 @@ extension MeshCLI {
       return 0
     }
     // A remote terminal hangs the command up once ssh ends, so a restart never leaves the previous one running.
-    let tty = isatty(STDIN_FILENO) == 1 || request.watch
-    let sshArguments = [tty ? "-tt" : "-T", alias, remoteCommand]
-    guard request.watch else {
-      var cArguments = (["ssh"] + sshArguments).map { strdup($0) } + [nil]
-      execvp("ssh", &cArguments)
-      return fail("Could not run ssh: \(String(cString: strerror(errno)))")
-    }
+    let sshArguments = ["-tt", alias, remoteCommand]
     return try watch(local: local, alias: alias, remote: remote, machine: request.machine, ssh: sshArguments)
   }
 
   /// The command run in the copy `remote` on the machine: `command` in its directory `relative`, through a login
   /// shell so its tools are on its path.
-  static func execCommand(_ command: [String], in remote: String, relative: String) -> String {
+  static func rsyncLiveCommand(_ command: [String], in remote: String, relative: String) -> String {
     let directory = relative.isEmpty ? remote : remote + "/" + relative
     let line = command.count == 1 ? command[0] : command.map(wordQuoted).joined(separator: " ")
     return "cd \(tildeQuoted(directory)) && exec \"${SHELL:-/bin/sh}\" -l -c \(Shell.quote(line))"
@@ -116,7 +107,7 @@ extension MeshCLI {
 
   /// The rsync arguments copying `local` to `remote` on the machine `alias`: its files git does not ignore, `.git`
   /// left out, the files gone here deleted there, every change put in place together once all arrived.
-  static func execRsyncArguments(local: String, alias: String, remote: String, dryRun: Bool) -> [String] {
+  static func rsyncLiveArguments(local: String, alias: String, remote: String, dryRun: Bool) -> [String] {
     var arguments = [
       "--archive", "--compress", "--delete", "--delay-updates", "--itemize-changes",
       "--filter", ":- .gitignore", "--exclude", "/.git",
@@ -129,12 +120,12 @@ extension MeshCLI {
   }
 
   /// Syncs `local` to `remote`, printing what changed; returns whether it worked.
-  private static func execSync(local: String, alias: String, remote: String, dryRun: Bool) throws -> Bool {
+  private static func rsyncLiveSync(local: String, alias: String, remote: String, dryRun: Bool) throws -> Bool {
     _ = try Shell.capture("ssh", ["-o", "BatchMode=yes", alias, "mkdir -p \(tildeQuoted(remote))"], timeout: 30)
     let rsync =
       FileManager.default.isExecutableFile(atPath: "/opt/homebrew/bin/rsync") ? "/opt/homebrew/bin/rsync" : "rsync"
     let result = try Shell.capture(
-      rsync, execRsyncArguments(local: local, alias: alias, remote: remote, dryRun: dryRun), timeout: 600)
+      rsync, rsyncLiveArguments(local: local, alias: alias, remote: remote, dryRun: dryRun), timeout: 600)
     guard result.status == 0 else {
       SpaceCLI.printError("⚠️ rsync failed: " + String(decoding: result.errors, as: UTF8.self))
       return false
@@ -148,26 +139,35 @@ extension MeshCLI {
     return true
   }
 
-  /// Runs the command, then, on each change of `local`, syncs it again and restarts the command, until interrupted.
+  /// Runs the command, then, on each change of `local` (told by FSEvents on macOS, polled elsewhere, then checked
+  /// against the files git keeps, so a build's output restarts nothing), syncs it again and restarts the command, until interrupted.
   private static func watch(local: String, alias: String, remote: String, machine: String, ssh: [String]) throws
     -> Int32
   {
-    var process = try startExec(ssh)
-    var snapshot = execSnapshot(local)
+    var process = try startRsyncLive(ssh)
+    var snapshot = rsyncLiveSnapshot(local)
     var reported = false
+    let changed = DispatchSemaphore(value: 0)
+    #if canImport(CoreServices)
+      let watcher = FileWatcher(paths: [local], latency: 0.2, queue: DispatchQueue(label: "rsync-live")) { _ in
+        changed.signal()
+      }
+      defer { watcher.stop() }
+    #endif
     while true {
-      Thread.sleep(forTimeInterval: 0.5)
+      // FSEvents wakes it at once on macOS; the wait's end checks the command, and polls on Linux.
+      _ = changed.wait(timeout: .now() + 0.5)
       if !process.isRunning, !reported {
         SpaceCLI.printError("Exited \(process.terminationStatus) on \(machine), waiting for changes (⌃C to stop)")
         reported = true
       }
-      let next = execSnapshot(local)
+      let next = rsyncLiveSnapshot(local)
       guard next != snapshot else {
         continue
       }
       Thread.sleep(forTimeInterval: 0.3)
-      snapshot = execSnapshot(local)
-      guard try execSync(local: local, alias: alias, remote: remote, dryRun: false) else {
+      snapshot = rsyncLiveSnapshot(local)
+      guard try rsyncLiveSync(local: local, alias: alias, remote: remote, dryRun: false) else {
         continue
       }
       if process.isRunning {
@@ -175,12 +175,12 @@ extension MeshCLI {
         process.waitUntilExit()
       }
       SpaceCLI.printError("Restarting on \(machine)")
-      process = try startExec(ssh)
+      process = try startRsyncLive(ssh)
       reported = false
     }
   }
 
-  private static func startExec(_ ssh: [String]) throws -> Process {
+  private static func startRsyncLive(_ ssh: [String]) throws -> Process {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["ssh"] + ssh
@@ -189,7 +189,7 @@ extension MeshCLI {
   }
 
   /// The modification time and size of each file of `local` git does not ignore (every file outside a repository).
-  static func execSnapshot(_ local: String) -> [String: String] {
+  static func rsyncLiveSnapshot(_ local: String) -> [String: String] {
     let listed = try? Shell.capture("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], in: local)
     let files: [String]
     if let listed, listed.status == 0 {

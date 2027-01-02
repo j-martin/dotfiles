@@ -1,5 +1,6 @@
 import AppKit
 import NailgunCore
+import NailgunFoundation
 
 /// Runs the hotkeys of `~/.config/nailgun/hotkeys.yaml`: global ones, the ones of the frontmost app, and modes. Named
 /// actions are the native ones of `actions`.
