@@ -43,6 +43,18 @@ extension MeshCLI {
           one behind a reverse tunnel on another machine, e.g. `rsync -av pi:~/notes/ ./notes/`.
           """, passThrough: true),
       .init(
+        name: "exec", aliases: ["x"], summary: "Sync this repository to a machine of the mesh and run a command there",
+        detail: """
+          [--watch|-w] [--dry-run|-n] [--directory|-d <path>] <machine> [--] <command...>
+
+          Edit here, run there: copy the repository holding the current directory (the directory itself outside one)
+          to <machine>, in ~/src/mesh-exec/<name> (or --directory), with rsync over the mesh: the files git does not
+          ignore, .git left out, those gone here deleted there, every change put in place together once all arrived
+          (--delay-updates). Then run <command> there, in the same subdirectory, through a login shell. --watch syncs
+          again on each change here and restarts the command, until ⌃C; --dry-run tells what would be copied and run.
+          e.g. `mesh exec -w a-pve -- swift test`.
+          """, passThrough: true),
+      .init(
         name: "private", aliases: ["pv"], summary: "Share ~/.config/private with the machines of the same kind",
         detail: """
           [--dry-run] [<machine>...]

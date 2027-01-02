@@ -95,6 +95,8 @@ public enum MeshCLI {
         return try listEventTypes(socketPath: MeshSettings.socketPath)
       case "rsync":
         return try rsync(rest, socketPath: MeshSettings.socketPath)
+      case "exec":
+        return try exec(rest)
       case "private":
         return try syncPrivate(rest)
       case "send":
