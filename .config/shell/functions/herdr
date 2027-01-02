@@ -167,6 +167,12 @@ _herdr_prompt() {
   # The theme's arrow is bold and its folder inherits it, so the line above starts bold too.
   __HERDR_PROMPT_ABOVE="%B${PROMPT#*') '}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//'%c'/%~}"
+  # In a space, the short `<space> › <repository>` (`_prompt_setup`), then the full path all the same.
+  # shellcheck disable=SC2016 # Expanded by the prompt.
+  local short='${__PROMPT_FOLDER:-%~}'
+  # shellcheck disable=SC2016 # Expanded by the prompt.
+  local full='${__PROMPT_FOLDER:+${__PROMPT_FOLDER} }%~'
+  __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE//"${short}"/${full}}"
   __HERDR_PROMPT_ABOVE="${__HERDR_PROMPT_ABOVE% }"
   # The theme's branch ends with a space, like the folder before it.
   __HERDR_PROMPT_ABOVE+='%(?.%F{green}.%F{red})%?%f'
